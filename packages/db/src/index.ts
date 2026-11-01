@@ -4,16 +4,24 @@ import * as schema from "./schema/index.js";
 
 export {
   and,
+  asc,
   count,
   desc,
   eq,
+  gt,
+  gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
+  max,
+  ne,
   or,
   sql,
+  sum,
 } from "drizzle-orm";
+export { alias } from "drizzle-orm/pg-core";
 export { schema };
 export function createDatabase(connectionString: string) {
   const pool = new Pool({
