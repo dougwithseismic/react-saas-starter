@@ -4,6 +4,7 @@ import { createApp } from "./app.js";
 import { readEnvironment } from "./config/env.js";
 import { withClientIp } from "./lib/client-ip.js";
 import { createLogger } from "./lib/logger.js";
+import { createAffiliates } from "./modules/affiliates/service.js";
 import { createAnalytics } from "./modules/analytics/analytics.js";
 import { createAuth } from "./modules/auth/auth.js";
 import { missingEmailSettings } from "./modules/auth/email.js";
@@ -22,8 +23,20 @@ pool.on("error", (error) => {
   );
 });
 const analytics = createAnalytics(env, logger);
-const billing = createBilling(db, env, { analytics, logger });
-const app = createApp(db, createAuth(db, env, analytics), env, logger, billing);
+const affiliates = createAffiliates(db, env, { analytics, logger });
+const billing = createBilling(db, env, {
+  analytics,
+  logger,
+  hooks: affiliates.hooks,
+});
+const app = createApp(
+  db,
+  createAuth(db, env, analytics, logger),
+  env,
+  logger,
+  billing,
+  affiliates,
+);
 const server = serve({
   fetch: (request, bindings) =>
     app.fetch(
@@ -53,10 +66,27 @@ else if (
   /^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY ?? "")
 )
   logger.warn("A live Stripe key is set outside production");
+// Approve commissions whose refund window has passed, so the table is
+// current for anything that reads it directly. Reads through the API do this
+// too.
+async function approveCommissions() {
+  try {
+    await affiliates.approveDue();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Approving due affiliate commissions failed; the next run retries",
+    );
+  }
+}
+void approveCommissions();
+const approvals = setInterval(approveCommissions, 60 * 60 * 1000);
+approvals.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
+  clearInterval(approvals);
   server.close(async () => {
     await analytics.shutdown();
     await pool.end();

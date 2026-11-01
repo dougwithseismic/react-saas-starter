@@ -65,6 +65,12 @@ export const environmentSchema = z.object({
   ),
   STRIPE_PRICE_PRO: priceIds,
   STRIPE_PRICE_TEAM: priceIds,
+  // Bearer token for the read-only affiliate reports (for an agent or a
+  // script). The reports refuse every token while it is unset.
+  AFFILIATES_READ_TOKEN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(32, "Use at least 32 random characters").optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

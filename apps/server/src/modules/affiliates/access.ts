@@ -1,0 +1,51 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
+import type { Auth } from "../auth/auth.js";
+
+// Who is calling an admin route: a signed-in admin, or the read token.
+export type AdminActor = { kind: "admin"; userId: string } | { kind: "token" };
+export type AdminEnv = {
+  Variables: { requestId: string; actor: AdminActor };
+};
+
+const digest = (value: string) => createHash("sha256").update(value).digest();
+
+// Constant-time comparison; an unset token matches nothing.
+export function tokenMatches(given: string, expected: string | undefined) {
+  if (!expected || !given) return false;
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
+// Admins are users whose role is "admin". Better Auth never takes the role
+// from a request, so it is granted in the database (see the README). Routes
+// that only read also accept the scoped read token as a bearer token.
+export function adminAccess(
+  auth: Auth,
+  readToken: string | undefined,
+  options: { allowReadToken: boolean },
+) {
+  return createMiddleware<AdminEnv>(async (c, next) => {
+    const header = c.req.header("authorization");
+    if (header !== undefined) {
+      const [scheme, token = ""] = header.split(" ");
+      if (scheme?.toLowerCase() !== "bearer" || !tokenMatches(token, readToken))
+        throw new HTTPException(401, { message: "The token is not valid" });
+      if (!options.allowReadToken)
+        throw new HTTPException(403, {
+          message: "The read token can only read reports",
+        });
+      c.set("actor", { kind: "token" });
+      return next();
+    }
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session)
+      throw new HTTPException(401, { message: "Sign in to continue" });
+    if (session.user.role !== "admin")
+      throw new HTTPException(403, {
+        message: "Only admins can manage the affiliate program",
+      });
+    c.set("actor", { kind: "admin", userId: session.user.id });
+    return next();
+  });
+}

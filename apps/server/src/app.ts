@@ -9,6 +9,10 @@ import type { AppEnv } from "./lib/context.js";
 import { createLogger, type Logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestLog } from "./middleware/request-log.js";
+import {
+  type Affiliates,
+  createAffiliates,
+} from "./modules/affiliates/service.js";
 import type { Auth } from "./modules/auth/auth.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
 import { registerDocumentation } from "./modules/docs/routes.js";
@@ -18,8 +22,12 @@ export function createApp(
   auth: Auth,
   env: Environment,
   logger: Logger = createLogger(env),
-  billing: Billing = createBilling(db, env, { logger }),
+  // Without one, billing is made with the affiliate program's listeners.
+  givenBilling?: Billing,
+  affiliates: Affiliates = createAffiliates(db, env, { logger }),
 ) {
+  const billing =
+    givenBilling ?? createBilling(db, env, { logger, hooks: affiliates.hooks });
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
   app.use("*", requestLog(logger));
@@ -30,7 +38,7 @@ export function createApp(
       origin: env.APP_ORIGIN,
       credentials: true,
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type"],
+      allowHeaders: ["Content-Type", "Authorization"],
       exposeHeaders: ["X-Request-Id"],
     }),
   );
@@ -52,7 +60,7 @@ export function createApp(
     }),
   );
   app.onError(errorHandler(logger));
-  const routes = app.route("/", apiRoutes(db, auth, billing));
+  const routes = app.route("/", apiRoutes(db, auth, env, billing, affiliates));
   app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
     type: "apiKey",
     in: "cookie",
@@ -61,6 +69,16 @@ export function createApp(
         ? "__Secure-better-auth.session_token"
         : "better-auth.session_token",
   });
+  app.openAPIRegistry.registerComponent(
+    "securitySchemes",
+    "affiliatesReadToken",
+    {
+      type: "http",
+      scheme: "bearer",
+      description:
+        "AFFILIATES_READ_TOKEN, for reading affiliate reports from a script or an agent",
+    },
+  );
   registerDocumentation(app, auth);
   app.notFound((c) =>
     c.json(

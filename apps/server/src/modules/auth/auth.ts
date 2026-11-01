@@ -4,7 +4,10 @@ import { betterAuth } from "better-auth";
 import { openAPI } from "better-auth/plugins";
 import type { Environment } from "../../config/env.js";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { Logger } from "../../lib/logger.js";
 import { guardAccountDeletion } from "../account/policy.js";
+import { affiliatePlugin } from "../affiliates/plugin.js";
+import { createReferrals } from "../affiliates/referrals.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
 import { createEmailSender } from "./email.js";
@@ -12,8 +15,14 @@ export function createAuth(
   db: Database,
   env: Environment,
   analytics: AnalyticsSink = noopAnalytics,
+  logger: Pick<Logger, "warn"> = { warn() {} },
 ) {
   const sendEmail = createEmailSender(env);
+  const referrals = createReferrals(db, {
+    analytics,
+    logger,
+    now: () => new Date(),
+  });
   return betterAuth({
     database: drizzleAdapter(db, { provider: "pg", schema }),
     secret: env.BETTER_AUTH_SECRET,
@@ -90,6 +99,7 @@ export function createAuth(
     },
     plugins: [
       createOrganizationPlugin(db, env, sendEmail, analytics),
+      affiliatePlugin(referrals, logger),
       openAPI({ disableDefaultReference: true }),
     ],
     rateLimit: { enabled: true, storage: "database" },

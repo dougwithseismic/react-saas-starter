@@ -20,11 +20,18 @@ export type AnalyticsEvent =
   | "billing.checkout_started"
   | "billing.subscribed"
   | "billing.cancelled"
-  | "billing.payment_failed";
+  | "billing.payment_failed"
+  | "affiliate.referred_signup"
+  | "affiliate.referred_subscription"
+  | "affiliate.commission_earned";
 export type AnalyticsProperties = {
   organizationId?: string;
   role?: string;
   plan?: string;
+  affiliateId?: string;
+  currency?: string;
+  // In the currency's smallest unit.
+  amount?: number;
 };
 export interface AnalyticsSink {
   capture(
@@ -79,6 +86,12 @@ export function protectAnalytics(
           safeProperties.role = properties.role;
         if (typeof properties?.plan === "string")
           safeProperties.plan = properties.plan;
+        if (typeof properties?.affiliateId === "string")
+          safeProperties.affiliateId = properties.affiliateId;
+        if (typeof properties?.currency === "string")
+          safeProperties.currency = properties.currency;
+        if (Number.isInteger(properties?.amount))
+          safeProperties.amount = properties?.amount;
         sink.capture(
           event,
           userId,
