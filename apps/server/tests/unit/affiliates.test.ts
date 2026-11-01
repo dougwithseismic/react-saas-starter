@@ -14,7 +14,10 @@ import {
 } from "@repo/contracts";
 import type Stripe from "stripe";
 import { readEnvironment } from "../../src/config/env.js";
-import { tokenMatches } from "../../src/modules/affiliates/access.js";
+import {
+  bearerToken,
+  tokenMatches,
+} from "../../src/modules/affiliates/access.js";
 import {
   addMonths,
   remainingCommission,
@@ -143,6 +146,15 @@ test("CSV cells are quoted and can't run as formulas", () => {
   assert.equal(csvCell("=HYPERLINK(1)"), "'=HYPERLINK(1)");
   assert.equal(csvCell("+1,2"), '"\'+1,2"');
   assert.equal(csvCell("@sum"), "'@sum");
+});
+
+test("only a Bearer header is read as the token", () => {
+  assert.equal(bearerToken("Bearer abc"), "abc");
+  assert.equal(bearerToken("bearer   abc "), "abc");
+  assert.equal(bearerToken("Bearer "), "");
+  // HTTP Basic auth in front of a staging site is not a token attempt.
+  assert.equal(bearerToken("Basic dXNlcjpwYXNz"), null);
+  assert.equal(bearerToken(undefined), null);
 });
 
 test("the read token matches exactly, and an unset token matches nothing", () => {
