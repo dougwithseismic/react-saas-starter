@@ -40,6 +40,16 @@ export function createAuth(
         }),
     },
     user: {
+      additionalFields: {
+        // "admin" runs the affiliate program. input: false means no sign-up
+        // or profile update can set it; grant it in the database.
+        role: {
+          type: "string",
+          required: false,
+          defaultValue: "user",
+          input: false,
+        },
+      },
       changeEmail: { enabled: true },
       deleteUser: {
         enabled: true,

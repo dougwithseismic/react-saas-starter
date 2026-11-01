@@ -23,6 +23,9 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
+  // App-wide role: "admin" runs the affiliate program. Better Auth never
+  // takes it from a request; grant it in the database.
+  role: text("role").default("user").notNull(),
   ...timestamps,
 });
 export const session = pgTable(
