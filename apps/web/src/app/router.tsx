@@ -14,6 +14,8 @@ import { Menu } from "lucide-react";
 import { lazy, useEffect, useRef } from "react";
 
 const AccountPage = lazy(() => import("../features/account/page"));
+const AffiliatePage = lazy(() => import("../features/affiliates/page"));
+const AffiliateAdminPage = lazy(() => import("../features/admin/affiliates"));
 const BillingPage = lazy(() => import("../features/billing/page"));
 const AuthForm = lazy(() =>
   import("../features/auth/forms").then((module) => ({
@@ -22,6 +24,11 @@ const AuthForm = lazy(() =>
 );
 
 import { Loading } from "../components/query-state";
+import { affiliateAdminSearch } from "../features/admin/search";
+import {
+  captureReferral,
+  sendReferralVisit,
+} from "../features/affiliates/referral";
 import { sessionOptions } from "../features/auth/queries";
 import { PaymentBanner } from "../features/billing/banner";
 import { billingSearch } from "../features/billing/search";
@@ -130,6 +137,14 @@ function Protected() {
           <Link to="/organisations" onClick={ui.closeNavigation}>
             Organisations
           </Link>
+          <Link to="/affiliates" onClick={ui.closeNavigation}>
+            Affiliates
+          </Link>
+          {session.data?.user.role === "admin" && (
+            <Link to="/admin/affiliates" onClick={ui.closeNavigation}>
+              Affiliate admin
+            </Link>
+          )}
         </nav>
         <div className="sidebar-footer">
           <p className="user">{session.data?.user.email}</p>
@@ -246,15 +261,42 @@ const billing = createRoute({
   component: BillingPage,
   validateSearch: (search) => billingSearch.parse(search),
 });
+const affiliates = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/affiliates",
+  component: AffiliatePage,
+});
+// The server decides who is an admin; this page shows its refusal otherwise.
+const affiliateAdmin = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/admin/affiliates",
+  component: AffiliateAdminPage,
+  validateSearch: (search) => affiliateAdminSearch.parse(search),
+});
 const invitation = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/invitations/$invitationId",
   component: InvitationPage,
 });
+// A visit through an affiliate's link (?ref=<code>) is recorded and the code
+// taken out of the address before the router reads it.
+captureReferral({
+  location: window.location,
+  history: window.history,
+  send: sendReferralVisit,
+  track: (event) => analytics.track(event),
+});
 export const router = createRouter({
   routeTree: root.addChildren([
     publicRoute.addChildren([home, ...authRoutes]),
-    protectedRoute.addChildren([account, organisations, billing, invitation]),
+    protectedRoute.addChildren([
+      account,
+      organisations,
+      billing,
+      affiliates,
+      affiliateAdmin,
+      invitation,
+    ]),
   ]),
   defaultPreload: "intent",
   defaultPendingComponent: Loading,

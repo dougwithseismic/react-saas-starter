@@ -206,9 +206,68 @@
 .billing-alert p {
   color: var(--danger);
 }
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.stat {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+.stat span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.stat b {
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+.tab {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.tab[aria-current="page"] {
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--foreground);
+}
+.statement-row {
+  align-items: flex-start;
+}
+.payout-form {
+  align-items: flex-end;
+  justify-content: flex-end;
+  max-width: 460px;
+}
+.payout-form label {
+  flex: 1 1 160px;
+}
+.payout-details {
+  white-space: pre-wrap;
+  color: var(--foreground);
+}
 @media (max-width: 760px) {
   .grid {
     grid-template-columns: 1fr;
+  }
+  .stat-grid {
+    grid-template-columns: 1fr;
+  }
+  .payout-form {
+    justify-content: flex-start;
   }
   .plan-grid {
     grid-template-columns: 1fr;

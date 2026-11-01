@@ -33,9 +33,10 @@ export function post<T extends z.ZodType>(
   path: string,
   schema: T,
   body: unknown = {},
+  method: "POST" | "PATCH" = "POST",
 ): Promise<z.infer<T>> {
   return request(path, schema, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

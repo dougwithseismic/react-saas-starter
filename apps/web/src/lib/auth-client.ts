@@ -1,8 +1,18 @@
-import { organizationClient } from "better-auth/client/plugins";
+import {
+  inferAdditionalFields,
+  organizationClient,
+} from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 export const authClient = createAuthClient({
   baseURL: window.location.origin,
-  plugins: [organizationClient()],
+  plugins: [
+    organizationClient(),
+    // The server's app-wide role. It only decides what the menu shows; the
+    // server checks it on every admin request.
+    inferAdditionalFields({
+      user: { role: { type: "string", required: false, input: false } },
+    }),
+  ],
 });
 export type Session = typeof authClient.$Infer.Session;
 type Result<T> =
