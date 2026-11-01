@@ -80,6 +80,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_WEBHOOK_SECRET` | Signing secret (`whsec_...`) of the Stripe webhook endpoint `https://<web domain>/api/billing/webhook`. |
 | `STRIPE_PRICE_PRO` | Stripe price id for Pro. Comma separate older prices after the current one to keep their subscribers on Pro. |
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
+| `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 
 ## web
 
@@ -156,10 +157,16 @@ The server starts without Loops, PostHog or Stripe and logs a warning that names
 Billing needs both Stripe keys on `server`. In the Stripe dashboard, in the same mode as the key:
 
 1. Create the Pro and Team prices and set `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM`.
-2. Add a webhook endpoint at `https://<web domain>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`, on API version `2026-10-28.endive` (the server's Stripe SDK version). Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
+2. Add a webhook endpoint at `https://<web domain>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed` and `charge.refunded`, on API version `2026-10-28.endive` (the server's Stripe SDK version). Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
 3. In the Customer Portal settings, allow customers to update payment methods, cancel, and switch between the Pro and Team prices.
 
 Redeploy `server`, open an organisation's billing page and subscribe with a [test card](https://docs.stripe.com/testing). The plan shows as active once the webhook arrives; the endpoint's delivery log in Stripe shows each event answered with 200. Going live means repeating these steps with live mode keys, prices and endpoint.
+
+## Affiliate program
+
+The affiliate program works without configuration. Its terms are in `packages/contracts/src/affiliates.ts`, and commissions start once billing is on. To approve applications and record payouts, make a user an admin: open the `Postgres` service's Data tab, or connect with `railway connect Postgres`, and run `UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';`. They see Affiliate admin in the sidebar the next time they load the app.
+
+For an agent or a script that reads the reports, set `AFFILIATES_READ_TOKEN` on `server` to the output of `openssl rand -base64 48` and redeploy. It reads affiliates, applications and the month's statement, and nothing else.
 
 ## Build the template
 
