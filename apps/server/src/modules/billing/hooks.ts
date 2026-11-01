@@ -14,18 +14,48 @@ export type InvoicePaid = {
   subscriptionId: string | null;
   plan: string | null;
   amountPaid: number;
+  // The tax inside amountPaid, inclusive or exclusive, so amountPaid - tax
+  // is the payment net of tax.
+  tax: number;
   currency: string;
   billingReason: string | null;
   paidAt: Date;
 };
 
-// Other modules subscribe here; an affiliate module, for example, writes a
-// commission when an attributed organisation pays. Listeners run inside the
-// webhook's transaction with the event's processed-id insert, so their writes
-// happen once per Stripe event. A listener that throws rolls the event back;
-// the webhook answers 500 and Stripe delivers it again later.
+// A refund on an invoice's payment. Stripe reports the running total, so
+// amountRefunded only grows; a listener that keeps the largest value it has
+// seen is safe against redelivery and out-of-order events.
+export type InvoiceRefunded = {
+  eventId: string;
+  invoiceId: string;
+  organizationId: string;
+  chargeId: string;
+  // The payment and how much of it has been refunded so far.
+  amount: number;
+  amountRefunded: number;
+  currency: string;
+  fullyRefunded: boolean;
+  refundedAt: Date;
+};
+
+export type BillingHookContext = {
+  // Runs the task after the webhook transaction commits, and only then; use
+  // it for analytics and other side effects that must not happen twice.
+  afterCommit(task: () => void): void;
+};
+type Listener<T> = (
+  event: T,
+  tx: BillingTransaction,
+  context: BillingHookContext,
+) => Promise<void>;
+
+// Other modules subscribe here; the affiliate module, for example, writes a
+// commission when an attributed organisation pays and reverses it on a
+// refund. Listeners run inside the webhook's transaction with the event's
+// processed-id insert, so their writes happen once per Stripe event. A
+// listener that throws rolls the event back; the webhook answers 500 and
+// Stripe delivers it again later.
 export type BillingHooks = {
-  invoicePaid?: Array<
-    (invoice: InvoicePaid, tx: BillingTransaction) => Promise<void>
-  >;
+  invoicePaid?: Array<Listener<InvoicePaid>>;
+  invoiceRefunded?: Array<Listener<InvoiceRefunded>>;
 };

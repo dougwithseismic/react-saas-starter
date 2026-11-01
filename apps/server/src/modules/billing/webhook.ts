@@ -6,7 +6,11 @@ import type {
   AnalyticsProperties,
 } from "../analytics/analytics.js";
 import { type PlanPrices, planForPrice } from "./config.js";
-import type { BillingHooks, BillingTransaction } from "./hooks.js";
+import type {
+  BillingHookContext,
+  BillingHooks,
+  BillingTransaction,
+} from "./hooks.js";
 
 export type Capture = {
   event: AnalyticsEvent;
@@ -20,7 +24,11 @@ type Context = {
   prices: PlanPrices;
   hooks: BillingHooks;
   logger: Pick<Logger, "warn">;
+  // The invoice a refunded charge paid, looked up before the transaction.
+  refundedInvoiceId?: string | null;
   captures: Capture[];
+  afterCommit: Array<() => void>;
+  hookContext: BillingHookContext;
 };
 
 const idOf = (value: string | { id: string } | null | undefined) =>
@@ -38,8 +46,12 @@ const actor = (organizationId: string, metadata?: Stripe.Metadata | null) =>
 export async function applyStripeEvent(
   db: Database,
   event: Stripe.Event,
-  options: Pick<Context, "prices" | "hooks" | "logger">,
-): Promise<{ applied: boolean; captures: Capture[] }> {
+  options: Pick<Context, "prices" | "hooks" | "logger" | "refundedInvoiceId">,
+): Promise<{
+  applied: boolean;
+  captures: Capture[];
+  afterCommit: Array<() => void>;
+}> {
   const at = new Date(event.created * 1000);
   return db.transaction(async (tx) => {
     const [recorded] = await tx
@@ -47,8 +59,17 @@ export async function applyStripeEvent(
       .values({ id: event.id, type: event.type, stripeCreatedAt: at })
       .onConflictDoNothing()
       .returning({ id: schema.billingEvents.id });
-    if (!recorded) return { applied: false, captures: [] };
-    const context: Context = { tx, event, at, ...options, captures: [] };
+    if (!recorded) return { applied: false, captures: [], afterCommit: [] };
+    const afterCommit: Array<() => void> = [];
+    const context: Context = {
+      tx,
+      event,
+      at,
+      ...options,
+      captures: [],
+      afterCommit,
+      hookContext: { afterCommit: (task) => afterCommit.push(task) },
+    };
     switch (event.type) {
       case "checkout.session.completed":
         await checkoutCompleted(context, event.data.object);
@@ -76,8 +97,11 @@ export async function applyStripeEvent(
       case "invoice.payment_failed":
         await paymentFailed(context, event.data.object);
         break;
+      case "charge.refunded":
+        await chargeRefunded(context, event.data.object);
+        break;
     }
-    return { applied: true, captures: context.captures };
+    return { applied: true, captures: context.captures, afterCommit };
   });
 }
 
@@ -208,6 +232,22 @@ function invoiceSubscriptionId(invoice: Stripe.Invoice) {
   );
 }
 
+// The tax inside the amount paid. When the customer's credit balance covered
+// part of the invoice, the tax is scaled to the part they paid.
+export function invoiceTax(invoice: Stripe.Invoice) {
+  // Before API version 2025-03-31 taxes were listed in total_tax_amounts.
+  const legacy = invoice as unknown as {
+    total_tax_amounts?: { amount: number }[] | null;
+  };
+  const taxes = (invoice.total_taxes ?? legacy.total_tax_amounts ?? []).reduce(
+    (sum, tax) => sum + tax.amount,
+    0,
+  );
+  if (taxes <= 0 || invoice.total <= 0) return 0;
+  const paid = Math.min(invoice.amount_paid, invoice.total);
+  return Math.round((taxes * paid) / invoice.total);
+}
+
 async function invoicePaid(context: Context, invoice: Stripe.Invoice) {
   const customerId = idOf(invoice.customer);
   const metadata = invoice.parent?.subscription_details?.metadata;
@@ -244,12 +284,37 @@ async function invoicePaid(context: Context, invoice: Stripe.Invoice) {
     subscriptionId,
     plan,
     amountPaid: invoice.amount_paid,
+    tax: invoiceTax(invoice),
     currency: invoice.currency,
     billingReason: invoice.billing_reason ?? null,
     paidAt: date(invoice.status_transitions?.paid_at) ?? context.at,
   };
   for (const listener of context.hooks.invoicePaid ?? [])
-    await listener(paid, context.tx);
+    await listener(paid, context.tx, context.hookContext);
+}
+
+// A refund on a charge that paid an invoice. Charges stopped naming their
+// invoice in API version 2025-03-31, so the webhook looks it up from Stripe
+// before the transaction (see refundedInvoiceId) and passes it in.
+async function chargeRefunded(context: Context, charge: Stripe.Charge) {
+  const invoiceId = context.refundedInvoiceId;
+  if (!invoiceId) return; // Not an invoice payment.
+  const customerId = idOf(charge.customer);
+  const organizationId = await organizationFor(context, customerId, null);
+  if (!organizationId) return;
+  const refund = {
+    eventId: context.event.id,
+    invoiceId,
+    organizationId,
+    chargeId: charge.id,
+    amount: charge.amount,
+    amountRefunded: charge.amount_refunded,
+    currency: charge.currency,
+    fullyRefunded: charge.refunded,
+    refundedAt: context.at,
+  };
+  for (const listener of context.hooks.invoiceRefunded ?? [])
+    await listener(refund, context.tx, context.hookContext);
 }
 
 async function paymentFailed(context: Context, invoice: Stripe.Invoice) {

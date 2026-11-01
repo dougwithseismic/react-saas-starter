@@ -135,6 +135,26 @@ export function createBilling(
       });
     return member;
   }
+  // The invoice a refunded charge paid. Older API versions name it on the
+  // charge; newer ones only through the invoice's payments.
+  async function refundedInvoice(
+    stripeGateway: BillingGateway,
+    charge: Stripe.Charge,
+  ) {
+    const legacy = charge as unknown as {
+      invoice?: string | { id: string } | null;
+    };
+    if (legacy.invoice)
+      return typeof legacy.invoice === "string"
+        ? legacy.invoice
+        : legacy.invoice.id;
+    const paymentIntent =
+      typeof charge.payment_intent === "string"
+        ? charge.payment_intent
+        : (charge.payment_intent?.id ?? null);
+    if (!paymentIntent) return null;
+    return stripeCall(() => stripeGateway.findInvoiceForPayment(paymentIntent));
+  }
   async function customerId(organizationId: string) {
     const [row] = await db
       .select({ id: schema.billingCustomers.stripeCustomerId })
@@ -259,7 +279,7 @@ export function createBilling(
     },
     async receiveWebhook(payload: string, signature: string) {
       const secret = env.STRIPE_WEBHOOK_SECRET;
-      if (!stripe || !secret) throw switchedOff();
+      if (!stripe || !secret || !gateway) throw switchedOff();
       let event: Stripe.Event;
       try {
         event = await stripe.webhooks.constructEventAsync(
@@ -271,13 +291,31 @@ export function createBilling(
         throw new HTTPException(400, { message: "Invalid Stripe signature" });
       }
       try {
+        const refundedInvoiceId =
+          event.type === "charge.refunded"
+            ? await refundedInvoice(gateway, event.data.object)
+            : null;
         const result = await applyStripeEvent(db, event, {
           prices,
           hooks,
           logger,
+          refundedInvoiceId,
         });
         for (const capture of result.captures)
           analytics.capture(capture.event, capture.userId, capture.properties);
+        for (const task of result.afterCommit) {
+          try {
+            task();
+          } catch (error) {
+            logger.warn(
+              {
+                eventId: event.id,
+                errorName: error instanceof Error ? error.name : "Error",
+              },
+              "A billing listener's after-commit task failed",
+            );
+          }
+        }
         return { duplicate: !result.applied };
       } catch (error) {
         logger.error(

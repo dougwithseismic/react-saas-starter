@@ -81,6 +81,9 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       assert.equal(customerId, `cus_${suffix}`);
       return invoices;
     },
+    async findInvoiceForPayment() {
+      return null;
+    },
   };
   const paid: InvoicePaid[] = [];
   let failNextInvoice = false;
@@ -332,6 +335,7 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       subscriptionId: `sub_${suffix}`,
       plan: "pro",
       amountPaid: 1900,
+      tax: 0,
       currency: "usd",
       billingReason: "subscription_create",
       paidAt: new Date(1793520001000),

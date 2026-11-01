@@ -24,6 +24,9 @@ export interface BillingGateway {
     returnUrl: string;
   }): Promise<string>;
   listInvoices(customerId: string): Promise<Invoice[]>;
+  // The invoice a payment intent paid, or null for a payment that wasn't
+  // for an invoice. Used to match refunds to invoices.
+  findInvoiceForPayment(paymentIntentId: string): Promise<string | null>;
 }
 
 export function createStripeClient(secretKey: string) {
@@ -96,6 +99,15 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
             ]
           : [],
       );
+    },
+    async findInvoiceForPayment(paymentIntentId) {
+      const payments = await stripe.invoicePayments.list({
+        payment: { type: "payment_intent", payment_intent: paymentIntentId },
+        limit: 1,
+      });
+      const invoice = payments.data[0]?.invoice;
+      if (!invoice) return null;
+      return typeof invoice === "string" ? invoice : invoice.id;
     },
   };
 }
