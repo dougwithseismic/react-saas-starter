@@ -5,6 +5,7 @@ import {
   commissionFor,
 } from "@repo/contracts";
 import { and, type Database, eq, lte, schema, sql } from "@repo/db";
+import type { Logger } from "../../lib/logger.js";
 import type { AnalyticsSink } from "../analytics/analytics.js";
 import type {
   BillingHookContext,
@@ -62,17 +63,96 @@ export function remainingCommission(
 type Options = {
   terms: AffiliateTerms;
   analytics: AnalyticsSink;
+  logger: Pick<Logger, "error">;
 };
+type Listener<T> = (
+  event: T,
+  tx: BillingTransaction,
+  context: BillingHookContext,
+) => Promise<void>;
+type Taken = { refunded: number; disputed: number };
+
+// What a refund or chargeback has taken from a payment so far. Stripe
+// reports refunds as a running total, so the largest wins; a chargeback is
+// the disputed amount. Neither can take more than was paid.
+function taken(amountPaid: number, refunds: Taken) {
+  return Math.min(amountPaid, refunds.refunded + refunds.disputed);
+}
+function afterRefund(previous: Taken, event: InvoiceRefunded, paid: number) {
+  if (event.reason === "chargeback")
+    return {
+      refunded: previous.refunded,
+      disputed: Math.max(previous.disputed, event.amountRefunded),
+    };
+  return {
+    refunded: Math.max(
+      previous.refunded,
+      event.fullyRefunded ? paid : event.amountRefunded,
+    ),
+    disputed: previous.disputed,
+  };
+}
+
+// The paid and refunded events for one invoice can arrive together. A lock
+// per invoice, held to the end of the webhook's transaction, makes the
+// second wait for the first, so a refund is never missed by both.
+async function lockInvoice(tx: BillingTransaction, invoiceId: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(19, hashtext(${invoiceId}))`,
+  );
+}
 
 // The billing listeners. They run inside the webhook's transaction, after
 // the Stripe event id is recorded, so a redelivered event writes nothing.
-export function commissionHooks({ terms, analytics }: Options): BillingHooks {
+// Each runs in a savepoint: if anything in it fails, its writes are undone
+// and logged, and billing's own work in the transaction still commits.
+// Billing being right matters more than one commission.
+export function commissionHooks({
+  terms,
+  analytics,
+  logger,
+}: Options): BillingHooks {
+  function isolated<T extends { eventId: string; invoiceId: string }>(
+    step: string,
+    work: Listener<T>,
+  ): Listener<T> {
+    return async (event, tx, context) => {
+      const tasks: Array<() => void> = [];
+      try {
+        await tx.transaction((savepoint) =>
+          work(event, savepoint, { afterCommit: (task) => tasks.push(task) }),
+        );
+      } catch (error) {
+        const cause =
+          error instanceof Error && error.cause instanceof Error
+            ? error.cause
+            : error;
+        logger.error(
+          {
+            step,
+            eventId: event.eventId,
+            invoiceId: event.invoiceId,
+            errorName: error instanceof Error ? error.name : "Error",
+            errorCode:
+              typeof cause === "object" && cause && "code" in cause
+                ? String(cause.code)
+                : undefined,
+          },
+          "Affiliate commission was skipped; the billing event went ahead",
+        );
+        return;
+      }
+      for (const task of tasks) context.afterCommit(task);
+    };
+  }
+
   async function invoicePaid(
     event: InvoicePaid,
     tx: BillingTransaction,
     context: BillingHookContext,
   ) {
     if (event.amountPaid <= 0) return; // A trial or fully credited invoice.
+    await lockInvoice(tx, event.invoiceId);
     const [referral] = await tx
       .select({
         affiliateId: schema.affiliateReferrals.affiliateId,
@@ -90,6 +170,11 @@ export function commissionHooks({ terms, analytics }: Options): BillingHooks {
       .for("update", { of: schema.affiliateReferrals })
       .limit(1);
     if (!referral) return;
+    // A refund or chargeback Stripe delivered before this event.
+    const [early] = await tx
+      .delete(schema.affiliateEarlyRefunds)
+      .where(eq(schema.affiliateEarlyRefunds.invoiceId, event.invoiceId))
+      .returning();
     const firstPaidAt = referral.firstPaidAt ?? event.paidAt;
     if (!referral.firstPaidAt) {
       await tx
@@ -98,19 +183,17 @@ export function commissionHooks({ terms, analytics }: Options): BillingHooks {
         .where(
           eq(schema.affiliateReferrals.organizationId, event.organizationId),
         );
-      context.afterCommit(() =>
-        analytics.capture(
-          "affiliate.referred_subscription",
-          referral.referredUserId ?? referral.affiliateUserId,
-          {
+      const referredBy = referral.referredUserId ?? referral.affiliateUserId;
+      if (referredBy)
+        context.afterCommit(() =>
+          analytics.capture("affiliate.referred_subscription", referredBy, {
             organizationId: event.organizationId,
             affiliateId: referral.affiliateId,
             ...(event.plan ? { plan: event.plan } : {}),
-          },
-        ),
-      );
+          }),
+        );
     }
-    // A suspended affiliate earns nothing until reinstated.
+    // A suspended or closed affiliate earns nothing.
     if (referral.status !== "approved") return;
     if (
       !withinCommissionMonths(firstPaidAt, event.paidAt, terms.commissionMonths)
@@ -120,6 +203,15 @@ export function commissionHooks({ terms, analytics }: Options): BillingHooks {
     const rateBasisPoints = commissionBasisPoints(terms);
     const earned = commissionFor(base, rateBasisPoints);
     if (earned <= 0) return;
+    const refunds = {
+      refunded: Math.min(early?.refunded ?? 0, event.amountPaid),
+      disputed: early?.disputed ?? 0,
+    };
+    const amount = remainingCommission(
+      earned,
+      event.amountPaid,
+      taken(event.amountPaid, refunds),
+    );
     const [row] = await tx
       .insert(schema.affiliateCommissions)
       .values({
@@ -134,8 +226,10 @@ export function commissionHooks({ terms, analytics }: Options): BillingHooks {
         base,
         rateBasisPoints,
         earned,
-        amount: earned,
-        status: "pending",
+        amount,
+        ...refunds,
+        status: amount === 0 ? "reversed" : "pending",
+        reversedAt: amount === 0 ? (early?.refundedAt ?? null) : null,
         earnedAt: event.paidAt,
         approvesAt: new Date(
           event.paidAt.getTime() + terms.refundWindowDays * day,
@@ -144,61 +238,101 @@ export function commissionHooks({ terms, analytics }: Options): BillingHooks {
       // One commission per invoice, whatever Stripe sends.
       .onConflictDoNothing({ target: schema.affiliateCommissions.invoiceId })
       .returning({ id: schema.affiliateCommissions.id });
-    if (row)
+    const affiliateUserId = referral.affiliateUserId;
+    if (row && amount > 0 && affiliateUserId)
       context.afterCommit(() =>
-        analytics.capture(
-          "affiliate.commission_earned",
-          referral.affiliateUserId,
-          {
-            organizationId: event.organizationId,
-            affiliateId: referral.affiliateId,
-            currency: event.currency.toLowerCase(),
-            amount: earned,
-          },
-        ),
+        analytics.capture("affiliate.commission_earned", affiliateUserId, {
+          organizationId: event.organizationId,
+          affiliateId: referral.affiliateId,
+          currency: event.currency.toLowerCase(),
+          amount,
+        }),
       );
   }
 
-  // Stripe reports the refunded total so far, so the largest value seen
-  // wins and a redelivered or late event changes nothing. A pending or
-  // approved commission shrinks by the refunded share and is reversed when
-  // nothing is left. A paid one has already left the business; it records
-  // the refund and stays paid for a person to settle.
+  // A pending or approved commission shrinks by the share of the payment
+  // taken back and is reversed when nothing is left. A paid one has already
+  // left the business; it records the refund and stays paid for a person to
+  // settle. A refund that arrives before the commission is kept until the
+  // paid event writes it, unless the organisation is known and nobody
+  // referred it.
   async function invoiceRefunded(
     event: InvoiceRefunded,
     tx: BillingTransaction,
   ) {
+    await lockInvoice(tx, event.invoiceId);
     const [commission] = await tx
       .select()
       .from(schema.affiliateCommissions)
       .where(eq(schema.affiliateCommissions.invoiceId, event.invoiceId))
       .for("update")
       .limit(1);
-    if (!commission) return;
-    const refunded = Math.min(
+    if (!commission) {
+      if (event.organizationId) {
+        const [referral] = await tx
+          .select({ id: schema.affiliateReferrals.organizationId })
+          .from(schema.affiliateReferrals)
+          .where(
+            eq(schema.affiliateReferrals.organizationId, event.organizationId),
+          )
+          .limit(1);
+        if (!referral) return;
+      }
+      const [previous] = await tx
+        .select()
+        .from(schema.affiliateEarlyRefunds)
+        .where(eq(schema.affiliateEarlyRefunds.invoiceId, event.invoiceId))
+        .limit(1);
+      const next = afterRefund(
+        previous ?? { refunded: 0, disputed: 0 },
+        event,
+        // The payment's amount, as the commission isn't there to say.
+        event.amount,
+      );
+      await tx
+        .insert(schema.affiliateEarlyRefunds)
+        .values({
+          invoiceId: event.invoiceId,
+          ...next,
+          refundedAt: event.refundedAt,
+        })
+        .onConflictDoUpdate({
+          target: schema.affiliateEarlyRefunds.invoiceId,
+          set: { ...next, refundedAt: event.refundedAt },
+        });
+      return;
+    }
+    // A chargeback in another currency than the invoice can't be compared,
+    // so it counts as the whole payment.
+    const foreign =
+      event.reason === "chargeback" &&
+      event.currency.toLowerCase() !== commission.currency.toLowerCase();
+    const next = afterRefund(
+      commission,
+      foreign ? { ...event, amountRefunded: commission.amountPaid } : event,
       commission.amountPaid,
-      Math.max(
-        commission.refunded,
-        event.fullyRefunded ? commission.amountPaid : event.amountRefunded,
-      ),
     );
-    if (refunded === commission.refunded) return;
+    if (
+      next.refunded === commission.refunded &&
+      next.disputed === commission.disputed
+    )
+      return;
     if (commission.status === "paid" || commission.status === "reversed") {
       await tx
         .update(schema.affiliateCommissions)
-        .set({ refunded })
+        .set(next)
         .where(eq(schema.affiliateCommissions.id, commission.id));
       return;
     }
     const amount = remainingCommission(
       commission.earned,
       commission.amountPaid,
-      refunded,
+      taken(commission.amountPaid, next),
     );
     await tx
       .update(schema.affiliateCommissions)
       .set({
-        refunded,
+        ...next,
         amount,
         ...(amount === 0
           ? { status: "reversed", reversedAt: event.refundedAt }
@@ -207,7 +341,10 @@ export function commissionHooks({ terms, analytics }: Options): BillingHooks {
       .where(eq(schema.affiliateCommissions.id, commission.id));
   }
 
-  return { invoicePaid: [invoicePaid], invoiceRefunded: [invoiceRefunded] };
+  return {
+    invoicePaid: [isolated("invoice_paid", invoicePaid)],
+    invoiceRefunded: [isolated("invoice_refunded", invoiceRefunded)],
+  };
 }
 
 // Approves pending commissions whose refund window has passed. Reads run it

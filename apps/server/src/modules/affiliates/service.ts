@@ -46,15 +46,17 @@ import { createReferrals, referralCode } from "./referrals.js";
 export type AffiliatesOptions = {
   terms?: AffiliateTerms;
   analytics?: AnalyticsSink;
-  logger?: Pick<Logger, "warn">;
+  logger?: Pick<Logger, "warn" | "error">;
   now?: () => Date;
 };
 export type Affiliates = ReturnType<typeof createAffiliates>;
 
-const quiet: Pick<Logger, "warn"> = { warn() {} };
+const quiet: Pick<Logger, "warn" | "error"> = { warn() {}, error() {} };
 const iso = (value: Date | null) => value?.toISOString() ?? null;
-// The affiliate's own account, joined next to the payout recorder's.
+// The affiliate's own account, joined next to the payout recorder's. It is
+// missing once they delete their account; their records stay, under this.
 const affiliateUser = alias(schema.user, "affiliate_user");
+const deletedName = "Deleted account";
 const notFound = () =>
   new HTTPException(404, { message: "That affiliate doesn't exist" });
 const conflict = (message: string) => new HTTPException(409, { message });
@@ -105,7 +107,7 @@ export function createAffiliates(
   const logger = options.logger ?? quiet;
   const now = options.now ?? (() => new Date());
   const referrals = createReferrals(db, { analytics, logger, now });
-  const hooks: BillingHooks = commissionHooks({ terms, analytics });
+  const hooks: BillingHooks = commissionHooks({ terms, analytics, logger });
   const linkFor = (code: string | null) =>
     code ? `${env.APP_ORIGIN}/?ref=${encodeURIComponent(code)}` : null;
   const approveDue = () => approveDueCommissions(db, now());
@@ -275,7 +277,7 @@ export function createAffiliates(
       rateBasisPoints: c.rateBasisPoints,
       earned: c.earned,
       amount: c.amount,
-      refunded: c.refunded,
+      refunded: Math.min(c.amountPaid, c.refunded + c.disputed),
       status: commissionStatusSchema.parse(c.status),
       earnedAt: c.earnedAt.toISOString(),
       approvesAt: c.approvesAt.toISOString(),
