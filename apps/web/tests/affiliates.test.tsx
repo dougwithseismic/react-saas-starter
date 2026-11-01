@@ -6,7 +6,11 @@ import {
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { previousMonth, termsLines } from "../src/features/affiliates/copy";
+import {
+  formatMoney,
+  previousMonth,
+  termsLines,
+} from "../src/features/affiliates/copy";
 import { AffiliateDetails } from "../src/features/affiliates/page";
 import {
   captureReferral,
@@ -86,6 +90,14 @@ describe("terms", () => {
     expect(termsLines({ ...affiliateTerms, commissionMonths: null })[1]).toBe(
       "For as long as the customer keeps paying.",
     );
+  });
+
+  it("show amounts in the units Stripe counts", () => {
+    // Stripe sends ISK with two decimals that are always 00.
+    expect(formatMoney(50000, "isk")).toMatch(/\b500\b/);
+    expect(formatMoney(50000, "isk")).not.toMatch(/50,000/);
+    expect(formatMoney(8400, "jpy")).toMatch(/8,400/);
+    expect(formatMoney(8400, "usd")).toBe("$84.00");
   });
 
   it("default the statement to last month", () => {

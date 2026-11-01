@@ -123,6 +123,16 @@ test("months and amounts are written plainly for statements", () => {
   assert.equal(decimalAmount(5, "eur"), "0.05");
 });
 
+test("amounts use Stripe's decimals, not the currency's", () => {
+  // Stripe writes ISK and UGX with two decimals that are always 00.
+  assert.equal(decimalAmount(50000, "isk"), "500.00");
+  assert.equal(decimalAmount(50000, "UGX"), "500.00");
+  assert.equal(decimalAmount(50000, "krw"), "50000");
+  assert.equal(decimalAmount(500, "xof"), "500");
+  assert.equal(decimalAmount(5120, "kwd"), "5.120");
+  assert.equal(decimalAmount(1045, "huf"), "10.45");
+});
+
 test("CSV cells are quoted and can't run as formulas", () => {
   assert.equal(csvCell("Ada"), "Ada");
   assert.equal(csvCell(null), "");

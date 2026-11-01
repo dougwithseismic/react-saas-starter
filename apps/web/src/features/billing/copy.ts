@@ -1,5 +1,6 @@
 import {
   type BillingSummary,
+  currencyDecimals,
   type Entitlements,
   type Feature,
   plans,
@@ -7,14 +8,14 @@ import {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 export const formatDate = (value: string) => dateFormat.format(new Date(value));
-// Stripe amounts are in the currency's smallest unit (cents for USD, yen for JPY).
+// Stripe amounts are in the currency's smallest unit as Stripe counts it
+// (cents for USD, yen for JPY), which isn't always Intl's: 500 ISK from
+// Stripe is 5 krónur.
 export function formatMoney(amount: number, currency: string) {
-  const format = new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(undefined, {
     style: "currency",
     currency: currency.toUpperCase(),
-  });
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-  return format.format(amount / 10 ** digits);
+  }).format(amount / 10 ** currencyDecimals(currency));
 }
 
 const featureNames: Record<Feature, string> = {

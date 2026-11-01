@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { currencyDecimals } from "./money.js";
 
 // The affiliate program's terms. The web app and the API both read these, so
 // the page an affiliate reads and the commission the server writes agree.
@@ -52,13 +53,10 @@ export function payoutMinimum(terms: AffiliateTerms, currency: string) {
   return terms.payoutMinimums[currency.toLowerCase()] ?? 0;
 }
 // An amount in the currency's smallest unit as a plain decimal, for exports:
-// 8400 USD is "84.00", 8400 JPY is "8400".
+// 8400 USD is "84.00", 8400 JPY is "8400", and 8400 ISK is "84.00", as
+// Stripe counts it.
 export function decimalAmount(amount: number, currency: string) {
-  const digits =
-    new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: currency.toUpperCase(),
-    }).resolvedOptions().maximumFractionDigits ?? 2;
+  const digits = currencyDecimals(currency);
   return (amount / 10 ** digits).toFixed(digits);
 }
 
