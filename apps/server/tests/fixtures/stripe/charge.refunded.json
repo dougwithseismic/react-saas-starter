@@ -1,0 +1,28 @@
+{
+  "id": "evt_charge_refunded_{{suffix}}",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1793606400,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": { "id": null, "idempotency_key": null },
+  "type": "charge.refunded",
+  "data": {
+    "object": {
+      "id": "ch_{{suffix}}",
+      "object": "charge",
+      "amount": 1900,
+      "amount_captured": 1900,
+      "amount_refunded": 1900,
+      "captured": true,
+      "created": 1793520001,
+      "currency": "usd",
+      "customer": "cus_{{suffix}}",
+      "livemode": false,
+      "paid": true,
+      "payment_intent": "pi_{{suffix}}",
+      "refunded": true,
+      "status": "succeeded"
+    }
+  }
+}
