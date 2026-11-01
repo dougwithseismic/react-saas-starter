@@ -1,0 +1,307 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// The API is stubbed: these runs prove the pages. Attribution, commissions,
+// approval and payouts are tested against a database in apps/server.
+const terms = {
+  commissionPercent: 20,
+  commissionMonths: 12,
+  cookieDays: 60,
+  refundWindowDays: 30,
+  payoutMinimums: { usd: 5000 },
+};
+const stats = {
+  visits: 0,
+  signups: 0,
+  customers: 0,
+  earnings: [],
+  lastEarnedAt: null,
+};
+const application = {
+  website: "",
+  pitch: "A newsletter for bookkeepers.",
+  payoutMethod: "wise",
+  payoutDetails: "ada@example.com",
+};
+const ada = {
+  id: "affiliate_ada",
+  userId: "user_ada",
+  name: "Ada",
+  email: "ada@example.com",
+  status: "applied",
+  code: null,
+  link: null,
+  website: null,
+  pitch: application.pitch,
+  payoutMethod: "wise",
+  appliedAt: "2026-10-01T00:00:00.000Z",
+  decidedAt: null,
+  stats,
+};
+const commission = {
+  id: "commission_1",
+  affiliateId: ada.id,
+  organizationId: "org_1",
+  invoiceId: "in_1",
+  currency: "usd",
+  amountPaid: 30000,
+  tax: 5000,
+  base: 25000,
+  rateBasisPoints: 2000,
+  earned: 5000,
+  amount: 5000,
+  refunded: 0,
+  status: "approved",
+  earnedAt: "2026-09-10T12:00:00.000Z",
+  approvesAt: "2026-10-10T12:00:00.000Z",
+  approvedAt: "2026-10-10T12:00:00.000Z",
+  reversedAt: null,
+  payoutId: null,
+  paidAt: null,
+  paidBy: null,
+};
+
+const runtimeErrors = new WeakMap<Page, string[]>();
+test.afterEach(async ({ page }) => {
+  expect(runtimeErrors.get(page) ?? []).toEqual([]);
+});
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  runtimeErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      !message.text().startsWith("Failed to load resource:")
+    )
+      errors.push(message.text());
+  });
+});
+
+async function signedIn(page: Page, role: "user" | "admin") {
+  const now = new Date().toISOString();
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: role === "admin" ? "Grace" : "Ada",
+          email: `${role}@example.com`,
+          emailVerified: true,
+          role,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+}
+
+test("a visit through an affiliate's link is recorded and ref leaves the address", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  const visits: unknown[] = [];
+  await page.route("**/api/affiliates/visits", (route) => {
+    visits.push(route.request().postDataJSON());
+    return route.fulfill({ json: { accepted: true } });
+  });
+  await page.goto("/?ref=ada-1f2e3d");
+  await expect(
+    page.getByRole("heading", { name: "A place to begin." }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect.poll(() => visits).toEqual([{ code: "ada-1f2e3d" }]);
+});
+
+test("a signed-in user reads the terms, applies and sees where they stand", async ({
+  page,
+}) => {
+  await signedIn(page, "user");
+  let applied = false;
+  await page.route("**/api/affiliates/me", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual(application);
+      applied = true;
+      return route.fulfill({
+        status: 201,
+        json: {
+          terms,
+          affiliate: {
+            id: ada.id,
+            status: "applied",
+            code: null,
+            link: null,
+            website: null,
+            pitch: application.pitch,
+            payoutMethod: "wise",
+            payoutDetails: application.payoutDetails,
+            appliedAt: ada.appliedAt,
+            decidedAt: null,
+          },
+          stats,
+          commissions: [],
+        },
+      });
+    }
+    expect(applied).toBe(false);
+    return route.fulfill({
+      json: { terms, affiliate: null, stats: null, commissions: [] },
+    });
+  });
+  await page.goto("/affiliates");
+  await expect(
+    page.getByRole("heading", { name: "Affiliate program" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("20% of what each customer you refer pays, after tax."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Affiliate admin" })).toHaveCount(
+    0,
+  );
+  await page.getByLabel("How will you share it?").fill(application.pitch);
+  await page.getByLabel("Payout method").selectOption("wise");
+  await page.getByLabel("Payout details").fill(application.payoutDetails);
+  await page.getByRole("button", { name: "Apply to the program" }).click();
+  await expect(page.getByText("Thanks for applying.")).toBeVisible();
+  await expect(page.getByText("Waiting for a decision")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Apply to the program" }),
+  ).toHaveCount(0);
+});
+
+test("an admin approves an application, opens the month and records a payout", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  let decided = false;
+  await page.route("**/api/admin/affiliates/applications", (route) =>
+    route.fulfill({ json: { applications: decided ? [] : [ada] } }),
+  );
+  await page.route(
+    `**/api/admin/affiliates/${ada.id}/decision`,
+    async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ decision: "approve" });
+      decided = true;
+      return route.fulfill({
+        json: {
+          ...ada,
+          status: "approved",
+          code: "ada-1f2e3d",
+          link: "http://127.0.0.1:4300/?ref=ada-1f2e3d",
+        },
+      });
+    },
+  );
+  let paid = false;
+  const row = {
+    affiliate: {
+      id: ada.id,
+      name: ada.name,
+      email: ada.email,
+      code: "ada-1f2e3d",
+      status: "approved",
+      payoutMethod: "wise",
+    },
+    currency: "usd",
+    minimum: 5000,
+    pending: 0,
+  };
+  await page.route("**/api/admin/affiliates/statements/2026-10", (route) =>
+    route.fulfill({
+      json: {
+        month: "2026-10",
+        closed: true,
+        terms,
+        rows: [
+          paid
+            ? {
+                ...row,
+                owed: 0,
+                paid: 5000,
+                payable: false,
+                commissions: [{ ...commission, status: "paid" }],
+              }
+            : {
+                ...row,
+                owed: 5000,
+                paid: 0,
+                payable: true,
+                commissions: [commission],
+              },
+        ],
+        totals: [
+          {
+            currency: "usd",
+            owed: paid ? 0 : 5000,
+            paid: paid ? 5000 : 0,
+            pending: 0,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    `**/api/admin/affiliates/${ada.id}/payout-details`,
+    (route) =>
+      route.fulfill({
+        json: { payoutMethod: "wise", payoutDetails: "ada@example.com" },
+      }),
+  );
+  await page.route("**/api/admin/affiliates/payouts", (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({
+      affiliateId: ada.id,
+      month: "2026-10",
+      currency: "usd",
+      amount: 5000,
+      method: "wise",
+      reference: "Wise 1001",
+    });
+    paid = true;
+    return route.fulfill({
+      status: 201,
+      json: {
+        id: "payout_1",
+        affiliate: { id: ada.id, name: ada.name },
+        month: "2026-10",
+        currency: "usd",
+        amount: 5000,
+        method: "wise",
+        reference: "Wise 1001",
+        paidAt: "2026-11-02T09:00:00.000Z",
+        recordedBy: { id: "user_e2e", name: "Grace" },
+        commissionIds: [commission.id],
+      },
+    });
+  });
+
+  await page.goto("/admin/affiliates");
+  await expect(
+    page.getByRole("heading", { name: "Affiliate admin" }),
+  ).toBeVisible();
+  await expect(page.getByText(application.pitch)).toBeVisible();
+  await page.getByRole("button", { name: "Approve Ada" }).click();
+  await expect(page.getByText("No applications waiting.")).toBeVisible();
+
+  await page.goto("/admin/affiliates?tab=statement&month=2026-10");
+  await expect(page.getByText("$50.00 owed").first()).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Download CSV" }),
+  ).toHaveAttribute("href", "/api/admin/affiliates/statements/2026-10/export");
+  await page.getByRole("button", { name: "Show payout details" }).click();
+  await expect(page.getByText("Wise: ada@example.com")).toBeVisible();
+  await page.getByLabel("Reference (optional)").fill("Wise 1001");
+  await page.getByRole("button", { name: "Record $50.00 paid" }).click();
+  await expect(page.getByText("Recorded $50.00 paid.")).toBeVisible();
+  await expect(page.getByText("$50.00 paid").first()).toBeVisible();
+});
