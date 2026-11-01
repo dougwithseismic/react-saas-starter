@@ -1,4 +1,5 @@
 import {
+  bigint,
   date,
   index,
   integer,
@@ -11,19 +12,22 @@ import { user } from "./auth.js";
 import { organization } from "./organizations.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
+// Money in the currency's smallest unit. bigint, so a large invoice in a
+// currency with big numbers can't overflow and fail the billing webhook.
+const money = (name: string) => bigint(name, { mode: "number" });
 
 // One row per person who applied. The code is given on approval and never
-// changes, so links already shared keep working. Deleting the account takes
-// the affiliate's referrals, commissions and payouts with it.
+// changes, so links already shared keep working. When the person deletes
+// their account the row stays, closed and without their details, because
+// their commissions and payouts are the business's records.
 export const affiliates = pgTable(
   "affiliates",
   {
     id: text("id").primaryKey(),
     userId: text("user_id")
-      .notNull()
       .unique()
-      .references(() => user.id, { onDelete: "cascade" }),
-    // applied, approved, rejected or suspended.
+      .references(() => user.id, { onDelete: "set null" }),
+    // applied, approved, rejected, suspended or closed.
     status: text("status").notNull(),
     code: text("code").unique(),
     website: text("website"),
@@ -100,17 +104,18 @@ export const affiliateReferrals = pgTable(
 );
 
 // Payouts a person made outside the app (bank, PayPal, Wise) and recorded.
+// They are bookkeeping, so nothing deletes them with the affiliate.
 export const affiliatePayouts = pgTable(
   "affiliate_payouts",
   {
     id: text("id").primaryKey(),
     affiliateId: text("affiliate_id")
       .notNull()
-      .references(() => affiliates.id, { onDelete: "cascade" }),
+      .references(() => affiliates.id),
     // The statement month it pays, YYYY-MM.
     month: text("month").notNull(),
     currency: text("currency").notNull(),
-    amount: integer("amount").notNull(),
+    amount: money("amount").notNull(),
     method: text("method").notNull(),
     reference: text("reference"),
     paidAt: at("paid_at").notNull(),
@@ -127,31 +132,35 @@ export const affiliatePayouts = pgTable(
 
 // One commission per paid invoice of an attributed organisation, written by
 // the billing webhook in the same transaction as the Stripe event id. Amounts
-// are in the invoice currency's smallest unit. Rows outlive the organisation,
-// so money earned isn't lost when a customer leaves.
+// are in the invoice currency's smallest unit. Rows outlive the organisation
+// and the affiliate's account, so money earned and paid stays on the books.
 export const affiliateCommissions = pgTable(
   "affiliate_commissions",
   {
     id: text("id").primaryKey(),
     affiliateId: text("affiliate_id")
       .notNull()
-      .references(() => affiliates.id, { onDelete: "cascade" }),
+      .references(() => affiliates.id),
     organizationId: text("organization_id").references(() => organization.id, {
       onDelete: "set null",
     }),
     invoiceId: text("invoice_id").notNull().unique(),
     stripeEventId: text("stripe_event_id").notNull(),
     currency: text("currency").notNull(),
-    amountPaid: integer("amount_paid").notNull(),
-    tax: integer("tax").notNull(),
+    amountPaid: money("amount_paid").notNull(),
+    tax: money("tax").notNull(),
     // amountPaid less tax: what the rate applies to.
-    base: integer("base").notNull(),
+    base: money("base").notNull(),
     rateBasisPoints: integer("rate_basis_points").notNull(),
-    // The commission as earned, and what is left after refunds.
-    earned: integer("earned").notNull(),
-    amount: integer("amount").notNull(),
-    // How much of the invoice's payment Stripe has refunded.
-    refunded: integer("refunded").default(0).notNull(),
+    // The commission as earned, and what is left after refunds and
+    // chargebacks.
+    earned: money("earned").notNull(),
+    amount: money("amount").notNull(),
+    // How much of the invoice's payment Stripe has refunded so far, and how
+    // much a lost chargeback took. Kept apart because Stripe reports each as
+    // its own running total.
+    refunded: money("refunded").default(0).notNull(),
+    disputed: money("disputed").default(0).notNull(),
     // pending, approved, paid or reversed.
     status: text("status").notNull(),
     earnedAt: at("earned_at").notNull(),
@@ -173,3 +182,14 @@ export const affiliateCommissions = pgTable(
     index("affiliate_commissions_payout_idx").on(t.payoutId),
   ],
 );
+
+// A refund or lost chargeback that Stripe delivered before the invoice's
+// paid event. The commission takes it into account when it is written, then
+// the row goes.
+export const affiliateEarlyRefunds = pgTable("affiliate_early_refunds", {
+  invoiceId: text("invoice_id").primaryKey(),
+  refunded: money("refunded").default(0).notNull(),
+  disputed: money("disputed").default(0).notNull(),
+  refundedAt: at("refunded_at").notNull(),
+  createdAt: at("created_at").defaultNow().notNull(),
+});
