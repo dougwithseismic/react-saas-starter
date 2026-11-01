@@ -135,25 +135,43 @@ export function createBilling(
       });
     return member;
   }
-  // The invoice a refunded charge paid. Older API versions name it on the
-  // charge; newer ones only through the invoice's payments.
-  async function refundedInvoice(
+  // The invoice a payment paid, for refunds and chargebacks. Older API
+  // versions name it on the charge; newer ones only through the invoice's
+  // payments.
+  async function paymentInvoice(
     stripeGateway: BillingGateway,
-    charge: Stripe.Charge,
+    payment: {
+      charge?: unknown;
+      payment_intent: string | { id: string } | null;
+    },
   ) {
-    const legacy = charge as unknown as {
-      invoice?: string | { id: string } | null;
-    };
-    if (legacy.invoice)
+    const legacy = payment.charge as
+      | { invoice?: string | { id: string } | null }
+      | null
+      | undefined;
+    if (legacy && typeof legacy === "object" && legacy.invoice)
       return typeof legacy.invoice === "string"
         ? legacy.invoice
         : legacy.invoice.id;
     const paymentIntent =
-      typeof charge.payment_intent === "string"
-        ? charge.payment_intent
-        : (charge.payment_intent?.id ?? null);
+      typeof payment.payment_intent === "string"
+        ? payment.payment_intent
+        : (payment.payment_intent?.id ?? null);
     if (!paymentIntent) return null;
     return stripeCall(() => stripeGateway.findInvoiceForPayment(paymentIntent));
+  }
+  function refundedInvoice(stripeGateway: BillingGateway, event: Stripe.Event) {
+    if (event.type === "charge.refunded")
+      return paymentInvoice(stripeGateway, {
+        charge: event.data.object,
+        payment_intent: event.data.object.payment_intent,
+      });
+    if (
+      event.type === "charge.dispute.closed" &&
+      event.data.object.status === "lost"
+    )
+      return paymentInvoice(stripeGateway, event.data.object);
+    return null;
   }
   async function customerId(organizationId: string) {
     const [row] = await db
@@ -291,10 +309,7 @@ export function createBilling(
         throw new HTTPException(400, { message: "Invalid Stripe signature" });
       }
       try {
-        const refundedInvoiceId =
-          event.type === "charge.refunded"
-            ? await refundedInvoice(gateway, event.data.object)
-            : null;
+        const refundedInvoiceId = await refundedInvoice(gateway, event);
         const result = await applyStripeEvent(db, event, {
           prices,
           hooks,

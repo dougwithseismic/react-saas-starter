@@ -10,6 +10,7 @@ import type {
   BillingHookContext,
   BillingHooks,
   BillingTransaction,
+  InvoiceRefunded,
 } from "./hooks.js";
 
 export type Capture = {
@@ -24,7 +25,8 @@ type Context = {
   prices: PlanPrices;
   hooks: BillingHooks;
   logger: Pick<Logger, "warn">;
-  // The invoice a refunded charge paid, looked up before the transaction.
+  // The invoice a refunded or disputed charge paid, looked up before the
+  // transaction.
   refundedInvoiceId?: string | null;
   captures: Capture[];
   afterCommit: Array<() => void>;
@@ -99,6 +101,9 @@ export async function applyStripeEvent(
         break;
       case "charge.refunded":
         await chargeRefunded(context, event.data.object);
+        break;
+      case "charge.dispute.closed":
+        await disputeClosed(context, event.data.object);
         break;
     }
     return { applied: true, captures: context.captures, afterCommit };
@@ -293,28 +298,71 @@ async function invoicePaid(context: Context, invoice: Stripe.Invoice) {
     await listener(paid, context.tx, context.hookContext);
 }
 
+// The organisation a customer belongs to, if it still exists. Unlike
+// organizationFor it makes no link and logs nothing, because a refund can
+// come after the organisation was deleted.
+async function knownOrganization(context: Context, customerId: string | null) {
+  if (!customerId) return null;
+  const [customer] = await context.tx
+    .select({ organizationId: schema.billingCustomers.organizationId })
+    .from(schema.billingCustomers)
+    .where(eq(schema.billingCustomers.stripeCustomerId, customerId))
+    .limit(1);
+  return customer?.organizationId ?? null;
+}
+
+async function invoiceRefunded(
+  context: Context,
+  refund: Omit<InvoiceRefunded, "eventId" | "refundedAt">,
+) {
+  for (const listener of context.hooks.invoiceRefunded ?? [])
+    await listener(
+      { ...refund, eventId: context.event.id, refundedAt: context.at },
+      context.tx,
+      context.hookContext,
+    );
+}
+
 // A refund on a charge that paid an invoice. Charges stopped naming their
 // invoice in API version 2025-03-31, so the webhook looks it up from Stripe
-// before the transaction (see refundedInvoiceId) and passes it in.
+// before the transaction (see refundedInvoiceId) and passes it in. The
+// listeners hear about it even when the organisation has been deleted:
+// money paid out on its invoices still has to be taken back.
 async function chargeRefunded(context: Context, charge: Stripe.Charge) {
   const invoiceId = context.refundedInvoiceId;
   if (!invoiceId) return; // Not an invoice payment.
-  const customerId = idOf(charge.customer);
-  const organizationId = await organizationFor(context, customerId, null);
-  if (!organizationId) return;
-  const refund = {
-    eventId: context.event.id,
+  await invoiceRefunded(context, {
     invoiceId,
-    organizationId,
+    organizationId: await knownOrganization(context, idOf(charge.customer)),
+    reason: "refund",
     chargeId: charge.id,
     amount: charge.amount,
     amountRefunded: charge.amount_refunded,
     currency: charge.currency,
     fullyRefunded: charge.refunded,
-    refundedAt: context.at,
-  };
-  for (const listener of context.hooks.invoiceRefunded ?? [])
-    await listener(refund, context.tx, context.hookContext);
+  });
+}
+
+// A chargeback that closed. Only a lost one takes money back; the disputed
+// amount counts like a refund of that much.
+async function disputeClosed(context: Context, dispute: Stripe.Dispute) {
+  if (dispute.status !== "lost") return;
+  const invoiceId = context.refundedInvoiceId;
+  if (!invoiceId) return;
+  const charge = typeof dispute.charge === "string" ? null : dispute.charge;
+  await invoiceRefunded(context, {
+    invoiceId,
+    organizationId: await knownOrganization(
+      context,
+      idOf(charge?.customer ?? null),
+    ),
+    reason: "chargeback",
+    chargeId: idOf(dispute.charge) ?? "",
+    amount: charge?.amount ?? dispute.amount,
+    amountRefunded: dispute.amount,
+    currency: dispute.currency,
+    fullyRefunded: false,
+  });
 }
 
 async function paymentFailed(context: Context, invoice: Stripe.Invoice) {

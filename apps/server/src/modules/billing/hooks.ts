@@ -22,15 +22,19 @@ export type InvoicePaid = {
   paidAt: Date;
 };
 
-// A refund on an invoice's payment. Stripe reports the running total, so
+// Money taken back from an invoice's payment: a refund, or a chargeback the
+// business lost. For a refund Stripe reports the running total, so
 // amountRefunded only grows; a listener that keeps the largest value it has
-// seen is safe against redelivery and out-of-order events.
+// seen is safe against redelivery and out-of-order events. For a chargeback
+// it is the disputed amount. The organisation is null when it has been
+// deleted since, as its Stripe customer link goes with it.
 export type InvoiceRefunded = {
   eventId: string;
   invoiceId: string;
-  organizationId: string;
+  organizationId: string | null;
+  reason: "refund" | "chargeback";
   chargeId: string;
-  // The payment and how much of it has been refunded so far.
+  // The payment, when known, and how much of it has been taken back.
   amount: number;
   amountRefunded: number;
   currency: string;

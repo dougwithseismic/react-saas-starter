@@ -157,7 +157,7 @@ The server starts without Loops, PostHog or Stripe and logs a warning that names
 Billing needs both Stripe keys on `server`. In the Stripe dashboard, in the same mode as the key:
 
 1. Create the Pro and Team prices and set `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM`.
-2. Add a webhook endpoint at `https://<web domain>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed` and `charge.refunded`, on API version `2026-10-28.endive` (the server's Stripe SDK version). Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
+2. Add a webhook endpoint at `https://<web domain>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and `charge.dispute.closed`, on API version `2026-10-28.endive` (the server's Stripe SDK version). Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
 3. In the Customer Portal settings, allow customers to update payment methods, cancel, and switch between the Pro and Team prices.
 
 Redeploy `server`, open an organisation's billing page and subscribe with a [test card](https://docs.stripe.com/testing). The plan shows as active once the webhook arrives; the endpoint's delivery log in Stripe shows each event answered with 200. Going live means repeating these steps with live mode keys, prices and endpoint.
