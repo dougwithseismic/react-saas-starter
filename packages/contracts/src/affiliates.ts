@@ -77,11 +77,14 @@ export function monthBounds(month: string) {
   };
 }
 
+// closed: the affiliate deleted their account. The row stays, without their
+// personal details, so the commissions and payouts it holds add up.
 export const affiliateStatuses = [
   "applied",
   "approved",
   "rejected",
   "suspended",
+  "closed",
 ] as const;
 export const affiliateStatusSchema = z.enum(affiliateStatuses);
 export type AffiliateStatus = z.infer<typeof affiliateStatusSchema>;
@@ -193,12 +196,13 @@ export const affiliateOverviewSchema = z.object({
 export type AffiliateOverview = z.infer<typeof affiliateOverviewSchema>;
 
 // What admins and the read token see of an affiliate. Payout details are
-// left out; admins fetch them one affiliate at a time when paying.
+// left out; admins fetch them one affiliate at a time when paying. A closed
+// affiliate has no account, so no user id or email, and a placeholder name.
 export const adminAffiliateSchema = z.object({
   id: z.string(),
-  userId: z.string(),
+  userId: z.string().nullable(),
   name: z.string(),
-  email: z.string(),
+  email: z.string().nullable(),
   status: affiliateStatusSchema,
   code: z.string().nullable(),
   link: z.string().nullable(),
@@ -251,7 +255,7 @@ export const statementRowSchema = z.object({
   affiliate: z.object({
     id: z.string(),
     name: z.string(),
-    email: z.string(),
+    email: z.string().nullable(),
     code: z.string().nullable(),
     status: affiliateStatusSchema,
     payoutMethod: payoutMethodSchema,

@@ -255,13 +255,13 @@ export function createAffiliates(
         schema.affiliates,
         eq(schema.affiliates.id, schema.affiliateCommissions.affiliateId),
       )
-      .innerJoin(affiliateUser, eq(affiliateUser.id, schema.affiliates.userId));
+      .leftJoin(affiliateUser, eq(affiliateUser.id, schema.affiliates.userId));
   }
   type CommissionResult = {
     commission: CommissionRow;
     payerId: string | null;
     payerName: string | null;
-    affiliateName: string;
+    affiliateName: string | null;
   };
   function commissionDto(row: CommissionResult): Commission {
     const c = row.commission;
@@ -293,7 +293,10 @@ export function createAffiliates(
   }
   const adminCommissionDto = (row: CommissionResult): AdminCommission => ({
     ...commissionDto(row),
-    affiliate: { id: row.commission.affiliateId, name: row.affiliateName },
+    affiliate: {
+      id: row.commission.affiliateId,
+      name: row.affiliateName ?? deletedName,
+    },
   });
 
   function ownDto(row: AffiliateRow) {
@@ -321,7 +324,7 @@ export function createAffiliates(
         email: schema.user.email,
       })
       .from(schema.affiliates)
-      .innerJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
+      .leftJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
       .where(where)
       .orderBy(desc(schema.affiliates.appliedAt));
     const stats = await statsFor(rows.map((row) => row.affiliate.id));
@@ -331,7 +334,7 @@ export function createAffiliates(
       return {
         id: affiliate.id,
         userId: affiliate.userId,
-        name,
+        name: name ?? deletedName,
         email,
         status: affiliateStatusSchema.parse(affiliate.status),
         code: affiliate.code,
@@ -461,7 +464,7 @@ export function createAffiliates(
             email: schema.user.email,
           })
           .from(schema.affiliates)
-          .innerJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
+          .leftJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
           .where(inArray(schema.affiliates.id, affiliateIds))
       : [];
     const byId = new Map(people.map((person) => [person.id, person]));
@@ -473,7 +476,7 @@ export function createAffiliates(
       rows.push({
         affiliate: {
           id: person.id,
-          name: person.name,
+          name: person.name ?? deletedName,
           email: person.email,
           code: person.code,
           status: affiliateStatusSchema.parse(person.status),
@@ -533,7 +536,7 @@ export function createAffiliates(
         schema.affiliates,
         eq(schema.affiliates.id, schema.affiliatePayouts.affiliateId),
       )
-      .innerJoin(affiliateUser, eq(affiliateUser.id, schema.affiliates.userId))
+      .leftJoin(affiliateUser, eq(affiliateUser.id, schema.affiliates.userId))
       .leftJoin(
         schema.user,
         eq(schema.user.id, schema.affiliatePayouts.recordedBy),
@@ -553,7 +556,7 @@ export function createAffiliates(
       : [];
     return rows.map(({ payout, affiliateName, recorderName }) => ({
       id: payout.id,
-      affiliate: { id: payout.affiliateId, name: affiliateName },
+      affiliate: { id: payout.affiliateId, name: affiliateName ?? deletedName },
       month: payout.month,
       currency: payout.currency,
       amount: payout.amount,
@@ -679,7 +682,7 @@ export function createAffiliates(
       const [row] = await db
         .select()
         .from(schema.affiliates)
-        .innerJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
+        .leftJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
         .where(eq(schema.affiliates.id, affiliateId))
         .limit(1);
       if (!row) throw notFound();
@@ -690,7 +693,7 @@ export function createAffiliates(
       for (let attempt = 0; ; attempt++) {
         const code =
           rule.to === "approved" && !row.affiliates.code
-            ? newCode(row.user.name)
+            ? newCode(row.user?.name ?? "")
             : row.affiliates.code;
         try {
           const [updated] = await db

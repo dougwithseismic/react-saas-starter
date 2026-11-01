@@ -112,7 +112,9 @@ function AffiliateFacts({ affiliate }: { affiliate: AdminAffiliate }) {
           statusLabels[affiliate.status],
           payoutMethodLabels[affiliate.payoutMethod],
           `applied ${formatDate(affiliate.appliedAt)}`,
-        ].join(" · ")}
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </p>
       {affiliate.website && (
         <p>
@@ -413,7 +415,9 @@ function StatementLine({ row, month }: { row: StatementRow; month: string }) {
             `${owed} owed`,
             `${formatMoney(row.paid, row.currency)} paid`,
             `${formatMoney(row.pending, row.currency)} pending`,
-          ].join(" · ")}
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         {row.owed > 0 && !row.payable && (
           <p>

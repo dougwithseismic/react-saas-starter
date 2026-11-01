@@ -118,5 +118,21 @@ export function createReferrals(db: Database, options: Options) {
         .returning({ affiliateId: schema.affiliateReferrals.affiliateId });
       return row?.affiliateId ?? null;
     },
+    // Runs before Better Auth deletes an account. An affiliate's row stays,
+    // because the commissions and payouts on it are the business's records,
+    // but it is closed and loses what they told us: website, pitch and
+    // payout details. The database unlinks the account itself.
+    async closeAccount(userId: string) {
+      await db
+        .update(schema.affiliates)
+        .set({
+          status: "closed",
+          userId: null,
+          website: null,
+          pitch: "",
+          payoutDetails: "",
+        })
+        .where(eq(schema.affiliates.userId, userId));
+    },
   };
 }

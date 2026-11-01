@@ -15,7 +15,8 @@ function failed(logger: Pick<Logger, "warn">, step: string, error: unknown) {
 
 // Reads the referral cookie when someone signs up and when they create an
 // organisation. Attribution never blocks either: a failure is logged and the
-// account action goes ahead unattributed.
+// account action goes ahead unattributed. When an affiliate deletes their
+// account, their affiliate row is closed and stripped of personal details.
 export function affiliatePlugin(
   referrals: Referrals,
   logger: Pick<Logger, "warn">,
@@ -38,6 +39,13 @@ export function affiliatePlugin(
                   } catch (error) {
                     failed(logger, "signup", error);
                   }
+                },
+              },
+              delete: {
+                // Unlike attribution this one can fail the deletion: an
+                // account must not go while its payout details stay.
+                before: async (user) => {
+                  await referrals.closeAccount(user.id);
                 },
               },
             },

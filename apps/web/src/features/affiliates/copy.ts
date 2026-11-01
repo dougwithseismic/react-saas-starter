@@ -35,6 +35,7 @@ export const statusLabels: Record<AffiliateStatus, string> = {
   approved: "Approved",
   rejected: "Not approved",
   suspended: "Paused",
+  closed: "Account deleted",
 };
 export const commissionLabels: Record<CommissionStatus, string> = {
   pending: "Pending",
