@@ -7,7 +7,7 @@ import {
   affiliateTerms,
   type Commission,
 } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
@@ -93,9 +93,17 @@ test("affiliates refer, earn, get approved and get paid", {
       return paymentInvoices.get(paymentIntentId) ?? null;
     },
   };
+  const logged: unknown[][] = [];
+  const logger = {
+    warn() {},
+    error(...args: unknown[]) {
+      logged.push(args);
+    },
+  };
   const affiliates = createAffiliates(db, env, {
     terms,
     analytics,
+    logger,
     now: () => clock,
   });
   const billing = createBilling(db, env, {
@@ -108,6 +116,8 @@ test("affiliates refer, earn, get approved and get paid", {
   const users: string[] = [];
   const orgs: string[] = [];
   const events: string[] = [];
+  const invoices: string[] = [];
+  const affiliateIds: string[] = [];
   const ipBase = randomInt(1, 200);
   let signups = 0;
 
@@ -148,6 +158,7 @@ test("affiliates refer, earn, get approved and get paid", {
       body?: unknown;
       method?: string;
       token?: string;
+      authorization?: string;
     } = {},
   ) {
     const method =
@@ -159,6 +170,9 @@ test("affiliates refer, earn, get approved and get paid", {
         "content-type": "application/json",
         ...(options.cookie ? { cookie: options.cookie } : {}),
         ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+        ...(options.authorization
+          ? { authorization: options.authorization }
+          : {}),
       },
       ...(options.body === undefined
         ? {}
@@ -206,6 +220,7 @@ test("affiliates refer, earn, get approved and get paid", {
     const invoice = event.data.object;
     event.id = `evt_invoice_paid_${key}_${suffix}`;
     invoice.id = `in_${key}_${suffix}`;
+    invoices.push(invoice.id);
     invoice.amount_due = amounts.paid;
     invoice.amount_paid = amounts.paid;
     invoice.subtotal = amounts.paid - amounts.tax;
@@ -245,6 +260,23 @@ test("affiliates refer, earn, get approved and get paid", {
     charge.amount_refunded = refunded;
     charge.refunded = refunded >= amount;
     paymentInvoices.set(charge.payment_intent, invoiceId);
+    return JSON.stringify(event);
+  }
+  function disputeClosed(
+    key: string,
+    invoiceId: string,
+    amount: number,
+    status: "lost" | "won",
+  ) {
+    const event = fixture("charge.dispute.closed");
+    const dispute = event.data.object;
+    event.id = `evt_dispute_closed_${key}_${suffix}`;
+    dispute.id = `dp_${key}_${suffix}`;
+    dispute.charge = `ch_${invoiceId}`;
+    dispute.payment_intent = `pi_${invoiceId}`;
+    dispute.amount = amount;
+    dispute.status = status;
+    paymentInvoices.set(dispute.payment_intent, invoiceId);
     return JSON.stringify(event);
   }
   async function deliver(payload: string) {
@@ -377,6 +409,22 @@ test("affiliates refer, earn, get approved and get paid", {
       (await call(applicationsPath, { token: `${readToken}x` })).status,
       401,
     );
+    // HTTP Basic auth in front of a staging site isn't a token attempt, so
+    // an admin's session still works behind it.
+    const basic = "Basic dXNlcjpzdGFnaW5nLXBhc3N3b3Jk";
+    assert.equal(
+      (
+        await call(applicationsPath, {
+          cookie: grace.cookie,
+          authorization: basic,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await call(applicationsPath, { authorization: basic })).status,
+      401,
+    );
     const waiting = await ok<{
       applications: { id: string; userId: string; status: string }[];
     }>(await call(applicationsPath, { token: readToken }));
@@ -387,6 +435,7 @@ test("affiliates refer, earn, get approved and get paid", {
       (row) => row.userId === bo.id,
     );
     assert.ok(adaApplication && boApplication);
+    affiliateIds.push(adaApplication.id, boApplication.id);
     assert.ok(!("payoutDetails" in adaApplication));
     const decide = (id: string, decision: string, options = {}) =>
       call(`/api/admin/affiliates/${id}/decision`, {
@@ -778,12 +827,26 @@ test("affiliates refer, earn, get approved and get paid", {
       { id: grace.id, name: "Grace" },
     );
 
-    // A refund after the payout is recorded but leaves the commission paid.
-    await deliver(chargeRefunded("a1", a.invoiceId, 12000, 12000));
-    const [late] = await commissionFor(a.invoiceId);
+    // A refund or a lost chargeback after the payout is recorded but leaves
+    // the commission paid.
+    await deliver(chargeRefunded("a1", a.invoiceId, 12000, 3000));
+    let [late] = await commissionFor(a.invoiceId);
     assert.equal(late?.status, "paid");
     assert.equal(late?.amount, 2000);
-    assert.equal(late?.refunded, 12000);
+    assert.equal(late?.refunded, 3000);
+    await deliver(disputeClosed("a", a.invoiceId, 9000, "lost"));
+    [late] = await commissionFor(a.invoiceId);
+    assert.equal(late?.status, "paid");
+    assert.equal(late?.amount, 2000);
+    assert.equal(late?.refunded, 3000);
+    assert.equal(late?.disputed, 9000);
+    const settledList = await ok<{ commissions: Commission[] }>(
+      await call(
+        `/api/admin/affiliates/commissions?affiliateId=${adaApplication.id}&status=paid`,
+        { cookie: grace.cookie },
+      ),
+    );
+    assert.equal(settledList.commissions[0]?.refunded, 12000);
 
     // Commissions stop after the configured months.
     const lastMonth = invoicePaid("m11", kestrel, addMonths(start, 11), {
@@ -822,6 +885,262 @@ test("affiliates refer, earn, get approved and get paid", {
       list.affiliates.find((row) => row.id === boApplication.id)?.status,
       "suspended",
     );
+
+    // A refund after the organisation was deleted still reverses the
+    // commission, though the organisation's Stripe customer link is gone.
+    const falcon = await createOrganization("Falcon", lin.cookie);
+    const f = invoicePaid("falcon", falcon, new Date(start.getTime() + day), {
+      paid: 5000,
+      tax: 0,
+    });
+    await deliver(f.payload);
+    assert.equal((await commissionFor(f.invoiceId))[0]?.status, "pending");
+    await ok(
+      await call("/api/auth/organization/delete", {
+        cookie: lin.cookie,
+        body: { organizationId: falcon },
+      }),
+    );
+    await deliver(chargeRefunded("falcon", f.invoiceId, 5000, 5000));
+    const [gone] = await commissionFor(f.invoiceId);
+    assert.equal(gone?.status, "reversed");
+    assert.equal(gone?.amount, 0);
+    assert.equal(gone?.organizationId, null);
+
+    // A refund Stripe delivers before the invoice's paid event still counts:
+    // a partial one shrinks the commission, a full one reverses it.
+    const paidAt = new Date(start.getTime() + 40 * day);
+    const e1 = invoicePaid("e1", kestrel, paidAt, { paid: 10000, tax: 0 });
+    await deliver(chargeRefunded("e1", e1.invoiceId, 10000, 2500));
+    await deliver(e1.payload);
+    const [shrunk] = await commissionFor(e1.invoiceId);
+    assert.equal(shrunk?.status, "pending");
+    assert.equal(shrunk?.earned, 2000);
+    assert.equal(shrunk?.amount, 1500);
+    assert.equal(shrunk?.refunded, 2500);
+    const e2 = invoicePaid("e2", kestrel, paidAt, { paid: 10000, tax: 0 });
+    await deliver(chargeRefunded("e2", e2.invoiceId, 10000, 10000));
+    await deliver(e2.payload);
+    const [reversedEarly] = await commissionFor(e2.invoiceId);
+    assert.equal(reversedEarly?.status, "reversed");
+    assert.equal(reversedEarly?.amount, 0);
+    assert.ok(reversedEarly?.reversedAt);
+    assert.deepEqual(
+      await db
+        .select()
+        .from(schema.affiliateEarlyRefunds)
+        .where(
+          inArray(schema.affiliateEarlyRefunds.invoiceId, [
+            e1.invoiceId,
+            e2.invoiceId,
+          ]),
+        ),
+      [],
+    );
+    // And when both arrive at once.
+    const together = [1, 2, 3, 4, 5, 6].map((n) =>
+      invoicePaid(`t${n}`, kestrel, paidAt, { paid: 10000, tax: 0 }),
+    );
+    await Promise.all(
+      together.flatMap((invoice, n) => {
+        const refund = chargeRefunded(`t${n}`, invoice.invoiceId, 10000, 5000);
+        return n % 2
+          ? [deliver(refund), deliver(invoice.payload)]
+          : [deliver(invoice.payload), deliver(refund)];
+      }),
+    );
+    for (const invoice of together)
+      assert.equal(
+        (await commissionFor(invoice.invoiceId))[0]?.amount,
+        1000,
+        invoice.invoiceId,
+      );
+
+    // Amounts past 2^31 fit.
+    const big = invoicePaid("big", kestrel, paidAt, {
+      paid: 3_000_000_000,
+      tax: 0,
+    });
+    await deliver(big.payload);
+    const [large] = await commissionFor(big.invoiceId);
+    assert.equal(large?.amountPaid, 3_000_000_000);
+    assert.equal(large?.amount, 600_000_000);
+
+    // An error in the affiliate code skips the commission and is logged,
+    // and billing's own work in the same event still commits.
+    const refused = invoicePaid("refused", kestrel, paidAt, {
+      paid: 5000,
+      tax: 0,
+    });
+    const constraint = `affiliates_test_refuse_${suffix}`;
+    await db.insert(schema.subscriptions).values({
+      id: `sub_${suffix}`,
+      organizationId: kestrel,
+      stripeCustomerId: `cus_${kestrel}`,
+      plan: "pro",
+      status: "past_due",
+      paymentFailedAt: start,
+      stripeEventAt: start,
+    });
+    await db.execute(
+      sql.raw(
+        `alter table affiliate_commissions add constraint ${constraint} check (invoice_id <> '${refused.invoiceId}') not valid`,
+      ),
+    );
+    try {
+      assert.equal((await deliver(refused.payload)).duplicate, false);
+    } finally {
+      await db.execute(
+        sql.raw(
+          `alter table affiliate_commissions drop constraint ${constraint}`,
+        ),
+      );
+    }
+    assert.equal((await commissionFor(refused.invoiceId)).length, 0);
+    const [recovered] = await db
+      .select({ paymentFailedAt: schema.subscriptions.paymentFailedAt })
+      .from(schema.subscriptions)
+      .where(eq(schema.subscriptions.id, `sub_${suffix}`));
+    assert.equal(recovered?.paymentFailedAt, null);
+    assert.ok(
+      logged.some(
+        ([fields]) =>
+          (fields as { invoiceId?: string }).invoiceId === refused.invoiceId,
+      ),
+    );
+
+    // A lost chargeback reverses a commission; a won one changes nothing.
+    const d1 = invoicePaid("d1", kestrel, paidAt, { paid: 5000, tax: 0 });
+    const d2 = invoicePaid("d2", kestrel, paidAt, { paid: 5000, tax: 0 });
+    await deliver(d1.payload);
+    await deliver(d2.payload);
+    await deliver(disputeClosed("d1", d1.invoiceId, 5000, "lost"));
+    await deliver(disputeClosed("d2", d2.invoiceId, 5000, "won"));
+    const [lost] = await commissionFor(d1.invoiceId);
+    assert.equal(lost?.status, "reversed");
+    assert.equal(lost?.amount, 0);
+    assert.equal(lost?.disputed, 5000);
+    const [won] = await commissionFor(d2.invoiceId);
+    assert.equal(won?.status, "pending");
+    assert.equal(won?.amount, 1000);
+
+    // When an affiliate deletes their account, their commissions and payouts
+    // stay, without their personal details, and the statements still add up.
+    const adaRecords = async () => ({
+      commissions: (
+        await db
+          .select({
+            id: schema.affiliateCommissions.id,
+            amount: schema.affiliateCommissions.amount,
+            status: schema.affiliateCommissions.status,
+          })
+          .from(schema.affiliateCommissions)
+          .where(eq(schema.affiliateCommissions.affiliateId, adaApplication.id))
+      ).sort((x, y) => x.id.localeCompare(y.id)),
+      payouts: await db
+        .select({
+          id: schema.affiliatePayouts.id,
+          amount: schema.affiliatePayouts.amount,
+          paidAt: schema.affiliatePayouts.paidAt,
+          recordedBy: schema.affiliatePayouts.recordedBy,
+        })
+        .from(schema.affiliatePayouts)
+        .where(eq(schema.affiliatePayouts.affiliateId, adaApplication.id)),
+    });
+    type Month = {
+      rows: {
+        affiliate: { id: string; name: string; email: string | null };
+        owed: number;
+        paid: number;
+        pending: number;
+      }[];
+      totals: unknown[];
+    };
+    const statementOf = async (month: string) =>
+      ok<Month>(
+        await call(`/api/admin/affiliates/statements/${month}`, {
+          token: readToken,
+        }),
+      );
+    const recordsBefore = await adaRecords();
+    const octoberBefore = await statementOf("2026-10");
+    assert.ok(recordsBefore.commissions.length > 1);
+    assert.equal(recordsBefore.payouts.length, 1);
+    await ok(
+      await call("/api/auth/organization/delete", {
+        cookie: ada.cookie,
+        body: { organizationId: own },
+      }),
+    );
+    await ok(
+      await call("/api/auth/delete-user", {
+        cookie: ada.cookie,
+        body: { password: "correct-horse-battery-staple" },
+      }),
+    );
+    assert.deepEqual(await adaRecords(), recordsBefore);
+    const [closed] = await db
+      .select()
+      .from(schema.affiliates)
+      .where(eq(schema.affiliates.id, adaApplication.id));
+    assert.equal(closed?.status, "closed");
+    assert.equal(closed?.userId, null);
+    assert.equal(closed?.website, null);
+    assert.equal(closed?.pitch, "");
+    assert.equal(closed?.payoutDetails, "");
+    assert.equal(closed?.code, adaCode);
+    const octoberAfter = await statementOf("2026-10");
+    assert.deepEqual(octoberAfter.totals, octoberBefore.totals);
+    const adaAfter = octoberAfter.rows.find(
+      (row) => row.affiliate.id === adaApplication.id,
+    );
+    const adaBefore = octoberBefore.rows.find(
+      (row) => row.affiliate.id === adaApplication.id,
+    );
+    assert.equal(adaAfter?.paid, 2000);
+    assert.deepEqual(
+      [adaAfter?.owed, adaAfter?.paid, adaAfter?.pending],
+      [adaBefore?.owed, adaBefore?.paid, adaBefore?.pending],
+    );
+    assert.equal(adaAfter?.affiliate.name, "Deleted account");
+    assert.equal(adaAfter?.affiliate.email, null);
+    const closedList = await ok<{
+      affiliates: { id: string; status: string; userId: string | null }[];
+    }>(await call("/api/admin/affiliates", { token: readToken }));
+    assert.deepEqual(
+      closedList.affiliates.find((row) => row.id === adaApplication.id),
+      {
+        ...closedList.affiliates.find((row) => row.id === adaApplication.id),
+        status: "closed",
+        userId: null,
+      },
+    );
+    const keptPayouts = await ok<{
+      payouts: { id: string; affiliate: { name: string } }[];
+    }>(
+      await call("/api/admin/affiliates/payouts?month=2026-10", {
+        cookie: grace.cookie,
+      }),
+    );
+    assert.equal(
+      keptPayouts.payouts.find((row) => row.id === recorded.id)?.affiliate.name,
+      "Deleted account",
+    );
+    assert.deepEqual(await visit(adaCode), {
+      accepted: false,
+      setCookie: null,
+    });
+    // A user deleted without going through the app keeps the affiliate row
+    // too, unlinked, so nothing it holds disappears.
+    await db.delete(schema.user).where(eq(schema.user.id, bo.id));
+    const [unlinked] = await db
+      .select({
+        userId: schema.affiliates.userId,
+        status: schema.affiliates.status,
+      })
+      .from(schema.affiliates)
+      .where(eq(schema.affiliates.id, boApplication.id));
+    assert.deepEqual(unlinked, { userId: null, status: "suspended" });
   } finally {
     for (const id of orgs)
       await db
@@ -831,6 +1150,22 @@ test("affiliates refer, earn, get approved and get paid", {
       await db
         .delete(schema.billingEvents)
         .where(inArray(schema.billingEvents.id, events));
+    // Affiliate records outlive accounts, so they're removed by hand.
+    if (affiliateIds.length) {
+      await db
+        .delete(schema.affiliateCommissions)
+        .where(inArray(schema.affiliateCommissions.affiliateId, affiliateIds));
+      await db
+        .delete(schema.affiliatePayouts)
+        .where(inArray(schema.affiliatePayouts.affiliateId, affiliateIds));
+      await db
+        .delete(schema.affiliates)
+        .where(inArray(schema.affiliates.id, affiliateIds));
+    }
+    if (invoices.length)
+      await db
+        .delete(schema.affiliateEarlyRefunds)
+        .where(inArray(schema.affiliateEarlyRefunds.invoiceId, invoices));
     for (const id of users)
       await db.delete(schema.user).where(eq(schema.user.id, id));
     await pool.end();

@@ -1,0 +1,27 @@
+{
+  "id": "evt_charge_dispute_closed_{{suffix}}",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1793606400,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": { "id": null, "idempotency_key": null },
+  "type": "charge.dispute.closed",
+  "data": {
+    "object": {
+      "id": "dp_{{suffix}}",
+      "object": "dispute",
+      "amount": 1900,
+      "balance_transactions": [],
+      "charge": "ch_{{suffix}}",
+      "created": 1793520001,
+      "currency": "usd",
+      "is_charge_refundable": false,
+      "livemode": false,
+      "metadata": {},
+      "payment_intent": "pi_{{suffix}}",
+      "reason": "fraudulent",
+      "status": "lost"
+    }
+  }
+}
