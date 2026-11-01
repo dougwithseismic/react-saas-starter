@@ -158,7 +158,7 @@ export const commissionSchema = z.object({
   // The commission as earned, and what is left of it after refunds.
   earned: z.number().int(),
   amount: z.number().int(),
-  // How much of the payment has been refunded.
+  // How much of the payment has been refunded or lost to a chargeback.
   refunded: z.number().int(),
   status: commissionStatusSchema,
   earnedAt: z.string(),
