@@ -80,7 +80,7 @@ export default function OrganisationsPage() {
           matching invitation below.
         </p>
       )}
-      <div className="grid">
+      <div className="card-grid">
         <Panel title="Your organisations">
           {orgs.isPending ? (
             <Loading />

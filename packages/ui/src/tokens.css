@@ -1,0 +1,216 @@
+/*
+ * Design tokens, measured from Framer's editor UI ("fresco" theme).
+ * Dark values are the editor's computed custom properties; light values are
+ * the fallbacks its stylesheet declares for the same properties.
+ * The shadcn variables below map onto these, so primitives and features only
+ * read the semantic names.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  /* Surfaces */
+  --fr-canvas: #eee;
+  --fr-panel: #fff;
+  --fr-panel-divider: #eee;
+  --fr-panel-item-active: #f3f3f3;
+  --fr-popover: #fff;
+  --fr-menu: #fff;
+  --fr-menu-active: #f2f2f2;
+  --fr-menu-separator: #eee;
+  --fr-tooltip: #fff;
+  --fr-modal: #fff;
+  --fr-card: #fff;
+  --fr-card-border: #00000012;
+  --fr-settings-divider: #00000012;
+  /* Text */
+  --fr-title: #222;
+  --fr-text: #666;
+  --fr-text-muted: #888;
+  --fr-text-active: #000;
+  --fr-label: #666;
+  --fr-menu-text: #333;
+  --fr-menu-text-disabled: #999;
+  --fr-tooltip-text: #222;
+  /* Controls */
+  --fr-button: #0000000d;
+  --fr-button-hover: #00000012;
+  --fr-button-text: #333;
+  --fr-input: #0000000d;
+  --fr-input-text: #222;
+  --fr-input-text-disabled: #bbb;
+  --fr-input-border-active: #00000012;
+  --fr-input-placeholder: #999;
+  --fr-segment-selected: #fff;
+  --fr-segment-divider: #e6e6e6;
+  --fr-toggle: #eee;
+  --fr-checkbox: #f5f5f5;
+  --fr-selection: #0000001a;
+  /* Accent and status */
+  --fr-tint: #09f;
+  --fr-tint-hover: #08f;
+  --fr-tint-active: #07f;
+  --fr-tint-dimmed: #009cf91a;
+  --fr-tint-badge: #0099ff14;
+  --fr-component: #85f;
+  --fr-destructive: #f24a58;
+  --fr-destructive-dimmed: #f24a581a;
+  --fr-warning: #eb9d28;
+  /* Data tables (Framer CMS) */
+  --fr-table-text: #999;
+  --fr-table-text-active: #000;
+  --fr-table-first-column: #555;
+  --fr-table-header: #999;
+  --fr-table-row-selected: #fcfcfc;
+  /* Elevation */
+  --fr-menu-shadow: 0px 3px 6px 0px #00000014, 0px 0px 0px 1px #0000000d;
+  --fr-popover-shadow: 0px 3px 6px 0px #00000014, 0px 0px 0px 1px #0000000d;
+  --fr-modal-shadow: 0px 3px 6px 0px #00000014, 0px 0px 0px 1px #0000000d;
+  --fr-toolbar-shadow: 0px 3px 6px 0px #00000014, 0px 0px 0px 1px #0000000d;
+  --fr-card-shadow:
+    0px 0.11px 0.24px 0px #31363b0a, 0px 0.31px 0.68px 0px #31363b05,
+    0px 0.75px 1.63px 0px #31363b05, 0px 2.5px 5.4px -1.27px #31363b03;
+  --fr-segment-shadow:
+    0px 0px 0px 1px #0000000a, 0px 1px 0px 0px #0000000a,
+    0px 2px 4px 0px #00000014;
+  --fr-checkbox-shadow: inset 0 0 0 1px #0000001a;
+
+  /* Dimensions (Framer's declared defaults) */
+  --fr-toolbar-height: 51px;
+  --fr-panel-width: 260px;
+  --fr-control-height: 30px;
+  --fr-row-height: 30px;
+  --fr-table-row-height: 51px;
+  --fr-radius: 8px;
+  --fr-radius-small: 5px;
+  --fr-radius-menu: 13px;
+  --fr-radius-card: 15px;
+  --fr-radius-toolbar: 18px;
+
+  /* Type */
+  --font-sans:
+    "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SFMono-Regular", Menlo, monospace;
+  --fr-font-size: 12px;
+  --fr-font-weight: 450;
+  --fr-font-weight-bold: 550;
+  --fr-line-height: 1.4;
+
+  /* shadcn semantic variables */
+  --background: var(--fr-panel);
+  --foreground: var(--fr-title);
+  --card: var(--fr-card);
+  --card-foreground: var(--fr-title);
+  --popover: var(--fr-menu);
+  --popover-foreground: var(--fr-menu-text);
+  --primary: var(--fr-tint);
+  --primary-foreground: #fff;
+  --secondary: var(--fr-button);
+  --secondary-foreground: var(--fr-button-text);
+  --muted: var(--fr-panel-item-active);
+  --muted-foreground: var(--fr-text);
+  --accent: var(--fr-menu-active);
+  --accent-foreground: var(--fr-text-active);
+  --destructive: var(--fr-destructive);
+  --border: var(--fr-panel-divider);
+  --input: var(--fr-input);
+  --ring: var(--fr-tint);
+  --radius: var(--fr-radius);
+}
+
+:root[data-theme="dark"] {
+  --fr-canvas: #171717;
+  --fr-panel: #111;
+  --fr-panel-divider: #212121;
+  --fr-panel-item-active: #1f1f1f;
+  --fr-popover: #1f1f1f;
+  --fr-menu: #242424;
+  --fr-menu-active: #2e2e2e;
+  --fr-menu-separator: #333;
+  --fr-tooltip: #242424;
+  --fr-modal: #111;
+  --fr-card: #ffffff08;
+  --fr-card-border: #ffffff08;
+  --fr-settings-divider: #ffffff0d;
+  --fr-title: #fff;
+  --fr-text: #999;
+  --fr-text-muted: #666;
+  --fr-text-active: #fff;
+  --fr-label: #ccc;
+  --fr-menu-text: #fff;
+  --fr-menu-text-disabled: #fff6;
+  --fr-tooltip-text: #fff;
+  --fr-button: #ffffff0f;
+  --fr-button-hover: #ffffff17;
+  --fr-button-text: #fff;
+  --fr-input: #ffffff0f;
+  --fr-input-text: #fff;
+  --fr-input-text-disabled: #777;
+  --fr-input-border-active: #ffffff12;
+  --fr-input-placeholder: #999;
+  --fr-segment-selected: #3b3b3b;
+  --fr-segment-divider: #444;
+  --fr-toggle: #444;
+  --fr-checkbox: #ffffff14;
+  --fr-selection: #ffffff26;
+  --fr-tint-dimmed: color(display-p3 0 0.6 1 / 0.06);
+  --fr-destructive-dimmed: #f24a5826;
+  --fr-warning: #f5bc66;
+  --fr-table-text: #666;
+  --fr-table-text-active: #fff;
+  --fr-table-first-column: #999;
+  --fr-table-header: #666;
+  --fr-table-row-selected: #161616;
+  --fr-menu-shadow: 0px 3px 6px 0px #00000014, 0px 0px 0px 1px #333;
+  --fr-popover-shadow:
+    0px 3px 6px 0px #00000014, inset 0px 0px 0px 1px #ffffff12;
+  --fr-modal-shadow: 0px 3px 6px 0px #00000014, inset 0px 0px 0px 1px #ffffff12;
+  --fr-toolbar-shadow:
+    0px 3px 6px 0px #00000014, inset 0px 0px 0px 1px #ffffff12;
+  --fr-card-shadow:
+    0px 0.11px 0.24px 0px #00000024, 0px 0.31px 0.68px 0px #00000014,
+    0px 0.75px 1.63px 0px #00000012, 0px 2.5px 5.4px -1.27px #0000000a;
+  --fr-segment-shadow: inset 0 0 0 1px #ffffff08;
+  --fr-checkbox-shadow: inset 0 0 0 1px #ffffff1a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-canvas: var(--fr-canvas);
+  --color-panel: var(--fr-panel);
+  --color-menu: var(--fr-menu);
+  --color-label: var(--fr-label);
+  --color-tint: var(--fr-tint);
+  --color-tint-dimmed: var(--fr-tint-badge);
+  --color-button: var(--fr-button);
+  --color-button-hover: var(--fr-button-hover);
+  --radius-sm: var(--fr-radius-small);
+  --radius-md: var(--fr-radius);
+  --radius-lg: var(--fr-radius-menu);
+  --radius-xl: var(--fr-radius-card);
+  --radius-2xl: var(--fr-radius-toolbar);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --shadow-menu: var(--fr-menu-shadow);
+  --shadow-popover: var(--fr-popover-shadow);
+  --shadow-toolbar: var(--fr-toolbar-shadow);
+  --shadow-card: var(--fr-card-shadow);
+}

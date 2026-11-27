@@ -165,9 +165,9 @@ test("a signed-in user reads the terms, applies and sees where they stand", asyn
   await expect(
     page.getByText("20% of what each customer you refer pays, after tax."),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Affiliate admin" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("link", { name: "Admin", exact: true }),
+  ).toHaveCount(0);
   await page.getByLabel("How will you share it?").fill(application.pitch);
   await page.getByLabel("Payout method").selectOption("wise");
   await page.getByLabel("Payout details").fill(application.payoutDetails);
@@ -183,6 +183,10 @@ test("an admin approves an application, opens the month and records a payout", a
   page,
 }) => {
   await signedIn(page, "admin");
+  // The admin panel's side bar counts things; this run doesn't need them.
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ status: 503, json: { message: "Not stubbed" } }),
+  );
   let decided = false;
   await page.route("**/api/admin/affiliates/applications", (route) =>
     route.fulfill({ json: { applications: decided ? [] : [ada] } }),

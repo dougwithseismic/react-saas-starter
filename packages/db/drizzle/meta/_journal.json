@@ -36,6 +36,13 @@
       "when": 1793557903639,
       "tag": "0004_affiliates",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795789331292,
+      "tag": "0005_pages",
+      "breakpoints": true
     }
   ]
 }

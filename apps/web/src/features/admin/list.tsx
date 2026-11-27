@@ -1,0 +1,186 @@
+import { Badge, Button, cn, SearchField, SidePanel, TableRow } from "@repo/ui";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
+
+/** The 51px bar above a table: title, count, search and actions. */
+export function ListToolbar({
+  title,
+  total,
+  search,
+  onSearch,
+  searchLabel,
+  children,
+}: {
+  title: string;
+  total?: number;
+  search?: string;
+  onSearch?: (value: string) => void;
+  searchLabel?: string;
+  children?: ReactNode;
+}) {
+  const [value, setValue] = useState(search ?? "");
+  useEffect(() => setValue(search ?? ""), [search]);
+  // Waits for a pause in typing before the URL (and the query) changes.
+  useEffect(() => {
+    if (!onSearch || value === (search ?? "")) return;
+    const timer = setTimeout(() => onSearch(value.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [value, search, onSearch]);
+  return (
+    <div className="flex h-12.75 shrink-0 items-center gap-2.5 border-border border-b px-2.5">
+      <h1 className="pl-2.5 font-[550] text-[12px] text-foreground">{title}</h1>
+      {total !== undefined && <Badge variant="count">{total}</Badge>}
+      <div className="flex-1" />
+      {onSearch && (
+        <SearchField
+          aria-label={searchLabel ?? `Search ${title.toLowerCase()}`}
+          placeholder="Search…"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          className="w-50 max-sm:w-36"
+        />
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function Pager({
+  page,
+  pageSize,
+  total,
+  onPage,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  onPage: (page: number) => void;
+}) {
+  if (total <= pageSize) return null;
+  const first = (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, total);
+  return (
+    <div className="flex h-12.75 shrink-0 items-center justify-end gap-1.25 border-border border-t px-2.5 text-muted-foreground">
+      <span className="mr-2.5">
+        {first}–{last} of {total}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Previous page"
+        disabled={page <= 1}
+        onClick={() => onPage(page - 1)}
+      >
+        <ChevronLeft />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Next page"
+        disabled={last >= total}
+        onClick={() => onPage(page + 1)}
+      >
+        <ChevronRight />
+      </Button>
+    </div>
+  );
+}
+
+/** A table row that selects on click or Enter, like a CMS item. */
+export function SelectableRow({
+  selected,
+  onSelect,
+  className,
+  ...props
+}: ComponentProps<"tr"> & { selected: boolean; onSelect: () => void }) {
+  return (
+    <TableRow
+      tabIndex={0}
+      aria-selected={selected}
+      data-state={selected ? "selected" : undefined}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
+      className={cn(
+        "cursor-default outline-none focus-visible:bg-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** The right-hand panel for the selected item. */
+export function Inspector({
+  title,
+  onClose,
+  children,
+}: {
+  title: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <SidePanel
+      side="right"
+      aria-label="Details"
+      className="max-[1099px]:fixed max-[1099px]:inset-y-0 max-[1099px]:right-0 max-[1099px]:z-20 max-[1099px]:shadow-popover"
+    >
+      <div className="flex h-12.75 shrink-0 items-center justify-between gap-2.5 pl-2.5">
+        <h2 className="truncate font-[550] text-[12px] text-foreground">
+          {title}
+        </h2>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Close details"
+          onClick={onClose}
+        >
+          <X />
+        </Button>
+      </div>
+      {children}
+    </SidePanel>
+  );
+}
+
+/** A read-only property in the inspector. */
+export function Fact({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid min-h-10 grid-cols-[90px_1fr] items-center gap-2.5 pl-2.5">
+      <span className="text-label">{label}</span>
+      <span className="min-w-0 truncate text-foreground">{children}</span>
+    </div>
+  );
+}
+
+export function EmptyRow({
+  columns,
+  children,
+}: {
+  columns: number;
+  children: ReactNode;
+}) {
+  return (
+    <tr>
+      <td colSpan={columns} className="h-25 text-center text-muted-foreground">
+        {children}
+      </td>
+    </tr>
+  );
+}

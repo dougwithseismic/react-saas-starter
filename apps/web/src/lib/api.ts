@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { ApiError } from "./auth-client";
 
 async function request<T extends z.ZodType>(
@@ -11,7 +11,7 @@ async function request<T extends z.ZodType>(
     credentials: "include",
     headers: { Accept: "application/json", ...init.headers },
   });
-  const data: unknown = await response.json();
+  const data: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const error = data as { error?: { message?: string; code?: string } };
     throw new ApiError(
@@ -40,4 +40,8 @@ export function post<T extends z.ZodType>(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+// DELETE answers 204 with no body.
+export async function remove(path: string): Promise<void> {
+  await request(path, z.null(), { method: "DELETE" });
 }

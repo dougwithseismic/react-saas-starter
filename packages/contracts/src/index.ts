@@ -34,6 +34,8 @@ export const organizationInputSchema = z.object({
 });
 export type User = z.infer<typeof userSchema>;
 
+export * from "./admin.js";
 export * from "./affiliates.js";
 export * from "./billing.js";
 export * from "./money.js";
+export * from "./pages.js";

@@ -108,7 +108,7 @@ export function AffiliateDetails({
   const { affiliate, stats, terms, commissions } = overview;
   const canApply = !affiliate || affiliate.status === "rejected";
   return (
-    <div className="grid">
+    <div className="card-grid">
       {affiliate && (
         <Panel title="Your status">
           <p className="plan-name">{statusLabels[affiliate.status]}</p>

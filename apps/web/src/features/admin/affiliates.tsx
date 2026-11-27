@@ -53,7 +53,7 @@ export default function AffiliateAdminPage() {
   // Last month by default: that is the one to pay.
   const month = search.month ?? previousMonth(currentMonth());
   return (
-    <main id="main-content" className="page">
+    <div className="page">
       <div className="page-title">
         <h1>Affiliate admin</h1>
         <p>
@@ -79,7 +79,7 @@ export default function AffiliateAdminPage() {
       {tab === "commissions" && <Commissions />}
       {tab === "statement" && <Statement month={month} />}
       {tab === "payouts" && <Payouts />}
-    </main>
+    </div>
   );
 }
 
@@ -301,7 +301,7 @@ function Statement({ month }: { month: string }) {
   const navigate = useNavigate();
   const statement = useQuery(statementOptions(month));
   return (
-    <div className="grid">
+    <div className="card-grid">
       <section className="wide">
         <Panel title={`Statement for ${month}`}>
           <div className="actions">

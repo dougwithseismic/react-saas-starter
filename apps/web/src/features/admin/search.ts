@@ -14,3 +14,11 @@ export const affiliateAdminSearch = z.object({
   tab: z.enum(adminTabs).optional().catch(undefined),
   month: monthSchema.optional().catch(undefined),
 });
+
+// Admin lists keep the search, the page and the selected row in the URL.
+export const adminListSearch = z.object({
+  q: z.string().max(200).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).optional().catch(undefined),
+  selected: z.string().max(200).optional().catch(undefined),
+});
+export type AdminListSearch = z.infer<typeof adminListSearch>;

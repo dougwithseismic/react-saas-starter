@@ -1,0 +1,116 @@
+import { ROOT_NODE, useNode } from "@craftjs/core";
+import { cn } from "@repo/ui";
+import {
+  createContext,
+  type ReactElement,
+  type RefObject,
+  useContext,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { createPortal } from "react-dom";
+import { iconFor } from "./icons";
+
+// The layer the selection outline draws on, and the canvas it tracks.
+export const OverlayContext = createContext<{
+  layer: RefObject<HTMLDivElement | null>;
+  viewport: RefObject<HTMLDivElement | null>;
+} | null>(null);
+
+/**
+ * Framer's selection chrome, drawn in screen space so it stays 1px at any
+ * zoom: a tint outline, and for the selection an 18px label above it.
+ */
+function NodeBox({
+  dom,
+  name,
+  selected,
+}: {
+  dom: HTMLElement;
+  name: string;
+  selected: boolean;
+}) {
+  const overlay = useContext(OverlayContext);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const layer = overlay?.layer.current;
+    const viewport = overlay?.viewport.current;
+    if (!layer || !viewport) return;
+    let frame = 0;
+    const place = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const element = ref.current;
+        if (!element) return;
+        const box = dom.getBoundingClientRect();
+        const origin = layer.getBoundingClientRect();
+        Object.assign(element.style, {
+          transform: `translate(${box.left - origin.left}px, ${box.top - origin.top}px)`,
+          width: `${box.width}px`,
+          height: `${box.height}px`,
+          visibility:
+            box.bottom < origin.top || box.top > origin.bottom
+              ? "hidden"
+              : "visible",
+        });
+      });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(dom);
+    observer.observe(viewport);
+    viewport.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    const timer = setInterval(place, 250);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      viewport.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+      clearInterval(timer);
+    };
+  }, [dom, overlay]);
+  const Icon = iconFor(name);
+  return (
+    <div
+      ref={ref}
+      data-overlay={selected ? "selected" : "hovered"}
+      className={cn(
+        "absolute top-0 left-0 border border-tint",
+        !selected && "border-tint/50",
+      )}
+    >
+      {selected && (
+        <div className="-top-5.5 absolute left-[-1px] flex h-4.5 items-center gap-1 whitespace-nowrap rounded-sm bg-tint py-0.75 pr-1.25 pl-0.75 font-[550] text-[10px] text-white leading-none">
+          <Icon className="size-3" />
+          {name}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Wraps every block in the editor: outlines on hover and selection, plus the label. */
+export function RenderNode({ render }: { render: ReactElement }) {
+  const { id, dom, name, selected, hovered } = useNode((node) => ({
+    dom: node.dom,
+    name:
+      (node.data.custom?.displayName as string | undefined) ??
+      node.data.displayName,
+    selected: node.events.selected,
+    hovered: node.events.hovered,
+  }));
+  const overlay = useContext(OverlayContext);
+  const layer = overlay?.layer.current;
+  return (
+    <>
+      {render}
+      {(selected || hovered) && id !== ROOT_NODE && dom && layer
+        ? createPortal(
+            <NodeBox dom={dom} name={name} selected={selected} />,
+            layer,
+          )
+        : null}
+    </>
+  );
+}

@@ -3,6 +3,8 @@ import type { Database } from "@repo/db";
 import type { Environment } from "../config/env.js";
 import type { AppEnv } from "../lib/context.js";
 import { accountRoutes } from "../modules/account/routes.js";
+import { adminRoutes } from "../modules/admin/routes.js";
+import { createAdmin } from "../modules/admin/service.js";
 import { affiliateRoutes } from "../modules/affiliates/routes.js";
 import type { Affiliates } from "../modules/affiliates/service.js";
 import type { Auth } from "../modules/auth/auth.js";
@@ -10,17 +12,22 @@ import { authRoutes } from "../modules/auth/routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
+import { pageRoutes } from "../modules/pages/routes.js";
+import { createPages, type Pages } from "../modules/pages/service.js";
 export function apiRoutes(
   db: Database,
   auth: Auth,
   env: Environment,
   billing: Billing,
   affiliates: Affiliates,
+  pages: Pages = createPages(db),
 ) {
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
     .route("/api", billingRoutes(auth, billing))
     .route("/api", affiliateRoutes(auth, affiliates, env))
+    .route("/api", adminRoutes(auth, createAdmin(db)))
+    .route("/api", pageRoutes(auth, pages))
     .route("/", healthRoutes(db));
 }

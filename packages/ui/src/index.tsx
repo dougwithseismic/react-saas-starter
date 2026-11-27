@@ -1,25 +1,26 @@
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { type ClassValue, clsx } from "clsx";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { twMerge } from "tailwind-merge";
-export function cn(...values: ClassValue[]) {
-  return twMerge(clsx(values));
-}
-export function Button({
-  className,
-  variant = "primary",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "danger";
-}) {
-  return (
-    <button
-      type="button"
-      className={cn("button", variant, className)}
-      {...props}
-    />
-  );
-}
+import type { ReactNode } from "react";
+import { Button } from "./components/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "./components/dialog";
+
+export * from "./components/badge";
+export * from "./components/button";
+export * from "./components/chrome";
+export * from "./components/dialog";
+export * from "./components/form";
+export * from "./components/menu";
+export * from "./components/separator";
+export * from "./components/table";
+export * from "./components/tabs";
+export { cn } from "./lib/utils";
+
 export function Panel({
   title,
   children,
@@ -34,6 +35,7 @@ export function Panel({
     </section>
   );
 }
+
 export function Feedback({
   error,
   notice,
@@ -56,43 +58,39 @@ export function Feedback({
     </>
   );
 }
+
 export function ConfirmAction({
   title,
   description,
   children,
   onConfirm,
   disabled = false,
+  confirmLabel = "Confirm",
 }: {
   title: string;
   description: string;
   children: ReactNode;
   onConfirm: () => void;
   disabled?: boolean;
+  confirmLabel?: string;
 }) {
   return (
-    <AlertDialog.Root>
-      <AlertDialog.Trigger asChild>
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
         <Button variant="danger" disabled={disabled}>
           {children}
         </Button>
-      </AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="dialog-overlay" />
-        <AlertDialog.Content className="dialog-content">
-          <AlertDialog.Title>{title}</AlertDialog.Title>
-          <AlertDialog.Description>{description}</AlertDialog.Description>
-          <div className="actions">
-            <AlertDialog.Cancel asChild>
-              <Button variant="secondary">Cancel</Button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action asChild>
-              <Button variant="danger" onClick={onConfirm}>
-                Confirm
-              </Button>
-            </AlertDialog.Action>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+        <div className="flex justify-end gap-2.5">
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>
+            {confirmLabel}
+          </AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

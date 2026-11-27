@@ -16,6 +16,17 @@ import { lazy, useEffect, useRef } from "react";
 const AccountPage = lazy(() => import("../features/account/page"));
 const AffiliatePage = lazy(() => import("../features/affiliates/page"));
 const AffiliateAdminPage = lazy(() => import("../features/admin/affiliates"));
+const AdminOverviewPage = lazy(() => import("../features/admin/overview"));
+const AdminUsersPage = lazy(() => import("../features/admin/users"));
+const AdminOrganisationsPage = lazy(
+  () => import("../features/admin/organisations"),
+);
+const AdminSubscriptionsPage = lazy(
+  () => import("../features/admin/subscriptions"),
+);
+const AdminPagesPage = lazy(() => import("../features/admin/pages"));
+const PageEditor = lazy(() => import("../features/editor/editor"));
+const PublicPage = lazy(() => import("../features/pages/public"));
 const BillingPage = lazy(() => import("../features/billing/page"));
 const AuthForm = lazy(() =>
   import("../features/auth/forms").then((module) => ({
@@ -24,7 +35,11 @@ const AuthForm = lazy(() =>
 );
 
 import { Loading } from "../components/query-state";
-import { affiliateAdminSearch } from "../features/admin/search";
+import {
+  adminListSearch,
+  affiliateAdminSearch,
+} from "../features/admin/search";
+import { AdminGate, AdminShell } from "../features/admin/shell";
 import {
   captureReferral,
   sendReferralVisit,
@@ -141,8 +156,8 @@ function Protected() {
             Affiliates
           </Link>
           {session.data?.user.role === "admin" && (
-            <Link to="/admin/affiliates" onClick={ui.closeNavigation}>
-              Affiliate admin
+            <Link to="/admin" onClick={ui.closeNavigation}>
+              Admin
             </Link>
           )}
         </nav>
@@ -226,23 +241,23 @@ const authRoutes = (
     component: () => <AuthForm mode={mode} />,
   }),
 );
+async function requireSession(location: { href: string }) {
+  let session: Awaited<ReturnType<typeof authClient.getSession>>["data"] = null;
+  try {
+    session = await queryClient.fetchQuery(sessionOptions);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401)
+      throw redirect({ to: "/sign-in", search: { redirect: location.href } });
+    throw error;
+  }
+  if (!session)
+    throw redirect({ to: "/sign-in", search: { redirect: location.href } });
+}
 const protectedRoute = createRoute({
   getParentRoute: () => root,
   id: "protected",
   component: Protected,
-  beforeLoad: async ({ location }) => {
-    let session: Awaited<ReturnType<typeof authClient.getSession>>["data"] =
-      null;
-    try {
-      session = await queryClient.fetchQuery(sessionOptions);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401)
-        throw redirect({ to: "/sign-in", search: { redirect: location.href } });
-      throw error;
-    }
-    if (!session)
-      throw redirect({ to: "/sign-in", search: { redirect: location.href } });
-  },
+  beforeLoad: ({ location }) => requireSession(location),
 });
 const account = createRoute({
   getParentRoute: () => protectedRoute,
@@ -266,12 +281,73 @@ const affiliates = createRoute({
   path: "/affiliates",
   component: AffiliatePage,
 });
-// The server decides who is an admin; this page shows its refusal otherwise.
+// The admin panel has its own Framer-style chrome. The role only decides what
+// is shown; the server refuses every admin call from anyone else.
+const adminRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/admin",
+  component: () => (
+    <AdminGate>
+      <AdminShell />
+    </AdminGate>
+  ),
+  beforeLoad: ({ location }) => requireSession(location),
+});
+const adminOverview = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/",
+  component: AdminOverviewPage,
+});
+const adminUsers = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "users",
+  component: AdminUsersPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
+const adminOrganisations = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "organisations",
+  component: AdminOrganisationsPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
+const adminSubscriptions = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "subscriptions",
+  component: AdminSubscriptionsPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
+const adminPages = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "pages",
+  component: AdminPagesPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
 const affiliateAdmin = createRoute({
-  getParentRoute: () => protectedRoute,
-  path: "/admin/affiliates",
-  component: AffiliateAdminPage,
+  getParentRoute: () => adminRoute,
+  path: "affiliates",
+  component: () => (
+    <div className="flex-1 overflow-y-auto">
+      <AffiliateAdminPage />
+    </div>
+  ),
   validateSearch: (search) => affiliateAdminSearch.parse(search),
+});
+// The editor fills the window, outside the admin shell.
+const pageEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/pages/$pageId/edit",
+  component: () => (
+    <AdminGate>
+      <PageEditor />
+    </AdminGate>
+  ),
+  beforeLoad: ({ location }) => requireSession(location),
+});
+// Published pages, public and without the site header.
+const publicPage = createRoute({
+  getParentRoute: () => root,
+  path: "/p/$slug",
+  component: PublicPage,
 });
 const invitation = createRoute({
   getParentRoute: () => protectedRoute,
@@ -289,14 +365,23 @@ captureReferral({
 export const router = createRouter({
   routeTree: root.addChildren([
     publicRoute.addChildren([home, ...authRoutes]),
+    publicPage,
     protectedRoute.addChildren([
       account,
       organisations,
       billing,
       affiliates,
-      affiliateAdmin,
       invitation,
     ]),
+    adminRoute.addChildren([
+      adminOverview,
+      adminUsers,
+      adminOrganisations,
+      adminSubscriptions,
+      adminPages,
+      affiliateAdmin,
+    ]),
+    pageEditor,
   ]),
   defaultPreload: "intent",
   defaultPendingComponent: Loading,

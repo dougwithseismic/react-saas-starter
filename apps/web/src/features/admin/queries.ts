@@ -1,0 +1,83 @@
+import {
+  adminOrganisationListSchema,
+  adminOverviewSchema,
+  adminSubscriptionListSchema,
+  adminUserDetailSchema,
+  adminUserListSchema,
+  pageListSchema,
+  pageSchema,
+} from "@repo/contracts";
+import { queryOptions } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+
+export const adminKey = ["admin"] as const;
+const pageSize = 50;
+
+function listPath(path: string, search: { q?: string; page?: number }) {
+  const params = new URLSearchParams({ pageSize: String(pageSize) });
+  if (search.q) params.set("q", search.q);
+  if (search.page) params.set("page", String(search.page));
+  return `${path}?${params}`;
+}
+
+export const overviewOptions = queryOptions({
+  queryKey: [...adminKey, "overview"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/overview", adminOverviewSchema, signal),
+});
+
+export const usersOptions = (search: { q?: string; page?: number }) =>
+  queryOptions({
+    queryKey: [...adminKey, "users", search.q ?? "", search.page ?? 1],
+    queryFn: ({ signal }) =>
+      api(listPath("/api/admin/users", search), adminUserListSchema, signal),
+    placeholderData: (previous) => previous,
+  });
+
+export const userOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "user", id],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/users/${encodeURIComponent(id)}`,
+        adminUserDetailSchema,
+        signal,
+      ),
+  });
+
+export const organisationsOptions = (search: { q?: string; page?: number }) =>
+  queryOptions({
+    queryKey: [...adminKey, "organisations", search.q ?? "", search.page ?? 1],
+    queryFn: ({ signal }) =>
+      api(
+        listPath("/api/admin/organisations", search),
+        adminOrganisationListSchema,
+        signal,
+      ),
+    placeholderData: (previous) => previous,
+  });
+
+export const subscriptionsOptions = (search: { q?: string; page?: number }) =>
+  queryOptions({
+    queryKey: [...adminKey, "subscriptions", search.q ?? "", search.page ?? 1],
+    queryFn: ({ signal }) =>
+      api(
+        listPath("/api/admin/subscriptions", search),
+        adminSubscriptionListSchema,
+        signal,
+      ),
+    placeholderData: (previous) => previous,
+  });
+
+export const pagesKey = [...adminKey, "pages"] as const;
+export const pagesOptions = queryOptions({
+  queryKey: pagesKey,
+  queryFn: ({ signal }) => api("/api/admin/pages", pageListSchema, signal),
+});
+
+export const pageOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...pagesKey, id],
+    queryFn: ({ signal }) =>
+      api(`/api/admin/pages/${encodeURIComponent(id)}`, pageSchema, signal),
+  });

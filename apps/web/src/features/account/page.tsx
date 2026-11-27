@@ -43,7 +43,7 @@ export default function AccountPage() {
         <p>Your details, security, and signed-in devices.</p>
       </div>
       <Feedback error={mutation.error?.message} notice={notice} />
-      <div className="grid">
+      <div className="card-grid">
         <ProfilePanel
           user={user}
           busy={mutation.isPending}

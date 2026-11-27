@@ -146,7 +146,7 @@ export function BillingDetails({
   const open = subscription !== null && isOpen(subscription.status);
   const portal = enabled && canManage && summary.hasBillingAccount;
   return (
-    <div className="grid">
+    <div className="card-grid">
       {!enabled && (
         <p className="feedback wide" role="status">
           Billing is switched off because the server has no Stripe keys. Plans
