@@ -56,6 +56,16 @@ type Definition = {
 
 const money = ["organizationId", "plan", "currency", "amount"] as const;
 
+/** The campaign tags a landing address can carry, kept with the first page view. */
+export const utmKeys = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+] as const;
+export type UtmKey = (typeof utmKeys)[number];
+
 export const analyticsEvents = {
   // Browser: the site and the app.
   page_viewed: {
@@ -65,7 +75,8 @@ export const analyticsEvents = {
     category: "site",
     goal: true,
     goalFilter: "path",
-    properties: [],
+    // The campaign tags of the address the visitor arrived on, first view only.
+    properties: utmKeys,
   },
   page_engaged: {
     label: "Stayed on a page",
@@ -651,3 +662,99 @@ export const analyticsConversionSchema = z.object({
   reliable: z.boolean(),
 });
 export type AnalyticsConversion = z.infer<typeof analyticsConversionSchema>;
+
+// Measuring content (PRD 38).
+
+export const contentLimits = {
+  // A published page not changed for this long is flagged as stale.
+  staleAfterDays: 180,
+  // Rows in the content report.
+  pages: 200,
+} as const;
+
+/** Events that count as taking the next step on a page, beside a click to another page. */
+export const nextStepEvents = [
+  "tool_used",
+  "booking_opened",
+  "download_requested",
+  "subscribed",
+  "enquiry_sent",
+] as const satisfies readonly ClientEventName[];
+
+/** The funnel's middle step: trying a tool, booking a call or taking a download or the newsletter. */
+export const funnelStepEvents = [
+  "tool_used",
+  "booking_opened",
+  "download_requested",
+  "subscribed",
+] as const satisfies readonly ClientEventName[];
+
+// Where a visitor first came from: kept on the visitor, copied to the account
+// at sign-up and to the organisation at its first payment.
+export const firstTouchSchema = z.object({
+  landingPath: z.string(),
+  referrer: z.string().nullable(),
+  utm: z.partialRecord(z.enum(utmKeys), z.string()),
+  firstSeenAt: z.string(),
+  signedUpAt: z.string().nullable(),
+  paidAt: z.string().nullable(),
+});
+export type FirstTouch = z.infer<typeof firstTouchSchema>;
+
+export const firstTouchQuerySchema = z
+  .object({
+    userId: z.string().min(1).max(200).optional(),
+    organizationId: z.string().min(1).max(200).optional(),
+  })
+  .refine((query) => Boolean(query.userId) !== Boolean(query.organizationId), {
+    message: "Name a user or an organisation",
+  });
+
+export const firstTouchResponseSchema = z.object({
+  firstTouch: firstTouchSchema.nullable(),
+});
+
+export const contentQuerySchema = z.object({
+  days: z.string().optional(),
+  // Narrows the funnel to visitors who first landed on this page.
+  page: z.string().regex(/^\//).max(analyticsLimits.text).optional(),
+});
+
+export const analyticsContentSchema = z.object({
+  days: z.number().int(),
+  page: z.string().nullable(),
+  staleAfterDays: z.number().int(),
+  // Visitors whose first visit fell in the window, and how far they got.
+  funnel: z.object({
+    landed: count,
+    tookStep: count,
+    signedUp: count,
+    paid: count,
+    // Sign-ups among those who took the middle step, and among those who didn't.
+    signedUpAfterStep: count,
+    signedUpWithoutStep: count,
+  }),
+  pages: z.array(
+    z.object({
+      path: z.string(),
+      // The site page or answer at this address, when there is one; other is
+      // an address the app routes itself, like a free tool.
+      title: z.string().nullable(),
+      kind: z.enum(["page", "answer", "other"]),
+      // Visitors who first arrived on this page in the window.
+      newVisitors: count,
+      // Sessions that viewed the page, those that went on from it, and those that left from it.
+      sessions: count,
+      nextSteps: count,
+      exits: count,
+      // Accounts and paying organisations in the window whose first page this was.
+      signUps: count,
+      paid: count,
+      updatedAt: z.string().nullable(),
+      // Days since it changed, when that's longer than staleAfterDays.
+      staleDays: z.number().int().nullable(),
+    }),
+  ),
+});
+export type AnalyticsContent = z.infer<typeof analyticsContentSchema>;
+export type ContentPage = AnalyticsContent["pages"][number];

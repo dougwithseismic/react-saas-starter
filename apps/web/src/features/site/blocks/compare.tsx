@@ -40,6 +40,32 @@ export type ComparisonProps = {
 };
 
 /** Rows where the two sides differ, and how many each side leads. */
+/** "The starter is ahead on 8, Building it yourself on 2. The other one is the same on both." */
+export function differSummary(
+  us: string,
+  them: string,
+  counts: { differ: number; ours: number; theirs: number },
+  total: number,
+) {
+  if (!counts.differ) return "They're the same on every row.";
+  const leads = [
+    counts.ours ? `${us} is ahead on ${counts.ours}` : "",
+    counts.theirs
+      ? `${counts.ours ? them : `${them} is ahead`} on ${counts.theirs}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const same = total - counts.differ;
+  const rest =
+    same === 0
+      ? ""
+      : same === 1
+        ? " The other one is the same on both."
+        : ` The other ${same} are the same on both.`;
+  return `${leads}.${rest}`;
+}
+
 export function tally(rows: Row[]) {
   let ours = 0;
   let theirs = 0;
@@ -249,8 +275,7 @@ function ComparisonView({
         </Reveal>
         {!editing && onlyDiff && (
           <p className="t-sm mt-4" style={{ color: "var(--muted)" }}>
-            {us} is ahead on {counts.ours}, {them} on {counts.theirs}. The other{" "}
-            {rows.length - counts.differ} are the same on both.
+            {differSummary(us, them, counts, rows.length)}
           </p>
         )}
 

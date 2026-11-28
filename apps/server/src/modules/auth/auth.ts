@@ -20,6 +20,8 @@ import { createFlags } from "../affiliates/flags.js";
 import { affiliatePlugin } from "../affiliates/plugin.js";
 import { createReferrals } from "../affiliates/referrals.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
+import { createAttribution } from "../analytics/attribution.js";
+import { attributionPlugin } from "../analytics/plugin.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
@@ -177,6 +179,7 @@ export function createAuth(
         createExperiments(db, { appOrigin: env.APP_ORIGIN }),
         logger,
       ),
+      attributionPlugin(createAttribution(db, { logger })),
       // TOTP with backup codes. "Trust this device" skips it for 30 days.
       twoFactor({ issuer: env.APP_NAME }),
       passkey({

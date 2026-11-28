@@ -25,6 +25,10 @@ import {
   startingTools,
 } from "./modules/agent-tools/tools.js";
 import {
+  type Attribution,
+  createAttribution,
+} from "./modules/analytics/attribution.js";
+import {
   createEventStore,
   type EventStore,
 } from "./modules/analytics/store.js";
@@ -76,14 +80,21 @@ export function createApp(
   }),
   events: EventStore = createEventStore(db, { logger }),
   audience: Audience = createAudience(db, env, { logger }),
+  attribution: Attribution = createAttribution(db, { logger }),
 ) {
-  // Stored events count experiments' event goals (PRD 32).
+  // Stored events count experiments' event goals (PRD 32) and keep each
+  // visitor's first touch (PRD 38).
   events.onRecorded(experiments.recordEvent);
+  events.onRecorded(attribution.recordEvent);
   const billing =
     givenBilling ??
     createBilling(db, env, {
       logger,
-      hooks: combineHooks(affiliates.hooks, experiments.hooks),
+      hooks: combineHooks(
+        affiliates.hooks,
+        experiments.hooks,
+        attribution.hooks,
+      ),
     });
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
@@ -190,6 +201,7 @@ export function createApp(
       redirects,
       answers,
       audience,
+      attribution,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

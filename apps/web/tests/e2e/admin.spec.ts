@@ -72,6 +72,9 @@ test("someone who isn't an admin is told so", async ({ page }) => {
 
 test("an admin searches users and changes a role", async ({ page }) => {
   await signedIn(page, "admin");
+  await page.route("**/api/admin/analytics/first-touch*", (route) =>
+    route.fulfill({ json: { firstTouch: null } }),
+  );
   await page.route("**/api/admin/overview", (route) =>
     route.fulfill({ json: overview }),
   );

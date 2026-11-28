@@ -1,12 +1,21 @@
 import {
+  type AnalyticsContent,
   type AnalyticsConversion,
   type AnalyticsOverview,
   type AnalyticsWindow,
   analyticsEventDefinition,
   analyticsEvents,
   analyticsLimits,
+  type ContentPage,
+  contentLimits,
   type EventGoal,
+  funnelStepEvents,
   type GoalStep,
+  nextStepEvents,
+  notFoundSlug,
+  pagePath,
+  reservedPaths,
+  sitePartSlugs,
 } from "@repo/contracts";
 import { type Database, type SQL, sql } from "@repo/db";
 
@@ -62,6 +71,9 @@ export function createMetrics(
   }
 
   return {
+    /** The content report and funnel (PRD 38). */
+    content: (input: { days: AnalyticsWindow; page?: string | null }) =>
+      contentReport(db, input, now()),
     async overview(days: AnalyticsWindow): Promise<AnalyticsOverview> {
       const range = windowDays(days, now());
       const since = new Date(`${range[0]}T00:00:00Z`);
@@ -288,3 +300,210 @@ export function createMetrics(
   };
 }
 export type Metrics = ReturnType<typeof createMetrics>;
+
+// The app's own addresses: signed-in screens and auth steps, not content.
+// The tools, the answers library and its authors and topics are content.
+const appSegments = new Set<string>(
+  reservedPaths.filter(
+    (segment) => !["tools", "answers", "authors", "topics"].includes(segment),
+  ),
+);
+/** Whether a path is one of the app's own screens rather than content. */
+export function isAppPath(path: string) {
+  return appSegments.has(path.split("/")[1] ?? "");
+}
+
+const list = (names: readonly string[]) =>
+  sql.join(
+    names.map((name) => sql`${name}`),
+    sql`, `,
+  );
+const iso = (value: Date | string | null | undefined) =>
+  value ? new Date(value).toISOString() : null;
+
+/**
+ * The content report (PRD 38): for each page, the strangers who first landed
+ * on it, the sessions that viewed it, went on from it or left from it, and the
+ * sign-ups and paying organisations it brought in. Published pages and answers
+ * are listed even without visits, so stale and unread content shows too.
+ */
+export async function contentReport(
+  db: Database,
+  input: { days: AnalyticsWindow; page?: string | null },
+  now = new Date(),
+): Promise<AnalyticsContent> {
+  const range = windowDays(input.days, now);
+  const since = new Date(`${range[0]}T00:00:00Z`);
+  const page = input.page ?? null;
+  const run = async <T extends Row>(query: SQL) =>
+    (await db.execute<T>(query)).rows;
+  const tookStep = sql`exists (
+    select 1 from analytics_events e
+    where e.visitor_id = f.visitor_id and e.occurred_at >= f.first_seen_at
+      and e.name in (${list(funnelStepEvents)})
+  )`;
+  const [funnel, touches, sessions, inventory] = await Promise.all([
+    run<{
+      landed: unknown;
+      took_step: unknown;
+      signed_up: unknown;
+      paid: unknown;
+      after_step: unknown;
+      without_step: unknown;
+    }>(sql`
+      select count(*) as landed,
+        count(*) filter (where s.took) as took_step,
+        count(*) filter (where s.user_id is not null) as signed_up,
+        count(*) filter (where s.organization_id is not null) as paid,
+        count(*) filter (where s.took and s.user_id is not null) as after_step,
+        count(*) filter (where not s.took and s.user_id is not null)
+          as without_step
+      from (
+        select f.user_id, f.organization_id, ${tookStep} as took
+        from first_touches f
+        where f.first_seen_at >= ${since}
+          ${page ? sql`and f.landing_path = ${page}` : sql``}
+      ) s`),
+    run<{
+      path: string;
+      new_visitors: unknown;
+      sign_ups: unknown;
+      paid: unknown;
+    }>(sql`
+      select landing_path as path,
+        count(*) filter (where first_seen_at >= ${since}) as new_visitors,
+        count(*) filter (where signed_up_at >= ${since}) as sign_ups,
+        count(*) filter (where paid_at >= ${since}) as paid
+      from first_touches
+      where first_seen_at >= ${since} or signed_up_at >= ${since}
+        or paid_at >= ${since}
+      group by landing_path`),
+    run<{
+      path: string;
+      sessions: unknown;
+      next_steps: unknown;
+      exits: unknown;
+    }>(sql`
+      with e as (
+        select session_id, name, path, properties, occurred_at
+        from analytics_events
+        where source = 'client' and session_id is not null
+          and path is not null and occurred_at >= ${since}
+      ),
+      last_views as (
+        select distinct on (session_id) session_id, path
+        from e where name = 'page_viewed'
+        order by session_id, occurred_at desc
+      ),
+      views as (
+        select path, count(distinct session_id) as sessions
+        from e where name = 'page_viewed' group by path
+      ),
+      steps as (
+        select path, count(distinct session_id) as next_steps
+        from e
+        where name in (${list(nextStepEvents)})
+          or (name = 'link_clicked' and properties->>'external' = 'false')
+        group by path
+      ),
+      exits as (
+        select path, count(*) as exits from last_views group by path
+      )
+      select views.path, views.sessions,
+        coalesce(steps.next_steps, 0) as next_steps,
+        coalesce(exits.exits, 0) as exits
+      from views
+      left join steps on steps.path = views.path
+      left join exits on exits.path = views.path`),
+    run<{
+      kind: "page" | "answer";
+      slug: string;
+      title: string;
+      updated_at: Date | string | null;
+    }>(sql`
+      select 'page' as kind, slug, title, published_at as updated_at
+      from pages
+      where published is not null
+        and slug not in (${list([...sitePartSlugs, notFoundSlug])})
+      union all
+      select 'answer' as kind, slug, question as title,
+        greatest(published_at, updated_at) as updated_at
+      from answers where status = 'published'`),
+  ]);
+
+  const rows = new Map<string, ContentPage>();
+  const row = (path: string) => {
+    let entry = rows.get(path);
+    if (!entry) {
+      entry = {
+        path,
+        title: null,
+        kind: "other",
+        newVisitors: 0,
+        sessions: 0,
+        nextSteps: 0,
+        exits: 0,
+        signUps: 0,
+        paid: 0,
+        updatedAt: null,
+        staleDays: null,
+      };
+      rows.set(path, entry);
+    }
+    return entry;
+  };
+  for (const item of inventory) {
+    const path =
+      item.kind === "answer" ? `/answers/${item.slug}` : pagePath(item.slug);
+    const entry = row(path);
+    entry.title = item.title;
+    entry.kind = item.kind;
+    entry.updatedAt = iso(item.updated_at);
+    const age = item.updated_at
+      ? Math.floor(
+          (now.getTime() - new Date(item.updated_at).getTime()) / dayMs,
+        )
+      : null;
+    entry.staleDays =
+      age !== null && age > contentLimits.staleAfterDays ? age : null;
+  }
+  for (const item of touches) {
+    if (isAppPath(item.path)) continue;
+    const entry = row(item.path);
+    entry.newVisitors = int(item.new_visitors);
+    entry.signUps = int(item.sign_ups);
+    entry.paid = int(item.paid);
+  }
+  for (const item of sessions) {
+    if (isAppPath(item.path)) continue;
+    const entry = row(item.path);
+    entry.sessions = int(item.sessions);
+    entry.nextSteps = int(item.next_steps);
+    entry.exits = int(item.exits);
+  }
+  const pages = [...rows.values()]
+    .sort(
+      (a, b) =>
+        b.paid - a.paid ||
+        b.signUps - a.signUps ||
+        b.newVisitors - a.newVisitors ||
+        b.sessions - a.sessions ||
+        a.path.localeCompare(b.path),
+    )
+    .slice(0, contentLimits.pages);
+  const totals = funnel[0];
+  return {
+    days: input.days,
+    page,
+    staleAfterDays: contentLimits.staleAfterDays,
+    funnel: {
+      landed: int(totals?.landed),
+      tookStep: int(totals?.took_step),
+      signedUp: int(totals?.signed_up),
+      paid: int(totals?.paid),
+      signedUpAfterStep: int(totals?.after_step),
+      signedUpWithoutStep: int(totals?.without_step),
+    },
+    pages,
+  };
+}

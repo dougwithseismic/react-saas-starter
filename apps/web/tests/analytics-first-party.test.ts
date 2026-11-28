@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { firstPartyPlugin, sessionId } from "../src/lib/analytics-first-party";
+import {
+  campaignTags,
+  firstPartyPlugin,
+  sessionId,
+} from "../src/lib/analytics-first-party";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -48,4 +52,26 @@ it("batches events, sends their age and flushes on a timer or a full batch", () 
   for (let i = 0; i < 20; i++) plugin.track("page_engaged", {});
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[1]?.[0]).toHaveLength(20);
+});
+
+it("the first page view carries the landing address's campaign tags, later ones don't", () => {
+  const send = vi.fn();
+  const plugin = firstPartyPlugin({
+    send,
+    path: () => "/compare",
+    referrer: () => "",
+    search: () =>
+      "?utm_source=newsletter&utm_campaign=launch&utm_medium=&ref=x",
+  });
+  plugin.track("page_viewed", { path: "/compare" });
+  plugin.track("page_viewed", { path: "/pricing" });
+  plugin.flush();
+  const [batch] = send.mock.calls[0] ?? [];
+  expect(batch[0].properties).toEqual({
+    path: "/compare",
+    utm_source: "newsletter",
+    utm_campaign: "launch",
+  });
+  expect(batch[1].properties).toEqual({ path: "/pricing" });
+  expect(campaignTags("?ref=x")).toBeNull();
 });

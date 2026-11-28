@@ -111,17 +111,52 @@ over sessions; a page's bounce rate counts the sessions that started on it.
   events count, and so do server events of accounts that visitor signed in as (joined through
   the visitor's signed-in browser events). A goal is one to five steps (`goalStepSchema`)
   matched `any` or `all`.
+- `content({ days, page })` (`GET /api/admin/analytics/content?days=&page=`, PRD 38): the
+  content report and funnel described below.
+
+### First touch and the content report (PRD 38)
+
+- **First touch.** A visitor's first stored `page_viewed` becomes a row in `first_touches`:
+  landing path, referring host and the `utm_*` tags of the address it arrived on (the browser
+  adds them to the first page view only; `utmKeys` in contracts; a tag holding an email address
+  is dropped). Visitors already signed in aren't new arrivals and get no row. The row is kept past the
+  events' retention window. At sign-up, `attributionPlugin` (Better Auth `user.create.after`,
+  reading the `exp_vid` cookie) copies it to the account; at an organisation's first paid
+  invoice, billing's `invoicePaid` hook copies the member's row (owners first) to the
+  organisation. Each account and organisation is credited once (unique columns). A visitor who
+  signs up on a browser the site never stored a page view from has no first touch. Attribution
+  never fails ingest, sign-up or the webhook.
+- **Content report.** Per path over the window: new visitors (first touches that landed there),
+  sessions that viewed it, sessions that went on (an internal `link_clicked` or one of
+  `nextStepEvents` on the page), exits (sessions whose last page view it was), and sign-ups
+  and paying organisations in the window credited to their landing page. Published pages
+  (except the header, footer and not-found page) and answers are listed even without visits,
+  with `staleDays` once unchanged for `contentLimits.staleAfterDays` (180; a page's last
+  publish, an answer's last edit). The app's own screens (`reservedPaths` minus tools, answers,
+  authors and topics) are left out. At most 200 rows.
+- **Funnel.** Visitors first seen in the window, optionally only those who landed on `page`:
+  first visits, those who took a step (`funnelStepEvents`: a tool, a booking, a download or the
+  newsletter), signed up and paying, plus sign-ups split by whether they took the step.
+- **Admin.** Admin → Analytics → Content shows the funnel, the page table (sort by value, new
+  visitors or stale first; choose a row to narrow the funnel) and the definitions. The user
+  and organisation inspectors show a **First touch** panel
+  (`GET /api/admin/analytics/first-touch?userId=|organizationId=`).
 
 ## Where it lives
 
 - `packages/contracts/src/analytics.ts`: `analyticsEvents`, `analyticsLimits`, `eventProperties`, goal schemas, `stepMatches`, `describeGoal`, response schemas.
-- `packages/db/src/schema/analytics.ts`, `packages/db/drizzle/0011_analytics-events.sql`.
+- `packages/db/src/schema/analytics.ts`, `packages/db/drizzle/0011_analytics-events.sql`,
+  `0018_measuring-content.sql` (`first_touches`).
+- `apps/server/src/modules/analytics/attribution.ts`: first touch capture, sign-up and payment
+  copies, `forUser`, `forOrganization`; `plugin.ts`: the sign-up hook.
 - `apps/server/src/modules/analytics/analytics.ts`: `AnalyticsSink`, `createAnalytics`, `protectAnalytics`.
 - `apps/server/src/modules/analytics/store.ts`: `createEventStore`, `clientEvents`, cleaners.
-- `apps/server/src/modules/analytics/metrics.ts`: `overview`, `conversion`, `stepCondition`.
+- `apps/server/src/modules/analytics/metrics.ts`: `overview`, `conversion`, `content`
+  (`contentReport`), `stepCondition`.
 - `apps/server/src/modules/analytics/routes.ts`: ingest and admin routes.
 - `apps/web/src/lib/analytics.ts`, `analytics-core.ts`, `analytics-first-party.ts`.
-- `apps/web/src/features/admin/analytics.tsx`, `features/analytics/queries.ts`.
+- `apps/web/src/features/admin/analytics.tsx`, `content-report.tsx`, `first-touch.tsx`,
+  `features/analytics/queries.ts`.
 
 ## Change it
 
@@ -160,12 +195,14 @@ Server: add a sink in `createAnalytics`. Browser: `analytics.use(...)` another p
 
 ```sh
 pnpm --filter @repo/server exec tsx --test tests/unit/analytics.test.ts tests/unit/providers.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/analytics.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/analytics.test.ts tests/integration/measuring-content.test.ts
 pnpm --filter @repo/web exec vitest run tests/analytics-first-party.test.ts tests/analytics.test.ts tests/posthog.test.ts
 ```
 
 - The integration test covers ingest filtering, bots, admins, server events, sessions and
   bounces by page, referrers, conversions with `any` and `all` across browser and server
-  events, 401 and 403, and pruning.
+  events, 401 and 403, and pruning. `measuring-content.test.ts` follows a visitor from a tagged
+  landing to sign-up and payment and checks the report's rows, the funnel, stale flags and the
+  first-touch endpoint. `tests/e2e/content-report.spec.ts` drives the Content view.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.
