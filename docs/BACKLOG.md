@@ -31,8 +31,9 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [~] PRD 22 — Experiments (pushed 2026-11-28; Layers doesn't list Split test arms yet)
 - [x] PRD 23 — Nestable layout primitives in the site editor
 - [x] PRD 24 — Public changelog page and "what's new" marker
-- [ ] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
-  action and the pricing layout, plus a sample-size estimate on the create dialog
+- [~] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
+  action and the pricing layout, plus a sample-size estimate on the create dialog (building since
+  2026-11-28, lead)
 - [~] PRD 26 — Experiments dashboard (pushed 2026-11-28; flags aren't emailed yet)
 - [x] PRD 27 — Affiliate program, fleshed out: dashboards over time, campaign tags, link builder,
   per-affiliate rates, fraud flags, emails, an editable program page
