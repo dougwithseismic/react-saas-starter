@@ -77,11 +77,32 @@
     flex: none;
   }
 
-  /* In the editor: empty containers stay big enough to drop into. */
-  .site[data-editor] .lp-box:empty {
+  /* In the editor: empty containers stay big enough to drop into, and say
+     how to fill them. */
+  .site[data-editor] .lp-box:empty,
+  .site[data-editor] .lp-box:has(> .lp-empty-hint) {
     min-height: 48px;
     outline: 1px dashed #0099ff80;
     outline-offset: -1px;
+  }
+  .site[data-editor] .lp-empty-hint {
+    grid-column: 1 / -1;
+    align-self: stretch;
+    flex: 1 1 100%;
+    display: grid;
+    min-height: 72px;
+    place-content: center;
+    padding: 12px 16px;
+    font-family: var(--font-sans, system-ui, sans-serif);
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+    color: #0b242799;
+    pointer-events: none;
+    user-select: none;
+  }
+  .site[data-editor][data-block="page"] > .lp-empty-hint {
+    min-height: 320px;
   }
   .site[data-editor] .lp-image-empty {
     display: grid;

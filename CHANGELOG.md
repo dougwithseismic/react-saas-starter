@@ -2,6 +2,23 @@
 
 ## 2026-11-28
 
+### Go from clone to live in one sitting · New
+- A getting-started guide walks through every step: your own copy, the local database, your
+  admin account, the marketing site, a deploy to Railway and your own domain.
+- Each step says how long it takes and what you should see, and a table covers what to do when
+  something goes wrong.
+- Try it: the README's Quick start, or Admin → Docs → Getting started.
+
+### Download a test's daily numbers · New
+- Download CSV, beside a test's chart, saves every variant's visitors, conversions and
+  conversion rate for each day, with running totals, ready for a spreadsheet.
+- Try it: Admin → Experiments → open a test → Over time.
+
+### Empty layouts say how to fill them · Improved
+- In the page editor, an empty page, section, row or grid now says what to do: drag a block
+  in, or select it and click a block in Insert. The hint never shows on the live site.
+- Try it: Admin → Pages → open a page → add a Section from Insert.
+
 ### A mega menu in the site header · New
 - Product, Resources and Company now open a full-width menu: a short intro, every page in that
   section with an icon and a line about it, and a featured card with an image.

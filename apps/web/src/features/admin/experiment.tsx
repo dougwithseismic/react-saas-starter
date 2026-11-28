@@ -41,6 +41,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Download,
   ExternalLink,
   Pause,
   Pencil,
@@ -51,6 +52,12 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
+import {
+  dayRange,
+  downloadText,
+  resultsCsv,
+  resultsCsvName,
+} from "../experiments/export";
 import {
   count,
   durationCopy,
@@ -77,14 +84,7 @@ function chartSeries(
   results: ExperimentResults,
   mode: ChartMode,
 ): TrendSeries[] {
-  const dates = [...new Set(results.daily.map((row) => row.date))].sort();
-  if (dates.length > 0) {
-    const first = new Date(`${dates[0]}T00:00:00Z`);
-    const last = new Date(`${dates[dates.length - 1]}T00:00:00Z`);
-    dates.length = 0;
-    for (let day = first; day <= last; day = new Date(day.getTime() + 864e5))
-      dates.push(day.toISOString().slice(0, 10));
-  }
+  const dates = dayRange(results.daily);
   return results.variants.map((variant, index) => {
     const rows = new Map(
       results.daily
@@ -193,7 +193,21 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
 
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <h2 className="font-[550] text-foreground">Over time</h2>
+          <h2 className="mr-auto font-[550] text-foreground">Over time</h2>
+          <Button
+            variant="secondary"
+            disabled={data.daily.length === 0}
+            onClick={() =>
+              downloadText(
+                resultsCsv(data),
+                resultsCsvName(experiment.name),
+                "text/csv;charset=utf-8",
+              )
+            }
+          >
+            <Download />
+            Download CSV
+          </Button>
           <Segmented
             type="single"
             aria-label="Chart"

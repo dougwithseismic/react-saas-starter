@@ -33,6 +33,7 @@ Pages are grouped by their `area`.
 Start
 
 - [Start here](start-here): this page.
+- [Getting started](getting-started): from an empty folder to your copy running locally and on Railway, in one sitting.
 - [Spin up a new business](new-business): the ordered checklist from clone to first paying customer.
 
 Platform
@@ -78,7 +79,7 @@ signed out and 403 for a user whose `role` is not `admin`.
 
 ## Page shape
 
-Every page except this one and the new-business checklist uses the same sections, in this order:
+Every page except this one, Getting started and the new-business checklist uses the same sections, in this order:
 
 | Section | What it holds |
 | --- | --- |

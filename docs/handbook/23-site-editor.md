@@ -175,6 +175,13 @@ its first use in the site template.
 
 Selection outlines are drawn in screen space by `RenderNode` in `features/editor/overlay.tsx`.
 
+**Empty containers.** In the editor, an empty `Page`, `Section`, `Stack` or `Grid` shows a hint
+saying how to fill it ("Empty row. Drag blocks here, or select it and click a block in
+Insert."), named after its layer name. `useEmptyInEditor` and `EmptyHint` in
+`features/site/primitives/index.tsx` render it only while editing, with `pointer-events: none`
+so drops land on the container; published pages never show it. Split test arms have their own
+hint in `features/experiments/split-test.tsx`.
+
 **Autosave** (`features/editor/autosave.tsx`). `useAutosave` waits 800ms after a change, sends
 one `PATCH /api/admin/pages/{id}` at a time with `{ content }`, and warns before leaving with
 unsaved changes. The first fully loaded tree is the baseline, so opening a page doesn't save it.

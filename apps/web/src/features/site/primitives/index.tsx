@@ -6,7 +6,7 @@
  * compiled to one class; its motion is a prop. Style panels are attached by
  * the editors (features/editor/panels.tsx), so visitors never download them.
  */
-import type { UserComponent } from "@craftjs/core";
+import { type UserComponent, useNode } from "@craftjs/core";
 import {
   hasOverlay,
   isSafeUrl,
@@ -88,6 +88,33 @@ function tagFor(name: keyof typeof primitiveTags, tag: unknown): ElementType {
   ) as ElementType;
 }
 
+/* Empty containers ---------------------------------------------------- */
+
+/**
+ * In the editor, when this node holds no blocks yet, its name as the Layers
+ * panel shows it ("row", "grid"); otherwise null.
+ */
+function useEmptyInEditor() {
+  const enabled = useEditing();
+  const { empty, name } = useNode((node) => ({
+    empty: node.data.nodes.length === 0,
+    name: String(
+      node.data.custom?.displayName ?? node.data.displayName ?? "",
+    ).toLowerCase(),
+  }));
+  return enabled && empty ? name || "container" : null;
+}
+
+// What an empty container says in the editor: where blocks go and how to
+// put them there. Visitors never see it, and it never takes a drop itself.
+function EmptyHint({ children }: { children: ReactNode }) {
+  return (
+    <div className="lp-empty-hint" contentEditable={false}>
+      {children}
+    </div>
+  );
+}
+
 /* The page ---------------------------------------------------------- */
 
 // The page itself. Its width is the container the blocks size against, and
@@ -100,6 +127,7 @@ export const Page: UserComponent<{
 }> = ({ background = "#ffffff", color = "#0b2427", children }) => {
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
+  const empty = useEmptyInEditor();
   const { part, nav } = useSite();
   return (
     <div
@@ -123,6 +151,12 @@ export const Page: UserComponent<{
       }}
     >
       {children}
+      {empty && (
+        <EmptyHint>
+          This page is empty. Drag a section here from Insert, or click one to
+          add it.
+        </EmptyHint>
+      )}
     </div>
   );
 };
@@ -192,6 +226,7 @@ function Box({
   children,
 }: BoxProps & { kind: "Section" | "Stack" | "Grid" }) {
   const connect = useBlockRoot<HTMLElement>();
+  const empty = useEmptyInEditor();
   const className = useStyleClass(style);
   const move = useMotion(motion, kind.toLowerCase());
   const layered = Boolean(image?.src) || hasOverlay(style);
@@ -209,6 +244,12 @@ function Box({
         <BoxImage image={image} motion={imageMotion} eager={imageEager} />
       )}
       {children}
+      {empty && (
+        <EmptyHint>
+          Empty {empty}. Drag blocks here, or select it and click a block in
+          Insert.
+        </EmptyHint>
+      )}
     </>
   );
   if (href !== undefined)

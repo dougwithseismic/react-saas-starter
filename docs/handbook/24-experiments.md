@@ -121,6 +121,10 @@ test's suggested winner.
 (`features/admin/experiment.tsx`) shows results (metrics, a cumulative chart, the variants
 table), variants with weights and preview links, setup (name, hypothesis, goal, allocation), and
 Start, Pause, Resume, Complete, Apply and Delete. Results refetch every 30 seconds while running.
+**Download CSV**, beside the chart, saves the daily numbers (`resultsCsv` in
+`features/experiments/export.ts`): one row per variant per UTC day, days without visitors as
+zeros, daily and cumulative visitors, conversions and rates as fractions. Text a spreadsheet would
+run as a formula is prefixed with `'`.
 The dashboard refetches every 60 seconds.
 
 **Templates.** `packages/contracts/src/experiment-templates.ts` holds the three templates
@@ -151,6 +155,7 @@ usually needs fewer visitors than the estimate, a test with more variants needs 
 - `apps/server/src/modules/experiments/tree.ts`: finding `SplitTest` blocks and applying a block winner.
 - `apps/server/src/modules/experiments/plugin.ts`: the Better Auth plugin for sign-up goals and visitor linking.
 - `apps/server/src/modules/experiments/routes.ts`: public assign and convert, admin routes, rate limits.
+- `apps/web/src/features/experiments/export.ts`: `dayRange`, `resultsCsv`, `resultsCsvName`, `downloadText`.
 - `apps/web/src/features/experiments/runtime.ts`: preview params, `assignOptions`, goal reporting.
 - `apps/web/src/features/experiments/split-test.tsx`: `SplitTest`, `SplitArm`, `ExperimentContext`.
 - `apps/web/src/features/experiments/variant-editor.tsx`: the full editor over one page variant.

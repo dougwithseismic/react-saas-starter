@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { estimateText } from "../src/features/admin/experiment-estimate";
 import { isChangelogNews } from "../src/features/changelog/queries";
+import { resultsCsv, resultsCsvName } from "../src/features/experiments/export";
 import { useUiStore } from "../src/stores/ui-store";
 
 describe("account action safety", () => {
@@ -86,5 +87,52 @@ describe("experiment sample-size estimate", () => {
   it("asks for usable numbers", () => {
     expect(estimateText(0, 20, 2, null)).toMatch(/^Enter a rate/);
     expect(estimateText(90, 20, 2, null)).toMatch(/^Enter a rate/);
+  });
+});
+
+describe("experiment results CSV", () => {
+  const variant = (variantId: string, key: string, name: string) => ({
+    variantId,
+    key,
+    name,
+    visitors: 0,
+    conversions: 0,
+    rate: 0,
+    low: 0,
+    high: 0,
+    uplift: null,
+    beatControl: null,
+    best: 0.5,
+    share: 0.5,
+  });
+  it("has a row per variant per day, gaps as zeros, with running totals", () => {
+    const csv = resultsCsv({
+      experimentId: "e",
+      suggestedWinnerId: null,
+      variants: [
+        variant("a1", "a", "Control"),
+        variant("b1", "b", '=Bold, "new"'),
+      ],
+      daily: [
+        { date: "2026-11-26", variantId: "a1", visitors: 10, conversions: 1 },
+        { date: "2026-11-28", variantId: "a1", visitors: 10, conversions: 3 },
+        { date: "2026-11-28", variantId: "b1", visitors: 5, conversions: 0 },
+      ],
+    });
+    const lines = csv.trimEnd().split("\r\n");
+    expect(lines[0]).toBe(
+      "date,variant_key,variant,visitors,conversions,conversion_rate,cumulative_visitors,cumulative_conversions,cumulative_conversion_rate",
+    );
+    expect(lines).toHaveLength(7);
+    expect(lines[1]).toBe("2026-11-26,a,Control,10,1,0.100000,10,1,0.100000");
+    expect(lines[3]).toBe("2026-11-27,a,Control,0,0,,10,1,0.100000");
+    expect(lines[4]).toBe(`2026-11-27,b,"'=Bold, ""new""",0,0,,0,0,`);
+    expect(lines[5]).toBe("2026-11-28,a,Control,10,3,0.300000,20,4,0.200000");
+  });
+  it("names the file after the experiment", () => {
+    expect(resultsCsvName("Hero headline: v2!")).toBe(
+      "hero-headline-v2-daily.csv",
+    );
+    expect(resultsCsvName("***")).toBe("experiment-daily.csv");
   });
 });

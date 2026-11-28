@@ -156,7 +156,9 @@ sidebar:
 
 ## Quick start
 
-You need Node.js 24+, pnpm (via `corepack enable`) and Docker.
+You need Node.js 24+, pnpm (via `corepack enable`) and Docker. The
+[getting-started guide](docs/handbook/02-getting-started.md) walks through every step below, then
+deploys to Railway, with what to check and what to do when something goes wrong.
 
 ```bash
 gh repo create my-app --private --template dougwithseismic/react-saas-starter --clone
@@ -319,6 +321,7 @@ experiments and affiliate referrals share one database. Pages are data, edited i
 
 ## Docs
 
+- [Getting started](docs/handbook/02-getting-started.md): from clone to deployed, in one sitting
 - [Handbook](docs/handbook/00-start-here.md): every part of the product, for people and agents
 - [Changelog](CHANGELOG.md): what's new
 - [Railway guide](deploy/RAILWAY.md): services, variables and domains

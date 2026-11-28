@@ -2,10 +2,11 @@
 title: Spin up a new business
 summary: An ordered checklist from cloning the starter to taking the first live payment and running the first experiment.
 area: Start
-order: 1
+order: 2
 ---
 
-Work through the steps in order. Each one names the files, commands and variables it touches.
+New to the starter? Do [Getting started](getting-started) first: it gets a copy running locally and
+on Railway. Then work through these steps in order. Each one names the files, commands and variables it touches.
 Steps 1–8 run locally; steps 9–11 run against production.
 
 ## 0. Clone and install
