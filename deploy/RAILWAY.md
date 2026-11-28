@@ -190,4 +190,14 @@ The reliable route is to build a working project first and generate the template
 
 ## Custom domain
 
-Add the domain to `web`, then set `BETTER_AUTH_URL` and `APP_ORIGIN` on `server` to `https://<custom domain>` and redeploy `server`. Sign-in from any other origin is refused.
+Add the domain to `web` with target port `8080` (`railway domain <domain> -s web -p 8080`) and create the CNAME and `_railway-verify` TXT records it prints. On Cloudflare, keep both DNS only so Railway issues the certificate. Then set `BETTER_AUTH_URL` and `APP_ORIGIN` on `server` to `https://<custom domain>` and redeploy `server`. Sign-in from any other origin is refused.
+
+Optional hosts for the API and the MCP endpoint, added to `web` the same way:
+
+| Service | Variable | Value | Description |
+| --- | --- | --- | --- |
+| `web` | `API_HOST` | `api.<domain>` | Every path goes to the API; `/` redirects to `/docs`. |
+| `web` | `MCP_HOST` | `mcp.<domain>` | `/` and `/mcp` reach `/api/mcp`, so agents connect to `https://mcp.<domain>`. |
+| `server` | `MCP_URL` | `https://mcp.<domain>` | The address Admin → Agents shows for the MCP endpoint. |
+
+Both hosts are served by `web`, so `server` keeps no public domain and its proxy trust stays safe.

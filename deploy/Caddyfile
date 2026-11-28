@@ -6,6 +6,13 @@
 # Railway: leave SITE_ADDRESS unset to serve plain HTTP on PORT (Railway
 # terminates TLS), point API_UPSTREAM at the server's private domain, and set
 # TRUSTED_PROXIES so the client address comes from the edge's X-Real-IP.
+#
+# Optional hosts of their own, both pointed at this service:
+# - API_HOST (api.example.com): every path goes to the API, and / opens its
+#   reference at /docs.
+# - MCP_HOST (mcp.example.com): the MCP endpoint at /, so agents connect to
+#   https://mcp.example.com. Set MCP_URL on the server to match.
+# Unset, they match nothing.
 {
 	http_port {$PORT:80}
 	servers {
@@ -14,15 +21,34 @@
 	}
 }
 
+(api) {
+	reverse_proxy {$API_UPSTREAM:server:4301} {
+		# Replace any forwarded chain with the one address Caddy resolved.
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
 {$SITE_ADDRESS:http://} {
 	encode zstd gzip
+
+	@mcp host {$MCP_HOST:mcp.invalid}
+	handle @mcp {
+		rewrite / /api/mcp
+		rewrite /mcp /api/mcp
+		import api
+	}
+
+	@api host {$API_HOST:api.invalid}
+	handle @api {
+		redir / /docs
+		import api
+	}
+
 	@backend path /api /api/* /docs /docs/* /openapi.json /health /health/*
 	handle @backend {
-		reverse_proxy {$API_UPSTREAM:server:4301} {
-			# Replace any forwarded chain with the one address Caddy resolved.
-			header_up X-Forwarded-For {client_ip}
-		}
+		import api
 	}
+
 	handle {
 		root * /srv
 		try_files {path} /index.html

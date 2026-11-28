@@ -45,6 +45,8 @@ export type AgentToolsOptions = {
   ipLimit?: CallLimits;
   // Replaces the starting tools, for tests.
   tools?: AgentTool[];
+  // The MCP endpoint's public address, when it has a host of its own.
+  mcpUrl?: string;
 };
 export type AgentTools = ReturnType<typeof createAgentTools>;
 export type AgentToolSource = "api" | "mcp";
@@ -329,6 +331,7 @@ export function createAgentTools(
       return {
         days: agentToolLimits.days,
         mcpPath: "/api/mcp",
+        mcpUrl: options.mcpUrl ?? null,
         tools: registry.all.map((tool) => {
           const row = rows.get(tool.name);
           const total = byTool.get(tool.name);

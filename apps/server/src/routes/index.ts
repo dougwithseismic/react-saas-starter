@@ -58,7 +58,7 @@ export function apiRoutes(
             pages,
             handbook,
           },
-          { logger: createLogger(env) },
+          { logger: createLogger(env), mcpUrl: env.MCP_URL },
         ),
         env,
       ),

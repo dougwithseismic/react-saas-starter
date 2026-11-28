@@ -166,9 +166,15 @@ function CopyField({ value, label }: { value: string; label: string }) {
   );
 }
 
-function Connection({ mcpPath }: { mcpPath: string }) {
+function Connection({
+  mcpPath,
+  mcpUrl,
+}: {
+  mcpPath: string;
+  mcpUrl: string | null;
+}) {
   const webMcp = useWebMcp();
-  const endpoint = `${window.location.origin}${mcpPath}`;
+  const endpoint = mcpUrl ?? `${window.location.origin}${mcpPath}`;
   return (
     <section
       aria-label="Connection"
@@ -541,7 +547,10 @@ export default function AdminAgentsPage() {
             <>
               <div className="grid gap-6 p-5">
                 <Metrics />
-                <Connection mcpPath={list.data.mcpPath} />
+                <Connection
+                  mcpPath={list.data.mcpPath}
+                  mcpUrl={list.data.mcpUrl}
+                />
               </div>
               <section aria-label="Tools" className="border-border border-t">
                 <div className="flex items-center gap-2.5 px-5 py-2.5">

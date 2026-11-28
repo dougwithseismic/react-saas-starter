@@ -41,7 +41,8 @@
         "STRIPE_WEBHOOK_SECRET",
         "STRIPE_PRICE_PRO",
         "STRIPE_PRICE_TEAM",
-        "AFFILIATES_READ_TOKEN"
+        "AFFILIATES_READ_TOKEN",
+        "MCP_URL"
       ]
     },
     "@repo/db#build": {

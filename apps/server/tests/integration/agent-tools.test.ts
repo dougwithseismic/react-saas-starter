@@ -391,9 +391,11 @@ test("agent tools list, call, authorise, log and expose MCP", {
       tools: { name: string; calls: number; errors: number; writes: boolean }[];
       days: number;
       mcpPath: string;
+      mcpUrl: string | null;
     };
     assert.equal(adminList.days, 30);
     assert.equal(adminList.mcpPath, "/api/mcp");
+    assert.equal(adminList.mcpUrl, null);
     const results = adminList.tools.find(
       (tool) => tool.name === "get_experiment_results",
     );

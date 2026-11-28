@@ -92,6 +92,8 @@ export const adminAgentToolListSchema = z.object({
   tools: z.array(adminAgentToolSchema),
   days: z.number().int(),
   mcpPath: z.string(),
+  // The endpoint's own address, when it has a host of its own.
+  mcpUrl: z.url().nullable(),
 });
 export type AdminAgentToolList = z.infer<typeof adminAgentToolListSchema>;
 

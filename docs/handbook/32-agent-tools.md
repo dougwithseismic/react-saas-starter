@@ -127,7 +127,8 @@ registered. Otherwise the provider:
 `console.warn` and the page carries on.
 
 **Admin → Agents** (`apps/web/src/features/admin/agents.tsx`) shows totals with daily sparklines,
-a "Connect an agent" panel with the MCP endpoint to copy and the tools WebMCP has registered in
+a "Connect an agent" panel with the MCP endpoint to copy (`MCP_URL` when the endpoint has a
+host of its own, otherwise `/api/mcp` on the app's origin) and the tools WebMCP has registered in
 this browser, the tools table with enable switches, the recent calls, and an inspector with the
 description override and a "Run as you" runner seeded from the input schema. The runner calls the
 REST route, so its calls log as `api`, and it only runs enabled tools.

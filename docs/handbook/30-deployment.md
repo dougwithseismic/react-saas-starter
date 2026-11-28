@@ -36,6 +36,16 @@ Every other path is served from `/srv` with `try_files {path} /index.html`, the 
 With `SITE_ADDRESS` set, Caddy obtains certificates for that host. Unset, it serves plain HTTP on
 `PORT`.
 
+Two optional hosts get their own routes, matched before the rest:
+
+- `API_HOST` (for example `api.example.com`) sends every path to the API and redirects `/` to the
+  API reference at `/docs`.
+- `MCP_HOST` (for example `mcp.example.com`) rewrites `/` and `/mcp` to `/api/mcp`, so agents
+  connect to `https://mcp.example.com`. Set `MCP_URL` on the server to the same address and Admin
+  → Agents shows it.
+
+Unset, they match nothing. Both hosts are served by `web`, so `server` keeps no public domain.
+
 ### Migrations
 
 `apps/server/src/migrate.ts` applies the SQL in `packages/db/drizzle` with Drizzle's migrator and
@@ -93,9 +103,16 @@ The root `compose.yaml` is for local development only: Postgres on `127.0.0.1:54
 
 ### Use a custom domain on Railway
 
-1. Add the domain to `web`.
+1. Add the domain to `web` with target port `8080` (`railway domain <domain> -s web -p 8080`) and
+   create the CNAME and `_railway-verify` TXT records it prints. With Cloudflare, leave them DNS
+   only, so Railway issues the certificate.
 2. Set `BETTER_AUTH_URL` and `APP_ORIGIN` on `server` to `https://<custom domain>` and redeploy
    `server`.
+3. Optional: add `api.<domain>` and `mcp.<domain>` to `web` the same way, set `API_HOST` and
+   `MCP_HOST` on `web` and `MCP_URL=https://mcp.<domain>` on `server`, and redeploy both.
+
+The starter's own demo runs this way at `starter.withseismic.com`, `api.starter.withseismic.com`
+and `mcp.starter.withseismic.com`.
 
 ### Change browser analytics settings
 

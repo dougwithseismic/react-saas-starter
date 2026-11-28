@@ -83,6 +83,13 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // The MCP endpoint's public address when it has a host of its own (see
+  // deploy/Caddyfile). Admin → Agents shows it; unset, it shows /api/mcp on
+  // the app's origin.
+  MCP_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

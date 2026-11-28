@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+### Give the API and the MCP endpoint hosts of their own · New
+- Point `api.<your domain>` and `mcp.<your domain>` at the web service and set two variables:
+  the API answers on its own host, and agents connect to `https://mcp.<your domain>`.
+- Admin → Agents shows that address under "Connect an agent".
+- Try it: the demo at starter.withseismic.com, api.starter.withseismic.com and
+  mcp.starter.withseismic.com.
+
 ### Let AI agents use your app, safely (PRD 29) · New
 - Browsers with WebMCP now see tools on every page: an agent can look up pricing, the affiliate
   terms and the site's pages for anyone, and a signed-in user's account, subscription and

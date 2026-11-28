@@ -132,6 +132,7 @@ async function agentApi(page: BrowserPage) {
         tools: [adminTool(decide, writerOn, 0), adminTool(pricing, true, 7)],
         days: 30,
         mcpPath: "/api/mcp",
+        mcpUrl: null,
       },
     }),
   );
