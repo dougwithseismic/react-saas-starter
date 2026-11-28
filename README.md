@@ -1,14 +1,148 @@
+<div align="center">
+
 # React SaaS Starter
 
-## Screenshots
+**Launch a subscription business with the hard parts already done.**
 
-The marketing site, edited in the browser and styled per site:
+Accounts, teams, Stripe billing, an affiliate program, an admin panel, a marketing site you edit
+in the browser, A/B tests and AI agent tools, all wired together in one typed React and Hono
+codebase that deploys in one click.
+
+[**Live demo**](https://starter.withseismic.com) ·
+[**Try the admin panel**](https://starter.withseismic.com/sign-in) ·
+[**Deploy on Railway**](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie) ·
+[**Read the handbook**](docs/handbook/00-start-here.md)
+
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![CI](https://github.com/dougwithseismic/react-saas-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/dougwithseismic/react-saas-starter/actions/workflows/ci.yml)
+![React 19](https://img.shields.io/badge/React-19-149eca)
+![Hono](https://img.shields.io/badge/API-Hono-e36002)
+![Better Auth](https://img.shields.io/badge/auth-Better%20Auth-111)
+![Stripe](https://img.shields.io/badge/billing-Stripe-635bff)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
+
+![The starter's marketing site](docs/screenshots/site-home.webp)
+
+</div>
+
+## Try it now
+
+The demo is the starter exactly as it ships, running on Railway.
+
+| What | Where |
+| --- | --- |
+| Marketing site, edited in the browser | https://starter.withseismic.com |
+| Read-only admin login | https://starter.withseismic.com/sign-in, then **Sign in to the demo** (`test@demo.com`; the password is shown on that page) |
+| API reference (Scalar) | https://api.starter.withseismic.com |
+| MCP endpoint for AI agents | `https://mcp.starter.withseismic.com` |
+
+The demo account can open everything, the admin panel and page editor included, and can't change
+anything, so look around freely. Want the real thing? [Deploy your own](#deploy-in-one-click) in
+about five minutes.
+
+## Why this starter
+
+Most boilerplates stop at sign-in and a Stripe button. Then you spend the next three months
+building the admin panel, the team invites, the webhook edge cases, the landing page your
+marketer can't edit, and the affiliate program you promised a partner. This starter ships those.
+
+- **Make money on day one.** Stripe Checkout, the customer portal and a webhook that is the only
+  writer of subscription state. Plans and entitlements live in one file you edit.
+- **Sell to teams.** Organisations with owners, admins and members, email invitations and a
+  protected final owner. Billing is per organisation.
+- **Grow without new tools.** An affiliate program paid from real invoices, A/B and multi-armed
+  tests that count sign-ups and payments (not just clicks), and analytics through PostHog.
+- **Change the site without a deploy.** A 20+ page marketing site whose every heading, button and
+  image is edited in place in a Framer-style editor, then published.
+- **Run it from one place.** An admin panel for users, organisations, subscriptions, pages,
+  experiments, affiliates, agent tools and the handbook, with a read-only role for demos and
+  reviewers.
+- **Ready for AI agents.** Your app's own tools over MCP and WebMCP, scoped to what the signed-in
+  person could already do, plus a handbook that coding agents read before they change anything.
+
+### Compared with a typical boilerplate
+
+| | This starter | Typical boilerplate |
+| --- | --- | --- |
+| Email and password auth, verification, reset | ✅ | Usually |
+| Organisations, roles and invitations | ✅ | Sometimes |
+| Stripe billing with webhooks and a customer portal | ✅ | Usually |
+| Admin panel for users, teams and subscriptions | ✅ | Rarely |
+| Read-only role for demos and reviewers | ✅ | Rarely |
+| Affiliate program with commissions, statements and payouts | ✅ | Rarely |
+| Marketing site edited in place, published without a deploy | ✅ | Almost never |
+| Server-side A/B and bandit tests with no flicker | ✅ | Almost never |
+| AI agent tools over MCP and WebMCP | ✅ | Almost never |
+| Handbook for people and coding agents | ✅ | Rarely |
+| One-click deploy with migrations | ✅ | Sometimes |
+| Unit, integration and browser tests in CI | ✅ | Sometimes |
+
+## What's inside
+
+### Accounts and teams
+- Sign-up, sign-in, email verification, password reset and email change through
+  [Better Auth](https://better-auth.com). The starter never handles passwords or cookies itself.
+- Organisations with owner, admin and member roles, email invitations (or a shareable link), and
+  protection so the last owner can't leave or be removed.
+- Session list and revocation, profile edits and account deletion.
+
+### Billing
+- Free, Pro and Team plans as an example, defined once in `packages/contracts/src/billing.ts`
+  with their entitlements. Server code asks `billing.entitlements(organizationId)`.
+- Stripe Checkout and the customer portal. Price changes keep old subscribers on their plan.
+- Signed webhook handling for checkout, subscription, invoice, refund and dispute events. Tests
+  use signed fixtures and never call Stripe.
+
+### Affiliate program
+- Anyone can apply; an admin approves. Affiliates get a link, a link builder with campaign tags,
+  and a dashboard of visits, sign-ups, paying customers and earnings.
+- Commissions come only from paid invoices, wait out a refund window, and can be reversed.
+- Monthly statements with CSV export, recorded payouts, per-affiliate rates and self-referral
+  flags. A read-only token lets a script or agent pull the reports.
+
+### Marketing site and page editor
+- Home, about, features, pricing, guides, blog, partners, contact, legal and a not-found page,
+  with scroll reveals, count-ups, tickers and page transitions.
+- A Framer-style editor built on Craft.js: nest layers, drag to reorder, style per screen size,
+  double-click to type. Drafts save themselves and go live when you publish.
+- Admins can edit straight on the live site and publish without leaving the page.
+
+### Experiments
+- A/B or multi-armed bandit tests on any page or any single section, built in the same editor.
+- Goals: a click, a page visit, a new account or a paid subscription. Visitors are assigned on
+  the server before render, so there's no flicker and no third-party script.
+- Results with conversion rates, uplift, chance to be best and a daily chart. "Needs a decision"
+  flags tests that are ready to call, look broken or have stalled.
+
+### Admin panel
+- Overview, users, organisations, subscriptions, pages, experiments, affiliates, agents and docs,
+  with search, paging and a details panel. Light and dark themes.
+- Roles: `user`, `admin`, and `viewer`, which sees everything and changes nothing. The server
+  checks the role on every call.
+
+### AI agents
+- Tools for pricing, affiliate terms and site pages for anyone; account, subscription and
+  affiliate earnings for the signed-in user; reports, experiments and the handbook for admins.
+- Served over MCP at `/api/mcp` (or its own host) and registered with WebMCP in browsers that
+  support it. Tools that write are off until an admin turns them on, and inputs are never stored.
+- Admin → Agents shows 30-day usage and recent calls, and lets you switch tools on or off,
+  reword what agents are told, or run any tool yourself.
+
+### The handbook
+- [`docs/handbook`](docs/handbook/00-start-here.md) explains every part: what it does, how it
+  works, where the code is, how to change it, and how to check it. It starts with a checklist
+  for [spinning up a new business](docs/handbook/01-new-business.md).
+- Admins read it at Admin → Docs, with search and copy-as-Markdown. A reference page of every
+  route, environment variable and page block is generated from the code.
+
+## Screenshots
 
 | Home | Pricing |
 | --- | --- |
 | ![Marketing home page](docs/screenshots/site-home.webp) | ![Pricing page](docs/screenshots/site-pricing.webp) |
 
-The app and admin panel follow the system's light or dark setting, or the Theme menu in the app's sidebar:
+The app and admin panel follow the system's light or dark setting, or the Theme menu in the app's
+sidebar:
 
 | | Light | Dark |
 | --- | --- | --- |
@@ -20,19 +154,116 @@ The app and admin panel follow the system's light or dark setting, or the Theme 
 | **Handbook** | ![Handbook at Admin, Docs, light](docs/screenshots/admin-docs-light.webp) | ![Handbook at Admin, Docs, dark](docs/screenshots/admin-docs-dark.webp) |
 | **Agent tools** | ![Agent tools at Admin, Agents, light](docs/screenshots/admin-agents-light.webp) | ![Agent tools at Admin, Agents, dark](docs/screenshots/admin-agents-dark.webp) |
 
-## Deploy on Railway
+## Quick start
+
+You need Node.js 24+, pnpm (via `corepack enable`) and Docker.
+
+```bash
+gh repo create my-app --private --template dougwithseismic/react-saas-starter --clone
+```
+
+```bash
+cd my-app && corepack enable && pnpm install
+```
+
+```bash
+cp apps/server/.env.example apps/server/.env && cp apps/web/.env.example apps/web/.env
+```
+
+Set `BETTER_AUTH_SECRET` in `apps/server/.env` to the output of `openssl rand -base64 48`, then:
+
+```bash
+docker compose up -d --wait
+```
+
+```bash
+DATABASE_URL=postgresql://starter:starter@localhost:5433/starter pnpm db:migrate
+```
+
+```bash
+pnpm dev
+```
+
+Open http://localhost:4300, create an account, and make it an admin:
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
+```
+
+Then open Admin → Pages → **Install site template** to get the marketing site. Email,
+analytics and billing switch on when you add their keys; see the [setup checklist](#full-setup-checklist).
+
+## Deploy in one click
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie)
 
-The template creates Postgres, the API and the web proxy on one private network. Only the web proxy is public, so the app and API share one HTTPS origin. It generates the auth secret for each deploy, runs migrations before each API deploy and needs no input. Email, analytics and billing stay off until you add the Loops, PostHog and Stripe variables. `deploy/RAILWAY.md` lists every service setting and variable. The button uses my Railway referral code.
+The template creates Postgres, the API and the web proxy on one private network. Only the web
+proxy is public, so the app and API share one HTTPS origin. It generates the auth secret, runs
+migrations before each API deploy and needs no input. Email, analytics and billing stay off until
+you add the Loops, PostHog and Stripe variables. The button uses my Railway referral code.
 
-## Copyable setup prompt
+- Custom domains, including separate `api.` and `mcp.` hosts: [`deploy/RAILWAY.md`](deploy/RAILWAY.md).
+- Anywhere else with Docker Compose and Caddy: [`deploy/compose.yaml`](deploy/compose.yaml) and
+  the [deployment handbook](docs/handbook/30-deployment.md).
+- A public demo like ours: create an account, make it a `viewer`, and set `DEMO_EMAIL` and
+  `DEMO_PASSWORD` on the server to show its login on the sign-in page.
 
-```text
-Use this starter to set up [APP NAME] in a new private repository. Configure local development, PostgreSQL, Better Auth, Loops transactional email, PostHog analytics, Stripe billing in test mode and structured logging. Apply [DESIGN REFERENCE] to the React frontend while preserving the account and organisation flows. Deploy to [HOSTING PROVIDER] at [DOMAIN]. Work through the checklist below, run the database and browser tests, and verify the live account flows. Keep credentials server-side, report missing provider access or configuration, and distinguish tested integrations from live delivery. Keep the scope to accounts, organisations, billing and the affiliate program unless I specify product features.
+## Stack
+
+| Layer | Choice |
+| --- | --- |
+| App | React 19, Vite, TanStack Router and Query, Zustand for UI preferences, Tailwind |
+| UI | Radix primitives in `packages/ui`, a Framer-inspired design system, light and dark |
+| Page editor | Craft.js with typed blocks and per-breakpoint styles |
+| API | Hono with Zod OpenAPI, Scalar docs at `/docs`, Pino logs |
+| Auth | Better Auth with the organisation plugin |
+| Data | Postgres with Drizzle ORM and reviewed migrations |
+| Billing | Stripe Checkout, customer portal and webhooks |
+| Email and analytics | Loops transactional email, PostHog (both optional) |
+| Agents | MCP and WebMCP tools from one registry |
+| Tooling | pnpm, Turborepo, TypeScript, Biome, lefthook, Playwright, GitHub Actions |
+| Deploy | Railway template, or Docker Compose with Caddy |
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  Visitor[Visitors and users] --> Caddy[Caddy web service]
+  Agent[AI agents] -->|MCP| Caddy
+  Caddy -->|static files| App[React app]
+  Caddy -->|/api| API[Hono API]
+  API --> Auth[Better Auth]
+  API --> DB[(Postgres)]
+  Stripe[Stripe] -->|signed webhook| API
+  API --> Loops[Loops email]
+  API --> PostHog[PostHog]
 ```
 
-## Setup checklist
+```text
+apps/
+  web/        React app: product, admin panel, marketing site and page editor
+  server/     Hono API: one folder per module in src/modules
+packages/
+  contracts/  Shared Zod schemas, plans, affiliate terms and business rules
+  db/         Drizzle schema and migrations
+  ui/         Design tokens and UI primitives
+deploy/       Dockerfiles, Caddyfile, Compose file and Railway notes
+docs/         Handbook, decisions, backlog and PRDs
+```
+
+## Quality built in
+
+- `pnpm verify` runs Biome, type checks, unit and integration tests, and production builds.
+  Playwright covers the browser flows in Chromium and WebKit.
+- CI runs migrations, `pnpm verify` and the browser tests on every push.
+- lefthook formats and lints on commit and type-checks on push.
+- Server modules authorise on the server, never in the browser. Stripe's webhook is the only
+  writer of subscription state, and only paid invoices create commissions.
+
+## Full setup checklist
+
+<details>
+<summary>Every step from clone to a verified production app (15 steps)</summary>
 
 1. **Create the application repository.** Use the public GitHub template to create a private repository: `gh repo create my-app --private --template dougwithseismic/react-saas-starter --clone`. Open the new folder and read `AGENTS.md`.
 2. **Install the local tools and dependencies.** Use Node.js 24+, the pnpm version pinned in `package.json`, and Docker Compose. Run `corepack enable` and `pnpm install`.
@@ -49,3 +280,50 @@ Use this starter to set up [APP NAME] in a new private repository. Configure loc
 13. **Configure production hosting.** For Railway, follow `deploy/RAILWAY.md`. Otherwise, provision the domain, PostgreSQL and application host. Copy `deploy/.env.example` to `deploy/.env` and supply the production domain, database credentials, auth secret, Loops settings, analytics settings, Stripe settings and, if you use one, the affiliate read token. Add a Stripe webhook endpoint at `https://<domain>/api/billing/webhook` and use its signing secret. Keep the frontend and API on the same HTTPS origin through Caddy or an equivalent reverse proxy. Preserve the SPA fallback, run migrations before starting the API, and allow only verified proxy socket IPs or private CIDR ranges in `TRUSTED_PROXY_IPS`. Keep the database private and configure backups.
 14. **Build and deploy.** Validate the configuration with `docker compose --env-file deploy/.env -f deploy/compose.yaml config`, then build and start it with `docker compose --env-file deploy/.env -f deploy/compose.yaml up --build -d`, or use your host's equivalent pipeline. Point DNS at the host and verify HTTPS. Validate the Docker templates on the deployment host; a successful local Node/Vite build does not prove container deployment. Changing browser analytics settings requires rebuilding the web image.
 15. **Verify the live application.** Check `/health/ready`, `/docs`, direct account/invitation URLs and cookie persistence. Repeat the account and organisation flows with real test users, confirm Loops email arrival and usable links, confirm PostHog events and identity reset, complete a test-mode subscription and see it in the webhook's delivery log, follow an affiliate link through sign-up to a test subscription and see the pending commission, and confirm logs and alerts. Test database restore and the release rollback process before relying on the application.
+
+</details>
+
+## Hand it to a coding agent
+
+<details>
+<summary>A copyable prompt that sets the starter up for your product</summary>
+
+```text
+Use this starter to set up [APP NAME] in a new private repository. Configure local development, PostgreSQL, Better Auth, Loops transactional email, PostHog analytics, Stripe billing in test mode and structured logging. Apply [DESIGN REFERENCE] to the React frontend while preserving the account and organisation flows. Deploy to [HOSTING PROVIDER] at [DOMAIN]. Work through the checklist below, run the database and browser tests, and verify the live account flows. Keep credentials server-side, report missing provider access or configuration, and distinguish tested integrations from live delivery. Keep the scope to accounts, organisations, billing and the affiliate program unless I specify product features.
+```
+
+</details>
+
+Agents working in this repo follow [`AGENTS.md`](AGENTS.md) and read the
+[handbook](docs/handbook/00-start-here.md) before changing a part of the product.
+
+## FAQ
+
+**Is it free?** Yes, MIT licensed. Use it for client work and commercial products.
+
+**Do I need Stripe, Loops and PostHog to start?** No. The app runs without them and each part
+switches on when you add its keys. Billing says so on the page until it's configured.
+
+**Can I use another email or analytics provider?** Yes. Each sits behind one small module; the
+handbook's [email](docs/handbook/12-email.md) and [analytics](docs/handbook/13-analytics.md) pages
+show what to replace.
+
+**Can I host it somewhere other than Railway?** Yes. Anything that runs Docker works with the
+Compose file and Caddyfile in `deploy/`.
+
+**How do I change the plans?** Edit `packages/contracts/src/billing.ts`, then set each paid plan's
+Stripe price id. See [Billing](docs/handbook/20-billing.md).
+
+**Is the marketing site separate from the app?** It's the same app and origin, so sign-ups,
+experiments and affiliate referrals share one database. Pages are data, edited in the browser.
+
+## Docs
+
+- [Handbook](docs/handbook/00-start-here.md): every part of the product, for people and agents
+- [Changelog](CHANGELOG.md): what's new
+- [Railway guide](deploy/RAILWAY.md): services, variables and domains
+- [Decisions](docs/DECISIONS.md) and [backlog](docs/BACKLOG.md): how it's built and what's next
+
+## License
+
+[MIT](LICENSE) © 2026 Doug Silkstone
