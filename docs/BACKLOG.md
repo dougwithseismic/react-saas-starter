@@ -53,6 +53,8 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] Admin impersonation with a reason and banner, bans, ending sessions, a passkey step-up for
   every admin change, and an append-only audit log at Admin → Audit (live 2026-11-28, 42a10cb;
   migration 0014)
+- [ ] Content roadmap: everything a product needs to do what `docs/content-roadmap.md` preaches,
+  starting with HTML crawlers can read (`docs/content-roadmap-checklist.md`)
 
 ## UX
 
@@ -67,4 +69,3 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - Personalisation rules (show a variant to a segment instead of testing)
 - Affiliate coupon codes (a Stripe promotion code per affiliate, attributed from the invoice)
 - Personal access tokens for the MCP endpoint (Better Auth's API key plugin)
-- A public `llms.txt` describing the site's pages and agent tools
