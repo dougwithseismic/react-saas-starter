@@ -10,8 +10,13 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   the worktree, merge into `main` locally, and ask before the next push or any deploy.
   "Confirm ship rights" is under Needs you in `docs/BACKLOG.md`.
 - **Base branch:** `main`. Claims are made in `docs/BACKLOG.md` on the base branch.
-- **Deploy targets:** none yet. Railway is the default host; the repo has no linked Railway
-  project. `README` documents the one-click Railway template.
+- **Deploy targets:** Railway project `react-saas-starter` (5e10994d-94a2-407d-b5b7-fba9ca0ad710),
+  environment `production` (1ef231c6-3448-4b89-80f3-68bfd6a6d413), services `web`, `server` and
+  `Postgres`. Pushes to `main` deploy `web` and `server` from GitHub; the result shows as commit
+  statuses. The web URL is https://web-production-77fc9.up.railway.app. On 2026-11-28 `server`
+  deploys had failed since 2026-11-01 with `ENOTFOUND postgres.railway.internal`, because the
+  `Postgres` service had no running deployment (its volume is intact). Restarting it needs the
+  user's OK. `README` documents the one-click Railway template.
 - **The real surface:** the web app on :4300 and the API on :4301 locally (configs in
   `.claude/launch.json`), against Docker Postgres `saas-starter-pages-test` on 127.0.0.1:5499
   (`starter_dev`, `starter_test`). Check pages in the browser pane as text; hit the API with curl.

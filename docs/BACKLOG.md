@@ -9,8 +9,9 @@ Everything through 2026-11-28 is pushed to GitHub's `main`; nothing is deployed 
 - **Confirm ship rights.** May autopilot push to GitHub, merge and deploy without asking? You
   asked for one push on 2026-11-28; until you confirm, later work is merged locally and pushed
   when you ask. Unblocks every launch-bar item that needs production.
-- **Pick a host and create it.** Railway is the default (`railway` CLI is installed but not
-  linked to a project). Unblocks a live URL and production checks.
+- **Restart the production database.** Railway's `Postgres` service in `react-saas-starter` has no
+  running deployment, so every `server` deploy since 2026-11-01 fails and the live API answers
+  502. Redeploying `Postgres` (its volume is intact), then `server`, brings it back.
 - **Stripe live keys and a domain**, when you're ready to take real money.
 
 ## Launch bar
