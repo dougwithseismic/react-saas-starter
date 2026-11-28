@@ -8,17 +8,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { analytics } from "../../../lib/analytics";
-import { ApiError } from "../../../lib/auth-client";
 import { requestDownload, subscribe, visitContext } from "../../audience/api";
 import { EmailForm } from "../../audience/email-form";
 import { downloadsOptions } from "../../audience/queries";
-import {
-  EImage,
-  EText,
-  Reveal,
-  useBlockProp,
-  useEditing,
-} from "../kit/editable";
+import { EImage, EText, Reveal, useEditing } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { defineBlock, Kicker } from "../kit/ui";
 import { Checklist, cx, Frame, PAD_Y, Section, WRAP } from "./pages/shared";
@@ -239,30 +232,20 @@ function GatedDownloadView({
   badge = "",
 }: GatedDownloadProps) {
   const editing = useEditing();
-  const [optInText] = useBlockProp<string>("optIn");
   async function send(
     email: string,
     checks: { nickname: string; elapsedMs?: number },
     form: FormData,
   ) {
     const consent = form.get("optIn") ? optIn.trim() : undefined;
-    try {
-      await requestDownload({
-        slug: download,
-        email,
-        source: source || undefined,
-        consent: consent || undefined,
-        ...checks,
-        ...visitContext(),
-      });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404)
-        throw new ApiError(
-          "This download isn't available right now. Please try again later.",
-          404,
-        );
-      throw error;
-    }
+    await requestDownload({
+      slug: download,
+      email,
+      source: source || undefined,
+      consent: consent || undefined,
+      ...checks,
+      ...visitContext(),
+    });
     analytics.track("download_requested", { download });
     return "sent" as const;
   }
@@ -352,7 +335,7 @@ function GatedDownloadView({
                     </>
                   )}
                   extra={
-                    (optInText || editing) && (
+                    (optIn || editing) && (
                       <label className="mt-4 flex cursor-pointer items-start gap-2.5">
                         <input
                           type="checkbox"

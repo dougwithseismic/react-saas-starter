@@ -34,7 +34,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import { type Audience, AudienceError } from "./service.js";
+import type { Audience } from "./service.js";
 
 const tags = ["Audience"];
 const adminTags = ["Audience admin"];
@@ -56,15 +56,6 @@ export const publicFormLimit = {
   windowMs: audienceLimits.publicWindowMs,
 };
 
-async function guard<T>(work: () => Promise<T>) {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof AudienceError)
-      throw new HTTPException(error.status, { message: error.message });
-    throw error;
-  }
-}
 function found<T>(value: T | null): T {
   if (!value)
     throw new HTTPException(404, {
@@ -85,8 +76,9 @@ function csv(
 const tokenBody = {
   body: { required: true, content: json(audienceTokenSchema) },
 } as const;
-const listExport = (schema: z.ZodObject) =>
-  schema.omit({ page: true, pageSize: true });
+const exportOmit = { page: true, pageSize: true } as const;
+const subscriberExportQuery = subscriberListQuerySchema.omit(exportOmit);
+const enquiryExportQuery = enquiryListQuerySchema.omit(exportOmit);
 
 export function audienceRoutes(
   auth: Auth,
@@ -248,7 +240,7 @@ export function audienceRoutes(
           },
         }),
         async (c) => {
-          await guard(() => audience.requestDownload(c.req.valid("json")));
+          await audience.requestDownload(c.req.valid("json"));
           return c.json({ ok: true as const }, 200);
         },
       )
@@ -316,7 +308,7 @@ export function audienceRoutes(
           path: "/admin/audience/subscribers/export",
           tags: adminTags,
           security: signedIn,
-          request: { query: listExport(subscriberListQuerySchema) },
+          request: { query: subscriberExportQuery },
           responses: {
             200: {
               description: "The filtered subscribers as CSV",
@@ -328,9 +320,7 @@ export function audienceRoutes(
         async (c) => {
           csv(c, "subscribers");
           return c.body(
-            await audience.subscribersCsv(
-              subscriberListQuerySchema.parse(c.req.valid("query")),
-            ),
+            await audience.subscribersCsv(c.req.valid("query")),
             200,
           );
         },
@@ -352,9 +342,7 @@ export function audienceRoutes(
           },
         }),
         async (c) => {
-          await guard(() =>
-            audience.deleteSubscriber(c.req.valid("param").subscriberId),
-          );
+          await audience.deleteSubscriber(c.req.valid("param").subscriberId);
           return c.body(null, 204);
         },
       )
@@ -383,7 +371,7 @@ export function audienceRoutes(
           path: "/admin/audience/enquiries/export",
           tags: adminTags,
           security: signedIn,
-          request: { query: listExport(enquiryListQuerySchema) },
+          request: { query: enquiryExportQuery },
           responses: {
             200: {
               description: "The filtered enquiries as CSV",
@@ -394,12 +382,7 @@ export function audienceRoutes(
         }),
         async (c) => {
           csv(c, "enquiries");
-          return c.body(
-            await audience.enquiriesCsv(
-              enquiryListQuerySchema.parse(c.req.valid("query")),
-            ),
-            200,
-          );
+          return c.body(await audience.enquiriesCsv(c.req.valid("query")), 200);
         },
       )
       .openapi(
@@ -416,10 +399,7 @@ export function audienceRoutes(
           },
         }),
         async (c) =>
-          c.json(
-            await guard(() => audience.enquiry(c.req.valid("param").enquiryId)),
-            200,
-          ),
+          c.json(await audience.enquiry(c.req.valid("param").enquiryId), 200),
       )
       .openapi(
         createRoute({
@@ -442,12 +422,10 @@ export function audienceRoutes(
         }),
         async (c) =>
           c.json(
-            await guard(() =>
-              audience.setEnquiryStatus(
-                c.req.valid("param").enquiryId,
-                c.req.valid("json").status,
-                c.get("session").user.id,
-              ),
+            await audience.setEnquiryStatus(
+              c.req.valid("param").enquiryId,
+              c.req.valid("json").status,
+              c.get("session").user.id,
             ),
             200,
           ),
@@ -489,10 +467,7 @@ export function audienceRoutes(
           },
         }),
         async (c) =>
-          c.json(
-            await guard(() => audience.createDownload(c.req.valid("json"))),
-            201,
-          ),
+          c.json(await audience.createDownload(c.req.valid("json")), 201),
       )
       .openapi(
         createRoute({
@@ -511,12 +486,7 @@ export function audienceRoutes(
           },
         }),
         async (c) =>
-          c.json(
-            await guard(() =>
-              audience.download(c.req.valid("param").downloadId),
-            ),
-            200,
-          ),
+          c.json(await audience.download(c.req.valid("param").downloadId), 200),
       )
       .openapi(
         createRoute({
@@ -541,11 +511,9 @@ export function audienceRoutes(
         }),
         async (c) =>
           c.json(
-            await guard(() =>
-              audience.updateDownload(
-                c.req.valid("param").downloadId,
-                c.req.valid("json"),
-              ),
+            await audience.updateDownload(
+              c.req.valid("param").downloadId,
+              c.req.valid("json"),
             ),
             200,
           ),
@@ -567,9 +535,7 @@ export function audienceRoutes(
           },
         }),
         async (c) => {
-          await guard(() =>
-            audience.deleteDownload(c.req.valid("param").downloadId),
-          );
+          await audience.deleteDownload(c.req.valid("param").downloadId);
           return c.body(null, 204);
         },
       )

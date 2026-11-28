@@ -14,6 +14,13 @@ export const audienceKey = ["admin", "audience"] as const;
 const pageSize = 50;
 
 type ListSearch = Pick<AudienceSearch, "q" | "status" | "source" | "page">;
+/** The filters a list depends on; selecting a row doesn't change them. */
+const listKey = ({ q, status, source, page }: ListSearch) => ({
+  q,
+  status,
+  source,
+  page,
+});
 
 /** A list or export address with the screen's filters. */
 export function audiencePath(
@@ -40,7 +47,7 @@ export const audienceOverviewOptions = queryOptions({
 
 export const subscribersOptions = (search: ListSearch) =>
   queryOptions({
-    queryKey: [...audienceKey, "subscribers", search],
+    queryKey: [...audienceKey, "subscribers", listKey(search)],
     queryFn: ({ signal }) =>
       api(audiencePath("subscribers", search), subscriberListSchema, signal),
     placeholderData: (previous) => previous,
@@ -48,7 +55,7 @@ export const subscribersOptions = (search: ListSearch) =>
 
 export const enquiriesOptions = (search: ListSearch) =>
   queryOptions({
-    queryKey: [...audienceKey, "enquiries", search],
+    queryKey: [...audienceKey, "enquiries", listKey(search)],
     queryFn: ({ signal }) =>
       api(audiencePath("enquiries", search), enquiryListSchema, signal),
     placeholderData: (previous) => previous,

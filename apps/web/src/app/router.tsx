@@ -1,4 +1,4 @@
-import { isReadOnly } from "@repo/contracts";
+import { headFor, isReadOnly } from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -44,21 +44,6 @@ const AdminSiteSettingsPage = lazy(
   () => import("../features/admin/site-settings"),
 );
 const AdminAudiencePage = lazy(() => import("../features/audience/admin"));
-const EmailConfirmPage = lazy(() =>
-  import("../features/audience/landing").then((module) => ({
-    default: module.ConfirmPage,
-  })),
-);
-const EmailUnsubscribePage = lazy(() =>
-  import("../features/audience/landing").then((module) => ({
-    default: module.UnsubscribePage,
-  })),
-);
-const EmailDownloadPage = lazy(() =>
-  import("../features/audience/landing").then((module) => ({
-    default: module.DownloadPage,
-  })),
-);
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -180,8 +165,9 @@ import {
   onTwoFactorRequired,
 } from "../lib/auth-client";
 import { onRemoteAuthChange } from "../lib/auth-events";
+import { routeHead } from "../lib/head";
 import { queryClient } from "../lib/query-client";
-import { isBrowser } from "../lib/ssr";
+import { isBrowser, siteOrigin } from "../lib/ssr";
 import { useUiStore } from "../stores/ui-store";
 
 function Root() {
@@ -600,34 +586,44 @@ const adminAudience = createRoute({
   component: AdminAudiencePage,
   validateSearch: (search) => audienceSearch.parse(search),
 });
-// Where the audience emails' links land (PRD 35). Never indexed.
-const emailHead = (title: string) => () => ({
-  meta: [{ title }, { name: "robots", content: "noindex" }],
-});
+// The landing pages of the audience's email links: never indexed.
+const landing = (page: "ConfirmPage" | "UnsubscribePage" | "DownloadPage") =>
+  lazyRouteComponent(() => import("../features/audience/landing"), page);
+const emailHead =
+  (title: string, description: string) =>
+  ({ match }: { match: { pathname: string } }) =>
+    routeHead(
+      headFor({
+        origin: siteOrigin(),
+        path: match.pathname,
+        title,
+        description,
+        noindex: true,
+      }),
+    );
 const emailConfirm = createRoute({
   getParentRoute: () => root,
   path: "/email/confirm",
   validateSearch: (search) => emailLinkSearch.parse(search),
-  head: emailHead("Confirm your subscription"),
-  component: () => <EmailConfirmPage token={emailConfirm.useSearch().token} />,
+  head: emailHead(
+    "Confirm your subscription",
+    "Confirm your email subscription.",
+  ),
+  component: landing("ConfirmPage"),
 });
 const emailUnsubscribe = createRoute({
   getParentRoute: () => root,
   path: "/email/unsubscribe",
   validateSearch: (search) => emailLinkSearch.parse(search),
-  head: emailHead("Unsubscribe"),
-  component: () => (
-    <EmailUnsubscribePage token={emailUnsubscribe.useSearch().token} />
-  ),
+  head: emailHead("Unsubscribe", "Stop getting our emails."),
+  component: landing("UnsubscribePage"),
 });
 const emailDownload = createRoute({
   getParentRoute: () => root,
   path: "/email/download",
   validateSearch: (search) => emailLinkSearch.parse(search),
-  head: emailHead("Your download"),
-  component: () => (
-    <EmailDownloadPage token={emailDownload.useSearch().token} />
-  ),
+  head: emailHead("Your download", "Open the download you asked for."),
+  component: landing("DownloadPage"),
 });
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,

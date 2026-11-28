@@ -37,9 +37,11 @@ import {
   schema,
   sql,
 } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
+import { isUniqueViolation } from "../affiliates/links.js";
 import { cleanPath, referrerHost } from "../analytics/store.js";
 import {
   createEmailSender,
@@ -73,12 +75,10 @@ export function looksLikeBot(
   );
 }
 
-export class AudienceError extends Error {
-  constructor(
-    readonly status: 404 | 409,
-    message: string,
-  ) {
-    super(message);
+/** Answered as is: the error handler sends its status and message. */
+export class AudienceError extends HTTPException {
+  constructor(status: 404 | 409, message: string) {
+    super(status, { message });
   }
 }
 
@@ -474,18 +474,21 @@ export function createAudience(
       const from = input.company
         ? `${input.name} (${input.company})`
         : input.name;
-      for (const owner of owners)
-        await deliver({
-          kind: "enquiry",
-          email: owner.email,
-          name: input.name,
-          url: `${origin}/admin/audience?tab=enquiries&selected=${id}`,
-          subject: input.topic
-            ? `New enquiry from ${from}: ${input.topic}`
-            : `New enquiry from ${from}`,
-          body: input.message,
-          replyTo: input.email,
-        });
+      await Promise.all(
+        owners.map((owner) =>
+          deliver({
+            kind: "enquiry",
+            email: owner.email,
+            name: input.name,
+            url: `${origin}/admin/audience?tab=enquiries&selected=${id}`,
+            subject: input.topic
+              ? `New enquiry from ${from}: ${input.topic}`
+              : `New enquiry from ${from}`,
+            body: input.message,
+            replyTo: input.email,
+          }),
+        ),
+      );
     },
 
     /**
@@ -500,7 +503,10 @@ export function createAudience(
         .where(eq(downloads.slug, input.slug))
         .limit(1);
       if (!download)
-        throw new AudienceError(404, "This download isn't available any more");
+        throw new AudienceError(
+          404,
+          "This download isn't available right now. Please try again later.",
+        );
       if (looksLikeBot(input, audienceLimits.signupFillMs)) return;
       const source = input.source ?? `download:${download.slug}`;
       const row = await findOrCreate(input.email, { ...input, source });
@@ -889,7 +895,7 @@ export function createAudience(
           .returning();
         if (!row) throw new AudienceError(404, "Download not found");
       } catch (error) {
-        if ((error as { cause?: { code?: string } }).cause?.code === "23505")
+        if (isUniqueViolation(error))
           throw new AudienceError(
             409,
             "Another download already uses that slug",

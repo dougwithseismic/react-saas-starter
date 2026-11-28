@@ -72,6 +72,7 @@ import {
   SelectableRow,
   Tile,
 } from "../admin/list";
+import { formatDate } from "../billing/copy";
 import { count, percent, shortDay } from "../experiments/queries";
 import {
   audienceKey,
@@ -89,10 +90,8 @@ const when = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const formatWhen = (value: string | null) =>
   value ? when.format(new Date(value)) : "—";
-const formatDay = (value: string) => day.format(new Date(value));
 
 function copy(text: string, what: string) {
   void navigator.clipboard.writeText(text).then(
@@ -461,7 +460,7 @@ function SubscribersTab({
               </TableCell>
               <TableCell className="max-md:hidden">{item.source}</TableCell>
               <TableCell className="whitespace-nowrap max-sm:hidden">
-                {formatDay(item.createdAt)}
+                {formatDate(item.createdAt)}
               </TableCell>
               <TableCell className="text-right tabular-nums max-lg:hidden">
                 {item.downloads || "—"}
@@ -541,23 +540,19 @@ function EnquiryInspector({
             Reply by email
           </a>
         </Button>
-        {enquiry.status === "new" ? (
-          <Button
-            variant="secondary"
-            disabled={update.isPending}
-            onClick={() => update.mutate("handled")}
-          >
-            {next ? "Mark handled and open the next" : "Mark handled"}
-          </Button>
-        ) : (
-          <Button
-            variant="secondary"
-            disabled={update.isPending}
-            onClick={() => update.mutate("new")}
-          >
-            Mark as new
-          </Button>
-        )}
+        <Button
+          variant="secondary"
+          disabled={update.isPending}
+          onClick={() =>
+            update.mutate(enquiry.status === "new" ? "handled" : "new")
+          }
+        >
+          {enquiry.status === "handled"
+            ? "Mark as new"
+            : next
+              ? "Mark handled and open the next"
+              : "Mark handled"}
+        </Button>
         <Feedback error={update.error?.message} />
       </div>
     </Inspector>
@@ -686,6 +681,7 @@ const slugify = (value: string) =>
   value
     .toLowerCase()
     .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
@@ -950,7 +946,7 @@ function DownloadInspector({
                   {item.firstOpenedAt ? (
                     <Badge variant="success">Opened</Badge>
                   ) : item.sentAt ? (
-                    formatDay(item.createdAt)
+                    formatDate(item.createdAt)
                   ) : (
                     <Badge variant="warning">Not sent</Badge>
                   )}
@@ -1085,7 +1081,7 @@ function DownloadsTab({ search, select }: TabProps) {
                     : "—"}
                 </TableCell>
                 <TableCell className="whitespace-nowrap max-md:hidden">
-                  {formatDay(item.createdAt)}
+                  {formatDate(item.createdAt)}
                 </TableCell>
               </SelectableRow>
             ))}

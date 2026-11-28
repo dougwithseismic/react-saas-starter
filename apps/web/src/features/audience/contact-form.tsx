@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { analytics } from "../../lib/analytics";
 import { EText, SiteLink } from "../site/kit/editable";
 import { ButtonArrow, Glyph } from "../site/kit/glyph";
+import { prefersReducedMotion } from "../site/kit/motion";
 import { problem, sendEnquiry, useFormTimer } from "./api";
 import { FieldError, Honeypot, SentMark, Spinner } from "./fields";
 
@@ -131,9 +132,7 @@ export function ContactForm({
       field?.focus({ preventScroll: true });
       field?.scrollIntoView({
         block: "center",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
       return;
     }

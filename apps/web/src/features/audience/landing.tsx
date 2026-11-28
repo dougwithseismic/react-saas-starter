@@ -10,7 +10,7 @@ import "@fontsource-variable/rethink-sans";
 import "../site/kit/site.css";
 import "./audience.css";
 import { useMutation } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowDownToLine, Link2Off, MailX } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { analytics } from "../../lib/analytics";
@@ -23,6 +23,10 @@ import {
   unsubscribe,
 } from "./api";
 import { SentMark, Spinner } from "./fields";
+
+const confirmRoute = getRouteApi("/email/confirm");
+const unsubscribeRoute = getRouteApi("/email/unsubscribe");
+const downloadRoute = getRouteApi("/email/download");
 
 /** Posts the token once, after the first render. */
 function usePostOnce<T>(
@@ -165,7 +169,8 @@ function Broken({ error, what }: { error: unknown; what: string }) {
   );
 }
 
-export function ConfirmPage({ token }: { token?: string }) {
+export function ConfirmPage() {
+  const { token } = confirmRoute.useSearch();
   const confirm = usePostOnce(token, confirmSubscription);
   const tracked = useRef(false);
   useEffect(() => {
@@ -214,7 +219,8 @@ export function ConfirmPage({ token }: { token?: string }) {
   );
 }
 
-export function UnsubscribePage({ token }: { token?: string }) {
+export function UnsubscribePage() {
+  const { token } = unsubscribeRoute.useSearch();
   const leave = usePostOnce(token, unsubscribe);
   const back = useMutation({ mutationFn: resubscribe });
   if (!token || leave.isError)
@@ -285,7 +291,8 @@ export function UnsubscribePage({ token }: { token?: string }) {
   );
 }
 
-export function DownloadPage({ token }: { token?: string }) {
+export function DownloadPage() {
+  const { token } = downloadRoute.useSearch();
   const open = usePostOnce(token, openDownload);
   if (!token || open.isError)
     return (

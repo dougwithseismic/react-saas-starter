@@ -14,13 +14,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { cx } from "../site/blocks/pages/shared";
 import { Glyph } from "../site/kit/glyph";
 import { problem, useFormTimer } from "./api";
 import { FieldError, Honeypot, SentMark, Spinner } from "./fields";
 
 const emailSchema = subscribeInputSchema.shape.email;
-const cx = (...names: (string | false | undefined)[]) =>
-  names.filter(Boolean).join(" ");
 
 export type Outcome = "sent" | "already";
 export type EmailFormProps = {
