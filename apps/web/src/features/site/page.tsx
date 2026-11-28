@@ -1,0 +1,113 @@
+/*
+ * The public site: the published page for the address, between the shared
+ * header and footer, each rendered read-only from the same blocks the editor
+ * uses. An address with no page shows the "not-found" page.
+ */
+import { Editor, Frame } from "@craftjs/core";
+import type { NavMode, PageContent } from "@repo/contracts";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
+import { sessionOptions } from "../auth/queries";
+import { resolver } from "../editor/blocks";
+import { SiteContext } from "./kit/editable";
+import { siteOptions } from "./queries";
+
+// Editing tools load only for admins; visitors never download them.
+const LiveSite = lazy(() => import("./live-editor"));
+
+function descriptionTag() {
+  let meta = document.querySelector<HTMLMetaElement>(
+    'meta[name="description"]',
+  );
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "description";
+    document.head.append(meta);
+  }
+  return meta;
+}
+
+function Content({ content }: { content: PageContent }) {
+  return (
+    <Editor resolver={resolver} enabled={false}>
+      <Frame data={JSON.stringify(content)} />
+    </Editor>
+  );
+}
+
+/** Before the template is installed: say how to get a site. */
+function NoSite() {
+  return (
+    <main id="main-content" className="page">
+      <h1>There is no site yet</h1>
+      <p>
+        Sign in as an admin and install the site template from Admin → Pages.
+      </p>
+      <Link to="/admin/pages">Open pages</Link>
+    </main>
+  );
+}
+
+export default function SiteView(): ReactNode {
+  const pathname: string = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const { data } = useSuspenseQuery(siteOptions(pathname));
+  const session = useQuery(sessionOptions);
+  const admin = session.data?.user.role === "admin";
+  useEffect(() => {
+    if (!data) return;
+    const meta = descriptionTag();
+    document.title = data.page.title;
+    meta.content = data.page.description;
+  }, [data]);
+  // A missing address keeps its 404 meaning for crawlers.
+  useEffect(() => {
+    if (!data?.missing) return;
+    const robots = document.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex";
+    document.head.append(robots);
+    return () => robots.remove();
+  }, [data?.missing]);
+  if (!data) return <NoSite />;
+  const nav =
+    (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
+  const site = (
+    <>
+      {data.header && (
+        <SiteContext.Provider value={{ nav, part: true }}>
+          <Content
+            key={`header-${data.header.publishedAt}`}
+            content={data.header.content}
+          />
+        </SiteContext.Provider>
+      )}
+      <SiteContext.Provider value={{ nav, part: false }}>
+        <main id="main-content">
+          <Content
+            key={`${data.page.slug}-${data.page.publishedAt}`}
+            content={data.page.content}
+          />
+        </main>
+      </SiteContext.Provider>
+      {data.footer && (
+        <SiteContext.Provider value={{ nav, part: true }}>
+          <Content
+            key={`footer-${data.footer.publishedAt}`}
+            content={data.footer.content}
+          />
+        </SiteContext.Provider>
+      )}
+    </>
+  );
+  if (!admin) return site;
+  return (
+    <Suspense fallback={site}>
+      <LiveSite key={pathname} data={data} nav={nav}>
+        {site}
+      </LiveSite>
+    </Suspense>
+  );
+}

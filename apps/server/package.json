@@ -8,7 +8,8 @@
     "build": "tsdown",
     "check-types": "tsc --noEmit",
     "test": "tsx --test tests/**/*.test.ts",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "site:reset": "tsx --env-file-if-exists=.env scripts/site-reset.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.6",

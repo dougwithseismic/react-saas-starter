@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-28
+
+### A finished marketing site you can edit in place (PRD 21) · New
+- The starter now comes with a full site: home, about, features, pricing, guides, blog, contact,
+  legal pages and a not-found page, with scroll reveals, count-ups, tickers and smooth page
+  transitions.
+- Every heading, paragraph, button and image can be changed by double-clicking it in the
+  editor. Lists such as plans, questions and cards can be added to and reordered in the Style
+  panel.
+- Admins can edit straight on the live site: open any page, choose Edit page, double-click
+  text to change it, and publish without leaving the page.
+- The header and footer are edited once and show on every page.
+- Pages now live at their own address, such as `/pricing` or `/features/billing`. Old
+  `/p/<address>` links still work.
+- Try it: Admin → Pages → Install site template, then open any page.
+
 ## 2026-11-27
 
 ### Admins run everything from one panel (PRD 20) · New

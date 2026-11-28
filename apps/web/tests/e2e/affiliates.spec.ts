@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { starterPageContent } from "@repo/contracts";
 
 // The API is stubbed: these runs prove the pages. Attribution, commissions,
 // approval and payouts are tested against a database in apps/server.
@@ -115,10 +116,25 @@ test("a visit through an affiliate's link is recorded and ref leaves the address
     visits.push(route.request().postDataJSON());
     return route.fulfill({ json: { accepted: true } });
   });
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: {
+            slug: "home",
+            title: "Home",
+            description: "",
+            content: starterPageContent("Welcome"),
+            publishedAt: new Date().toISOString(),
+          },
+          header: null,
+          footer: null,
+        },
+      }),
+  );
   await page.goto("/?ref=ada-1f2e3d");
-  await expect(
-    page.getByRole("heading", { name: "A place to begin." }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await expect.poll(() => visits).toEqual([{ code: "ada-1f2e3d" }]);
 });

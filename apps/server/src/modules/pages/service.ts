@@ -5,9 +5,13 @@ import {
   type PageSummary,
   type PageUpdate,
   type PublicPage,
+  type SitePage,
+  siteParts,
+  siteTemplate,
   starterPageContent,
+  templateContent,
 } from "@repo/contracts";
-import { type Database, desc, eq, schema } from "@repo/db";
+import { type Database, desc, eq, inArray, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 
 type Row = typeof schema.pages.$inferSelect;
@@ -54,6 +58,17 @@ async function withSlugCheck<T>(work: () => Promise<T>) {
       });
     throw error;
   }
+}
+
+function publicPage(row: Row): PublicPage {
+  if (!row.published || !row.publishedAt) throw notFound();
+  return {
+    slug: row.slug,
+    title: row.published.title,
+    description: row.published.description,
+    content: row.published.content as PageContent,
+    publishedAt: row.publishedAt.toISOString(),
+  };
 }
 
 export function createPages(db: Database, now: () => Date = () => new Date()) {
@@ -142,15 +157,61 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
         .returning({ id: pages.id });
       if (!row) throw notFound();
     },
-    async published(slug: string): Promise<PublicPage> {
-      const [row] = await db.select().from(pages).where(eq(pages.slug, slug));
-      if (!row?.published || !row.publishedAt) throw notFound();
+    /** A published page with the site's shared header and footer. */
+    async site(slug: string): Promise<SitePage> {
+      if (slug === siteParts.header || slug === siteParts.footer)
+        throw notFound();
+      const rows = await db
+        .select()
+        .from(pages)
+        .where(inArray(pages.slug, [slug, siteParts.header, siteParts.footer]));
+      const find = (wanted: string) =>
+        rows.find((row) => row.slug === wanted && row.published);
+      const page = find(slug);
+      if (!page) throw notFound();
+      const header = find(siteParts.header);
+      const footer = find(siteParts.footer);
       return {
-        slug: row.slug,
-        title: row.published.title,
-        description: row.published.description,
-        content: row.published.content as PageContent,
-        publishedAt: row.publishedAt.toISOString(),
+        page: publicPage(page),
+        header: header ? publicPage(header) : null,
+        footer: footer ? publicPage(footer) : null,
+      };
+    },
+    /**
+     * Adds the site template's pages, published. Pages whose address is
+     * already taken are left alone, so it never overwrites anyone's work.
+     */
+    async installTemplate(actorId: string) {
+      const at = now();
+      const rows = siteTemplate.map((page) => {
+        const content = templateContent(page);
+        return {
+          id: crypto.randomUUID(),
+          slug: page.slug,
+          title: page.title,
+          description: page.description,
+          content,
+          published: {
+            title: page.title,
+            description: page.description,
+            content,
+          },
+          publishedAt: at,
+          updatedBy: actorId,
+          createdAt: at,
+          updatedAt: at,
+        };
+      });
+      const created = await db
+        .insert(pages)
+        .values(rows)
+        .onConflictDoNothing({ target: pages.slug })
+        .returning({ slug: pages.slug });
+      return {
+        created: created.map((row) => row.slug),
+        skipped: rows
+          .map((row) => row.slug)
+          .filter((slug) => !created.some((row) => row.slug === slug)),
       };
     },
   };

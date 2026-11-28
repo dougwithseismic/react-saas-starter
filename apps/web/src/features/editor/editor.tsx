@@ -1,5 +1,10 @@
 import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
-import { type Page, pageSchema } from "@repo/contracts";
+import {
+  type Page,
+  pagePath,
+  pageSchema,
+  sitePartSlugs,
+} from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -54,133 +59,20 @@ import {
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
-import {
-  adminKey,
-  pageOptions,
-  pagesKey,
-  pagesOptions,
-} from "../admin/queries";
-import { insertables, resolver } from "./blocks";
+import { adminKey, pageOptions, pagesOptions } from "../admin/queries";
+import { SiteContext } from "../site/kit/editable";
+import { type Changes, isTyping, SaveStatus, useAutosave } from "./autosave";
+import { insertables, resolver, siteInsertables } from "./blocks";
 import { iconFor } from "./icons";
 import { OverlayContext, RenderNode } from "./overlay";
 
-type SaveState = "saved" | "pending" | "saving" | "error";
-type Changes = (serialize: () => string) => void;
-
-// Framer's breakpoints: 1200 desktop, 810 tablet, 390 phone.
+// The site template's breakpoints: desktop from 1280, tablet from 810, phone below.
 const viewports = [
-  { id: "desktop", label: "Desktop", width: 1200, icon: Monitor },
+  { id: "desktop", label: "Desktop", width: 1440, icon: Monitor },
   { id: "tablet", label: "Tablet", width: 810, icon: Tablet },
   { id: "phone", label: "Phone", width: 390, icon: Smartphone },
 ] as const;
 type ViewportId = (typeof viewports)[number]["id"];
-
-function isTyping(target: EventTarget | null) {
-  const element = target as HTMLElement | null;
-  return (
-    !!element &&
-    (element.isContentEditable ||
-      ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName))
-  );
-}
-
-/** Saves the draft a moment after each change, one request at a time. */
-function useAutosave(page: Page, changes: RefObject<Changes | null>) {
-  const queryClient = useQueryClient();
-  const { query } = useEditor();
-  const [state, setState] = useState<SaveState>("saved");
-  const [error, setError] = useState<string | null>(null);
-  const baseline = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const inflight = useRef<Promise<void> | null>(null);
-
-  const save = useCallback(async (): Promise<void> => {
-    clearTimeout(timer.current);
-    if (inflight.current) await inflight.current;
-    const content = query.serialize();
-    if (content === baseline.current) {
-      setState("saved");
-      return;
-    }
-    setState("saving");
-    const request = post(
-      `/api/admin/pages/${encodeURIComponent(page.id)}`,
-      pageSchema,
-      { content: JSON.parse(content) },
-      "PATCH",
-    )
-      .then((saved) => {
-        baseline.current = content;
-        queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
-        void queryClient.invalidateQueries({ queryKey: pagesKey, exact: true });
-        setError(null);
-        setState(query.serialize() === content ? "saved" : "pending");
-      })
-      .catch((cause: Error) => {
-        setError(cause.message);
-        setState("error");
-        throw cause;
-      })
-      .finally(() => {
-        inflight.current = null;
-      });
-    inflight.current = request.catch(() => undefined);
-    await request;
-  }, [page.id, query, queryClient]);
-
-  useEffect(() => {
-    changes.current = (serialize) => {
-      const content = serialize();
-      // The first call is the page loading, not an edit.
-      if (baseline.current === null) {
-        baseline.current = content;
-        return;
-      }
-      if (content === baseline.current) return;
-      setState("pending");
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => void save().catch(() => undefined), 800);
-    };
-    return () => {
-      changes.current = null;
-    };
-  }, [changes, save]);
-
-  useEffect(() => {
-    if (state === "saved") return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [state]);
-
-  return { state, error, save };
-}
-
-function SaveStatus({
-  state,
-  error,
-}: {
-  state: SaveState;
-  error: string | null;
-}) {
-  const text = {
-    saved: "Saved",
-    pending: "Unsaved changes",
-    saving: "Saving…",
-    error: error ?? "Not saved",
-  }[state];
-  return (
-    <span
-      role="status"
-      className={cn(
-        "truncate px-1.25 text-(--fr-text-muted) max-lg:sr-only",
-        state === "error" && "text-destructive",
-      )}
-    >
-      {text}
-    </span>
-  );
-}
 
 function LayerRow({
   id,
@@ -272,21 +164,33 @@ function LayersTab() {
   );
 }
 
-type InsertName = keyof typeof insertables;
+type InsertName = string;
 const insertGroups: [string, InsertName[]][] = [
+  ["Sections", siteInsertables],
   ["Layout", ["Section", "Stack", "Spacer", "Divider"]],
   ["Basic", ["Heading", "Text", "Button", "Image"]],
 ];
+// Section blocks go on the page itself, like a Section.
+const pageLevel = new Set(["Section", ...siteInsertables]);
+
+function blockLabel(name: string) {
+  const block = (
+    resolver as Record<string, { craft?: { displayName?: string } }>
+  )[name];
+  return block?.craft?.displayName ?? name;
+}
 
 function InsertTab() {
   const { connectors, actions, query } = useEditor();
   // A click adds into the selected container (or next to the selected block).
   function insert(name: InsertName) {
-    const tree = query.parseReactElement(insertables[name]()).toNodeTree();
+    const make = insertables[name];
+    if (!make) return;
+    const tree = query.parseReactElement(make()).toNodeTree();
     const [selected] = query.getEvent("selected").all();
     let parent = ROOT_NODE;
     let index: number | undefined;
-    if (selected && name === "Section") {
+    if (selected && pageLevel.has(name)) {
       // A section goes after the section holding the selection.
       let top = selected;
       while (top !== ROOT_NODE) {
@@ -304,7 +208,7 @@ function InsertTab() {
         index = query.node(parent).get().data.nodes.indexOf(selected) + 1;
       }
     }
-    if (name !== "Section" && parent === ROOT_NODE) {
+    if (!pageLevel.has(name) && parent === ROOT_NODE) {
       // Loose blocks go in the last section rather than on the page itself.
       const sections = query.node(ROOT_NODE).get().data.nodes;
       const last = sections.at(-1);
@@ -326,11 +230,12 @@ function InsertTab() {
               <PanelRow
                 key={name}
                 ref={(element: HTMLButtonElement | null) => {
-                  if (element) connectors.create(element, insertables[name]());
+                  const make = insertables[name];
+                  if (element && make) connectors.create(element, make());
                 }}
                 icon={<Icon />}
                 iconClassName="text-tint"
-                label={name}
+                label={blockLabel(name)}
                 trailing={<Plus className="size-3" />}
                 onClick={() => insert(name)}
               />
@@ -714,7 +619,7 @@ function EditorChrome({
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
             >
-              /p/{page.slug}
+              {pagePath(page.slug)}
             </Badge>
           </span>
         }
@@ -733,13 +638,18 @@ function EditorChrome({
                 <Eye />
               </Button>
             </Tooltip>
-            {page.status === "published" && (
-              <Button asChild variant="secondary">
-                <a href={`/p/${page.slug}`} target="_blank" rel="noreferrer">
-                  View live
-                </a>
-              </Button>
-            )}
+            {page.status === "published" &&
+              !sitePartSlugs.includes(page.slug) && (
+                <Button asChild variant="secondary">
+                  <a
+                    href={pagePath(page.slug)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View live
+                  </a>
+                </Button>
+              )}
             <Button
               disabled={publish.isPending || upToDate}
               onClick={() => publish.mutate()}
@@ -889,15 +799,21 @@ export default function PageEditor() {
   return (
     <TooltipProvider delayDuration={400}>
       <main id="main-content">
-        <Editor
-          key={pageId}
-          resolver={resolver}
-          onRender={RenderNode}
-          indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
-          onNodesChange={(query) => changes.current?.(() => query.serialize())}
+        <SiteContext.Provider
+          value={{ nav: "light", part: sitePartSlugs.includes(page.data.slug) }}
         >
-          <EditorChrome page={page.data} changes={changes} />
-        </Editor>
+          <Editor
+            key={pageId}
+            resolver={resolver}
+            onRender={RenderNode}
+            indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
+            onNodesChange={(query) =>
+              changes.current?.(() => query.serialize())
+            }
+          >
+            <EditorChrome page={page.data} changes={changes} />
+          </Editor>
+        </SiteContext.Provider>
       </main>
     </TooltipProvider>
   );

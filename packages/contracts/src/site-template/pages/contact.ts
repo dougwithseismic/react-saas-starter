@@ -1,0 +1,254 @@
+// The contact page, the two legal pages and the not-found page. The legal
+// text is a template: it says so on the page, and the operator replaces it
+// with terms written for their product.
+import type { TemplatePage } from "../build.js";
+import { homeProps } from "../home.js";
+import { sitemap } from "../sitemap.js";
+import { email, img } from "./common.js";
+
+/** The form's labels, topics and address, as the home page's form has them. */
+function formProps() {
+  const consult = homeProps("ConsultForm");
+  const keys = [
+    "email",
+    "formTitle",
+    "nameLabel",
+    "namePlaceholder",
+    "emailLabel",
+    "emailPlaceholder",
+    "companyLabel",
+    "companyPlaceholder",
+    "projectLabel",
+    "projectPlaceholder",
+    "topicLabel",
+    "topics",
+    "messageLabel",
+    "messagePlaceholder",
+    "consent",
+    "termsHref",
+    "submit",
+  ];
+  return Object.fromEntries(
+    keys.filter((key) => key in consult).map((key) => [key, consult[key]]),
+  );
+}
+
+export const contactPage: TemplatePage = {
+  slug: "contact",
+  title: "Contact",
+  description:
+    "Ask about the starter: setup, billing, the affiliate program or the page editor.",
+  nav: "light",
+  sections: [
+    {
+      block: "PageHero",
+      props: { variant: "plain", title: "Ask Us Anything" },
+    },
+    {
+      block: "ContactIntro",
+      props: {
+        image: img("desk", "A laptop, a notebook and a plant on a desk"),
+        title: "Write to the people who build the starter",
+        text: "Tell us what you are making and where you are stuck. We read every message and point you at the right module, guide or setting.",
+        contacts: [
+          { icon: "mail", label: email, href: `mailto:${email}` },
+          { icon: "document", label: "Read the guides", href: sitemap.guides },
+        ],
+        ...formProps(),
+        email,
+      },
+    },
+    {
+      block: "FaqList",
+      props: { ...homeProps("FaqList"), anchor: "faqs", joined: true },
+    },
+    { block: "LetsTalk", props: homeProps("LetsTalk") },
+  ],
+};
+
+const notice =
+  "This is template text, not legal advice. Replace it with terms written for your product, and have them reviewed, before you launch.";
+const texts = (...items: string[]) => items.map((text) => ({ text }));
+
+export const termsPage: TemplatePage = {
+  slug: "legal/terms",
+  title: "Terms",
+  description: "The terms of use for this site and the app. Template text.",
+  nav: "light",
+  sections: [
+    {
+      block: "LegalText",
+      props: {
+        title: "Terms",
+        updated: "Last updated: Nov 2026",
+        notice,
+        intro: texts(
+          "By using this site and the app, you agree to these terms. If you don't agree, please don't use them. We may update these terms, and we will change the date above when we do.",
+        ),
+        sections: [
+          {
+            title: "Your account",
+            paragraphs: texts(
+              "You need an account to use the app. Keep your password safe and tell us straight away if you think someone else has used your account.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Acceptable use",
+            paragraphs: texts("Use the app for lawful purposes only. Don't:"),
+            bullets: texts(
+              "Break any law or regulation",
+              "Infringe anyone else's rights",
+              "Upload harmful, abusive or illegal content",
+              "Try to reach accounts or systems you have no access to",
+              "Interfere with the app or other people's use of it",
+            ),
+            after: [],
+          },
+          {
+            title: "Plans and billing",
+            paragraphs: texts(
+              "Paid plans are billed per organisation through Stripe, monthly, until you cancel. You can change or cancel a plan from your organisation's billing page.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Affiliate program",
+            paragraphs: texts(
+              "If you join the affiliate program, its terms (the commission rate, how long a referral counts and when commissions are paid) are shown on your affiliate page and form part of these terms.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Your content",
+            paragraphs: texts(
+              "You keep the rights to what you put into the app. You give us permission to store and process it only to run the app for you.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Disclaimers and liability",
+            paragraphs: texts(
+              "The app is provided as it is, without warranties of any kind. To the extent the law allows, we are not liable for indirect or consequential losses arising from your use of it.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Ending your use",
+            paragraphs: texts(
+              "You can delete your account at any time from your account settings. We may suspend or end access for anyone who breaks these terms.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Contact",
+            paragraphs: texts(
+              `Questions about these terms? Write to ${email}.`,
+            ),
+            bullets: [],
+            after: [],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+export const privacyPage: TemplatePage = {
+  slug: "legal/privacy",
+  title: "Privacy",
+  description: "How this site and the app handle personal data. Template text.",
+  nav: "light",
+  sections: [
+    {
+      block: "LegalText",
+      props: {
+        title: "Privacy",
+        updated: "Last updated: Nov 2026",
+        notice,
+        intro: texts(
+          "This policy explains what personal data the app collects, why, and what you can do about it.",
+        ),
+        sections: [
+          {
+            title: "What we collect",
+            paragraphs: texts("When you use the app we store:"),
+            bullets: texts(
+              "Your name, email address and password, which is stored only as a hash",
+              "Your sessions, with the address and browser they came from",
+              "The organisations you belong to and your role in each",
+              "Billing records from Stripe, which holds your card details",
+              "Referral records, if you join or use the affiliate program",
+            ),
+            after: [],
+          },
+          {
+            title: "How we use it",
+            paragraphs: texts(
+              "We use your data to run your account, send the emails you ask for (verification, password recovery and invitations), bill your organisation and keep the app secure.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Cookies",
+            paragraphs: texts(
+              "The app uses a cookie to keep you signed in. A referral link sets a first-party cookie that records which affiliate sent you.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Services we use",
+            paragraphs: texts(
+              "Depending on how the app is set up, we share data with services that run parts of it for us:",
+            ),
+            bullets: texts(
+              "Stripe, for payments",
+              "Loops, for email",
+              "PostHog, for product analytics",
+            ),
+            after: [],
+          },
+          {
+            title: "Your rights",
+            paragraphs: texts(
+              "You can see and change your details in your account settings, and delete your account there at any time. For anything else, such as a copy of your data, write to us.",
+            ),
+            bullets: [],
+            after: [],
+          },
+          {
+            title: "Contact",
+            paragraphs: texts(`Questions about your data? Write to ${email}.`),
+            bullets: [],
+            after: [],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+export const notFoundPage: TemplatePage = {
+  slug: "not-found",
+  title: "Page not found",
+  description: "This page doesn't exist or has moved.",
+  nav: "light",
+  sections: [
+    {
+      block: "NotFound",
+      props: {
+        title: "404 Error!",
+        text: "The page you are looking for doesn't exist or has been moved.",
+        cta: { label: "Back to home", href: sitemap.home },
+      },
+    },
+  ],
+};

@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { reservedPaths, siteBlockNames } from "./site.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
 // the public renderer resolves only these names.
-export const pageComponentNames = [
+export const basicBlockNames = [
   "Page",
   "Section",
   "Stack",
@@ -12,6 +13,10 @@ export const pageComponentNames = [
   "Image",
   "Spacer",
   "Divider",
+] as const;
+export const pageComponentNames = [
+  ...basicBlockNames,
+  ...siteBlockNames,
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
@@ -24,6 +29,30 @@ export function isSafeUrl(value: string) {
   return value === "" || /^(https?:\/\/|mailto:|\/(?![/\\])|#)/i.test(value);
 }
 const urlProps = new Set(["href", "src"]);
+
+type Issue = "long" | "unsafe";
+/**
+ * Every string in a block's props, at any depth (section blocks keep lists of
+ * cards and links): too long, or a link or image address that isn't safe.
+ */
+function propIssues(value: unknown, key: string, depth = 0): Issue[] {
+  if (depth > 6) return [];
+  if (typeof value === "string") {
+    const issues: Issue[] = [];
+    if (value.length > pageLimits.string) issues.push("long");
+    if (urlProps.has(key) && !isSafeUrl(value)) issues.push("unsafe");
+    return issues;
+  }
+  if (urlProps.has(key) && value !== undefined && value !== null)
+    return ["unsafe"];
+  if (Array.isArray(value))
+    return value.flatMap((item) => propIssues(item, "", depth + 1));
+  if (value && typeof value === "object")
+    return Object.entries(value).flatMap(([k, v]) =>
+      propIssues(v, k, depth + 1),
+    );
+  return [];
+}
 
 const nodeSchema = z.object({
   type: z.object({ resolvedName: z.enum(pageComponentNames) }),
@@ -63,18 +92,14 @@ export const pageContentSchema = z
         ![1, 2, 3].includes(node.props.level as number)
       )
         ctx.addIssue({ code: "custom", message: "Headings are level 1 to 3" });
-      for (const [key, value] of Object.entries(node.props)) {
-        if (typeof value === "string" && value.length > pageLimits.string)
-          ctx.addIssue({ code: "custom", message: "A text is too long" });
-        if (
-          urlProps.has(key) &&
-          (typeof value !== "string" || !isSafeUrl(value))
-        )
-          ctx.addIssue({
-            code: "custom",
-            message: "Links must start with https://, /, mailto: or #",
-          });
-      }
+      const issues = new Set(propIssues(node.props, ""));
+      if (issues.has("long"))
+        ctx.addIssue({ code: "custom", message: "A text is too long" });
+      if (issues.has("unsafe"))
+        ctx.addIssue({
+          code: "custom",
+          message: "Links must start with https://, /, mailto: or #",
+        });
     }
   });
 export type PageContent = z.infer<typeof pageContentSchema>;
@@ -111,15 +136,29 @@ export function starterPageContent(title: string): PageContent {
   };
 }
 
+// One or more segments split by "/", like "pricing" or "features/billing".
+const segment = "[a-z0-9]+(?:-[a-z0-9]+)*";
 export const pageSlugSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .min(1, "Enter an address")
-  .max(100)
-  .regex(
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-    "Use lowercase letters, numbers and single hyphens",
+  .transform((value) => value.replace(/^\/+|\/+$/g, ""))
+  .pipe(
+    z
+      .string()
+      .min(1, "Enter an address")
+      .max(200)
+      .regex(
+        new RegExp(`^${segment}(?:/${segment}){0,3}$`),
+        "Use lowercase letters, numbers and single hyphens, with / between parts",
+      )
+      .refine(
+        (value) =>
+          !(reservedPaths as readonly string[]).includes(
+            value.split("/")[0] ?? "",
+          ),
+        "The app already uses that address",
+      ),
   );
 const pageTitleSchema = z
   .string()
@@ -177,3 +216,18 @@ export const publicPageSchema = z.object({
   publishedAt: z.string(),
 });
 export type PublicPage = z.infer<typeof publicPageSchema>;
+
+/** A public page with the site's shared header and footer, when published. */
+export const sitePageSchema = z.object({
+  page: publicPageSchema,
+  header: publicPageSchema.nullable(),
+  footer: publicPageSchema.nullable(),
+});
+export type SitePage = z.infer<typeof sitePageSchema>;
+
+/** Installing the site template: the addresses added and those already taken. */
+export const templateInstallSchema = z.object({
+  created: z.array(z.string()),
+  skipped: z.array(z.string()),
+});
+export type TemplateInstall = z.infer<typeof templateInstallSchema>;

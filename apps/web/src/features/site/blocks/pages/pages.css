@@ -1,0 +1,120 @@
+/*
+ * Hover and layout details the inner pages need beyond the kit, measured from
+ * the reference. Scoped to .site.
+ */
+@layer components {
+  /*
+   * The app's base layer styles inputs and underlines links in hover for the
+   * admin UI; inside these sections form controls start bare.
+   */
+  .site .pages-block :where(input, select, textarea) {
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    outline: none;
+  }
+  .site .pages-block a:hover {
+    text-decoration: none;
+  }
+  /* A pricing card in hover: its button turns lime and the arrow turns 45deg. */
+  .pages-price-card .site-btn-arrow {
+    transition: transform 0.4s var(--ease-tween);
+  }
+  .pages-price-card:hover .site-btn {
+    background: var(--lime);
+    color: var(--ink-2);
+  }
+  .pages-price-card:hover .site-btn::after {
+    border-color: var(--lime);
+  }
+  .pages-price-card:hover .site-btn-arrow {
+    transform: rotate(45deg);
+  }
+
+  /* A guide card in hover: the tag slides down into view, the image grows. */
+  .pages-case-card .pages-case-tag {
+    position: absolute;
+    top: -24px;
+    left: 8px;
+    z-index: 1;
+    transition: top 0.4s var(--ease-tween);
+  }
+  .pages-case-card:hover .pages-case-tag,
+  .pages-case-card:focus-within .pages-case-tag,
+  .site[data-editor] .pages-case-card .pages-case-tag {
+    top: 8px;
+  }
+
+  /* Guide and post cards: the image grows a little in hover. */
+  .pages-case-img img,
+  .pages-post-img img {
+    transition: transform 0.6s var(--ease-tween);
+  }
+  .pages-case-card:hover .pages-case-img img,
+  .pages-post-card:hover .pages-post-img img {
+    transform: scale(1.05);
+  }
+
+  /* On the lime card the dark button turns white in hover. */
+  .site-btn.pages-cta-btn:hover {
+    background: #fff;
+  }
+  .site-btn.pages-cta-btn:hover::after {
+    border-color: #fff;
+  }
+
+  /* A full-width pill with its label centred. */
+  .site-btn.pages-btn-full {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Sidebars that stay in view while the article scrolls. */
+  .pages-sticky {
+    position: sticky;
+    top: 120px;
+  }
+  @container page (max-width: 1279.98px) {
+    .site-btn.pages-case-btn {
+      height: 44px;
+      padding: 13px 20px;
+    }
+  }
+  @container page (max-width: 809.98px) {
+    .pages-sticky {
+      position: static;
+    }
+    .site-btn.pages-btn-phone {
+      height: 44px;
+      padding-block: 13px;
+    }
+  }
+
+  /* Article text: paragraphs, headings and lists from plain props. */
+  .pages-prose ol {
+    list-style: decimal;
+    padding-left: 24px;
+  }
+  .pages-prose ul.pages-bullets {
+    list-style: disc;
+    padding-left: 25px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pages-price-card .site-btn-arrow,
+    .pages-case-card .pages-case-tag,
+    .pages-case-img img,
+    .pages-post-img img {
+      transition: none;
+    }
+  }
+}

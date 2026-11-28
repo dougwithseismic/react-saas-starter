@@ -1,0 +1,83 @@
+// The marketing site is built from pages in the page editor. These are the
+// site's own section blocks (on top of the basic blocks in pages.ts), the
+// addresses the app keeps for itself, and the two global parts every page
+// shares.
+
+/** Section blocks of the site template. The renderer resolves only these. */
+export const siteBlockNames = [
+  // Global parts
+  "SiteNav",
+  "SiteFooter",
+  // Home
+  "HomeHero",
+  "IntroStatement",
+  "FeatureTabs",
+  "ServicesGrid",
+  "StatsBars",
+  "AboutSplit",
+  "ValueMosaic",
+  "TeamList",
+  "CaseCards",
+  "ProcessSteps",
+  "BigTicker",
+  "FaqList",
+  "ImageCallout",
+  "Testimonials",
+  "LogoWall",
+  "ConsultForm",
+  "PostCards",
+  "LetsTalk",
+  // Inner pages
+  "PageHero",
+  "PricingPlans",
+  "StatsRow",
+  "ImageChart",
+  "Careers",
+  "FeatureGrid",
+  "ServiceDetail",
+  "CaseGrid",
+  "CaseStudy",
+  "PostGrid",
+  "PostArticle",
+  "ContactIntro",
+  "LegalText",
+  "NotFound",
+  "RelatedCards",
+] as const;
+export type SiteBlockName = (typeof siteBlockNames)[number];
+
+/** The page at "/" uses this address. */
+export const homeSlug = "home";
+/** The page shown at an address that has no page. */
+export const notFoundSlug = "not-found";
+/** The header and footer every public page shares, edited like pages. */
+export const siteParts = {
+  header: "site-header",
+  footer: "site-footer",
+} as const;
+export const sitePartSlugs: readonly string[] = Object.values(siteParts);
+
+// First path segments the app routes itself; a page can't take them.
+export const reservedPaths = [
+  "account",
+  "admin",
+  "affiliates",
+  "api",
+  "forgot-password",
+  "invitations",
+  "organisations",
+  "p",
+  "reset-password",
+  "sign-in",
+  "sign-up",
+] as const;
+
+/** The public address of a page: "/" for home, "/<slug>" otherwise. */
+export function pagePath(slug: string) {
+  return slug === homeSlug ? "/" : `/${slug}`;
+}
+/** The slug a public address shows: "/" is home, "/a/b/" is "a/b". */
+export function slugFromPath(path: string) {
+  const slug = path.replace(/^\/+|\/+$/g, "").toLowerCase();
+  return slug === "" ? homeSlug : slug;
+}

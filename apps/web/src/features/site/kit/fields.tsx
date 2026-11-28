@@ -1,0 +1,516 @@
+/*
+ * The Style panel for a site section, generated from a list of fields. Text
+ * also edits in place on the canvas; here it can be reached even when hidden
+ * at a breakpoint, and lists of cards, links or questions can be added to,
+ * reordered and trimmed.
+ */
+import { useNode } from "@craftjs/core";
+import { isSafeUrl } from "@repo/contracts";
+import {
+  Input,
+  PanelSection,
+  PropertyRow,
+  Segmented,
+  SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+} from "@repo/ui";
+import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { getPath, setPath } from "./editable";
+import { featureIconOptions } from "./glyph";
+
+export type Field =
+  | { type: "text"; key: string; label: string; multiline?: boolean }
+  /** { label, href } */
+  | { type: "link"; key: string; label: string }
+  /** A plain address string. */
+  | { type: "href"; key: string; label: string }
+  /** { src, alt } */
+  | { type: "image"; key: string; label: string }
+  | {
+      type: "choice";
+      key: string;
+      label: string;
+      options: [value: string, label: string][];
+    }
+  | { type: "number"; key: string; label: string; min?: number; max?: number }
+  | { type: "toggle"; key: string; label: string }
+  | { type: "icon"; key: string; label: string }
+  | {
+      type: "list";
+      key: string;
+      label: string;
+      fields: Field[];
+      /** The item key whose text names each row. */
+      title?: string;
+      /** A new item. */
+      make: () => Record<string, unknown>;
+      max?: number;
+    };
+
+/** The illustrations bundled with the template, in apps/web/public/site. */
+export const siteImages = [
+  "hero",
+  "tabs",
+  "lounge",
+  "window-seat",
+  "facade",
+  "desk",
+  "corridor",
+  "talk",
+  "consult",
+  "about",
+  "services",
+  "pricing",
+  "case-a",
+  "case-b",
+  "case-c",
+  "step-1",
+  "step-2",
+  "step-3",
+  "step-4",
+  "post-a",
+  "post-b",
+  "post-c",
+].map((name) => `/site/${name}.webp`);
+
+type Props = Record<string, unknown>;
+
+function usePath<T>(path: string) {
+  const { value, actions } = useNode((node) => ({
+    value: getPath(node.data.props, path) as T | undefined,
+  }));
+  return [
+    value,
+    (next: T, debounce = 300) =>
+      actions.setProp((props: Props) => setPath(props, path, next), debounce),
+  ] as const;
+}
+
+function DraftInput({
+  id,
+  value,
+  onCommit,
+  multiline,
+  placeholder,
+  validate,
+}: {
+  id?: string;
+  value: string;
+  onCommit: (value: string) => void;
+  multiline?: boolean;
+  placeholder?: string;
+  validate?: (value: string) => string | null;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setDraft(value), [value]);
+  function commit(text: string) {
+    const problem = validate?.(text) ?? null;
+    setError(problem);
+    if (!problem && text !== value) onCommit(text);
+  }
+  const Control = multiline ? Textarea : Input;
+  return (
+    <div className="grid w-full gap-1">
+      <Control
+        id={id}
+        value={draft}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={(event) => commit(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !multiline)
+            commit(event.currentTarget.value);
+        }}
+      />
+      {error && <p className="text-destructive text-[11px]">{error}</p>}
+    </div>
+  );
+}
+
+const linkCheck = (value: string) =>
+  isSafeUrl(value) ? null : "Start with https://, /, mailto: or #";
+
+function TextField({
+  path,
+  label,
+  multiline,
+}: {
+  path: string;
+  label: string;
+  multiline?: boolean;
+}) {
+  const id = useId();
+  const [value, setValue] = usePath<string>(path);
+  return (
+    <PropertyRow label={label} htmlFor={id}>
+      <DraftInput
+        id={id}
+        value={value ?? ""}
+        multiline={multiline}
+        onCommit={(next) => setValue(next, 0)}
+      />
+    </PropertyRow>
+  );
+}
+
+function HrefField({ path, label }: { path: string; label: string }) {
+  const id = useId();
+  const [value, setValue] = usePath<string>(path);
+  return (
+    <PropertyRow label={label} htmlFor={id}>
+      <DraftInput
+        id={id}
+        value={value ?? ""}
+        placeholder="/pricing"
+        validate={linkCheck}
+        onCommit={(next) => setValue(next.trim(), 0)}
+      />
+    </PropertyRow>
+  );
+}
+
+function ImageField({ path, label }: { path: string; label: string }) {
+  const id = useId();
+  const [src, setSrc] = usePath<string>(`${path}.src`);
+  const bundled = siteImages.includes(src ?? "");
+  return (
+    <>
+      <PropertyRow label={label}>
+        <Select
+          value={bundled ? src : "custom"}
+          onValueChange={(next) => next !== "custom" && setSrc(next, 0)}
+        >
+          <SelectTrigger aria-label={label}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {siteImages.map((image) => (
+              <SelectItem key={image} value={image}>
+                {image.replace("/site/", "").replace(".webp", "")}
+              </SelectItem>
+            ))}
+            <SelectItem value="custom">Address…</SelectItem>
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+      {!bundled && (
+        <PropertyRow label="Address" htmlFor={id}>
+          <DraftInput
+            id={id}
+            value={src ?? ""}
+            placeholder="https://"
+            validate={linkCheck}
+            onCommit={(next) => setSrc(next.trim(), 0)}
+          />
+        </PropertyRow>
+      )}
+      <TextField path={`${path}.alt`} label="Alt text" />
+    </>
+  );
+}
+
+function ChoiceField({
+  path,
+  label,
+  options,
+}: {
+  path: string;
+  label: string;
+  options: [string, string][];
+}) {
+  const [value, setValue] = usePath<string>(path);
+  const current = value ?? options[0]?.[0] ?? "";
+  if (options.length <= 3)
+    return (
+      <PropertyRow label={label}>
+        <Segmented
+          type="single"
+          aria-label={label}
+          value={current}
+          onValueChange={(next) => next && setValue(next, 0)}
+        >
+          {options.map(([option, text]) => (
+            <SegmentedItem key={option} value={option} className="text-[11px]">
+              {text}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      </PropertyRow>
+    );
+  return (
+    <PropertyRow label={label}>
+      <Select value={current} onValueChange={(next) => setValue(next, 0)}>
+        <SelectTrigger aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map(([option, text]) => (
+            <SelectItem key={option} value={option}>
+              {text}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </PropertyRow>
+  );
+}
+
+function NumberField({
+  path,
+  label,
+  min = 0,
+  max = 100,
+}: {
+  path: string;
+  label: string;
+  min?: number;
+  max?: number;
+}) {
+  const id = useId();
+  const [value, setValue] = usePath<number>(path);
+  return (
+    <PropertyRow label={label} htmlFor={id}>
+      <DraftInput
+        id={id}
+        value={String(value ?? 0)}
+        validate={(text) =>
+          Number.isFinite(Number(text)) ? null : "Enter a number"
+        }
+        onCommit={(text) =>
+          setValue(Math.min(max, Math.max(min, Number(text))), 0)
+        }
+      />
+    </PropertyRow>
+  );
+}
+
+function ToggleField({ path, label }: { path: string; label: string }) {
+  const [value, setValue] = usePath<boolean>(path);
+  return (
+    <PropertyRow label={label}>
+      <Segmented
+        type="single"
+        aria-label={label}
+        value={value ? "on" : "off"}
+        onValueChange={(next) => next && setValue(next === "on", 0)}
+      >
+        <SegmentedItem value="on" className="text-[11px]">
+          Show
+        </SegmentedItem>
+        <SegmentedItem value="off" className="text-[11px]">
+          Hide
+        </SegmentedItem>
+      </Segmented>
+    </PropertyRow>
+  );
+}
+
+function ListField({
+  field,
+  path,
+}: {
+  field: Extract<Field, { type: "list" }>;
+  path: string;
+}) {
+  const [items = [], setItems] = usePath<Props[]>(path);
+  const [open, setOpen] = useState<number | null>(null);
+  const full = field.max !== undefined && items.length >= field.max;
+  function move(from: number, to: number) {
+    if (to < 0 || to >= items.length) return;
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    if (item) next.splice(to, 0, item);
+    setItems(next, 0);
+    setOpen(to);
+  }
+  return (
+    <PanelSection
+      title={field.label}
+      actionLabel={`Add to ${field.label.toLowerCase()}`}
+      onAction={
+        full
+          ? undefined
+          : () => {
+              setItems([...items, field.make()], 0);
+              setOpen(items.length);
+            }
+      }
+    >
+      {items.map((item, index) => {
+        const name =
+          (field.title && (getPath(item, field.title) as string)) ||
+          `${field.label} ${index + 1}`;
+        const expanded = open === index;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: items have no ids; order is the identity
+          <div key={index} className="border-border border-b last:border-b-0">
+            <div className="flex h-8 items-center gap-1 pr-1">
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => setOpen(expanded ? null : index)}
+                className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1 text-left"
+              >
+                <ChevronRight
+                  className="size-3 shrink-0 text-(--fr-text-muted) transition-transform"
+                  style={{ transform: expanded ? "rotate(90deg)" : undefined }}
+                />
+                <span className="truncate">{name}</span>
+              </button>
+              <IconButton
+                label="Move up"
+                onClick={() => move(index, index - 1)}
+              >
+                <ArrowUp className="size-3" />
+              </IconButton>
+              <IconButton
+                label="Move down"
+                onClick={() => move(index, index + 1)}
+              >
+                <ArrowDown className="size-3" />
+              </IconButton>
+              <IconButton
+                label="Remove"
+                onClick={() => {
+                  setItems(
+                    items.filter((_, i) => i !== index),
+                    0,
+                  );
+                  setOpen(null);
+                }}
+              >
+                <Trash2 className="size-3" />
+              </IconButton>
+            </div>
+            {expanded && (
+              <div className="pb-2">
+                <Fields fields={field.fields} base={`${path}.${index}`} />
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {items.length === 0 && (
+        <p className="px-2.5 text-(--fr-text-muted)">Nothing yet.</p>
+      )}
+    </PanelSection>
+  );
+}
+
+function IconButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex size-6 items-center justify-center rounded-md text-(--fr-text-muted) hover:bg-input hover:text-foreground"
+    >
+      {children}
+    </button>
+  );
+}
+
+function Fields({ fields, base }: { fields: Field[]; base?: string }) {
+  return (
+    <>
+      {fields.map((field) => {
+        const path = base ? `${base}.${field.key}` : field.key;
+        switch (field.type) {
+          case "text":
+            return (
+              <TextField
+                key={path}
+                path={path}
+                label={field.label}
+                multiline={field.multiline}
+              />
+            );
+          case "link":
+            return (
+              <div key={path}>
+                <TextField path={`${path}.label`} label={field.label} />
+                <HrefField path={`${path}.href`} label="Link to" />
+              </div>
+            );
+          case "href":
+            return <HrefField key={path} path={path} label={field.label} />;
+          case "image":
+            return <ImageField key={path} path={path} label={field.label} />;
+          case "choice":
+            return (
+              <ChoiceField
+                key={path}
+                path={path}
+                label={field.label}
+                options={field.options}
+              />
+            );
+          case "number":
+            return (
+              <NumberField
+                key={path}
+                path={path}
+                label={field.label}
+                min={field.min}
+                max={field.max}
+              />
+            );
+          case "toggle":
+            return <ToggleField key={path} path={path} label={field.label} />;
+          case "icon":
+            return (
+              <ChoiceField
+                key={path}
+                path={path}
+                label={field.label}
+                options={featureIconOptions}
+              />
+            );
+          case "list":
+            // Lists inside list items render inline, without their own section.
+            return <ListField key={path} field={field} path={path} />;
+          default:
+            return null;
+        }
+      })}
+    </>
+  );
+}
+
+/** The panel: plain fields under "Content", then a section per list. */
+export function SchemaSettings({
+  title,
+  fields,
+}: {
+  title: string;
+  fields: Field[];
+}) {
+  const plain = fields.filter((field) => field.type !== "list");
+  const lists = fields.filter((field) => field.type === "list");
+  return (
+    <>
+      {plain.length > 0 && (
+        <PanelSection title={title}>
+          <Fields fields={plain} />
+        </PanelSection>
+      )}
+      <Fields fields={lists} />
+    </>
+  );
+}

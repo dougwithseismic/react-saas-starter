@@ -1,0 +1,362 @@
+/*
+ * Inline editing for the site's section blocks. A section keeps its content in
+ * nested props (a title, a list of cards each with a link), and these
+ * components read and write one of them by path, like "cards.2.title". On the
+ * published page they render plain markup; in the editor a double-click edits
+ * text in place and links stop navigating.
+ */
+import { useNode } from "@craftjs/core";
+import type { NavMode } from "@repo/contracts";
+import { useRouter } from "@tanstack/react-router";
+import {
+  type AnchorHTMLAttributes,
+  type CSSProperties,
+  createContext,
+  type ElementType,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { ButtonArrow } from "./glyph";
+import {
+  CharReveal,
+  CountUp,
+  FillText,
+  useEditing,
+  useInViewRef,
+} from "./motion";
+
+export { Line, Reveal, useEditing, useInViewRef } from "./motion";
+
+/**
+ * Where a block renders: which header mode the page asked for, whether it is a
+ * shared part, and whether it's being edited on the live site (laid out as
+ * visitors see it) rather than in the editor's canvas.
+ */
+export const SiteContext = createContext<{
+  nav: NavMode;
+  part: boolean;
+  live?: boolean;
+}>({
+  nav: "light",
+  part: false,
+});
+export const useSite = () => useContext(SiteContext);
+
+type Props = Record<string, unknown>;
+
+export function getPath(source: unknown, path: string): unknown {
+  let value: unknown = source;
+  for (const key of path.split(".")) {
+    if (value === null || typeof value !== "object") return undefined;
+    value = (value as Props)[key];
+  }
+  return value;
+}
+
+/** Writes into a draft of the props (inside Craft's setProp). */
+export function setPath(target: Props, path: string, value: unknown) {
+  const keys = path.split(".");
+  let node: Props = target;
+  keys.slice(0, -1).forEach((key, index) => {
+    const next = node[key];
+    if (next === null || typeof next !== "object") {
+      node[key] = /^\d+$/.test(keys[index + 1] ?? "") ? [] : {};
+    }
+    node = node[key] as Props;
+  });
+  const last = keys.at(-1);
+  if (last !== undefined) node[last] = value;
+}
+
+/** A prop of the current block by path, and a setter for it. */
+export function useBlockProp<T>(path: string) {
+  const { value, actions } = useNode((node) => ({
+    value: getPath(node.data.props, path) as T | undefined,
+  }));
+  return [
+    value,
+    (next: T, debounce?: number) =>
+      actions.setProp((props: Props) => setPath(props, path, next), debounce),
+  ] as const;
+}
+
+/** Connects a section's root element to the editor (select, hover, drag). */
+export function useBlockRoot<T extends HTMLElement>() {
+  const {
+    connectors: { connect, drag },
+  } = useNode();
+  const enabled = useEditing();
+  return (element: T | null) => {
+    if (element && enabled) connect(drag(element));
+  };
+}
+
+type TextEffect = "fill" | "chars" | "count";
+
+/**
+ * Text kept in a prop, edited in place: double-click, then Escape, Enter (one
+ * line) or click away to stop. Empty text renders nothing on the published page.
+ */
+export function EText({
+  path,
+  as: Tag = "span",
+  className,
+  style,
+  multiline = false,
+  placeholder = "Add text",
+  effect,
+  fill,
+}: {
+  path: string;
+  as?: ElementType;
+  className?: string;
+  style?: CSSProperties;
+  multiline?: boolean;
+  placeholder?: string;
+  /** On the published page: a scroll-linked colour fill, a per-letter reveal, or a counter. */
+  effect?: TextEffect;
+  /** For the fill effect: the colours letters start and end in. */
+  fill?: { from: string; to: string };
+}) {
+  const enabled = useEditing();
+  const [value, setValue] = useBlockProp<string>(path);
+  const text = typeof value === "string" ? value : "";
+  const { selected } = useNode((node) => ({ selected: node.events.selected }));
+  const [editing, setEditing] = useState(false);
+  const ref = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!selected) setEditing(false);
+  }, [selected]);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !editing) return;
+    // The section is draggable; while typing, dragging would steal the selection.
+    const handle = element.closest<HTMLElement>('[draggable="true"]');
+    handle?.setAttribute("draggable", "false");
+    element.focus();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    return () => handle?.setAttribute("draggable", "true");
+  }, [editing]);
+
+  if (!enabled) {
+    if (!text) return null;
+    if (effect === "fill")
+      return (
+        <FillText
+          as={Tag}
+          className={className}
+          style={style}
+          text={text}
+          {...fill}
+        />
+      );
+    if (effect === "chars")
+      return (
+        <CharReveal as={Tag} className={className} style={style} text={text} />
+      );
+    if (effect === "count")
+      return (
+        <CountUp as={Tag} className={className} style={style} text={text} />
+      );
+    return (
+      <Tag className={className} style={style}>
+        {text}
+      </Tag>
+    );
+  }
+
+  function commit() {
+    const next = ref.current?.innerText ?? "";
+    setValue(multiline ? next : next.replace(/\n+/g, " ").trim());
+    setEditing(false);
+  }
+  return (
+    <Tag
+      ref={ref}
+      className={className}
+      style={{ ...style, whiteSpace: multiline ? "pre-line" : undefined }}
+      contentEditable={editing ? "plaintext-only" : undefined}
+      suppressContentEditableWarning
+      spellCheck={editing}
+      data-editing={editing || undefined}
+      data-empty={!text && !editing ? true : undefined}
+      data-placeholder={placeholder}
+      onDoubleClick={(event: MouseEvent) => {
+        event.stopPropagation();
+        setEditing(true);
+      }}
+      onBlur={() => editing && commit()}
+      onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
+        if (!editing) return;
+        event.stopPropagation();
+        if (event.key === "Escape" || (event.key === "Enter" && !multiline)) {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+    >
+      {text}
+    </Tag>
+  );
+}
+
+const isInternal = (href: string) => /^\/(?![/\\])/.test(href);
+
+/**
+ * A link on the site. Addresses on this site navigate in the app (with the
+ * view transition); in the editor no link navigates.
+ */
+export function SiteLink({
+  href,
+  children,
+  onClick,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & {
+  href: string;
+  children?: ReactNode;
+}) {
+  const enabled = useEditing();
+  const router = useRouter();
+  const external = /^https?:\/\//i.test(href);
+  return (
+    <a
+      href={href || undefined}
+      target={external ? "_blank" : undefined}
+      rel={external ? "noreferrer" : undefined}
+      {...rest}
+      onClick={(event) => {
+        onClick?.(event);
+        if (enabled) {
+          event.preventDefault();
+          return;
+        }
+        if (
+          event.defaultPrevented ||
+          !isInternal(href) ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        router.navigate({ href });
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+export type LinkValue = { label?: string; href?: string };
+export type ButtonVariant = "light" | "dark" | "outline-light" | "outline-dark";
+
+/**
+ * A link kept in a prop as { label, href }. The label edits in place; the
+ * address is set in the Style panel. As a button it is the template's pill.
+ */
+export function ELink({
+  path,
+  variant,
+  className,
+  arrow = true,
+  children,
+}: {
+  path: string;
+  /** A pill button in this style; plain text link when left out. */
+  variant?: ButtonVariant;
+  className?: string;
+  arrow?: boolean;
+  children?: ReactNode;
+}) {
+  const enabled = useEditing();
+  const [value] = useBlockProp<LinkValue>(path);
+  if (!enabled && !value?.label && !children) return null;
+  const pill = variant !== undefined;
+  return (
+    <SiteLink
+      href={value?.href ?? ""}
+      className={[pill ? "site-btn t-btn" : undefined, className]
+        .filter(Boolean)
+        .join(" ")}
+      data-variant={variant}
+    >
+      {children}
+      <EText path={`${path}.label`} placeholder="Link" />
+      {pill && arrow && <ButtonArrow />}
+    </SiteLink>
+  );
+}
+
+export type ImageValue = { src?: string; alt?: string };
+
+/**
+ * An image kept in a prop as { src, alt }, picked in the Style panel. It
+ * fills its frame (object-fit: cover); "zoom" scales it in from 1.2 when it
+ * comes into view.
+ */
+export function EImage({
+  path,
+  className,
+  imgClassName,
+  style,
+  reveal,
+  eager,
+  children,
+}: {
+  path: string;
+  className?: string;
+  imgClassName?: string;
+  style?: CSSProperties;
+  reveal?: "zoom";
+  eager?: boolean;
+  children?: ReactNode;
+}) {
+  const enabled = useEditing();
+  const [value] = useBlockProp<ImageValue>(path);
+  const src = value?.src ?? "";
+  const ref = useInViewRef<HTMLImageElement>(reveal !== undefined && !enabled);
+  return (
+    <div
+      className={className}
+      style={{ position: "relative", overflow: "hidden", ...style }}
+    >
+      {src ? (
+        <img
+          ref={ref}
+          src={src}
+          alt={value?.alt ?? ""}
+          loading={eager ? "eager" : "lazy"}
+          decoding="async"
+          data-reveal={reveal}
+          className={imgClassName}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        enabled && (
+          <div
+            style={{
+              width: "100%",
+              height: "100%",
+              minHeight: 120,
+              background:
+                "repeating-linear-gradient(45deg, #0b242710 0 10px, transparent 10px 20px)",
+            }}
+          />
+        )
+      )}
+      {children}
+    </div>
+  );
+}

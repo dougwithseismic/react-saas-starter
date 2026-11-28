@@ -1,7 +1,10 @@
 import {
   type PageSummary,
   pageCreateSchema,
+  pagePath,
   pageSchema,
+  sitePartSlugs,
+  templateInstallSchema,
 } from "@repo/contracts";
 import {
   Badge,
@@ -124,7 +127,7 @@ function NewPageDialog() {
               }}
             />
           </Field>
-          <Field label="Address" hint={`/p/${slug || "your-page"}`}>
+          <Field label="Address" hint={pagePath(slug || "your-page")}>
             <Input
               value={slug}
               onChange={(event) => {
@@ -174,7 +177,11 @@ function PageInspector({
   return (
     <Inspector title={page.title} onClose={onClose}>
       <PanelSection title="Page">
-        <Fact label="Address">/p/{page.slug}</Fact>
+        <Fact label="Address">
+          {sitePartSlugs.includes(page.slug)
+            ? "Shared by every page"
+            : pagePath(page.slug)}
+        </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
         </Fact>
@@ -202,12 +209,18 @@ function PageInspector({
                   Publish changes
                 </Button>
               )}
-              <Button asChild variant="secondary">
-                <a href={`/p/${page.slug}`} target="_blank" rel="noreferrer">
-                  <ExternalLink />
-                  View live
-                </a>
-              </Button>
+              {!sitePartSlugs.includes(page.slug) && (
+                <Button asChild variant="secondary">
+                  <a
+                    href={pagePath(page.slug)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <ExternalLink />
+                    View live
+                  </a>
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 disabled={publish.isPending}
@@ -241,6 +254,39 @@ function PageInspector({
   );
 }
 
+/** Adds the site template's pages; addresses already in use are left alone. */
+function InstallTemplate() {
+  const queryClient = useQueryClient();
+  const install = useMutation({
+    mutationFn: () => post("/api/admin/pages/template", templateInstallSchema),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: adminKey }),
+  });
+  const result = install.data;
+  return (
+    <div className="flex items-center gap-2">
+      {result && (
+        <span role="status" className="text-(--fr-text-muted)">
+          {result.created.length === 0
+            ? "Every template page is already here"
+            : `Added ${result.created.length} page${result.created.length === 1 ? "" : "s"}`}
+        </span>
+      )}
+      {install.error && (
+        <span role="alert" className="text-destructive">
+          {install.error.message}
+        </span>
+      )}
+      <Button
+        variant="secondary"
+        disabled={install.isPending}
+        onClick={() => install.mutate()}
+      >
+        Install site template
+      </Button>
+    </div>
+  );
+}
+
 export default function AdminPagesPage() {
   const search = useSearch({ from: "/admin/pages" });
   const navigate = useNavigate({ from: "/admin/pages" });
@@ -267,6 +313,7 @@ export default function AdminPagesPage() {
             })
           }
         >
+          <InstallTemplate />
           <NewPageDialog />
         </ListToolbar>
         <div className="min-h-0 flex-1 overflow-auto">
@@ -309,7 +356,13 @@ export default function AdminPagesPage() {
                     }
                   >
                     <TableCell>{page.title}</TableCell>
-                    <TableCell>/p/{page.slug}</TableCell>
+                    <TableCell>
+                      {sitePartSlugs.includes(page.slug) ? (
+                        <Badge variant="component">Shared</Badge>
+                      ) : (
+                        pagePath(page.slug)
+                      )}
+                    </TableCell>
                     <TableCell>
                       <PageStatus page={page} />
                     </TableCell>

@@ -5,15 +5,19 @@
  */
 
 import { Element, type UserComponent, useEditor, useNode } from "@craftjs/core";
-import { isSafeUrl } from "@repo/contracts";
+import { isSafeUrl, type NavMode, type SiteBlockName } from "@repo/contracts";
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type ReactElement,
   type ReactNode,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { useSite } from "../site/kit/editable";
+import { prefersReducedMotion } from "../site/kit/motion";
+import { siteResolver, templateProps } from "../site/registry";
 import {
   ButtonSettings,
   DividerSettings,
@@ -103,27 +107,38 @@ function useInlineText(prop: string, multiline: boolean) {
   };
 }
 
-// The page itself. Its width is the container the blocks size against.
+// The page itself. Its width is the container the blocks size against, and
+// it carries the site template's styles (kit/site.css).
 export const Page: UserComponent<{
   background?: string;
   color?: string;
+  nav?: NavMode;
   children?: ReactNode;
-}> = ({ background = "#ffffff", color = "#111111", children }) => {
+}> = ({ background = "#ffffff", color = "#0b2427", children }) => {
   const ref = useBlockRef<HTMLDivElement>();
   const { enabled } = useEditor((state) => ({
     enabled: state.options.enabled,
   }));
+  const { part, nav } = useSite();
   return (
     <div
       ref={ref}
       data-block="page"
-      className="@container/page w-full font-sans"
+      data-editor={enabled || undefined}
+      data-motion={!enabled && !prefersReducedMotion() ? "on" : undefined}
+      className="site @container/page w-full"
       style={{
         background,
         color,
-        fontSize: 16,
-        lineHeight: 1.5,
-        minHeight: enabled ? 760 : "100dvh",
+        // Short pages still push the footer to the bottom; a page on white
+        // already has the header's spacer above it.
+        minHeight: part
+          ? undefined
+          : enabled
+            ? 760
+            : nav === "transparent"
+              ? "100dvh"
+              : "calc(100dvh - 98px)",
       }}
     >
       {children}
@@ -132,7 +147,7 @@ export const Page: UserComponent<{
 };
 Page.craft = {
   displayName: "Page",
-  props: { background: "#ffffff", color: "#111111" },
+  props: { background: "#ffffff", color: "#0b2427", nav: "light" },
   rules: { canDrag: () => false },
   related: { settings: PageSettingsPanel },
 };
@@ -518,10 +533,11 @@ export const resolver = {
   Image: PageImage,
   Spacer,
   Divider,
+  ...siteResolver,
 };
 
 /** What the Insert tab offers, with the element a drag or click adds. */
-export const insertables = {
+export const insertables: Record<string, () => ReactElement> = {
   Section: () => (
     <Element is={Section} canvas>
       <Heading text="New section" level={2} />
@@ -535,4 +551,15 @@ export const insertables = {
   Image: () => <PageImage />,
   Spacer: () => <Spacer />,
   Divider: () => <Divider />,
+  ...Object.fromEntries(
+    Object.entries(siteResolver).map(([name, Block]) => {
+      const Component = Block as unknown as (props: object) => ReactNode;
+      return [
+        name,
+        () => <Component {...templateProps(name as SiteBlockName)} />,
+      ];
+    }),
+  ),
 };
+/** The site's sections, in the order the Insert tab lists them. */
+export const siteInsertables = Object.keys(siteResolver);

@@ -17,7 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Building2 } from "lucide-react";
-import { QueryError } from "../../components/query-state";
+import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
@@ -108,7 +108,7 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
           </PanelSection>
         </>
       ) : (
-        <p className="pl-2.5 text-muted-foreground">Loading…</p>
+        <Loading />
       )}
     </Inspector>
   );

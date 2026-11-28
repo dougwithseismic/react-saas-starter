@@ -1,0 +1,98 @@
+import {
+  BarChart3,
+  Code2,
+  CreditCard,
+  Database,
+  Globe,
+  Handshake,
+  Layers,
+  LayoutDashboard,
+  Lock,
+  type LucideIcon,
+  Mail,
+  PenTool,
+  Rocket,
+  ShieldCheck,
+  Users,
+  Zap,
+} from "lucide-react";
+import { type GlyphName, glyphs } from "./glyph-data";
+
+export type { GlyphName };
+
+/** A glyph from the reference template's own SVG set. */
+export function Glyph({
+  name,
+  size = 16,
+  className,
+}: {
+  name: GlyphName;
+  size?: number;
+  className?: string;
+}) {
+  const glyph = glyphs[name] ?? glyphs.square;
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={glyph.viewBox}
+      width={size}
+      height={size}
+      className={className}
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: static markup bundled with the app
+      dangerouslySetInnerHTML={{ __html: glyph.body }}
+    />
+  );
+}
+
+/** Feature icons an editor can pick for a card. */
+export const featureIcons = {
+  shield: ShieldCheck,
+  users: Users,
+  card: CreditCard,
+  handshake: Handshake,
+  dashboard: LayoutDashboard,
+  pen: PenTool,
+  mail: Mail,
+  database: Database,
+  rocket: Rocket,
+  globe: Globe,
+  lock: Lock,
+  zap: Zap,
+  chart: BarChart3,
+  code: Code2,
+  layers: Layers,
+} satisfies Record<string, LucideIcon>;
+export type FeatureIcon = keyof typeof featureIcons;
+export const featureIconOptions = Object.keys(featureIcons).map(
+  (name) => [name, name[0]?.toUpperCase() + name.slice(1)] as [string, string],
+);
+
+export function FeatureIconView({
+  name,
+  size = 24,
+  className,
+}: {
+  name: string;
+  size?: number;
+  className?: string;
+}) {
+  const Icon = featureIcons[name as FeatureIcon] ?? Layers;
+  return (
+    <Icon
+      aria-hidden="true"
+      size={size}
+      strokeWidth={1.5}
+      className={className}
+    />
+  );
+}
+
+/** The pill button's arrow: two copies, one slides out as the other slides in. */
+export function ButtonArrow() {
+  return (
+    <span className="site-btn-arrow">
+      <Glyph name="arrowUpRight" />
+      <Glyph name="arrowUpRight" />
+    </span>
+  );
+}

@@ -26,7 +26,7 @@ const AdminSubscriptionsPage = lazy(
 );
 const AdminPagesPage = lazy(() => import("../features/admin/pages"));
 const PageEditor = lazy(() => import("../features/editor/editor"));
-const PublicPage = lazy(() => import("../features/pages/public"));
+const SiteView = lazy(() => import("../features/site/page"));
 const BillingPage = lazy(() => import("../features/billing/page"));
 const AuthForm = lazy(() =>
   import("../features/auth/forms").then((module) => ({
@@ -34,7 +34,7 @@ const AuthForm = lazy(() =>
   })),
 );
 
-import { Loading } from "../components/query-state";
+import { PageLoading } from "../components/query-state";
 import {
   adminListSearch,
   affiliateAdminSearch,
@@ -47,7 +47,7 @@ import {
 import { sessionOptions } from "../features/auth/queries";
 import { PaymentBanner } from "../features/billing/banner";
 import { billingSearch } from "../features/billing/search";
-import HomePage from "../features/home/page";
+import { siteOptions } from "../features/site/queries";
 
 const InvitationPage = lazy(
   () => import("../features/organisations/invitation"),
@@ -91,6 +91,8 @@ function Root() {
     return () => media.removeEventListener("change", update);
   }, [theme]);
   useEffect(() => onRemoteAuthChange(() => void router.invalidate()), []);
+  // index.html shows a loading bar until the first screen is ready.
+  useEffect(() => document.getElementById("boot-loading")?.remove(), []);
   return (
     <>
       <a className="skip-link" href="#main-content">
@@ -227,10 +229,27 @@ const publicRoute = createRoute({
   id: "public",
   component: Public,
 });
-const home = createRoute({
-  getParentRoute: () => publicRoute,
+// The public site: pages from the page editor, at their own addresses. The
+// router waits for the page so the view transition crossfades to it.
+const siteHome = createRoute({
+  getParentRoute: () => root,
   path: "/",
-  component: HomePage,
+  component: SiteView,
+  // Keep the current page on screen until the next one is ready.
+  pendingMs: 60_000,
+  loader: async ({ location }): Promise<void> => {
+    await queryClient.ensureQueryData(siteOptions(location.pathname));
+  },
+});
+const sitePage = createRoute({
+  getParentRoute: () => root,
+  path: "$",
+  component: SiteView,
+  // Keep the current page on screen until the next one is ready.
+  pendingMs: 60_000,
+  loader: async ({ location }): Promise<void> => {
+    await queryClient.ensureQueryData(siteOptions(location.pathname));
+  },
 });
 const authRoutes = (
   ["sign-in", "sign-up", "forgot-password", "reset-password"] as const
@@ -343,11 +362,13 @@ const pageEditor = createRoute({
   ),
   beforeLoad: ({ location }) => requireSession(location),
 });
-// Published pages, public and without the site header.
-const publicPage = createRoute({
+// Pages used to live under /p/; old links go to the page's own address.
+const legacyPage = createRoute({
   getParentRoute: () => root,
   path: "/p/$slug",
-  component: PublicPage,
+  beforeLoad: ({ params }) => {
+    throw redirect({ href: `/${params.slug}`, replace: true });
+  },
 });
 const invitation = createRoute({
   getParentRoute: () => protectedRoute,
@@ -364,8 +385,10 @@ captureReferral({
 });
 export const router = createRouter({
   routeTree: root.addChildren([
-    publicRoute.addChildren([home, ...authRoutes]),
-    publicPage,
+    publicRoute.addChildren(authRoutes),
+    siteHome,
+    sitePage,
+    legacyPage,
     protectedRoute.addChildren([
       account,
       organisations,
@@ -384,7 +407,9 @@ export const router = createRouter({
     pageEditor,
   ]),
   defaultPreload: "intent",
-  defaultPendingComponent: Loading,
+  defaultPendingComponent: PageLoading,
+  defaultViewTransition: true,
+  scrollRestoration: true,
 });
 declare module "@tanstack/react-router" {
   interface Register {

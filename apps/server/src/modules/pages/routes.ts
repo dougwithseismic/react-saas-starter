@@ -5,8 +5,11 @@ import {
   pageSchema,
   pageSlugSchema,
   pageUpdateSchema,
-  publicPageSchema,
+  sitePageSchema,
+  slugFromPath,
+  templateInstallSchema,
 } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -38,22 +41,47 @@ export function pageRoutes(auth: Auth, pages: Pages) {
     .openapi(
       createRoute({
         method: "get",
-        path: "/pages/{slug}",
+        path: "/pages",
         tags,
-        request: { params: z.object({ slug: pageSlugSchema }) },
+        request: {
+          query: z.object({ path: z.string().max(300).default("/") }),
+        },
         responses: {
           200: {
-            description: "The published version of a page. Public.",
-            content: json(publicPageSchema),
+            description:
+              "The published page at a public address, with the site's header and footer. Public.",
+            content: json(sitePageSchema),
           },
           404: errorResponse("No published page at that address"),
         },
       }),
       async (c) => {
-        const page = await pages.published(c.req.valid("param").slug);
+        const slug = pageSlugSchema.safeParse(
+          slugFromPath(c.req.valid("query").path),
+        );
+        if (!slug.success)
+          throw new HTTPException(404, { message: "That page doesn't exist" });
+        const page = await pages.site(slug.data);
         c.header("Cache-Control", "public, max-age=60");
         return c.json(page, 200);
       },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/pages/template",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Adds the site template's pages, published, skipping addresses already in use",
+            content: json(templateInstallSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await pages.installTemplate(actor(c)), 200),
     )
     .openapi(
       createRoute({

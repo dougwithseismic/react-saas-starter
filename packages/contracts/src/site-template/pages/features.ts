@@ -1,0 +1,314 @@
+// The features page and one detail page per module. Facts come from the
+// README's setup checklist, PRDs 18-21 and the server modules.
+import type { BlockSpec, TemplatePage } from "../build.js";
+import { homeProps } from "../home.js";
+import { sitemap } from "../sitemap.js";
+import { ctaCard, facts, img } from "./common.js";
+
+const menu = {
+  menuTitle: "All features",
+  links: [
+    { label: "Authentication", href: sitemap.feature.authentication },
+    { label: "Organisations", href: sitemap.feature.organisations },
+    { label: "Billing", href: sitemap.feature.billing },
+    { label: "Affiliates", href: sitemap.feature.affiliates },
+    { label: "Admin panel", href: sitemap.feature.adminPanel },
+    { label: "Page editor", href: sitemap.feature.pageEditor },
+  ],
+  ...ctaCard,
+};
+
+const texts = (...items: string[]) => items.map((text) => ({ text }));
+
+type Detail = {
+  slug: string;
+  title: string;
+  description: string;
+  hero: ReturnType<typeof img>;
+  lead: string;
+  image: ReturnType<typeof img>;
+  included: { paragraphs: string[]; checks: string[] };
+  how: { paragraphs: string[]; steps: string[] };
+};
+
+function detailPage(detail: Detail): TemplatePage {
+  const sections: BlockSpec[] = [
+    {
+      block: "PageHero",
+      props: { variant: "center", image: detail.hero, title: detail.title },
+    },
+    {
+      block: "ServiceDetail",
+      props: {
+        ...menu,
+        lead: detail.lead,
+        image: detail.image,
+        parts: [
+          {
+            title: "What's included",
+            paragraphs: texts(...detail.included.paragraphs),
+            checks: texts(...detail.included.checks),
+            steps: [],
+          },
+          {
+            title: "How it works",
+            paragraphs: texts(...detail.how.paragraphs),
+            checks: [],
+            steps: texts(...detail.how.steps),
+          },
+        ],
+      },
+    },
+    { block: "LetsTalk", props: homeProps("LetsTalk") },
+  ];
+  return {
+    slug: detail.slug,
+    title: detail.title,
+    description: detail.description,
+    nav: "transparent",
+    sections,
+  };
+}
+
+const details: Detail[] = [
+  {
+    slug: "features/authentication",
+    title: "Authentication",
+    description:
+      "Email and password accounts, verification, recovery and sessions from Better Auth.",
+    hero: img("corridor", "People walking along a bright corridor"),
+    lead: "Accounts are handled by Better Auth from the first run: sign-up with email and password, verification, recovery, email changes and sessions, stored in your own Postgres database and checked on the server before any protected route answers.",
+    image: img("case-a", "A person working on a laptop at a desk"),
+    included: {
+      paragraphs: [
+        `Better Auth owns passwords, cookies and sessions, so the app never stores or compares a password itself. Passwords need at least ${facts.minPassword} characters, and cookies are marked secure in production.`,
+        "Recovery, verification and email-change messages go out through Loops templates as soon as you set the keys.",
+      ],
+      checks: [
+        "Email and password sign-up and sign-in",
+        "Email verification and email changes",
+        "Password recovery and password changes",
+        "Session list with revocation",
+        "Account deletion that protects final owners",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "The auth routes live under /api/auth on the same origin as the app, and sign-in attempts are rate limited with counters kept in the database.",
+        "Deleting an account checks every organisation the user owns first: if they are its only owner, they transfer ownership or delete it before the account can go.",
+      ],
+      steps: [
+        "Copy the example environment files",
+        "Generate BETTER_AUTH_SECRET with openssl",
+        "Set the Loops keys and templates for email",
+        "Check sign-up, recovery and deletion locally",
+      ],
+    },
+  },
+  {
+    slug: "features/organisations",
+    title: "Organisations",
+    description:
+      "Teams with owner, admin and member roles, invitations and a protected final owner.",
+    hero: img("consult", "A team talking around a meeting table"),
+    lead: "Every account can create organisations and invite people into them. Members hold owner, admin or member roles, billing belongs to the organisation rather than a person, and the server checks the role before any change is made.",
+    image: img("services", "Two colleagues discussing work at a laptop"),
+    included: {
+      paragraphs: [
+        "Organisations come from Better Auth's organisation plugin and live in the same database as everything else. An invitation needs a verified email address before it can be accepted.",
+        "An organisation with an open subscription can't be deleted until the subscription is cancelled, so Stripe never keeps charging for a team that no longer exists.",
+      ],
+      checks: [
+        "Create, edit and delete organisations",
+        "Owner, admin and member roles",
+        "Email invitations through Loops",
+        "Invitations that need a verified email",
+        "Protection for the final owner",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "Invitation emails go out once the Loops invitation template is set. Without it, the invitation link can still be shared by hand.",
+        "Members joining, leaving and changing roles are captured as analytics events, so you can see how teams grow once PostHog is connected.",
+      ],
+      steps: [
+        "Create an organisation after signing up",
+        "Invite a teammate by email",
+        "Accept the invitation from a verified account",
+        "Change roles from the organisation page",
+      ],
+    },
+  },
+  {
+    slug: "features/billing",
+    title: "Billing",
+    description:
+      "Stripe subscriptions per organisation, with plans and limits defined in one place.",
+    hero: img("pricing", "A man by a tall window over the city"),
+    lead: "Organisations subscribe to Free, Pro or Team through Stripe Checkout. Plans and their limits are defined once in the contracts package, the webhook is the only thing that writes subscription state, and the server reads a plan's limits itself.",
+    image: img("step-2", "Two people pointing at a laptop screen"),
+    included: {
+      paragraphs: [
+        `Pro and Team start with a ${facts.trialDays}-day free trial on an organisation's first subscription. Upgrades, downgrades, card changes and cancellations happen in Stripe's customer portal.`,
+        "Billing stays off, and the billing page says so, until STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are set, so the rest of the app works without Stripe.",
+      ],
+      checks: [
+        "Stripe Checkout for the paid plans",
+        "Customer portal for plan changes",
+        "Webhook events applied once each",
+        "Entitlements read on the server",
+        "Refunds and chargebacks passed to listeners",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "The webhook handles eight events, from checkout.session.completed to charge.dispute.closed, and records each event id so a retried delivery never applies twice.",
+        "Server code asks billing.entitlements(organizationId) for seats, projects and features instead of trusting anything the browser sends.",
+      ],
+      steps: [
+        "Create a recurring Stripe price for each paid plan",
+        "Set the Stripe keys and the price ids",
+        "Forward the webhook with the Stripe CLI",
+        "Subscribe with a test card and check the plan",
+      ],
+    },
+  },
+  {
+    slug: "features/affiliates",
+    title: "Affiliates",
+    description:
+      "Referral links, commissions from paid invoices, statements and recorded payouts.",
+    hero: img("post-a", "Two people talking over a laptop"),
+    lead: "Signed-in users can apply to promote your product. Once an admin approves them they get a code and a link, and every paid invoice from the people they refer earns a commission that waits out the refund window before it is paid.",
+    image: img("post-c", "Two people talking across a laptop"),
+    included: {
+      paragraphs: [
+        `Affiliates earn ${facts.commission} of each paid invoice, net of tax, for ${facts.commissionMonths} months. A referral counts for ${facts.cookieDays} days after the visit; the first affiliate link wins and nobody can refer themselves.`,
+        `Commissions start pending, turn approved once the ${facts.refundDays}-day refund window passes, and are marked paid when an admin records the payout. Refunds reverse them.`,
+      ],
+      checks: [
+        "Applications approved by an admin",
+        "Referral links with a first-party cookie",
+        "Commissions from paid invoices only",
+        "Monthly statements with a CSV export",
+        "Payouts by bank transfer, PayPal or Wise",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "The terms (rate, months, cookie days, refund window and payout minimums) live in affiliates.ts next to the plans, so you change them in one place.",
+        "Scripts and agents can read the reports with a read-only token, which can't see payout details or change anything.",
+      ],
+      steps: [
+        "Make yourself an admin in the database",
+        "Approve an application in the admin panel",
+        "Follow the affiliate link to a test subscription",
+        "Find the pending commission on the statement",
+      ],
+    },
+  },
+  {
+    slug: "features/admin-panel",
+    title: "Admin panel",
+    description:
+      "Users, organisations, subscriptions, affiliates and pages, managed in one place.",
+    hero: img("step-4", "A person working at a standing desk with two screens"),
+    lead: "One panel at /admin for everything an operator looks after: users, organisations, subscriptions, affiliates and the site's pages. Every admin route checks the user's role on the server, and the web app only hides what a non-admin can't use.",
+    image: img("tabs", "Two people working late at a laptop"),
+    included: {
+      paragraphs: [
+        "Lists search on the server, page through results and keep the search and the selected row in the address, so a link opens exactly the same view.",
+        "Admins can change other people's roles but never their own, so the last admin can't lock everyone out.",
+      ],
+      checks: [
+        "Overview counts across the app",
+        "Users with memberships and sessions",
+        "Organisations with members and plan",
+        "Subscriptions as the webhook wrote them",
+        "Affiliates, statements and payouts",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "The panel follows Framer's editor: a mode menu with keyboard shortcuts, a left panel of sections with counts, tables with keyboard-selectable rows and an inspector on the right.",
+        "Signed-out requests get 401 and signed-in users without the role get 403, from one role check shared by the admin and pages modules.",
+      ],
+      steps: [
+        "Grant the admin role in the database",
+        "Open /admin and pick a section",
+        "Search, then select a row to inspect it",
+        "Change a role or open the page editor",
+      ],
+    },
+  },
+  {
+    slug: "features/page-editor",
+    title: "Page editor",
+    description:
+      "A Craft.js editor that builds and publishes marketing pages like this one.",
+    hero: img("case-b", "Hands sketching page layouts beside a laptop"),
+    lead: "Marketing pages are built from blocks in a Craft.js editor inside the admin panel. Double-click any text to change it, edit lists, links and images in the Style panel, and publish when you're ready, without a deploy.",
+    image: img("step-3", "A person arranging sticky notes on a wall"),
+    included: {
+      paragraphs: [
+        `Each page keeps a draft and a published copy. Visitors only ever see the published one, and the draft saves itself ${facts.autosaveMs} ms after you stop typing.`,
+        `The server validates every save: known blocks only, safe links and images at any depth, string lengths, and at most ${facts.maxNodes} blocks on a page.`,
+      ],
+      checks: [
+        "Inline text editing on the canvas",
+        "Desktop, tablet and phone frames",
+        "Layers, Insert and Style panels",
+        "Undo, redo and keyboard shortcuts",
+        "One shared header and footer",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "Pages live at their own address, from the home page to a feature's detail page. An address with no page shows the not-found page, marked noindex.",
+        "This site is the template: install it from Admin, Pages, and a second install never overwrites a page you have edited.",
+      ],
+      steps: [
+        "Install the site template from the admin panel",
+        "Open a page in the editor",
+        "Double-click text to change it",
+        "Publish to update the live page",
+      ],
+    },
+  },
+];
+
+export const featurePages: TemplatePage[] = details.map(detailPage);
+
+export const featuresPage: TemplatePage = {
+  slug: "features",
+  title: "Features",
+  description:
+    "Accounts, organisations, billing, affiliates, an admin panel and a page editor, wired together.",
+  nav: "transparent",
+  sections: [
+    {
+      block: "PageHero",
+      props: {
+        variant: "kicker",
+        image: img("services", "Two colleagues discussing work at a laptop"),
+        kicker: "Everything a SaaS needs on day one.",
+        title: "The Modules Your Product Needs To Launch.",
+        text: "Accounts, teams, billing, referrals, an admin panel and a page editor, built on the same database and session and tested together, so you start on the part only you can build.",
+        cta: { label: "Start for free", href: sitemap.signUp },
+      },
+    },
+    {
+      block: "ServicesGrid",
+      props: {
+        ...homeProps("ServicesGrid"),
+        kicker: "Six modules, one codebase",
+        title:
+          "Each module keeps its routes, types and tables in a known place, so it is easy to read and change.",
+      },
+    },
+    { block: "ValueMosaic", props: homeProps("ValueMosaic") },
+    { block: "ProcessSteps", props: homeProps("ProcessSteps") },
+    { block: "FaqList", props: homeProps("FaqList") },
+    { block: "LetsTalk", props: homeProps("LetsTalk") },
+  ],
+};

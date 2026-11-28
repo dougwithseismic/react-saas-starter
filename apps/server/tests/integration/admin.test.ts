@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { starterPageContent } from "@repo/contracts";
+import { siteTemplate, starterPageContent } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -24,6 +24,7 @@ test("admins manage users and pages; everyone else is refused", {
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
   const pageIds: string[] = [];
+  const installedSlugs: string[] = [];
   const organisationIds: string[] = [];
 
   async function call(
@@ -210,7 +211,7 @@ test("admins manage users and pages; everyone else is refused", {
     assert.equal(page.status, "draft");
     assert.equal(page.hasUnpublishedChanges, true);
     assert.equal(page.content.ROOT.type.resolvedName, "Page");
-    assert.equal((await call("GET", `/api/pages/${slug}`)).status, 404);
+    assert.equal((await call("GET", `/api/pages?path=/${slug}`)).status, 404);
     assert.equal(
       (
         await call("POST", "/api/admin/pages", admin.cookie, {
@@ -235,8 +236,8 @@ test("admins manage users and pages; everyone else is refused", {
     );
     assert.equal(published.status, "published");
     assert.equal(published.hasUnpublishedChanges, false);
-    const visible = await ok(await call("GET", `/api/pages/${slug}`));
-    assert.equal(visible.title, "Launch");
+    const visible = await ok(await call("GET", `/api/pages?path=/${slug}`));
+    assert.equal(visible.page.title, "Launch");
 
     // Draft edits stay out of the public page until the next publish.
     const content = starterPageContent("Launch");
@@ -252,15 +253,15 @@ test("admins manage users and pages; everyone else is refused", {
     );
     assert.equal(edited.hasUnpublishedChanges, true);
     assert.equal(
-      (await ok(await call("GET", `/api/pages/${slug}`))).title,
+      (await ok(await call("GET", `/api/pages?path=/${slug}`))).page.title,
       "Launch",
     );
     await ok(
       await call("POST", `/api/admin/pages/${page.id}/publish`, admin.cookie),
     );
-    const republished = await ok(await call("GET", `/api/pages/${slug}`));
-    assert.equal(republished.title, "Launch day");
-    assert.equal(republished.content.heading.props.text, "Launch day");
+    const republished = await ok(await call("GET", `/api/pages?path=/${slug}`));
+    assert.equal(republished.page.title, "Launch day");
+    assert.equal(republished.page.content.heading.props.text, "Launch day");
 
     // Unsafe links and unknown components are refused.
     const unsafe = starterPageContent("Launch");
@@ -294,10 +295,72 @@ test("admins manage users and pages; everyone else is refused", {
       400,
     );
 
+    // Pages can sit at nested addresses, but not under the app's own routes.
+    const nested = await ok(
+      await call("POST", "/api/admin/pages", admin.cookie, {
+        title: "Nested",
+        slug: `/guides-${suffix}/first/`,
+      }),
+      201,
+    );
+    pageIds.push(nested.id);
+    assert.equal(nested.slug, `guides-${suffix}/first`);
+    await ok(
+      await call("POST", `/api/admin/pages/${nested.id}/publish`, admin.cookie),
+    );
+    assert.equal(
+      (await ok(await call("GET", `/api/pages?path=/guides-${suffix}/first`)))
+        .page.slug,
+      `guides-${suffix}/first`,
+    );
+    for (const reserved of ["admin/pages-x", "api", "sign-in/more"])
+      assert.equal(
+        (
+          await call("POST", "/api/admin/pages", admin.cookie, {
+            title: "Reserved",
+            slug: reserved,
+          })
+        ).status,
+        400,
+        reserved,
+      );
+    assert.equal(
+      (await call("GET", "/api/pages?path=/not%20a%20path")).status,
+      404,
+    );
+
+    // The site template installs once, published, with the shared parts.
+    assert.equal(
+      (await call("POST", "/api/admin/pages/template", member.cookie)).status,
+      403,
+    );
+    const templateSlugs = siteTemplate.map((item) => item.slug);
+    const installed = await ok(
+      await call("POST", "/api/admin/pages/template", admin.cookie),
+    );
+    installedSlugs.push(...installed.created);
+    assert.deepEqual(
+      [...installed.created, ...installed.skipped].sort(),
+      [...templateSlugs].sort(),
+    );
+    const again = await ok(
+      await call("POST", "/api/admin/pages/template", admin.cookie),
+    );
+    assert.deepEqual(again.created, []);
+    const home = await ok(await call("GET", "/api/pages?path=/"));
+    assert.equal(home.page.slug, "home");
+    assert.equal(home.header?.slug, "site-header");
+    assert.equal(home.footer?.slug, "site-footer");
+    // The parts are not pages of their own.
+    assert.equal(
+      (await call("GET", "/api/pages?path=/site-header")).status,
+      404,
+    );
+
     await ok(
       await call("POST", `/api/admin/pages/${page.id}/unpublish`, admin.cookie),
     );
-    assert.equal((await call("GET", `/api/pages/${slug}`)).status, 404);
+    assert.equal((await call("GET", `/api/pages?path=/${slug}`)).status, 404);
     const listed = await ok(
       await call("GET", "/api/admin/pages", admin.cookie),
     );
@@ -313,6 +376,10 @@ test("admins manage users and pages; everyone else is refused", {
   } finally {
     if (pageIds.length)
       await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
+    if (installedSlugs.length)
+      await db
+        .delete(schema.pages)
+        .where(inArray(schema.pages.slug, installedSlugs));
     if (organisationIds.length)
       await db
         .delete(schema.organization)

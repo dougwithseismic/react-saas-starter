@@ -1,0 +1,506 @@
+/*
+ * The site template's design system, measured from the reference
+ * (docs/parity/pactum/recon/extract/tokens.json). Scoped to .site so it never
+ * touches the app or the editor chrome. Breakpoints are container queries on
+ * the page (desktop >= 1280, tablet 810-1279, phone < 810), so the editor's
+ * device frames show the same layouts as a real window.
+ */
+@layer components {
+  .site {
+    --ink: #0b2427;
+    --ink-2: #0d272c;
+    --muted: #4d6064;
+    --line: #dbdfdf;
+    --line-soft: #dbdfdf40;
+    --fog: #ced3d3;
+    --deep: #001c21;
+    --deep-2: #263e42;
+    --lime: #cef79e;
+    --paper: #f7f7f5;
+    --mint: #f6f9f1;
+    --font-body: "DM Sans Variable", "DM Sans", ui-sans-serif, sans-serif;
+    --font-display:
+      "Rethink Sans Variable", "Rethink Sans", ui-sans-serif, sans-serif;
+    /* Framer's tween for entrances and lines, and a spring for reveals. */
+    --ease-tween: cubic-bezier(0.44, 0, 0.11, 1);
+    --ease-out-soft: cubic-bezier(0.12, 0.23, 0, 0.99);
+    /* A critically damped spring (omega 8.5/s) over one second. */
+    --ease-spring: linear(
+      0 0%,
+      0.046 4%,
+      0.149 8%,
+      0.272 12%,
+      0.394 16%,
+      0.507 20%,
+      0.605 24%,
+      0.687 28%,
+      0.755 32%,
+      0.81 36%,
+      0.853 40%,
+      0.887 44%,
+      0.914 48%,
+      0.935 52%,
+      0.951 56%,
+      0.963 60%,
+      0.972 64%,
+      0.979 68%,
+      0.984 72%,
+      0.988 76%,
+      0.991 80%,
+      0.994 84%,
+      0.996 92%,
+      1 100%
+    );
+    --gutter: 40px;
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    background: #fff;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .site *,
+  .site *::before,
+  .site *::after {
+    box-sizing: border-box;
+  }
+  .site :where(h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote) {
+    margin: 0;
+  }
+  .site :where(ul, ol) {
+    padding: 0;
+    list-style: none;
+  }
+  .site a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .site img {
+    display: block;
+    max-width: 100%;
+  }
+
+  /* The page gutter: 40px on desktop, 20px below. Max 1920px. */
+  /* The app's base styles grey and space out p and label; the site sets its own. */
+  :where(.site) :where(p) {
+    color: inherit;
+    line-height: inherit;
+  }
+  :where(.site) :where(label) {
+    display: revert;
+    gap: normal;
+    color: inherit;
+  }
+  :where(.site) :where(a) {
+    color: inherit;
+  }
+  :where(.site) :where(a):hover {
+    text-decoration: none;
+  }
+  :where(.site) :where(input, select, textarea) {
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    resize: none;
+  }
+  .site-wrap {
+    width: 100%;
+    max-width: 1920px;
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+  }
+
+  /* Type scale: desktop / tablet / phone, measured. */
+  .t-display,
+  .t-hero,
+  .t-h1,
+  .t-h2,
+  .t-h3,
+  .t-h4,
+  .t-h5,
+  .t-h6,
+  .t-stat,
+  .t-stat-lg,
+  .t-step {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+  .t-display {
+    font-size: 144px;
+    line-height: 1;
+    letter-spacing: -0.07em;
+  }
+  .t-hero {
+    font-size: 104px;
+    line-height: 1;
+    letter-spacing: -0.07em;
+  }
+  .t-h1 {
+    font-size: 64px;
+    line-height: 1;
+    letter-spacing: -0.06em;
+  }
+  .t-h2 {
+    font-size: 44px;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+  }
+  .t-h3 {
+    font-size: 36px;
+    line-height: 1.1;
+    letter-spacing: -0.05em;
+  }
+  .t-h4 {
+    font-size: 24px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.04em;
+  }
+  .t-h5 {
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.05em;
+  }
+  .t-h6 {
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .t-stat-lg {
+    font-size: 72px;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+  .t-stat {
+    font-size: 56px;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+  .t-step {
+    font-size: 104px;
+    line-height: 1;
+    letter-spacing: -0.07em;
+  }
+  .t-lg {
+    font-size: 18px;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+  }
+  .t-body {
+    font-size: 16px;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+  }
+  .t-sm {
+    font-size: 14px;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .t-tag {
+    font-size: 12px;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+  }
+  .t-btn {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: 0;
+  }
+
+  /* Pill buttons: 50px tall, 16/28 padding, an arrow that slides on hover. */
+  .site-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 50px;
+    padding: 16px 28px;
+    border-radius: 100px;
+    white-space: nowrap;
+    transition:
+      background-color 0.3s var(--ease-tween),
+      color 0.3s var(--ease-tween),
+      border-color 0.3s var(--ease-tween);
+  }
+  .site-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 1px solid transparent;
+    pointer-events: none;
+  }
+  .site-btn[data-variant="light"] {
+    background: #fff;
+    color: var(--ink-2);
+  }
+  .site-btn[data-variant="dark"] {
+    background: var(--ink-2);
+    color: #fff;
+  }
+  .site-btn[data-variant="outline-light"] {
+    color: #fff;
+  }
+  .site-btn[data-variant="outline-light"]::after {
+    border-color: var(--line);
+  }
+  .site-btn[data-variant="outline-dark"] {
+    color: var(--ink-2);
+  }
+  .site-btn[data-variant="outline-dark"]::after {
+    border-color: var(--line);
+  }
+  .site-btn:hover {
+    background: var(--lime);
+    color: var(--ink-2);
+  }
+  .site-btn:hover::after {
+    border-color: var(--lime);
+  }
+  .site-btn .site-btn-arrow {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    overflow: hidden;
+    position: relative;
+  }
+  .site-btn .site-btn-arrow svg {
+    position: absolute;
+    inset: 0;
+    transition: transform 0.4s var(--ease-tween);
+  }
+  .site-btn .site-btn-arrow svg + svg {
+    transform: translate(-100%, 100%);
+  }
+  .site-btn:hover .site-btn-arrow svg:first-child {
+    transform: translate(100%, -100%);
+  }
+  .site-btn:hover .site-btn-arrow svg + svg {
+    transform: translate(0, 0);
+  }
+
+  /* A label with a 6px square: "• Where financial clarity builds legacy". */
+  .site-kicker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .site-kicker::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    background: currentColor;
+  }
+
+  /* Scroll reveals: hidden only once the script that reveals them runs. */
+  .site[data-motion="on"] [data-reveal]:not([data-shown]) {
+    opacity: 0.001;
+    transform: translate3d(var(--reveal-x, 0), var(--reveal-y, 20px), 0)
+      scale(var(--reveal-scale, 1));
+  }
+  .site [data-reveal] {
+    transition:
+      opacity var(--reveal-duration, 1s) var(--reveal-ease, var(--ease-spring))
+      var(--reveal-delay, 0s),
+      transform var(--reveal-duration, 1s)
+      var(--reveal-ease, var(--ease-spring)) var(--reveal-delay, 0s);
+  }
+
+  /* First-fold entrances run on CSS from first paint. */
+  @keyframes site-appear {
+    from {
+      opacity: 0.001;
+      transform: translate3d(0, var(--appear-y, 40px), 0)
+        scale(var(--appear-scale, 1));
+    }
+  }
+  .site-appear {
+    animation: site-appear var(--appear-duration, 1.2s)
+      var(--appear-ease, var(--ease-out-soft)) var(--appear-delay, 0s) both;
+  }
+  .site-appear-zoom {
+    --appear-y: 0px;
+    --appear-scale: 1.2;
+    --appear-ease: var(--ease-tween);
+    --appear-delay: 0s;
+  }
+  /* Nothing moves in the editor: every block shows as it ends. */
+  .site[data-editor] .site-appear {
+    animation: none;
+  }
+
+  /* A line that draws in from the right edge. */
+  .site[data-motion="on"] [data-reveal="line"]:not([data-shown]) {
+    opacity: 1;
+    transform: scaleX(0.01);
+  }
+  .site [data-reveal="line"] {
+    transform-origin: 100% 50%;
+    --reveal-duration: 1.2s;
+    --reveal-ease: var(--ease-tween);
+  }
+  /* Images zoom from 1.2 inside their frame. */
+  .site[data-motion="on"] [data-reveal="zoom"]:not([data-shown]) {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+  .site [data-reveal="zoom"] {
+    --reveal-duration: 1.2s;
+    --reveal-ease: var(--ease-tween);
+  }
+
+  /* Quotes that appear character by character. */
+  .site-chars > span {
+    display: inline-block;
+    white-space: pre;
+  }
+  .site[data-motion="on"]
+    [data-reveal-chars]:not([data-shown])
+    .site-chars
+    > span {
+    opacity: 0.001;
+    transform: translateY(20px);
+  }
+  .site .site-chars > span {
+    transition:
+      opacity 0.9s var(--ease-out-soft) calc(var(--i) * 12ms),
+      transform 0.9s var(--ease-out-soft) calc(var(--i) * 12ms);
+  }
+
+  /* Endless tickers, 87px a second, duplicated content. */
+  .site-ticker {
+    display: flex;
+    width: max-content;
+    animation: site-ticker var(--ticker-duration, 30s) linear infinite;
+  }
+  .site[data-editor] .site-ticker {
+    animation-play-state: paused;
+  }
+  @keyframes site-ticker {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  .site-ticker-y {
+    display: flex;
+    flex-direction: column;
+    animation: site-ticker-y var(--ticker-duration, 20s) linear infinite;
+  }
+  @keyframes site-ticker-y {
+    to {
+      transform: translateY(-50%);
+    }
+  }
+
+  /* Inline text editing in the editor. */
+  .site [data-editing] {
+    outline: 2px solid #0099ff;
+    outline-offset: 2px;
+    cursor: text;
+  }
+  .site[data-editor] [data-empty]::before {
+    content: attr(data-placeholder);
+    opacity: 0.4;
+  }
+
+  @container page (max-width: 1279.98px) {
+    .site > * {
+      --gutter: 32px;
+    }
+    .t-display {
+      font-size: 104px;
+    }
+    .t-hero {
+      font-size: 84px;
+    }
+    .t-h1 {
+      font-size: 48px;
+    }
+    .t-h2 {
+      font-size: 36px;
+    }
+    .t-h3 {
+      font-size: 28px;
+    }
+    .t-h4,
+    .t-h5 {
+      font-size: 22px;
+    }
+    .t-h6 {
+      font-size: 18px;
+    }
+    .t-step {
+      font-size: 84px;
+    }
+  }
+  @container page (max-width: 809.98px) {
+    .site > * {
+      --gutter: 20px;
+    }
+  }
+
+  @container page (max-width: 809.98px) {
+    .t-display {
+      font-size: 64px;
+    }
+    .t-hero {
+      font-size: 48px;
+    }
+    .t-h1 {
+      font-size: 36px;
+    }
+    .t-h2 {
+      font-size: 28px;
+      line-height: 1.2;
+    }
+    .t-h3 {
+      font-size: 22px;
+    }
+    .t-h4 {
+      font-size: 20px;
+    }
+    .t-h5,
+    .t-h6 {
+      font-size: 18px;
+    }
+    .t-stat-lg,
+    .t-stat {
+      font-size: 56px;
+    }
+    .t-step {
+      font-size: 48px;
+    }
+    .t-lg {
+      font-size: 16px;
+    }
+    .t-tag {
+      font-size: 10px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site [data-reveal],
+    .site .site-chars > span {
+      transition: none;
+    }
+    .site-appear,
+    .site-ticker,
+    .site-ticker-y {
+      animation: none;
+    }
+    .site-btn .site-btn-arrow svg {
+      transition: none;
+    }
+  }
+}

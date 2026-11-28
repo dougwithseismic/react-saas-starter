@@ -1,4 +1,4 @@
-import { Button } from "@repo/ui";
+import { Button, cn } from "@repo/ui";
 export function QueryError({
   error,
   retry,
@@ -15,6 +15,21 @@ export function QueryError({
     </div>
   );
 }
-export function Loading() {
-  return <p role="status">Loading…</p>;
+/**
+ * A thin animated bar in place of "Loading…" text. It fades in after a short
+ * delay, so quick loads show nothing at all.
+ */
+export function Loading({ page = false }: { page?: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      className={cn("loading-bar", page && "loading-bar-page")}
+    />
+  );
+}
+
+/** For a whole screen: the bar pinned across the top of the window. */
+export function PageLoading() {
+  return <Loading page />;
 }

@@ -59,13 +59,14 @@ function NodeBox({
     const observer = new ResizeObserver(place);
     observer.observe(dom);
     observer.observe(viewport);
-    viewport.addEventListener("scroll", place, { passive: true });
+    // The canvas scrolls in the editor; on the live site the window does.
+    window.addEventListener("scroll", place, { passive: true, capture: true });
     window.addEventListener("resize", place);
     const timer = setInterval(place, 250);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      viewport.removeEventListener("scroll", place);
+      window.removeEventListener("scroll", place, { capture: true });
       window.removeEventListener("resize", place);
       clearInterval(timer);
     };
