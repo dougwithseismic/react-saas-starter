@@ -23,9 +23,15 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
-  // App-wide role: "admin" runs the affiliate program. Better Auth never
-  // takes it from a request; grant it in the database.
+  // App-wide role ("user", "viewer" or "admin"), owned by Better Auth's admin
+  // plugin. Never taken from a request; grant it in the database or at
+  // Admin → Users.
   role: text("role").default("user").notNull(),
+  // Better Auth's admin plugin: a banned user can't sign in until the ban
+  // expires (null means never) or an admin lifts it.
+  banned: boolean("banned").default(false).notNull(),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires", { withTimezone: true }),
   // Set by Better Auth's twoFactor plugin once TOTP is verified.
   twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
   // When the user finished onboarding in the web app. Null sends them to it.
@@ -44,6 +50,11 @@ export const session = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // The admin acting as this user (Better Auth's admin plugin), or null.
+    impersonatedBy: text("impersonated_by"),
+    // When this session was opened by a passkey. Admin changes need one in
+    // the last few minutes (`adminStepUpMinutes` in the contracts).
+    passkeyVerifiedAt: timestamp("passkey_verified_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("session_user_idx").on(t.userId)],

@@ -246,6 +246,11 @@ test("affiliate groups: rates, join links, invites and short links", {
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, grace.id));
+    // Admin changes need a passkey sign-in in the last 15 minutes.
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, grace.id));
     const ada = await account("Ada");
     const bob = await account("Bob");
     const lin = await account("Lin");

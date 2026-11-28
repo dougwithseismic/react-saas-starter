@@ -57,7 +57,7 @@ export function analyticsRoutes(
         responses: {
           204: {
             description:
-              "Stored in the background. Unregistered events and properties are dropped; bots and signed-in admins are not stored. Sets the exp_vid cookie when missing. Public.",
+              "Stored in the background. Unregistered events and properties are dropped; bots, signed-in admins and impersonations are not stored. Sets the exp_vid cookie when missing. Public.",
           },
           400: errorResponse("The request is not valid"),
           429: errorResponse("Too many requests from this address"),
@@ -71,7 +71,9 @@ export function analyticsRoutes(
         const session = /session_token/.test(headers.get("cookie") ?? "")
           ? await auth.api.getSession({ headers })
           : null;
-        if (opensAdmin(session?.user.role)) return c.body(null, 204);
+        // Admins, and admins acting as someone, aren't customers.
+        if (opensAdmin(session?.user.role) || session?.session.impersonatedBy)
+          return c.body(null, 204);
         void store.enqueue(
           clientEvents(
             input,

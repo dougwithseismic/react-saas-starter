@@ -8,6 +8,7 @@ import {
   adminUserDetailSchema,
   adminUserListSchema,
 } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -21,6 +22,9 @@ import type { Auth } from "../auth/auth.js";
 import type { Admin } from "./service.js";
 
 const userParams = z.object({ userId: z.string().min(1).max(200) });
+const sessionParams = userParams.extend({
+  sessionId: z.string().min(1).max(200),
+});
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
   403: errorResponse("Only admins can open the admin panel"),
@@ -88,7 +92,13 @@ export function adminRoutes(auth: Auth, admin: Admin) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await admin.user(c.req.valid("param").userId), 200),
+      async (c) =>
+        c.json(
+          await admin.user(c.req.valid("param").userId, {
+            reveal: c.get("session").user.role === "admin",
+          }),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -120,6 +130,38 @@ export function adminRoutes(auth: Auth, admin: Admin) {
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/admin/users/{userId}/sessions/{sessionId}",
+        tags,
+        security: signedIn,
+        request: { params: sessionParams },
+        responses: {
+          200: {
+            description:
+              "Signs the user out of that session. Answers the user with the sessions left.",
+            content: json(adminUserDetailSchema),
+          },
+          404: errorResponse("No such session for that user"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { userId, sessionId } = c.req.valid("param");
+        const sessionToken = await admin.sessionToken(userId, sessionId);
+        if (!sessionToken)
+          throw new HTTPException(404, {
+            message: "That session has already ended",
+          });
+        // Better Auth revokes it and checks the admin may.
+        await auth.api.revokeUserSession({
+          headers: c.req.raw.headers,
+          body: { sessionToken },
+        });
+        return c.json(await admin.user(userId), 200);
+      },
     )
     .openapi(
       createRoute({

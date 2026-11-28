@@ -7,6 +7,10 @@ import { secureHeaders } from "hono/secure-headers";
 import { type Environment, environmentSchema } from "./config/env.js";
 import type { AppEnv } from "./lib/context.js";
 import { createLogger, type Logger } from "./lib/logger.js";
+import {
+  impersonationGuard,
+  requirePasskeyStepUp,
+} from "./middleware/admin-security.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { readOnlyAccounts } from "./middleware/read-only.js";
 import { requestLog } from "./middleware/request-log.js";
@@ -23,6 +27,8 @@ import {
   createEventStore,
   type EventStore,
 } from "./modules/analytics/store.js";
+import { auditChanges } from "./modules/audit/middleware.js";
+import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
@@ -96,6 +102,13 @@ export function createApp(
   );
   app.onError(errorHandler(logger));
   app.use("/api/*", readOnlyAccounts(auth));
+  // Admin changes: an impersonation can't touch sign-in, billing or
+  // deletion; admin writes need a recent passkey; every change that goes
+  // through is recorded in the audit log.
+  const audit = createAudit(db, { logger });
+  app.use("/api/*", impersonationGuard(auth));
+  app.use("/api/*", requirePasskeyStepUp(auth, db, env));
+  app.use("/api/*", auditChanges(auth, audit));
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -124,6 +137,7 @@ export function createApp(
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
       handbook,
       events,
+      audit,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

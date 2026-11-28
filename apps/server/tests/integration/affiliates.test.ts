@@ -320,6 +320,11 @@ test("affiliates refer, earn, get approved and get paid", {
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, grace.id));
+    // Admin changes need a passkey sign-in in the last 15 minutes.
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, grace.id));
 
     // Nobody can make themselves an admin through Better Auth.
     const escalated = await signup("Mallory", { body: { role: "admin" } });

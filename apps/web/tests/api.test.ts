@@ -1,6 +1,8 @@
 import { accountResponseSchema, billingRedirectSchema } from "@repo/contracts";
 import { afterEach, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { api, post } from "../src/lib/api";
+import { stepUpPrompt } from "../src/lib/step-up";
 
 afterEach(() => vi.unstubAllGlobals());
 it("decodes account DTOs and omits unexpected sensitive fields", async () => {
@@ -86,4 +88,51 @@ it("posts JSON with the session cookie and decodes the reply", async () => {
       headers: expect.objectContaining({ "Content-Type": "application/json" }),
     }),
   );
+});
+
+const refusedForPasskey = () =>
+  new Response(
+    JSON.stringify({
+      error: {
+        code: "PASSKEY_REQUIRED",
+        message: "Confirm it's you with your passkey to make admin changes",
+      },
+    }),
+    { status: 403 },
+  );
+it("asks for the passkey when an admin change needs one, then sends it again", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(refusedForPasskey())
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  const saved = post(
+    "/api/admin/users/1",
+    z.object({ ok: z.boolean() }),
+    { role: "admin" },
+    "PATCH",
+  );
+  await vi.waitFor(() => expect(stepUpPrompt()?.code).toBe("PASSKEY_REQUIRED"));
+  stepUpPrompt()?.settle(true);
+  await expect(saved).resolves.toEqual({ ok: true });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+    method: "PATCH",
+    body: JSON.stringify({ role: "admin" }),
+  });
+});
+it("keeps the refusal when the passkey prompt is dismissed", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(refusedForPasskey());
+  vi.stubGlobal("fetch", fetchMock);
+  const saved = post("/api/admin/pages", z.object({}), {});
+  await vi.waitFor(() => expect(stepUpPrompt()).not.toBeNull());
+  stepUpPrompt()?.settle(false);
+  await expect(saved).rejects.toMatchObject({
+    status: 403,
+    code: "PASSKEY_REQUIRED",
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(stepUpPrompt()).toBeNull();
 });

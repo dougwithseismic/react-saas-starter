@@ -73,6 +73,11 @@ test("admins manage users and pages; everyone else is refused", {
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, admin.id));
+    // Admin changes need a passkey sign-in in the last 15 minutes.
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, admin.id));
 
     // Signed out, and signed in without the role, nothing admin opens.
     for (const path of [

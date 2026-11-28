@@ -64,6 +64,13 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.enum(["on", "off"]).optional(),
   ),
+  // Admin changes need a passkey sign-in in the last 15 minutes. `off` turns
+  // the check off for deployments whose admins can't use passkeys; the audit
+  // log still records every change.
+  ADMIN_PASSKEY_STEP_UP: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["on", "off"]).default("on"),
+  ),
   // Social sign-in. Each provider is offered only when both of its values are
   // set; its callback URL is ${BETTER_AUTH_URL}/api/auth/callback/<provider>.
   GOOGLE_CLIENT_ID: z.preprocess(

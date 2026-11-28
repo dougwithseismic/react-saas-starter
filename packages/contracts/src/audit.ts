@@ -1,0 +1,117 @@
+import { z } from "zod";
+import { adminListQuerySchema } from "./admin.js";
+
+/**
+ * Every change the audit log records, with the label Admin → Audit shows.
+ * The server maps each admin write route to one of these
+ * (`apps/server/src/modules/audit/actions.ts`); a test fails when an admin
+ * write route has none.
+ */
+export const auditActions = {
+  "user.role_changed": "Changed role",
+  "user.banned": "Banned",
+  "user.unbanned": "Lifted ban",
+  "user.session_revoked": "Revoked a session",
+  "user.sessions_revoked": "Signed out everywhere",
+  "user.impersonation_started": "Started impersonating",
+  "user.impersonation_stopped": "Stopped impersonating",
+  "impersonation.write": "Changed data while impersonating",
+  // An admin's own passkeys: what admin changes are confirmed with.
+  "user.passkey_added": "Added a passkey",
+  "user.passkey_removed": "Removed a passkey",
+  "page.template_installed": "Installed the site template",
+  "page.created": "Created a page",
+  "page.updated": "Edited a page",
+  "page.published": "Published a page",
+  "page.unpublished": "Unpublished a page",
+  "page.deleted": "Deleted a page",
+  "experiment.created": "Created an experiment",
+  "experiment.updated": "Edited an experiment",
+  "experiment.variant_updated": "Edited a variant",
+  "experiment.variant_rebased": "Rebased a variant on the live page",
+  "experiment.duplicated": "Duplicated an experiment",
+  "experiment.deleted": "Deleted an experiment",
+  "experiment.status_changed": "Changed an experiment's status",
+  "experiment.winner_applied": "Applied a winning variant",
+  "affiliate.flag_reviewed": "Reviewed a flag",
+  "affiliate.decided": "Decided an application",
+  "affiliate.rate_changed": "Changed a commission rate",
+  "affiliate.group_changed": "Moved to a group",
+  "affiliate.payout_recorded": "Recorded a payout",
+  "affiliate.link_created": "Created a referral link",
+  "affiliate.link_updated": "Edited a referral link",
+  "affiliate.link_deleted": "Deleted a referral link",
+  "affiliate_group.created": "Created a group",
+  "affiliate_group.updated": "Edited a group",
+  "affiliate_group.made_default": "Made a group the default",
+  "affiliate_group.archived": "Archived a group",
+  "affiliate_invite.created": "Created an invite",
+  "affiliate_invite.revoked": "Revoked an invite",
+  "agent_tool.updated": "Changed an agent tool",
+  "agent_tool.called": "Ran a write tool",
+  // A write under /api/admin with no mapping yet. The route test keeps this
+  // from happening; it exists so nothing goes unrecorded.
+  "admin.request": "Other admin change",
+} as const;
+export type AuditAction = keyof typeof auditActions;
+export const auditActionIds = Object.keys(auditActions) as [
+  AuditAction,
+  ...AuditAction[],
+];
+export const auditActionSchema = z.enum(auditActionIds);
+
+export const auditTargetTypes = [
+  "user",
+  "session",
+  "page",
+  "experiment",
+  "affiliate",
+  "affiliate_flag",
+  "affiliate_group",
+  "affiliate_invite",
+  "agent_tool",
+  "request",
+] as const;
+export const auditTargetTypeSchema = z.enum(auditTargetTypes);
+export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;
+
+export const auditEntrySchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  actorId: z.string(),
+  actorEmail: z.string(),
+  impersonatedUserId: z.string().nullable(),
+  action: z.string(),
+  targetType: z.string().nullable(),
+  targetId: z.string().nullable(),
+  targetLabel: z.string().nullable(),
+  details: z.record(z.string(), z.unknown()),
+  // Null for read-only accounts: a shared demo login must not see where
+  // admins sign in from.
+  ipAddress: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  requestId: z.string().nullable(),
+});
+export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
+// `q` matches the actor's email, the target's label or id, and the action.
+export const auditListQuerySchema = adminListQuerySchema.extend({
+  action: auditActionSchema.optional(),
+  targetType: auditTargetTypeSchema.optional(),
+  targetId: z.string().trim().max(200).optional(),
+  actorId: z.string().trim().max(200).optional(),
+});
+export type AuditListQuery = z.infer<typeof auditListQuerySchema>;
+
+export const auditListSchema = z.object({
+  entries: z.array(auditEntrySchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+});
+export type AuditList = z.infer<typeof auditListSchema>;
+
+/** Readable label for an action, falling back to the raw name. */
+export function auditActionLabel(action: string): string {
+  return (auditActions as Record<string, string>)[action] ?? action;
+}

@@ -37,6 +37,7 @@ import {
   FlaskConical,
   Handshake,
   LayoutGrid,
+  ScrollText,
   Users,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -76,6 +77,7 @@ export const adminSections = [
   },
   { to: "/admin/docs", label: "Docs", icon: BookOpen, count: null },
   { to: "/admin/agents", label: "Agents", icon: Bot, count: null },
+  { to: "/admin/audit", label: "Audit", icon: ScrollText, count: null },
 ] as const satisfies readonly {
   to: string;
   label: string;
@@ -113,7 +115,9 @@ function ModeMenu({ label }: { label: string }) {
             onSelect={() => void navigate({ to: section.to })}
           >
             {section.label}
-            <DropdownMenuShortcut>⌥{index + 1}</DropdownMenuShortcut>
+            {index < 9 && (
+              <DropdownMenuShortcut>⌥{index + 1}</DropdownMenuShortcut>
+            )}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
@@ -177,7 +181,7 @@ export function AdminShell() {
   const readOnly = isReadOnly(session.data?.user.role);
   const section = currentSection(pathname);
 
-  // ⌥1–6 switch sections, as ⌥1–5 switch modes in Framer.
+  // ⌥1–9 switch to the first nine sections, as ⌥1–5 switch modes in Framer.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!event.altKey || event.metaKey || event.ctrlKey) return;

@@ -36,6 +36,16 @@ const messages: Record<string, string> = {
   YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION:
     "You can't create another organisation on this account.",
   READ_ONLY: "The demo account can look around but can't change anything.",
+  PASSKEY_REQUIRED:
+    "Admin changes need a passkey sign-in from the last 15 minutes.",
+  PASSKEY_SETUP_REQUIRED:
+    "Add a passkey to your account to make admin changes.",
+  IMPERSONATING:
+    "Not while impersonating: sign-in, billing and deletion stay with the account's owner.",
+  SESSION_NOT_FRESH:
+    "For your security, sign in again (within the last day) to add a passkey.",
+  YOU_CANNOT_BAN_YOURSELF: "You can't ban yourself.",
+  YOU_CANNOT_IMPERSONATE_ADMINS: "Admins can't be impersonated.",
 };
 
 /** A sentence to show for any error from Better Auth or the API. */

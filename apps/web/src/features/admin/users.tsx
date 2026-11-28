@@ -1,8 +1,28 @@
-import type { UserRole } from "@repo/contracts";
-import { adminUserDetailSchema } from "@repo/contracts";
+import type { AdminUserDetail, UserRole } from "@repo/contracts";
 import {
+  adminUserDetailSchema,
+  impersonationMinutes,
+  impersonationReasonMax,
+  isReadOnly,
+} from "@repo/contracts";
+import {
+  Alert,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
   Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
   Feedback,
+  Field,
+  Input,
   PanelRow,
   PanelSection,
   Segmented,
@@ -13,12 +33,17 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Textarea,
+  toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Building2 } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Building2, LogOut } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post } from "../../lib/api";
+import { post, remove } from "../../lib/api";
+import { authClient, unwrap } from "../../lib/auth-client";
+import { friendlyAuthError } from "../auth/errors";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
 import {
@@ -31,11 +56,375 @@ import {
 } from "./list";
 import { adminKey, userOptions, usersOptions } from "./queries";
 
+const when = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const formatWhen = (value: string) => when.format(new Date(value));
+
+/** "Chrome on macOS" from a user agent, enough to tell sessions apart. */
+export function describeDevice(userAgent: string | null) {
+  if (!userAgent) return "Unknown device";
+  const browser = /Edg\//.test(userAgent)
+    ? "Edge"
+    : /Firefox\//.test(userAgent)
+      ? "Firefox"
+      : /Chrome\//.test(userAgent)
+        ? "Chrome"
+        : /Safari\//.test(userAgent)
+          ? "Safari"
+          : null;
+  const system = /iPhone|iPad/.test(userAgent)
+    ? "iOS"
+    : /Android/.test(userAgent)
+      ? "Android"
+      : /Mac OS X/.test(userAgent)
+        ? "macOS"
+        : /Windows/.test(userAgent)
+          ? "Windows"
+          : /Linux/.test(userAgent)
+            ? "Linux"
+            : null;
+  if (browser && system) return `${browser} on ${system}`;
+  return browser ?? system ?? "Unknown device";
+}
+
+const banLengths = [
+  { value: "1", label: "1 day" },
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+  { value: "", label: "Until lifted" },
+] as const;
+
+function ImpersonateDialog({
+  user,
+  onClose,
+}: {
+  user: AdminUserDetail;
+  onClose: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const start = useMutation({
+    // Better Auth's own client method drops the reason; the audit log
+    // reads it from the request.
+    mutationFn: async () =>
+      unwrap(
+        await authClient.$fetch("/admin/impersonate-user", {
+          method: "POST",
+          body: { userId: user.id, reason: reason.trim() },
+        }),
+      ),
+    // A full load, so nothing of the admin's own data stays in memory.
+    onSuccess: () => window.location.assign("/dashboard"),
+  });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    start.mutate();
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogTitle>Impersonate {user.name}</DialogTitle>
+          <DialogDescription>
+            You'll use the app as {user.name} for up to {impersonationMinutes}{" "}
+            minutes. Their password, email, passkeys, two-factor, billing and
+            payouts stay off limits, and anything you change is recorded under
+            your name.
+          </DialogDescription>
+          <Field label="Reason" hint="Kept in the audit log.">
+            <Textarea
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={impersonationReasonMax}
+              rows={3}
+              required
+              placeholder="Checking the billing problem they reported"
+            />
+          </Field>
+          {start.error && (
+            <Alert tone="danger">{friendlyAuthError(start.error)}</Alert>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              loading={start.isPending}
+              disabled={!reason.trim()}
+            >
+              Impersonate
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function BanDialog({
+  user,
+  onClose,
+  onDone,
+}: {
+  user: AdminUserDetail;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [days, setDays] = useState<string>("7");
+  const ban = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await authClient.admin.banUser({
+          userId: user.id,
+          banReason: reason.trim() || undefined,
+          banExpiresIn: days ? Number(days) * 86_400 : undefined,
+        }),
+      ),
+    onSuccess: () => {
+      toast.success(`${user.name} is banned and signed out`);
+      onDone();
+    },
+  });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    ban.mutate();
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogTitle>Ban {user.name}</DialogTitle>
+          <DialogDescription>
+            They're signed out everywhere and can't sign in until the ban ends
+            or you lift it.
+          </DialogDescription>
+          <Field label="Reason" optional hint="Kept in the audit log.">
+            <Input
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={200}
+              placeholder="Chargeback fraud"
+            />
+          </Field>
+          <Field label="For how long">
+            <Segmented
+              type="single"
+              aria-label="Ban length"
+              value={days}
+              onValueChange={(value) => {
+                if (value !== undefined) setDays(value);
+              }}
+            >
+              {banLengths.map((length) => (
+                <SegmentedItem key={length.label} value={length.value}>
+                  {length.label}
+                </SegmentedItem>
+              ))}
+            </Segmented>
+          </Field>
+          {ban.error && (
+            <Alert tone="danger">{friendlyAuthError(ban.error)}</Alert>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="danger-solid"
+              loading={ban.isPending}
+            >
+              Ban
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function UserActions({
+  user,
+  onChanged,
+}: {
+  user: AdminUserDetail;
+  onChanged: () => void;
+}) {
+  const [open, setOpen] = useState<"impersonate" | "ban" | "signOut" | null>(
+    null,
+  );
+  const unban = useMutation({
+    mutationFn: async () =>
+      unwrap(await authClient.admin.unbanUser({ userId: user.id })),
+    onSuccess: () => {
+      toast.success(`${user.name} can sign in again`);
+      onChanged();
+    },
+    onError: (error) => toast.error(friendlyAuthError(error)),
+  });
+  const signOut = useMutation({
+    mutationFn: async () =>
+      unwrap(await authClient.admin.revokeUserSessions({ userId: user.id })),
+    onSuccess: () => {
+      toast.success(`${user.name} is signed out everywhere`);
+      onChanged();
+    },
+    onError: (error) => toast.error(friendlyAuthError(error)),
+  });
+  const canImpersonate = user.role !== "admin" && !user.banned;
+  return (
+    <PanelSection title="Actions">
+      <div className="flex flex-wrap gap-2 pl-2.5">
+        <Button
+          variant="secondary"
+          disabled={!canImpersonate}
+          title={
+            canImpersonate
+              ? undefined
+              : user.banned
+                ? "Lift the ban to impersonate them"
+                : "Admins can't be impersonated"
+          }
+          onClick={() => setOpen("impersonate")}
+        >
+          Impersonate
+        </Button>
+        {user.banned ? (
+          <Button
+            variant="secondary"
+            loading={unban.isPending}
+            onClick={() => unban.mutate()}
+          >
+            Lift ban
+          </Button>
+        ) : (
+          <Button variant="danger" onClick={() => setOpen("ban")}>
+            Ban…
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          loading={signOut.isPending}
+          disabled={user.sessions.length === 0}
+          onClick={() => setOpen("signOut")}
+        >
+          Sign out everywhere
+        </Button>
+      </div>
+      {open === "impersonate" && (
+        <ImpersonateDialog user={user} onClose={() => setOpen(null)} />
+      )}
+      {open === "ban" && (
+        <BanDialog
+          user={user}
+          onClose={() => setOpen(null)}
+          onDone={() => {
+            setOpen(null);
+            onChanged();
+          }}
+        />
+      )}
+      <AlertDialog
+        open={open === "signOut"}
+        onOpenChange={(next) => !next && setOpen(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>Sign {user.name} out everywhere?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Every session ends, on every device. They can sign in again straight
+            away.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2.5">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => signOut.mutate()}>
+              Sign out everywhere
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </PanelSection>
+  );
+}
+
+function UserSessions({
+  user,
+  canAct,
+  onChanged,
+}: {
+  user: AdminUserDetail;
+  canAct: boolean;
+  onChanged: (data: AdminUserDetail) => void;
+}) {
+  const end = useMutation({
+    mutationFn: (sessionId: string) =>
+      remove(
+        `/api/admin/users/${encodeURIComponent(user.id)}/sessions/${encodeURIComponent(sessionId)}`,
+        adminUserDetailSchema,
+      ),
+    onSuccess: (data) => {
+      toast.success("Session ended");
+      onChanged(data);
+    },
+    onError: (error) => toast.error(friendlyAuthError(error)),
+  });
+  return (
+    <PanelSection title="Sessions">
+      {user.sessions.length === 0 ? (
+        <p className="pl-2.5 text-muted-foreground">Not signed in anywhere.</p>
+      ) : (
+        user.sessions.map((session) => (
+          <div
+            key={session.id}
+            className="flex min-h-10 items-center gap-2.5 py-1 pl-2.5"
+          >
+            <div className="grid min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 truncate text-foreground">
+                {describeDevice(session.userAgent)}
+                {session.impersonatedBy && (
+                  <Badge variant="warning">Impersonation</Badge>
+                )}
+              </span>
+              <span className="truncate text-muted-foreground">
+                {[session.ipAddress, `Active ${formatWhen(session.updatedAt)}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+            {canAct && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="End this session"
+                title="End this session"
+                loading={end.isPending && end.variables === session.id}
+                onClick={() => end.mutate(session.id)}
+              >
+                <LogOut />
+              </Button>
+            )}
+          </div>
+        ))
+      )}
+    </PanelSection>
+  );
+}
+
 function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const user = useQuery(userOptions(id));
   const session = useQuery(sessionOptions);
   const isSelf = session.data?.user.id === id;
+  const readOnly = isReadOnly(session.data?.user.role);
+  const canAct = !readOnly && !isSelf;
+  const refresh = () =>
+    void queryClient.invalidateQueries({ queryKey: adminKey });
+  const update = (data: AdminUserDetail) => {
+    queryClient.setQueryData(userOptions(id).queryKey, data);
+    refresh();
+  };
   const setRole = useMutation({
     mutationFn: (role: UserRole) =>
       post(
@@ -44,10 +433,7 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
         { role },
         "PATCH",
       ),
-    onSuccess: (data) => {
-      queryClient.setQueryData(userOptions(id).queryKey, data);
-      void queryClient.invalidateQueries({ queryKey: adminKey });
-    },
+    onSuccess: update,
   });
   return (
     <Inspector title={user.data?.name ?? "User"} onClose={onClose}>
@@ -64,7 +450,26 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
             <Fact label="Last seen">
               {user.data.lastSeenAt ? formatDate(user.data.lastSeenAt) : "—"}
             </Fact>
-            <Fact label="Sessions">{user.data.activeSessions}</Fact>
+            <Fact label="Status">
+              {user.data.banned ? (
+                <span className="text-destructive">
+                  {user.data.banExpires
+                    ? `Banned until ${formatWhen(user.data.banExpires)}`
+                    : "Banned"}
+                </span>
+              ) : (
+                "Active"
+              )}
+            </Fact>
+            {user.data.banned && user.data.banReason && (
+              <Fact label="Ban reason">
+                <span title={user.data.banReason}>{user.data.banReason}</span>
+              </Fact>
+            )}
+            <Fact label="Two-factor">
+              {user.data.twoFactorEnabled ? "On" : "Off"}
+            </Fact>
+            <Fact label="Passkeys">{user.data.passkeys}</Fact>
           </PanelSection>
           <PanelSection title="Role">
             <div className="grid gap-2.5 pl-2.5">
@@ -72,7 +477,7 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
                 type="single"
                 aria-label="Role"
                 value={user.data.role}
-                disabled={isSelf || setRole.isPending}
+                disabled={isSelf || readOnly || setRole.isPending}
                 onValueChange={(value) => {
                   if (value && value !== user.data?.role)
                     setRole.mutate(value as UserRole);
@@ -90,6 +495,8 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
               <Feedback error={setRole.error?.message} />
             </div>
           </PanelSection>
+          {canAct && <UserActions user={user.data} onChanged={refresh} />}
+          <UserSessions user={user.data} canAct={canAct} onChanged={update} />
           <PanelSection title="Organisations">
             {user.data.memberships.length === 0 ? (
               <p className="pl-2.5 text-muted-foreground">
@@ -107,6 +514,13 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
               ))
             )}
           </PanelSection>
+          <div className="p-2.5">
+            <Button asChild variant="ghost" className="w-full justify-start">
+              <Link to="/admin/audit" search={{ targetId: id }}>
+                Changes to this user
+              </Link>
+            </Button>
+          </div>
         </>
       ) : (
         <Loading />
@@ -169,13 +583,18 @@ export default function AdminUsersPage() {
                     <TableCell>{user.name}</TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
-                      {user.role === "admin" ? (
-                        <Badge variant="tint">Admin</Badge>
-                      ) : user.role === "viewer" ? (
-                        "Viewer"
-                      ) : (
-                        "User"
-                      )}
+                      <span className="flex items-center gap-1.5">
+                        {user.role === "admin" ? (
+                          <Badge variant="tint">Admin</Badge>
+                        ) : user.role === "viewer" ? (
+                          "Viewer"
+                        ) : (
+                          "User"
+                        )}
+                        {user.banned && (
+                          <Badge variant="destructive">Banned</Badge>
+                        )}
+                      </span>
                     </TableCell>
                     <TableCell className="max-md:hidden">
                       {user.organisations}

@@ -121,6 +121,11 @@ test("agent tools list, call, authorise, log and expose MCP", {
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, admin.id));
+    // Admin changes need a passkey sign-in in the last 15 minutes.
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, admin.id));
 
     // Listings follow the caller's audience; writers are off by default.
     const anonymous = (await list()).map((tool) => tool.name);

@@ -1,0 +1,346 @@
+import type { AuditAction, AuditTargetType } from "@repo/contracts";
+
+type Method = "POST" | "PUT" | "PATCH" | "DELETE";
+// Where the changed record's id comes from: a path parameter, the JSON body,
+// the JSON response (for records the request creates), or the admin making
+// the request.
+export type TargetSource =
+  | { type: AuditTargetType; param: string }
+  | { type: AuditTargetType; body: string }
+  | { type: AuditTargetType; response: string }
+  | { type: AuditTargetType; fixed: string }
+  | { type: AuditTargetType; actor: true };
+
+export type AuditRule = {
+  method: Method;
+  // OpenAPI-style, as the routes declare it: /api/admin/pages/{pageId}.
+  path: string;
+  action: AuditAction;
+  target?: TargetSource;
+};
+
+/**
+ * Every admin write and the action it records. A route under /api/admin that
+ * isn't here is still recorded, as "admin.request"; the route test in
+ * tests/unit/audit.test.ts fails until it's added.
+ */
+export const auditRules: AuditRule[] = [
+  // Users (the app's routes and Better Auth's admin plugin).
+  {
+    method: "PATCH",
+    path: "/api/admin/users/{userId}",
+    action: "user.role_changed",
+    target: { type: "user", param: "userId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/users/{userId}/sessions/{sessionId}",
+    action: "user.session_revoked",
+    target: { type: "user", param: "userId" },
+  },
+  {
+    method: "POST",
+    path: "/api/auth/admin/ban-user",
+    action: "user.banned",
+    target: { type: "user", body: "userId" },
+  },
+  {
+    method: "POST",
+    path: "/api/auth/admin/unban-user",
+    action: "user.unbanned",
+    target: { type: "user", body: "userId" },
+  },
+  {
+    method: "POST",
+    path: "/api/auth/admin/revoke-user-sessions",
+    action: "user.sessions_revoked",
+    target: { type: "user", body: "userId" },
+  },
+  {
+    // Better Auth's own route takes the token, which is never recorded.
+    method: "POST",
+    path: "/api/auth/admin/revoke-user-session",
+    action: "user.session_revoked",
+  },
+  {
+    method: "POST",
+    path: "/api/auth/admin/impersonate-user",
+    action: "user.impersonation_started",
+    target: { type: "user", body: "userId" },
+  },
+  // Stopping is recorded from the impersonation session itself, in the
+  // middleware, because the target is the session's user.
+  // An admin's own passkeys, since they confirm every admin change.
+  {
+    method: "POST",
+    path: "/api/auth/passkey/verify-registration",
+    action: "user.passkey_added",
+    target: { type: "user", actor: true },
+  },
+  {
+    method: "POST",
+    path: "/api/auth/passkey/delete-passkey",
+    action: "user.passkey_removed",
+    target: { type: "user", actor: true },
+  },
+  // Pages.
+  {
+    method: "POST",
+    path: "/api/admin/pages/template",
+    action: "page.template_installed",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages",
+    action: "page.created",
+    target: { type: "page", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/pages/{pageId}",
+    action: "page.updated",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/publish",
+    action: "page.published",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/unpublish",
+    action: "page.unpublished",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/pages/{pageId}",
+    action: "page.deleted",
+    target: { type: "page", param: "pageId" },
+  },
+  // Experiments.
+  {
+    method: "POST",
+    path: "/api/admin/experiments",
+    action: "experiment.created",
+    target: { type: "experiment", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/experiments/{experimentId}",
+    action: "experiment.updated",
+    target: { type: "experiment", param: "experimentId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/experiments/{experimentId}/variants/{variantId}/content",
+    action: "experiment.variant_updated",
+    target: { type: "experiment", param: "experimentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/experiments/{experimentId}/variants/{variantId}/rebase",
+    action: "experiment.variant_rebased",
+    target: { type: "experiment", param: "experimentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/experiments/{experimentId}/duplicate",
+    action: "experiment.duplicated",
+    // The new copy; the original is in the details.
+    target: { type: "experiment", response: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/experiments/{experimentId}",
+    action: "experiment.deleted",
+    target: { type: "experiment", param: "experimentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/experiments/{experimentId}/action",
+    action: "experiment.status_changed",
+    target: { type: "experiment", param: "experimentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/experiments/{experimentId}/apply",
+    action: "experiment.winner_applied",
+    target: { type: "experiment", param: "experimentId" },
+  },
+  // Affiliates.
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/flags/{flagId}",
+    action: "affiliate.flag_reviewed",
+    target: { type: "affiliate_flag", param: "flagId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/groups",
+    action: "affiliate_group.created",
+    target: { type: "affiliate_group", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/affiliates/groups/{groupId}",
+    action: "affiliate_group.updated",
+    target: { type: "affiliate_group", param: "groupId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/groups/{groupId}/default",
+    action: "affiliate_group.made_default",
+    target: { type: "affiliate_group", param: "groupId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/groups/{groupId}/archive",
+    action: "affiliate_group.archived",
+    target: { type: "affiliate_group", param: "groupId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/invites",
+    action: "affiliate_invite.created",
+    target: { type: "affiliate_invite", response: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/affiliates/invites/{inviteId}",
+    action: "affiliate_invite.revoked",
+    target: { type: "affiliate_invite", param: "inviteId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/payouts",
+    action: "affiliate.payout_recorded",
+    target: { type: "affiliate", body: "affiliateId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/{affiliateId}/decision",
+    action: "affiliate.decided",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/affiliates/{affiliateId}/rate",
+    action: "affiliate.rate_changed",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/affiliates/{affiliateId}/group",
+    action: "affiliate.group_changed",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/{affiliateId}/links",
+    action: "affiliate.link_created",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/affiliates/{affiliateId}/links/{linkId}",
+    action: "affiliate.link_updated",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/affiliates/{affiliateId}/links/{linkId}",
+    action: "affiliate.link_deleted",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
+  // Agent tools.
+  {
+    method: "PATCH",
+    path: "/api/admin/agent-tools/{name}",
+    action: "agent_tool.updated",
+    target: { type: "agent_tool", param: "name" },
+  },
+];
+
+// Writes that change nothing worth recording, even while impersonating:
+// signing in and out, switching session or organisation, analytics and
+// experiment bookkeeping, and the conversion query (a read sent as POST).
+export const notChanges = [
+  /^\/api\/auth\/sign-in\//,
+  /^\/api\/auth\/sign-out$/,
+  /^\/api\/auth\/multi-session\//,
+  /^\/api\/auth\/organization\/set-active$/,
+  /^\/api\/auth\/passkey\/verify-authentication$/,
+  /^\/api\/auth\/two-factor\/verify-/,
+  /^\/api\/auth\/admin\/has-permission$/,
+  /^\/api\/events$/,
+  /^\/api\/experiments\/(assign|convert)$/,
+  /^\/api\/affiliates\/visits$/,
+  /^\/api\/admin\/analytics\/conversion$/,
+  // Agent tool calls: write tools are recorded by the agent tools service.
+  /^\/api\/agent\/tools\//,
+  /^\/api\/mcp$/,
+];
+
+type Compiled = AuditRule & { pattern: RegExp; params: string[] };
+const compiled: Compiled[] = auditRules.map((rule) => {
+  const params: string[] = [];
+  const source = rule.path.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    params.push(name);
+    return "([^/]+)";
+  });
+  return { ...rule, pattern: new RegExp(`^${source}$`), params };
+});
+
+/** The rule for a request, with its path parameters, or null. */
+export function matchRule(
+  method: string,
+  path: string,
+): { rule: AuditRule; params: Record<string, string> } | null {
+  for (const rule of compiled) {
+    if (rule.method !== method) continue;
+    const found = rule.pattern.exec(path);
+    if (!found) continue;
+    const params: Record<string, string> = {};
+    rule.params.forEach((name, index) => {
+      params[name] = decodeURIComponent(found[index + 1] ?? "");
+    });
+    return { rule, params };
+  }
+  return null;
+}
+
+const secret = /password|token|secret|payout_?details/i;
+const maxString = 200;
+const maxJson = 500;
+
+/**
+ * The request body as the audit log keeps it: scalar values (long strings
+ * cut), small objects as they are, large ones (page content) only noted, and
+ * anything that looks like a credential dropped.
+ */
+export function summarizeBody(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return {};
+  const summary: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (secret.test(key)) continue;
+    if (typeof value === "string")
+      summary[key] =
+        value.length > maxString ? `${value.slice(0, maxString)}…` : value;
+    else if (
+      value === null ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+    )
+      summary[key] = value;
+    else if (typeof value === "object") {
+      // Credentials nested in an object are dropped too.
+      const json = JSON.stringify(value, (name, inner) =>
+        name && secret.test(name) ? undefined : inner,
+      );
+      summary[key] = json.length > maxJson ? "(changed)" : JSON.parse(json);
+    }
+  }
+  return summary;
+}
