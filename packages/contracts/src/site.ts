@@ -67,13 +67,16 @@ export const reservedPaths = [
   "admin",
   "affiliates",
   "api",
+  "dashboard",
   "forgot-password",
   "invitations",
+  "onboarding",
   "organisations",
   "p",
   "reset-password",
   "sign-in",
   "sign-up",
+  "two-factor",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

@@ -101,4 +101,29 @@ Part A is tasks 1–4 and 7 (crawlable HTML and the machine files). Part B is ta
 
 ## Implementation Notes
 
-_Filled in after shipping._
+### Part A (2026-11-28)
+
+- `apps/web/src/entry-server.tsx` renders the real router (`createAppRouter` on a memory
+  history) with `renderToString`. The request context (query client, in-process fetch, style map)
+  lives in `AsyncLocalStorage` behind `lib/ssr.ts`; the exported `queryClient` is a proxy to the
+  request's client on the server. Site routes get `head` from `features/site/head.ts`;
+  `<HeadContent />` manages it in the browser. The site page component became
+  `lazyRouteComponent`, so the server bundle renders it.
+- `apps/server/src/modules/seo`: renderer (template and manifest from `WEB_TEMPLATE_URL`, cached
+  10s; pages by path, cached 60s, up to 300, cleared by any admin or MCP write), routes (files plus
+  a catch-all that only answers `X-Render-Request` and marks answers `X-Render: on`), files and
+  sources (published pages, read once per 10s).
+- Caddy serves files in `/srv` and proxies every other path. It falls back to the shell on
+  `X-Render: off`, on an unmarked answer (an older server, so web and server deploy in either
+  order) and on 502–504.
+- `dashboard`, `onboarding` and `two-factor` joined `reservedPaths`, so they get the shell with
+  noindex and robots disallows them.
+- Experiments: the server renders the control with `data-ssr-hold`. The browser hydrates the cache,
+  runs `router.load()` (which assigns the arm), then mounts. Verified locally: `/pricing` with a
+  running test showed "Pricing, simply" with no second page fetch.
+- Tests: `apps/server/tests/unit/seo.test.ts` (16). The e2e suite still runs on Vite dev. Many of
+  its specs mock `/api` in the browser, which a server render can't see, so it doesn't run
+  against the Caddy build.
+- Open: once, a link click right after load left the router `pending` with a stale title. Not
+  reproduced in later tries. Part B (site settings, slug redirects, share images) isn't built yet;
+  `og:image` already points at `/og/<path>.png`, which 404s until part B.

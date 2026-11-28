@@ -48,10 +48,14 @@ export function requestStepUp(code: StepUpCode): Promise<boolean> {
 export const stepUpPrompt = () => current;
 
 export function useStepUpPrompt() {
-  return useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  }, stepUpPrompt);
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    stepUpPrompt,
+    stepUpPrompt,
+  );
 }
 
 const codes = new Set<string>([

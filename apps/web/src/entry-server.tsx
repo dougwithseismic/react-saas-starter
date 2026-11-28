@@ -1,0 +1,104 @@
+/*
+ * The server render (PRD 33). The server imports this bundle and calls
+ * `render` for a public address. It runs this app's own router and blocks
+ * with a memory history and a fresh query client, serves `/api/...` through
+ * the fetch it is given (in-process, no cookies), and returns the HTML, the
+ * head, the layer styles and the query cache for the browser to pick up.
+ */
+import { AsyncLocalStorage } from "node:async_hooks";
+import { type Head, type HeadMeta, notFoundSlug } from "@repo/contracts";
+import {
+  dehydrate,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { renderToString } from "react-dom/server";
+import { createAppRouter } from "./app/router";
+import type { SiteResult } from "./features/site/queries";
+import { type SsrContext, setSsrContextGetter } from "./lib/ssr";
+
+const store = new AsyncLocalStorage<SsrContext>();
+setSsrContextGetter(() => store.getStore());
+
+export type RenderResult = {
+  status: number;
+  html: string;
+  head: Head;
+  /** Layer styles the page used, as one stylesheet. */
+  css: string;
+  /** The query cache, for the browser to hydrate before its first render. */
+  state: unknown;
+  /** The page runs an experiment, so its main content waits for the client. */
+  holdMain: boolean;
+};
+
+type RenderInput = {
+  /** Path and query, e.g. `/pricing?ref=x`. */
+  url: string;
+  origin: string;
+  fetch: SsrContext["fetch"];
+};
+
+function headOf(router: ReturnType<typeof createAppRouter>): Head {
+  // Deepest route wins, as TanStack's HeadContent does.
+  const matches = router.state.matches;
+  const meta: HeadMeta[] = [];
+  const seen = new Set<string>();
+  let title = false;
+  for (const match of [...matches].reverse()) {
+    for (const entry of (match.meta ?? []) as (HeadMeta | undefined)[]) {
+      if (!entry) continue;
+      if ("title" in entry) {
+        if (title) continue;
+        title = true;
+      } else if ("name" in entry || "property" in entry) {
+        const key = "name" in entry ? entry.name : entry.property;
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      meta.push(entry);
+    }
+  }
+  const links = matches.flatMap(
+    (match) => (match.links ?? []) as Head["links"],
+  );
+  return { meta, links };
+}
+
+export async function render(input: RenderInput): Promise<RenderResult> {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: 60_000, retry: false } },
+  });
+  const context: SsrContext = {
+    queryClient,
+    fetch: input.fetch,
+    origin: input.origin,
+    styles: new Map(),
+  };
+  return store.run(context, async () => {
+    const router = createAppRouter({
+      history: createMemoryHistory({ initialEntries: [input.url] }),
+    });
+    await router.load();
+    const html = renderToString(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const pathname = router.state.location.pathname;
+    const site = queryClient.getQueryData<SiteResult>(["site-page", pathname]);
+    const notFound =
+      router.state.matches.some((match) => match.status === "notFound") ||
+      Boolean(site?.missing) ||
+      (site !== undefined && site?.page.slug === notFoundSlug);
+    return {
+      status: notFound ? 404 : 200,
+      html,
+      head: headOf(router),
+      css: [...context.styles.values()].join(""),
+      state: dehydrate(queryClient),
+      holdMain: (site?.experiments?.length ?? 0) > 0,
+    };
+  });
+}

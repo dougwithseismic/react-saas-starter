@@ -1,0 +1,96 @@
+/*
+ * The files machines read (PRD 33): robots.txt, sitemap.xml, llms.txt and
+ * llms-full.txt, built from published content only. Each content type adds a
+ * source; pages are the first.
+ */
+import {
+  absoluteUrl,
+  escapeHtml,
+  reservedPaths,
+  siteDefaults,
+  welcomedBots,
+} from "@repo/contracts";
+
+export type SeoEntry = {
+  path: string;
+  title: string;
+  description: string;
+  /** ISO time of the last published change. */
+  lastmod: string;
+  /** The entry's words, for llms-full.txt. */
+  text?: string;
+};
+/** A kind of public content that belongs in the sitemap and llms files. */
+export type SeoSource = { name: string; entries: () => Promise<SeoEntry[]> };
+
+export type SiteIdentity = { name: string; summary: string; robots?: string };
+export const defaultIdentity: SiteIdentity = {
+  name: siteDefaults.name,
+  summary: siteDefaults.summary,
+};
+
+export async function collect(sources: SeoSource[]) {
+  const lists = await Promise.all(sources.map((source) => source.entries()));
+  const seen = new Set<string>();
+  return lists.flat().filter((entry) => {
+    if (seen.has(entry.path)) return false;
+    seen.add(entry.path);
+    return true;
+  });
+}
+
+export function robotsTxt(origin: string, identity: SiteIdentity) {
+  const lines = [
+    `# ${identity.name}. Search engines and assistants are welcome:`,
+    `# ${welcomedBots.join(", ")}.`,
+    "User-agent: *",
+    "Allow: /",
+    ...reservedPaths.map((path) => `Disallow: /${path}/`),
+    ...reservedPaths.map((path) => `Disallow: /${path}$`),
+  ];
+  if (identity.robots?.trim()) lines.push("", identity.robots.trim());
+  lines.push("", `Sitemap: ${absoluteUrl(origin, "/sitemap.xml")}`, "");
+  return lines.join("\n");
+}
+
+export function sitemapXml(origin: string, entries: SeoEntry[]) {
+  const urls = entries
+    .map(
+      (entry) =>
+        `  <url><loc>${escapeHtml(absoluteUrl(origin, entry.path))}</loc><lastmod>${entry.lastmod.slice(0, 10)}</lastmod></url>`,
+    )
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
+
+/** The llmstxt.org format: name, summary, then a linked list of pages. */
+export function llmsTxt(
+  origin: string,
+  identity: SiteIdentity,
+  entries: SeoEntry[],
+) {
+  const list = entries
+    .map(
+      (entry) =>
+        `- [${entry.title}](${absoluteUrl(origin, entry.path)})${entry.description ? `: ${entry.description}` : ""}`,
+    )
+    .join("\n");
+  return `# ${identity.name}\n\n> ${identity.summary}\n\nThe full text of every page is at ${absoluteUrl(origin, "/llms-full.txt")}.\n\n## Pages\n\n${list}\n`;
+}
+
+export function llmsFullTxt(
+  origin: string,
+  identity: SiteIdentity,
+  entries: SeoEntry[],
+) {
+  const pages = entries.map((entry) =>
+    [
+      `## ${entry.title}`,
+      "",
+      `URL: ${absoluteUrl(origin, entry.path)}`,
+      entry.description ? `\n${entry.description}` : "",
+      entry.text ? `\n${entry.text}` : "",
+    ].join("\n"),
+  );
+  return `# ${identity.name}\n\n> ${identity.summary}\n\n${pages.join("\n\n---\n\n")}\n`;
+}

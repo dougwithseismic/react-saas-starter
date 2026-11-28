@@ -1,0 +1,331 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { headFor, headHtml, sitePageStructuredData } from "@repo/contracts";
+import { Hono } from "hono";
+import {
+  llmsFullTxt,
+  llmsTxt,
+  robotsTxt,
+  type SeoEntry,
+  sitemapXml,
+} from "../../src/modules/seo/files.js";
+import {
+  composePage,
+  composeShell,
+  createRenderer,
+  type RenderFunction,
+  type RenderResult,
+  stylesFor,
+} from "../../src/modules/seo/renderer.js";
+import { seoRoutes } from "../../src/modules/seo/routes.js";
+
+const origin = "https://example.com";
+const identity = { name: "Acme", summary: "Tools for teams." };
+const entries: SeoEntry[] = [
+  {
+    path: "/",
+    title: "Acme",
+    description: "Home",
+    lastmod: "2026-11-01T10:00:00.000Z",
+    text: "Welcome",
+  },
+  {
+    path: "/pricing",
+    title: "Pricing & plans",
+    description: "",
+    lastmod: "2026-11-02T10:00:00.000Z",
+  },
+];
+
+const template = {
+  html: '<!doctype html><html><head><title>Workspace</title><meta name="description" content="App"><script type="module" src="/assets/index.js"></script><link rel="stylesheet" href="/assets/index.css"></head><body><div id="boot-loading" class="boot"></div><div id="root"></div></body></html>',
+  css: ["/assets/index.css", "/assets/resolver.css"],
+};
+
+const result = (over: Partial<RenderResult> = {}): RenderResult => ({
+  status: 200,
+  html: "<main><h1>Pricing</h1></main>",
+  head: headFor({
+    origin,
+    path: "/pricing",
+    title: "Pricing",
+    description: "Plans",
+  }),
+  css: ".lp-a{color:red}",
+  state: { queries: [{ text: "</script><script>alert(1)</script>" }] },
+  holdMain: false,
+  ...over,
+});
+
+test("robots.txt welcomes crawlers, keeps them out of the app and names the sitemap", () => {
+  const text = robotsTxt(origin, {
+    ...identity,
+    robots: "User-agent: X\nDisallow: /",
+  });
+  assert.match(text, /^User-agent: \*$/m);
+  assert.match(text, /^Allow: \/$/m);
+  assert.match(text, /^Disallow: \/admin\/$/m);
+  assert.match(text, /^Disallow: \/account\/$/m);
+  assert.match(text, /^User-agent: X$/m);
+  assert.match(text, /^Sitemap: https:\/\/example\.com\/sitemap\.xml$/m);
+});
+
+test("the sitemap lists each entry with its day of last change, escaped", () => {
+  const xml = sitemapXml(origin, [
+    ...entries,
+    {
+      path: "/a&b",
+      title: "",
+      description: "",
+      lastmod: "2026-11-03T00:00:00Z",
+    },
+  ]);
+  assert.match(
+    xml,
+    /<loc>https:\/\/example\.com\/<\/loc><lastmod>2026-11-01<\/lastmod>/,
+  );
+  assert.match(xml, /<loc>https:\/\/example\.com\/pricing<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/example\.com\/a&amp;b<\/loc>/);
+});
+
+test("llms.txt names the site and links each page; llms-full.txt carries the words", () => {
+  const short = llmsTxt(origin, identity, entries);
+  assert.match(short, /^# Acme\n\n> Tools for teams\./);
+  assert.match(short, /^- \[Acme\]\(https:\/\/example\.com\/\): Home$/m);
+  assert.match(
+    short,
+    /^- \[Pricing & plans\]\(https:\/\/example\.com\/pricing\)$/m,
+  );
+  const full = llmsFullTxt(origin, identity, entries);
+  assert.match(
+    full,
+    /## Acme\n\nURL: https:\/\/example\.com\/\n\nHome\n\nWelcome/,
+  );
+});
+
+test("the head has a canonical without the query, share tags and noindex only when asked", () => {
+  const head = headFor({
+    origin: `${origin}/`,
+    path: "/pricing/?ref=x",
+    title: "Pricing",
+    description: "Plans",
+  });
+  assert.deepEqual(head.links, [
+    { rel: "canonical", href: `${origin}/pricing` },
+  ]);
+  assert.ok(
+    head.meta.some(
+      (m) =>
+        "property" in m &&
+        m.property === "og:image" &&
+        m.content === `${origin}/og/pricing.png`,
+    ),
+  );
+  assert.ok(head.meta.some((m) => "name" in m && m.name === "twitter:card"));
+  assert.ok(!head.meta.some((m) => "name" in m && m.name === "robots"));
+  const hidden = headFor({
+    origin,
+    path: "/x",
+    title: "",
+    description: "",
+    noindex: true,
+  });
+  assert.deepEqual(hidden.links, []);
+  assert.ok(hidden.meta.some((m) => "name" in m && m.name === "robots"));
+});
+
+test("structured data follows what the page is and holds", () => {
+  const content = (type: string, props: Record<string, unknown> = {}) => ({
+    ROOT: { type: { resolvedName: "Page" }, props: {}, nodes: ["a"] },
+    a: { type: { resolvedName: type }, props, nodes: [] },
+  });
+  const types = (slug: string, body: ReturnType<typeof content>) =>
+    sitePageStructuredData({
+      origin,
+      slug,
+      title: "T",
+      description: "D",
+      content: body,
+    }).map((data) => data["@type"]);
+  assert.deepEqual(types("home", content("Hero")), ["Organization", "WebSite"]);
+  assert.deepEqual(types("pricing", content("PricingPlans")), [
+    "BreadcrumbList",
+    "SoftwareApplication",
+  ]);
+  assert.deepEqual(
+    types(
+      "help",
+      content("FaqList", { items: [{ question: "Q?", answer: "A." }] }),
+    ),
+    ["BreadcrumbList", "FAQPage"],
+  );
+  assert.deepEqual(types("not-found", content("Hero")), []);
+});
+
+test("head HTML escapes values and keeps JSON-LD from closing its script", () => {
+  const html = headHtml({
+    meta: [
+      { title: 'A "<b>" title' },
+      { "script:ld+json": { name: "</script><script>x" } },
+    ],
+    links: [],
+  });
+  assert.match(
+    html,
+    /<title data-ssr-head>A &quot;&lt;b&gt;&quot; title<\/title>/,
+  );
+  assert.ok(!html.includes("</script><script>x"));
+});
+
+test("a rendered page replaces the shell's head and root and carries its data safely", () => {
+  const html = composePage(template, result({ holdMain: true }));
+  assert.ok(!html.includes("<title>Workspace</title>"));
+  assert.ok(!html.includes('content="App"'));
+  assert.ok(!html.includes("boot-loading"));
+  assert.match(html, /<title data-ssr-head>Pricing<\/title>/);
+  assert.match(
+    html,
+    /<div id="root" data-ssr data-ssr-hold><main><h1>Pricing<\/h1><\/main><\/div>/,
+  );
+  assert.match(html, /<style data-layers-ssr>\.lp-a\{color:red\}<\/style>/);
+  // Stylesheets the template already links aren't linked twice.
+  assert.equal(html.split("/assets/index.css").length, 2);
+  assert.match(html, /href="\/assets\/resolver\.css"/);
+  assert.match(html, /<script id="__SSR__" type="application\/json">/);
+  assert.ok(!html.includes("</script><script>alert(1)"));
+  assert.match(
+    composeShell(template, true),
+    /<meta name="robots" content="noindex">/,
+  );
+});
+
+function renderer(entry: RenderFunction, logged: unknown[] = []) {
+  return createRenderer({
+    origin,
+    templateUrl: "http://web.internal",
+    entry,
+    fetchApi: async () => new Response("{}"),
+    logger: { error: (o: unknown) => logged.push(o), warn: () => {} },
+    load: async (url) =>
+      String(url).endsWith("index.html")
+        ? new Response(template.html)
+        : new Response(JSON.stringify({ "index.html": { css: template.css } })),
+  } as Parameters<typeof createRenderer>[0]);
+}
+
+test("the renderer passes the page's status through and caches it", async () => {
+  let calls = 0;
+  const pages = renderer(async () => {
+    calls += 1;
+    return result({ status: 404 });
+  });
+  const first = await pages.page("/nope");
+  assert.equal(first?.status, 404);
+  await pages.page("/nope");
+  assert.equal(calls, 1);
+  pages.clear();
+  await pages.page("/nope");
+  assert.equal(calls, 2);
+});
+
+test("a render that throws answers the plain shell and logs", async () => {
+  const logged: unknown[] = [];
+  const pages = renderer(async () => {
+    throw new Error("boom");
+  }, logged);
+  const page = await pages.page("/pricing");
+  assert.equal(page?.status, 200);
+  assert.ok(page?.html.includes('<div id="root"></div>'));
+  assert.equal(logged.length, 1);
+});
+
+test("without a template address the renderer is off", async () => {
+  const pages = createRenderer({
+    origin,
+    fetchApi: async () => new Response(),
+  });
+  assert.equal(pages.enabled, false);
+  assert.equal(await pages.page("/"), null);
+});
+
+function app(entry: RenderFunction | null) {
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [{ name: "test", entries: async () => entries }],
+      identity: async () => identity,
+      renderer: entry
+        ? renderer(entry)
+        : createRenderer({ origin, fetchApi: async () => new Response() }),
+    }),
+  );
+  root.notFound((c) => c.json({ error: "not found" }, 404));
+  return root;
+}
+const page = { headers: { "X-Render-Request": "1" } };
+
+test("page requests from the web service are rendered and marked", async () => {
+  const server = app(async () => result());
+  const response = await server.request("/pricing", page);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("X-Render"), "on");
+  assert.match(await response.text(), /<h1>Pricing<\/h1>/);
+});
+
+test("app paths get the shell with noindex, and missing files a plain 404", async () => {
+  const server = app(async () => result());
+  const admin = await server.request("/admin/users", page);
+  const body = await admin.text();
+  assert.match(body, /noindex/);
+  assert.ok(!body.includes("<h1>Pricing</h1>"));
+  const file = await server.request("/assets/gone.js", page);
+  assert.equal(file.status, 404);
+  assert.equal(file.headers.get("X-Render"), "on");
+});
+
+test("the server says when it isn't rendering, and leaves other requests alone", async () => {
+  const off = await app(null).request("/pricing", page);
+  assert.equal(off.headers.get("X-Render"), "off");
+  const direct = await app(async () => result()).request("/pricing");
+  assert.equal(direct.status, 404);
+  const api = await app(async () => result()).request("/api/nope", page);
+  assert.equal(api.status, 404);
+  assert.equal(api.headers.get("X-Render"), null);
+});
+
+test("the machine files are marked so the web service passes them through", async () => {
+  const server = app(null);
+  for (const path of [
+    "/robots.txt",
+    "/sitemap.xml",
+    "/llms.txt",
+    "/llms-full.txt",
+  ]) {
+    const response = await server.request(path, page);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("X-Render"), "on", path);
+  }
+});
+
+test("a dollar sign in page text is copied as written", () => {
+  const html = composePage(
+    template,
+    result({ html: "<p>Save $$ and $& and $' now</p>" }),
+  );
+  assert.match(html, /<p>Save \$\$ and \$& and \$' now<\/p>/);
+});
+
+test("rendered pages link the app's and the site page's styles, not lazy screens'", () => {
+  const css = stylesFor(
+    {
+      "index.html": { css: ["assets/index.css"] },
+      "src/features/site/page.tsx": { imports: ["_resolver.js", "index.html"] },
+      "_resolver.js": { css: ["assets/resolver.css"] },
+      "src/features/admin/editor.tsx": { css: ["assets/editor.css"] },
+    },
+    ["index.html", "src/features/site/page.tsx"],
+  );
+  assert.deepEqual(css, ["/assets/index.css", "/assets/resolver.css"]);
+});

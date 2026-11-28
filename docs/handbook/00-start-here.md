@@ -16,7 +16,8 @@ prices, and deploy. It already has:
 - Stripe billing per organisation, with plans and entitlements;
 - an affiliate program with commissions, statements and payouts;
 - an admin panel for users, organisations, subscriptions, pages, experiments and affiliates;
-- a marketing site whose pages are edited in the browser;
+- a marketing site whose pages are edited in the browser and served as finished HTML, with a
+  sitemap, robots and llms files for search engines and assistants;
 - A/B and multi-armed experiments on those pages;
 - PostHog analytics and Loops transactional email, both optional.
 
@@ -51,6 +52,7 @@ Product
 - [Admin panel](admin-panel): the `/admin` screens and the server-side admin check.
 - [Site editor](site-editor): site pages, blocks, the page editor and on-page editing.
 - [Experiments](experiments): split and bandit tests on site pages, goals and results.
+- [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
 
 Operate
 

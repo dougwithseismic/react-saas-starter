@@ -1,4 +1,5 @@
 import {
+  notFoundSlug,
   type Page,
   type PageContent,
   type PageCreate,
@@ -6,6 +7,7 @@ import {
   type PageUpdate,
   type PublicPage,
   type SitePage,
+  sitePartSlugs,
   siteParts,
   siteTemplate,
   starterPageContent,
@@ -157,6 +159,26 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
         .where(eq(pages.id, id))
         .returning({ id: pages.id });
       if (!row) throw notFound();
+    },
+    /**
+     * Every published page with an address of its own (not the header,
+     * footer or not-found page), for the sitemap and the llms files.
+     */
+    async publishedPages() {
+      const rows = await db.select().from(pages);
+      return rows
+        .filter(
+          (row) =>
+            row.published &&
+            row.publishedAt &&
+            !sitePartSlugs.includes(row.slug) &&
+            row.slug !== notFoundSlug,
+        )
+        .map((row) => ({
+          ...publicPage(row),
+          updatedAt: (row.publishedAt as Date).toISOString(),
+        }))
+        .sort((a, b) => a.slug.localeCompare(b.slug));
     },
     /** A published page with the site's shared header and footer. */
     async site(slug: string): Promise<SitePage> {

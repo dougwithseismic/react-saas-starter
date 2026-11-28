@@ -53,5 +53,6 @@ export * from "./handbook.js";
 export * from "./layout.js";
 export * from "./money.js";
 export * from "./pages.js";
+export * from "./seo.js";
 export * from "./site.js";
 export * from "./site-template/index.js";

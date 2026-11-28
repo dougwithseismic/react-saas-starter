@@ -4,12 +4,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr",
     "preview": "vite preview",
     "check-types": "tsc --noEmit",
     "lint": "biome check .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:ssr": "vite build --ssr src/entry-server.tsx --outDir dist-ssr"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

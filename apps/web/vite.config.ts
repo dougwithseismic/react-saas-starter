@@ -23,5 +23,13 @@ export default defineConfig(({ mode }) => {
       },
     },
     preview: { host: "127.0.0.1", port: 4300, strictPort: true },
+    // The server render bundle (PRD 33) carries its dependencies, so the
+    // server image needs none of the web app's packages installed.
+    ssr: { noExternal: true, target: "node" },
+    build: {
+      // The client build writes a manifest so the server can link the CSS of
+      // the route chunks a page uses.
+      manifest: true,
+    },
   };
 });

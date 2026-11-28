@@ -18,6 +18,10 @@ Admins can:
 - edit a page in the full-window editor, or in place on the live page;
 - keep working on a draft while visitors see the last published version.
 
+Published pages are served as finished HTML with their head tags and structured data, and listed
+in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
+title and description set its `<title>`, meta description and share card.
+
 ## How it works
 
 **Storage.** One `pages` table (`packages/db/src/schema/pages.ts`, migration
