@@ -66,10 +66,9 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
 | C | PRD 35 | `modules/audience`, `features/audience`, signup/download/contact blocks | 4600/4601 | `starter_aud_*` | 0016 |
 | D | PRD 36 | `features/tools`, `BookCall` block | 4800/4801 | `starter_tool_*` | none |
 
-- [~] PRD 33 — A site crawlers and assistants can read: server-rendered HTML, true 404s, head
+- [x] PRD 33 — A site crawlers and assistants can read: server-rendered HTML, true 404s, head
   tags and JSON-LD, robots, sitemap, llms.txt, site settings, slug redirects, share images
-  (part A live 2026-11-28, f692b9a: server-rendered pages, 404s, head, JSON-LD, robots, sitemap,
-  llms files; part B building: site settings, slug redirects, share images)
+  (live 2026-11-28: part A f692b9a, share cards da6df6b, site settings and redirects 55f7009)
 - [~] PRD 34 — Answers library: answer pages, library with search, topics, authors, RSS, admin
   editor with live preview (building since 2026-11-28, side session, lane B)
 - [~] PRD 35 — Audience: email signups with double opt-in, contact enquiries, gated downloads,

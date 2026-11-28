@@ -133,5 +133,26 @@ Part A is tasks 1–4 and 7 (crawlable HTML and the machine files). Part B is ta
   and is crawlable.
 - Open: twice (once locally, once in production), the first link click after a cold first load
   left the router `pending`. The content changed, but the title and canonical stayed on the old
-  page until the next navigation. Not reproducible on demand. Logged as a UX row. Part B (site settings, slug redirects, share images) isn't built yet;
-  `og:image` already points at `/og/<path>.png`, which 404s until part B.
+  page until the next navigation. Not reproducible on demand. Logged as a UX row.
+
+### Part B (2026-11-28)
+
+- Share cards: `modules/seo/og.ts` draws `/og/<path>.png` with satori and resvg in the
+  marketing site's look. Cards are cached by a hash of their words, which is also the ETag.
+  Live at da6df6b (PR 8): `/og/pricing.png`, `/og/home.png` and `/og/features.png` answer 200
+  `image/png` at 1200×630 in 0.19–0.45s.
+- Site settings: Admin → Site settings (`/admin/site`), one `site_settings` row with name,
+  summary, share image, Search Console token and extra robots lines. Empty fields fall back to
+  the home page, then `siteDefaults` (`siteInfo` in `seo/sources.ts`). The settings feed
+  `/api/pages` `site`, the head, robots, llms and the cards.
+- Slug redirects: `page_redirects` (old path → page id). `pages.update` records one when a
+  published page's slug changes. Creating or renaming a page onto an old path takes the path
+  over. The catch-all answers 301 with the query kept, and `GET /api/pages/moved` lets the app
+  follow the same redirect on in-app navigation. Audit actions `site.settings_updated` and
+  `site.redirect_removed`. Migration `0015_site-settings`.
+- Live 2026-11-28 at 55f7009 (PR 9). Production `og:site_name` is "React SaaS Starter" and
+  `/api/pages` carries `site`. A temporary redirect row answered
+  `301 → /pricing?utm_source=x` and `/api/pages/moved` gave `{"to":"/pricing"}`; the row was
+  removed afterwards. The admin screen was checked by Playwright (desktop and mobile), not
+  signed in to production, because production admin writes need the owner's passkey.
+- Open: the stuck-router UX row from part A.
