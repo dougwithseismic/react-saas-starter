@@ -24,6 +24,8 @@ export const sitemap = {
     adminPanel: "/blog/one-admin-panel",
     pages: "/blog/pages-without-a-deploy",
   },
+  partners: "/partners",
+  affiliates: "/affiliates",
   contact: "/contact",
   faqs: "/contact#faqs",
   terms: "/legal/terms",

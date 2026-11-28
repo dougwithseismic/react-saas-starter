@@ -2,6 +2,28 @@
 
 ## 2026-11-28
 
+### Grow your affiliate program (PRD 27) · New
+- Affiliates get a dashboard: visits, sign-ups, paying customers and earnings over the last 30
+  days, each with a daily trend, conversion from visit to sign-up and from sign-up to paid,
+  their pending, approved and paid balances, and the next payout date.
+- A link builder: pick any published page, add a campaign tag such as `newsletter`, and copy
+  the link. A table shows each tag's visits, sign-ups, paying customers and earnings, and each
+  commission says which tag it came through.
+- Affiliates choose which emails they get: when their application is decided, when they earn a
+  commission and when they're paid. Admins are emailed when someone applies.
+- Admin → Affiliates now opens on an overview: 30-day trends for visits, referred sign-ups,
+  referred revenue and commissions, the top affiliates by referred revenue, applications
+  waiting and open flags.
+- Give one affiliate their own rate from their page. It applies to payments from then on, and
+  the page shows who changed it and when.
+- Self-referral flags: a customer with the affiliate's own mailbox or company domain, a customer
+  who signed in from the affiliate's IP address, or an affiliate with an unusual share of
+  refunds. Dismiss a flag, or reverse the referral's unpaid commission.
+- A Partner program page for the marketing site, with the live rate, how long it lasts, the
+  cookie and payouts, and a button to apply.
+- Try it: Affiliates, Admin → Affiliates, and Admin → Pages → Install site template for
+  `/partners`.
+
 ### Build pages from layers, like in a design tool (PRD 23) · New
 - Pages are now made of small layers you can nest: sections, stacks, rows, grids, text,
   buttons, images, icons, dividers and spacers. Drag them in from the Insert tab, or click one

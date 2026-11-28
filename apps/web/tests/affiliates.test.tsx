@@ -127,6 +127,7 @@ const commission = (overrides: Partial<Commission> = {}): Commission => ({
   payoutId: "payout_1",
   paidAt: "2026-11-02T09:00:00.000Z",
   paidBy: { id: "user_admin", name: "Grace" },
+  tag: null,
   ...overrides,
 });
 const overview = (

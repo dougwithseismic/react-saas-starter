@@ -37,9 +37,11 @@ import {
   statementOptions,
   statementPath,
 } from "../affiliates/queries";
+import { AffiliateDetailTab, ProgramOverviewTab } from "./affiliate-growth";
 import { type AdminTab, adminTabs, affiliateAdminSearch } from "./search";
 
 const tabNames: Record<AdminTab, string> = {
+  overview: "Overview",
   applications: "Applications",
   affiliates: "Affiliates",
   commissions: "Commissions",
@@ -49,7 +51,7 @@ const tabNames: Record<AdminTab, string> = {
 
 export default function AffiliateAdminPage() {
   const search = affiliateAdminSearch.parse(useSearch({ strict: false }));
-  const tab = search.tab ?? "applications";
+  const tab = search.tab ?? "overview";
   // Last month by default: that is the one to pay.
   const month = search.month ?? previousMonth(currentMonth());
   return (
@@ -57,8 +59,8 @@ export default function AffiliateAdminPage() {
       <div className="page-title">
         <h1>Affiliate admin</h1>
         <p>
-          Decide on applications, follow commissions and record the payouts you
-          make.
+          See how the program is doing, decide on applications, check flags,
+          follow commissions and record the payouts you make.
         </p>
       </div>
       <nav className="tabs" aria-label="Affiliate admin">
@@ -74,8 +76,14 @@ export default function AffiliateAdminPage() {
           </Link>
         ))}
       </nav>
+      {tab === "overview" && <ProgramOverviewTab />}
       {tab === "applications" && <Applications />}
-      {tab === "affiliates" && <Affiliates />}
+      {tab === "affiliates" &&
+        (search.selected ? (
+          <AffiliateDetailTab affiliateId={search.selected} />
+        ) : (
+          <Affiliates />
+        ))}
       {tab === "commissions" && <Commissions />}
       {tab === "statement" && <Statement month={month} />}
       {tab === "payouts" && <Payouts />}
@@ -207,12 +215,21 @@ function Affiliates() {
             return (
               <div className="row" key={affiliate.id}>
                 <div>
-                  <b>{affiliate.name}</b>
+                  <Link
+                    to="/admin/affiliates"
+                    search={{ tab: "affiliates", selected: affiliate.id }}
+                  >
+                    <b>{affiliate.name}</b>
+                  </Link>
                   <p>
                     {[
                       affiliate.email,
                       statusLabels[affiliate.status],
                       affiliate.code && `code ${affiliate.code}`,
+                      affiliate.customRate &&
+                        `custom rate ${affiliate.commissionPercent}%`,
+                      affiliate.openFlags > 0 &&
+                        `${affiliate.openFlags} open flag${affiliate.openFlags === 1 ? "" : "s"}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

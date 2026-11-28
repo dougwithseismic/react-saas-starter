@@ -1,9 +1,12 @@
 import {
   type AffiliateApplication,
+  type AffiliateDashboard,
   type AffiliateOverview,
   affiliateApplicationSchema,
   affiliateOverviewSchema,
   type Commission,
+  type NotificationSettings,
+  notificationSettingsSchema,
   type PayoutMethod,
   payoutMethods,
   payoutSettingsSchema,
@@ -23,11 +26,21 @@ import {
   statusLabels,
   termsLines,
 } from "./copy";
-import { overviewOptions } from "./queries";
+import { GrowthDashboard } from "./dashboard";
+import { dashboardOptions, overviewOptions } from "./queries";
+
+// Approved and paused affiliates have numbers worth a dashboard.
+const hasDashboard = (overview?: AffiliateOverview) =>
+  overview?.affiliate?.status === "approved" ||
+  overview?.affiliate?.status === "suspended";
 
 export default function AffiliatePage() {
   const client = useQueryClient();
   const overview = useQuery(overviewOptions);
+  const dashboard = useQuery({
+    ...dashboardOptions,
+    enabled: hasDashboard(overview.data),
+  });
   const [notice, setNotice] = useState("");
   const saved = (message: string) => (data: AffiliateOverview) => {
     client.setQueryData(overviewOptions.queryKey, data);
@@ -53,6 +66,33 @@ export default function AffiliatePage() {
       ),
     onSuccess: saved("Payout details saved."),
   });
+  const saveNotifications = useMutation({
+    mutationFn: (input: NotificationSettings) =>
+      post(
+        "/api/affiliates/me/notifications",
+        notificationSettingsSchema,
+        input,
+        "PATCH",
+      ),
+    // The box flips at once; a failed save puts it back.
+    onMutate: (notifications) => {
+      const before = client.getQueryData(dashboardOptions.queryKey);
+      client.setQueryData(dashboardOptions.queryKey, (old) =>
+        old ? { ...old, notifications } : old,
+      );
+      return { before };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.before)
+        client.setQueryData(dashboardOptions.queryKey, context.before);
+    },
+    onSuccess: (notifications) => {
+      client.setQueryData(dashboardOptions.queryKey, (old) =>
+        old ? { ...old, notifications } : old,
+      );
+      setNotice("Email settings saved.");
+    },
+  });
   return (
     <main id="main-content" className="page">
       <div className="page-title">
@@ -63,7 +103,12 @@ export default function AffiliatePage() {
         </p>
       </div>
       <Feedback
-        error={apply.error?.message ?? savePayout.error?.message}
+        error={
+          apply.error?.message ??
+          savePayout.error?.message ??
+          saveNotifications.error?.message ??
+          dashboard.error?.message
+        }
         notice={notice}
       />
       {overview.isPending ? (
@@ -76,7 +121,17 @@ export default function AffiliatePage() {
       ) : (
         <AffiliateDetails
           overview={overview.data}
-          busy={apply.isPending || savePayout.isPending}
+          dashboard={dashboard.data}
+          dashboardPending={dashboard.isPending}
+          busy={
+            apply.isPending ||
+            savePayout.isPending ||
+            saveNotifications.isPending
+          }
+          onNotifications={(input) => {
+            setNotice("");
+            saveNotifications.mutate(input);
+          }}
           onApply={(input) => {
             setNotice("");
             apply.mutate(input);
@@ -93,6 +148,7 @@ export default function AffiliatePage() {
 
 type Handlers = {
   busy?: boolean;
+  onNotifications?: (input: NotificationSettings) => void;
   onApply: (input: AffiliateApplication) => void;
   onSavePayout: (
     input: Pick<AffiliateApplication, "payoutMethod" | "payoutDetails">,
@@ -101,12 +157,23 @@ type Handlers = {
 
 export function AffiliateDetails({
   overview,
+  dashboard,
+  dashboardPending = false,
   busy = false,
   onApply,
   onSavePayout,
-}: { overview: AffiliateOverview } & Handlers) {
+  onNotifications = () => {},
+}: {
+  overview: AffiliateOverview;
+  dashboard?: AffiliateDashboard;
+  dashboardPending?: boolean;
+} & Handlers) {
   const { affiliate, stats, terms, commissions } = overview;
   const canApply = !affiliate || affiliate.status === "rejected";
+  const growth = dashboard && hasDashboard(overview) ? dashboard : undefined;
+  // While the dashboard loads, a placeholder keeps the old panels from
+  // flashing up first.
+  const waiting = dashboardPending && hasDashboard(overview) && !growth;
   return (
     <div className="card-grid">
       {affiliate && (
@@ -123,9 +190,24 @@ export function AffiliateDetails({
           </p>
         </Panel>
       )}
-      {affiliate?.status === "approved" && affiliate.link && (
-        <LinkPanel link={affiliate.link} />
+      {growth && affiliate && (
+        <GrowthDashboard
+          dashboard={growth}
+          link={affiliate.status === "approved" ? affiliate.link : null}
+          code={affiliate.code}
+          busy={busy}
+          onNotifications={onNotifications}
+        />
       )}
+      {waiting && (
+        <section className="wide">
+          <Loading />
+        </section>
+      )}
+      {!growth &&
+        !waiting &&
+        affiliate?.status === "approved" &&
+        affiliate.link && <LinkPanel link={affiliate.link} />}
       {canApply && (
         <ApplyPanel
           busy={busy}
@@ -133,35 +215,39 @@ export function AffiliateDetails({
           initial={affiliate ?? undefined}
         />
       )}
-      {stats && affiliate && affiliate.status !== "applied" && (
-        <Panel title="Your numbers">
-          <div className="stat-grid">
-            <Stat label="Visits" value={stats.visits} />
-            <Stat label="Sign-ups" value={stats.signups} />
-            <Stat label="Paying customers" value={stats.customers} />
-          </div>
-          {stats.earnings.length === 0 ? (
-            <p>No commission yet.</p>
-          ) : (
-            stats.earnings.map((money) => (
-              <div className="stat-grid" key={money.currency}>
-                <Stat
-                  label="Pending"
-                  value={formatMoney(money.pending, money.currency)}
-                />
-                <Stat
-                  label="Approved"
-                  value={formatMoney(money.approved, money.currency)}
-                />
-                <Stat
-                  label="Paid"
-                  value={formatMoney(money.paid, money.currency)}
-                />
-              </div>
-            ))
-          )}
-        </Panel>
-      )}
+      {!growth &&
+        !waiting &&
+        stats &&
+        affiliate &&
+        affiliate.status !== "applied" && (
+          <Panel title="Your numbers">
+            <div className="stat-grid">
+              <Stat label="Visits" value={stats.visits} />
+              <Stat label="Sign-ups" value={stats.signups} />
+              <Stat label="Paying customers" value={stats.customers} />
+            </div>
+            {stats.earnings.length === 0 ? (
+              <p>No commission yet.</p>
+            ) : (
+              stats.earnings.map((money) => (
+                <div className="stat-grid" key={money.currency}>
+                  <Stat
+                    label="Pending"
+                    value={formatMoney(money.pending, money.currency)}
+                  />
+                  <Stat
+                    label="Approved"
+                    value={formatMoney(money.approved, money.currency)}
+                  />
+                  <Stat
+                    label="Paid"
+                    value={formatMoney(money.paid, money.currency)}
+                  />
+                </div>
+              ))
+            )}
+          </Panel>
+        )}
       <Panel title="Terms">
         <ul className="plan-features">
           {termsLines(terms).map((line) => (
@@ -396,6 +482,7 @@ export function CommissionRow({
     affiliateName,
     commissionLabels[commission.status],
     `earned ${formatDate(commission.earnedAt)}`,
+    commission.tag && `via ${commission.tag}`,
     `on ${formatMoney(commission.base, commission.currency)} after tax`,
     commission.status === "pending" &&
       `approved ${formatDate(commission.approvesAt)} unless refunded`,

@@ -88,4 +88,70 @@ FirstPromoter, PartnerStack or Tolt:
 
 ## Implementation Notes
 
-_To fill in after shipping._
+### Built
+- Migration `0007_affiliates-growth.sql` (generated with drizzle-kit). drizzle-kit put the new
+  `affiliate_visits` primary key (affiliate, day, tag) before the `tag` column it needs, so that
+  one `ADD COLUMN` was moved above the key change by hand; a fresh `generate` reports no changes.
+  New tables: `affiliate_rate_changes`, `affiliate_flags` (unique on affiliate, kind and
+  subject, so a flag is raised once), `affiliate_referred_payments`. New columns: `tag` on
+  visits, sign-ups, referrals and commissions, `voided_at` on referrals, and the three
+  `notify_*` settings on affiliates.
+- Campaign tags: `?via=` is a slug of up to 32 lowercase letters, numbers and dashes
+  (`parseCampaignTag`); anything else is dropped and the visit still counts. The referral cookie
+  holds `code` or `code.tag`; old cookies still read. The tag goes from the visit to the sign-up,
+  the referral (from whichever touch won) and each commission.
+- Rates: an admin's change is a row in `affiliate_rate_changes`; `null` goes back to the terms.
+  The commission listener uses the latest change at or before the invoice's `paidAt`, so a
+  change applies to payments after it, including the months limit.
+- Referred revenue is recorded by the same `invoice.paid` listener for every payment of a
+  referred organisation, whether or not it earns: the amount before tax and refunds. It counts
+  from this migration on; earlier payments aren't backfilled.
+- Flags: `email_match` (same mailbox, Gmail dots and `+suffix` ignored, or a shared company
+  domain; public mail providers don't count), `same_ip` (the referred user and the affiliate
+  have a Better Auth session from the same address; loopback and private addresses are
+  ignored, and the address isn't shown), checked when a referral is created; `refund_rate`
+  (at least 3 commissions and 30% of them refunded or disputed), checked in the refund
+  webhook. Dismiss closes a flag. Reverse voids the referral: its unpaid pending and approved
+  commissions become reversed with amount 0, its later payments earn nothing (they still count
+  as referred revenue) and its other open flags close. Paid commissions stay paid, as with
+  refunds. A `refund_rate` flag is about the affiliate, so it can only be dismissed; pause the
+  affiliate instead. A dismissed flag isn't raised again.
+- Reversing is the one place outside billing's invoice listeners that writes commissions,
+  which AGENTS.md otherwise reserves to them. The PRD asks for it; it only reverses unpaid ones
+  in a locked transaction, referral first, the same order as the listener.
+- Emails go through `modules/auth/email.ts` with one Loops template,
+  `LOOPS_AFFILIATE_TEMPLATE_ID` (subject and body as data variables). Unset, they're logged in
+  development and skipped elsewhere. They're sent after the work commits and never fail it.
+- Dashboards: `GET /api/affiliates/me/dashboard`, `PATCH /api/affiliates/me/notifications`,
+  `GET /api/admin/affiliates/overview` (admin or the read token),
+  `GET /api/admin/affiliates/flags`, `POST /api/admin/affiliates/flags/{id}`,
+  `PUT /api/admin/affiliates/{id}/rate`, `GET /api/admin/affiliates/{id}`. Days are UTC.
+  Conversion is capped at 100% (a cookie can attribute an organisation whose creator didn't
+  sign up through the link). Top affiliates across currencies are ranked by the sum in each
+  currency's smallest unit. The next payout is the first of next month.
+- Web: the dashboard replaces the old link and numbers panels for approved and paused
+  affiliates; Admin → Affiliates has an Overview tab (the default) and an affiliate page at
+  `?tab=affiliates&selected=<id>` with the rate editor, history, flags and tags.
+- Site: an `AffiliateProgram` block reads `affiliateTerms`, so the page can't promise a rate the
+  program doesn't pay. The template page is `/partners`, because `/affiliates` is the app's
+  route. Existing sites get it from Install site template.
+- Server tests now run one file at a time (`--test-concurrency=1`): reads approve due
+  commissions across the shared test database, and the files use different clocks.
+
+### Verified
+- `pnpm verify` is green: 62 server tests (a new integration file covers tags through to
+  commissions, the dashboard numbers, 401/403 on every new admin route, rates before and after
+  a change, all three flags with dismiss and reverse, email settings and payout emails; unit
+  tests cover tags, the cookie, email signals, shared addresses, series and the payout date),
+  and 7 web test files.
+- e2e: 52/52, with new runs for the tagged visit, the affiliate dashboard and link builder, and
+  the admin overview, flag dismissal and rate change.
+- Against the real API: the dashboard, overview, affiliate page and `/partners` read correctly,
+  and a built link `/pricing?ref=…&via=spring` set the cookie to `code.spring` and left a clean
+  address. No console errors.
+
+### Open
+- Not deployed.
+- The emails share one Loops template that shows a subject and body; per-kind templates would
+  allow richer copy.
+- Two rate changes in the same millisecond have no tiebreak.

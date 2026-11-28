@@ -37,6 +37,9 @@ const ada = {
   appliedAt: "2026-10-01T00:00:00.000Z",
   decidedAt: null,
   stats,
+  commissionPercent: 20,
+  customRate: false,
+  openFlags: 0,
 };
 const commission = {
   id: "commission_1",
@@ -59,6 +62,7 @@ const commission = {
   payoutId: null,
   paidAt: null,
   paidBy: null,
+  tag: null,
 };
 
 const runtimeErrors = new WeakMap<Page, string[]>();
@@ -137,6 +141,16 @@ test("a visit through an affiliate's link is recorded and ref leaves the address
   await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await expect.poll(() => visits).toEqual([{ code: "ada-1f2e3d" }]);
+  // A campaign tag goes with the visit and leaves the address too.
+  await page.goto("/?ref=ada-1f2e3d&via=newsletter");
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect
+    .poll(() => visits)
+    .toEqual([
+      { code: "ada-1f2e3d" },
+      { code: "ada-1f2e3d", via: "newsletter" },
+    ]);
 });
 
 test("a signed-in user reads the terms, applies and sees where they stand", async ({
@@ -305,7 +319,7 @@ test("an admin approves an application, opens the month and records a payout", a
     });
   });
 
-  await page.goto("/admin/affiliates");
+  await page.goto("/admin/affiliates?tab=applications");
   await expect(
     page.getByRole("heading", { name: "Affiliate admin" }),
   ).toBeVisible();
@@ -324,4 +338,231 @@ test("an admin approves an application, opens the month and records a payout", a
   await page.getByRole("button", { name: "Record $50.00 paid" }).click();
   await expect(page.getByText("Recorded $50.00 paid.")).toBeVisible();
   await expect(page.getByText("$50.00 paid").first()).toBeVisible();
+});
+
+const days = Array.from({ length: 30 }, (_, i) =>
+  new Date(Date.UTC(2026, 9, 30 + i)).toISOString().slice(0, 10),
+);
+const series = (total: number) => ({
+  total,
+  values: days.map((_, i) => (i === days.length - 1 ? total : 0)),
+});
+const money = (total: number) => [{ currency: "usd", ...series(total) }];
+
+test("an approved affiliate reads their dashboard, builds a tagged link and turns an email off", async ({
+  page,
+}) => {
+  await signedIn(page, "user");
+  const approved = {
+    id: ada.id,
+    status: "approved",
+    code: "ada-1f2e3d",
+    link: "http://127.0.0.1:4300/?ref=ada-1f2e3d",
+    website: null,
+    pitch: application.pitch,
+    payoutMethod: "wise",
+    payoutDetails: application.payoutDetails,
+    appliedAt: ada.appliedAt,
+    decidedAt: "2026-10-02T00:00:00.000Z",
+  };
+  await page.route("**/api/affiliates/me", (route) =>
+    route.fulfill({
+      json: {
+        terms,
+        affiliate: approved,
+        stats: { ...stats, visits: 120 },
+        commissions: [{ ...commission, tag: "newsletter" }],
+      },
+    }),
+  );
+  await page.route("**/api/affiliates/me/dashboard", (route) =>
+    route.fulfill({
+      json: {
+        days,
+        visits: series(120),
+        signups: series(12),
+        customers: series(3),
+        earnings: money(4500),
+        conversion: { visitToSignup: 0.1, signupToPaid: 0.25 },
+        balances: [{ currency: "usd", pending: 4500, approved: 5000, paid: 0 }],
+        nextPayoutAt: "2026-12-01T00:00:00.000Z",
+        rate: {
+          commissionPercent: 20,
+          commissionMonths: 12,
+          custom: false,
+          changedAt: null,
+          changedBy: null,
+        },
+        tags: [
+          {
+            tag: "newsletter",
+            visits: 90,
+            signups: 9,
+            customers: 2,
+            earnings: [{ currency: "usd", amount: 3000 }],
+          },
+          { tag: null, visits: 30, signups: 3, customers: 1, earnings: [] },
+        ],
+        pages: [
+          { path: "/", title: "Home" },
+          { path: "/pricing", title: "Pricing" },
+        ],
+        notifications: { decisions: true, commissions: true, payouts: true },
+      },
+    }),
+  );
+  let saved: unknown = null;
+  await page.route("**/api/affiliates/me/notifications", (route) => {
+    expect(route.request().method()).toBe("PATCH");
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: saved });
+  });
+  await page.goto("/affiliates");
+  await expect(page.getByText("Last 30 days")).toBeVisible();
+  await expect(page.getByText("120", { exact: true })).toBeVisible();
+  await expect(page.getByText("10%", { exact: true })).toBeVisible();
+  await expect(page.getByText("25%", { exact: true })).toBeVisible();
+  await expect(page.getByText("Next payout:")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "newsletter" })).toBeVisible();
+  await expect(page.getByText(/via newsletter/)).toBeVisible();
+
+  await page.getByLabel("Landing page").selectOption("/pricing");
+  await page.getByLabel(/Campaign tag/).fill("newsletter");
+  await expect(page.getByLabel("Link to share")).toHaveValue(
+    "http://127.0.0.1:4300/pricing?ref=ada-1f2e3d&via=newsletter",
+  );
+
+  await page.getByLabel("When I'm paid").uncheck();
+  await expect(page.getByText("Email settings saved.")).toBeVisible();
+  expect(saved).toEqual({ decisions: true, commissions: true, payouts: false });
+  await expect(page.getByLabel("When I'm paid")).not.toBeChecked();
+});
+
+test("an admin reads the program overview, dismisses a flag and sets a custom rate", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ status: 503, json: { message: "Not stubbed" } }),
+  );
+  const flag = {
+    id: "flag_1",
+    kind: "email_match",
+    status: "open",
+    reason: "The customer's email shares the affiliate's domain, acme.io",
+    affiliate: { id: ada.id, name: ada.name },
+    organizationId: "org_1",
+    organizationName: "Acme",
+    raisedAt: "2026-11-20T00:00:00.000Z",
+    resolvedAt: null,
+    resolvedBy: null,
+  };
+  let dismissed = false;
+  await page.route("**/api/admin/affiliates/overview", (route) =>
+    route.fulfill({
+      json: {
+        days,
+        visits: series(300),
+        signups: series(30),
+        revenue: money(90000),
+        commissions: money(18000),
+        top: [
+          {
+            affiliate: { id: ada.id, name: ada.name },
+            revenue: [{ currency: "usd", amount: 90000 }],
+            customers: 4,
+          },
+        ],
+        applications: 2,
+        openFlags: dismissed ? 0 : 1,
+        flags: dismissed ? [] : [flag],
+        terms,
+      },
+    }),
+  );
+  await page.route(`**/api/admin/affiliates/flags/${flag.id}`, (route) => {
+    expect(route.request().postDataJSON()).toEqual({ action: "dismiss" });
+    dismissed = true;
+    return route.fulfill({
+      json: {
+        ...flag,
+        status: "dismissed",
+        resolvedAt: "2026-11-28T00:00:00.000Z",
+        resolvedBy: { id: "user_e2e", name: "Grace" },
+      },
+    });
+  });
+  const approvedAda = {
+    ...ada,
+    status: "approved",
+    code: "ada-1f2e3d",
+    link: "http://127.0.0.1:4300/?ref=ada-1f2e3d",
+  };
+  let rate = {
+    commissionPercent: 20,
+    commissionMonths: 12 as number | null,
+    custom: false,
+    changedAt: null as string | null,
+    changedBy: null as { id: string; name: string } | null,
+  };
+  const detail = () => ({
+    affiliate: {
+      ...approvedAda,
+      commissionPercent: rate.commissionPercent,
+      customRate: rate.custom,
+    },
+    rate,
+    rateHistory: rate.custom
+      ? [
+          {
+            id: "change_1",
+            rate: { commissionPercent: 30, commissionMonths: null },
+            changedAt: rate.changedAt,
+            changedBy: rate.changedBy,
+          },
+        ]
+      : [],
+    flags: [],
+    tags: [],
+  });
+  await page.route(`**/api/admin/affiliates/${ada.id}`, (route) => {
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({ json: detail() });
+  });
+  await page.route(`**/api/admin/affiliates/${ada.id}/rate`, (route) => {
+    expect(route.request().method()).toBe("PUT");
+    expect(route.request().postDataJSON()).toEqual({
+      rate: { commissionPercent: 30, commissionMonths: null },
+    });
+    rate = {
+      commissionPercent: 30,
+      commissionMonths: null,
+      custom: true,
+      changedAt: "2026-11-28T10:00:00.000Z",
+      changedBy: { id: "user_e2e", name: "Grace" },
+    };
+    return route.fulfill({ json: detail() });
+  });
+
+  await page.goto("/admin/affiliates");
+  await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByText("Referred revenue")).toBeVisible();
+  await expect(page.getByText("$900.00").first()).toBeVisible();
+  await expect(page.getByText("2 applications")).toBeVisible();
+  await expect(page.getByText(flag.reason)).toBeVisible();
+  await page.getByRole("button", { name: /^Dismiss/ }).click();
+  await expect(page.getByText("No flags.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Ada" }).click();
+  await expect(page).toHaveURL(/tab=affiliates&selected=affiliate_ada/);
+  await expect(page.getByText("(the program's terms)")).toBeVisible();
+  await page.getByLabel("Percent of each payment").fill("30");
+  await page.getByLabel(/Months per customer/).fill("");
+  await page.getByRole("button", { name: "Save rate" }).click();
+  await expect(page.getByText("Rate saved.")).toBeVisible();
+  await expect(page.getByText("(custom)")).toBeVisible();
+  await expect(page.getByText(/by Grace/).first()).toBeVisible();
 });

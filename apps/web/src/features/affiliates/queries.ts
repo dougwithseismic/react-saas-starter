@@ -1,10 +1,13 @@
 import {
+  adminAffiliateDetailSchema,
   adminAffiliateListSchema,
   adminCommissionListSchema,
+  affiliateDashboardSchema,
   affiliateOverviewSchema,
   applicationListSchema,
   type CommissionStatus,
   payoutListSchema,
+  programOverviewSchema,
   statementSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -14,6 +17,12 @@ export const overviewOptions = queryOptions({
   queryKey: ["affiliates", "me"],
   queryFn: ({ signal }) =>
     api("/api/affiliates/me", affiliateOverviewSchema, signal),
+});
+
+export const dashboardOptions = queryOptions({
+  queryKey: ["affiliates", "me", "dashboard"],
+  queryFn: ({ signal }) =>
+    api("/api/affiliates/me/dashboard", affiliateDashboardSchema, signal),
 });
 
 export const adminPath = "/api/admin/affiliates";
@@ -53,3 +62,18 @@ export const payoutsOptions = queryOptions({
   queryFn: async ({ signal }) =>
     (await api(`${adminPath}/payouts`, payoutListSchema, signal)).payouts,
 });
+export const programOverviewOptions = queryOptions({
+  queryKey: [...adminKey, "overview"],
+  queryFn: ({ signal }) =>
+    api(`${adminPath}/overview`, programOverviewSchema, signal),
+});
+export const affiliateDetailOptions = (affiliateId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "affiliate", affiliateId],
+    queryFn: ({ signal }) =>
+      api(
+        `${adminPath}/${encodeURIComponent(affiliateId)}`,
+        adminAffiliateDetailSchema,
+        signal,
+      ),
+  });

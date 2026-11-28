@@ -11,6 +11,7 @@ import {
 } from "./pages/contact.js";
 import { featurePages, featuresPage } from "./pages/features.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
+import { partnersPage } from "./pages/partners.js";
 import { pricingPage } from "./pages/pricing.js";
 
 export const innerPages: TemplatePage[] = [
@@ -22,6 +23,7 @@ export const innerPages: TemplatePage[] = [
   ...guidePages,
   blogPage,
   ...postPages,
+  partnersPage,
   contactPage,
   termsPage,
   privacyPage,

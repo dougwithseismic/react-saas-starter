@@ -8,6 +8,7 @@ import { PageHero } from "./hero";
 import { LegalText, NotFound } from "./legal";
 import { PostArticle } from "./post";
 import { PricingPlans } from "./pricing";
+import { AffiliateProgram } from "./program";
 
 /** The inner pages' sections, by the names in siteBlockNames. */
 export const pageBlocks: Record<string, UserComponent<never>> = {
@@ -26,4 +27,5 @@ export const pageBlocks: Record<string, UserComponent<never>> = {
   ContactIntro: ContactIntro as UserComponent<never>,
   LegalText: LegalText as UserComponent<never>,
   NotFound: NotFound as UserComponent<never>,
+  AffiliateProgram: AffiliateProgram as UserComponent<never>,
 };
