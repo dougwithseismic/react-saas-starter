@@ -13,6 +13,7 @@ import {
   siteParts,
   siteTemplate,
   starterPageContent,
+  storiesAwaitingApproval,
   templateContent,
 } from "@repo/contracts";
 import { type Database, desc, eq, inArray, schema } from "@repo/db";
@@ -210,6 +211,15 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
     // Visitors see the draft as it is now; later edits stay in the draft.
     async publish(actorId: string, id: string) {
       const current = await find(id);
+      // A case study goes public only once its client has said yes.
+      const waiting = storiesAwaitingApproval(current.content as PageContent);
+      if (waiting > 0)
+        throw new HTTPException(409, {
+          message:
+            waiting === 1
+              ? "The case study on this page isn't approved by its client yet. Turn on Client approved in its settings once they've agreed."
+              : `${waiting} case studies on this page aren't approved by their clients yet. Turn on Client approved in each one's settings once they've agreed.`,
+        });
       const [row] = await db
         .update(pages)
         .set({

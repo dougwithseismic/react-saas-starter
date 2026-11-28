@@ -28,6 +28,11 @@ export const sitemap = {
   changelog: "/changelog",
   tools: "/tools",
   answers: "/answers",
+  compare: {
+    diy: "/compare/starter-vs-building-it-yourself",
+    alternatives: "/alternatives",
+  },
+  customers: { thisSite: "/customers/this-site" },
   affiliates: "/affiliates",
   contact: "/contact",
   faqs: "/contact#faqs",

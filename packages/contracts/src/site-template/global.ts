@@ -183,6 +183,8 @@ export const footerProps = {
       links: [
         { label: "About", href: sitemap.about },
         { label: "Guides", href: sitemap.guides },
+        { label: "Customers", href: sitemap.customers.thisSite },
+        { label: "Compare", href: sitemap.compare.diy },
         { label: "Contact", href: sitemap.contact },
         { label: "Pricing", href: sitemap.pricing },
         { label: "Sign in", href: sitemap.signIn },
@@ -203,6 +205,7 @@ export const footerProps = {
       title: "Resources",
       links: [
         { label: "Answers", href: sitemap.answers },
+        { label: "Alternatives", href: sitemap.compare.alternatives },
         { label: "Blog", href: sitemap.blog },
         { label: "Changelog", href: sitemap.changelog },
         { label: "Help & FAQs", href: sitemap.faqs },

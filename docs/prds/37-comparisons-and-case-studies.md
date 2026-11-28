@@ -8,9 +8,51 @@ and a case study type with a permission flag that keeps it unpublished until the
 
 ## Locked decisions
 
-- Thin until reached. Comparison and case study sections as site blocks with presets; template pages
-  for one comparison and one case study; the permission flag blocks publishing.
+- Site blocks, not a new content type: Comparison, Alternatives and CustomerStory are page
+  editor blocks, so comparisons and case studies get drafts, autosave, A/B tests, redirects and
+  the sitemap for free. They stay whole in the editor (no preset), like Book a call.
+- The permission flag is the CustomerStory block's `approved` prop, off by default. The server's
+  publish refuses a page holding any story without it (409); the editor explains it. No
+  migration.
+- The template names no competitor. Its comparison is with building it yourself and gives that
+  side the rows it wins; its case study is this site's own, with figures read from the code.
+- No review or rating structured data: there are no reviews to mark up.
+
+## Acceptance criteria
+
+- WHEN an admin inserts a Comparison block THEN the system SHALL show a matrix of two named
+  columns with a Yes, Partly or No verdict per side per row, optional words per verdict, a note
+  per row and up to two "who should pick which" cards, all editable.
+- WHEN a visitor chooses "Where they differ" on a published comparison THEN the system SHALL show
+  only rows whose verdicts differ and say how many each side leads.
+- WHEN the matrix is shown on a phone THEN the system SHALL stack each row as the feature over the
+  two verdicts, readable without sideways scrolling.
+- WHEN an admin publishes a page holding a CustomerStory block whose Client approved is off THEN
+  the system SHALL refuse with 409 and a message naming the setting, and the page SHALL stay
+  unpublished.
+- WHEN Client approved is turned on THEN the system SHALL publish the page.
+- WHEN an unapproved story is open in the editor THEN the system SHALL show a notice at the top
+  of the block; visitors SHALL never see it.
+- WHEN the site template is installed THEN the system SHALL add a comparison page, an
+  alternatives page and an approved case study, published and listed in the sitemap.
 
 ## Implementation Notes
 
-_Filled in after shipping._
+Built 2026-11-29 by the lead (the side session couldn't start over Remote Control).
+
+- Blocks: `apps/web/src/features/site/blocks/compare.tsx` (Comparison, Alternatives) and
+  `blocks/story.tsx` (CustomerStory). The matrix is a semantic `<table>` displayed as a CSS grid
+  (`thead`, `tbody` and `tr` are `display: contents`), so it reflows on phones and still reads as
+  a table. A verdict with no custom words shows its label on the published page.
+- Approval: `storiesAwaitingApproval` in `packages/contracts/src/site.ts`, checked in
+  `pages.publish`. It covers the admin panel, the editor, the MCP tools and the API.
+- Template: `packages/contracts/src/site-template/pages/compare.ts` with addresses in
+  `sitemap.ts`: `/compare/starter-vs-building-it-yourself` (11 rows: 8 to the starter, 2 to
+  building it yourself, 1 even), `/alternatives` (5 options), `/customers/this-site`.
+- Tests: `apps/server/tests/integration/case-studies.test.ts` (refused, nothing public,
+  approved, published) and `apps/web/tests/e2e/compare.spec.ts` (matrix filter, alternatives,
+  case study, on desktop and mobile).
+- Handbook: `docs/handbook/29-comparisons-and-case-studies.md`; block table in `23-site-editor.md`.
+- Footer: About gains Customers and Compare, Resources gains Alternatives.
+- Production: a content patch inserts the three pages (published) where the address is free,
+  and replaces the footer only if it still matches a version nobody has edited.
