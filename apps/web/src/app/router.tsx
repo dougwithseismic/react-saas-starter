@@ -17,6 +17,7 @@ const AccountPage = lazy(() => import("../features/account/page"));
 const AffiliatePage = lazy(() => import("../features/affiliates/page"));
 const AffiliateAdminPage = lazy(() => import("../features/admin/affiliates"));
 const AdminOverviewPage = lazy(() => import("../features/admin/overview"));
+const AdminDocsPage = lazy(() => import("../features/admin/docs"));
 const AdminUsersPage = lazy(() => import("../features/admin/users"));
 const AdminOrganisationsPage = lazy(
   () => import("../features/admin/organisations"),
@@ -45,6 +46,7 @@ import { PageLoading } from "../components/query-state";
 import {
   adminListSearch,
   affiliateAdminSearch,
+  docsSearch,
   experimentListSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
@@ -365,6 +367,18 @@ const adminExperiment = createRoute({
   path: "experiments/$experimentId",
   component: AdminExperimentPage,
 });
+const adminDocs = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "docs",
+  component: AdminDocsPage,
+  validateSearch: (search) => docsSearch.parse(search),
+});
+const adminDocsPage = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "docs/$slug",
+  component: AdminDocsPage,
+  validateSearch: (search) => docsSearch.parse(search),
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -441,6 +455,8 @@ export const router = createRouter({
       adminExperiments,
       adminExperiment,
       affiliateAdmin,
+      adminDocs,
+      adminDocsPage,
     ]),
     pageEditor,
     variantEditor,

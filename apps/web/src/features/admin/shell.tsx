@@ -27,6 +27,7 @@ import {
 } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  BookOpen,
   Building2,
   ChevronDown,
   CreditCard,
@@ -70,6 +71,7 @@ export const adminSections = [
     icon: Handshake,
     count: "affiliates",
   },
+  { to: "/admin/docs", label: "Docs", icon: BookOpen, count: null },
 ] as const satisfies readonly {
   to: string;
   label: string;

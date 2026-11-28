@@ -27,3 +27,8 @@ export type AdminListSearch = z.infer<typeof adminListSearch>;
 export const experimentListSearch = adminListSearch.extend({
   status: experimentStatusSchema.optional().catch(undefined),
 });
+
+// Admin → Docs keeps its search in the URL, like the lists.
+export const docsSearch = z.object({
+  q: z.string().trim().max(100).optional().catch(undefined),
+});

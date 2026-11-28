@@ -17,6 +17,8 @@ COPY --from=build --chown=node:node /workspace/node_modules ./node_modules
 COPY --from=build --chown=node:node /workspace/apps/server/node_modules ./apps/server/node_modules
 COPY --from=build --chown=node:node /workspace/apps/server/dist ./apps/server/dist
 COPY --from=build --chown=node:node /workspace/packages/db/drizzle ./packages/db/drizzle
+# Admin → Docs reads the handbook's Markdown at run time.
+COPY --from=build --chown=node:node /workspace/docs/handbook ./docs/handbook
 USER node
 EXPOSE 4301
 CMD ["node", "apps/server/dist/index.mjs"]

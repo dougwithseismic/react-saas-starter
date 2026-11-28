@@ -2,6 +2,17 @@
 
 ## 2026-11-28
 
+### A handbook for you and your agents (PRD 28) · New
+- Admin → Docs explains every part of the product in one place: what it does for the business,
+  how it works, where it lives in the code, how to change it, the rules not to break, and how
+  to check it. It starts with a checklist for spinning up a new business from the starter.
+- A reference page lists every API route, environment variable and page block, built from the
+  code each time it's opened, so it never goes stale.
+- Search across every page, jump to a section, and copy a page, or the whole handbook, as
+  Markdown to hand to a coding agent. Agents working in the repo read the same pages in
+  `docs/handbook`.
+- Try it: Admin → Docs.
+
 ### See every test at a glance (PRD 26) · New
 - Experiments now opens on a dashboard: how many tests are running, how many visitors entered a
   test and converted in the last 30 days, and how many finished tests shipped a variant that

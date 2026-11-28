@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
-import type { Environment } from "./config/env.js";
+import { type Environment, environmentSchema } from "./config/env.js";
 import type { AppEnv } from "./lib/context.js";
 import { createLogger, type Logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -16,11 +16,17 @@ import {
 import type { Auth } from "./modules/auth/auth.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
-import { registerDocumentation } from "./modules/docs/routes.js";
+import {
+  openApiDocument,
+  registerDocumentation,
+} from "./modules/docs/routes.js";
 import {
   createExperiments,
   type Experiments,
 } from "./modules/experiments/service.js";
+import { referenceMarkdown } from "./modules/handbook/reference.js";
+import { handbookRoutes } from "./modules/handbook/routes.js";
+import { createHandbook } from "./modules/handbook/service.js";
 import { apiRoutes } from "./routes/index.js";
 export function createApp(
   db: Database,
@@ -75,6 +81,29 @@ export function createApp(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments),
   );
+  // Admin → Docs. Files are re-read on each request in development, so an
+  // edit to `docs/handbook` shows on the next page load.
+  const handbook = createHandbook({
+    dir: env.HANDBOOK_DIR,
+    reload: env.NODE_ENV === "development",
+    logger,
+    generated: [
+      {
+        slug: "reference",
+        title: "Reference",
+        summary:
+          "API routes, environment variables and page blocks, generated from the code.",
+        area: "Reference",
+        order: 90,
+        build: async () =>
+          referenceMarkdown({
+            document: await openApiDocument(app, auth),
+            environment: environmentSchema,
+          }),
+      },
+    ],
+  });
+  app.route("/api", handbookRoutes(auth, handbook));
   app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
     type: "apiKey",
     in: "cookie",

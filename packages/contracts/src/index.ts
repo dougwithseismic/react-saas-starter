@@ -38,6 +38,7 @@ export * from "./admin.js";
 export * from "./affiliates.js";
 export * from "./billing.js";
 export * from "./experiments.js";
+export * from "./handbook.js";
 export * from "./money.js";
 export * from "./pages.js";
 export * from "./site.js";

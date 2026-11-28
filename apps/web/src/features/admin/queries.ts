@@ -4,6 +4,9 @@ import {
   adminSubscriptionListSchema,
   adminUserDetailSchema,
   adminUserListSchema,
+  handbookListSchema,
+  handbookPageSchema,
+  handbookSearchSchema,
   pageListSchema,
   pageSchema,
 } from "@repo/contracts";
@@ -80,4 +83,33 @@ export const pageOptions = (id: string) =>
     queryKey: [...pagesKey, id],
     queryFn: ({ signal }) =>
       api(`/api/admin/pages/${encodeURIComponent(id)}`, pageSchema, signal),
+  });
+
+export const handbookOptions = queryOptions({
+  queryKey: [...adminKey, "handbook"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/handbook", handbookListSchema, signal),
+});
+
+export const handbookPageOptions = (slug: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "handbook", "page", slug],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/handbook/${encodeURIComponent(slug)}`,
+        handbookPageSchema,
+        signal,
+      ),
+  });
+
+export const handbookSearchOptions = (q: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "handbook", "search", q],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/handbook/search?${new URLSearchParams({ q })}`,
+        handbookSearchSchema,
+        signal,
+      ),
+    enabled: q.trim().length >= 2,
   });

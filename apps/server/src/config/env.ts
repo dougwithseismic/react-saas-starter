@@ -71,6 +71,12 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(32, "Use at least 32 random characters").optional(),
   ),
+  // Where the handbook's Markdown lives. Unset, the server looks for
+  // `docs/handbook` above its own folder and the working directory.
+  HANDBOOK_DIR: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

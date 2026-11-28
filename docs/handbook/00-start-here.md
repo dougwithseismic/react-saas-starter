@@ -1,0 +1,101 @@
+---
+title: Start here
+summary: What the starter is, a map of every part, and how people and agents should work in this repo.
+area: Start
+order: 0
+---
+
+## What the starter is
+
+A full-stack codebase for a subscription business. You clone it, rename it, set your plans and
+prices, and deploy. It already has:
+
+- accounts and sign-in (Better Auth), with email verification and password reset;
+- organisations with members, roles and invitations;
+- Stripe billing per organisation, with plans and entitlements;
+- an affiliate program with commissions, statements and payouts;
+- an admin panel for users, organisations, subscriptions, pages, experiments and affiliates;
+- a marketing site whose pages are edited in the browser;
+- A/B and multi-armed experiments on those pages;
+- PostHog analytics and Loops transactional email, both optional.
+
+The stack is a React app (Vite, TanStack Router and Query, Tailwind) in `apps/web`, a Hono API
+in `apps/server`, and Postgres through Drizzle in `packages/db`. Shared types and business rules
+live in `packages/contracts`. It is a pnpm and Turborepo monorepo.
+
+This handbook lives in `docs/handbook/`. Admins read it at Admin → Docs. Agents read the files
+directly.
+
+## Map of the parts
+
+Pages are grouped by their `area`.
+
+Start
+
+- [Start here](start-here): this page.
+- [Spin up a new business](new-business): the ordered checklist from clone to first paying customer.
+
+Platform
+
+- [Architecture and conventions](architecture): apps, packages, the request path and where new code goes.
+- [Auth and organisations](auth-and-organisations): Better Auth sessions, organisations, members, invitations and the app-wide `role`.
+- [Email](email): Loops transactional templates for reset, verification and invitations.
+- [Analytics](analytics): PostHog in the browser and on the server.
+
+Product
+
+- [Billing](billing): plans in `packages/contracts/src/billing.ts`, Stripe Checkout, the portal and the webhook.
+- [Affiliates](affiliates): applications, referral links, commissions from paid invoices and payouts.
+- [Admin panel](admin-panel): the `/admin` screens and the server-side admin check.
+- [Site editor](site-editor): site pages, blocks, the page editor and on-page editing.
+- [Experiments](experiments): split and bandit tests on site pages, goals and results.
+
+Operate
+
+- [Deployment](deployment): Railway, Docker Compose, Caddy and migrations.
+- [Testing and gates](testing): `pnpm verify`, integration tests, Playwright and hooks.
+- [Agent tools](agent-tools): tools that let agents drive the app.
+
+Reference
+
+- [Reference](reference): API routes, environment variables and site blocks, generated from the code.
+
+## How to work in this repo as an agent
+
+1. Read `AGENTS.md` at the repo root. Its rules apply to every change.
+2. Find the page above for the part you are changing. Read its "Where it lives" list before you
+   open code, so you change the right files.
+3. Follow the page's "Change it" recipe for your task. If no recipe fits, follow the nearest one
+   and the conventions in [Architecture and conventions](architecture).
+4. Respect the page's "Rules" section. These are the things that break the product or its
+   security when ignored.
+5. Run the page's "Check it" commands, then `pnpm verify` from the repo root.
+6. Do not commit or push unless the person you work for asks.
+
+A browser agent driving the admin panel needs an admin account (see the first admin step in
+[Spin up a new business](new-business)). Every `/api/admin/...` call is refused with 401 when
+signed out and 403 for a user whose `role` is not `admin`.
+
+## Page shape
+
+Every page except this one and the new-business checklist uses the same sections, in this order:
+
+| Section | What it holds |
+| --- | --- |
+| What it does | The part's job for the business, in plain words. |
+| How it works | The flow through the code. |
+| Where it lives | Real paths and what each holds. |
+| Change it | Recipes, one `###` heading per task, with numbered steps. |
+| Rules | Constraints that must not be broken. |
+| Check it | Exact commands and what to look at. |
+
+## Key commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm install` | Installs every workspace. |
+| `docker compose up -d --wait` | Starts local Postgres on port 5433. |
+| `pnpm dev` | Runs the web app (4300) and the API (4301). |
+| `pnpm db:migrate` | Applies migrations from `packages/db/drizzle` (needs `DATABASE_URL`). |
+| `pnpm verify` | Lint, type checks, tests and builds. |
+| `pnpm test:e2e` | Playwright against the web app with the API stubbed. |

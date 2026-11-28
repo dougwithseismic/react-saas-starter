@@ -73,4 +73,60 @@ browser agent driving the admin panel.
 
 ## Implementation Notes
 
-_To fill in after shipping._
+Built on 2026-11-28 in the lead session.
+
+### What was built
+
+- **Pages.** 14 written pages in `docs/handbook/`, with the shape above:
+  - start here and the new-business checklist;
+  - architecture;
+  - auth and organisations, email, analytics;
+  - billing, affiliates;
+  - admin panel, site editor, experiments;
+  - deployment, testing.
+  They were drafted from the code by three agents, each checking every path it names. The agent
+  tools page waits for PRD 29.
+- **Server.** `apps/server/src/modules/handbook`:
+  - `service.ts` loads `NN-slug.md` files, parses the frontmatter and headings (skipping code
+    fences), searches, and joins everything into one Markdown document;
+  - `reference.ts` builds the generated reference from the merged OpenAPI document (now
+    `openApiDocument()` in `modules/docs/routes.ts`), the env schema (names and whether each
+    is required, never values) and `pageComponentNames`;
+  - `routes.ts` serves `GET /api/admin/handbook`, `/admin/handbook.md`,
+    `/admin/handbook/search?q=` and `/admin/handbook/{slug}`, all behind `requireAdmin`.
+  It's mounted in `app.ts` rather than `routes/index.ts`, because the reference needs the
+  top-level app's OpenAPI document. Files are re-read on every request in development and read
+  once otherwise. A missing folder logs one warning and serves an empty handbook.
+- **Shared contracts.** `packages/contracts/src/handbook.ts`, including `headingId()`: the
+  server's headings list and the browser's rendered anchors use the same function.
+- **Web.** `features/admin/docs.tsx`:
+  - routes `/admin/docs` and `/admin/docs/$slug`, with `?q=` validated by `docsSearch`;
+  - a sidebar grouped by area (a select on phones), "On this page" with the active section;
+  - search results that link to the matching section;
+  - "Copy as Markdown" per page, "Copy all for an agent", and copy buttons on code blocks.
+  Markdown renders with `react-markdown` + `remark-gfm` with no raw HTML. Heading ids are set in
+  a rehype pass, because ids assigned inside the heading components were renumbered by React's
+  development double render.
+- **Deployment.** `deploy/server.Dockerfile` copies `docs/handbook`; `HANDBOOK_DIR` overrides the
+  folder.
+- **Agents.** `AGENTS.md` points agents at the handbook and asks them to update the page when they
+  change how a part works.
+
+### Tests
+
+- Unit (`tests/unit/handbook.test.ts`): frontmatter, headings and repeats, page parsing, search
+  ranking and excerpts, listing with generated pages, a missing folder, and the reference tables.
+- Integration (`tests/integration/handbook.test.ts`): 401/403 on all five routes, reading the
+  real `docs/handbook`, the reference containing routes and a required variable without its
+  value, search, the joined Markdown, 404 and 400.
+- e2e (`tests/e2e/docs.spec.ts`): reading, cross-page and section links, search into a section,
+  the generated reference, and an unknown page.
+
+### Open
+
+- The agent tools page and the handbook tools for agents come with PRD 29.
+- The page writers found places where the code is thinner than the brief assumed. The pages
+  state what the code actually does:
+  - email isn't logged in development: without Loops the sender refuses;
+  - entitlements are defined but not enforced yet;
+  - verification isn't required to sign in.

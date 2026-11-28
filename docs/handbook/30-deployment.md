@@ -1,0 +1,138 @@
+---
+title: Deployment
+summary: How the starter runs in production on Railway or Docker Compose, with Caddy in front, migrations before the API and one HTTPS origin.
+area: Operate
+order: 30
+---
+
+## What it does
+
+Production runs three pieces: Postgres, the API and a Caddy web server. Only Caddy is public. It
+serves the app and forwards API calls to the server, so the app and the API share one HTTPS
+address and sign-in cookies stay first-party. Migrations run before each API release. Email,
+analytics and billing stay off until their variables are set.
+
+## How it works
+
+### Images
+
+- `deploy/server.Dockerfile` installs the workspace (`pnpm install --frozen-lockfile
+  --ignore-scripts`), runs `pnpm --filter @repo/server build`, and copies `node_modules`,
+  `apps/server/dist`, `packages/db/drizzle` and `docs/handbook` (served at Admin → Docs) into a
+  `node:24-alpine` image. It runs as `node`, exposes 4301 and starts
+  `node apps/server/dist/index.mjs`. The same image runs migrations with
+  `node apps/server/dist/migrate.mjs`. `HANDBOOK_DIR` points the server at another handbook
+  folder; unset, it finds `docs/handbook` above its own files.
+- `deploy/web.Dockerfile` builds the SPA with `pnpm --filter @repo/web build`, taking
+  `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` as build args, then copies `apps/web/dist`
+  to `/srv` in a `caddy:2-alpine` image with `deploy/Caddyfile`.
+- `.dockerignore` keeps `node_modules`, `dist`, `.turbo` and `.env` files out of the build context.
+
+### Caddy
+
+`deploy/Caddyfile` proxies `/api`, `/docs`, `/openapi.json` and `/health` to `API_UPSTREAM`
+(default `server:4301`) and replaces `X-Forwarded-For` with the one client address it resolved.
+Every other path is served from `/srv` with `try_files {path} /index.html`, the SPA fallback.
+With `SITE_ADDRESS` set, Caddy obtains certificates for that host. Unset, it serves plain HTTP on
+`PORT`.
+
+### Migrations
+
+`apps/server/src/migrate.ts` applies the SQL in `packages/db/drizzle` with Drizzle's migrator and
+logs `Migrations up to date`. Applied migrations are skipped, so running it again is safe. It
+never runs inside the API process.
+
+### Railway
+
+The template creates `Postgres`, `server` and `web` on one private network. `server` has no
+public domain and runs `node apps/server/dist/migrate.mjs` as its pre-deploy command; its health
+check is `/health/ready`. `web` holds the public domain (target port `8080`) and its health check
+is `/`. Settings live in the template's service settings, not `railway.json`. The Dockerfile path
+is set with `RAILWAY_DOCKERFILE_PATH`. `deploy/RAILWAY.md` has every setting, watch path and
+variable.
+
+### Docker Compose
+
+`deploy/compose.yaml` runs `postgres` (17-alpine), a one-shot `migrate` service, `server` (starts
+after `migrate` succeeds) and `web` (ports 80 and 443). It pins addresses on `172.29.71.0/24` so
+the server trusts only Caddy's address (`TRUSTED_PROXY_IPS: 172.29.71.20`). `BETTER_AUTH_URL` and
+`APP_ORIGIN` are built from `PUBLIC_HOST`.
+
+The root `compose.yaml` is for local development only: Postgres on `127.0.0.1:5433`.
+
+## Where it lives
+
+- `deploy/RAILWAY.md`: Railway services, settings, variables, client addresses and checks.
+- `deploy/server.Dockerfile`: API and migration image.
+- `deploy/web.Dockerfile`: SPA build and Caddy image.
+- `deploy/Caddyfile`: one-origin proxy, SPA fallback and trusted proxy settings.
+- `deploy/compose.yaml`: self-hosted production stack.
+- `deploy/.env.example`: variables for the Compose stack.
+- `apps/server/src/migrate.ts`, `packages/db/src/migrate.ts`: the production migration runner.
+- `apps/server/src/modules/health/routes.ts`: `/health` (process up) and `/health/ready` (database answers).
+- `README.md`: the Deploy on Railway button and the full setup checklist.
+
+## Change it
+
+### Deploy on Railway
+
+1. Click the Deploy on Railway button in `README.md`. It needs no input.
+2. After the first deploy, add the optional variables to `server` (Loops, PostHog, Stripe,
+   `AFFILIATES_READ_TOKEN`) and the `VITE_POSTHOG_*` variables to `web`, then redeploy.
+3. Make the first admin from the `Postgres` service's Data tab, or `railway connect Postgres`:
+   `UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';`.
+
+### Deploy with Docker Compose
+
+1. Copy `deploy/.env.example` to `deploy/.env`. Set `PUBLIC_HOST`, `POSTGRES_PASSWORD`,
+   `DATABASE_URL` (same password, URL-encoded) and `BETTER_AUTH_SECRET`
+   (`openssl rand -base64 48`). Fill in the optional provider variables.
+2. Validate: `docker compose --env-file deploy/.env -f deploy/compose.yaml config`.
+3. Build and start: `docker compose --env-file deploy/.env -f deploy/compose.yaml up --build -d`.
+4. Point DNS at the host. Caddy obtains the certificate for `PUBLIC_HOST`.
+
+### Use a custom domain on Railway
+
+1. Add the domain to `web`.
+2. Set `BETTER_AUTH_URL` and `APP_ORIGIN` on `server` to `https://<custom domain>` and redeploy
+   `server`.
+
+### Change browser analytics settings
+
+1. Change `VITE_POSTHOG_PROJECT_KEY` or `VITE_POSTHOG_HOST` on `web` (Railway) or in
+   `deploy/.env` (Compose).
+2. Rebuild the web image. The values are compiled into the SPA.
+
+### Add a server variable
+
+1. Add it to `environmentSchema` in `apps/server/src/config/env.ts`.
+2. Add it to `apps/server/.env.example`, `deploy/.env.example`, the `server` environment in
+   `deploy/compose.yaml` and the tables in `deploy/RAILWAY.md`.
+3. Add it to the `dev` task's `passThroughEnv` in `turbo.json`, so a value exported in the shell
+   reaches `pnpm dev`. The server's dev script also reads `apps/server/.env` itself. Read the
+   installed Turborepo docs before editing `turbo.json`, as `AGENTS.md` asks.
+
+## Rules
+
+- Keep the app and the API on one HTTPS origin. Auth cookies depend on it.
+- Keep `server` and Postgres private. Only `web` gets a public domain.
+- Run migrations before the API starts. Never run them inside the API process.
+- `TRUSTED_PROXY_IPS` lists only verified proxy addresses or private ranges, never `/0`.
+  `TRUSTED_PROXIES=0.0.0.0/0 ::/0` is for Railway's `web` only; never set it in Compose, where
+  Caddy is the first hop.
+- Do not set `SITE_ADDRESS` on Railway.
+- `NODE_ENV=production` turns on secure cookies.
+- Keep secrets out of Git. `deploy/.env` and `apps/*/.env` are not committed.
+- Keep the final stage of `deploy/server.Dockerfile` last: Railway builds the final stage.
+
+## Check it
+
+1. The `server` deploy log shows `Migrations up to date`, then `API started`.
+2. `curl https://<domain>/health/ready` returns `{"status":"ready"}`.
+3. Sign up at `/sign-up`, sign out, sign in, and create an organisation at `/organisations`.
+4. In the database, `select ip_address from session order by created_at desc limit 1;` shows your
+   public address. A private address means a trust range is wrong.
+5. Without Stripe keys the server logs `Billing is switched off; set the Stripe keys to take
+   payments`, and the billing page says billing is off.
+6. With Stripe keys, subscribe with a test card and check the webhook endpoint's delivery log in
+   Stripe shows 200s.

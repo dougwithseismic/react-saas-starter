@@ -1,0 +1,215 @@
+---
+title: Experiments
+summary: A/B and multi-armed tests on site pages, from goals and visitor assignment to the statistics that suggest a winner and the dashboard that flags tests needing a decision.
+area: Product
+order: 24
+---
+
+## What it does
+
+Admins test what converts on the marketing site without a deploy or a third-party script. They
+pick a published page and a goal, build each variant in the page editor, and start the test.
+Each visitor sees one variant, always the same one. The results page shows visitors,
+conversions, conversion rate, uplift against the control and each variant's chance to be best,
+day by day. It suggests a winner once the evidence is strong. Applying the winner writes it into
+the page's draft, ready to publish.
+
+Admin → Experiments opens on a dashboard: tests running, visitors and conversions over 30 days,
+how many finished tests shipped a variant, and a "Needs a decision" list.
+
+## How it works
+
+**Two kinds of test** (`experimentKindSchema`):
+
+| Kind | What varies | Where variants are built |
+| --- | --- | --- |
+| `page` | The whole page tree. The control (`a`) is the published page; each other variant stores its own tree in `experiment_variants.content`. | The full editor in variant mode, `/admin/experiments/$experimentId/variants/$variantId/edit`, saving through `PUT /api/admin/experiments/{id}/variants/{variantId}/content`. |
+| `block` | One section. A `SplitTest` block on the page holds one `SplitArm` canvas per variant, in `linkedNodes` keyed `arm-<key>`. Its `experimentId` prop links it to the test. | Inline on the page's canvas, one tab per arm. The test's variants carry names and weights only. |
+
+A page can have one running or paused page test at a time (partial unique index
+`experiments_live_page_unique`). A new test starts as a draft with "Control" and "Variant B" at
+50/50. Variants are keyed `a` to `h` in order (up to `experimentLimits.variants`, 8), and
+weights must add up to 100.
+
+**Lifecycle.** `draft` → `running` → `paused` ↔ `running` → `completed`. Start needs the page
+published. A block test also needs a published `SplitTest` with an arm for every variant.
+Variants, goal and allocation can change only in `draft`; later changes are 409. Pausing keeps
+showing returning visitors their variant and assigns nobody new. Completing records a winner, or
+none to keep the control. Each action is guarded by the current status in the `WHERE`, so two
+admins acting at once can't both succeed.
+
+**Goals** (`experimentGoalSchema`). One conversion per visitor per test, only after assignment.
+
+| Type | Counted when | Recorded by |
+| --- | --- | --- |
+| `click` | The visitor follows a link whose address starts with `value` | Browser: a capture-phase listener (`watchGoalClicks`) sends `POST /api/experiments/convert` as a beacon |
+| `visit` | The visitor opens the page at path `value` | Browser: `reportVisit` on route resolve |
+| `signup` | The visitor creates an account | Server: `experimentPlugin` (Better Auth `user.create.after`) |
+| `subscribe` | The visitor's organisation pays its first invoice with money in it | Server: the `invoicePaid` billing hook, in a savepoint inside the webhook transaction |
+
+Browser goals still to report are kept in `localStorage` (`experiment-goals`). Server goals
+credit assignments linked to the user. The `exp_vid` visitor is linked on sign-up, on sign-in
+(`session.create.after`), and when a signed-in visitor is assigned.
+
+**Assignment** (`assign` in `service.ts`, `visitor.ts`). `GET /api/pages` lists the running and
+paused experiment ids for a page (`runningExperimentIds`), so the page response stays cacheable.
+The route loader then calls `POST /api/experiments/assign` before rendering (`loadSite`), so the
+control never flashes. The server sets `exp_vid`: a random UUID, HttpOnly, `SameSite=Lax`, one
+year, no personal data. It stores one row per experiment and visitor in
+`experiment_assignments`, and the first assignment wins.
+
+- **Bots** (`isBot`: crawlers, previews, headless browsers, HTTP libraries, or no user agent)
+  get the control and nothing is stored.
+- **Admins** are never stored or counted. They preview any variant with
+  `?experiment=<id>&variant=<key>`, including draft, paused and completed tests.
+- A completed test drops out of `GET /api/pages`, so visitors get the published page. If a
+  cached page response still names it, assign answers with its winner (or the control).
+- Assign and convert are rate limited to 120 requests a minute per client address
+  (`publicLimit` in `routes.ts`).
+
+**Allocation** (`chooseArm` in `stats.ts`):
+
+- `split`: random by weight. An arm at weight 0 gets no one.
+- `bandit`: by weight during a warm-up, until every arm taking traffic has
+  `experimentLimits.minVisitors` (100). Then Thompson sampling: one draw from each arm's
+  Beta(1 + conversions, 1 + visitors − conversions) posterior, highest wins.
+
+**Statistics** (`armResults` in `stats.ts`, computed on every results request):
+
+| Figure | Method |
+| --- | --- |
+| Rate interval | Wilson score interval, 95% (`wilson`) |
+| Uplift | `(rate − controlRate) / controlRate`; null for the control or a zero control rate |
+| Chance to beat the control, chance to be best | Monte Carlo, 20,000 draws over the Beta posteriors (`chances`). Arms at weight 0 are left out |
+| Share | The weight; for a running bandit past warm-up, the arm's chance to be best |
+| Sample ratio mismatch | Chi-square test of visitors against weights (`sampleRatioPValue`, `chiSquareTail`) |
+
+**How a winner is suggested.** `suggestedWinnerId` is set when every arm taking traffic has at
+least `minVisitors` (100) and one of them has a chance to be best of at least
+`experimentLimits.winnerChance` (0.95). The admin still completes the test and chooses the
+winner. The complete dialog preselects the suggestion.
+
+**Dashboard flags** (`dashboard()` in `service.ts`, `GET /api/admin/experiments/dashboard`).
+The server decides them; the browser does no statistics.
+
+| Flag | Shown as | Rule (`dashboardLimits`) |
+| --- | --- | --- |
+| `srm` | Traffic split is off | `split` test, running or paused, at least `srmMinVisitors` (200) visitors, p below `srmPValue` (0.001). Never checked for bandits |
+| `winner` | Ready to call | Running or paused with a suggested winner |
+| `stale` | No clear winner | Running at least `staleDays` (28) days without a suggested winner |
+| `idle` | Idle draft | Draft unchanged for `idleDraftDays` (14) days |
+
+The leader is the winner of a completed test. Otherwise it is the arm taking traffic with the
+highest chance to be best, shown only once every such arm has a visitor. Activity covers the
+last `days` (30) UTC days, with empty days filled in.
+
+**Applying a winner** (`apply`). A page test writes the winning variant's tree into the page's
+draft; a control winner changes nothing. A block test replaces the `SplitTest` block with the
+winning arm's children (`applySplitWinner` in `tree.ts`). Publish the page afterwards. The UI
+offers "Apply winner to page" on a completed test with a winner. The API also applies a running
+test's suggested winner.
+
+**Admin screens.** `/admin/experiments` (`features/admin/experiments.tsx`) shows the dashboard
+(`features/experiments/dashboard.tsx`), then the list with status tabs (`?status=` in the URL,
+`experimentListSearch`) and a New experiment dialog. `/admin/experiments/$experimentId`
+(`features/admin/experiment.tsx`) shows results (metrics, a cumulative chart, the variants
+table), variants with weights and preview links, setup (name, hypothesis, goal, allocation), and
+Start, Pause, Resume, Complete, Apply and Delete. Results refetch every 30 seconds while running.
+The dashboard refetches every 60 seconds.
+
+## Where it lives
+
+- `packages/contracts/src/experiments.ts`: `experimentLimits`, `dashboardLimits`, goal, variant, action, results, assignment and dashboard schemas.
+- `packages/db/src/schema/experiments.ts`: `experiments`, `experiment_variants`, `experiment_assignments` and their indexes.
+- `packages/db/drizzle/0006_experiments.sql`: the migration.
+- `apps/server/src/modules/experiments/service.ts`: CRUD, `act`, `results`, `dashboard`, `apply`, `assign`, `convert`, `recordSignup`, the `invoicePaid` hook.
+- `apps/server/src/modules/experiments/stats.ts`: Wilson, uplift, Beta sampling, `chances`, `chooseArm`, `armResults`, `sampleRatioPValue`.
+- `apps/server/src/modules/experiments/visitor.ts`: the `exp_vid` cookie and `isBot`.
+- `apps/server/src/modules/experiments/tree.ts`: finding `SplitTest` blocks and applying a block winner.
+- `apps/server/src/modules/experiments/plugin.ts`: the Better Auth plugin for sign-up goals and visitor linking.
+- `apps/server/src/modules/experiments/routes.ts`: public assign and convert, admin routes, rate limits.
+- `apps/web/src/features/experiments/runtime.ts`: preview params, `assignOptions`, goal reporting.
+- `apps/web/src/features/experiments/split-test.tsx`: `SplitTest`, `SplitArm`, `ExperimentContext`.
+- `apps/web/src/features/experiments/variant-editor.tsx`: the full editor over one page variant.
+- `apps/web/src/features/experiments/dashboard.tsx`: tiles, "Needs a decision", live cards.
+- `apps/web/src/features/experiments/queries.ts`: query options, `goalCopy`, formatting helpers.
+- `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the list and detail screens.
+- `packages/ui/src/components/chart.tsx`: `TrendChart`, `Sparkline`, `ChanceMeter`, `ShareBar`.
+
+## Change it
+
+### Run a test
+
+1. Publish the page you want to test (see [Site editor and pages](site-editor)).
+2. Admin → Experiments → New experiment. Choose a name, what to test ("The whole page" or "One
+   section"), the page, the goal, and the allocation ("Fixed split" or "Multi-armed bandit").
+3. Page test: on the detail page, edit Variant B's page in the editor. Section test: open the
+   page in the editor, insert a Split test block (Insert → Testing), choose the experiment in
+   its settings, build each arm, and publish the page.
+4. Use "Add variant" or change weights if needed, then "Save variants". Check each variant with
+   its preview link.
+5. Click Start test. Variants, goal and allocation are now locked.
+6. Watch the results. When it says a winner is suggested, click Complete and pick the winner.
+7. Click Apply winner to page, then publish the page.
+
+### Change thresholds
+
+1. Winner rule and bandit warm-up: `minVisitors` and `winnerChance` in `experimentLimits` in
+   `packages/contracts/src/experiments.ts`. Both the server and the results copy read them.
+2. Dashboard flags and window: `days`, `staleDays`, `idleDraftDays`, `srmPValue` and
+   `srmMinVisitors` in `dashboardLimits` in the same file.
+3. Monte Carlo draws: the `draws` default (20,000) of `chances` in
+   `apps/server/src/modules/experiments/stats.ts`.
+4. Update `apps/server/tests/unit/experiments.test.ts` if a case depended on the old value.
+
+### Add a goal type
+
+1. Add a member to `experimentGoalSchema` in `packages/contracts/src/experiments.ts`. Goals are
+   stored as `jsonb`, so no migration is needed.
+2. Browser-reported goal: return it from `browserGoal` in `service.ts`, and add a reporter in
+   `apps/web/src/features/experiments/runtime.ts` that calls `report()` with a matcher. Call it
+   where the event happens, as `reportVisit` is called from the router.
+3. Server-recorded goal: widen the `goal` parameter of `convertUsers` in `service.ts`, expose a
+   method that calls it (like `recordSignup`), and call it where the event happens. Never let it
+   throw into auth or billing: log and swallow, as `plugin.ts` and the `invoicePaid` hook do.
+4. Add a `SegmentedItem` and its help text to `GoalFields` in
+   `apps/web/src/features/admin/experiments.tsx`, and a case to `goalCopy` in
+   `apps/web/src/features/experiments/queries.ts`.
+5. Cover it in `apps/server/tests/integration/experiments.test.ts`.
+
+## Rules
+
+- Variants, goal and allocation never change after start. Editing a running test mixes two
+  versions into one result.
+- Bots and admins are never assigned or counted. Keep `isBot` and the `admin` check in
+  `assign` and `convert`.
+- One conversion per visitor per test: `convert` and `convertUsers` only update rows where
+  `converted_at` is null.
+- `exp_vid` holds a random id only. Keep it HttpOnly and first-party.
+- `GET /api/pages` returns experiment ids only, never assignments, so it stays cacheable.
+- Statistics and flags are computed on the server. The browser only displays them.
+- Experiments must never fail a Stripe webhook or a sign-up. Billing state is written only by
+  Stripe's webhook; the experiments hook only reads members and marks conversions.
+- Every `/api/admin/experiments` route goes through `requireAdmin`.
+
+## Check it
+
+```sh
+pnpm verify
+pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
+```
+
+- Unit tests cover Wilson values, uplift, the samplers, chances, split and bandit allocation,
+  the winner thresholds, weight-0 arms, variant input, block winners, bots and the cookie, the
+  rate limit, the subscribe listener, chi-square values and SRM.
+- The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
+  previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the
+  dashboard, and 401 and 403. It never calls Stripe.
+- `apps/web/tests/e2e/experiments.spec.ts` stubs the API. Admin screens need
+  `/api/admin/overview`, `/api/admin/pages`, `/api/admin/experiments`,
+  `/api/admin/experiments/dashboard`, and the experiment and its `/results`. Site tests stub
+  `/api/pages`, `/api/experiments/assign` and `/api/experiments/convert`.
+- By hand: start a test, open the page in a private window, reload and check the variant stays
+  the same. Then preview another arm as an admin with `?experiment=<id>&variant=b`.
