@@ -185,6 +185,9 @@ Docker Compose" in [Deployment](deployment).
    Cloudflare, set both to DNS only so Railway can issue the certificate.
 3. On `server`, set `BETTER_AUTH_URL` and `APP_ORIGIN` to `https://<your domain>` and redeploy
    `server`. Sign-in is refused from any other address, so don't skip this.
+4. Passkeys belong to the host in `APP_ORIGIN`, so ones added on the Railway domain stop
+   working here. Move to your own domain before people add passkeys, and update the
+   Google and GitHub callback URLs if you use them.
 
 Separate `api.` and `mcp.` hosts are optional; "Use a custom domain on Railway" in
 [Deployment](deployment) covers them.
@@ -198,11 +201,18 @@ locally), and each takes a redeploy or a restart:
 | --- | --- | --- |
 | Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first) | [Billing](billing) |
 | Account emails (reset, verify, invite) | `LOOPS_API_KEY` and three template ids | [Email](email) |
+| Sign-in by emailed link | `LOOPS_API_KEY` and `LOOPS_MAGIC_LINK_TEMPLATE_ID` | [Email](email) |
+| Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, with the callback URL `https://<your domain>/api/auth/callback/<provider>` | [Auth and organisations](auth-and-organisations) |
 | Analytics | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST`, plus `VITE_POSTHOG_*` on `web` | [Analytics](analytics) |
 | A public demo login | `DEMO_EMAIL` and `DEMO_PASSWORD` for an account whose role is `viewer` | [Admin panel](admin-panel) |
 
 Until Loops is set up, password-reset and verification emails can't be delivered. Set it up
 before you invite real users.
+
+Passkeys and two-factor sign-in need nothing set. `APP_NAME` is the name authenticator apps
+and passkey prompts show (default "React SaaS Starter"). In production, new passwords are
+checked against Have I Been Pwned, which needs outbound HTTPS from `server`; set
+`PWNED_PASSWORD_CHECK=off` to skip it.
 
 ## If something goes wrong
 

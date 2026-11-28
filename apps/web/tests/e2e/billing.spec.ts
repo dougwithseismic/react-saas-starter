@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { stubShell } from "./shell";
 
 // The API and Stripe are stubbed: these runs prove the page, not the payment.
 // The webhook and the server side of each step are tested in apps/server.
@@ -52,6 +53,7 @@ test.beforeEach(async ({ page }) => {
       errors.push(message.text());
   });
   const now = new Date().toISOString();
+  await stubShell(page, [organization]);
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
@@ -68,6 +70,7 @@ test.beforeEach(async ({ page }) => {
           name: "Owner",
           email: "owner@example.com",
           emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
           createdAt: now,
           updatedAt: now,
         },

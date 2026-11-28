@@ -64,10 +64,10 @@ generated client; it parses responses with the same contract schemas.
 | --- | --- | --- |
 | Remote data | TanStack Query | `pagesOptions` in `apps/web/src/features/admin/queries.ts` |
 | Navigable state | TanStack Router search params | `adminListSearch` (`q`, `page`, `selected`) in `apps/web/src/features/admin/search.ts` |
-| UI preferences | Zustand | `useUiStore` (`theme`, `navigationOpen`, `changelogSeen`) in `apps/web/src/stores/ui-store.ts` |
+| UI preferences | Zustand | `useUiStore` (`theme`, `navigationOpen`, `changelogSeen`, `commandOpen`, `checklistHidden`) in `apps/web/src/stores/ui-store.ts` |
 
 The query client (`apps/web/src/lib/query-client.ts`) sends the browser to `/sign-in` on any
-401 outside the sign-in pages.
+401 outside the sign-in pages, except wrong-code and wrong-password answers, which the form shows.
 
 ### Styling
 
@@ -78,6 +78,16 @@ them to Tailwind colours. Primitives in `packages/ui/src/components/` read only 
 primitives and Tailwind utilities on semantic names (`text-foreground`, `border-border`), not raw
 colours. The public site's look is separate: scoped variables on `.site` in
 `apps/web/src/features/site/kit/site.css`.
+
+`/design-system` (public, `apps/web/src/features/design-system/`) shows every token and
+primitive live, in both themes, with do and don't guidance for each group: foundations
+(colour, type, radius, elevation, motion), buttons, inputs (password strength, one-time code,
+prefixed and radio-card fields), selection, feedback (alerts, toasts, empty states, progress),
+overlays (dialog, menu, command menu), navigation, data display, and patterns built from them
+(sign-in card, organisation and user menus, checklist, two-factor challenge, backup codes,
+upgrade nudge, invite form, pricing). The patterns use mock data; the real screens use the same
+primitives. Add a primitive to `packages/ui`, export it from `src/index.tsx`, then add a `Demo`
+for it in `design-system/components.tsx`.
 
 ## Where it lives
 
@@ -136,8 +146,9 @@ colours. The public site's look is separate: scoped variables on `.site` in
 ### Add a web route
 
 1. Add the screen under `apps/web/src/features/<area>/` and import it with `lazy` in `router.tsx`.
-2. Create the route with `createRoute` under `publicRoute`, `protectedRoute` (requires a session)
-   or `adminRoute`, and add it to `routeTree`.
+2. Create the route with `createRoute` under `publicRoute`, `protectedRoute` (requires a session
+   and finished onboarding, and renders inside the app shell) or `adminRoute`, and add it to
+   `routeTree`. Add it to the sidebar in `features/shell/app-shell.tsx` if people should find it there.
 3. Put filters, tabs, pages and selections in a Zod `search.ts` schema used by `validateSearch`.
 
 ## Rules
@@ -148,8 +159,8 @@ colours. The public site's look is separate: scoped variables on `.site` in
 - Authorize every protected API call on the server. The web `AdminGate` and `role` checks only
   decide what is shown.
 - TanStack Query owns remote data. Do not copy server data into Zustand or component state.
-- Zustand (`useUiStore`) holds non-sensitive UI preferences only: `theme` and
-  `changelogSeen` (persisted as `ui-preferences`) and `navigationOpen`.
+- Zustand (`useUiStore`) holds non-sensitive UI preferences only: `theme`, `changelogSeen`
+  and `checklistHidden` (persisted as `ui-preferences`), and `navigationOpen` and `commandOpen`.
 - Navigable state (search, page, selected row, tab, month) lives in TanStack Router search params.
 - Keep tokens and primitives in `@repo/ui`, and feature behaviour in `apps/web/src/features`, so a
   new visual design does not touch auth or data code.

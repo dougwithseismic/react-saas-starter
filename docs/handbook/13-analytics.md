@@ -39,9 +39,11 @@ browser's `analytics.track` accepts its client events (`ClientEventName`). A nam
 registered is a type error, and the ingest endpoint drops it.
 
 Browser events: `page_viewed`, `page_engaged` (10 seconds visible, once per page view),
-`link_clicked` (`href`, `external`), `auth_flow_completed`, `signed_out`,
-`account_action_completed`, `organisation_action_completed`, `billing_plans_viewed`,
-`affiliate_referral_visit`, `affiliate_applied`. Server events: `account.*`, `session.*`,
+`link_clicked` (`href`, `external`), `auth_flow_completed` (`action`, `method`), `signed_out`,
+`magic_link_requested`, `onboarding_step_completed` (`step`, `role`, `choice`, `invited`),
+`onboarding_completed`, `two_factor_enabled`, `account_deleted`, `account_action_completed`,
+`organisation_created`, `organisation_switched`, `organisation_action_completed`,
+`billing_plans_viewed`, `affiliate_referral_visit`, `affiliate_applied`. Server events: `account.*`, `session.*`,
 `organization.*`, `billing.*`, `affiliate.*` (the table in Admin → Analytics lists each with
 its meaning).
 

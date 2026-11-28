@@ -9,7 +9,7 @@ import { cn } from "../lib/utils";
 
 // Framer's menus: 5px padding, 13px corners, 30px items with 8px corners.
 const menuContent =
-  "z-50 min-w-45 overflow-hidden rounded-lg bg-menu p-[5px] text-popover-foreground shadow-menu outline-none";
+  "z-50 min-w-45 overflow-hidden rounded-lg bg-menu p-[5px] text-popover-foreground shadow-menu outline-none data-[state=open]:animate-in-pop";
 const menuItem =
   "relative flex h-7.5 cursor-default select-none items-center gap-2.5 rounded-md px-2.5 outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-[state=open]:bg-accent data-disabled:text-(--fr-menu-text-disabled) [&_svg]:size-3 [&_svg]:shrink-0";
 

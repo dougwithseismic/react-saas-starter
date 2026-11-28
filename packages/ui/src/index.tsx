@@ -10,14 +10,21 @@ import {
   AlertDialogTrigger,
 } from "./components/dialog";
 
+export * from "./components/alert";
+export * from "./components/avatar";
 export * from "./components/badge";
+export * from "./components/brand";
 export * from "./components/button";
+export * from "./components/card";
 export * from "./components/chart";
 export * from "./components/chrome";
 export * from "./components/dialog";
+export * from "./components/feedback";
 export * from "./components/form";
 export * from "./components/menu";
+export * from "./components/overlay";
 export * from "./components/separator";
+export * from "./components/steps";
 export * from "./components/table";
 export * from "./components/tabs";
 export { cn } from "./lib/utils";

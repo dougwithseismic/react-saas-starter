@@ -69,9 +69,84 @@ test("missing reset tokens give a recovery link instead of submitting an invalid
   await page.goto("/reset-password");
   await expect(page.getByRole("alert")).toContainText(/invalid or expired/i);
   await expect(
-    page.getByRole("link", { name: "Forgot password?" }),
+    page.getByRole("link", { name: "Get a new reset link" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save new password" }),
   ).toHaveCount(0);
+});
+
+test("sign-up shows password strength and keeps the destination", async ({
+  page,
+}) => {
+  await page.goto("/sign-up?redirect=%2Finvitations%2Fexample");
+  await page.getByLabel("Password", { exact: true }).fill("short");
+  await expect(page.getByText("7 more characters")).toBeVisible();
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("a long passphrase of words");
+  await expect(page.getByText("Strong password")).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/sign-in\?redirect=%2Finvitations%2Fexample/);
+});
+
+test("sign-in offers only the methods the server has configured", async ({
+  page,
+}) => {
+  await page.route("**/api/auth-methods", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        magicLink: true,
+        passkey: false,
+        twoFactor: true,
+        social: ["github"],
+        emailVerification: true,
+        passwordReset: true,
+      }),
+    }),
+  );
+  await page.goto("/sign-in");
+  await expect(
+    page.getByRole("button", { name: "Continue with GitHub" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /google/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /passkey/i })).toHaveCount(0);
+  await page.getByRole("button", { name: /email me a link instead/i }).click();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Email me a sign-in link" }),
+  ).toBeVisible();
+});
+
+test("the two-factor step submits a full code and offers backup codes", async ({
+  page,
+}) => {
+  let body: unknown = null;
+  await page.route("**/api/auth/two-factor/verify-totp", async (route) => {
+    body = route.request().postDataJSON();
+    await route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "INVALID_CODE", message: "Invalid code" }),
+    });
+  });
+  await page.goto("/two-factor");
+  await page
+    .getByRole("textbox", { name: "Authentication code" })
+    .fill("123456");
+  await expect(page.getByRole("alert")).toContainText(/code isn't right/i);
+  expect(body).toMatchObject({ code: "123456", trustDevice: true });
+  await page.getByRole("button", { name: /backup code instead/i }).click();
+  await expect(page.getByLabel("Backup code")).toBeVisible();
+});
+
+test("the design system renders without an account", async ({ page }) => {
+  await page.goto("/design-system");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /building blocks/i }),
+  ).toBeVisible();
+  for (const name of ["Foundations", "Buttons", "Patterns"])
+    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
 });

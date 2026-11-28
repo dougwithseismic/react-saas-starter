@@ -20,6 +20,7 @@ import {
   type EventStore,
 } from "../modules/analytics/store.js";
 import type { Auth } from "../modules/auth/auth.js";
+import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
@@ -50,6 +51,7 @@ export function apiRoutes(
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
     .route("/api", demoRoutes(db, env))
+    .route("/api", authMethodsRoutes(env))
     .route("/api", billingRoutes(auth, billing))
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/", shortLinkRoutes(affiliates, env))

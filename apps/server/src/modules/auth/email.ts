@@ -1,7 +1,12 @@
 import { APIError } from "better-auth/api";
 import type { Environment } from "../../config/env.js";
 export type TransactionalEmail = {
-  kind: "resetPassword" | "verifyEmail" | "invitation" | "affiliate";
+  kind:
+    | "resetPassword"
+    | "verifyEmail"
+    | "invitation"
+    | "affiliate"
+    | "magicLink";
   email: string;
   url: string;
   name: string;
@@ -19,20 +24,34 @@ const emailSettings = [
 export function missingEmailSettings(env: Environment) {
   return emailSettings.filter((name) => !env[name]);
 }
+function templateIds(
+  env: Environment,
+): Record<TransactionalEmail["kind"], string | undefined> {
+  return {
+    resetPassword: env.LOOPS_RESET_PASSWORD_TEMPLATE_ID,
+    verifyEmail: env.LOOPS_VERIFY_EMAIL_TEMPLATE_ID,
+    invitation: env.LOOPS_INVITATION_TEMPLATE_ID,
+    affiliate: env.LOOPS_AFFILIATE_TEMPLATE_ID,
+    magicLink: env.LOOPS_MAGIC_LINK_TEMPLATE_ID,
+  };
+}
+// Whether an email of this kind can be sent: the API key and its template
+// id are both set.
+export function emailConfigured(
+  env: Environment,
+  kind: TransactionalEmail["kind"],
+) {
+  return Boolean(env.LOOPS_API_KEY && templateIds(env)[kind]);
+}
 // Whether the affiliate program's notices can be delivered.
 export function affiliateEmailConfigured(env: Environment) {
-  return Boolean(env.LOOPS_API_KEY && env.LOOPS_AFFILIATE_TEMPLATE_ID);
+  return emailConfigured(env, "affiliate");
 }
 export function createEmailSender(
   env: Environment,
   transport: typeof fetch = fetch,
 ) {
-  const templates = {
-    resetPassword: env.LOOPS_RESET_PASSWORD_TEMPLATE_ID,
-    verifyEmail: env.LOOPS_VERIFY_EMAIL_TEMPLATE_ID,
-    invitation: env.LOOPS_INVITATION_TEMPLATE_ID,
-    affiliate: env.LOOPS_AFFILIATE_TEMPLATE_ID,
-  };
+  const templates = templateIds(env);
   return async (message: TransactionalEmail) => {
     const transactionalId = templates[message.kind];
     if (!env.LOOPS_API_KEY || !transactionalId)

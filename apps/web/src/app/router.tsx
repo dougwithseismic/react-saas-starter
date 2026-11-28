@@ -1,6 +1,6 @@
-import { opensAdmin } from "@repo/contracts";
-import { Button, Feedback } from "@repo/ui";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { isReadOnly } from "@repo/contracts";
+import { Button, EmptyState, Toaster } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
   createRoute,
@@ -11,7 +11,7 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { Menu } from "lucide-react";
+import { Compass, TriangleAlert } from "lucide-react";
 import { lazy, useEffect, useRef } from "react";
 
 const AccountPage = lazy(() => import("../features/account/page"));
@@ -47,6 +47,14 @@ const AuthForm = lazy(() =>
     default: module.AuthForm,
   })),
 );
+const TwoFactorPage = lazy(() =>
+  import("../features/auth/two-factor").then((module) => ({
+    default: module.TwoFactorPage,
+  })),
+);
+const OnboardingPage = lazy(() => import("../features/onboarding/page"));
+const DashboardPage = lazy(() => import("../features/dashboard/page"));
+const DesignSystemPage = lazy(() => import("../features/design-system/page"));
 
 import { PageLoading } from "../components/query-state";
 import {
@@ -64,9 +72,14 @@ import {
 import { affiliateJoinSearch } from "../features/affiliates/search";
 import { AgentTools } from "../features/agent-tools/provider";
 import { sessionOptions } from "../features/auth/queries";
-import { PaymentBanner } from "../features/billing/banner";
+import {
+  accountSearch,
+  authSearch,
+  dashboardSearch,
+  onboardingSearch,
+  redirectSearch,
+} from "../features/auth/search";
 import { billingSearch } from "../features/billing/search";
-import { useChangelogNews } from "../features/changelog/queries";
 import { loadSite } from "../features/site/queries";
 
 const InvitationPage = lazy(
@@ -77,14 +90,19 @@ const OrganisationsPage = lazy(() => import("../features/organisations/page"));
 import { analyticsSearch } from "../features/analytics/queries";
 import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
 import { organisationSearch } from "../features/organisations/search";
+import { AppShell } from "../features/shell/app-shell";
 import {
   analytics,
   analyticsPath,
   watchEngagement,
   watchLinkClicks,
 } from "../lib/analytics";
-import { ApiError, authClient, unwrap } from "../lib/auth-client";
-import { onRemoteAuthChange, publishAuthChange } from "../lib/auth-events";
+import {
+  ApiError,
+  type authClient,
+  onTwoFactorRequired,
+} from "../lib/auth-client";
+import { onRemoteAuthChange } from "../lib/auth-events";
 import { queryClient } from "../lib/query-client";
 import { useUiStore } from "../stores/ui-store";
 
@@ -129,149 +147,57 @@ function Root() {
         Skip to content
       </a>
       <Outlet />
+      <Toaster theme={theme} />
       <AgentTools />
     </>
   );
 }
-function Public() {
-  return (
-    <>
-      <header className="site-header">
-        <Link to="/" className="brand">
-          React SaaS Starter
-        </Link>
-        <Link to="/account">Your account</Link>
-      </header>
-      <Outlet />
-    </>
-  );
-}
+/** Signed-in pages sit in the app shell; a lost session goes to sign-in. */
 function Protected() {
-  const session = useQuery(sessionOptions),
-    navigate = useNavigate(),
-    ui = useUiStore(),
-    changelogNews = useChangelogNews();
-  const signOut = useMutation({
-    mutationFn: async () => unwrap(await authClient.signOut()),
-    onSuccess: async () => {
-      analytics.track("signed_out");
-      analytics.reset();
-      await queryClient.cancelQueries();
-      queryClient.clear();
-      publishAuthChange();
-      await navigate({ to: "/sign-in" });
-    },
-  });
+  const session = useQuery(sessionOptions);
+  const navigate = useNavigate();
   useEffect(() => {
     if (session.isSuccess && !session.data) void navigate({ to: "/sign-in" });
   }, [session.isSuccess, session.data, navigate]);
-  return (
-    <div className="shell">
-      {ui.navigationOpen && (
-        <button
-          type="button"
-          className="mobile-backdrop"
-          aria-label="Close navigation"
-          onClick={ui.closeNavigation}
-        />
-      )}
-      <aside className={`sidebar ${ui.navigationOpen ? "open" : ""}`}>
-        <Link className="brand" to="/">
-          React SaaS Starter
-        </Link>
-        <nav aria-label="Main navigation">
-          <Link to="/account" onClick={ui.closeNavigation}>
-            Account
-          </Link>
-          <Link to="/organisations" onClick={ui.closeNavigation}>
-            Organisations
-          </Link>
-          <Link to="/affiliates" onClick={ui.closeNavigation}>
-            Affiliates
-          </Link>
-          {opensAdmin(session.data?.user.role) && (
-            <Link to="/admin" onClick={ui.closeNavigation}>
-              Admin
-            </Link>
-          )}
-          <Link
-            to="/$"
-            params={{ _splat: "changelog" }}
-            onClick={ui.closeNavigation}
-          >
-            What's new
-            {changelogNews && (
-              <span className="nav-dot">
-                <span className="sr-only">(new)</span>
-              </span>
-            )}
-          </Link>
-        </nav>
-        <div className="sidebar-footer">
-          <p className="user">{session.data?.user.email}</p>
-          <label>
-            Theme
-            <select
-              value={ui.theme}
-              onChange={(event) =>
-                ui.setTheme(event.target.value as "system" | "light" | "dark")
-              }
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-          <Feedback error={signOut.error?.message} />
-          <Button
-            variant="secondary"
-            disabled={signOut.isPending}
-            onClick={() => signOut.mutate()}
-          >
-            Sign out
-          </Button>
-        </div>
-      </aside>
-      <div className="app-main">
-        <header className="app-header">
-          <Button
-            className="menu-toggle"
-            variant="secondary"
-            aria-label="Toggle navigation"
-            aria-expanded={ui.navigationOpen}
-            onClick={ui.toggleNavigation}
-          >
-            <Menu size={18} />
-          </Button>
-          <span>Account and organisation settings</span>
-        </header>
-        <PaymentBanner />
-        <Outlet />
-      </div>
-    </div>
-  );
+  return <AppShell />;
 }
 const root = createRootRoute({
   component: Root,
   notFoundComponent: () => (
-    <main id="main-content" className="page">
-      <h1>Page not found</h1>
-      <Link to="/">Return home</Link>
+    <main id="main-content" className="grid min-h-dvh place-items-center p-6">
+      <EmptyState
+        icon={<Compass />}
+        title="Page not found"
+        description="The link may be broken, or the page may have moved."
+        action={
+          <Button asChild>
+            <Link to="/">Return home</Link>
+          </Button>
+        }
+        secondary={
+          <Button asChild variant="ghost">
+            <Link to="/dashboard">Go to your dashboard</Link>
+          </Button>
+        }
+      />
     </main>
   ),
   errorComponent: ({ error, reset }) => (
-    <main id="main-content" className="page">
-      <Feedback
-        error={error instanceof Error ? error.message : "Something went wrong."}
+    <main id="main-content" className="grid min-h-dvh place-items-center p-6">
+      <EmptyState
+        icon={<TriangleAlert />}
+        title="Something went wrong"
+        description={
+          error instanceof Error ? error.message : "The page couldn't load."
+        }
+        action={<Button onClick={reset}>Try again</Button>}
       />
-      <Button onClick={reset}>Try again</Button>
     </main>
   ),
 });
 const publicRoute = createRoute({
   getParentRoute: () => root,
   id: "public",
-  component: Public,
 });
 // The public site: pages from the page editor, at their own addresses. The
 // router waits for the page so the view transition crossfades to it.
@@ -306,8 +232,23 @@ const authRoutes = (
     getParentRoute: () => publicRoute,
     path: `/${mode}`,
     component: () => <AuthForm mode={mode} />,
+    validateSearch: (search) => authSearch.parse(search),
   }),
 );
+const twoFactor = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "/two-factor",
+  component: () => <TwoFactorPage redirect={twoFactor.useSearch().redirect} />,
+  validateSearch: (search) => redirectSearch.parse(search),
+});
+// A password sign-in that needs a second factor moves on without a reload.
+onTwoFactorRequired(() => {
+  const redirect = new URLSearchParams(window.location.search).get("redirect");
+  void router.navigate({
+    to: "/two-factor",
+    search: { redirect: redirect ?? undefined },
+  });
+});
 async function requireSession(location: { href: string }) {
   let session: Awaited<ReturnType<typeof authClient.getSession>>["data"] = null;
   try {
@@ -319,17 +260,57 @@ async function requireSession(location: { href: string }) {
   }
   if (!session)
     throw redirect({ to: "/sign-in", search: { redirect: location.href } });
+  return session;
 }
 const protectedRoute = createRoute({
   getParentRoute: () => root,
   id: "protected",
   component: Protected,
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: async ({ location }) => {
+    const session = await requireSession(location);
+    // New accounts set up their workspace first. Invitations skip it: joining
+    // a team is the onboarding. The read-only demo can't save, so it skips too.
+    if (
+      !session.user.onboardedAt &&
+      !isReadOnly(session.user.role) &&
+      !location.pathname.startsWith("/invitations/")
+    )
+      throw redirect({
+        to: "/onboarding",
+        search: {
+          redirect:
+            location.pathname === "/dashboard" ? undefined : location.href,
+        },
+      });
+  },
+});
+const onboarding = createRoute({
+  getParentRoute: () => root,
+  path: "/onboarding",
+  component: OnboardingPage,
+  validateSearch: (search) => onboardingSearch.parse(search),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
+// Every component and pattern, with usage notes. Public, so designers and
+// agents can open it without an account.
+const designSystem = createRoute({
+  getParentRoute: () => root,
+  path: "/design-system",
+  component: DesignSystemPage,
+});
+const dashboard = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/dashboard",
+  component: DashboardPage,
+  validateSearch: (search) => dashboardSearch.parse(search),
 });
 const account = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/account",
   component: AccountPage,
+  validateSearch: (search) => accountSearch.parse(search),
 });
 const organisations = createRoute({
   getParentRoute: () => protectedRoute,
@@ -359,7 +340,9 @@ const adminRoute = createRoute({
       <AdminShell />
     </AdminGate>
   ),
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
 });
 const adminOverview = createRoute({
   getParentRoute: () => adminRoute,
@@ -450,7 +433,9 @@ const pageEditor = createRoute({
       <PageEditor />
     </AdminGate>
   ),
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
 });
 const variantEditor = createRoute({
   getParentRoute: () => root,
@@ -460,7 +445,9 @@ const variantEditor = createRoute({
       <VariantEditor />
     </AdminGate>
   ),
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
 });
 // Pages used to live under /p/; old links go to the page's own address.
 const legacyPage = createRoute({
@@ -489,11 +476,14 @@ captureReferral({
 });
 export const router = createRouter({
   routeTree: root.addChildren([
-    publicRoute.addChildren(authRoutes),
+    publicRoute.addChildren([...authRoutes, twoFactor]),
+    onboarding,
+    designSystem,
     siteHome,
     sitePage,
     legacyPage,
     protectedRoute.addChildren([
+      dashboard,
       account,
       organisations,
       billing,
@@ -526,13 +516,15 @@ export const router = createRouter({
 // The router starts a view transition per navigation and never observes its
 // `ready` promise. A navigation that interrupts another skips the first
 // transition, which rejects `ready` with "Transition was skipped" and shows up
-// as an unhandled error. Skipping is expected, so observe it here.
+// as an unhandled error. A navigation in a background tab rejects it with
+// InvalidStateError ("Document hidden"). Both are expected, so observe them.
+const skippedTransition = new Set(["AbortError", "InvalidStateError"]);
 if (typeof document !== "undefined" && document.startViewTransition) {
   const start = document.startViewTransition.bind(document);
   document.startViewTransition = ((update) => {
     const transition = start(update);
     transition.ready.catch((error: unknown) => {
-      if (!(error instanceof DOMException && error.name === "AbortError"))
+      if (!(error instanceof DOMException && skippedTransition.has(error.name)))
         throw error;
     });
     return transition;

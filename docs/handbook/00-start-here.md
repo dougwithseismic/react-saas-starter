@@ -10,7 +10,8 @@ order: 0
 A full-stack codebase for a subscription business. You clone it, rename it, set your plans and
 prices, and deploy. It already has:
 
-- accounts and sign-in (Better Auth), with email verification and password reset;
+- accounts and sign-in (Better Auth) by password, emailed link, passkey, Google or GitHub,
+  with two-factor, several accounts per device, email verification and password reset;
 - organisations with members, roles and invitations;
 - Stripe billing per organisation, with plans and entitlements;
 - an affiliate program with commissions, statements and payouts;
@@ -40,7 +41,7 @@ Platform
 
 - [Architecture and conventions](architecture): apps, packages, the request path and where new code goes.
 - [Auth and organisations](auth-and-organisations): Better Auth sessions, organisations, members, invitations and the app-wide `role`.
-- [Email](email): Loops transactional templates for reset, verification and invitations.
+- [Email](email): Loops transactional templates for reset, verification, sign-in links and invitations.
 - [Analytics](analytics): PostHog in the browser and on the server.
 
 Product

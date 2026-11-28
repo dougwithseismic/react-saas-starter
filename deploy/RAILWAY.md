@@ -80,6 +80,11 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` | Published Loops template for verification and email changes. |
 | `LOOPS_INVITATION_TEMPLATE_ID` | Published Loops template for organisation invitations. |
 | `LOOPS_AFFILIATE_TEMPLATE_ID` | Optional. One published Loops template for the affiliate program's notices, with `subject`, `body`, `url` and `name`. Unset, the notices are skipped. |
+| `LOOPS_MAGIC_LINK_TEMPLATE_ID` | Optional. Published Loops template for sign-in links, with `url` and `name`. Unset, the sign-in page doesn't offer magic links. |
+| `APP_NAME` | Optional. The product name authenticator apps and passkey prompts show. Defaults to `React SaaS Starter`. |
+| `PWNED_PASSWORD_CHECK` | Optional. `on` (the production default) refuses new passwords found in Have I Been Pwned; `off` skips the check. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in, offered when both are set. Callback URL: `https://<web domain>/api/auth/callback/google`. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Optional GitHub sign-in, offered when both are set. Callback URL: `https://<web domain>/api/auth/callback/github`. |
 | `POSTHOG_PROJECT_KEY` | PostHog project key for server events. |
 | `POSTHOG_HOST` | PostHog ingestion host, for example `https://eu.i.posthog.com`. |
 | `STRIPE_SECRET_KEY` | Stripe secret or restricted key. Server only. Test mode (`sk_test_...`) until you go live. |

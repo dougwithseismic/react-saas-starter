@@ -1,18 +1,19 @@
 ---
 title: Email
-summary: Transactional email through Loops for password reset, email verification and organisation invitations, and how to add a new kind.
+summary: Transactional email through Loops for password reset, email verification, sign-in links and organisation invitations, and how to add a new kind.
 area: Platform
 order: 12
 ---
 
 ## What it does
 
-The app sends three transactional emails: a password reset link, an email verification link
-(also used for email changes) and an organisation invitation. They go through
-[Loops](https://loops.so) using templates you publish there. Recipients are never added to a
-marketing audience.
+The app sends four transactional emails: a password reset link, an email verification link
+(also used for email changes), a sign-in link (magic link) and an organisation invitation.
+They go through [Loops](https://loops.so) using templates you publish there. Recipients are
+never added to a marketing audience.
 
-Email is optional. Without the Loops settings the app runs, but those emails can't be sent.
+Email is optional. Without the Loops settings the app runs, but those emails can't be sent,
+and the sign-in page leaves out magic links.
 
 ## How it works
 
@@ -21,11 +22,13 @@ one async function that takes a `TransactionalEmail`:
 
 ```ts
 type TransactionalEmail = {
-  kind: "resetPassword" | "verifyEmail" | "invitation";
+  kind: "resetPassword" | "verifyEmail" | "invitation" | "affiliate" | "magicLink";
   email: string;
   url: string;
   name: string;
   organizationName?: string;
+  subject?: string; // affiliate notices only
+  body?: string; // affiliate notices only
 };
 ```
 
@@ -36,7 +39,7 @@ It looks up the Loops template id for `kind` and POSTs to
 | Variable | Sent for | Value |
 | --- | --- | --- |
 | `url` | all | the action link from Better Auth, or the invitation link |
-| `name` | all | the recipient's name; for invitations, the inviter's name |
+| `name` | all | the recipient's name (empty for a magic link to a new address); for invitations, the inviter's name |
 | `organizationName` | invitations | the organisation's name |
 
 Failure handling:
@@ -50,8 +53,16 @@ Failure handling:
 Who calls it:
 
 - `createAuth` (`modules/auth/auth.ts`) builds one sender and passes it to
-  `emailAndPassword.sendResetPassword` (`resetPassword`) and
-  `emailVerification.sendVerificationEmail` (`verifyEmail`).
+  `emailAndPassword.sendResetPassword` (`resetPassword`),
+  `emailVerification.sendVerificationEmail` (`verifyEmail`) and the `magicLink` plugin's
+  `sendMagicLink` (`magicLink`). The magic link's `url` is
+  `${BETTER_AUTH_URL}/api/auth/magic-link/verify?token=...`, valid once for 5 minutes.
+- Sign-up sends `verifyEmail` itself (`sendOnSignUp`) only while `emailConfigured(env,
+  "verifyEmail")` is true. Better Auth sends it after the account is committed and logs a
+  failure, so sign-up never fails on email.
+- `emailConfigured(env, kind)` says whether a kind can be sent (the API key and its template
+  id are set). `GET /api/auth-methods` uses it to tell the sign-in page whether magic links,
+  verification and password reset work.
 - `createOrganizationPlugin` (`modules/organizations/plugin.ts`) gets the same sender. It sets
   `sendInvitationEmail` only when `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` are both
   set. Otherwise invitations are created without email, and owners and admins share the link
@@ -74,16 +85,24 @@ string counts as unset.
 | `LOOPS_RESET_PASSWORD_TEMPLATE_ID` | template for `resetPassword` |
 | `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` | template for `verifyEmail` (also email change) |
 | `LOOPS_INVITATION_TEMPLATE_ID` | template for `invitation` |
+| `LOOPS_AFFILIATE_TEMPLATE_ID` | optional template for `affiliate` notices (see [Affiliates](affiliates)) |
+| `LOOPS_MAGIC_LINK_TEMPLATE_ID` | optional template for `magicLink`; unset, magic links are off |
 
 They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/compose.yaml`,
 `deploy/RAILWAY.md` and the dev pass-through in `turbo.json`. In Loops, verify the sending
-domain and publish each template with the variables in the table above.
+domain and publish each template with the variables in the table above. The magic-link
+template needs `url` (the sign-in button) and may greet with `name`; say the link works once
+and expires in 5 minutes. The start-up warning doesn't name the optional affiliate and
+magic-link templates.
 
 ## Where it lives
 
 - `apps/server/src/modules/auth/email.ts`: `TransactionalEmail`, `createEmailSender`,
-  `missingEmailSettings`.
-- `apps/server/src/modules/auth/auth.ts`: wires reset and verification to the sender.
+  `emailConfigured`, `missingEmailSettings`.
+- `apps/server/src/modules/auth/auth.ts`: wires reset, verification and magic links to the
+  sender.
+- `apps/server/src/modules/auth/methods.ts`: `GET /api/auth-methods`, which reports which
+  emails can be sent.
 - `apps/server/src/modules/organizations/plugin.ts`: wires invitations to the sender.
 - `apps/server/src/config/env.ts`: the `LOOPS_*` variables.
 - `apps/server/src/index.ts`: the start-up warning for missing settings.
@@ -100,7 +119,7 @@ logs instead of sending while the id or `LOOPS_API_KEY` is unset. See
 [Affiliates](affiliates). For a new kind, say a `"welcome"` email:
 
 1. In `apps/server/src/modules/auth/email.ts`, add the kind to `TransactionalEmail["kind"]`
-   (for example `"welcome"`) and its template id to the `templates` object.
+   (for example `"welcome"`) and its template id to `templateIds`.
 2. In `apps/server/src/config/env.ts`, add `LOOPS_WELCOME_TEMPLATE_ID` with the
    same `z.preprocess(...)` shape as the other `LOOPS_*` ids.
 3. If start-up should warn when it's missing, add it to `emailSettings` in `email.ts`.
@@ -133,7 +152,10 @@ logs instead of sending while the id or `LOOPS_API_KEY` is unset. See
 ## Check it
 
 - `pnpm --filter @repo/server exec tsx --test tests/unit/providers.test.ts`: the payload,
-  no audience enrolment, safe failures and the missing-settings list.
+  no audience enrolment, safe failures, the missing-settings list and the magic-link kind.
+- `tests/integration/auth-features.test.ts` (needs `TEST_DATABASE_URL`) stubs Loops: sign-up
+  survives a failing verification email, and a magic link sent through it signs in.
 - Start the server without the `LOOPS_*` variables and look for the warning in the log.
 - With Loops configured: request a reset at `/forgot-password`, send a verification email from
-  `/account`, and invite someone at `/organisations`. Check each arrives and its link works.
+  `/account`, ask for a sign-in link at `/sign-in`, and invite someone at `/organisations`.
+  Check each arrives and its link works.

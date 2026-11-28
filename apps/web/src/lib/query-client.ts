@@ -1,12 +1,25 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "./auth-client";
 
+// A 401 that means "that code or password was wrong", not "you're signed out".
+// The form shows these; sending people to sign-in would lose their place.
+const credentialErrors = new Set([
+  "INVALID_CODE",
+  "INVALID_BACKUP_CODE",
+  "INVALID_OTP",
+  "INVALID_PASSWORD",
+  "INVALID_EMAIL_OR_PASSWORD",
+]);
+// Pages that are themselves part of signing in.
+const signInPages = /^\/(sign-|two-factor|forgot-password|reset-password)/;
+
 function handleUnauthorized(error: unknown) {
   if (
     error instanceof ApiError &&
     error.status === 401 &&
+    !(error.code && credentialErrors.has(error.code)) &&
     typeof window !== "undefined" &&
-    !window.location.pathname.startsWith("/sign-")
+    !signInPages.test(window.location.pathname)
   ) {
     window.location.assign(
       `/sign-in?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`,

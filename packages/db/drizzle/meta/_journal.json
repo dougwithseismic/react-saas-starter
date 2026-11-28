@@ -85,6 +85,13 @@
       "when": 1795878960819,
       "tag": "0011_analytics-events",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795882709173,
+      "tag": "0012_auth-features",
+      "breakpoints": true
     }
   ]
 }

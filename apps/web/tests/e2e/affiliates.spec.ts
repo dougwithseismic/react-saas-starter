@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { starterPageContent } from "@repo/contracts";
+import { stubShell } from "./shell";
 
 // The API is stubbed: these runs prove the pages. Attribution, commissions,
 // approval and payouts are tested against a database in apps/server.
@@ -101,6 +102,7 @@ test.beforeEach(async ({ page }) => {
 
 async function signedIn(page: Page, role: "user" | "admin") {
   const now = new Date().toISOString();
+  await stubShell(page);
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
@@ -117,6 +119,7 @@ async function signedIn(page: Page, role: "user" | "admin") {
           name: role === "admin" ? "Grace" : "Ada",
           email: `${role}@example.com`,
           emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
           role,
           createdAt: now,
           updatedAt: now,

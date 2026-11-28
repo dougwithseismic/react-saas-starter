@@ -1,7 +1,15 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { type Database, schema } from "@repo/db";
+import { passkey } from "@better-auth/passkey";
+import { asc, type Database, eq, schema } from "@repo/db";
 import { betterAuth } from "better-auth";
-import { openAPI } from "better-auth/plugins";
+import {
+  haveIBeenPwned,
+  lastLoginMethod,
+  magicLink,
+  multiSession,
+  openAPI,
+  twoFactor,
+} from "better-auth/plugins";
 import type { Environment } from "../../config/env.js";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { Logger } from "../../lib/logger.js";
@@ -13,7 +21,8 @@ import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
-import { createEmailSender } from "./email.js";
+import { createEmailSender, emailConfigured } from "./email.js";
+import { pwnedPasswordCheck, socialProviderCredentials } from "./methods.js";
 export function createAuth(
   db: Database,
   env: Environment,
@@ -29,11 +38,23 @@ export function createAuth(
     // New referrals are checked for self-referral signs (PRD 27).
     checkReferral: createFlags(db, now).checkReferral,
   });
+  // Google and GitHub, each only when both its id and secret are set.
+  const socialProviders = socialProviderCredentials(env);
   return betterAuth({
+    appName: env.APP_NAME,
     database: drizzleAdapter(db, { provider: "pg", schema }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
     trustedOrigins: [env.APP_ORIGIN],
+    socialProviders,
+    account: {
+      // A configured provider's verified email signs in to the account with
+      // that email. Better Auth still refuses to unlink the last way in.
+      accountLinking: {
+        enabled: true,
+        trustedProviders: Object.keys(socialProviders),
+      },
+    },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,
@@ -46,6 +67,11 @@ export function createAuth(
         }),
     },
     emailVerification: {
+      // Sign-up sends the email only when it can be delivered. Better Auth
+      // sends it after the account is committed and logs a failure, so a
+      // failing provider never fails sign-up.
+      sendOnSignUp: emailConfigured(env, "verifyEmail"),
+      autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, url }) =>
         sendEmail({
           kind: "verifyEmail",
@@ -63,6 +89,12 @@ export function createAuth(
           required: false,
           defaultValue: "user",
           input: false,
+        },
+        // Set by the web app when the user finishes onboarding.
+        onboardedAt: {
+          type: "date",
+          required: false,
+          input: true,
         },
       },
       changeEmail: { enabled: true },
@@ -97,6 +129,24 @@ export function createAuth(
           },
         },
         create: {
+          // A new session opens on the user's earliest organisation, so the
+          // app lands somewhere useful without a set-active round trip.
+          before: async (session) => {
+            if (session.activeOrganizationId) return;
+            const [membership] = await db
+              .select({ organizationId: schema.member.organizationId })
+              .from(schema.member)
+              .where(eq(schema.member.userId, session.userId))
+              .orderBy(asc(schema.member.createdAt), asc(schema.member.id))
+              .limit(1);
+            if (!membership) return;
+            return {
+              data: {
+                ...session,
+                activeOrganizationId: membership.organizationId,
+              },
+            };
+          },
           after: async (session) => {
             analytics.capture("session.created", session.userId);
           },
@@ -110,6 +160,33 @@ export function createAuth(
         createExperiments(db, { appOrigin: env.APP_ORIGIN }),
         logger,
       ),
+      // TOTP with backup codes. "Trust this device" skips it for 30 days.
+      twoFactor({ issuer: env.APP_NAME }),
+      passkey({
+        rpID: new URL(env.APP_ORIGIN).hostname,
+        rpName: env.APP_NAME,
+        origin: env.APP_ORIGIN,
+      }),
+      magicLink({
+        // Without LOOPS_MAGIC_LINK_TEMPLATE_ID the sender refuses with
+        // "Email delivery is not configured", and /api/auth-methods tells
+        // the sign-in page not to offer it.
+        sendMagicLink: async ({ email, url }, context) => {
+          const found =
+            await context?.context.internalAdapter.findUserByEmail(email);
+          await sendEmail({
+            kind: "magicLink",
+            email,
+            url,
+            name: found?.user.name ?? "",
+          });
+        },
+      }),
+      // The method is kept in a cookie the web app reads to suggest it.
+      lastLoginMethod(),
+      // Several accounts signed in on one device, switched without a password.
+      multiSession({ maximumSessions: 5 }),
+      haveIBeenPwned({ enabled: pwnedPasswordCheck(env) }),
       openAPI({ disableDefaultReference: true }),
     ],
     rateLimit: { enabled: true, storage: "database" },

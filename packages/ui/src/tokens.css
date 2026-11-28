@@ -55,6 +55,17 @@
   --fr-destructive: #f24a58;
   --fr-destructive-dimmed: #f24a581a;
   --fr-warning: #eb9d28;
+  --fr-warning-dimmed: #eb9d281f;
+  --fr-success: #12a150;
+  --fr-success-dimmed: #12a1501a;
+  /* Larger controls for focused flows: sign-in, onboarding, checkout. */
+  --fr-control-height-lg: 40px;
+  --fr-font-size-lg: 14px;
+  /* Motion: one curve, three speeds. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
   /* Data tables (Framer CMS) */
   --fr-table-text: #999;
   --fr-table-text-active: #000;
@@ -166,6 +177,9 @@
   --fr-tint-dimmed: color(display-p3 0 0.6 1 / 0.06);
   --fr-destructive-dimmed: #f24a5826;
   --fr-warning: #f5bc66;
+  --fr-warning-dimmed: #f5bc661f;
+  --fr-success: #3ccf7e;
+  --fr-success-dimmed: #3ccf7e1f;
   --fr-table-text: #666;
   --fr-table-text-active: #fff;
   --fr-table-first-column: #999;
@@ -221,6 +235,16 @@
   --color-tint-dimmed: var(--fr-tint-badge);
   --color-button: var(--fr-button);
   --color-button-hover: var(--fr-button-hover);
+  --color-success: var(--fr-success);
+  --color-success-dimmed: var(--fr-success-dimmed);
+  --color-warning: var(--fr-warning);
+  --color-warning-dimmed: var(--fr-warning-dimmed);
+  --color-destructive-dimmed: var(--fr-destructive-dimmed);
+  --color-muted-text: var(--fr-text-muted);
+  --ease-out: var(--ease-out);
+  --animate-in-fade: in-fade var(--duration-base) var(--ease-out);
+  --animate-in-pop: in-pop var(--duration-base) var(--ease-out);
+  --animate-in-rise: in-rise var(--duration-slow) var(--ease-out) both;
   --radius-sm: var(--fr-radius-small);
   --radius-md: var(--fr-radius);
   --radius-lg: var(--fr-radius-menu);

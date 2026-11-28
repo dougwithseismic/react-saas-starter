@@ -47,6 +47,41 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // The sign-in link email. Unset, the sign-in page doesn't offer it.
+  LOOPS_MAGIC_LINK_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  // The product's name, shown in authenticator apps (2FA) and passkey prompts.
+  APP_NAME: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).default("React SaaS Starter"),
+  ),
+  // Refuse new passwords found in Have I Been Pwned's breach corpus. Unset, it
+  // is on in production and off elsewhere, so tests and offline development
+  // never call the service.
+  PWNED_PASSWORD_CHECK: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["on", "off"]).optional(),
+  ),
+  // Social sign-in. Each provider is offered only when both of its values are
+  // set; its callback URL is ${BETTER_AUTH_URL}/api/auth/callback/<provider>.
+  GOOGLE_CLIENT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  GOOGLE_CLIENT_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  GITHUB_CLIENT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  GITHUB_CLIENT_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   POSTHOG_PROJECT_KEY: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),

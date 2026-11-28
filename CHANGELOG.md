@@ -2,6 +2,19 @@
 
 ## 2026-11-28
 
+### Sign in your way, a guided first run and a design system · New
+- Sign in with a password, an emailed link, a passkey or Google and GitHub when configured. The
+  page remembers how you signed in last. Two-factor codes and backup codes protect an account,
+  and known-breached passwords are refused.
+- New accounts get a short onboarding: about you, create or join a workspace, invite your team.
+  The dashboard then keeps a checklist of what's left.
+- The app has a sidebar shell with an organisation switcher, a user menu that switches between
+  signed-in accounts, and a command palette (⌘K).
+- Account settings cover profile, security (password, two-factor, passkeys, sessions), linked
+  sign-ins and deleting the account.
+- `/design-system` shows every component, token and pattern the app is built from.
+- Try it: sign up at /sign-up, or open /design-system.
+
 ### Test against any event you measure, with the real conversion rate (PRD 32) · Improved
 - An experiment's goal is now any event the product records: a page view, a click on a given
   link, a sign-up, a checkout, a payment. Combine up to five, counted when any or all of them

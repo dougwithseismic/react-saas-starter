@@ -26,6 +26,10 @@ export const user = pgTable("user", {
   // App-wide role: "admin" runs the affiliate program. Better Auth never
   // takes it from a request; grant it in the database.
   role: text("role").default("user").notNull(),
+  // Set by Better Auth's twoFactor plugin once TOTP is verified.
+  twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
+  // When the user finished onboarding in the web app. Null sends them to it.
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   ...timestamps,
 });
 export const session = pgTable(
@@ -85,3 +89,47 @@ export const rateLimit = pgTable("rate_limit", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+// Better Auth's twoFactor plugin: the encrypted TOTP secret and backup codes.
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true).notNull(),
+    failedVerificationCount: integer("failed_verification_count")
+      .default(0)
+      .notNull(),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  },
+  (t) => [
+    index("two_factor_secret_idx").on(t.secret),
+    index("two_factor_user_idx").on(t.userId),
+  ],
+);
+// Better Auth's passkey plugin: one WebAuthn credential per row.
+export const passkey = pgTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    aaguid: text("aaguid"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index("passkey_user_idx").on(t.userId),
+    index("passkey_credential_idx").on(t.credentialID),
+  ],
+);

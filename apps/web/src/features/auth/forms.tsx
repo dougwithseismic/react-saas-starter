@@ -1,251 +1,810 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { demoAccountResponseSchema } from "@repo/contracts";
-import { Button, Feedback, Panel } from "@repo/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Alert,
+  Badge,
+  Button,
+  Divider,
+  Field,
+  GitHubIcon,
+  GoogleIcon,
+  Input,
+  PasskeyIcon,
+  PasswordInput,
+  PasswordStrength,
+} from "@repo/ui";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { ArrowLeft, Check, Mail, ShieldCheck } from "lucide-react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { z } from "zod";
 import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { authClient, unwrap } from "../../lib/auth-client";
-import { publishAuthChange } from "../../lib/auth-events";
-export function AuthForm({
-  mode,
-}: {
-  mode: "sign-in" | "sign-up" | "forgot-password" | "reset-password";
-}) {
-  const navigate = useNavigate(),
-    client = useQueryClient();
-  const [notice, setNotice] = useState("");
-  const resetSearch = new URLSearchParams(window.location.search);
-  const resetToken = resetSearch.get("token") ?? "";
-  const invalidReset =
-    mode === "reset-password" && (!resetToken || !!resetSearch.get("error"));
-  const schema = z
-    .object({
-      name: z.string().optional(),
-      email: z.string().optional(),
-      password: z.string().optional(),
-    })
-    .superRefine((value, ctx) => {
-      if (
-        mode !== "reset-password" &&
-        !z.email().safeParse(value.email).success
-      )
-        ctx.addIssue({
-          code: "custom",
-          path: ["email"],
-          message: "Enter a valid email address.",
-        });
-      if (mode !== "forgot-password" && (value.password?.length ?? 0) < 12)
-        ctx.addIssue({
-          code: "custom",
-          path: ["password"],
-          message: "Use at least 12 characters.",
-        });
-      if (
-        mode === "sign-up" &&
-        (!value.name?.trim() || value.name.length > 100)
-      )
-        ctx.addIssue({
-          code: "custom",
-          path: ["name"],
-          message: "Enter a name of up to 100 characters.",
-        });
+import { friendlyAuthError } from "./errors";
+import { useResetAuthState } from "./hooks";
+import { AuthLayout } from "./layout";
+import { authMethodsOptions, safeRedirect } from "./queries";
+
+type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
+type Provider = "google" | "github";
+
+const providers: Record<Provider, { label: string; icon: ReactNode }> = {
+  google: { label: "Google", icon: <GoogleIcon /> },
+  github: { label: "GitHub", icon: <GitHubIcon /> },
+};
+
+const minPassword = 12;
+
+function readSearch() {
+  const search = new URLSearchParams(window.location.search);
+  return {
+    redirect: search.get("redirect") ?? undefined,
+    token: search.get("token") ?? "",
+    error: search.get("error"),
+    email: search.get("email") ?? "",
+  };
+}
+
+function LastUsed() {
+  return (
+    <Badge
+      variant="tint"
+      className="pointer-events-none absolute -top-2 right-2 h-4 rounded-full px-1.5 text-[10px] shadow-[0_0_0_2px_var(--background)]"
+    >
+      Last used
+    </Badge>
+  );
+}
+
+/** After sign-in: a fresh cache, other tabs told, then where they were going. */
+function useSignedIn() {
+  const navigate = useNavigate();
+  const reset = useResetAuthState();
+  return async (method: string) => {
+    analytics.track("auth_flow_completed", { action: "sign-in", method });
+    await reset();
+    const destination = new URL(
+      safeRedirect(readSearch().redirect),
+      window.location.origin,
+    );
+    await navigate({
+      to: destination.pathname,
+      search: Object.fromEntries(destination.searchParams),
     });
-  const {
-    register,
-    handleSubmit,
-    setValue,
-    formState: { errors },
-  } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
-  // A public demo offers its read-only login here (DEMO_EMAIL, DEMO_PASSWORD).
+  };
+}
+
+/** Social sign-in and passkeys: the fastest ways in, so they come first. */
+function QuickSignIn({ mode }: { mode: "sign-in" | "sign-up" }) {
+  const methods = useQuery(authMethodsOptions);
+  const signedIn = useSignedIn();
+  const [error, setError] = useState<string | null>(null);
+  const last = authClient.getLastUsedLoginMethod();
+  const callbackURL = `${window.location.origin}${safeRedirect(readSearch().redirect)}`;
+  const social = useMutation({
+    mutationFn: async (provider: Provider) =>
+      unwrap(
+        await authClient.signIn.social({
+          provider,
+          callbackURL,
+          newUserCallbackURL: `${window.location.origin}/onboarding`,
+          errorCallbackURL: `${window.location.origin}/sign-in`,
+        }),
+      ),
+    onError: (cause) => setError(friendlyAuthError(cause)),
+  });
+  const passkey = useMutation({
+    mutationFn: async () => unwrap(await authClient.signIn.passkey()),
+    onSuccess: () => signedIn("passkey"),
+    onError: (cause) => setError(friendlyAuthError(cause)),
+  });
+  const available = methods.data?.social ?? [];
+  const showPasskey = mode === "sign-in" && methods.data?.passkey;
+  if (available.length === 0 && !showPasskey) return null;
+  return (
+    <div className="grid gap-4">
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div
+        className={
+          available.length === 2 ? "grid grid-cols-2 gap-2" : "grid gap-2"
+        }
+      >
+        {available.map((provider) => (
+          <div key={provider} className="relative">
+            <Button
+              variant="outline"
+              size="lg"
+              block
+              loading={social.isPending && social.variables === provider}
+              disabled={social.isPending}
+              onClick={() => {
+                setError(null);
+                social.mutate(provider);
+              }}
+            >
+              {providers[provider].icon}
+              {available.length === 2
+                ? providers[provider].label
+                : `Continue with ${providers[provider].label}`}
+            </Button>
+            {mode === "sign-in" && last === provider && <LastUsed />}
+          </div>
+        ))}
+      </div>
+      {showPasskey && (
+        <div className="relative">
+          <Button
+            variant="outline"
+            size="lg"
+            block
+            loading={passkey.isPending}
+            onClick={() => {
+              setError(null);
+              passkey.mutate();
+            }}
+          >
+            <PasskeyIcon />
+            Use a passkey
+          </Button>
+          {last === "passkey" && <LastUsed />}
+        </div>
+      )}
+      <Divider>or</Divider>
+    </div>
+  );
+}
+
+/** "Check your inbox", with shortcuts to the common mail apps. */
+function CheckInbox({
+  email,
+  what,
+  onResend,
+  resending,
+  onBack,
+}: {
+  email: string;
+  what: string;
+  onResend: () => void;
+  resending: boolean;
+  onBack: () => void;
+}) {
+  const [wait, setWait] = useState(30);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+  const domain = email.split("@")[1]?.toLowerCase() ?? "";
+  const inbox = /gmail|googlemail/.test(domain)
+    ? {
+        label: "Open Gmail",
+        href: "https://mail.google.com/mail/u/0/#search/in%3Aanywhere+newer_than%3A1h",
+      }
+    : /outlook|hotmail|live|msn/.test(domain)
+      ? { label: "Open Outlook", href: "https://outlook.live.com/mail/0/" }
+      : /yahoo/.test(domain)
+        ? { label: "Open Yahoo Mail", href: "https://mail.yahoo.com/" }
+        : /icloud|me\.com|mac\.com/.test(domain)
+          ? { label: "Open iCloud Mail", href: "https://www.icloud.com/mail" }
+          : null;
+  return (
+    <div className="grid gap-5 animate-in-rise">
+      <div className="flex size-12 items-center justify-center rounded-2xl bg-tint-dimmed text-tint">
+        <Mail className="size-5" />
+      </div>
+      <div className="grid gap-1.5">
+        <h2 className="font-[600] text-[18px] text-foreground">
+          Check your inbox
+        </h2>
+        <p className="text-[14px] text-muted-foreground leading-[1.55]">
+          We sent {what} to{" "}
+          <b className="font-[550] text-foreground">{email}</b>. It expires in
+          15 minutes.
+        </p>
+      </div>
+      {inbox && (
+        <Button asChild size="lg" block>
+          <a href={inbox.href} target="_blank" rel="noreferrer">
+            {inbox.label}
+          </a>
+        </Button>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <Button variant="link" onClick={onBack}>
+          <ArrowLeft />
+          Use a different email
+        </Button>
+        <Button
+          variant="link"
+          disabled={wait > 0 || resending}
+          onClick={() => {
+            onResend();
+            setWait(30);
+          }}
+        >
+          {wait > 0 ? `Resend in ${wait}s` : "Resend email"}
+        </Button>
+      </div>
+      <p className="text-(--fr-text-muted) text-[12px] leading-[1.5]">
+        Can't find it? Check spam or promotions, or ask your admin to allow
+        email from this address.
+      </p>
+    </div>
+  );
+}
+
+function DemoAccount({
+  onUse,
+  busy,
+}: {
+  onUse: (account: { email: string; password: string }) => void;
+  busy: boolean;
+}) {
   const demo = useQuery({
     queryKey: ["demo-account"],
     queryFn: ({ signal }) =>
       api("/api/demo-account", demoAccountResponseSchema, signal),
-    enabled: mode === "sign-in",
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  const demoAccount = demo.data?.account ?? null;
-  const mutation = useMutation({
-    mutationFn: async (data: z.infer<typeof schema>) => {
-      const email = data.email ?? "",
-        password = data.password ?? "";
-      if (mode === "sign-up")
-        return unwrap(
-          await authClient.signUp.email({
-            name: data.name ?? "",
-            email,
-            password,
-          }),
-        );
-      if (mode === "sign-in")
-        return unwrap(await authClient.signIn.email({ email, password }));
-      if (mode === "forgot-password")
-        return unwrap(
-          await authClient.requestPasswordReset({
-            email,
-            redirectTo: `${window.location.origin}/reset-password`,
-          }),
-        );
-      return unwrap(
-        await authClient.resetPassword({
-          newPassword: password,
-          token: resetToken,
-        }),
-      );
-    },
-    onSuccess: async () => {
-      analytics.track("auth_flow_completed", { action: mode });
-      if (mode === "sign-in" || mode === "sign-up") {
-        client.clear();
-        publishAuthChange();
-        const target = new URLSearchParams(window.location.search).get(
-          "redirect",
-        );
-        const destination =
-          target?.startsWith("/") &&
-          !target.startsWith("//") &&
-          !target.includes("\\")
-            ? new URL(target, window.location.origin)
-            : new URL("/account", window.location.origin);
-        await navigate({
-          to: destination.pathname,
-          search: Object.fromEntries(destination.searchParams),
-        });
-      } else
-        setNotice(
-          mode === "forgot-password"
-            ? "If this account exists, a reset email has been requested."
-            : "Password reset. You can now sign in.",
-        );
+  const account = demo.data?.account;
+  if (!account) return null;
+  return (
+    <Alert
+      tone="promo"
+      title="Just looking? Try the demo."
+      aria-label="Demo account"
+      action={
+        <Button
+          size="sm"
+          variant="tinted"
+          disabled={busy}
+          onClick={() => onUse(account)}
+        >
+          Open the demo
+        </Button>
+      }
+    >
+      Everything is open, the admin panel included, but nothing can be changed.
+      <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11px]">
+        <dt>Email</dt>
+        <dd className="m-0 select-all font-mono text-foreground">
+          {account.email}
+        </dd>
+        <dt>Password</dt>
+        <dd className="m-0 select-all font-mono text-foreground">
+          {account.password}
+        </dd>
+      </dl>
+    </Alert>
+  );
+}
+
+function SignIn() {
+  const methods = useQuery(authMethodsOptions);
+  const signedIn = useSignedIn();
+  const emailId = useId();
+  const passwordId = useId();
+  const [email, setEmail] = useState(readSearch().email);
+  const [password, setPassword] = useState("");
+  const [useLink, setUseLink] = useState(false);
+  const [sent, setSent] = useState(false);
+  const last = authClient.getLastUsedLoginMethod();
+  const adding = new URLSearchParams(window.location.search).has("add");
+  const signIn = useMutation({
+    mutationFn: async (input: { email: string; password: string }) =>
+      unwrap(await authClient.signIn.email(input)),
+    onSuccess: async (data) => {
+      // A second factor is due: the client plugin moves to /two-factor.
+      if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) return;
+      await signedIn("email");
     },
   });
-  const title = {
-    "sign-in": "Welcome back",
-    "sign-up": "Create your account",
-    "forgot-password": "Reset your password",
-    "reset-password": "Choose a new password",
-  }[mode];
-  return (
-    <main id="main-content" className="auth-page">
-      <Panel title={title}>
-        <Feedback
-          error={
-            invalidReset
-              ? "This reset link is invalid or expired. Request a new reset link."
-              : mutation.error?.message
-          }
-          notice={notice}
+  const magicLink = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await authClient.signIn.magicLink({
+          email,
+          callbackURL: `${window.location.origin}${safeRedirect(readSearch().redirect)}`,
+          newUserCallbackURL: `${window.location.origin}/onboarding`,
+          errorCallbackURL: `${window.location.origin}/sign-in`,
+        }),
+      ),
+    onSuccess: () => {
+      analytics.track("magic_link_requested");
+      setSent(true);
+    },
+  });
+  // Browsers that support it offer saved passkeys right in the email field.
+  // The ref keeps the ceremony from restarting on every render.
+  const signedInRef = useRef(signedIn);
+  signedInRef.current = signedIn;
+  useEffect(() => {
+    if (!methods.data?.passkey) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (
+          !(await window.PublicKeyCredential?.isConditionalMediationAvailable?.()) ||
+          cancelled
+        )
+          return;
+        const result = await authClient.signIn.passkey({ autoFill: true });
+        if (!cancelled && result?.data) await signedInRef.current("passkey");
+      } catch {
+        // Dismissed or unsupported: the form still works.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [methods.data?.passkey]);
+  const linkCallbackError = readSearch().error;
+  if (sent)
+    return (
+      <AuthLayout title="Sign in">
+        <CheckInbox
+          email={email}
+          what="a sign-in link"
+          resending={magicLink.isPending}
+          onResend={() => magicLink.mutate()}
+          onBack={() => setSent(false)}
         />
-        {mode === "sign-in" && demoAccount && (
-          <section className="demo-login" aria-label="Demo account">
-            <p>
-              <strong>Try the demo.</strong> This account can open everything,
-              the admin panel included, but can't change anything.
-            </p>
-            <dl>
-              <dt>Email</dt>
-              <dd>{demoAccount.email}</dd>
-              <dt>Password</dt>
-              <dd>{demoAccount.password}</dd>
-            </dl>
+      </AuthLayout>
+    );
+  const error = signIn.error ?? magicLink.error;
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (useLink) magicLink.mutate();
+    else signIn.mutate({ email, password });
+  }
+  return (
+    <AuthLayout
+      title={adding ? "Add another account" : "Welcome back"}
+      description={
+        adding
+          ? "Sign in to a second account. You can switch between them from your avatar."
+          : "Sign in to pick up where you left off."
+      }
+      footer={
+        <>
+          New here?{" "}
+          <Link
+            to="/sign-up"
+            search={{ redirect: readSearch().redirect }}
+            className="font-[550]"
+          >
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      {linkCallbackError && (
+        <Alert tone="danger">
+          That link has expired or was already used. Sign in again to get a new
+          one.
+        </Alert>
+      )}
+      <DemoAccount
+        busy={signIn.isPending}
+        onUse={(account) => {
+          setEmail(account.email);
+          setPassword(account.password);
+          signIn.mutate(account);
+        }}
+      />
+      <div className="grid gap-4">
+        <QuickSignIn mode="sign-in" />
+        <form className="grid gap-4" onSubmit={submit} noValidate={false}>
+          {error && <Alert tone="danger">{friendlyAuthError(error)}</Alert>}
+          <div className="relative">
+            <Field label="Email" htmlFor={emailId}>
+              <Input
+                id={emailId}
+                inputSize="lg"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                autoComplete="username webauthn"
+                placeholder="you@company.com"
+                required
+              />
+            </Field>
+            {(last === "email" || last === "magic-link") && <LastUsed />}
+          </div>
+          {!useLink && (
+            <Field
+              label="Password"
+              htmlFor={passwordId}
+              labelAction={
+                <Link
+                  to="/forgot-password"
+                  search={{ email: email || undefined }}
+                  className="text-[12px]"
+                >
+                  Forgot password?
+                </Link>
+              }
+            >
+              <PasswordInput
+                id={passwordId}
+                inputSize="lg"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password webauthn"
+                required
+              />
+            </Field>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            block
+            loading={signIn.isPending || magicLink.isPending}
+          >
+            {useLink ? "Email me a sign-in link" : "Sign in"}
+          </Button>
+          {methods.data?.magicLink && (
             <Button
-              type="button"
-              variant="secondary"
-              disabled={mutation.isPending}
+              variant="link"
+              className="justify-self-center text-[13px]"
               onClick={() => {
-                setValue("email", demoAccount.email);
-                setValue("password", demoAccount.password);
-                mutation.mutate(demoAccount);
+                signIn.reset();
+                magicLink.reset();
+                setUseLink((value) => !value);
               }}
             >
-              Sign in to the demo
+              {useLink
+                ? "Use my password instead"
+                : "Email me a link instead — no password"}
             </Button>
-          </section>
-        )}
-        {!invalidReset && (
-          <form onSubmit={handleSubmit((data) => mutation.mutate(data))}>
-            {Object.entries(errors).map(([field, error]) => (
-              <p key={field} className="field-error" role="alert">
-                {error.message}
-              </p>
-            ))}
-            {mode === "sign-up" && (
-              <label>
-                Name
-                <input
-                  {...register("name")}
-                  autoComplete="name"
-                  required
-                  maxLength={100}
-                />
-              </label>
-            )}
-            {mode !== "reset-password" && (
-              <label>
-                Email
-                <input
-                  {...register("email")}
-                  type="email"
-                  autoComplete="email"
-                  required
-                />
-              </label>
-            )}
-            {mode !== "forgot-password" && (
-              <label>
-                Password
-                <input
-                  {...register("password")}
-                  type="password"
-                  autoComplete={
-                    mode === "sign-in" ? "current-password" : "new-password"
-                  }
-                  minLength={12}
-                  required
-                />
-              </label>
-            )}
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending
-                ? "Working…"
-                : {
-                    "sign-in": "Sign in",
-                    "sign-up": "Create account",
-                    "forgot-password": "Send reset link",
-                    "reset-password": "Save new password",
-                  }[mode]}
-            </Button>
-          </form>
-        )}
-        <div className="auth-links">
+          )}
+        </form>
+      </div>
+    </AuthLayout>
+  );
+}
+
+function SignUp() {
+  const navigate = useNavigate();
+  const reset = useResetAuthState();
+  const nameId = useId();
+  const emailId = useId();
+  const passwordId = useId();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState(readSearch().email);
+  const [password, setPassword] = useState("");
+  const [touched, setTouched] = useState(false);
+  const errors = {
+    name: !name.trim()
+      ? "Tell us what to call you."
+      : name.length > 100
+        ? "Use up to 100 characters."
+        : null,
+    email: z.email().safeParse(email).success
+      ? null
+      : "Enter a valid email address.",
+    password:
+      password.length < minPassword
+        ? `Use at least ${minPassword} characters.`
+        : null,
+  };
+  const signUp = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await authClient.signUp.email({
+          name: name.trim(),
+          email,
+          password,
+          callbackURL: `${window.location.origin}/dashboard?verified=1`,
+        }),
+      ),
+    onSuccess: async () => {
+      analytics.track("auth_flow_completed", {
+        action: "sign-up",
+        method: "email",
+      });
+      await reset();
+      const target = readSearch().redirect;
+      await navigate({
+        to: "/onboarding",
+        search: { redirect: target ? safeRedirect(target) : undefined },
+      });
+    },
+  });
+  return (
+    <AuthLayout
+      title="Create your account"
+      description="Free to start. No credit card needed."
+      footer={
+        <>
+          Already have an account?{" "}
           <Link
             to="/sign-in"
-            search={{
-              redirect:
-                new URLSearchParams(window.location.search).get("redirect") ??
-                undefined,
-            }}
+            search={{ redirect: readSearch().redirect }}
+            className="font-[550]"
           >
             Sign in
           </Link>
-          <Link
-            to="/sign-up"
-            search={{
-              redirect:
-                new URLSearchParams(window.location.search).get("redirect") ??
-                undefined,
-            }}
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        <QuickSignIn mode="sign-up" />
+        <form
+          className="grid gap-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            setTouched(true);
+            if (errors.name || errors.email || errors.password) return;
+            signUp.mutate();
+          }}
+        >
+          {signUp.error && (
+            <Alert
+              tone="danger"
+              action={
+                signUp.error &&
+                "code" in signUp.error &&
+                signUp.error.code ===
+                  "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" ? (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link
+                      to="/sign-in"
+                      search={{ email, redirect: readSearch().redirect }}
+                    >
+                      Sign in instead
+                    </Link>
+                  </Button>
+                ) : null
+              }
+            >
+              {friendlyAuthError(signUp.error)}
+            </Alert>
+          )}
+          <Field
+            label="Name"
+            htmlFor={nameId}
+            error={touched ? errors.name : null}
           >
+            <Input
+              id={nameId}
+              inputSize="lg"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="name"
+              placeholder="Ada Lovelace"
+              aria-invalid={(touched && !!errors.name) || undefined}
+              maxLength={100}
+            />
+          </Field>
+          <Field
+            label="Work email"
+            htmlFor={emailId}
+            error={touched ? errors.email : null}
+          >
+            <Input
+              id={emailId}
+              inputSize="lg"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="email"
+              placeholder="you@company.com"
+              aria-invalid={(touched && !!errors.email) || undefined}
+            />
+          </Field>
+          <Field
+            label="Password"
+            htmlFor={passwordId}
+            error={touched && password.length === 0 ? errors.password : null}
+          >
+            <PasswordInput
+              id={passwordId}
+              inputSize="lg"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="new-password"
+              aria-invalid={(touched && !!errors.password) || undefined}
+            />
+            <PasswordStrength password={password} minLength={minPassword} />
+          </Field>
+          <Button type="submit" size="lg" block loading={signUp.isPending}>
             Create account
-          </Link>
-          <Link to="/forgot-password">Forgot password?</Link>
-        </div>
-      </Panel>
-    </main>
+          </Button>
+          <p className="text-center text-(--fr-text-muted) text-[12px] leading-[1.5]">
+            By creating an account you agree to the{" "}
+            <Link to="/$" params={{ _splat: "legal/terms" }}>
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link to="/$" params={{ _splat: "legal/privacy" }}>
+              Privacy Policy
+            </Link>
+            .
+          </p>
+        </form>
+        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[12px] text-muted-foreground">
+          {[
+            "Free plan forever",
+            "Set up in two minutes",
+            "Cancel any time",
+          ].map((item) => (
+            <li key={item} className="flex items-center gap-1.5">
+              <Check className="size-3 text-success" strokeWidth={3} />
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </AuthLayout>
   );
+}
+
+function ForgotPassword() {
+  const emailId = useId();
+  const [email, setEmail] = useState(readSearch().email);
+  const [sent, setSent] = useState(false);
+  const request = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await authClient.requestPasswordReset({
+          email,
+          redirectTo: `${window.location.origin}/reset-password`,
+        }),
+      ),
+    onSuccess: () => setSent(true),
+  });
+  if (sent)
+    return (
+      <AuthLayout title="Reset your password">
+        <CheckInbox
+          email={email}
+          what="a password reset link (if an account exists)"
+          resending={request.isPending}
+          onResend={() => request.mutate()}
+          onBack={() => setSent(false)}
+        />
+      </AuthLayout>
+    );
+  return (
+    <AuthLayout
+      title="Reset your password"
+      description="Enter your account's email and we'll send you a link to choose a new password."
+      footer={
+        <Link
+          to="/sign-in"
+          className="inline-flex items-center gap-1 font-[550]"
+        >
+          <ArrowLeft className="size-3" /> Back to sign in
+        </Link>
+      }
+    >
+      <form
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          request.mutate();
+        }}
+      >
+        {request.error && (
+          <Alert tone="danger">{friendlyAuthError(request.error)}</Alert>
+        )}
+        <Field label="Email" htmlFor={emailId}>
+          <Input
+            id={emailId}
+            inputSize="lg"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="email"
+            required
+            autoFocus
+          />
+        </Field>
+        <Button type="submit" size="lg" block loading={request.isPending}>
+          Send reset link
+        </Button>
+      </form>
+    </AuthLayout>
+  );
+}
+
+function ResetPassword() {
+  const passwordId = useId();
+  const { token, error } = readSearch();
+  const [password, setPassword] = useState("");
+  const [done, setDone] = useState(false);
+  const reset = useMutation({
+    mutationFn: async () =>
+      unwrap(await authClient.resetPassword({ newPassword: password, token })),
+    onSuccess: () => {
+      analytics.track("auth_flow_completed", { action: "reset-password" });
+      setDone(true);
+    },
+  });
+  const invalid = !token || !!error;
+  return (
+    <AuthLayout
+      title={done ? "Password updated" : "Choose a new password"}
+      description={
+        done
+          ? "You can sign in with your new password now."
+          : invalid
+            ? undefined
+            : `Use ${minPassword} or more characters. A short phrase is easier to remember.`
+      }
+      footer={
+        <Link
+          to="/sign-in"
+          className="inline-flex items-center gap-1 font-[550]"
+        >
+          <ArrowLeft className="size-3" /> Back to sign in
+        </Link>
+      }
+    >
+      {done ? (
+        <Button asChild size="lg" block>
+          <Link to="/sign-in">
+            <ShieldCheck /> Sign in
+          </Link>
+        </Button>
+      ) : invalid ? (
+        <Alert
+          tone="danger"
+          title="This reset link is invalid or expired."
+          action={
+            <Button asChild size="sm" variant="secondary">
+              <Link to="/forgot-password">Get a new reset link</Link>
+            </Button>
+          }
+        >
+          Reset links work once and expire after an hour.
+        </Alert>
+      ) : (
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (password.length >= minPassword) reset.mutate();
+          }}
+        >
+          {reset.error && (
+            <Alert tone="danger">{friendlyAuthError(reset.error)}</Alert>
+          )}
+          <Field label="New password" htmlFor={passwordId}>
+            <PasswordInput
+              id={passwordId}
+              inputSize="lg"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="new-password"
+              minLength={minPassword}
+              required
+              autoFocus
+            />
+            <PasswordStrength password={password} minLength={minPassword} />
+          </Field>
+          <Button type="submit" size="lg" block loading={reset.isPending}>
+            Save new password
+          </Button>
+        </form>
+      )}
+    </AuthLayout>
+  );
+}
+
+export function AuthForm({ mode }: { mode: Mode }) {
+  if (mode === "sign-in") return <SignIn />;
+  if (mode === "sign-up") return <SignUp />;
+  if (mode === "forgot-password") return <ForgotPassword />;
+  return <ResetPassword />;
 }

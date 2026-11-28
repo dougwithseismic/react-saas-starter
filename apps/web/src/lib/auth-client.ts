@@ -1,16 +1,43 @@
+import { passkeyClient } from "@better-auth/passkey/client";
 import {
   inferAdditionalFields,
+  lastLoginMethodClient,
+  magicLinkClient,
+  multiSessionClient,
   organizationClient,
+  twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+
+// Set by the router, so a password sign-in that needs a second factor moves
+// to /two-factor without a full page load.
+let twoFactorRedirect: (() => void) | null = null;
+export function onTwoFactorRequired(handler: () => void) {
+  twoFactorRedirect = handler;
+}
+
 export const authClient = createAuthClient({
   baseURL: window.location.origin,
   plugins: [
     organizationClient(),
+    twoFactorClient({
+      onTwoFactorRedirect: () => {
+        if (twoFactorRedirect) twoFactorRedirect();
+        else window.location.assign(`/two-factor${window.location.search}`);
+      },
+    }),
+    passkeyClient(),
+    magicLinkClient(),
+    multiSessionClient(),
+    lastLoginMethodClient(),
     // The server's app-wide role. It only decides what the menu shows; the
-    // server checks it on every admin request.
+    // server checks it on every admin request. onboardedAt is set when the
+    // user finishes the first-run flow.
     inferAdditionalFields({
-      user: { role: { type: "string", required: false, input: false } },
+      user: {
+        role: { type: "string", required: false, input: false },
+        onboardedAt: { type: "date", required: false },
+      },
     }),
   ],
 });

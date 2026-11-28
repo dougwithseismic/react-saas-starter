@@ -7,6 +7,7 @@ import {
 } from "../../src/modules/analytics/analytics.js";
 import {
   createEmailSender,
+  emailConfigured,
   missingEmailSettings,
 } from "../../src/modules/auth/email.js";
 
@@ -62,6 +63,42 @@ test("Loops sends semantic template variables without marketing audience enrollm
       organizationName: "Team",
     },
   });
+});
+test("magic links use their own template and stay optional", async () => {
+  const requests: Record<string, unknown>[] = [];
+  const transport = (async (_url, options) => {
+    requests.push(JSON.parse(String(options?.body)));
+    return Response.json({ success: true });
+  }) as typeof fetch;
+  const message = {
+    kind: "magicLink" as const,
+    email: "test@example.com",
+    name: "Sam",
+    url: "http://localhost:4300/api/auth/magic-link/verify?token=t",
+  };
+  // Unset, it refuses like any unconfigured kind and the start-up warning
+  // doesn't name it: the sign-in page just doesn't offer magic links.
+  assert.equal(emailConfigured(env, "magicLink"), false);
+  await assert.rejects(
+    createEmailSender(env, transport)(message),
+    /not configured/,
+  );
+  assert.deepEqual(missingEmailSettings(env), []);
+  const configured = { ...env, LOOPS_MAGIC_LINK_TEMPLATE_ID: "magic" };
+  assert.equal(emailConfigured(configured, "magicLink"), true);
+  assert.equal(
+    emailConfigured({ ...configured, LOOPS_API_KEY: undefined }, "magicLink"),
+    false,
+  );
+  await createEmailSender(configured, transport)(message);
+  assert.deepEqual(requests, [
+    {
+      transactionalId: "magic",
+      email: "test@example.com",
+      addToAudience: false,
+      dataVariables: { url: message.url, name: "Sam" },
+    },
+  ]);
 });
 test("Loops missing template and provider outage return safe failures", async () => {
   const message = {

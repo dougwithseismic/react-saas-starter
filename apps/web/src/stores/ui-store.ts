@@ -7,10 +7,16 @@ type UiState = {
   navigationOpen: boolean;
   /** The latest changelog day this browser has seen, for the "New" marker. */
   changelogSeen: string | null;
+  /** The ⌘K command menu. */
+  commandOpen: boolean;
+  /** Getting-started checklists this browser has hidden, by user id. */
+  checklistHidden: string[];
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
   markChangelogSeen: (date: string) => void;
+  setCommandOpen: (open: boolean) => void;
+  hideChecklist: (userId: string) => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -18,6 +24,8 @@ export const useUiStore = create<UiState>()(
       theme: "system",
       navigationOpen: false,
       changelogSeen: null,
+      commandOpen: false,
+      checklistHidden: [],
       setTheme: (theme) => set({ theme }),
       toggleNavigation: () =>
         set((state) => ({ navigationOpen: !state.navigationOpen })),
@@ -28,12 +36,18 @@ export const useUiStore = create<UiState>()(
             ? state
             : { changelogSeen: date },
         ),
+      setCommandOpen: (open) => set({ commandOpen: open }),
+      hideChecklist: (userId) =>
+        set((state) => ({
+          checklistHidden: [...new Set([...state.checklistHidden, userId])],
+        })),
     }),
     {
       name: "ui-preferences",
       partialize: (state) => ({
         theme: state.theme,
         changelogSeen: state.changelogSeen,
+        checklistHidden: state.checklistHidden,
       }),
     },
   ),

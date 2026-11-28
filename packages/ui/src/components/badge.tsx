@@ -18,6 +18,10 @@ export const badgeVariants = cva(
           "h-5 rounded-sm bg-(--fr-warning)/10 pr-[5px] pl-[5px] text-(--fr-warning)",
         destructive:
           "h-5 rounded-sm bg-(--fr-destructive-dimmed) pr-[5px] pl-[5px] text-destructive",
+        success:
+          "h-5 rounded-sm bg-success-dimmed pr-[5px] pl-[5px] text-success",
+        outline:
+          "h-5 rounded-sm border border-(--fr-card-border) px-[5px] text-muted-foreground",
         component:
           "h-5 rounded-sm bg-(--fr-component)/10 px-[5px] text-(--fr-component)",
       },
