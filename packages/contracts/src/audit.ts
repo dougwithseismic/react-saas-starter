@@ -25,6 +25,8 @@ export const auditActions = {
   "page.published": "Published a page",
   "page.unpublished": "Unpublished a page",
   "page.deleted": "Deleted a page",
+  "site.settings_updated": "Changed the site settings",
+  "site.redirect_removed": "Stopped a redirect",
   "experiment.created": "Created an experiment",
   "experiment.updated": "Edited an experiment",
   "experiment.variant_updated": "Edited a variant",

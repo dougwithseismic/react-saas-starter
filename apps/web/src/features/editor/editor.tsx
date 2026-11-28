@@ -248,6 +248,13 @@ function PageDetails({ page }: { page: Page }) {
           onBlur={(event) => commit("slug", event.target.value)}
         />
       </PropertyRow>
+      {page.status === "published" &&
+        slug.trim() &&
+        slug.trim() !== page.slug && (
+          <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
+            {pagePath(page.slug)} will send visitors to the new address.
+          </p>
+        )}
       <div className="grid gap-2.5 py-1.25 pl-2.5">
         <label htmlFor="page-description" className="text-label">
           Description

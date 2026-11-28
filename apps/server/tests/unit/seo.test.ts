@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { headFor, headHtml, sitePageStructuredData } from "@repo/contracts";
+import {
+  headFor,
+  headHtml,
+  sitePageStructuredData,
+  siteSettingsInputSchema,
+} from "@repo/contracts";
 import { Hono } from "hono";
 import {
   llmsFullTxt,
@@ -25,6 +30,7 @@ import {
   stylesFor,
 } from "../../src/modules/seo/renderer.js";
 import { seoRoutes } from "../../src/modules/seo/routes.js";
+import { siteInfo } from "../../src/modules/seo/sources.js";
 
 const origin = "https://example.com";
 const identity = { name: "Acme", summary: "Tools for teams." };
@@ -414,4 +420,122 @@ test("the card route answers a marked PNG with an ETag, and 304 when it matches"
   assert.equal(again.status, 304);
   const bad = await root.request("/og/pricing.svg");
   assert.equal(bad.status, 404);
+});
+
+test("a renamed page's old address answers 301 with the query kept, before any render", async () => {
+  let renders = 0;
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [],
+      renderer: renderer(async () => {
+        renders += 1;
+        return result();
+      }),
+      redirects: async (path) => (path === "/old-pricing" ? "/pricing" : null),
+    }),
+  );
+  const moved = await root.request("/old-pricing/?ref=x", page);
+  assert.equal(moved.status, 301);
+  assert.equal(moved.headers.get("Location"), "/pricing?ref=x");
+  assert.equal(moved.headers.get("X-Render"), "on");
+  assert.equal(renders, 0);
+  assert.equal((await root.request("/pricing", page)).status, 200);
+});
+
+test("site settings take a pasted Search Console tag and refuse unsafe images", () => {
+  const base = {
+    name: " Acme ",
+    summary: "",
+    shareImage: "",
+    robots: "User-agent: X\r\nDisallow: /\r\n",
+    googleVerification:
+      '<meta name="google-site-verification" content="abc_DEF-123" />',
+  };
+  const parsed = siteSettingsInputSchema.parse(base);
+  assert.equal(parsed.name, "Acme");
+  assert.equal(parsed.googleVerification, "abc_DEF-123");
+  assert.equal(parsed.robots, "User-agent: X\nDisallow: /");
+  for (const shareImage of ["/share.png", "https://cdn.example.com/a.png"])
+    assert.ok(
+      siteSettingsInputSchema.safeParse({ ...base, shareImage }).success,
+    );
+  for (const shareImage of [
+    "http://x.com/a.png",
+    "javascript:alert(1)",
+    "a.png",
+    "//evil.example/a.png",
+  ])
+    assert.ok(
+      !siteSettingsInputSchema.safeParse({ ...base, shareImage }).success,
+    );
+  assert.ok(
+    !siteSettingsInputSchema.safeParse({
+      ...base,
+      googleVerification: '"><script>',
+    }).success,
+  );
+});
+
+test("site info prefers saved settings, then the home page, then the defaults", async () => {
+  const home = [
+    { slug: "home", title: "Home title", description: "Home line" },
+  ];
+  const published = async () => home as never;
+  const blank = {
+    name: "",
+    summary: "",
+    shareImage: "",
+    robots: "",
+    googleVerification: "",
+    updatedAt: null,
+  };
+  const fromHome = siteInfo(published, { current: async () => blank });
+  assert.deepEqual(await fromHome.identity(), {
+    name: "Home title",
+    summary: "Home line",
+    robots: "",
+  });
+  const saved = siteInfo(published, {
+    current: async () => ({
+      ...blank,
+      name: "Acme",
+      shareImage: "/share.png",
+      googleVerification: "tok",
+    }),
+  });
+  assert.deepEqual(await saved.publicSite(), {
+    name: "Acme",
+    shareImage: "/share.png",
+    googleVerification: "tok",
+  });
+  assert.equal((await saved.identity()).summary, "Home line");
+});
+
+test("the head carries the verification tag and makes a path share image absolute", () => {
+  const head = headFor({
+    origin,
+    path: "/pricing",
+    title: "Pricing",
+    description: "",
+    image: "/share.png",
+    googleVerification: "tok",
+  });
+  const meta = (key: string) =>
+    head.meta.find(
+      (m) =>
+        ("property" in m && m.property === key) ||
+        ("name" in m && m.name === key),
+    );
+  assert.equal(
+    (meta("og:image") as { content: string }).content,
+    `${origin}/share.png`,
+  );
+  assert.equal(meta("og:image:width"), undefined);
+  assert.equal(
+    (meta("google-site-verification") as { content: string }).content,
+    "tok",
+  );
 });

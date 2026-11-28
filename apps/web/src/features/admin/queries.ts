@@ -9,7 +9,9 @@ import {
   handbookPageSchema,
   handbookSearchSchema,
   pageListSchema,
+  pageRedirectListSchema,
   pageSchema,
+  siteSettingsSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -127,3 +129,15 @@ export const handbookSearchOptions = (q: string) =>
       ),
     enabled: q.trim().length >= 2,
   });
+
+export const siteKey = [...adminKey, "site"] as const;
+export const siteSettingsOptions = queryOptions({
+  queryKey: [...siteKey, "settings"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/settings", siteSettingsSchema, signal),
+});
+export const redirectsOptions = queryOptions({
+  queryKey: [...siteKey, "redirects"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/redirects", pageRedirectListSchema, signal),
+});

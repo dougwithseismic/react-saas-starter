@@ -49,10 +49,12 @@ import { createHandbook } from "./modules/handbook/service.js";
 import { createPages } from "./modules/pages/service.js";
 import { createRenderer } from "./modules/seo/renderer.js";
 import { seoRoutes } from "./modules/seo/routes.js";
+import { createSiteSettings } from "./modules/seo/settings.js";
 import {
-  pagesIdentity,
   pagesSource,
   publishedPages,
+  publishedRedirects,
+  siteInfo,
 } from "./modules/seo/sources.js";
 import { apiRoutes } from "./routes/index.js";
 export function createApp(
@@ -131,9 +133,18 @@ export function createApp(
         app.request(path, { headers: { Accept: "application/json" } }),
       ),
   });
+  const pages = createPages(db);
+  const published = publishedPages(pages);
+  const redirects = publishedRedirects(pages);
+  const siteSettings = createSiteSettings(db);
+  const site = siteInfo(published, siteSettings);
   const clearRendered: MiddlewareHandler = async (c, next) => {
     await next();
-    if (c.req.method !== "GET" && c.res.ok) renderer.clear();
+    if (c.req.method !== "GET" && c.res.ok) {
+      renderer.clear();
+      published.clear();
+      redirects.clear();
+    }
   };
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", clearRendered);
@@ -161,7 +172,6 @@ export function createApp(
       },
     ],
   });
-  const pages = createPages(db);
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
@@ -169,6 +179,9 @@ export function createApp(
       events,
       audit,
       pages,
+      siteSettings,
+      site,
+      redirects,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -199,13 +212,13 @@ export function createApp(
   registerDocumentation(app, auth);
   // Public pages as HTML, and the files crawlers read (PRD 33). Last, so
   // every API route matches first.
-  const published = publishedPages(pages);
   app.route(
     "/",
     seoRoutes({
       origin: env.APP_ORIGIN,
       sources: [pagesSource(published)],
-      identity: pagesIdentity(published),
+      identity: site.identity,
+      redirects,
       renderer,
       logger,
     }),

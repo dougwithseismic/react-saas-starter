@@ -35,6 +35,7 @@ import {
   CreditCard,
   FileText,
   FlaskConical,
+  Globe,
   Handshake,
   LayoutGrid,
   ScrollText,
@@ -62,6 +63,7 @@ export const adminSections = [
     count: "activeSubscriptions",
   },
   { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
+  { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
   { to: "/admin/analytics", label: "Analytics", icon: ChartLine, count: null },
   {
     to: "/admin/experiments",

@@ -12,7 +12,7 @@ import type { SiteResult } from "./queries";
 export function siteHead(data: SiteResult | undefined, pathname: string) {
   if (!data) return routeHead({ meta: [], links: [] });
   const origin = siteOrigin();
-  const { page } = data;
+  const { page, site } = data;
   return routeHead(
     headFor({
       origin,
@@ -20,11 +20,15 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       title: page.title,
       description: page.description,
       noindex: data.missing,
+      siteName: site?.name,
+      image: site?.shareImage || undefined,
+      googleVerification: site?.googleVerification || undefined,
       structuredData: data.missing
         ? []
         : sitePageStructuredData({
             origin,
             slug: page.slug,
+            siteName: site?.name,
             title: page.title,
             description: page.description,
             content: page.content,

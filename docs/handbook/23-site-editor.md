@@ -44,7 +44,9 @@ words joined by single hyphens, up to four parts split by `/` (`pageSlugSchema` 
 `packages/contracts/src/pages.ts`). First segments the app routes itself (`reservedPaths` in
 `packages/contracts/src/site.ts`: `account`, `admin`, `api`, `p`, `sign-in` and others) are
 refused. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`legacyPage` in
-`apps/web/src/app/router.tsx`).
+`apps/web/src/app/router.tsx`). Changing a published page's address keeps the old one working
+with a 301 to the new one; the editor says so under the Address field, and the redirects are
+listed in Admin → Site settings (see 25-seo-and-crawlers).
 
 **Shared header and footer.** The pages `site-header` and `site-footer` (`siteParts`) are
 drawn around every public page. They are edited like other pages but have no address of their

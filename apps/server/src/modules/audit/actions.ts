@@ -119,6 +119,18 @@ export const auditRules: AuditRule[] = [
     action: "page.deleted",
     target: { type: "page", param: "pageId" },
   },
+  // Site settings and redirects (the redirect's old address is in the
+  // request's query).
+  {
+    method: "PUT",
+    path: "/api/admin/site/settings",
+    action: "site.settings_updated",
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/site/redirects",
+    action: "site.redirect_removed",
+  },
   // Experiments.
   {
     method: "POST",

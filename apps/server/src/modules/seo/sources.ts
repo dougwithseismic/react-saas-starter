@@ -1,6 +1,13 @@
-import { homeSlug, pagePath, pageText, siteDefaults } from "@repo/contracts";
+import {
+  homeSlug,
+  type PublicSite,
+  pagePath,
+  pageText,
+  siteDefaults,
+} from "@repo/contracts";
 import type { Pages } from "../pages/service.js";
 import type { SeoSource, SiteIdentity } from "./files.js";
+import type { SiteSettingsStore } from "./settings.js";
 
 /**
  * Published pages, read once for every file and request within ten seconds,
@@ -9,7 +16,7 @@ import type { SeoSource, SiteIdentity } from "./files.js";
 export function publishedPages(pages: Pages, ttl = 10_000) {
   let last: { at: number; list: ReturnType<Pages["publishedPages"]> } | null =
     null;
-  return () => {
+  const read = () => {
     if (!last || Date.now() - last.at > ttl)
       last = { at: Date.now(), list: pages.publishedPages() };
     const current = last;
@@ -18,8 +25,38 @@ export function publishedPages(pages: Pages, ttl = 10_000) {
     });
     return current.list;
   };
+  /** Forgets the list, after an admin change. */
+  const clear = () => {
+    last = null;
+  };
+  return Object.assign(read, { clear });
 }
 type Published = ReturnType<typeof publishedPages>;
+
+/**
+ * Old addresses of published pages and where each now lives, read at most
+ * once every ten seconds.
+ */
+export function publishedRedirects(
+  pages: Pick<Pages, "redirectMap">,
+  ttl = 10_000,
+) {
+  let last: { at: number; map: Promise<Map<string, string>> } | null = null;
+  const find = async (path: string) => {
+    if (!last || Date.now() - last.at > ttl)
+      last = { at: Date.now(), map: pages.redirectMap() };
+    const current = last;
+    current.map.catch(() => {
+      if (last === current) last = null;
+    });
+    return (await current.map).get(path) ?? null;
+  };
+  /** Forgets the redirects, after an admin change. */
+  const clear = () => {
+    last = null;
+  };
+  return Object.assign(find, { clear });
+}
 
 /** Published site pages, for the sitemap and llms files. */
 export function pagesSource(published: Published): SeoSource {
@@ -39,15 +76,44 @@ export function pagesSource(published: Published): SeoSource {
 }
 
 /**
- * The site's name and summary: the published home page's title and
- * description, or the starter's defaults before the template is installed.
+ * The site's name, summary and the rest of what Site settings holds, with
+ * empty settings falling back to the published home page's title and
+ * description, then the starter's defaults.
  */
-export function pagesIdentity(published: Published) {
-  return async (): Promise<SiteIdentity> => {
-    const home = (await published()).find((page) => page.slug === homeSlug);
+export function siteInfo(
+  published: () => ReturnType<Published>,
+  settings?: Pick<SiteSettingsStore, "current">,
+) {
+  async function resolve() {
+    const [list, saved] = await Promise.all([published(), settings?.current()]);
+    const home = list.find((page) => page.slug === homeSlug);
     return {
-      name: home?.title || siteDefaults.name,
-      summary: home?.description || siteDefaults.summary,
+      name: saved?.name || home?.title || siteDefaults.name,
+      summary: saved?.summary || home?.description || siteDefaults.summary,
+      robots: saved?.robots ?? "",
+      shareImage: saved?.shareImage ?? "",
+      googleVerification: saved?.googleVerification ?? "",
     };
+  }
+  return {
+    /** For robots, llms files and share cards. */
+    async identity(): Promise<SiteIdentity> {
+      const { name, summary, robots } = await resolve();
+      return { name, summary, robots };
+    },
+    /** For every public page's head. */
+    async publicSite(): Promise<PublicSite> {
+      const { name, shareImage, googleVerification } = await resolve();
+      return { name, shareImage, googleVerification };
+    },
+    /** What empty settings fall back to, for the admin form. */
+    async defaults() {
+      const home = (await published()).find((page) => page.slug === homeSlug);
+      return {
+        name: home?.title || siteDefaults.name,
+        summary: home?.description || siteDefaults.summary,
+      };
+    },
   };
 }
+export type SiteInfo = ReturnType<typeof siteInfo>;

@@ -1,5 +1,11 @@
-import { notFoundSlug, type SitePage, sitePageSchema } from "@repo/contracts";
+import {
+  notFoundSlug,
+  pageMovedSchema,
+  type SitePage,
+  sitePageSchema,
+} from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
+import { redirect } from "@tanstack/react-router";
 import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
@@ -32,6 +38,18 @@ async function fetchSite(path: string, signal?: AbortSignal) {
   }
 }
 
+const movedOptions = (path: string) =>
+  queryOptions({
+    queryKey: ["site-page-moved", path],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/pages/moved?path=${encodeURIComponent(path)}`,
+        pageMovedSchema,
+        signal,
+      ),
+    staleTime: 60_000,
+  });
+
 export const siteOptions = (path: string) =>
   queryOptions<SiteResult>({
     queryKey: ["site-page", path],
@@ -51,6 +69,15 @@ export async function loadSite(
   preload = false,
 ) {
   const data = await queryClient.ensureQueryData(siteOptions(pathname));
+  // A renamed page's old address, reached by a link inside the app: follow
+  // it like the server's 301. The server answers full loads itself.
+  if (data?.missing && !preload && !ssrContext()) {
+    const moved = await queryClient
+      .ensureQueryData(movedOptions(pathname))
+      .catch(() => null);
+    if (moved?.to)
+      throw redirect({ href: `${moved.to}${search}`, replace: true });
+  }
   const ids = experimentIdsFor(data?.experiments ?? [], search);
   // A server render shows the control: bots get it, and the browser swaps in
   // the visitor's arm before showing the test (see SplitTest).

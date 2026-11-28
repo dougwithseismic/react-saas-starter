@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
+import { publicSiteSchema } from "./seo.js";
 import { reservedPaths, siteBlockNames, sitePartBlockNames } from "./site.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
@@ -321,12 +322,16 @@ export const publicPageSchema = z.object({
 export type PublicPage = z.infer<typeof publicPageSchema>;
 
 /** A public page with the site's shared header and footer, when published. */
+/** Where a renamed page's old address now goes, or null. */
+export const pageMovedSchema = z.object({ to: z.string().nullable() });
 export const sitePageSchema = z.object({
   page: publicPageSchema,
   header: publicPageSchema.nullable(),
   footer: publicPageSchema.nullable(),
   // Running experiments on this page; the browser asks for its variants.
   experiments: z.array(z.string()).optional(),
+  // The site's name, share image and verification token for the head.
+  site: publicSiteSchema.optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

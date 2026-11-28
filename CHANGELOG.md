@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+### Site settings, and renamed pages keep their old links (PRD 33) · New
+- Admin → Site settings sets your site's name and one-line summary, a share image for every
+  link, your Google Search Console tag and extra robots.txt lines. A live preview shows how a
+  link to your site will look in a chat as you type.
+- Change a published page's address and its old address now sends visitors and search engines
+  to the new one, so links people shared keep working. The editor tells you before you save.
+- Every redirect is listed in Site settings, where you can stop one.
+- Try it: Admin → Site settings.
+
 ### Every page shares with its own card (PRD 33) · New
 - Paste a link to any page into Slack, LinkedIn, X or iMessage and it shows a card with the page's
   title and description in the site's own colours and type.
