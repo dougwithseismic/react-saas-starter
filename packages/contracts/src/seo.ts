@@ -27,6 +27,28 @@ export const siteDefaults = {
     "A React SaaS starter with accounts, billing, affiliates, an admin panel, a page editor and A/B tests.",
 } as const;
 
+/**
+ * The app's own screens: served as the plain shell with `noindex` and kept
+ * out of robots.txt. Public sections that reserve a slug (like `tools`) stay
+ * out of this list, so they render and get crawled.
+ */
+export const appPaths = [
+  "account",
+  "admin",
+  "affiliates",
+  "api",
+  "dashboard",
+  "forgot-password",
+  "invitations",
+  "onboarding",
+  "organisations",
+  "p",
+  "reset-password",
+  "sign-in",
+  "sign-up",
+  "two-factor",
+] as const;
+
 /** Bots the default robots.txt welcomes by name (search and assistants). */
 export const welcomedBots = [
   "Googlebot",

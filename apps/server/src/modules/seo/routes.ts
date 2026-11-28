@@ -1,4 +1,4 @@
-import { reservedPaths } from "@repo/contracts";
+import { appPaths } from "@repo/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -22,7 +22,7 @@ type Deps = {
 
 // Paths the API and its docs own; never rendered as pages.
 const backendPath = /^\/(api|docs|openapi\.json|health|r)(\/|$)/;
-const appPath = new RegExp(`^/(${reservedPaths.join("|")})(/|$)`);
+const appPath = new RegExp(`^/(${appPaths.join("|")})(/|$)`);
 // Files and anything with an extension other than a page.
 const filePath = /\.[a-z0-9]{1,8}$/i;
 

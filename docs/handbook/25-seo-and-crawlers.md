@@ -12,7 +12,7 @@ title, description, canonical address, Open Graph and Twitter tags, and structur
 (JSON-LD). Crawlers that don't run JavaScript (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot)
 read the same page a visitor sees, and visitors see it painted before the JavaScript arrives.
 An address with no page answers 404 with the not-found page and `noindex`. The app's own paths
-(`/admin`, `/account`, sign-in and the rest of `reservedPaths`) answer the plain app shell with
+(`/admin`, `/account`, sign-in and the rest of `appPaths` in `packages/contracts/src/seo.ts`) answer the plain app shell with
 `noindex`.
 
 Around the pages, the server answers four files built from published content only:
@@ -144,8 +144,9 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
   or during render. Guard browser-only work with `isBrowser` from `lib/ssr.ts` or put it in an
   effect.
 - Unpublished pages never appear in the files: sources return published content only.
-- Keep `reservedPaths` in step with the app's routes; they decide what renders and what robots
-  disallows.
+- A signed-in screen goes in `appPaths` (shell, `noindex`, disallowed in robots). A public section
+  that only needs its slug kept from site pages goes in `reservedPaths` alone, so it still renders
+  and gets crawled.
 
 ## Check it
 

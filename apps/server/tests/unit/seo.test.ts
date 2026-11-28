@@ -66,6 +66,9 @@ test("robots.txt welcomes crawlers, keeps them out of the app and names the site
   assert.match(text, /^Allow: \/$/m);
   assert.match(text, /^Disallow: \/admin\/$/m);
   assert.match(text, /^Disallow: \/account\/$/m);
+  assert.match(text, /^Disallow: \/dashboard\/$/m);
+  // Reserved for a public section, not an app screen.
+  assert.doesNotMatch(text, /Disallow: \/tools/);
   assert.match(text, /^User-agent: X$/m);
   assert.match(text, /^Sitemap: https:\/\/example\.com\/sitemap\.xml$/m);
 });

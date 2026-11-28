@@ -5,8 +5,8 @@
  */
 import {
   absoluteUrl,
+  appPaths,
   escapeHtml,
-  reservedPaths,
   siteDefaults,
   welcomedBots,
 } from "@repo/contracts";
@@ -45,8 +45,8 @@ export function robotsTxt(origin: string, identity: SiteIdentity) {
     `# ${welcomedBots.join(", ")}.`,
     "User-agent: *",
     "Allow: /",
-    ...reservedPaths.map((path) => `Disallow: /${path}/`),
-    ...reservedPaths.map((path) => `Disallow: /${path}$`),
+    ...appPaths.map((path) => `Disallow: /${path}/`),
+    ...appPaths.map((path) => `Disallow: /${path}$`),
   ];
   if (identity.robots?.trim()) lines.push("", identity.robots.trim());
   lines.push("", `Sitemap: ${absoluteUrl(origin, "/sitemap.xml")}`, "");
