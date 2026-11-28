@@ -2,6 +2,19 @@
 
 ## 2026-11-28
 
+### Free calculators and a Book a call section (PRD 36) · New
+- `/tools` opens with two free calculators: how long an A/B test needs to find a lift, and what
+  your MRR will be in a year from price, visitors, conversion and churn.
+- Answers move as you type or drag, and the biggest number on the page explains itself in one
+  sentence. Nothing is stored: the numbers live in the link, so Copy link shares the exact result.
+- Each answer comes with a next step that fits it: run a long test as a bandit, test your price
+  when price is your biggest lever, and so on.
+- A new Book a call section opens your Cal.com calendar in the page, with the visitor's result and
+  the page they came from already in the booking notes. Without a calendar link it falls back to
+  email. Set the link on the contact page's section.
+- "Used a free tool" and "Opened the booking calendar" can be experiment goals.
+- Try it: open /tools.
+
 ### Site settings, and renamed pages keep their old links (PRD 33) · New
 - Admin → Site settings sets your site's name and one-line summary, a share image for every
   link, your Google Search Console tag and extra robots.txt lines. A live preview shows how a

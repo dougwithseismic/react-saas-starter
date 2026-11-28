@@ -1,0 +1,497 @@
+/*
+ * The free tools, in the site template's language (kit/site.css): ink on
+ * white, the grey card frame, lime for what's live, the display face for the
+ * result. Breakpoints are the page container's (1280 and 810).
+ */
+@layer components {
+  .tools-page {
+    --tools-radius: 4px;
+  }
+  /* The app's base styles dress inputs and buttons; the tools start bare. */
+  .tools-page :where(input, button) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    outline: none;
+    width: auto;
+    height: auto;
+    min-height: 0;
+  }
+  .tools-page :where(button) {
+    cursor: pointer;
+  }
+  .tools-page :focus-visible {
+    outline: 2px solid var(--ink-2);
+    outline-offset: 2px;
+  }
+
+  /*
+   * Inputs beside the result on desktop, staying in view while the detail
+   * scrolls. On phones the result comes first, then the inputs, then the
+   * detail, and a bar carries the result down the inputs.
+   */
+  .tools-layout {
+    display: grid;
+    grid-template-columns: 420px minmax(0, 1fr);
+    grid-template-areas:
+      "inputs result"
+      "inputs details";
+    column-gap: 96px;
+    row-gap: 56px;
+    align-items: start;
+  }
+  .tools-layout-inputs {
+    grid-area: inputs;
+    position: sticky;
+    top: 122px;
+  }
+  .tools-layout-result {
+    grid-area: result;
+  }
+  .tools-layout-details {
+    grid-area: details;
+  }
+
+  /* The inputs card: the grey frame around a white panel. */
+  .tools-panel {
+    border-radius: var(--tools-radius);
+    background: var(--line);
+    padding: 2px 2px 12px;
+  }
+  .tools-panel-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    border-radius: 2px;
+    background: #fff;
+    padding: 32px;
+  }
+
+  .tools-field {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* The number beside a slider: big enough to read, underlined like a field. */
+  .tools-number {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 2px;
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 0.3s var(--ease-tween);
+  }
+  .tools-number:focus-within {
+    border-color: var(--ink-2);
+  }
+  .tools-number > span {
+    color: var(--muted);
+  }
+  .tools-number input {
+    min-width: 2ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .tools-page .tools-number input:focus-visible {
+    outline: none;
+  }
+
+  /* A thin track that fills in ink up to the thumb, and a white thumb ringed in ink. */
+  .tools-range {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    height: 24px;
+    background: transparent;
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+  .tools-range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 4px;
+    background: linear-gradient(
+      to right,
+      var(--ink-2) var(--fill),
+      var(--line) var(--fill)
+    );
+  }
+  .tools-range::-moz-range-track {
+    height: 4px;
+    border-radius: 4px;
+    background: var(--line);
+  }
+  .tools-range::-moz-range-progress {
+    height: 4px;
+    border-radius: 4px;
+    background: var(--ink-2);
+  }
+  .tools-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -9px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow:
+      inset 0 0 0 2px var(--ink-2),
+      0 1px 3px #0b242733;
+    transition:
+      transform 0.25s var(--ease-tween),
+      background-color 0.25s var(--ease-tween);
+  }
+  .tools-range::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow:
+      inset 0 0 0 2px var(--ink-2),
+      0 1px 3px #0b242733;
+  }
+  .tools-range:hover::-webkit-slider-thumb,
+  .tools-range:active::-webkit-slider-thumb {
+    background: var(--lime);
+    transform: scale(1.1);
+  }
+  .tools-range:hover::-moz-range-thumb,
+  .tools-range:active::-moz-range-thumb {
+    background: var(--lime);
+  }
+  .tools-page .tools-range:focus-visible {
+    outline: none;
+  }
+  .tools-range:focus-visible::-webkit-slider-thumb {
+    box-shadow:
+      inset 0 0 0 2px var(--ink-2),
+      0 0 0 4px var(--lime);
+  }
+  .tools-range:focus-visible::-moz-range-thumb {
+    box-shadow:
+      inset 0 0 0 2px var(--ink-2),
+      0 0 0 4px var(--lime);
+  }
+
+  .tools-segmented {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 2px;
+    border-radius: var(--tools-radius);
+    background: var(--line);
+    padding: 2px;
+  }
+  .tools-segmented button {
+    height: 40px;
+    border-radius: 2px;
+    background: #fff;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    transition:
+      background-color 0.3s var(--ease-tween),
+      color 0.3s var(--ease-tween);
+  }
+  .tools-segmented button:hover {
+    background: var(--mint);
+  }
+  .tools-segmented button[aria-checked="true"] {
+    background: var(--ink-2);
+    color: #fff;
+  }
+
+  /* The result: a display number that moves softly when it changes. */
+  .tools-headline {
+    font-family: var(--font-display);
+    font-size: 144px;
+    line-height: 0.95;
+    letter-spacing: -0.07em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .tools-headline-label {
+    font-family: var(--font-display);
+    font-size: 36px;
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+    color: var(--muted);
+  }
+
+  .tools-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    border-radius: 100px;
+    padding: 0 18px;
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink-2);
+    transition:
+      background-color 0.3s var(--ease-tween),
+      box-shadow 0.3s var(--ease-tween);
+  }
+  .tools-copy:hover {
+    background: var(--lime);
+    box-shadow: inset 0 0 0 1px var(--lime);
+  }
+
+  .tools-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    border-radius: var(--tools-radius);
+    background: var(--line);
+    padding: 2px;
+  }
+  .tools-stat {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+    border-radius: 2px;
+    background: #fff;
+    padding: 18px 20px;
+  }
+
+  /* Rows a visitor can click to try another value. */
+  .tools-rows {
+    display: flex;
+    flex-direction: column;
+  }
+  .tools-rows > * + * {
+    border-top: 1px solid var(--line);
+  }
+  .tools-row {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 4px;
+    text-align: left;
+    transition: background-color 0.25s var(--ease-tween);
+  }
+  button.tools-row:hover {
+    background: var(--mint);
+  }
+  .tools-row[aria-current="true"] {
+    background: var(--mint);
+    box-shadow: inset 3px 0 0 var(--ink-2);
+    padding-left: 14px;
+  }
+  .tools-row-cue {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 0.25s var(--ease-tween);
+  }
+  button.tools-row:hover .tools-row-cue,
+  button.tools-row:focus-visible .tools-row-cue {
+    opacity: 1;
+  }
+
+  /* The week strip: one block per week of the test, filled day by day. */
+  .tools-weeks {
+    display: grid;
+    grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+    gap: 4px;
+  }
+  .tools-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .tools-day {
+    height: 28px;
+    border-radius: 2px;
+    background: var(--line);
+    transform-origin: bottom;
+    transition: background-color 0.35s var(--ease-tween);
+  }
+  .tools-day[data-on] {
+    background: var(--ink-2);
+  }
+  .tools-day[data-pad] {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--ink-2) 0 1.5px,
+      transparent 1.5px 5px
+    );
+    opacity: 0.45;
+  }
+
+  /* The next step: the lime card. */
+  .tools-next {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 40px;
+    border-radius: var(--tools-radius);
+    background: var(--lime);
+    padding: 48px;
+    color: var(--ink);
+  }
+  .tools-next .site-btn:hover {
+    background: #fff;
+  }
+  .tools-next .site-btn:hover::after {
+    border-color: #fff;
+  }
+  .tools-next .site-btn[data-variant="outline-dark"]::after {
+    border-color: var(--ink-2);
+  }
+
+  /* The index's cards. */
+  .tools-card {
+    position: relative;
+    display: flex;
+    min-height: 420px;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 40px;
+    border-radius: 2px;
+    background: #fff;
+    padding: 36px;
+    transition: background-color 0.4s var(--ease-tween);
+  }
+  .tools-card:hover {
+    background: var(--mint);
+  }
+  .tools-card .site-btn-arrow {
+    transition: transform 0.4s var(--ease-tween);
+  }
+  .tools-card:hover .site-btn {
+    background: var(--lime);
+    color: var(--ink-2);
+  }
+  .tools-card:hover .site-btn::after {
+    border-color: var(--lime);
+  }
+  .tools-card:hover .site-btn-arrow {
+    transform: rotate(45deg);
+  }
+
+  /* On phones the result follows you down the inputs as a bar. */
+  .tools-bar {
+    position: fixed;
+    inset: auto 12px 12px;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-radius: 100px;
+    background: var(--ink-2);
+    padding: 8px 8px 8px 22px;
+    color: #fff;
+    box-shadow: 0 8px 24px #0b242740;
+    transform: translateY(calc(100% + 24px));
+    transition: transform 0.45s var(--ease-tween);
+  }
+  .tools-bar[data-shown] {
+    transform: none;
+  }
+  .tools-bar button {
+    flex: none;
+    height: 40px;
+    border-radius: 100px;
+    background: var(--lime);
+    padding: 0 16px;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  @container page (max-width: 1279.98px) {
+    .tools-layout {
+      grid-template-columns: 340px minmax(0, 1fr);
+      column-gap: 48px;
+    }
+    .tools-headline {
+      font-size: 104px;
+    }
+    .tools-headline-label {
+      font-size: 28px;
+    }
+    .tools-panel-inner {
+      padding: 28px;
+    }
+    .tools-next {
+      padding: 36px;
+    }
+  }
+  @container page (max-width: 809.98px) {
+    .tools-layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "result"
+        "inputs"
+        "details";
+      row-gap: 40px;
+    }
+    .tools-layout-inputs {
+      position: static;
+    }
+    .tools-headline {
+      font-size: 72px;
+    }
+    .tools-headline-label {
+      font-size: 22px;
+    }
+    .tools-panel-inner {
+      gap: 24px;
+      padding: 22px;
+    }
+    .tools-stats {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tools-stat {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 14px 16px;
+    }
+    .tools-next {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+      padding: 28px 22px;
+    }
+    .tools-card {
+      min-height: 0;
+      padding: 26px 22px;
+    }
+    .tools-day {
+      height: 20px;
+    }
+  }
+  /* The bar sits outside the page container, so it follows the window. */
+  @media (max-width: 809.98px) {
+    .tools-bar {
+      display: flex;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tools-bar,
+    .tools-day,
+    .tools-card,
+    .tools-card .site-btn-arrow,
+    .tools-range::-webkit-slider-thumb {
+      transition: none;
+    }
+  }
+}

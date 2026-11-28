@@ -159,6 +159,7 @@ export const navProps = {
         href: sitemap.contact,
       },
     },
+    { label: "Tools", href: sitemap.tools },
     { label: "Pricing", href: sitemap.pricing },
     { label: "Changelog", href: sitemap.changelog },
   ],

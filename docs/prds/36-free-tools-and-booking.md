@@ -32,4 +32,18 @@ URL updates without adding history entries; the next step is specific to the res
 
 ## Implementation Notes
 
-_Filled in after shipping._
+- Tools are data in `apps/web/src/features/tools/registry.ts`, with each tool's UI a view the
+  route's loader fetches. Slugs, titles and descriptions live in `packages/contracts/src/tools.ts`
+  so the server can list them in the sitemap and llms files (`toolsSource`).
+  Search params go through `numberParam` (coerce, clamp, round, default on anything unreadable).
+  Handbook: `docs/handbook/28-free-tools.md`.
+- Tool pages are code routes, so they borrow the published header, footer and Book a call settings
+  from `/api/pages?path=/contact` (one cached request) and render them with `Content` from
+  `features/site/page.tsx`.
+- `BookCall` frames the Cal.com booking page itself with `?notes=`. Cal's `/embed` URL renders
+  invisible until Cal's embed script handshakes with the parent, which would mean a third-party
+  script on the page.
+- Server rendered with PRD 33: components use `lazyRouteComponent`, heads come from
+  `routeHead(headFor(...))` with an absolute canonical, and the route keeps only the search keys
+  the address has, because TanStack redirects a server render whose validated search differs from
+  its address (writing defaults in made `/tools/<slug>` render empty).

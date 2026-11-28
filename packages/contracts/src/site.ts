@@ -45,6 +45,7 @@ export const siteBlockNames = [
   "RelatedCards",
   "AffiliateProgram",
   "ChangelogFeed",
+  "BookCall",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -77,6 +78,7 @@ export const reservedPaths = [
   "sign-in",
   "sign-up",
   "two-factor",
+  "tools",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

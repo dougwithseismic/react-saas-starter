@@ -53,6 +53,7 @@ Product
 - [Site editor](site-editor): site pages, blocks, the page editor and on-page editing.
 - [Experiments](experiments): split and bandit tests on site pages, goals and results.
 - [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
+- [Free tools](free-tools): calculators at `/tools` whose inputs live in the URL, and the Book a call block.
 
 Operate
 

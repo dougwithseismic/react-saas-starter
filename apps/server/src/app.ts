@@ -55,6 +55,7 @@ import {
   publishedPages,
   publishedRedirects,
   siteInfo,
+  toolsSource,
 } from "./modules/seo/sources.js";
 import { apiRoutes } from "./routes/index.js";
 export function createApp(
@@ -216,7 +217,7 @@ export function createApp(
     "/",
     seoRoutes({
       origin: env.APP_ORIGIN,
-      sources: [pagesSource(published)],
+      sources: [pagesSource(published), toolsSource()],
       identity: site.identity,
       redirects,
       renderer,
