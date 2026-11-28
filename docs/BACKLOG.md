@@ -22,7 +22,7 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] Editable marketing site with on-page editing (PRD 21)
 - [x] A/B and multi-armed tests on site pages (PRD 22)
 - [ ] Public changelog page reading from `CHANGELOG.md`
-- [~] Deployed demo at https://starter.withseismic.com (API at api.starter, MCP at mcp.starter; verifying)
+- [x] Deployed demo at https://starter.withseismic.com (API at api.starter, MCP at mcp.starter)
 - [ ] Docs: a getting-started guide that takes a stranger from clone to deployed in one sitting
 
 ## Queue
