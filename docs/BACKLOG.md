@@ -1,13 +1,14 @@
 # Backlog
 
 `[ ]` to do · `[~]` shipped up to a seam, or being built · `[x]` complete for users end to end.
-Ship rights aren't recorded yet, so "shipped" means merged into `main` locally (see
+Everything through 2026-11-28 is pushed to GitHub's `main`; nothing is deployed yet (see
 `docs/DECISIONS.md`).
 
 ## Needs you
 
-- **Confirm ship rights.** May autopilot push to GitHub, merge and deploy without asking? Until
-  then work is merged locally only. Unblocks every launch-bar item that needs production.
+- **Confirm ship rights.** May autopilot push to GitHub, merge and deploy without asking? You
+  asked for one push on 2026-11-28; until you confirm, later work is merged locally and pushed
+  when you ask. Unblocks every launch-bar item that needs production.
 - **Pick a host and create it.** Railway is the default (`railway` CLI is installed but not
   linked to a project). Unblocks a live URL and production checks.
 - **Stripe live keys and a domain**, when you're ready to take real money.
@@ -32,19 +33,18 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 19 — Affiliates
 - [x] PRD 20 — Admin panel and page editor
 - [x] PRD 21 — Editable marketing site
-- [~] PRD 22 — Experiments (merged locally 2026-11-28; Layers doesn't list Split test arms yet)
-- [~] PRD 23 — Nestable layout primitives in the site editor (merged locally 2026-11-28; not
+- [~] PRD 22 — Experiments (pushed 2026-11-28; Layers doesn't list Split test arms yet)
+- [~] PRD 23 — Nestable layout primitives in the site editor (pushed 2026-11-28; not
   deployed)
 - [ ] PRD 24 — Public changelog page and "what's new" marker
 - [ ] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
   action and the pricing layout, plus a sample-size estimate on the create dialog
-- [~] PRD 26 — Experiments dashboard (merged locally 2026-11-28; flags aren't emailed yet)
+- [~] PRD 26 — Experiments dashboard (pushed 2026-11-28; flags aren't emailed yet)
 - [~] PRD 27 — Affiliate program, fleshed out: dashboards over time, campaign tags, link builder,
-  per-affiliate rates, fraud flags, emails, an editable program page (merged locally
-  2026-11-28; not deployed)
-- [~] PRD 28 — Handbook for builders and their agents at Admin → Docs (merged locally
-  2026-11-28, with the agent tools page and handbook tools; not deployed)
-- [~] PRD 29 — Agent tools over WebMCP and an MCP endpoint, hosted by the backend (merged locally
+  per-affiliate rates, fraud flags, emails, an editable program page (pushed 2026-11-28; not deployed)
+- [~] PRD 28 — Handbook for builders and their agents at Admin → Docs (pushed 2026-11-28, with the
+  agent tools page and handbook tools; not deployed)
+- [~] PRD 29 — Agent tools over WebMCP and an MCP endpoint, hosted by the backend (pushed
   2026-11-28; not deployed)
 
 ## UX

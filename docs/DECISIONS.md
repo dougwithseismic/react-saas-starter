@@ -5,9 +5,10 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
 ## How autopilot runs here
 
 - **Status:** Running (since 2026-11-28).
-- **Ship rights:** not recorded. Until the user confirms: commit in the worktree, merge into
-  `main` locally, never push or deploy. "Confirm ship rights" is under Needs you in
-  `docs/BACKLOG.md`.
+- **Ship rights:** on 2026-11-28 the user said "push it all brother", and `main` was pushed to
+  GitHub. Standing rights to push, merge and deploy without asking aren't confirmed: commit in
+  the worktree, merge into `main` locally, and ask before the next push or any deploy.
+  "Confirm ship rights" is under Needs you in `docs/BACKLOG.md`.
 - **Base branch:** `main`. Claims are made in `docs/BACKLOG.md` on the base branch.
 - **Deploy targets:** none yet. Railway is the default host; the repo has no linked Railway
   project. `README` documents the one-click Railway template.
