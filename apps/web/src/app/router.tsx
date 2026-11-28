@@ -466,6 +466,21 @@ export const router = createRouter({
   defaultViewTransition: true,
   scrollRestoration: true,
 });
+// The router starts a view transition per navigation and never observes its
+// `ready` promise. A navigation that interrupts another skips the first
+// transition, which rejects `ready` with "Transition was skipped" and shows up
+// as an unhandled error. Skipping is expected, so observe it here.
+if (typeof document !== "undefined" && document.startViewTransition) {
+  const start = document.startViewTransition.bind(document);
+  document.startViewTransition = ((update) => {
+    const transition = start(update);
+    transition.ready.catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        throw error;
+    });
+    return transition;
+  }) as typeof document.startViewTransition;
+}
 router.subscribe("onResolved", ({ toLocation }) =>
   reportVisit(toLocation.pathname),
 );
