@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
-import { reservedPaths, siteBlockNames } from "./site.js";
+import { reservedPaths, siteBlockNames, sitePartBlockNames } from "./site.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
 // the public renderer resolves only these names.
@@ -160,6 +160,27 @@ export const pageContentSchema = z
 export type PageContent = z.infer<typeof pageContentSchema>;
 
 /** A new page: one section with a heading, a paragraph and a button. */
+/**
+ * A page's content without a header or footer block, which only the shared
+ * site parts hold. A page saved with one would otherwise show two headers.
+ */
+export function withoutSitePartBlocks(content: PageContent): PageContent {
+  const dropped = new Set(
+    Object.entries(content)
+      .filter(([, node]) => sitePartBlockNames.includes(node.type.resolvedName))
+      .map(([id]) => id),
+  );
+  if (dropped.size === 0) return content;
+  const out: PageContent = {};
+  for (const [id, node] of Object.entries(content)) {
+    if (dropped.has(id)) continue;
+    out[id] = node.nodes.some((child) => dropped.has(child))
+      ? { ...node, nodes: node.nodes.filter((child) => !dropped.has(child)) }
+      : node;
+  }
+  return out;
+}
+
 export function starterPageContent(title: string): PageContent {
   const node = (
     resolvedName: PageComponentName,

@@ -4,7 +4,12 @@
  * uses. An address with no page shows the "not-found" page.
  */
 import { Editor, Frame } from "@craftjs/core";
-import { type NavMode, opensAdmin, type PageContent } from "@repo/contracts";
+import {
+  type NavMode,
+  opensAdmin,
+  type PageContent,
+  withoutSitePartBlocks,
+} from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
@@ -111,7 +116,9 @@ export default function SiteView(): ReactNode {
         <main id="main-content">
           <Content
             key={`${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}`}
-            content={pageVariant?.content ?? data.page.content}
+            content={withoutSitePartBlocks(
+              pageVariant?.content ?? data.page.content,
+            )}
           />
         </main>
       </SiteContext.Provider>

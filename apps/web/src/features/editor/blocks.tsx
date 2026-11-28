@@ -10,6 +10,7 @@ import {
   expand,
   type SiteBlockName,
   siteBlockNames,
+  sitePartBlockNames,
 } from "@repo/contracts";
 import type { ElementType, ReactElement } from "react";
 import { SplitTest } from "../experiments/split-test";
@@ -124,8 +125,13 @@ const basics: Record<string, () => BlockSpec> = {
   }),
 };
 
-/** The site's sections, in the order the Insert tab lists them. */
-export const siteInsertables: string[] = [...siteBlockNames];
+/**
+ * The site's sections, in the order the Insert tab lists them. The header and
+ * footer blocks aren't offered: each lives once, in its shared site part.
+ */
+export const siteInsertables: string[] = siteBlockNames.filter(
+  (name) => !sitePartBlockNames.includes(name),
+);
 
 /** What the Insert tab offers, with the element a drag or click adds. */
 export const insertables: Record<string, () => ReactElement> = {

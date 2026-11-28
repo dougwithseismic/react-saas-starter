@@ -4,6 +4,7 @@ import {
   compileStyles,
   isSafeUrl,
   layoutLimits,
+  type PageContent,
   pageContentSchema,
   pageLimits,
   pagePath,
@@ -14,6 +15,7 @@ import {
   slugFromPath,
   starterPageContent,
   templateContent,
+  withoutSitePartBlocks,
 } from "@repo/contracts";
 
 test("the starter page is valid content", () => {
@@ -338,4 +340,36 @@ test("props nested deeper than blocks use are refused, and so are shared layers"
   });
   assert.ok(!shared.success);
   assert.match(shared.error.message, /more than one parent/);
+});
+
+test("a page body drops header and footer blocks saved into it", () => {
+  const node = (
+    name: PageContent[string]["type"]["resolvedName"],
+    parent: string | null,
+    nodes: string[] = [],
+  ) => ({
+    type: { resolvedName: name },
+    isCanvas: name === "Page",
+    props: {},
+    displayName: name,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent,
+  });
+  const content: PageContent = {
+    ROOT: node("Page", null, ["nav", "hero", "foot"]),
+    nav: node("SiteNav", "ROOT"),
+    hero: node("HomeHero", "ROOT"),
+    foot: node("SiteFooter", "ROOT"),
+  };
+  const body = withoutSitePartBlocks(content);
+  assert.deepEqual(Object.keys(body), ["ROOT", "hero"]);
+  assert.deepEqual(body.ROOT?.nodes, ["hero"]);
+  const clean: PageContent = {
+    ROOT: node("Page", null, ["hero"]),
+    hero: node("HomeHero", "ROOT"),
+  };
+  assert.equal(withoutSitePartBlocks(clean), clean);
 });

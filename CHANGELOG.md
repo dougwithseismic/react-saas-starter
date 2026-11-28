@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+### Pages no longer show the header twice · Fixed
+- The editor's Sections list offered the site header and footer, so either could be dropped into
+  a page and appear twice. They're no longer offered, and a page that already holds one shows
+  only the shared header and footer.
+
 ### See everything that's shipped, on its own page (PRD 24) · New
 - The site has a changelog: every new feature, improvement and fix, newest first, each with
   where to try it.

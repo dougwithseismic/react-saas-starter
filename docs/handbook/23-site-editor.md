@@ -344,6 +344,9 @@ Use this when a section is plain layout, so editors can select and restyle its p
 - Old saved content must keep rendering: change `upgradeContent` with any change to a
   primitive's props.
 - Don't take a first path segment the app routes. Add new app routes to `reservedPaths`.
+- The header and footer blocks (`sitePartBlockNames`) live only in `site-header` and
+  `site-footer`. The Insert tab doesn't offer them, and public rendering drops any saved into a
+  page body (`withoutSitePartBlocks`).
 - Installing the template never overwrites. `site:reset` does; never run it against production.
 - Keep site tokens in `site.css` and admin tokens in `packages/ui/src/tokens.css`. Blocks hold
   content and layout, not data fetching or auth. A block that shows live data (`ChangelogFeed`)

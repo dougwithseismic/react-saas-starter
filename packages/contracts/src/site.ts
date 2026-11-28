@@ -58,6 +58,8 @@ export const siteParts = {
   footer: "site-footer",
 } as const;
 export const sitePartSlugs: readonly string[] = Object.values(siteParts);
+/** The header's and footer's blocks: they belong in those parts only. */
+export const sitePartBlockNames: readonly string[] = ["SiteNav", "SiteFooter"];
 
 // First path segments the app routes itself; a page can't take them.
 export const reservedPaths = [
