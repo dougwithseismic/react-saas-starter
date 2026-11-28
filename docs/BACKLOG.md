@@ -68,7 +68,8 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
 
 - [~] PRD 33 — A site crawlers and assistants can read: server-rendered HTML, true 404s, head
   tags and JSON-LD, robots, sitemap, llms.txt, site settings, slug redirects, share images
-  (building since 2026-11-28, autopilot lead, lane A)
+  (part A live 2026-11-28, f692b9a: server-rendered pages, 404s, head, JSON-LD, robots, sitemap,
+  llms files; part B building: site settings, slug redirects, share images)
 - [~] PRD 34 — Answers library: answer pages, library with search, topics, authors, RSS, admin
   editor with live preview (building since 2026-11-28, side session, lane B)
 - [~] PRD 35 — Audience: email signups with double opt-in, contact enquiries, gated downloads,
@@ -82,6 +83,8 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
 
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
 - [x] Results: export a test's daily numbers as CSV
+- [ ] The first link click after a cold load of a server-rendered page can leave the router
+  pending, so the title and canonical stay on the old page until the next click (PRD 33 notes)
 
 ## Parking lot
 

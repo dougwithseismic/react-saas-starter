@@ -124,6 +124,14 @@ Part A is tasks 1–4 and 7 (crawlable HTML and the machine files). Part B is ta
 - Tests: `apps/server/tests/unit/seo.test.ts` (16). The e2e suite still runs on Vite dev. Many of
   its specs mock `/api` in the browser, which a server render can't see, so it doesn't run
   against the Caddy build.
-- Open: once, a link click right after load left the router `pending` with a stale title. Not
-  reproduced in later tries. Part B (site settings, slug redirects, share images) isn't built yet;
+- Live 2026-11-28 22:05 UTC (f692b9a). In production without JavaScript: `/`, `/pricing` and
+  `/features` answer 200 with title, canonical and JSON-LD in 0.19–0.26s; `/nope` 404 with
+  noindex; `/admin` and `/dashboard` the shell with noindex; sitemap lists 23 pages. In the
+  browser: one title, primitive styles inlined, no second page fetch, no console errors.
+- App screens now have their own list (`appPaths` in contracts `seo.ts`), separate from
+  `reservedPaths`, so a public section that reserves a slug (`/tools`, `/answers`) still renders
+  and is crawlable.
+- Open: twice (once locally, once in production), the first link click after a cold first load
+  left the router `pending`. The content changed, but the title and canonical stayed on the old
+  page until the next navigation. Not reproducible on demand. Logged as a UX row. Part B (site settings, slug redirects, share images) isn't built yet;
   `og:image` already points at `/og/<path>.png`, which 404s until part B.
