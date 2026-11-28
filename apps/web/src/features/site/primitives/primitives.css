@@ -1,0 +1,106 @@
+/*
+ * What each primitive is before its own styles (PRD 23). These sit in the
+ * components layer; a layer's compiled styles are unlayered, so they win.
+ */
+@layer components {
+  .site .lp-section,
+  .site .lp-stack {
+    display: flex;
+    flex-direction: column;
+  }
+  .site .lp-grid {
+    display: grid;
+  }
+  .site .lp-link {
+    display: flex;
+    flex-direction: column;
+  }
+  /* A background image and an overlay sit under the content. */
+  .site .lp-layered {
+    position: relative;
+    isolation: isolate;
+  }
+  .site .lp-layered::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .site .lp-bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+  }
+  .site .lp-bg img,
+  .site .lp-image > img,
+  .site .lp-image-frame > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .site .lp-image {
+    position: relative;
+    overflow: hidden;
+  }
+  /* Hover zoom scales a frame inside the clipping image box, so the box keeps
+     its size and the image keeps its own zoom-in transition. */
+  .site .lp-image-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .site .lp-hover-zoom:hover > .lp-image-frame,
+  .site .lp-link:hover .lp-hover-zoom > .lp-image-frame {
+    transform: scale(1.04);
+  }
+  .site .lp-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .site .lp-divider {
+    height: 1px;
+    align-self: stretch;
+    flex: none;
+    background: var(--line);
+  }
+  .site .lp-divider[data-vertical] {
+    height: auto;
+    width: 1px;
+  }
+  .site .lp-spacer {
+    flex: none;
+  }
+
+  /* In the editor: empty containers stay big enough to drop into. */
+  .site[data-editor] .lp-box:empty {
+    min-height: 48px;
+    outline: 1px dashed #0099ff80;
+    outline-offset: -1px;
+  }
+  .site[data-editor] .lp-image-empty {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    min-height: 120px;
+    place-content: center;
+    font-size: 14px;
+    color: var(--muted);
+    background: repeating-linear-gradient(
+      45deg,
+      #0b242710 0 10px,
+      transparent 10px 20px
+    );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site .lp-image-frame {
+      transition: none;
+    }
+  }
+}

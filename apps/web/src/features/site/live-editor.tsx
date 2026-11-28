@@ -10,7 +10,13 @@
  * selected block, and Publish publishes every part with unpublished changes.
  */
 import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
-import { type NavMode, type Page, pageSchema } from "@repo/contracts";
+import {
+  type Breakpoint,
+  breakpointMax,
+  type NavMode,
+  type Page,
+  pageSchema,
+} from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -57,9 +63,12 @@ import {
   type SaveState,
   useAutosave,
 } from "../editor/autosave";
-import { resolver } from "../editor/blocks";
+import { Breadcrumb } from "../editor/layers";
+import { BreakpointContext } from "../editor/layout-panel";
 import { OverlayContext, RenderNode } from "../editor/overlay";
+import { resolver } from "../editor/panels";
 import { SiteContext } from "./kit/editable";
+import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
 
 type RegionKey = "header" | "page" | "footer";
@@ -491,12 +500,31 @@ function RegionInner({
 
   return (
     <>
-      <Frame data={JSON.stringify(page.content)} />
+      <Frame data={JSON.stringify(upgradeContent(page.content))} />
       {active && selected && panel
-        ? createPortal(<BlockPanel id={selected} />, panel)
+        ? createPortal(<BlockPanel key={selected} id={selected} />, panel)
         : null}
     </>
   );
+}
+
+/** The breakpoint the site is showing, from its width, as the CSS decides. */
+function readBreakpoint(): Breakpoint {
+  const width =
+    document.querySelector<HTMLElement>("main .site")?.clientWidth ??
+    window.innerWidth;
+  if (width < breakpointMax.phone) return "phone";
+  return width < breakpointMax.tablet ? "tablet" : "desktop";
+}
+
+function useBreakpoint() {
+  const [breakpoint, setBreakpoint] = useState(readBreakpoint);
+  useEffect(() => {
+    const update = () => setBreakpoint(readBreakpoint());
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return breakpoint;
 }
 
 /** The selected block's settings, as in the full editor's Style panel. */
@@ -512,9 +540,11 @@ function BlockPanel({ id }: { id: string }) {
         settings: node.related?.settings,
         deletable: query.node(id).isDeletable(),
         hidden: node.data.hidden,
+        primitive: node.data.name in primitives,
       },
     };
   });
+  const breakpoint = useBreakpoint();
   if (!block) return null;
   const isPage = id === ROOT_NODE;
   return (
@@ -546,7 +576,8 @@ function BlockPanel({ id }: { id: string }) {
           </Tooltip>
         </span>
       </div>
-      {!isPage && (
+      <Breadcrumb id={id} />
+      {!isPage && !block.primitive && (
         <PanelSection title="Visibility">
           <PropertyRow label="Visible">
             <Switch
@@ -557,7 +588,9 @@ function BlockPanel({ id }: { id: string }) {
           </PropertyRow>
         </PanelSection>
       )}
-      {block.settings ? createElement(block.settings) : null}
+      <BreakpointContext.Provider value={breakpoint}>
+        {block.settings ? createElement(block.settings) : null}
+      </BreakpointContext.Provider>
       <div className="h-2.5" />
     </>
   );

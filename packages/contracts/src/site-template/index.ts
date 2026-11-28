@@ -4,7 +4,8 @@ import { homePage } from "./home.js";
 import { innerPages } from "./inner.js";
 
 export type { BlockSpec, NavMode, TemplatePage } from "./build.js";
-export { buildContent } from "./build.js";
+export { buildContent, expand, type Preset } from "./build.js";
+export { presets } from "./presets/index.js";
 export { sitemap } from "./sitemap.js";
 
 /** Every page of the site template, with its node tree built. */

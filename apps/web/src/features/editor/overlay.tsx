@@ -1,5 +1,6 @@
 import { ROOT_NODE, useNode } from "@craftjs/core";
 import { cn } from "@repo/ui";
+import type { LucideIcon } from "lucide-react";
 import {
   createContext,
   type ReactElement,
@@ -9,7 +10,7 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
-import { iconFor } from "./icons";
+import { layerIcon, layerLabel } from "./icons";
 
 // The layer the selection outline draws on, and the canvas it tracks.
 export const OverlayContext = createContext<{
@@ -24,10 +25,12 @@ export const OverlayContext = createContext<{
 function NodeBox({
   dom,
   name,
+  Icon,
   selected,
 }: {
   dom: HTMLElement;
   name: string;
+  Icon: LucideIcon;
   selected: boolean;
 }) {
   const overlay = useContext(OverlayContext);
@@ -71,7 +74,6 @@ function NodeBox({
       clearInterval(timer);
     };
   }, [dom, overlay]);
-  const Icon = iconFor(name);
   return (
     <div
       ref={ref}
@@ -93,11 +95,10 @@ function NodeBox({
 
 /** Wraps every block in the editor: outlines on hover and selection, plus the label. */
 export function RenderNode({ render }: { render: ReactElement }) {
-  const { id, dom, name, selected, hovered } = useNode((node) => ({
+  const { id, dom, name, Icon, selected, hovered } = useNode((node) => ({
     dom: node.dom,
-    name:
-      (node.data.custom?.displayName as string | undefined) ??
-      node.data.displayName,
+    name: layerLabel(node.data).name,
+    Icon: layerIcon(node.data),
     selected: node.events.selected,
     hovered: node.events.hovered,
   }));
@@ -108,7 +109,7 @@ export function RenderNode({ render }: { render: ReactElement }) {
       {render}
       {(selected || hovered) && id !== ROOT_NODE && dom && layer
         ? createPortal(
-            <NodeBox dom={dom} name={name} selected={selected} />,
+            <NodeBox dom={dom} name={name} Icon={Icon} selected={selected} />,
             layer,
           )
         : null}

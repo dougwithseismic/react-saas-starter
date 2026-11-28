@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { reservedPaths, siteBlockNames } from "./site.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
@@ -18,12 +19,13 @@ export const basicBlockNames = [
 export const experimentBlockNames = ["SplitTest", "SplitArm"] as const;
 export const pageComponentNames = [
   ...basicBlockNames,
+  ...layoutBlockNames,
   ...siteBlockNames,
   ...experimentBlockNames,
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
-export const pageLimits = { nodes: 500, string: 10_000, title: 200 } as const;
+export const pageLimits = { nodes: 1500, string: 10_000, title: 200 } as const;
 
 // Links and images may point at the web, an address on this site, an email
 // address or an anchor. Anything else (javascript:, data:) is refused, and so
@@ -39,7 +41,8 @@ type Issue = "long" | "unsafe";
  * cards and links): too long, or a link or image address that isn't safe.
  */
 function propIssues(value: unknown, key: string, depth = 0): Issue[] {
-  if (depth > 6) return [];
+  // Deeper than any block nests its props: refuse rather than skip checks.
+  if (depth > 8) return value === undefined || value === null ? [] : ["unsafe"];
   if (typeof value === "string") {
     const issues: Issue[] = [];
     if (value.length > pageLimits.string) issues.push("long");
@@ -69,6 +72,35 @@ const nodeSchema = z.object({
   parent: z.string().max(100).nullable().optional(),
 });
 
+/**
+ * How deep the tree from ROOT goes, through children and linked nodes, or
+ * "shared" when a node is listed twice (which also catches cycles).
+ */
+function depthOf(
+  nodes: Record<
+    string,
+    { nodes: string[]; linkedNodes?: Record<string, string> }
+  >,
+) {
+  let deepest = 0;
+  const seen = new Set<string>();
+  const stack: [string, number][] = [["ROOT", 0]];
+  while (stack.length > 0) {
+    const [id, depth] = stack.pop() as [string, number];
+    if (seen.has(id)) return "shared";
+    seen.add(id);
+    deepest = Math.max(deepest, depth);
+    const node = nodes[id];
+    if (!node) continue;
+    for (const child of [
+      ...node.nodes,
+      ...Object.values(node.linkedNodes ?? {}),
+    ])
+      stack.push([child, depth + 1]);
+  }
+  return deepest;
+}
+
 /** A page as Craft.js serializes it: nodes keyed by id, starting at ROOT. */
 export const pageContentSchema = z
   .record(z.string().max(100), nodeSchema)
@@ -82,8 +114,22 @@ export const pageContentSchema = z
     const root = nodes.ROOT;
     if (root?.type.resolvedName !== "Page")
       ctx.addIssue({ code: "custom", message: "The page has no root" });
+    const depth = depthOf(nodes);
+    if (depth === "shared")
+      ctx.addIssue({
+        code: "custom",
+        message: "An element is listed under more than one parent",
+      });
+    else if (depth > layoutLimits.depth)
+      ctx.addIssue({
+        code: "custom",
+        message: `Elements can be nested up to ${layoutLimits.depth} deep`,
+      });
     for (const [id, node] of Object.entries(nodes)) {
-      for (const child of node.nodes)
+      for (const child of [
+        ...node.nodes,
+        ...Object.values(node.linkedNodes ?? {}),
+      ])
         if (!nodes[child])
           ctx.addIssue({
             code: "custom",
@@ -95,6 +141,12 @@ export const pageContentSchema = z
         ![1, 2, 3].includes(node.props.level as number)
       )
         ctx.addIssue({ code: "custom", message: "Headings are level 1 to 3" });
+      const layout = layoutIssues(node.type.resolvedName, node.props);
+      if (layout.length > 0)
+        ctx.addIssue({
+          code: "custom",
+          message: `Element ${id} has an unsupported ${layout[0]}`,
+        });
       const issues = new Set(propIssues(node.props, ""));
       if (issues.has("long"))
         ctx.addIssue({ code: "custom", message: "A text is too long" });
@@ -128,14 +180,41 @@ export function starterPageContent(title: string): PageContent {
   });
   return {
     ROOT: node("Page", {}, null, ["hero"], true),
-    hero: node("Section", {}, "ROOT", ["heading", "intro", "cta"], true),
-    heading: node("Heading", { text: title, level: 1 }, "hero"),
+    hero: node(
+      "Section",
+      {
+        style: {
+          desktop: {
+            paddingTop: 132,
+            paddingBottom: 132,
+            paddingInline: "wrap",
+            gap: 24,
+            alignItems: "flex-start",
+          },
+          tablet: { paddingTop: 96, paddingBottom: 96 },
+          phone: { paddingTop: 64, paddingBottom: 64 },
+        },
+      },
+      "ROOT",
+      ["heading", "intro", "cta"],
+      true,
+    ),
+    heading: node("Text", { text: title, tag: "h1", preset: "h1" }, "hero"),
     intro: node(
       "Text",
-      { text: "Say who this page is for and what they can do here." },
+      {
+        text: "Say who this page is for and what they can do here.",
+        tag: "p",
+        preset: "lg",
+        style: { desktop: { maxWidth: 640, color: "var(--muted)" } },
+      },
       "hero",
     ),
-    cta: node("Button", { label: "Get started", href: "/sign-up" }, "hero"),
+    cta: node(
+      "Button",
+      { label: "Get started", href: "/sign-up", variant: "dark" },
+      "hero",
+    ),
   };
 }
 

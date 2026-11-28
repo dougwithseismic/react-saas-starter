@@ -8,7 +8,6 @@ import {
 import {
   Badge,
   Button,
-  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -51,7 +50,6 @@ import {
   createElement,
   type ReactNode,
   type RefObject,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -61,6 +59,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { adminKey, pageOptions, pagesOptions } from "../admin/queries";
 import { SiteContext } from "../site/kit/editable";
+import { primitives, upgradeContent } from "../site/primitives";
 import {
   type Changes,
   isTyping,
@@ -68,6 +67,12 @@ import {
   SaveStatus,
   useAutosave,
 } from "./autosave";
+import { insertables, insertGroups, siteInsertables } from "./blocks";
+import { iconFor } from "./icons";
+import { Breadcrumb, LayersTab } from "./layers";
+import { BreakpointContext } from "./layout-panel";
+import { OverlayContext, RenderNode } from "./overlay";
+import { resolver } from "./panels";
 
 /** Editing an experiment's variant instead of the page's draft. */
 export type VariantMode = {
@@ -77,10 +82,6 @@ export type VariantMode = {
   persist: Persist;
 };
 
-import { insertables, resolver, siteInsertables } from "./blocks";
-import { iconFor } from "./icons";
-import { OverlayContext, RenderNode } from "./overlay";
-
 // The site template's breakpoints: desktop from 1280, tablet from 810, phone below.
 const viewports = [
   { id: "desktop", label: "Desktop", width: 1440, icon: Monitor },
@@ -89,104 +90,8 @@ const viewports = [
 ] as const;
 type ViewportId = (typeof viewports)[number]["id"];
 
-function LayerRow({
-  id,
-  depth,
-  collapsed,
-  toggle,
-}: {
-  id: string;
-  depth: number;
-  collapsed: Set<string>;
-  toggle: (id: string) => void;
-}) {
-  const { actions, connectors, node, selected, hidden } = useEditor(
-    (state) => ({
-      node: state.nodes[id]?.data,
-      selected: state.events.selected.has(id),
-      hidden: state.nodes[id]?.data.hidden ?? false,
-    }),
-  );
-  if (!node) return null;
-  const name =
-    (node.custom?.displayName as string | undefined) ?? node.displayName;
-  const Icon = iconFor(name);
-  const children = node.nodes;
-  const open = !collapsed.has(id);
-  return (
-    <>
-      <PanelRow
-        depth={depth}
-        selected={selected}
-        icon={<Icon />}
-        iconClassName={selected ? undefined : "text-tint"}
-        label={
-          <span className={cn(hidden && "opacity-50")}>
-            {name}
-            {typeof (node.props as { text?: unknown }).text === "string" && (
-              <span className="ml-1.5 opacity-60">
-                {String((node.props as { text: string }).text).slice(0, 40)}
-              </span>
-            )}
-          </span>
-        }
-        expandable={children.length > 0}
-        expanded={open}
-        onToggle={() => toggle(id)}
-        onClick={() => actions.selectNode(id)}
-        ref={(element: HTMLButtonElement | null) => {
-          if (element) connectors.hover(element, id);
-        }}
-        aria-pressed={selected}
-      />
-      {open &&
-        children.map((child) => (
-          <LayerRow
-            key={child}
-            id={child}
-            depth={depth + 1}
-            collapsed={collapsed}
-            toggle={toggle}
-          />
-        ))}
-    </>
-  );
-}
-
-function LayersTab() {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const toggle = useCallback(
-    (id: string) =>
-      setCollapsed((current) => {
-        const next = new Set(current);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      }),
-    [],
-  );
-  return (
-    <PanelSection title="Layers">
-      <nav aria-label="Layers" className="grid">
-        <LayerRow
-          id={ROOT_NODE}
-          depth={0}
-          collapsed={collapsed}
-          toggle={toggle}
-        />
-      </nav>
-    </PanelSection>
-  );
-}
-
 type InsertName = string;
-const insertGroups: [string, InsertName[]][] = [
-  ["Sections", siteInsertables],
-  ["Layout", ["Section", "Stack", "Spacer", "Divider"]],
-  ["Basic", ["Heading", "Text", "Button", "Image"]],
-  ["Testing", ["SplitTest"]],
-];
-// Section blocks go on the page itself, like a Section.
+// Sections go on the page itself.
 const pageLevel = new Set(["Section", ...siteInsertables]);
 
 function blockLabel(name: string) {
@@ -376,6 +281,7 @@ function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
         settings: node.related?.settings,
         deletable: query.node(id).isDeletable(),
         hidden: node.data.hidden,
+        primitive: node.data.name in primitives,
       },
     };
   });
@@ -399,6 +305,7 @@ function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
           </Tooltip>
         )}
       </div>
+      {!isPage && <Breadcrumb id={selected.id} />}
       {isPage && !variant && <PageDetails page={page} />}
       {isPage && variant && (
         <p className="px-2.5 text-(--fr-text-muted)">
@@ -406,7 +313,7 @@ function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
           Select a block to style it.
         </p>
       )}
-      {!isPage && (
+      {!isPage && !selected.primitive && (
         <PanelSection title="Visibility">
           <PropertyRow label="Visible">
             <Switch
@@ -732,9 +639,13 @@ function EditorChrome({
           </SidePanel>
         )}
         <Canvas page={page} viewport={viewport} zoom={zoom} preview={preview}>
-          <Frame data={JSON.stringify(page.content)} />
+          <Frame data={JSON.stringify(upgradeContent(page.content))} />
         </Canvas>
-        {!preview && <StylePanel page={page} variant={!!variant} />}
+        {!preview && (
+          <BreakpointContext.Provider value={viewportId}>
+            <StylePanel page={page} variant={!!variant} />
+          </BreakpointContext.Provider>
+        )}
       </div>
       {!preview && (
         <FloatingToolbar aria-label="Canvas" className="bottom-2.5 left-1/2">

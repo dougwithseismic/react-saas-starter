@@ -6,7 +6,7 @@
 import type { UserComponent } from "@craftjs/core";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { EText, useBlockRoot } from "./editable";
-import { type Field, SchemaSettings } from "./fields";
+import type { Field } from "./fields";
 
 /** A section's root element, connected to the editor for select and drag. */
 export function Block({
@@ -52,24 +52,22 @@ export function Kicker({
   );
 }
 
+/** A section block's Style panel, as data; the editors render it (SchemaSettings). */
+export type BlockSchema = { label: string; fields: Field[] };
+
 /**
  * Wires a section component into the editor: its name in the layers panel and
- * a Style panel generated from its fields. Content comes from the page's saved
- * props; the Insert tab adds a section with the template's content.
+ * the fields its Style panel is generated from. The editors attach the panel
+ * (features/editor/panels.tsx), so visitors don't download it. Content comes
+ * from the page's saved props; the Insert tab adds a section with the
+ * template's content.
  */
 export function defineBlock<P extends object>(
   component: (props: P) => ReactNode,
-  config: { label: string; fields: Field[] },
-): UserComponent<P> {
-  const block = component as UserComponent<P>;
-  block.craft = {
-    displayName: config.label,
-    props: {},
-    related: {
-      settings: () => (
-        <SchemaSettings title={config.label} fields={config.fields} />
-      ),
-    },
-  };
+  config: BlockSchema,
+): UserComponent<P> & { schema: BlockSchema } {
+  const block = component as UserComponent<P> & { schema: BlockSchema };
+  block.craft = { displayName: config.label, props: {} };
+  block.schema = config;
   return block;
 }

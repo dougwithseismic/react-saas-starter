@@ -10,10 +10,12 @@ import {
   type CSSProperties,
   type ElementType,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { mergeRefs } from "./refs";
 
 export function useEditing() {
   return useEditor((state) => ({ enabled: state.options.enabled })).enabled;
@@ -50,11 +52,11 @@ export function useInViewRef<T extends Element>(active = true) {
     io.observe(element);
     return () => io.unobserve(element);
   }, [element, active]);
-  return (next: T | null) => {
+  return useCallback((next: T | null) => {
     if (current.current === next) return;
     current.current = next;
     setElement(next);
-  };
+  }, []);
 }
 
 /**
@@ -157,6 +159,11 @@ function useScrollFrame(callback: () => void, active: boolean) {
   }, [active]);
 }
 
+/** What a layer adds to an effect's element: its editor/motion ref and attributes. */
+type LayerHooks = {
+  rootRef?: (element: HTMLElement | null) => void;
+  attributes?: Record<string, string | undefined>;
+};
 /**
  * A heading whose letters fill with colour as it scrolls up the window: none
  * while its top is below 75% of the window, all once it reaches 17%.
@@ -168,7 +175,9 @@ export function FillText({
   style,
   from = "var(--fog)",
   to = "var(--ink)",
-}: {
+  rootRef,
+  attributes,
+}: LayerHooks & {
   text: string;
   as?: ElementType;
   className?: string;
@@ -198,13 +207,23 @@ export function FillText({
   }, !reduced);
   if (reduced)
     return (
-      <Tag className={className} style={{ ...style, color: to }}>
+      <Tag
+        ref={rootRef}
+        className={className}
+        style={{ ...style, color: to }}
+        {...attributes}
+      >
         {text}
       </Tag>
     );
   const words = text.split(/(\s+)/);
   return (
-    <Tag ref={ref} className={className} style={{ ...style, color: from }}>
+    <Tag
+      ref={mergeRefs(ref, rootRef)}
+      className={className}
+      style={{ ...style, color: from }}
+      {...attributes}
+    >
       <span className="sr-only">{text}</span>
       <span aria-hidden="true">
         {words.map((word, w) =>
@@ -237,7 +256,9 @@ export function CharReveal({
   as: Tag = "p",
   className,
   style,
-}: {
+  rootRef,
+  attributes,
+}: LayerHooks & {
   text: string;
   as?: ElementType;
   className?: string;
@@ -246,7 +267,13 @@ export function CharReveal({
   const ref = useInViewRef<HTMLElement>(true);
   let index = 0;
   return (
-    <Tag ref={ref} className={className} style={style} data-reveal-chars="">
+    <Tag
+      ref={mergeRefs(ref, rootRef)}
+      className={className}
+      style={style}
+      data-reveal-chars=""
+      {...attributes}
+    >
       <span className="sr-only">{text}</span>
       <span aria-hidden="true">
         {text.split(/(\s+)/).map((word, w) =>
@@ -286,7 +313,9 @@ export function CountUp({
   className,
   style,
   duration = 2.5,
-}: {
+  rootRef,
+  attributes,
+}: LayerHooks & {
   text: string;
   as?: ElementType;
   className?: string;
@@ -326,7 +355,7 @@ export function CountUp({
   }, [target, duration, counts]);
   if (!match || shown === null)
     return (
-      <Tag className={className} style={style}>
+      <Tag ref={rootRef} className={className} style={style} {...attributes}>
         {text}
       </Tag>
     );
@@ -335,7 +364,13 @@ export function CountUp({
     maximumFractionDigits: decimals,
   });
   return (
-    <Tag ref={ref} className={className} style={style} aria-label={text}>
+    <Tag
+      ref={mergeRefs(ref, rootRef)}
+      className={className}
+      style={style}
+      aria-label={text}
+      {...attributes}
+    >
       {match[1]}
       {number}
       {match[3]}

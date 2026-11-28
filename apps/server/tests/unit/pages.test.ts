@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  compileStyles,
   isSafeUrl,
+  layoutLimits,
   pageContentSchema,
+  pageLimits,
   pagePath,
   pageSlugSchema,
+  primitiveNames,
   siteBlockNames,
   siteTemplate,
   slugFromPath,
@@ -60,7 +64,11 @@ test("content without a root, with missing children or unknown parts is refused"
   assert.ok(
     !pageContentSchema.safeParse({
       ...content,
-      heading: { ...content.heading, props: { text: "Hi", level: "1 x" } },
+      heading: {
+        ...content.heading,
+        type: { resolvedName: "Heading" },
+        props: { text: "Hi", level: "1 x" },
+      },
     }).success,
   );
 });
@@ -118,7 +126,9 @@ test("links and long text are checked at any depth of a section's props", () => 
   );
 });
 
-test("every page of the site template is valid and uses site blocks", () => {
+test("every page of the site template is valid and uses site blocks and primitives", () => {
+  const known = new Set<string>([...siteBlockNames, ...primitiveNames]);
+  let primitives = 0;
   const slugs = new Set<string>();
   for (const page of siteTemplate) {
     assert.ok(!slugs.has(page.slug), `${page.slug} is listed twice`);
@@ -129,15 +139,203 @@ test("every page of the site template is valid and uses site blocks", () => {
       result.success,
       `${page.slug}: ${result.error?.issues.map((issue) => issue.message).join("; ")}`,
     );
-    for (const [id, node] of Object.entries(content))
-      if (id !== "ROOT")
-        assert.ok(
-          (siteBlockNames as readonly string[]).includes(
-            node.type.resolvedName,
-          ),
-          `${page.slug}: ${node.type.resolvedName}`,
-        );
+    for (const [id, node] of Object.entries(content)) {
+      if (id === "ROOT") continue;
+      assert.ok(
+        known.has(node.type.resolvedName),
+        `${page.slug}: ${node.type.resolvedName}`,
+      );
+      if (
+        (primitiveNames as readonly string[]).includes(node.type.resolvedName)
+      )
+        primitives++;
+    }
   }
   for (const slug of ["home", "site-header", "site-footer"])
     assert.ok(slugs.has(slug), slug);
+  // The static sections arrive as primitive trees (PRD 23).
+  assert.ok(primitives > 100, `only ${primitives} primitive layers`);
+});
+
+/* Layout primitives (PRD 23) ------------------------------------------- */
+
+type Content = ReturnType<typeof starterPageContent>;
+const withNode = (
+  props: Record<string, unknown>,
+  resolvedName = "Stack",
+  isCanvas = true,
+): Content => {
+  const content = starterPageContent("Hello");
+  const hero = content.hero as NonNullable<Content["hero"]>;
+  return {
+    ...content,
+    hero: { ...hero, nodes: [...hero.nodes, "box"] },
+    box: {
+      ...content.cta,
+      type: { resolvedName },
+      displayName: resolvedName,
+      isCanvas,
+      props,
+      nodes: [],
+    },
+  } as Content;
+};
+const valid = (content: unknown) =>
+  pageContentSchema.safeParse(content).success;
+
+test("primitives accept their tags, type presets, motion and per-breakpoint styles", () => {
+  assert.ok(
+    valid(
+      withNode({
+        tag: "ul",
+        style: {
+          desktop: { flexDirection: "row", gap: 24, paddingInline: "wrap" },
+          tablet: { gap: "calc(var(--gutter) / 2)" },
+          phone: { flexDirection: "column", display: "none" },
+          hover: { background: "var(--lime)" },
+        },
+        motion: { type: "reveal", delay: 0.2, y: 20 },
+      }),
+    ),
+  );
+  assert.ok(
+    valid(
+      withNode(
+        { text: "Hi", tag: "h2", preset: "h2", effect: "fill" },
+        "Text",
+        false,
+      ),
+    ),
+  );
+  assert.ok(
+    valid(
+      withNode(
+        { label: "Go", href: "/pricing", variant: "outline-dark" },
+        "Button",
+        false,
+      ),
+    ),
+  );
+});
+
+test("primitives refuse unknown tags, presets, variants, motion and effects", () => {
+  assert.ok(!valid(withNode({ tag: "script" })));
+  assert.ok(!valid(withNode({ tag: "iframe" }, "Text", false)));
+  assert.ok(!valid(withNode({ preset: "giant" }, "Text", false)));
+  assert.ok(!valid(withNode({ variant: "glow" }, "Button", false)));
+  assert.ok(!valid(withNode({ motion: { type: "spin" } })));
+  assert.ok(!valid(withNode({ motion: { type: "reveal", delay: "soon" } })));
+  assert.ok(!valid(withNode({ effect: "blink" }, "Text", false)));
+});
+
+test("styles take whitelisted properties and plain values only", () => {
+  for (const style of [
+    { desktop: { behavior: "url(x.htc)" } },
+    { desktop: { background: "url(https://evil.example/x.png)" } },
+    { desktop: { background: "image-set(x 1x)" } },
+    { desktop: { color: "red; position: fixed" } },
+    { desktop: { color: "red} body{display:none" } },
+    { desktop: { content: '"x"' } },
+    { desktop: { color: "/* x */ red" } },
+    { desktop: { width: "x".repeat(301) } },
+    { print: { color: "red" } },
+    { desktop: "color: red" },
+  ])
+    assert.ok(!valid(withNode({ style })), JSON.stringify(style).slice(0, 80));
+});
+
+test("links and long text are checked inside primitives at any depth", () => {
+  assert.ok(!valid(withNode({ href: "javascript:alert(1)" })));
+  assert.ok(!valid(withNode({ image: { src: "data:image/png;base64,x" } })));
+  assert.ok(
+    !valid(withNode({ label: "Go", href: "javascript:x" }, "Button", false)),
+  );
+  assert.ok(
+    !valid(
+      withNode({ text: "x".repeat(pageLimits.string + 1) }, "Text", false),
+    ),
+  );
+});
+
+test("pages are limited in layers and nesting depth", () => {
+  const content = starterPageContent("Hello") as Record<string, unknown>;
+  const deep = (levels: number) => {
+    const out: Record<string, unknown> = { ...content };
+    let parent = "hero";
+    const hero = { ...(content.hero as object), nodes: [] as string[] } as {
+      nodes: string[];
+    };
+    out.hero = hero;
+    let holder = hero;
+    for (let i = 0; i < levels; i++) {
+      const id = `n${i}`;
+      holder.nodes.push(id);
+      const node = {
+        type: { resolvedName: "Stack" },
+        isCanvas: true,
+        props: {},
+        displayName: "Stack",
+        custom: {},
+        hidden: false,
+        nodes: [] as string[],
+        linkedNodes: {},
+        parent,
+      };
+      out[id] = node;
+      holder = node;
+      parent = id;
+    }
+    return out;
+  };
+  // ROOT and hero are two levels already.
+  assert.ok(valid(deep(layoutLimits.depth - 2)));
+  assert.ok(!valid(deep(layoutLimits.depth + 1)));
+
+  const many: Record<string, unknown> = { ...content };
+  const ids = Array.from({ length: pageLimits.nodes }, (_, i) => `t${i}`);
+  many.hero = { ...(content.hero as object), nodes: ids };
+  for (const id of ids)
+    many[id] = { ...(content.intro as object), parent: "hero" };
+  assert.ok(!valid(many));
+});
+
+test("styles compile to one rule per breakpoint inside the page's container queries", () => {
+  const css = compileStyles(
+    {
+      desktop: { paddingInline: "wrap", gap: 24, overlay: "#0003" },
+      tablet: { gap: 16 },
+      phone: { display: "none" },
+      hover: { opacity: 0.8 },
+    },
+    ".x",
+  );
+  assert.match(css, /\.x\{[^}]*padding-inline:max\(var\(--gutter\)/);
+  assert.match(css, /gap:24px/);
+  assert.match(css, /@container page \(max-width: 1279\.98px\)\{\.x\{gap:16px/);
+  assert.match(
+    css,
+    /@container page \(max-width: 809\.98px\)\{\.x\{display:none/,
+  );
+  assert.match(css, /\.x:hover\{opacity:0\.8/);
+  assert.match(css, /\.x::after\{background:#0003/);
+  assert.equal(compileStyles({ desktop: { color: "url(x)" } }, ".x"), "");
+});
+
+test("props nested deeper than blocks use are refused, and so are shared layers", () => {
+  const content = starterPageContent("Hello");
+  let nested: unknown = { href: "javascript:alert(1)" };
+  for (let i = 0; i < 10; i++) nested = { inner: nested };
+  const hero = content.hero as NonNullable<typeof content.hero>;
+  assert.ok(
+    !pageContentSchema.safeParse({
+      ...content,
+      hero: { ...hero, props: { ...hero.props, nested } },
+    }).success,
+  );
+  const shared = pageContentSchema.safeParse({
+    ...content,
+    hero: { ...hero, nodes: [...hero.nodes, "cta"] },
+  });
+  assert.ok(!shared.success);
+  assert.match(shared.error.message, /more than one parent/);
 });

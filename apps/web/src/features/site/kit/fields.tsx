@@ -31,7 +31,7 @@ export type Field =
   /** A plain address string. */
   | { type: "href"; key: string; label: string }
   /** { src, alt } */
-  | { type: "image"; key: string; label: string }
+  | { type: "image"; key: string; label: string; optional?: boolean }
   | {
       type: "choice";
       key: string;
@@ -39,7 +39,8 @@ export type Field =
       options: [value: string, label: string][];
     }
   | { type: "number"; key: string; label: string; min?: number; max?: number }
-  | { type: "toggle"; key: string; label: string }
+  /** fallback: what an unset value means (the toggle shows it). */
+  | { type: "toggle"; key: string; label: string; fallback?: boolean }
   | { type: "icon"; key: string; label: string }
   | {
       type: "list";
@@ -80,6 +81,8 @@ export const siteImages = [
 ].map((name) => `/site/${name}.webp`);
 
 type Props = Record<string, unknown>;
+
+const none = "__none";
 
 function usePath<T>(path: string) {
   const { value, actions } = useNode((node) => ({
@@ -177,21 +180,41 @@ function HrefField({ path, label }: { path: string; label: string }) {
   );
 }
 
-function ImageField({ path, label }: { path: string; label: string }) {
+function ImageField({
+  path,
+  label,
+  optional,
+}: {
+  path: string;
+  label: string;
+  optional?: boolean;
+}) {
   const id = useId();
-  const [src, setSrc] = usePath<string>(`${path}.src`);
+  // An empty path means src and alt are the block's own props.
+  const at = (key: string) => (path ? `${path}.${key}` : key);
+  const [src, setSrc] = usePath<string>(at("src"));
+  const [image, setImage] = usePath<object | undefined>(path);
   const bundled = siteImages.includes(src ?? "");
+  // An optional image can be cleared, which drops the whole prop.
+  const empty = optional && path !== "" && image === undefined;
   return (
     <>
       <PropertyRow label={label}>
         <Select
-          value={bundled ? src : "custom"}
-          onValueChange={(next) => next !== "custom" && setSrc(next, 0)}
+          value={empty ? none : bundled ? src : "custom"}
+          onValueChange={(next) => {
+            if (next === none) setImage(undefined, 0);
+            else if (next === "custom") empty && setSrc("", 0);
+            else setSrc(next, 0);
+          }}
         >
           <SelectTrigger aria-label={label}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
+            {optional && path !== "" && (
+              <SelectItem value={none}>None</SelectItem>
+            )}
             {siteImages.map((image) => (
               <SelectItem key={image} value={image}>
                 {image.replace("/site/", "").replace(".webp", "")}
@@ -201,7 +224,7 @@ function ImageField({ path, label }: { path: string; label: string }) {
           </SelectContent>
         </Select>
       </PropertyRow>
-      {!bundled && (
+      {!empty && !bundled && (
         <PropertyRow label="Address" htmlFor={id}>
           <DraftInput
             id={id}
@@ -212,7 +235,7 @@ function ImageField({ path, label }: { path: string; label: string }) {
           />
         </PropertyRow>
       )}
-      <TextField path={`${path}.alt`} label="Alt text" />
+      {!empty && <TextField path={at("alt")} label="Alt text" />}
     </>
   );
 }
@@ -226,7 +249,12 @@ function ChoiceField({
   label: string;
   options: [string, string][];
 }) {
-  const [value, setValue] = usePath<string>(path);
+  const [stored, setStored] = usePath<string | undefined>(path);
+  // "__none" is the option that clears the prop.
+  const value =
+    stored ?? (options.some(([option]) => option === none) ? none : undefined);
+  const setValue = (next: string, debounce?: number) =>
+    setStored(next === none ? undefined : next, debounce);
   const current = value ?? options[0]?.[0] ?? "";
   if (options.length <= 3)
     return (
@@ -292,8 +320,17 @@ function NumberField({
   );
 }
 
-function ToggleField({ path, label }: { path: string; label: string }) {
-  const [value, setValue] = usePath<boolean>(path);
+function ToggleField({
+  path,
+  label,
+  fallback = false,
+}: {
+  path: string;
+  label: string;
+  fallback?: boolean;
+}) {
+  const [stored, setValue] = usePath<boolean>(path);
+  const value = stored ?? fallback;
   return (
     <PropertyRow label={label}>
       <Segmented
@@ -426,7 +463,7 @@ function IconButton({
   );
 }
 
-function Fields({ fields, base }: { fields: Field[]; base?: string }) {
+export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
   return (
     <>
       {fields.map((field) => {
@@ -451,7 +488,14 @@ function Fields({ fields, base }: { fields: Field[]; base?: string }) {
           case "href":
             return <HrefField key={path} path={path} label={field.label} />;
           case "image":
-            return <ImageField key={path} path={path} label={field.label} />;
+            return (
+              <ImageField
+                key={path}
+                path={path}
+                label={field.label}
+                optional={field.optional}
+              />
+            );
           case "choice":
             return (
               <ChoiceField
@@ -472,7 +516,14 @@ function Fields({ fields, base }: { fields: Field[]; base?: string }) {
               />
             );
           case "toggle":
-            return <ToggleField key={path} path={path} label={field.label} />;
+            return (
+              <ToggleField
+                key={path}
+                path={path}
+                label={field.label}
+                fallback={field.fallback}
+              />
+            );
           case "icon":
             return (
               <ChoiceField

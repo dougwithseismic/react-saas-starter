@@ -2,6 +2,20 @@
 
 ## 2026-11-28
 
+### Build pages from layers, like in a design tool (PRD 23) · New
+- Pages are now made of small layers you can nest: sections, stacks, rows, grids, text,
+  buttons, images, icons, dividers and spacers. Drag them in from the Insert tab, or click one
+  to add it inside the selected layer.
+- Most of the template's sections are now made of these layers too, so you can change any
+  part of them, such as moving a heading into another column or adding a button to a card.
+- Layers shows the whole tree with an icon and a preview of each layer's text. Drag a layer to
+  reorder it or move it into another, and use the trail above the Style panel to jump to a
+  parent.
+- Style a layer per screen size: switch the canvas to Tablet or Phone and your changes apply
+  at that size and smaller. A dot marks values that differ from the larger size, with a reset.
+- A page can now hold up to 1,500 layers.
+- Try it: Admin → Pages → open a page → Insert.
+
 ### A handbook for you and your agents (PRD 28) · New
 - Admin → Docs explains every part of the product in one place: what it does for the business,
   how it works, where it lives in the code, how to change it, the rules not to break, and how

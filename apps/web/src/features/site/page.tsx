@@ -9,7 +9,6 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { sessionOptions } from "../auth/queries";
-import { resolver } from "../editor/blocks";
 import {
   assignOptions,
   experimentIdsFor,
@@ -17,7 +16,9 @@ import {
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
 import { SiteContext } from "./kit/editable";
+import { upgradeContent } from "./primitives";
 import { siteOptions } from "./queries";
+import { resolver } from "./resolver";
 
 // Editing tools load only for admins; visitors never download them.
 const LiveSite = lazy(() => import("./live-editor"));
@@ -37,7 +38,7 @@ function descriptionTag() {
 function Content({ content }: { content: PageContent }) {
   return (
     <Editor resolver={resolver} enabled={false}>
-      <Frame data={JSON.stringify(content)} />
+      <Frame data={JSON.stringify(upgradeContent(content))} />
     </Editor>
   );
 }

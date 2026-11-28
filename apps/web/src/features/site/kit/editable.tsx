@@ -16,6 +16,8 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type Ref,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -29,6 +31,7 @@ import {
   useEditing,
   useInViewRef,
 } from "./motion";
+import { mergeRefs } from "./refs";
 
 export { Line, Reveal, useEditing, useInViewRef } from "./motion";
 
@@ -91,9 +94,12 @@ export function useBlockRoot<T extends HTMLElement>() {
     connectors: { connect, drag },
   } = useNode();
   const enabled = useEditing();
-  return (element: T | null) => {
-    if (element && enabled) connect(drag(element));
-  };
+  return useCallback(
+    (element: T | null) => {
+      if (element && enabled) connect(drag(element));
+    },
+    [connect, drag, enabled],
+  );
 }
 
 type TextEffect = "fill" | "chars" | "count";
@@ -111,6 +117,8 @@ export function EText({
   placeholder = "Add text",
   effect,
   fill,
+  rootRef,
+  attributes,
 }: {
   path: string;
   as?: ElementType;
@@ -122,6 +130,10 @@ export function EText({
   effect?: TextEffect;
   /** For the fill effect: the colours letters start and end in. */
   fill?: { from: string; to: string };
+  /** Called with the element (a layer connects itself to the editor here). */
+  rootRef?: (element: HTMLElement | null) => void;
+  /** Extra attributes for the element, like data-reveal. */
+  attributes?: Record<string, string | undefined>;
 }) {
   const enabled = useEditing();
   const [value, setValue] = useBlockProp<string>(path);
@@ -158,18 +170,34 @@ export function EText({
           style={style}
           text={text}
           {...fill}
+          rootRef={rootRef}
+          attributes={attributes}
         />
       );
     if (effect === "chars")
       return (
-        <CharReveal as={Tag} className={className} style={style} text={text} />
+        <CharReveal
+          as={Tag}
+          className={className}
+          style={style}
+          text={text}
+          rootRef={rootRef}
+          attributes={attributes}
+        />
       );
     if (effect === "count")
       return (
-        <CountUp as={Tag} className={className} style={style} text={text} />
+        <CountUp
+          as={Tag}
+          className={className}
+          style={style}
+          text={text}
+          rootRef={rootRef}
+          attributes={attributes}
+        />
       );
     return (
-      <Tag className={className} style={style}>
+      <Tag ref={rootRef} className={className} style={style} {...attributes}>
         {text}
       </Tag>
     );
@@ -182,7 +210,8 @@ export function EText({
   }
   return (
     <Tag
-      ref={ref}
+      ref={mergeRefs(ref, rootRef)}
+      {...attributes}
       className={className}
       style={{ ...style, whiteSpace: multiline ? "pre-line" : undefined }}
       contentEditable={editing ? "plaintext-only" : undefined}
@@ -224,6 +253,7 @@ export function SiteLink({
 }: AnchorHTMLAttributes<HTMLAnchorElement> & {
   href: string;
   children?: ReactNode;
+  ref?: Ref<HTMLAnchorElement>;
 }) {
   const enabled = useEditing();
   const router = useRouter();

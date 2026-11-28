@@ -1,11 +1,23 @@
 import type { PageComponentName, PageContent } from "../pages.js";
+import { presets } from "./presets/index.js";
 
 /** A block in a template page: its name, props and (for containers) children. */
 export type BlockSpec = {
   block: PageComponentName;
+  /** The layer's name in the editor's Layers panel. */
+  name?: string;
   props?: Record<string, unknown>;
   children?: BlockSpec[];
 };
+
+/** Turns a section block's props into a tree of layout primitives (PRD 23). */
+export type Preset = (props: Record<string, unknown>) => BlockSpec;
+
+/** A section spec as primitives, when it has a preset; otherwise as it is. */
+export function expand(spec: BlockSpec): BlockSpec {
+  const preset = (presets as Partial<Record<string, Preset>>)[spec.block];
+  return preset ? preset(spec.props ?? {}) : spec;
+}
 
 /** How the shared header sits on a page: over a dark hero, or on white. */
 export type NavMode = "transparent" | "light";
@@ -25,7 +37,8 @@ export function buildContent(
 ): PageContent {
   const nodes: PageContent = {};
   const counts = new Map<string, number>();
-  const add = (spec: BlockSpec, parent: string): string => {
+  const add = (source: BlockSpec, parent: string): string => {
+    const spec = expand(source);
     const n = (counts.get(spec.block) ?? 0) + 1;
     counts.set(spec.block, n);
     const id = `${spec.block.toLowerCase()}-${n}`;
@@ -35,7 +48,7 @@ export function buildContent(
       isCanvas: spec.children !== undefined,
       props: spec.props ?? {},
       displayName: spec.block,
-      custom: {},
+      custom: spec.name ? { displayName: spec.name } : {},
       hidden: false,
       nodes: [],
       linkedNodes: {},

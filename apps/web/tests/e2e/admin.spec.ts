@@ -180,15 +180,16 @@ test("an admin edits a page in place, it saves itself, and publishes", async ({
   });
 
   await page.goto(`/admin/pages/${draft.id}/edit`);
-  const heading = page.locator('[data-block="heading"]');
+  const heading = page.locator('h1[data-block="text"]');
   await expect(heading).toHaveText("Pricing");
   await expect(page.getByRole("status")).toHaveText("Saved");
 
-  // Double-click to type into the heading; clicking away commits it.
+  // Double-click to type into the heading.
   await heading.dblclick();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Simple pricing");
-  await page.keyboard.press("Enter");
+  // Text layers take line breaks, so Escape (or clicking away) commits.
+  await page.keyboard.press("Escape");
   await expect(heading).toHaveText("Simple pricing");
   await expect.poll(() => saves.length).toBeGreaterThan(0);
   const saved = saves.at(-1) as {
@@ -222,6 +223,98 @@ test("an admin edits a page in place, it saves itself, and publishes", async ({
     "href",
     "/pricing",
   );
+});
+
+test("an admin builds a layout from layers: a stack, a text dropped in, edited and published", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The Insert and Layers panels need a wide screen",
+  );
+  await signedIn(page, "admin");
+  let draft = {
+    id: "page_2",
+    slug: "launch",
+    title: "Launch",
+    description: "",
+    status: "draft",
+    hasUnpublishedChanges: true,
+    publishedAt: null as string | null,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: starterPageContent("Launch"),
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) => {
+    if (route.request().method() === "PATCH")
+      draft = {
+        ...draft,
+        ...route.request().postDataJSON(),
+        hasUnpublishedChanges: true,
+      };
+    return route.fulfill({ json: draft });
+  });
+  let published: typeof draft.content | null = null;
+  await page.route(`**/api/admin/pages/${draft.id}/publish`, (route) => {
+    published = draft.content;
+    draft = { ...draft, status: "published", hasUnpublishedChanges: false };
+    return route.fulfill({ json: draft });
+  });
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  const layers = page.getByRole("navigation", { name: "Layers" });
+
+  // A click adds a Stack inside the selected section.
+  await layers.getByRole("button", { name: /^Section/ }).click();
+  await page.getByRole("tab", { name: "Insert" }).click();
+  await page.getByRole("button", { name: /^Stack/ }).click();
+  const stack = page.locator('[data-block="stack"]');
+  await expect(stack).toHaveCount(1);
+
+  // Dragging Text from the Insert tab drops it into the Stack.
+  await page.getByRole("button", { name: /^Text/ }).dragTo(stack);
+  const dropped = stack.locator('[data-block="text"]');
+  await expect(dropped).toHaveText("Write something here.");
+
+  // The nested layer shows in Layers under its parent, with its own panel.
+  await page.getByRole("tab", { name: "Layers" }).click();
+  await expect(layers.getByRole("button", { name: /^Stack/ })).toBeVisible();
+  await dropped.click();
+  await expect(
+    page.getByRole("navigation", { name: "Selected layer's parents" }),
+  ).toContainText("Stack");
+  await page.getByLabel("Text", { exact: true }).fill("Launching in May");
+  await page.getByLabel("Text", { exact: true }).blur();
+  await expect(dropped).toHaveText("Launching in May");
+
+  // Styles for the shown breakpoint: a 32px gap on the stack.
+  await page
+    .getByRole("navigation", { name: "Selected layer's parents" })
+    .getByRole("button", { name: "Stack" })
+    .click();
+  await page.getByLabel("Gap", { exact: true }).fill("32");
+  await page.getByLabel("Gap", { exact: true }).blur();
+  await expect(stack).toHaveCSS("row-gap", "32px");
+
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByRole("button", { name: "Published" })).toBeDisabled();
+  const nodes = Object.values(published ?? {}) as {
+    type: { resolvedName: string };
+    props: { text?: string };
+    parent: string | null;
+  }[];
+  const text = nodes.find((node) => node.props.text === "Launching in May");
+  expect(text?.type.resolvedName).toBe("Text");
+  expect(
+    (
+      published as unknown as Record<string, { type: { resolvedName: string } }>
+    )[text?.parent ?? ""]?.type.resolvedName,
+  ).toBe("Stack");
 });
 
 test("a published page renders for visitors at its own address, without editing", async ({
@@ -360,7 +453,8 @@ test("an admin edits the live page in place and publishes it", async ({
   await heading.dblclick();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Simple pricing");
-  await page.keyboard.press("Enter");
+  // Text layers take line breaks, so Escape (or clicking away) commits.
+  await page.keyboard.press("Escape");
   await expect(editing.getByRole("status")).toHaveText(
     "Draft saved, not published",
   );
