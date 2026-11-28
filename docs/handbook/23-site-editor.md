@@ -14,7 +14,7 @@ can be changed in the browser by an admin and published without a deploy.
 Admins can:
 
 - install the site template in one click (Admin → Pages → Install site template);
-- create a new page, build it from blocks and publish it at its own address;
+- create a new page, build it from layers and blocks and publish it at its own address;
 - edit a page in the full-window editor, or in place on the live page;
 - keep working on a draft while visitors see the last published version.
 
@@ -49,26 +49,77 @@ own. The page's root `Page` block has a `nav` prop: `light` (header on white) or
 
 **Validation.** Every save is checked by `pageContentSchema`:
 
-- only names in `pageComponentNames` (basic, site and experiment blocks) are accepted;
-- `ROOT` must be a `Page`, and every listed child must exist;
-- at most `pageLimits.nodes` (500) nodes, strings up to 10,000 characters, titles up to 200;
+- only names in `pageComponentNames` (`basicBlockNames`, `layoutBlockNames`, `siteBlockNames`
+  and `experimentBlockNames`) are accepted;
+- `ROOT` must be a `Page`, every listed child must exist, and no node may sit under two parents;
+- at most `pageLimits.nodes` (1,500) nodes, nested at most `layoutLimits.depth` (32) deep
+  counting linked nodes; strings up to 10,000 characters, titles up to 200; props nested deeper
+  than 8 levels are refused;
 - every `href` and `src` at any depth of a block's props must pass `isSafeUrl`: `http(s)://`,
-  `mailto:`, a site path starting with a single `/`, or `#`.
+  `mailto:`, a site path starting with a single `/`, or `#`;
+- every primitive passes `layoutIssues` (`packages/contracts/src/layout.ts`): its tag is in
+  `primitiveTags`, its type preset, button variant, motion and text effect are known, its style
+  buckets and properties are in the whitelist (`styleKeys`), and every style value passes
+  `isSafeStyleValue` (no `url(`, `image-set(`, `;`, braces, quotes, comments, over 300
+  characters).
 
-A failed check is 400. The basic `Button` and `Image` blocks check `isSafeUrl` again when they
+A failed check is 400. The `Button` and `Image` primitives check `isSafeUrl` again when they
 render.
 
-**Blocks.** Three groups, all resolved by name:
+**Blocks.** Four groups, all resolved by name:
 
 | Group | Names | Defined in |
 | --- | --- | --- |
-| Basic (9) | `Page`, `Section`, `Stack`, `Heading`, `Text`, `Button`, `Image`, `Spacer`, `Divider` | `apps/web/src/features/editor/blocks.tsx`, settings in `settings.tsx` |
+| Page (1) | `Page`, the root | `apps/web/src/features/site/primitives/index.tsx`, settings in `features/editor/settings.tsx` |
+| Primitives (10) | `Section`, `Stack`, `Grid`, `Text`, `Heading`, `Button`, `Image`, `Icon`, `Divider`, `Spacer` | `apps/web/src/features/site/primitives/` |
 | Site sections (35) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`) | `apps/web/src/features/site/blocks/` |
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
-`resolver` in `features/editor/blocks.tsx` joins them. The editor, the live editor and the
-public renderer all use it. `Section` and `Stack` are the only nestable containers today.
-Nestable layout blocks are being added in PRD 23.
+`resolver` in `features/site/resolver.ts` joins them: `primitives`, `siteResolver` from
+`registry.ts`, and the two split-test blocks. The public renderer imports it directly. The full
+editor and the live editor import it from `features/editor/panels.tsx`, which attaches a Style
+panel to each block first (see below).
+
+**Layout primitives** (PRD 23). Pages are trees of small layers, as in Framer: a `Section` holds
+`Stack`s and `Grid`s, which hold `Text`, `Image`, `Button` and `Icon`. `Section`, `Stack` and
+`Grid` are containers; the rest are leaves. The model lives in `packages/contracts/src/layout.ts`,
+shared by the web and the server:
+
+- `primitiveNames`: the ten primitives `layoutIssues` checks. `layoutBlockNames` (`Grid`, `Icon`)
+  are the names PRD 23 added to `pageComponentNames`; the rest were already basic blocks.
+- `style`: up to four buckets, `desktop`, `tablet`, `phone` and `hover` (`Styles`). Tablet
+  inherits desktop and phone inherits tablet. Values are numbers (pixels for lengths) or short
+  CSS strings. `paddingInline: "wrap"` is the site container (`wrapPadding`): the gutter,
+  centred within 1920px, with the background still full-bleed.
+- `primitiveTags`: the tags each type may render as, the first being the default.
+- `typePresets` (the site's type scale, `display` … `tag`, plus `btn` and `kicker`),
+  `buttonVariants`, `motionTypes` (`appear`, `appear-zoom`, `reveal`, `line`, `zoom`,
+  `zoom-out`) and `textEffects` (`fill`, `chars`, `count`). Motion never runs in the editor,
+  and reduced motion turns it off.
+- `compileStyles(styles, selector)`: one CSS rule per bucket, tablet and phone inside
+  `@container page` queries at 1280 and 810.
+
+`features/site/primitives/style.ts` (`useStyleClass`) hashes each compiled style to an
+`lp-<hash>` class and inserts its rules once with `useInsertionEffect`, so identical layers share
+a class and responsive values are never inline. `primitives.css` holds each primitive's base
+look in the `components` layer, so a layer's own styles win. Every primitive root carries
+`data-block="<type>"`.
+
+Pages saved before PRD 23 still render. `upgradeContent` in `primitives/index.tsx` converts the
+old basic-block props (padding, gap, colour, height and so on) to styles before Craft sees the
+tree. The public renderer and both editors run it on load.
+
+**Section presets.** Many site sections are plain layout, so they are stored as trees of
+primitives rather than as one block. `packages/contracts/src/site-template/presets/` holds a
+`Preset` per converted section: a function from the section's props to a `BlockSpec` tree built
+with the helpers in `presets/kit.ts` and `presets/pages-kit.ts` (`section`, `stack`, `grid`,
+`text`, `button`, `sx`, `merge` …). `expand(spec)` in `site-template/build.ts` swaps a block for
+its preset's tree, or returns it unchanged. `buildContent` and the Insert tab both call it, so a
+converted section looks the same from the template and from Insert. 14 sections have presets:
+`PageHero`, six home sections (`presets/group-home.ts`) and seven inner-page sections
+(`presets/group-pages.ts`). The other 21 stay whole blocks because their behaviour isn't layout
+yet: the nav menu, tabs, the FAQ accordion, tickers, carousels, forms, and cards whose hover
+changes a child. Old section blocks stay registered, so pages saved with them keep rendering.
 
 **Site section blocks.** Each is a component wrapped by `defineBlock(View, { label, fields })`
 from `features/site/kit/ui.tsx`. Content lives in nested props. Inline-edit components read and
@@ -79,19 +130,33 @@ write one prop by path, like `"cards.2.title"`:
 - `EImage`: a `{ src, alt }` image.
 
 All three are in `kit/editable.tsx`. `fields` drives the generated Style panel (`SchemaSettings`
-in `kit/fields.tsx`). Field types are `text`, `link`, `href`, `image`, `choice`, `number`,
+in `kit/fields.tsx`), which `features/editor/panels.tsx` attaches. Field types are `text`, `link`, `href`, `image`, `choice`, `number`,
 `toggle`, `icon` and `list` (add, reorder and remove items, with `make()` and `max`). When a
 section is inserted, `templateProps(name)` in `features/site/registry.ts` gives it the props of
 its first use in the site template.
 
 **The full editor** (`features/editor/editor.tsx`, route `/admin/pages/$pageId/edit`):
 
-- left panel: Pages, Layers and Insert (groups Sections, Layout, Basic, Testing);
+- left panel: Pages, Layers and Insert;
+- Layers (`features/editor/layers.tsx`, `LayersTab`): the page as a tree, with an icon per type,
+  the layer's name and its text as a hint, and collapse. Drag a layer before, after, or into the
+  middle half of a container. Drops into the layer's own descendants, or into a layer that
+  can't hold it, are refused;
+- Insert (`insertGroups` in `features/editor/blocks.tsx`): Layout (`Section`, `Stack`, `Row`,
+  `Grid`, `Spacer`, `Divider`), Basic (`Heading`, `Text`, `Button`, `Image`, `Icon`), Sections
+  (every site section) and Testing (`SplitTest`). `Row` is a `Stack` named Row that runs
+  horizontally and stacks on phones. Sections with a preset arrive as primitive trees with the
+  template's content;
 - canvas: Desktop 1440, Tablet 810 and Phone 390 widths, zoom (fit, 50, 75, 100);
-- right panel: the selected block's settings, or the page's title, address and description when
-  nothing is selected;
+- right panel: the selected block's settings with a `Breadcrumb` of its parents (choosing one
+  selects it), or the page's title, address and description when nothing is selected;
+- primitive Style panel (`PrimitivePanel` in `features/editor/layout-panel.tsx`): edits the
+  bucket for the width on screen, read from `BreakpointContext` (Desktop, Tablet, Phone). A value
+  set at a smaller breakpoint shows an override dot and a reset. It offers presets for spacing,
+  the section rhythm (132/96/64), site colours and the type scale, and accepts any custom value.
+  An old-style layer is converted to styles on its first edit;
 - inserting: drag onto the canvas, or click to add into the selected container (sections go
-  after the selected section);
+  after the selected section; loose layers go into the last section);
 - keys: ⌘Z / ⇧⌘Z undo and redo, ⌫ deletes, Escape selects the parent, ⌘S saves now;
 - Publish saves, then calls `POST /api/admin/pages/{id}/publish`.
 
@@ -107,14 +172,17 @@ unsaved changes. The first fully loaded tree is the baseline, so opening a page 
 `{ page, header, footer, experiments }` from published copies only, with
 `Cache-Control: public, max-age=60`. A 404 falls back to the `not-found` page, rendered with
 `<meta name="robots" content="noindex">`. With no pages at all it says to install the template.
-Header, page and footer render as three read-only Craft `Editor`s. Title and description are set
-in the browser.
+Header, page and footer render as three read-only Craft `Editor`s with `resolver` from
+`features/site/resolver.ts`, after `upgradeContent`. Title and description are set in the
+browser. Visitors never download Style panel code: blocks don't import their panels;
+`features/editor/panels.tsx` attaches them, and only the editors import it.
 
 **On-page editing** (`features/site/live-editor.tsx`, a lazy chunk loaded only when the
 session's role is `admin`). It asks `GET /api/admin/pages`. Only if the server answers does a
 toolbar appear with "Edit page" and a link to the full editor. Editing turns header, page and
 footer into three Craft editors over their drafts, each autosaving. A floating card styles the
-selected block, and Publish publishes every part with unpublished changes.
+selected block, with the same `Breadcrumb` and `BreakpointContext` as the full editor, and
+Publish publishes every part with unpublished changes.
 
 **Theme.** The site's design tokens are CSS variables on `.site` in `features/site/kit/site.css`
 (`--ink`, `--deep`, `--lime`, `--paper`, `--font-body`, `--font-display`, easing curves). Fonts
@@ -123,8 +191,9 @@ container queries on the page (`@container/page`, 1280 and 810), so the editor's
 real layouts. The admin and editor chrome use separate tokens in `packages/ui/src/tokens.css`.
 
 **Template.** `packages/contracts/src/site-template/` holds the 24 template pages as data:
-`global.ts` (header and footer props, `brand`), `home.ts`, `inner.ts` and `pages/*.ts`.
-`buildContent` turns a list of `BlockSpec`s into a node tree. `sitemap.ts` lists every address
+`global.ts` (header and footer props, `brand`), `home.ts`, `inner.ts` and `pages/*.ts`. Pages
+list sections by name with their content. `buildContent` (`build.ts`) runs each through `expand`
+and turns the result into a node tree, so converted sections are stored as primitives. `sitemap.ts` lists every address
 so links point at real pages. Two ways to load it:
 
 - `POST /api/admin/pages/template` (the Install site template button) creates published pages
@@ -135,14 +204,18 @@ so links point at real pages. Two ways to load it:
 
 ## Where it lives
 
-- `packages/contracts/src/pages.ts`: block names, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
+- `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
+- `packages/contracts/src/layout.ts`: `layoutBlockNames`, `primitiveNames`, `breakpoints`, `Styles`, `styleKeys`, `isSafeStyleValue`, `primitiveTags`, `typePresets`, `buttonVariants`, `motionTypes`, `textEffects`, `layoutLimits`, `compileStyles`, `layoutIssues`.
 - `packages/contracts/src/site.ts`: `siteBlockNames`, `homeSlug`, `notFoundSlug`, `siteParts`, `reservedPaths`, `pagePath`, `slugFromPath`.
-- `packages/contracts/src/site-template/`: the template pages, `buildContent`, `sitemap`.
+- `packages/contracts/src/site-template/`: the template pages, `build.ts` (`BlockSpec`, `Preset`, `expand`, `buildContent`), `sitemap`.
+- `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `pages-kit.ts` (tree builders), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
 - `packages/db/src/schema/pages.ts`: the `pages` table.
 - `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public) and `/api/admin/pages/*` (admin).
 - `apps/server/src/modules/pages/service.ts`: list, create, update, publish, unpublish, remove, `site`, `installTemplate`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
-- `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (basic blocks, `resolver`, `insertables`), `settings.tsx`, `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
+- `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`, `specElement`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
+- `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
+- `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `style.ts` (`useStyleClass`), `primitives.css`.
 - `apps/web/src/features/site/registry.ts`: `siteResolver`, `templateProps`, fonts and CSS.
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `glyph.tsx`, `social.tsx`, `site.css`.
@@ -154,25 +227,61 @@ so links point at real pages. Two ways to load it:
 
 ### Add a new block type
 
-1. Add the name to `siteBlockNames` in `packages/contracts/src/site.ts`. Without it the server
-   refuses any save that uses the block.
+First check whether it can be a section preset instead (next recipe). Write a block only when
+the section has behaviour the primitives can't express: a timer, tabs, an accordion, a form, a
+carousel, or a hover that changes a child.
+
+1. Add the name to `siteBlockNames` in `packages/contracts/src/site.ts`, which feeds
+   `pageComponentNames`. Without it the server refuses any save that uses the block.
 2. Write the component in `apps/web/src/features/site/blocks/pages/<file>.tsx` (or `home/`).
    Use `Section` from `blocks/pages/shared.tsx` (or `Block` from `kit/ui.tsx`) as the root so
    it can be selected and dragged. Use `EText`, `ELink` and `EImage` with prop paths for
    editable content. Use container queries (`@max-[810px]/page:`) for responsive rules.
 3. Export it as `defineBlock(View, { label, fields })`, listing every editable prop in `fields`.
+   Don't import a settings panel into the block; `features/editor/panels.tsx` builds one from
+   `fields`.
 4. Register it in `pageBlocks` in `blocks/pages/index.ts` (or `homeBlocks` in
-   `blocks/home/index.ts`). It then appears in the resolver and under Sections in Insert.
+   `blocks/home/index.ts`). `siteResolver` spreads both, so it reaches `resolver` in
+   `features/site/resolver.ts` and appears under Sections in Insert.
 5. Give it default content by using it in a template page in
    `packages/contracts/src/site-template/`. `templateProps` copies the first use. Otherwise it
    inserts with empty props.
 6. Run `pnpm --filter @repo/server exec tsx --test tests/unit/pages.test.ts`. It checks that
-   every template page is valid and uses only site blocks.
+   every template page is valid and uses only site blocks and primitives.
+
+A new primitive is a bigger change: add it to `primitiveNames` and the right name list in
+`packages/contracts/src/layout.ts` or `pages.ts`, its tags to `primitiveTags`, the component to
+`primitives` in `features/site/primitives/index.tsx`, an Insert entry in
+`features/editor/blocks.tsx`, and tests in `pages.test.ts`.
+
+### Add a section preset
+
+Use this when a section is plain layout, so editors can select and restyle its parts.
+
+1. Write `packages/contracts/src/site-template/presets/<name>.ts` exporting a `Preset`: a
+   function from the section's props to a `BlockSpec` tree. Build it with `section`, `stack`,
+   `grid`, `text`, `button` and `sx` from `presets/kit.ts` (and `presets/pages-kit.ts` for inner
+   pages). `sx(desktop, tablet, phone, hover)` writes the style buckets; tablet and phone list
+   only what changes. Give each layer a `name` so Layers reads well. Use site tokens
+   (`var(--ink)`, type presets, `paddingInline: "wrap"`, the 132/96/64 rhythm) where the block
+   used them.
+2. Register it under the block's name in `presets/group-home.ts` or `presets/group-pages.ts`
+   (or directly in `presets/index.ts`).
+3. Keep the old block registered in `siteBlockNames` and its `blocks/` index. Saved pages that
+   hold the whole block still render with it.
+4. Run `pnpm --filter @repo/server exec tsx --test tests/unit/pages.test.ts`. Every template
+   page must still validate, with styles and tags inside the whitelists.
+5. Compare the template page that uses the section, before and after, at 1440, 1024 and 390
+   with reduced motion, then once with motion on. It should look the same. Insert it from the
+   editor's Insert tab and check it arrives as a tree in Layers.
+6. Existing sites keep the old whole block until the page is reinstalled
+   (`pnpm --filter @repo/server site:reset` locally) or the section is inserted again.
 
 ### Add a page
 
 1. In the browser: Admin → Pages → New page. Enter a title and address. It starts as a draft
-   with `starterPageContent`: a `Section` with a heading, a paragraph and a "Get started" button.
+   with `starterPageContent`: a `Section` holding an `h1` `Text`, a paragraph and a "Get
+   started" `Button`.
 2. Build it in the editor that opens, then Publish. It is live at `/<slug>`.
 3. Add it to the header or footer by editing `site-header` or `site-footer`.
 4. To ship it with the template instead: add a `TemplatePage` in
@@ -200,17 +309,25 @@ so links point at real pages. Two ways to load it:
 3. Double-click text to edit it. Select a block to change its links, images and other props in
    the floating card. Drafts save themselves.
 4. Click Publish. Every part (header, page, footer) with changes is published.
-5. For layout changes (inserting blocks, layers, widths), use the full editor from the toolbar's
-   "Open in the full editor" button.
+5. For layout changes (inserting blocks, moving layers, per-breakpoint styles), use the full
+   editor from the toolbar's "Open in the full editor" button.
 
 ## Rules
 
 - Visitors only ever get `published`. Never serve `content` from a public route.
 - Every admin page route goes through `requireAdmin`. On-page editing appears only after the
   server answers an admin request; the client role alone is not enough.
-- A block name must be in `pageComponentNames` and in `resolver`. Removing a name breaks every
-  saved page that uses it.
+- A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
+  `resolver` (`apps/web/src/features/site/resolver.ts`). Removing a name breaks every saved page
+  that uses it, including a section block that now has a preset.
 - Text is plain text, never HTML. Links and images must pass `isSafeUrl`.
+- Styles go through the `style` buckets and `compileStyles`, never inline style props. New style
+  properties go in `styleKeys`; new tags in `primitiveTags`. Values must pass
+  `isSafeStyleValue`.
+- Blocks never import their Style panels. Panels are attached in `features/editor/panels.tsx`,
+  which only the editors import, so visitors never download them.
+- Old saved content must keep rendering: change `upgradeContent` with any change to a
+  primitive's props.
 - Don't take a first path segment the app routes. Add new app routes to `reservedPaths`.
 - Installing the template never overwrites. `site:reset` does; never run it against production.
 - Keep site tokens in `site.css` and admin tokens in `packages/ui/src/tokens.css`. Blocks hold
@@ -227,13 +344,16 @@ pnpm --filter @repo/server site:reset
 ```
 
 - `apps/server/tests/unit/pages.test.ts`: safe links, the content schema, slugs, reserved
-  paths, deep prop checks, and every template page.
+  paths, deep prop checks, every template page, primitive tags, presets, variants, motion and
+  effects, the style whitelist and unsafe values, layer count and nesting depth, shared nodes,
+  and `compileStyles` output.
 - `apps/server/tests/integration/admin.test.ts` (needs `TEST_DATABASE_URL`): slug clashes,
   publish, draft hidden until republish, unsafe links and unknown blocks refused, template
   install (admin only, idempotent), shared parts hidden at their own address.
 - `apps/web/tests/e2e/admin.spec.ts`: inline editing with autosave, layers and the style panel,
-  publishing, public pages, not-found with `noindex`, the `/p/` redirect, on-page editing, and no
+  building a layout (a stack, a text dropped into it, edited and published), public pages, not-found with `noindex`, the `/p/` redirect, on-page editing, and no
   tools when the server refuses. Stub `/api/admin/pages` and `/api/admin/pages/{id}` for the
   editors and on-page editing. Stub public pages with
   `page.route((url) => url.pathname === "/api/pages", ...)`.
-- By hand: install the template, edit a heading on `/`, publish, and reload signed out.
+- By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
+  editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.

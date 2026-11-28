@@ -33,8 +33,8 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 20 — Admin panel and page editor
 - [x] PRD 21 — Editable marketing site
 - [~] PRD 22 — Experiments (merged locally 2026-11-28; Layers doesn't list Split test arms yet)
-- [~] PRD 23 — Nestable layout primitives in the site editor (building since 2026-11-28 in the
-  `site-primitives` side session, branch `claude/site-primitives-510e85`)
+- [~] PRD 23 — Nestable layout primitives in the site editor (merged locally 2026-11-28; not
+  deployed)
 - [ ] PRD 24 — Public changelog page and "what's new" marker
 - [ ] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
   action and the pricing layout, plus a sample-size estimate on the create dialog
