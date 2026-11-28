@@ -41,7 +41,11 @@ needs, so nobody calls a winner on forty visits.
 
 ## Implementation Notes
 
-Shipped 2026-11-28.
+Shipped 2026-11-28 (68ab994), live on web and server at 14:38Z. Production checks: the API's
+OpenAPI document lists the `template` ids and the 422 on create, `/api/changelog` leads with
+the PRD 25 entry, and `/pricing` still renders unhighlighted. Creating a templated test in
+production needs an admin sign-in, so it was checked locally end to end instead (dialog, 201,
+Variant B's highlighted plan in the admin preview).
 
 - Contracts: `packages/contracts/src/experiment-templates.ts` holds `experimentTemplateIdSchema`,
   `experimentTemplateInputSchema`, `experimentTemplates` (label, description, text label,
