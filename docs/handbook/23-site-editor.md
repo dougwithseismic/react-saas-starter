@@ -8,7 +8,7 @@ order: 23
 ## What it does
 
 The starter ships a full marketing site: home, about, features and six feature pages, pricing,
-guides, a blog, contact, terms, privacy and a not-found page. Every word, link and image on it
+guides, a blog, a changelog, contact, terms, privacy and a not-found page. Every word, link and image on it
 can be changed in the browser by an admin and published without a deploy.
 
 Admins can:
@@ -184,13 +184,25 @@ footer into three Craft editors over their drafts, each autosaving. A floating c
 selected block, with the same `Breadcrumb` and `BreakpointContext` as the full editor, and
 Publish publishes every part with unpublished changes.
 
+**Changelog** (PRD 24). The `/changelog` page shows `CHANGELOG.md` from the repo root, the file
+the team adds an entry to with each user-visible change, so there is one list. The server reads
+and parses it (`parseChangelog` in `packages/contracts/src/changelog.ts`: `## YYYY-MM-DD` days,
+`### Title · New|Improved|Fixed` entries, `- ` bullets, a bullet starting `Try it:` as where to
+try it, and `(PRD nn)` dropped from titles) and serves it at `GET /api/changelog`, public and
+cached for five minutes. It reads the file once, or on every request in development. The server
+image copies `CHANGELOG.md` next to `docs/handbook`. The `ChangelogFeed` block renders the days;
+its entries aren't editable, only the labels around them. Links to `/changelog` in the site
+header, and "What's new" in the app sidebar, show a "New" marker while the latest day is under
+30 days old and newer than the `changelogSeen` date `useUiStore` keeps in this browser. Opening
+the page sets it (`features/changelog/queries.ts`).
+
 **Theme.** The site's design tokens are CSS variables on `.site` in `features/site/kit/site.css`
 (`--ink`, `--deep`, `--lime`, `--paper`, `--font-body`, `--font-display`, easing curves). Fonts
 are DM Sans and Rethink Sans from Fontsource, imported in `registry.ts`. Breakpoints are
 container queries on the page (`@container/page`, 1280 and 810), so the editor's widths show the
 real layouts. The admin and editor chrome use separate tokens in `packages/ui/src/tokens.css`.
 
-**Template.** `packages/contracts/src/site-template/` holds the 24 template pages as data:
+**Template.** `packages/contracts/src/site-template/` holds the 26 template pages (the header and footer included) as data:
 `global.ts` (header and footer props, `brand`), `home.ts`, `inner.ts` and `pages/*.ts`. Pages
 list sections by name with their content. `buildContent` (`build.ts`) runs each through `expand`
 and turns the result into a node tree, so converted sections are stored as primitives. `sitemap.ts` lists every address
@@ -207,6 +219,9 @@ so links point at real pages. Two ways to load it:
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
 - `packages/contracts/src/layout.ts`: `layoutBlockNames`, `primitiveNames`, `breakpoints`, `Styles`, `styleKeys`, `isSafeStyleValue`, `primitiveTags`, `typePresets`, `buttonVariants`, `motionTypes`, `textEffects`, `layoutLimits`, `compileStyles`, `layoutIssues`.
 - `packages/contracts/src/site.ts`: `siteBlockNames`, `homeSlug`, `notFoundSlug`, `siteParts`, `reservedPaths`, `pagePath`, `slugFromPath`.
+- `packages/contracts/src/changelog.ts`: `changelogSchema`, `parseChangelog`, `latestChangelogDate`.
+- `apps/server/src/modules/changelog/`: `GET /api/changelog` and `createChangelog`, which finds and reads `CHANGELOG.md`.
+- `apps/web/src/features/changelog/queries.ts`: `changelogOptions`, `useChangelogNews`, `useMarkChangelogSeen`.
 - `packages/contracts/src/site-template/`: the template pages, `build.ts` (`BlockSpec`, `Preset`, `expand`, `buildContent`), `sitemap`.
 - `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `pages-kit.ts` (tree builders), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
 - `packages/db/src/schema/pages.ts`: the `pages` table.
@@ -331,18 +346,24 @@ Use this when a section is plain layout, so editors can select and restyle its p
 - Don't take a first path segment the app routes. Add new app routes to `reservedPaths`.
 - Installing the template never overwrites. `site:reset` does; never run it against production.
 - Keep site tokens in `site.css` and admin tokens in `packages/ui/src/tokens.css`. Blocks hold
-  content and layout, not data fetching or auth.
+  content and layout, not data fetching or auth. A block that shows live data (`ChangelogFeed`)
+  reads it through its feature's query options, never a fetch of its own.
+- The changelog page has no copy of its own: add the entry to `CHANGELOG.md` in the same commit
+  as the change.
 
 ## Check it
 
 ```sh
 pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/pages.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/changelog.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/admin.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 pnpm --filter @repo/server site:reset
 ```
 
+- `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
+  "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.
 - `apps/server/tests/unit/pages.test.ts`: safe links, the content schema, slugs, reserved
   paths, deep prop checks, every template page, primitive tags, presets, variants, motion and
   effects, the style whitelist and unsafe values, layer count and nesting depth, shared nodes,

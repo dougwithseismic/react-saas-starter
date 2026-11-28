@@ -5,9 +5,11 @@
  * 340px block, centred links and the call to action on the right; it hides
  * while scrolling down and comes back, on white, while scrolling up.
  */
+import { sitemap } from "@repo/contracts";
 import { useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
+import { useChangelogNews } from "../../changelog/queries";
 import {
   ELink,
   EText,
@@ -33,6 +35,9 @@ function isActive(pathname: string, href = "") {
   if (!path.startsWith("/")) return false;
   return path === "/" ? pathname === "/" : pathname.startsWith(path);
 }
+
+// Links to the changelog carry a "New" marker until it's been read.
+const isChangelog = (href = "") => href.split("#")[0] === sitemap.changelog;
 
 function Brand({ light }: { light: boolean }) {
   return (
@@ -63,6 +68,7 @@ function SiteNavView({ links = [] }: NavProps) {
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const news = useChangelogNews();
 
   useEffect(() => {
     if (editing) return;
@@ -129,7 +135,17 @@ function SiteNavView({ links = [] }: NavProps) {
                       className="size-1 bg-(--lime) transition-opacity duration-300"
                       style={{ opacity: active ? 1 : 0 }}
                     />
-                    <EText path={`links.${index}.label`} />
+                    <span className="relative">
+                      <EText path={`links.${index}.label`} />
+                      {news && isChangelog(link.href) && (
+                        <span
+                          className="-top-1 -right-2.5 absolute size-1.5 rounded-full bg-(--lime)"
+                          style={{ boxShadow: "0 0 0 1.5px var(--ink-2)" }}
+                        >
+                          <span className="sr-only">(new)</span>
+                        </span>
+                      )}
+                    </span>
                   </SiteLink>
                 </li>
               );
@@ -168,6 +184,17 @@ function SiteNavView({ links = [] }: NavProps) {
                       }}
                     />
                     {link.label}
+                    {news && isChangelog(link.href) && (
+                      <span
+                        className="t-tag rounded-[1px] px-1.5 py-1 leading-[1.2]"
+                        style={{
+                          background: "var(--lime)",
+                          color: "var(--ink)",
+                        }}
+                      >
+                        New
+                      </span>
+                    )}
                   </SiteLink>
                 </li>
               ))}

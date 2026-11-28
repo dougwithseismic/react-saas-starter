@@ -22,6 +22,8 @@ import {
 import type { Auth } from "./modules/auth/auth.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
+import { changelogRoutes } from "./modules/changelog/routes.js";
+import { createChangelog } from "./modules/changelog/service.js";
 import {
   openApiDocument,
   registerDocumentation,
@@ -112,6 +114,12 @@ export function createApp(
     apiRoutes(db, auth, env, billing, affiliates, experiments, { handbook }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
+  app.route(
+    "/api",
+    changelogRoutes(
+      createChangelog({ reload: env.NODE_ENV === "development", logger }),
+    ),
+  );
   app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
     type: "apiKey",
     in: "cookie",

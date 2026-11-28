@@ -2,6 +2,7 @@ import { Button, ConfirmAction } from "@repo/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { isChangelogNews } from "../src/features/changelog/queries";
 import { useUiStore } from "../src/stores/ui-store";
 
 describe("account action safety", () => {
@@ -44,8 +45,30 @@ describe("UI preferences storage", () => {
     useUiStore.getState().setTheme("dark");
     useUiStore.getState().toggleNavigation();
     const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
-    expect(saved.state).toEqual({ theme: "dark" });
+    expect(saved.state).toEqual({ theme: "dark", changelogSeen: null });
     useUiStore.getState().closeNavigation();
     useUiStore.getState().setTheme("system");
+  });
+
+  it("remembers the newest changelog day seen, never going back", () => {
+    const { markChangelogSeen } = useUiStore.getState();
+    markChangelogSeen("2026-11-28");
+    markChangelogSeen("2026-11-01");
+    const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
+    expect(saved.state.changelogSeen).toBe("2026-11-28");
+    useUiStore.setState({ changelogSeen: null });
+  });
+});
+
+describe("the changelog's New marker", () => {
+  const today = new Date("2026-11-28T12:00:00Z");
+  it("shows for a recent day the visitor hasn't seen", () => {
+    expect(isChangelogNews("2026-11-28", null, today)).toBe(true);
+    expect(isChangelogNews("2026-11-28", "2026-11-20", today)).toBe(true);
+  });
+  it("hides once seen, for old days and with no changelog", () => {
+    expect(isChangelogNews("2026-11-28", "2026-11-28", today)).toBe(false);
+    expect(isChangelogNews("2026-10-01", null, today)).toBe(false);
+    expect(isChangelogNews(null, null, today)).toBe(false);
   });
 });

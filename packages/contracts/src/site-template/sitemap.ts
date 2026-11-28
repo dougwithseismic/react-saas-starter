@@ -25,6 +25,7 @@ export const sitemap = {
     pages: "/blog/pages-without-a-deploy",
   },
   partners: "/partners",
+  changelog: "/changelog",
   affiliates: "/affiliates",
   contact: "/contact",
   faqs: "/contact#faqs",

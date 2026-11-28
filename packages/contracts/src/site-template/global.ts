@@ -5,13 +5,14 @@ const brand = "React SaaS Starter";
 
 export const navProps = {
   brand,
+  // The logo links home, which leaves room for the changelog.
   links: [
-    { label: "Home", href: sitemap.home },
     { label: "About", href: sitemap.about },
     { label: "Features", href: sitemap.features },
     { label: "Guides", href: sitemap.guides },
     { label: "Blog", href: sitemap.blog },
     { label: "Pricing", href: sitemap.pricing },
+    { label: "Changelog", href: sitemap.changelog },
   ],
   cta: { label: "Get started", href: sitemap.signUp },
 };
@@ -51,6 +52,7 @@ export const footerProps = {
       title: "Resources",
       links: [
         { label: "Blog", href: sitemap.blog },
+        { label: "Changelog", href: sitemap.changelog },
         { label: "Help & FAQs", href: sitemap.faqs },
         { label: "Terms", href: sitemap.terms },
         { label: "Privacy", href: sitemap.privacy },

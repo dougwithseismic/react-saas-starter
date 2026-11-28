@@ -44,6 +44,7 @@ export const siteBlockNames = [
   "NotFound",
   "RelatedCards",
   "AffiliateProgram",
+  "ChangelogFeed",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 

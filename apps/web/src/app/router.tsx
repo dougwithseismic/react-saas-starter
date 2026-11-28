@@ -60,6 +60,7 @@ import { AgentTools } from "../features/agent-tools/provider";
 import { sessionOptions } from "../features/auth/queries";
 import { PaymentBanner } from "../features/billing/banner";
 import { billingSearch } from "../features/billing/search";
+import { useChangelogNews } from "../features/changelog/queries";
 import { loadSite } from "../features/site/queries";
 
 const InvitationPage = lazy(
@@ -133,7 +134,8 @@ function Public() {
 function Protected() {
   const session = useQuery(sessionOptions),
     navigate = useNavigate(),
-    ui = useUiStore();
+    ui = useUiStore(),
+    changelogNews = useChangelogNews();
   const signOut = useMutation({
     mutationFn: async () => unwrap(await authClient.signOut()),
     onSuccess: async () => {
@@ -177,6 +179,18 @@ function Protected() {
               Admin
             </Link>
           )}
+          <Link
+            to="/$"
+            params={{ _splat: "changelog" }}
+            onClick={ui.closeNavigation}
+          >
+            What's new
+            {changelogNews && (
+              <span className="nav-dot">
+                <span className="sr-only">(new)</span>
+              </span>
+            )}
+          </Link>
         </nav>
         <div className="sidebar-footer">
           <p className="user">{session.data?.user.email}</p>

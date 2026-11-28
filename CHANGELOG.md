@@ -2,6 +2,14 @@
 
 ## 2026-11-28
 
+### See everything that's shipped, on its own page (PRD 24) · New
+- The site has a changelog: every new feature, improvement and fix, newest first, each with
+  where to try it.
+- It's the same list the team writes with each change, so it can't fall behind.
+- A "New" marker on the Changelog link, and on "What's new" in the app's sidebar, says when
+  something has shipped since you last looked.
+- Try it: starter.withseismic.com/changelog.
+
 ### Read-only accounts for demos and reviewers · New
 - Give someone the Viewer role and they can open the whole admin panel, the reports and the page
   editor, but nothing they change saves, their own account included.

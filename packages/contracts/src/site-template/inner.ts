@@ -3,6 +3,7 @@
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
 import { blogPage, postPages } from "./pages/blog.js";
+import { changelogPage } from "./pages/changelog.js";
 import {
   contactPage,
   notFoundPage,
@@ -24,6 +25,7 @@ export const innerPages: TemplatePage[] = [
   blogPage,
   ...postPages,
   partnersPage,
+  changelogPage,
   contactPage,
   termsPage,
   privacyPage,

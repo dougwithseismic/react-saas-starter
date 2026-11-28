@@ -43,6 +43,7 @@ export * from "./admin.js";
 export * from "./affiliates.js";
 export * from "./agent-tools.js";
 export * from "./billing.js";
+export * from "./changelog.js";
 export * from "./experiments.js";
 export * from "./handbook.js";
 export * from "./layout.js";

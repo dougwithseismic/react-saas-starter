@@ -109,6 +109,16 @@
     padding-left: 25px;
   }
 
+  /* Code in the changelog's bullets: a setting or an address to type. */
+  .changelog-code {
+    border-radius: 2px;
+    background: var(--line);
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.875em;
+    padding: 1px 5px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .pages-price-card .site-btn-arrow,
     .pages-case-card .pages-case-tag,

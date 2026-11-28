@@ -64,7 +64,7 @@ generated client; it parses responses with the same contract schemas.
 | --- | --- | --- |
 | Remote data | TanStack Query | `pagesOptions` in `apps/web/src/features/admin/queries.ts` |
 | Navigable state | TanStack Router search params | `adminListSearch` (`q`, `page`, `selected`) in `apps/web/src/features/admin/search.ts` |
-| UI preferences | Zustand | `useUiStore` (`theme`, `navigationOpen`) in `apps/web/src/stores/ui-store.ts` |
+| UI preferences | Zustand | `useUiStore` (`theme`, `navigationOpen`, `changelogSeen`) in `apps/web/src/stores/ui-store.ts` |
 
 The query client (`apps/web/src/lib/query-client.ts`) sends the browser to `/sign-in` on any
 401 outside the sign-in pages.
@@ -148,8 +148,8 @@ colours. The public site's look is separate: scoped variables on `.site` in
 - Authorize every protected API call on the server. The web `AdminGate` and `role` checks only
   decide what is shown.
 - TanStack Query owns remote data. Do not copy server data into Zustand or component state.
-- Zustand (`useUiStore`) holds non-sensitive UI preferences only: `theme` (persisted as
-  `ui-preferences`) and `navigationOpen`.
+- Zustand (`useUiStore`) holds non-sensitive UI preferences only: `theme` and
+  `changelogSeen` (persisted as `ui-preferences`) and `navigationOpen`.
 - Navigable state (search, page, selected row, tab, month) lives in TanStack Router search params.
 - Keep tokens and primitives in `@repo/ui`, and feature behaviour in `apps/web/src/features`, so a
   new visual design does not touch auth or data code.

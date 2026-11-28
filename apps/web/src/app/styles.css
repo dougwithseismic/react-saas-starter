@@ -163,6 +163,13 @@
   .sidebar nav a:hover {
     color: var(--foreground);
   }
+  .sidebar nav .nav-dot {
+    margin-left: auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--primary);
+  }
   .sidebar nav a[data-status="active"] {
     background: var(--fr-panel-item-active);
     color: var(--foreground);

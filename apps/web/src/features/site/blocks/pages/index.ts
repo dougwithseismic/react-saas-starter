@@ -1,6 +1,7 @@
 import type { UserComponent } from "@craftjs/core";
 import { Careers, FeatureGrid, ImageChart, StatsRow } from "./about";
 import { CaseGrid, PostGrid, RelatedCards } from "./cards";
+import { ChangelogFeed } from "./changelog";
 import { ContactIntro } from "./contact";
 import { ServiceDetail } from "./detail";
 import { CaseStudy } from "./guide";
@@ -28,4 +29,5 @@ export const pageBlocks: Record<string, UserComponent<never>> = {
   LegalText: LegalText as UserComponent<never>,
   NotFound: NotFound as UserComponent<never>,
   AffiliateProgram: AffiliateProgram as UserComponent<never>,
+  ChangelogFeed: ChangelogFeed as UserComponent<never>,
 };
