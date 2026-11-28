@@ -1,0 +1,189 @@
+---
+title: Audience
+summary: Email signups with double opt-in and one-click unsubscribe, the contact form's enquiries, gated downloads sent by email, and Admin → Audience.
+area: Product
+order: 27
+---
+
+## What it does
+
+The marketing site collects an audience without a third-party form tool:
+
+- **Email signups.** The footer signup and the `EmailSignup` block take an address and a
+  consent line. The visitor confirms from an email before anything else is sent (double
+  opt-in). Every audience email carries a one-click unsubscribe link that needs no sign-in.
+- **Enquiries.** The contact page and the home page's contact section post to the server. Each
+  enquiry is stored and emailed to the owner.
+- **Gated downloads.** The `GatedDownload` block emails a link to a file. Ticking its optional
+  opt-in box also signs the address up, and opening the link confirms it.
+
+Admin → Audience (`/admin/audience`) has three tabs, Subscribers, Enquiries and Downloads, with
+counts and 30-day sparklines, status and source filters, a side panel for each row, and CSV
+export. Enquiries can be marked handled; the panel then moves to the next new one.
+
+The forms never reload the page. A signup shows progress, then "Check your inbox" with the
+address and a "Wrong address? Fix it" link. The contact form checks each field inline, keeps
+what was typed when sending fails, and says what happens next. The email links land on calm
+pages under `/email/` that are never indexed.
+
+## How it works
+
+**Tables** (`packages/db/src/schema/audience.ts`, migration `0017_audience`):
+
+| Table | Holds |
+| --- | --- |
+| `subscribers` | One row per address (unique): `status` (`pending`, `confirmed`, `unsubscribed`), `source`, the first page, referrer host, UTM fields, the consent line and when it was given, `confirmed_at`, `unsubscribed_at`, and hashes of the confirm and unsubscribe tokens |
+| `enquiries` | Name, email, company, website, topic, message, the page it came from, `status` (`new`, `handled`) and `handled_at` |
+| `downloads` | `slug` (unique), title, description and the file's `url` (a path on the site or an `https` address) |
+| `download_requests` | One row per request: the download, the subscriber, a token hash, source, page, `sent_at` and `first_opened_at` |
+
+A subscriber row without `consent_at` only asked for a download. It is not on the list and
+Admin → Audience leaves it out.
+
+**Signing up** (`subscribe` in `service.ts`):
+
+1. A filled honeypot (`nickname`), or a form sent faster than `audienceLimits.signupFillMs`,
+   is a bot. The bot is told `sent` and nothing is stored.
+2. A confirmed address changes nothing and answers `already`; the form says "You're already
+   subscribed".
+3. Otherwise the row is set to `pending` with the new consent line, and the
+   `confirmSubscription` email goes out with the confirm and unsubscribe links. A pending
+   address isn't emailed again within `resendMinutes` (2), so repeat clicks can't flood an
+   inbox.
+
+**Tokens.** A subscriber's confirm and unsubscribe tokens are an HMAC of their id with
+`BETTER_AUTH_SECRET`, so every email ever sent keeps working. Only SHA-256 hashes are stored.
+Download tokens are 32 random bytes per request, also stored as a hash. Rotating
+`BETTER_AUTH_SECRET` breaks old confirm and unsubscribe links.
+
+**The links** (`apps/web/src/features/audience/landing.tsx`):
+
+| Page | Calls | Says |
+| --- | --- | --- |
+| `/email/confirm?token=` | `POST /api/audience/confirm` | "You're subscribed", and tracks `subscription_confirmed` |
+| `/email/unsubscribe?token=` | `POST /api/audience/unsubscribe` | "You're unsubscribed", with a Resubscribe button (`POST /api/audience/resubscribe`) |
+| `/email/download?token=` | `POST /api/audience/downloads/open` | The download's title and a button to it; records the first open and confirms a pending opt-in |
+
+The pages post the token rather than acting on a `GET`, so mail scanners that prefetch links
+don't confirm or unsubscribe anyone. Every action is idempotent. A bad token shows a calm "This
+link isn't valid" page. Each route's `head` sets its title and `noindex`, and `email` is in
+`appPaths` (`packages/contracts/src/seo.ts`), so the server sends the plain shell with
+`noindex` and robots.txt disallows `/email/`.
+
+**One-click unsubscribe.** `POST /api/audience/unsubscribe/one-click?token=` is the RFC 8058
+endpoint for mail clients (`List-Unsubscribe-Post: List-Unsubscribe=One-Click`). Loops'
+transactional API doesn't let us set those headers, so the unsubscribe link is passed to each
+template as `unsubscribeUrl` for its footer. If you move to a provider that sets headers, point
+`List-Unsubscribe` at this endpoint.
+
+**Enquiries** (`contact`). The honeypot and `contactFillMs` (2.5 s) catch bots the same way. The
+enquiry is stored, then the `enquiry` email goes to `CONTACT_EMAIL`, or to every user with the
+admin role when it is unset. The email's `url` opens the enquiry in Admin → Audience, `replyTo`
+is the visitor's address, and `subject` and `body` carry the topic and message.
+
+**Downloads** (`requestDownload`). An unknown slug is a 404 ("This download isn't available
+right now"). Otherwise a request row is stored and the `download` email sends the link and the
+download's `title`. With the opt-in box ticked, the address becomes `pending` with that consent
+line and opening the link confirms it.
+
+**Spam.** Besides the honeypot and fill time, the three public forms share one rate limit per
+IP address: `publicPosts` (20) per `publicWindowMs` (10 minutes). Over it, the API answers 429
+and the form says so, keeping what was typed. The token routes aren't limited; their tokens are
+too long to guess.
+
+**Email delivery.** Audience emails go through the Loops sender (see [Email](email)) with three
+kinds: `confirmSubscription`, `download` and `enquiry`. A failed or unconfigured send never
+fails the form. In development, an email whose template isn't set is logged with its link
+("Audience email not sent: its Loops template isn't set"), so the flow can be tested without
+Loops. Admin → Audience warns while any of the three templates is missing.
+
+**Loops audience sync.** With `LOOPS_AUDIENCE_SYNC=true` and `LOOPS_API_KEY` set, confirming
+puts the contact in Loops (`PUT /api/v1/contacts/update`, `subscribed: true`, with the
+source), and unsubscribing sets `subscribed: false`. A failed sync is logged and never undoes
+the change. Transactional sends still use `addToAudience: false`.
+
+**Events.** The site tracks `subscribed` (with `source`), `subscription_confirmed`,
+`enquiry_sent` (with `topic`) and `download_requested` (with `download`). All four are goal
+events, so experiments and Admin → Analytics can count them.
+
+**Admin.** Every `/api/admin/audience/*` route sits behind `requireAdmin`, which checks the
+user's `role` on the server. The writes (mark an enquiry handled or new, delete a subscriber,
+create, edit and delete a download) each have an audit rule in `modules/audit/actions.ts`. The
+CSV exports take the same filters as the lists.
+
+**The site template.** The footer has a signup (`source: "footer"`), the contact page posts to
+the server, and the guides page offers the launch checklist through `GatedDownload` (slug
+`launch-checklist`, file `apps/web/public/downloads/launch-checklist.html`). Installing pages
+doesn't create the download; the Downloads tab offers to add it while it's missing, and the
+block shows a note in the editor.
+
+### Environment
+
+All are server variables, optional, in `apps/server/src/config/env.ts`:
+
+| Variable | Used for |
+| --- | --- |
+| `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | the double opt-in email: `url` (confirm) and `unsubscribeUrl` |
+| `LOOPS_DOWNLOAD_TEMPLATE_ID` | the download email: `url`, `title` and `unsubscribeUrl` |
+| `LOOPS_ENQUIRY_TEMPLATE_ID` | the owner's enquiry notice: `url`, `name`, `subject`, `body` and `replyTo` |
+| `CONTACT_EMAIL` | where enquiries go; unset, every admin gets them |
+| `LOOPS_AUDIENCE_SYNC` | `true` copies confirmed subscribers to the Loops audience |
+
+## Where it lives
+
+- `packages/contracts/src/audience.ts`: limits, statuses, input and DTO schemas,
+  `templateDownload`.
+- `packages/db/src/schema/audience.ts` and `packages/db/drizzle/0017_audience.sql`: the tables.
+- `apps/server/src/modules/audience/service.ts`: signups, tokens, enquiries, downloads, sync,
+  admin queries.
+- `apps/server/src/modules/audience/routes.ts`: public routes, the rate limit and the admin
+  routes.
+- `apps/server/src/modules/auth/email.ts`: the three audience kinds and their variables.
+- `apps/web/src/features/audience/`: the email form, contact form, landing pages, Admin →
+  Audience, queries and API calls.
+- `apps/web/src/features/site/blocks/audience.tsx`: `EmailSignup` and `GatedDownload`.
+- `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/contact.tsx`,
+  `blocks/pages/contact.tsx`: the footer signup and the contact sections.
+
+## Change it
+
+### Add a download
+
+In Admin → Audience → Downloads, choose New download. Give it a title, a slug and the file's
+address: put the file in `apps/web/public/downloads/` and use `/downloads/<file>`, or use an
+`https` link to storage. Then add a `GatedDownload` block to a page and set its slug in the
+Style panel.
+
+### Track signups from a new place
+
+Give the block's Source tag a name (`pricing`, `blog-end`). It is stored on the subscriber, sent
+with `subscribed`, and filterable in Admin → Audience.
+
+### Write the Loops templates
+
+Publish three transactional templates in Loops with the variables in the table above. The
+confirmation's button is `url`; say the link confirms the subscription. Put `unsubscribeUrl` in
+the footer of the confirmation and download emails. The enquiry notice can use `subject` as its
+subject line and `replyTo` as Loops' reply-to.
+
+## Rules
+
+- Never send to an address before it confirms, except the download it asked for.
+- Never log an audience email's link outside development.
+- Rejected bot posts must look successful; never tell a bot why it failed.
+- Keep the email-link pages free of `window` and `document` during render, and keep `email`
+  in `appPaths`.
+- Admin routes check `role` on the server; every admin write needs an audit rule.
+- Tests never send email: pass a fake `sendEmail` and `transport`.
+
+## Check it
+
+- `pnpm --filter @repo/server exec tsx --test tests/unit/audience.test.ts`: bot checks.
+- `tests/integration/audience.test.ts` (needs `TEST_DATABASE_URL`): signup, resend window,
+  already-subscribed, confirm, unsubscribe and one-click, resubscribe, enquiries to the owner,
+  downloads and opt-in, the rate limit, sync, admin access, filters, CSV and audit.
+- `cd apps/web && WEB_PORT=4600 npx playwright test tests/e2e/audience.spec.ts`: the footer
+  signup states, the contact form, the gated download, the three landing pages and Admin →
+  Audience, at desktop and phone widths.
+- Locally without Loops: sign up in the footer, copy the confirm link from the API log and open
+  it.

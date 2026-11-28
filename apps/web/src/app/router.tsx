@@ -43,6 +43,22 @@ const AdminAuditPage = lazy(() => import("../features/admin/audit"));
 const AdminSiteSettingsPage = lazy(
   () => import("../features/admin/site-settings"),
 );
+const AdminAudiencePage = lazy(() => import("../features/audience/admin"));
+const EmailConfirmPage = lazy(() =>
+  import("../features/audience/landing").then((module) => ({
+    default: module.ConfirmPage,
+  })),
+);
+const EmailUnsubscribePage = lazy(() =>
+  import("../features/audience/landing").then((module) => ({
+    default: module.UnsubscribePage,
+  })),
+);
+const EmailDownloadPage = lazy(() =>
+  import("../features/audience/landing").then((module) => ({
+    default: module.DownloadPage,
+  })),
+);
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -121,6 +137,7 @@ import {
   topicHead,
 } from "../features/answers/routes";
 import { answersSearch } from "../features/answers/search";
+import { audienceSearch, emailLinkSearch } from "../features/audience/search";
 import { sessionOptions } from "../features/auth/queries";
 import {
   accountSearch,
@@ -577,6 +594,41 @@ const adminAnswers = createRoute({
   component: AdminAnswersPage,
   validateSearch: (search) => adminAnswersSearch.parse(search),
 });
+const adminAudience = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "audience",
+  component: AdminAudiencePage,
+  validateSearch: (search) => audienceSearch.parse(search),
+});
+// Where the audience emails' links land (PRD 35). Never indexed.
+const emailHead = (title: string) => () => ({
+  meta: [{ title }, { name: "robots", content: "noindex" }],
+});
+const emailConfirm = createRoute({
+  getParentRoute: () => root,
+  path: "/email/confirm",
+  validateSearch: (search) => emailLinkSearch.parse(search),
+  head: emailHead("Confirm your subscription"),
+  component: () => <EmailConfirmPage token={emailConfirm.useSearch().token} />,
+});
+const emailUnsubscribe = createRoute({
+  getParentRoute: () => root,
+  path: "/email/unsubscribe",
+  validateSearch: (search) => emailLinkSearch.parse(search),
+  head: emailHead("Unsubscribe"),
+  component: () => (
+    <EmailUnsubscribePage token={emailUnsubscribe.useSearch().token} />
+  ),
+});
+const emailDownload = createRoute({
+  getParentRoute: () => root,
+  path: "/email/download",
+  validateSearch: (search) => emailLinkSearch.parse(search),
+  head: emailHead("Your download"),
+  component: () => (
+    <EmailDownloadPage token={emailDownload.useSearch().token} />
+  ),
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -679,6 +731,9 @@ const routeTree = root.addChildren([
   answerRoute,
   answersTopic,
   answersAuthor,
+  emailConfirm,
+  emailUnsubscribe,
+  emailDownload,
   protectedRoute.addChildren([
     dashboard,
     account,
@@ -704,6 +759,7 @@ const routeTree = root.addChildren([
     adminAudit,
     adminSite,
     adminAnswers,
+    adminAudience,
   ]),
   pageEditor,
   variantEditor,

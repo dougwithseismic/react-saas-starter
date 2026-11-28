@@ -50,6 +50,7 @@ const groups: { label: string; prefix: string[] }[] = [
   { label: "Experiments", prefix: ["experiment."] },
   { label: "Affiliates", prefix: ["affiliate"] },
   { label: "Agent tools", prefix: ["agent_tool."] },
+  { label: "Audience", prefix: ["subscriber.", "enquiry.", "download."] },
   { label: "Other", prefix: ["admin."] },
 ];
 const actionIds = Object.keys(auditActions) as AuditAction[];

@@ -37,6 +37,7 @@ export const analyticsCategories = {
   organization: "Organisations",
   billing: "Billing",
   affiliate: "Affiliates",
+  audience: "Audience",
 } as const;
 export type AnalyticsCategory = keyof typeof analyticsCategories;
 
@@ -222,6 +223,42 @@ export const analyticsEvents = {
     goal: true,
     goalFilter: "path",
     properties: ["slug"],
+  },
+  // The audience (PRD 35), sent by the site's forms once the server accepts.
+  subscribed: {
+    label: "Signed up for email",
+    description:
+      "A visitor sent an email signup. They count as a subscriber once they confirm.",
+    source: "client",
+    category: "audience",
+    goal: true,
+    // source: the block's tag, like footer or home-hero.
+    properties: ["source"],
+  },
+  subscription_confirmed: {
+    label: "Confirmed their email",
+    description: "A subscriber opened the confirmation link.",
+    source: "client",
+    category: "audience",
+    goal: true,
+    properties: [],
+  },
+  enquiry_sent: {
+    label: "Sent an enquiry",
+    description: "A visitor sent the contact form.",
+    source: "client",
+    category: "audience",
+    goal: true,
+    properties: ["topic"],
+  },
+  download_requested: {
+    label: "Asked for a download",
+    description: "A visitor asked for a gated download to be emailed.",
+    source: "client",
+    category: "audience",
+    goal: true,
+    // download: the download's slug.
+    properties: ["download"],
   },
 
   // Server: facts the server is sure of.

@@ -39,6 +39,7 @@ export const appPaths = [
   "affiliates",
   "api",
   "dashboard",
+  "email",
   "forgot-password",
   "invitations",
   "onboarding",

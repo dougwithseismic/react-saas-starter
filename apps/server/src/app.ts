@@ -30,6 +30,7 @@ import {
 } from "./modules/analytics/store.js";
 import { answersSource } from "./modules/answers/seo.js";
 import { createAnswers } from "./modules/answers/service.js";
+import { type Audience, createAudience } from "./modules/audience/service.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
@@ -74,6 +75,7 @@ export function createApp(
     appOrigin: env.APP_ORIGIN,
   }),
   events: EventStore = createEventStore(db, { logger }),
+  audience: Audience = createAudience(db, env, { logger }),
 ) {
   // Stored events count experiments' event goals (PRD 32).
   events.onRecorded(experiments.recordEvent);
@@ -187,6 +189,7 @@ export function createApp(
       site,
       redirects,
       answers,
+      audience,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

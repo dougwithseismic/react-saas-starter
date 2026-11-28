@@ -37,6 +37,7 @@ import {
   FlaskConical,
   Globe,
   Handshake,
+  Inbox,
   LayoutGrid,
   MessageCircleQuestion,
   ScrollText,
@@ -73,6 +74,7 @@ export const adminSections = [
     count: null,
   },
   { to: "/admin/analytics", label: "Analytics", icon: ChartLine, count: null },
+  { to: "/admin/audience", label: "Audience", icon: Inbox, count: null },
   {
     to: "/admin/experiments",
     label: "Experiments",

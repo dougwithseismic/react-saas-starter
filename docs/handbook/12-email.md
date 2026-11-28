@@ -1,14 +1,16 @@
 ---
 title: Email
-summary: Transactional email through Loops for password reset, email verification, sign-in links and organisation invitations, and how to add a new kind.
+summary: Transactional email through Loops for password reset, email verification, sign-in links, organisation invitations and the audience's emails, and how to add a new kind.
 area: Platform
 order: 12
 ---
 
 ## What it does
 
-The app sends four transactional emails: a password reset link, an email verification link
-(also used for email changes), a sign-in link (magic link) and an organisation invitation.
+The app sends four account emails: a password reset link, an email verification link
+(also used for email changes), a sign-in link (magic link) and an organisation invitation. The
+[Audience](audience) sends three more: the double opt-in confirmation, a gated download's link
+and the owner's notice of a new enquiry.
 They go through [Loops](https://loops.so) using templates you publish there. Recipients are
 never added to a marketing audience.
 
@@ -22,13 +24,18 @@ one async function that takes a `TransactionalEmail`:
 
 ```ts
 type TransactionalEmail = {
-  kind: "resetPassword" | "verifyEmail" | "invitation" | "affiliate" | "magicLink";
+  kind:
+    | "resetPassword" | "verifyEmail" | "invitation" | "affiliate" | "magicLink"
+    | "confirmSubscription" | "download" | "enquiry"; // the audience
   email: string;
   url: string;
   name: string;
   organizationName?: string;
   subject?: string; // affiliate notices only
-  body?: string; // affiliate notices only
+  body?: string; // affiliate notices and enquiries
+  unsubscribeUrl?: string; // audience confirmation and download emails
+  title?: string; // download emails
+  replyTo?: string; // enquiries: the visitor's address
 };
 ```
 
@@ -41,6 +48,10 @@ It looks up the Loops template id for `kind` and POSTs to
 | `url` | all | the action link from Better Auth, or the invitation link |
 | `name` | all | the recipient's name (empty for a magic link to a new address); for invitations, the inviter's name |
 | `organizationName` | invitations | the organisation's name |
+| `subject`, `body` | affiliate notices, enquiries | the notice's subject and text |
+| `unsubscribeUrl` | `confirmSubscription`, `download` | the one-click unsubscribe page |
+| `title` | `download` | the download's title |
+| `replyTo` | `enquiry` | the visitor's address |
 
 Failure handling:
 
@@ -68,8 +79,10 @@ Who calls it:
   set. Otherwise invitations are created without email, and owners and admins share the link
   (`/invitations/<id>`) from the organisation page.
 
-**There is no development mail log.** Emails are not printed to the console in development.
-At start-up `apps/server/src/index.ts` calls `missingEmailSettings(env)` and, if anything is
+**Development mail log: audience emails only.** Account emails are not printed to the console.
+Audience emails whose template isn't set are logged with their link in development only
+("Audience email not sent: its Loops template isn't set"), so signups and downloads can be
+tried without Loops. At start-up `apps/server/src/index.ts` calls `missingEmailSettings(env)` and, if anything is
 missing, logs a warning naming the missing settings: "Email delivery is not fully configured;
 affected password reset, verification and invitation emails will not send". To test reset or
 verification emails locally, configure Loops with test templates.
@@ -87,13 +100,16 @@ string counts as unset.
 | `LOOPS_INVITATION_TEMPLATE_ID` | template for `invitation` |
 | `LOOPS_AFFILIATE_TEMPLATE_ID` | optional template for `affiliate` notices (see [Affiliates](affiliates)) |
 | `LOOPS_MAGIC_LINK_TEMPLATE_ID` | optional template for `magicLink`; unset, magic links are off |
+| `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | template for `confirmSubscription` (see [Audience](audience)) |
+| `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |
+| `LOOPS_ENQUIRY_TEMPLATE_ID` | template for `enquiry` |
 
 They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/compose.yaml`,
 `deploy/RAILWAY.md` and the dev pass-through in `turbo.json`. In Loops, verify the sending
 domain and publish each template with the variables in the table above. The magic-link
 template needs `url` (the sign-in button) and may greet with `name`; say the link works once
 and expires in 5 minutes. The start-up warning doesn't name the optional affiliate and
-magic-link templates.
+magic-link templates; Admin → Audience warns about the audience ones instead.
 
 ## Where it lives
 
@@ -143,7 +159,8 @@ logs instead of sending while the id or `LOOPS_API_KEY` is unset. See
 
 ## Rules
 
-- Never log an email's `url`; it carries a reset or verification token. The logger redacts
+- Never log an email's `url`; it carries a reset or verification token. The one exception is
+  the audience's development-only log of unsent emails. The logger redacts
   `token`, `password` and `secret` fields, but the URL is just a string.
 - Never put provider responses in errors shown to users.
 - Keep `addToAudience: false`. Transactional mail must not enrol people in marketing.

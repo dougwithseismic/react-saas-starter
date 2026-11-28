@@ -48,6 +48,9 @@ export const siteBlockNames = [
   "BookCall",
   // Answers library (PRD 34)
   "AnswerCards",
+  // Audience (PRD 35)
+  "EmailSignup",
+  "GatedDownload",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -71,6 +74,7 @@ export const reservedPaths = [
   "affiliates",
   "api",
   "dashboard",
+  "email",
   "forgot-password",
   "invitations",
   "onboarding",

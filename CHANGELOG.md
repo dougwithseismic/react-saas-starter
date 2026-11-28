@@ -58,6 +58,17 @@
   read to learn a site. They list published pages only and update when you publish.
 - Try it: open /llms.txt, or view the source of /pricing.
 
+### Grow an audience: email signups, a contact form and gated downloads (PRD 35) · New
+- Visitors sign up from the footer or an Email signup block. They confirm from an email before
+  anything else is sent, and every email has a one-click unsubscribe that needs no sign-in.
+- The contact form stores each enquiry and emails it to you; it checks fields as you go and
+  keeps what was typed if sending fails.
+- A Gated download block emails a link to a guide or file, with an optional box to subscribe too.
+- Admin → Audience lists subscribers, enquiries and downloads with 30-day trends, filters, a side
+  panel, mark-handled and CSV export.
+- Signups, confirmations, enquiries and download requests can be experiment goals.
+- Try it: sign up in the site footer, then open Admin → Audience.
+
 ### Act as a user, ban accounts, and an audit log of every admin change · New
 - Admins can act as a user to see what they see. They give a reason, a banner shows who they're
   acting as and the time left, and one click takes them back. Password, sign-in, billing and

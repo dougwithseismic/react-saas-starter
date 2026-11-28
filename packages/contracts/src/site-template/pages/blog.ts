@@ -104,6 +104,22 @@ export const blogPage: TemplatePage = {
       props: { variant: "plain", title: "Notes & Updates" },
     },
     { block: "PostGrid", props: { posts } },
+    {
+      block: "EmailSignup",
+      props: {
+        layout: "card",
+        tone: "light",
+        kicker: "The newsletter",
+        title: "New posts, once a month",
+        text: "What we shipped, what we learned building it, and the odd guide. One email a month.",
+        placeholder: "you@example.com",
+        button: "Subscribe",
+        consent:
+          "One email a month about the starter. Unsubscribe in one click, any time.",
+        source: "blog",
+        successTitle: "Check your inbox",
+      },
+    },
     { block: "LetsTalk", props: homeProps("LetsTalk") },
   ],
 };

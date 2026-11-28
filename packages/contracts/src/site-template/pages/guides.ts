@@ -1,6 +1,7 @@
 // The guides page and three guides. Each guide walks through a real change
 // in this codebase, naming the files involved; the figures come from the
 // code (billing.ts, site.ts, pages.ts) and deploy/RAILWAY.md.
+import { templateDownload } from "../../audience.js";
 import { plans } from "../../billing.js";
 import { pageLimits } from "../../pages.js";
 import type { TemplatePage } from "../build.js";
@@ -267,6 +268,27 @@ export const guidesPage: TemplatePage = {
       },
     },
     { block: "CaseGrid", props: { cards } },
+    {
+      block: "GatedDownload",
+      props: {
+        image: img("desk", "A laptop, a notebook and a plant on a desk"),
+        badge: "Printable",
+        kicker: "Free checklist",
+        title: templateDownload.title,
+        text: "Everything to check before your first customer signs up, in the order we check it.",
+        bullets: texts(
+          "Auth: email, passkeys, two-factor and recovery",
+          "Billing: plans, webhooks, trials and refunds",
+          "Email, analytics, the site and the deploy",
+        ),
+        download: templateDownload.slug,
+        source: `download:${templateDownload.slug}`,
+        placeholder: "you@example.com",
+        button: "Email me the checklist",
+        optIn: "Also send me new guides when they're published",
+        note: "We email you a link to the checklist. No spam, ever.",
+      },
+    },
     { block: "LetsTalk", props: homeProps("LetsTalk") },
   ],
 };

@@ -6,7 +6,11 @@ export type TransactionalEmail = {
     | "verifyEmail"
     | "invitation"
     | "affiliate"
-    | "magicLink";
+    | "magicLink"
+    // The audience (PRD 35).
+    | "confirmSubscription"
+    | "download"
+    | "enquiry";
   email: string;
   url: string;
   name: string;
@@ -14,6 +18,11 @@ export type TransactionalEmail = {
   // The affiliate program's notices share one template that shows these.
   subject?: string;
   body?: string;
+  // Audience emails: the one-click unsubscribe link for the footer, the
+  // download's title, and the address a reply to an enquiry goes to.
+  unsubscribeUrl?: string;
+  title?: string;
+  replyTo?: string;
 };
 const emailSettings = [
   "LOOPS_API_KEY",
@@ -33,6 +42,9 @@ function templateIds(
     invitation: env.LOOPS_INVITATION_TEMPLATE_ID,
     affiliate: env.LOOPS_AFFILIATE_TEMPLATE_ID,
     magicLink: env.LOOPS_MAGIC_LINK_TEMPLATE_ID,
+    confirmSubscription: env.LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID,
+    download: env.LOOPS_DOWNLOAD_TEMPLATE_ID,
+    enquiry: env.LOOPS_ENQUIRY_TEMPLATE_ID,
   };
 }
 // Whether an email of this kind can be sent: the API key and its template
@@ -81,6 +93,11 @@ export function createEmailSender(
                 : {}),
               ...(message.subject ? { subject: message.subject } : {}),
               ...(message.body ? { body: message.body } : {}),
+              ...(message.unsubscribeUrl
+                ? { unsubscribeUrl: message.unsubscribeUrl }
+                : {}),
+              ...(message.title ? { title: message.title } : {}),
+              ...(message.replyTo ? { replyTo: message.replyTo } : {}),
             },
           }),
         },

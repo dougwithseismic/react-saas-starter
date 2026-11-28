@@ -340,6 +340,37 @@ export const auditRules: AuditRule[] = [
     action: "agent_tool.updated",
     target: { type: "agent_tool", param: "name" },
   },
+  // Audience.
+  {
+    method: "PATCH",
+    path: "/api/admin/audience/enquiries/{enquiryId}",
+    action: "enquiry.status_changed",
+    target: { type: "enquiry", param: "enquiryId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/audience/subscribers/{subscriberId}",
+    action: "subscriber.deleted",
+    target: { type: "subscriber", param: "subscriberId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/audience/downloads",
+    action: "download.created",
+    target: { type: "download", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/audience/downloads/{downloadId}",
+    action: "download.updated",
+    target: { type: "download", param: "downloadId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/audience/downloads/{downloadId}",
+    action: "download.deleted",
+    target: { type: "download", param: "downloadId" },
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:
