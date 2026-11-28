@@ -11,7 +11,6 @@ import {
   type TagStats,
 } from "@repo/contracts";
 import {
-  Button,
   ChanceMeter,
   Panel,
   Sparkline,
@@ -23,10 +22,9 @@ import {
   TableRow,
 } from "@repo/ui";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { formatDate, formatMoney } from "./copy";
+import { formatCount as count, formatDate, formatMoney } from "./copy";
 import { CopyButton, type LinkHandlers, LinksPanel } from "./links";
 
-const count = (value: number) => value.toLocaleString("en-GB");
 export const percentOf = (share: number | null) =>
   share === null ? "—" : `${Math.round(share * 1000) / 10}%`;
 export const shortDay = (date: string) =>
@@ -150,7 +148,6 @@ function LinkBuilder({
   const options = pages.length ? pages : [{ path: "/", title: "Home" }];
   const [path, setPath] = useState(options[0]?.path ?? "/");
   const [tag, setTag] = useState("");
-  const [copied, setCopied] = useState(false);
   const badTag = tag.trim() !== "" && parseCampaignTag(tag) === null;
   const built = buildLink(origin, path, code, tag);
   return (
@@ -175,13 +172,7 @@ function LinkBuilder({
       )}
       <label>
         Landing page
-        <select
-          value={path}
-          onChange={(event) => {
-            setPath(event.target.value);
-            setCopied(false);
-          }}
-        >
+        <select value={path} onChange={(event) => setPath(event.target.value)}>
           {options.map((page) => (
             <option key={page.path} value={page.path}>
               {page.title} ({page.path})
@@ -197,10 +188,7 @@ function LinkBuilder({
           placeholder="newsletter"
           aria-invalid={badTag || undefined}
           aria-describedby={`${id}-tag`}
-          onChange={(event) => {
-            setTag(event.target.value);
-            setCopied(false);
-          }}
+          onChange={(event) => setTag(event.target.value)}
         />
       </label>
       <p
@@ -221,18 +209,13 @@ function LinkBuilder({
         />
       </label>
       <div className="actions">
-        <Button
-          variant="secondary"
+        {/* A new link resets "Copied". */}
+        <CopyButton
+          key={built}
+          text={built}
+          label="Copy this link"
           disabled={badTag}
-          onClick={() => {
-            void navigator.clipboard
-              ?.writeText(built)
-              .then(() => setCopied(true))
-              .catch(() => setCopied(false));
-          }}
-        >
-          {copied ? "Copied" : "Copy this link"}
-        </Button>
+        />
       </div>
     </Panel>
   );

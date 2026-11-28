@@ -41,9 +41,9 @@ page, the partner page and the server read the same object. A change applies to 
 commissions only; each commission stores the rate it was written with.
 
 **Groups** (`groups.ts`, table `affiliate_groups`) carry the settings that differ between kinds
-of affiliate. Every affiliate is in exactly one; `affiliates.group_id` null means the default
-group. Migration `0009` seeds the default group with id `default` ("Everyone"), and
-`ensureDefault()` puts it back if it is missing.
+of affiliate. Every affiliate is in exactly one (`affiliates.group_id` is not null, and applying
+writes it with a membership row). Migration `0009` seeds the default group with id `default`
+("Everyone"); `0010` put every earlier affiliate in it, with a membership from the start.
 
 | Setting | Meaning |
 | --- | --- |
@@ -54,16 +54,16 @@ group. Migration `0009` seeds the default group with id `default` ("Everyone"), 
 | `maxLinks` | how many short links a member may make themselves (0 to 100); admins aren't limited |
 
 Exactly one group is the default (a partial unique index on `is_default`). Making another the
-default first writes the old default into the membership history of everyone still in it, so
-their past invoices keep the old group's rate. The default group can't be archived, and a group
+default only changes where new affiliates land: everyone in the old default stays there, on its
+rate. The default group can't be archived, and a group
 with members who aren't closed or rejected can't be archived either (409). An archived group's
 join link stops working.
 
 **Rates resolve per invoice**, at its paid time (`rateAt` in `commissions.ts`):
 
 1. the affiliate's own rate, if the latest `affiliate_rate_changes` row at that time sets one;
-2. otherwise the rate of the group they were in then (`affiliate_group_memberships`, falling
-   back to the default group), from the latest `affiliate_group_rate_changes` row at that time;
+2. otherwise the rate of the group they were in then (`affiliate_group_memberships`), from the
+   latest `affiliate_group_rate_changes` row at that time;
 3. otherwise the terms.
 
 So a new group rate, a move to another group and a new own rate all apply to payments after
@@ -106,8 +106,9 @@ outside `/api` (Caddy's `@backend` matcher and the Vite dev proxy both send `/r/
 live link of an approved affiliate counts a visit under the link's key as the campaign tag,
 sets the `affiliate_ref` cookie for the affiliate's group's `cookieDays` and answers 302 to
 `APP_ORIGIN` plus the link's destination. A destination is a path on the site
-(`sitePathSchema`: one leading `/`, no spaces or backslashes), so it may carry a query and a
-`#fragment` to land deep in a page, and can't point at another site, `/r/` or `/api`. Because
+(`sitePathSchema`: one leading `/`, no spaces or backslashes, not `/r/…` or `/api…`), so it may
+carry a query and a `#fragment` to land deep in a page, and can't point at another site, another
+short link or the API. The browser checks the same schema before sending. Because
 the key is the tag, a link's numbers are its tag's numbers. `/r/<code>` is every affiliate's
 main link and lands on their group's `landingPath` with no tag. Keys are 3 to 32 lowercase
 letters, digits and `-` (`linkKeySchema`), unique across links and affiliate codes. Deleting a
@@ -307,8 +308,10 @@ from Admin → Pages → Install site template.
   the `tag` column it needs.
 - `packages/db/drizzle/0009_affiliate-groups.sql`: groups, memberships, group rate history,
   short links and invites, plus the seeded default group.
-- `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms in words).
-- `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx` and `affiliate-growth.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move, rate editor and flags.
+- `packages/db/drizzle/0010_affiliate-group-required.sql`: puts affiliates without a group in
+  the default group and makes `affiliates.group_id` required.
+- `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button, `useLinkMutations` shared by the affiliate and admin pages), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms and rates in words).
+- `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx`, `affiliate-growth.tsx` and `group-select.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move (one group picker for all of them), rate editor and flags.
 - `apps/web/src/features/site/blocks/pages/program.tsx` and
   `packages/contracts/src/site-template/pages/partners.ts`: the partner page.
 

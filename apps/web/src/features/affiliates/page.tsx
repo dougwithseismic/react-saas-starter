@@ -5,8 +5,6 @@ import {
   affiliateApplicationSchema,
   affiliateOverviewSchema,
   type Commission,
-  type CreateLink,
-  linkListSchema,
   type NotificationSettings,
   notificationSettingsSchema,
   type PayoutMethod,
@@ -20,7 +18,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { analytics } from "../../lib/analytics";
-import { post, removeReturning } from "../../lib/api";
+import { post } from "../../lib/api";
 import {
   commissionLabels,
   formatDate,
@@ -31,7 +29,7 @@ import {
   termsLines,
 } from "./copy";
 import { GrowthDashboard } from "./dashboard";
-import { CopyButton, type LinkHandlers } from "./links";
+import { CopyButton, type LinkHandlers, useLinkMutations } from "./links";
 import {
   dashboardOptions,
   overviewOptions,
@@ -86,36 +84,15 @@ export default function AffiliatePage() {
       if (joining) void navigate({ to: "/affiliates", search: {} });
     },
   });
-  // Link changes answer with the links; the dashboard is fetched again so
-  // its numbers and count stay in step.
-  const linksChanged = (message: string) => () => {
-    void client.invalidateQueries({ queryKey: dashboardOptions.queryKey });
-    setNotice(message);
-  };
-  const createLink = useMutation({
-    mutationFn: (input: CreateLink) =>
-      post(ownLinksPath, linkListSchema, input),
-    onSuccess: linksChanged("Link made."),
+  const links = useLinkMutations(ownLinksPath, {
+    onStart: () => setNotice(""),
+    onDone: (list, message) => {
+      client.setQueryData(dashboardOptions.queryKey, (old) =>
+        old ? { ...old, ...list } : old,
+      );
+      setNotice(message);
+    },
   });
-  const updateLink = useMutation({
-    mutationFn: ({ id, destination }: { id: string; destination: string }) =>
-      post(
-        `${ownLinksPath}/${encodeURIComponent(id)}`,
-        linkListSchema,
-        { destination },
-        "PATCH",
-      ),
-    onSuccess: linksChanged("Link saved."),
-  });
-  const deleteLink = useMutation({
-    mutationFn: (id: string) =>
-      removeReturning(
-        `${ownLinksPath}/${encodeURIComponent(id)}`,
-        linkListSchema,
-      ),
-    onSuccess: linksChanged("Link deleted."),
-  });
-  const linkMutations = [createLink, updateLink, deleteLink];
   const savePayout = useMutation({
     mutationFn: (
       input: Pick<AffiliateApplication, "payoutMethod" | "payoutDetails">,
@@ -169,7 +146,7 @@ export default function AffiliatePage() {
           apply.error?.message ??
           savePayout.error?.message ??
           saveNotifications.error?.message ??
-          linkMutations.find((item) => item.error)?.error?.message ??
+          links.mutations.find((item) => item.error)?.error?.message ??
           dashboard.error?.message
         }
         notice={notice}
@@ -192,22 +169,9 @@ export default function AffiliatePage() {
             apply.isPending ||
             savePayout.isPending ||
             saveNotifications.isPending ||
-            linkMutations.some((item) => item.isPending)
+            links.mutations.some((item) => item.isPending)
           }
-          links={{
-            onCreate: (input) => {
-              setNotice("");
-              createLink.mutate(input);
-            },
-            onUpdate: (id, destination) => {
-              setNotice("");
-              updateLink.mutate({ id, destination });
-            },
-            onDelete: (id) => {
-              setNotice("");
-              deleteLink.mutate(id);
-            },
-          }}
+          links={links.handlers}
           onNotifications={(input) => {
             setNotice("");
             saveNotifications.mutate(input);

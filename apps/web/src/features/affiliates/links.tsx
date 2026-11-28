@@ -8,6 +8,7 @@ import {
   type AffiliateLink,
   type CreateLink,
   createLinkSchema,
+  linkListSchema,
   sitePathSchema,
 } from "@repo/contracts";
 import {
@@ -21,22 +22,28 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui";
+import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
-import { formatMoney } from "./copy";
+import type { z } from "zod";
+import { post, remove } from "../../lib/api";
+import { formatCount, formatMoney } from "./copy";
 
 export function CopyButton({
   text,
   label = "Copy link",
   variant = "secondary",
+  disabled = false,
 }: {
   text: string;
   label?: string;
   variant?: "primary" | "secondary" | "ghost";
+  disabled?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
       variant={variant}
+      disabled={disabled}
       onClick={() => {
         void navigator.clipboard
           ?.writeText(text)
@@ -54,6 +61,50 @@ export type LinkHandlers = {
   onUpdate: (linkId: string, destination: string) => void;
   onDelete: (linkId: string) => void;
 };
+export type LinkList = z.infer<typeof linkListSchema>;
+
+// Making, changing and deleting links under `basePath` (an affiliate's own,
+// or an admin's for one affiliate). Each answers with the links left, which
+// `onDone` puts in the cache.
+export function useLinkMutations(
+  basePath: string,
+  options: {
+    onStart: () => void;
+    onDone: (list: LinkList, message: string) => void;
+  },
+) {
+  const linkPath = (id: string) => `${basePath}/${encodeURIComponent(id)}`;
+  const done = (message: string) => (list: LinkList) =>
+    options.onDone(list, message);
+  const create = useMutation({
+    mutationFn: (input: CreateLink) => post(basePath, linkListSchema, input),
+    onSuccess: done("Link made."),
+  });
+  const update = useMutation({
+    mutationFn: ({ id, destination }: { id: string; destination: string }) =>
+      post(linkPath(id), linkListSchema, { destination }, "PATCH"),
+    onSuccess: done("Link saved."),
+  });
+  const del = useMutation({
+    mutationFn: (id: string) => remove(linkPath(id), linkListSchema),
+    onSuccess: done("Link deleted."),
+  });
+  const handlers: LinkHandlers = {
+    onCreate: (input) => {
+      options.onStart();
+      create.mutate(input);
+    },
+    onUpdate: (id, destination) => {
+      options.onStart();
+      update.mutate({ id, destination });
+    },
+    onDelete: (id) => {
+      options.onStart();
+      del.mutate(id);
+    },
+  };
+  return { handlers, mutations: [create, update, del] };
+}
 
 function LinkRow({
   link,
@@ -117,9 +168,13 @@ function LinkRow({
           <code className="break-all">{link.destination}</code>
         )}
       </TableCell>
-      <TableCell className="tabular-nums">{link.visits}</TableCell>
-      <TableCell className="tabular-nums">{link.signups}</TableCell>
-      <TableCell className="tabular-nums">{link.customers}</TableCell>
+      <TableCell className="tabular-nums">{formatCount(link.visits)}</TableCell>
+      <TableCell className="tabular-nums">
+        {formatCount(link.signups)}
+      </TableCell>
+      <TableCell className="tabular-nums">
+        {formatCount(link.customers)}
+      </TableCell>
       <TableCell className="tabular-nums">
         {link.earnings.length
           ? link.earnings
@@ -156,7 +211,6 @@ function LinkRow({
 }
 
 export function LinksPanel({
-  title = "Short links",
   links,
   maxLinks,
   pages,
@@ -166,7 +220,6 @@ export function LinksPanel({
   onUpdate,
   onDelete,
 }: {
-  title?: string;
   links: AffiliateLink[];
   // The group's limit; null when there is none (an admin making links).
   maxLinks: number | null;
@@ -194,7 +247,7 @@ export function LinksPanel({
   };
   return (
     <section className="wide">
-      <Panel title={title}>
+      <Panel title="Short links">
         <datalist id={pagesId}>
           {pages.map((page) => (
             <option key={page.path} value={page.path}>

@@ -37,8 +37,9 @@ import {
   statementOptions,
   statementPath,
 } from "../affiliates/queries";
-import { GroupSelect, GroupsTab, InvitesTab } from "./affiliate-groups";
+import { GroupsTab, InvitesTab } from "./affiliate-groups";
 import { AffiliateDetailTab, ProgramOverviewTab } from "./affiliate-growth";
+import { LoadedGroupSelect } from "./group-select";
 import { type AdminTab, adminTabs, affiliateAdminSearch } from "./search";
 
 const tabNames: Record<AdminTab, string> = {
@@ -112,7 +113,7 @@ function useDecision() {
       post(
         `${adminPath}/${encodeURIComponent(id)}/decision`,
         adminAffiliateSchema,
-        { decision, ...(groupId ? { groupId } : {}) },
+        { decision, groupId },
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: adminKey }),
   });
@@ -155,10 +156,9 @@ function GroupFilter({
 }) {
   const navigate = useNavigate();
   return (
-    <GroupSelect
-      label="Group"
+    <LoadedGroupSelect
       value={groupId ?? ""}
-      allLabel="All groups"
+      emptyLabel="All groups"
       onChange={(group) =>
         void navigate({
           to: "/admin/affiliates",
@@ -183,7 +183,7 @@ function ApplicationRow({
     <div className="row">
       <AffiliateFacts affiliate={affiliate} />
       <div className="actions">
-        <GroupSelect
+        <LoadedGroupSelect
           label="Approve into"
           value={groupId}
           onChange={setGroupId}
@@ -214,7 +214,7 @@ function ApplicationRow({
 }
 
 function Applications({ groupId }: { groupId?: string }) {
-  const applications = useQuery(applicationsOptions);
+  const applications = useQuery(applicationsOptions(groupId));
   const decide = useDecision();
   if (applications.isPending) return <Loading />;
   if (applications.error)
@@ -224,9 +224,7 @@ function Applications({ groupId }: { groupId?: string }) {
         retry={() => void applications.refetch()}
       />
     );
-  const shown = groupId
-    ? applications.data.filter((item) => item.group.id === groupId)
-    : applications.data;
+  const shown = applications.data;
   return (
     <Panel title="Applications">
       <GroupFilter tab="applications" groupId={groupId} />
@@ -252,7 +250,7 @@ function Applications({ groupId }: { groupId?: string }) {
 }
 
 function Affiliates({ groupId }: { groupId?: string }) {
-  const affiliates = useQuery(affiliatesOptions);
+  const affiliates = useQuery(affiliatesOptions(groupId));
   const decide = useDecision();
   if (affiliates.isPending) return <Loading />;
   if (affiliates.error)
@@ -267,9 +265,7 @@ function Affiliates({ groupId }: { groupId?: string }) {
     suspended: ["reinstate", "Reinstate"],
     rejected: ["approve", "Approve"],
   };
-  const shown = groupId
-    ? affiliates.data.filter((item) => item.group.id === groupId)
-    : affiliates.data;
+  const shown = affiliates.data;
   return (
     <Panel title="Affiliates">
       <GroupFilter tab="affiliates" groupId={groupId} />

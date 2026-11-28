@@ -14,6 +14,7 @@ import {
   type GroupDetail,
   groupApplicationModes,
   groupDetailSchema,
+  inviteDays,
   type UpdateGroup,
   updateGroupSchema,
 } from "@repo/contracts";
@@ -22,28 +23,27 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post, removeReturning } from "../../lib/api";
+import { post, remove } from "../../lib/api";
 import {
   applicationModeLabels,
   formatDate,
   inviteStatusLabels,
+  plural,
+  rateCopy,
   statusLabels,
 } from "../affiliates/copy";
 import { CopyButton } from "../affiliates/links";
 import {
-  adminKey,
   adminPath,
   groupDetailOptions,
   groupPath,
   groupsOptions,
   invitesOptions,
+  refreshAdminExcept,
 } from "../affiliates/queries";
-import { rateCopy } from "./affiliate-growth";
+import { LoadedGroupSelect } from "./group-select";
 
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
-
-export function groupSummary(group: AffiliateGroup) {
+function groupSummary(group: AffiliateGroup) {
   const { effective } = group;
   return [
     `${rateCopy(effective)}${group.rate ? "" : " (program terms)"}`,
@@ -52,47 +52,6 @@ export function groupSummary(group: AffiliateGroup) {
     `lands on ${group.landingPath}`,
     `${plural(group.maxLinks, "short link")} each`,
   ].join(" · ");
-}
-
-// A <select> of the groups that take new members (archived ones are left
-// out unless one is already chosen).
-export function GroupSelect({
-  value,
-  onChange,
-  label = "Group",
-  allLabel,
-  disabled,
-}: {
-  value: string;
-  onChange: (groupId: string) => void;
-  label?: string;
-  // With it, an empty first option for "any group".
-  allLabel?: string;
-  disabled?: boolean;
-}) {
-  const groups = useQuery(groupsOptions);
-  const options = (groups.data ?? []).filter(
-    (group) => !group.archivedAt || group.id === value,
-  );
-  return (
-    <label>
-      {label}
-      <select
-        value={value}
-        disabled={disabled || groups.isPending}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {allLabel !== undefined && <option value="">{allLabel}</option>}
-        {options.map((group) => (
-          <option key={group.id} value={group.id}>
-            {group.name}
-            {group.isDefault ? " (default)" : ""} —{" "}
-            {group.effective.commissionPercent}%
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 }
 
 // The settings form, for a new group and for editing one. Unticking "own
@@ -301,8 +260,9 @@ function GroupList() {
     mutationFn: (input: CreateGroup) =>
       post(`${adminPath}/groups`, groupDetailSchema, input),
     onSuccess: (data) => {
-      client.setQueryData(groupDetailOptions(data.group.id).queryKey, data);
-      void client.invalidateQueries({ queryKey: adminKey });
+      const key = groupDetailOptions(data.group.id).queryKey;
+      client.setQueryData(key, data);
+      void refreshAdminExcept(client, key);
       void navigate({
         to: "/admin/affiliates",
         search: { tab: "groups", group: data.group.id },
@@ -373,8 +333,9 @@ function GroupView({ groupId }: { groupId: string }) {
   const detail = useQuery(groupDetailOptions(groupId));
   const [notice, setNotice] = useState("");
   const done = (message: string) => (data: GroupDetail) => {
-    client.setQueryData(groupDetailOptions(groupId).queryKey, data);
-    void client.invalidateQueries({ queryKey: adminKey });
+    const key = groupDetailOptions(groupId).queryKey;
+    client.setQueryData(key, data);
+    void refreshAdminExcept(client, key);
     setNotice(message);
   };
   const save = useMutation({
@@ -552,7 +513,7 @@ export function InvitesTab() {
   });
   const revoke = useMutation({
     mutationFn: (inviteId: string) =>
-      removeReturning(
+      remove(
         `${adminPath}/invites/${encodeURIComponent(inviteId)}`,
         affiliateInviteSchema,
       ),
@@ -592,7 +553,12 @@ export function InvitesTab() {
                 Email
                 <input name="email" type="email" maxLength={200} required />
               </label>
-              <InviteGroupSelect value={groupId} onChange={setGroupId} />
+              <LoadedGroupSelect
+                value={groupId}
+                onChange={setGroupId}
+                emptyLabel="The default group"
+                hideDefault
+              />
             </div>
             {error && (
               <p className="field-error" role="alert">
@@ -604,9 +570,9 @@ export function InvitesTab() {
             </Button>
           </form>
           <p className="helper">
-            The invite works for 30 days, only for someone signed in with that
-            address, and joins them to the group without review, even an
-            invite-only group.
+            The invite works for {inviteDays} days, only for someone signed in
+            with that address, and joins them to the group without review, even
+            an invite-only group.
           </p>
         </Panel>
       </section>
@@ -672,30 +638,5 @@ export function InvitesTab() {
         </Panel>
       </section>
     </div>
-  );
-}
-
-function InviteGroupSelect({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (groupId: string) => void;
-}) {
-  const groups = useQuery(groupsOptions);
-  return (
-    <label>
-      Group
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">The default group</option>
-        {(groups.data ?? [])
-          .filter((group) => !group.archivedAt && !group.isDefault)
-          .map((group) => (
-            <option key={group.id} value={group.id}>
-              {group.name} — {group.effective.commissionPercent}%
-            </option>
-          ))}
-      </select>
-    </label>
   );
 }

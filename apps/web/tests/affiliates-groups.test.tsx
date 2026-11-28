@@ -260,7 +260,7 @@ describe("moving an affiliate between groups", () => {
     } as AdminAffiliateDetail;
     render(
       <GroupPanel
-        detail={detail}
+        group={detail.affiliate.group}
         groups={[
           group({}),
           group({

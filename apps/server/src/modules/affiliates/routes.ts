@@ -23,6 +23,7 @@ import {
   groupDetailSchema,
   groupListSchema,
   inviteListSchema,
+  joinQuerySchema,
   linkListSchema,
   monthSchema,
   notificationSettingsSchema,
@@ -32,7 +33,6 @@ import {
   payoutSchema,
   payoutSettingsSchema,
   programOverviewSchema,
-  programQuerySchema,
   publicProgramSchema,
   recordPayoutSchema,
   referralVisitResultSchema,
@@ -142,8 +142,8 @@ export function shortLinkRoutes(affiliates: Affiliates, env: Environment) {
       if (result.cookie)
         setReferral(
           c,
-          result.cookie,
-          result.cookieDays,
+          result.cookie.value,
+          result.cookie.days,
           env.NODE_ENV === "production",
         );
       c.header("cache-control", "no-store");
@@ -200,8 +200,8 @@ export function affiliateRoutes(
         if (result.cookie)
           setReferral(
             c,
-            result.cookie,
-            result.cookieDays,
+            result.cookie.value,
+            result.cookie.days,
             env.NODE_ENV === "production",
           );
         return c.json({ accepted: result.accepted }, 200);
@@ -214,7 +214,7 @@ export function affiliateRoutes(
         method: "get",
         path: "/affiliates/program",
         tags: ["Affiliates"],
-        request: { query: programQuerySchema },
+        request: { query: joinQuerySchema },
         responses: {
           200: {
             description:

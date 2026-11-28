@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type AffiliateTerms,
+  type CommissionRate,
   commissionBasisPoints,
   commissionFor,
 } from "@repo/contracts";
@@ -74,63 +75,51 @@ type Options = {
 };
 
 // The rate an affiliate earned at, at a moment: the latest rate an admin set
-// for them before it; or else the rate of the group they were in then (the
-// default group when they hadn't been moved), as it stood then; or else the
-// program's terms. A change applies to invoices paid after it, as a change
-// to the terms does.
+// for them before it; or else the rate of the group they were in then, as it
+// stood then; or else the program's terms. A change applies to invoices paid
+// after it, as a change to the terms does. One query, inside the billing
+// transaction.
 export async function rateAt(
   reader: Pick<Database, "select">,
   affiliateId: string,
   at: Date,
   terms: Pick<AffiliateTerms, "commissionPercent" | "commissionMonths">,
 ) {
-  const [change] = await reader
-    .select({ rate: schema.affiliateRateChanges.rate })
-    .from(schema.affiliateRateChanges)
-    .where(
-      and(
-        eq(schema.affiliateRateChanges.affiliateId, affiliateId),
-        lte(schema.affiliateRateChanges.changedAt, at),
-      ),
-    )
-    .orderBy(desc(schema.affiliateRateChanges.changedAt))
+  const own = schema.affiliateRateChanges;
+  const member = schema.affiliateGroupMemberships;
+  const group = schema.affiliateGroupRateChanges;
+  const ownRate = reader
+    .select({ rate: own.rate })
+    .from(own)
+    .where(and(eq(own.affiliateId, affiliateId), lte(own.changedAt, at)))
+    .orderBy(desc(own.changedAt))
     .limit(1);
-  if (change?.rate) return change.rate;
-  const [membership] = await reader
-    .select({ groupId: schema.affiliateGroupMemberships.groupId })
-    .from(schema.affiliateGroupMemberships)
-    .where(
-      and(
-        eq(schema.affiliateGroupMemberships.affiliateId, affiliateId),
-        lte(schema.affiliateGroupMemberships.changedAt, at),
-      ),
-    )
-    .orderBy(desc(schema.affiliateGroupMemberships.changedAt))
+  const groupThen = reader
+    .select({ groupId: member.groupId })
+    .from(member)
+    .where(and(eq(member.affiliateId, affiliateId), lte(member.changedAt, at)))
+    .orderBy(desc(member.changedAt))
     .limit(1);
-  const [fallback] = membership
-    ? [membership]
-    : await reader
-        .select({ groupId: schema.affiliateGroups.id })
-        .from(schema.affiliateGroups)
-        .where(eq(schema.affiliateGroups.isDefault, true))
-        .limit(1);
-  if (fallback) {
-    const [groupChange] = await reader
-      .select({ rate: schema.affiliateGroupRateChanges.rate })
-      .from(schema.affiliateGroupRateChanges)
-      .where(
-        and(
-          eq(schema.affiliateGroupRateChanges.groupId, fallback.groupId),
-          lte(schema.affiliateGroupRateChanges.changedAt, at),
-        ),
-      )
-      .orderBy(desc(schema.affiliateGroupRateChanges.changedAt))
-      .limit(1);
-    if (groupChange?.rate) return groupChange.rate;
-  }
+  const groupRate = reader
+    .select({ rate: group.rate })
+    .from(group)
+    .where(
+      and(eq(group.groupId, sql`(${groupThen})`), lte(group.changedAt, at)),
+    )
+    .orderBy(desc(group.changedAt))
+    .limit(1);
+  const [row] = await reader
+    .select({
+      own: sql<CommissionRate | null>`(${ownRate})`,
+      group: sql<CommissionRate | null>`(${groupRate})`,
+    })
+    .from(schema.affiliates)
+    .where(eq(schema.affiliates.id, affiliateId))
+    .limit(1);
+  const rate = row?.own ?? row?.group ?? terms;
   return {
-    commissionPercent: terms.commissionPercent,
-    commissionMonths: terms.commissionMonths,
+    commissionPercent: rate.commissionPercent,
+    commissionMonths: rate.commissionMonths,
   };
 }
 type Listener<T> = (

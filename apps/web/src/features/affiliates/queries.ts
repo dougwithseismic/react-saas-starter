@@ -9,13 +9,17 @@ import {
   groupDetailSchema,
   groupListSchema,
   inviteListSchema,
-  linkListSchema,
   payoutListSchema,
   programOverviewSchema,
   publicProgramSchema,
   statementSchema,
 } from "@repo/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import {
+  hashKey,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+} from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
 export const overviewOptions = queryOptions({
@@ -32,17 +36,42 @@ export const dashboardOptions = queryOptions({
 
 export const adminPath = "/api/admin/affiliates";
 export const adminKey = ["affiliates", "admin"] as const;
-export const applicationsOptions = queryOptions({
-  queryKey: [...adminKey, "applications"],
-  queryFn: async ({ signal }) =>
-    (await api(`${adminPath}/applications`, applicationListSchema, signal))
-      .applications,
-});
-export const affiliatesOptions = queryOptions({
-  queryKey: [...adminKey, "affiliates"],
-  queryFn: async ({ signal }) =>
-    (await api(adminPath, adminAffiliateListSchema, signal)).affiliates,
-});
+// After an admin change whose answer is already cached under `fresh`: every
+// other admin view may have changed with it, so they're fetched again.
+export function refreshAdminExcept(client: QueryClient, fresh: QueryKey) {
+  const skip = hashKey(fresh);
+  return client.invalidateQueries({
+    queryKey: adminKey,
+    predicate: (query) => query.queryHash !== skip,
+  });
+}
+// ?group= narrows a list to one group's affiliates.
+const inGroup = (groupId?: string) =>
+  groupId ? `?group=${encodeURIComponent(groupId)}` : "";
+export const applicationsOptions = (groupId?: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "applications", groupId ?? "all"],
+    queryFn: async ({ signal }) =>
+      (
+        await api(
+          `${adminPath}/applications${inGroup(groupId)}`,
+          applicationListSchema,
+          signal,
+        )
+      ).applications,
+  });
+export const affiliatesOptions = (groupId?: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "affiliates", groupId ?? "all"],
+    queryFn: async ({ signal }) =>
+      (
+        await api(
+          `${adminPath}${inGroup(groupId)}`,
+          adminAffiliateListSchema,
+          signal,
+        )
+      ).affiliates,
+  });
 export const commissionsOptions = (status?: CommissionStatus) =>
   queryOptions({
     queryKey: [...adminKey, "commissions", status ?? "all"],
@@ -100,10 +129,6 @@ export const programOptions = (query: { group?: string; invite?: string }) => {
   });
 };
 export const ownLinksPath = "/api/affiliates/me/links";
-export const ownLinksOptions = queryOptions({
-  queryKey: ["affiliates", "me", "links"],
-  queryFn: ({ signal }) => api(ownLinksPath, linkListSchema, signal),
-});
 
 export const groupsOptions = queryOptions({
   queryKey: [...adminKey, "groups"],

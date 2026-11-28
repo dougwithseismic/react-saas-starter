@@ -65,15 +65,13 @@ export function createReferrals(db: Database, options: Options) {
 
   return {
     liveAffiliate,
-    // Counts a visit through a link, under its campaign tag, and returns its
-    // affiliate, or null when the code isn't an approved affiliate's.
-    async recordVisit(code: string, tag: string | null = null) {
-      const affiliate = await liveAffiliate(code);
-      if (!affiliate) return null;
+    // Counts a visit through an approved affiliate's link, under its
+    // campaign tag.
+    async countVisit(affiliateId: string, tag: string | null) {
       const day = options.now().toISOString().slice(0, 10);
       await db
         .insert(schema.affiliateVisits)
-        .values({ affiliateId: affiliate.id, day, tag: tag ?? "", visits: 1 })
+        .values({ affiliateId, day, tag: tag ?? "", visits: 1 })
         .onConflictDoUpdate({
           target: [
             schema.affiliateVisits.affiliateId,
@@ -82,7 +80,6 @@ export function createReferrals(db: Database, options: Options) {
           ],
           set: { visits: sql`${schema.affiliateVisits.visits} + 1` },
         });
-      return affiliate;
     },
     // Runs after Better Auth commits a new account.
     async recordSignup(userId: string, referral: Referral | null) {

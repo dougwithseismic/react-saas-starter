@@ -1,6 +1,7 @@
 import type {
   AffiliateStatus,
   AffiliateTerms,
+  CommissionRate,
   CommissionStatus,
   GroupApplicationMode,
   InviteStatus,
@@ -10,8 +11,17 @@ import { formatMoney } from "../billing/copy";
 
 export { formatDate, formatMoney } from "../billing/copy";
 
-const plural = (count: number, word: string) =>
+export const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
+export const formatCount = (value: number) => value.toLocaleString("en-GB");
+
+export function rateCopy(rate: CommissionRate) {
+  return `${rate.commissionPercent}% ${
+    rate.commissionMonths === null
+      ? "for as long as the customer pays"
+      : `for ${plural(rate.commissionMonths, "month")}`
+  }`;
+}
 
 // The terms in plain words, for the affiliate page and the admin pages.
 export function termsLines(terms: AffiliateTerms) {

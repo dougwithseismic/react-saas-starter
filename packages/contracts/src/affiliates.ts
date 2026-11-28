@@ -104,6 +104,13 @@ export const affiliateCodeSchema = z
   .regex(/^[a-z0-9-]{3,40}$/);
 const currencySchema = z.string().regex(/^[a-z]{3}$/);
 
+// The group from a join link (/affiliates?group=<slug>), and the token
+// from an invite (/affiliates?invite=<token>). An invite wins.
+export const joinQuerySchema = z.object({
+  group: z.string().trim().toLowerCase().max(40).optional(),
+  invite: z.string().trim().max(100).optional(),
+});
+export type JoinQuery = z.infer<typeof joinQuerySchema>;
 export const affiliateApplicationSchema = z.object({
   website: z
     .union([
@@ -122,10 +129,7 @@ export const affiliateApplicationSchema = z.object({
     .trim()
     .min(1, "Say where payouts should go")
     .max(500, "Keep it under 500 characters"),
-  // The group from a join link (/affiliates?group=<slug>), and the token
-  // from an invite (/affiliates?invite=<token>). An invite wins.
-  group: z.string().trim().toLowerCase().max(40).optional(),
-  invite: z.string().trim().max(100).optional(),
+  ...joinQuerySchema.shape,
 });
 export type AffiliateApplication = z.infer<typeof affiliateApplicationSchema>;
 export const payoutSettingsSchema = affiliateApplicationSchema.pick({
@@ -452,35 +456,45 @@ export const landingPageSchema = z.object({
 
 // A path on this site: starts with one /, no spaces or backslashes. It may
 // carry a query and a fragment, so a link can land deep in a page.
+// A link may not point at another short link or the API.
+export const shortLinkPrefix = "/r/";
+export function unusableDestination(path: string) {
+  return (
+    path.startsWith(shortLinkPrefix) ||
+    path === "/r" ||
+    path === "/api" ||
+    path.startsWith("/api/") ||
+    path.startsWith("/api?")
+  );
+}
 export const sitePathSchema = z
   .string()
   .trim()
   .max(500, "Keep it under 500 characters")
-  .regex(/^\/(?![/\\])[^\s\\]*$/, "Use a path on this site, starting with /");
+  .regex(/^\/(?![/\\])[^\s\\]*$/, "Use a path on this site, starting with /")
+  .refine(
+    (path) => !unusableDestination(path),
+    "Point it at a page, not a short link or the API",
+  );
 // Short links live at /r/<key>. A key is also the link's campaign tag, so
-// it follows the tag's rules, at least three characters long.
-export const shortLinkPrefix = "/r/";
+// it is a valid tag, at least three characters long and not starting with -.
 export const linkKeySchema = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(
-    /^[a-z0-9][a-z0-9-]{2,31}$/,
-    "Use 3 to 32 lowercase letters, digits or -, starting with a letter or digit",
+  .pipe(
+    campaignTagSchema.regex(
+      /^[a-z0-9][a-z0-9-]{2,}$/,
+      "Use 3 to 32 lowercase letters, digits or -, starting with a letter or digit",
+    ),
   );
-export const affiliateLinkSchema = z.object({
+export const affiliateLinkSchema = tagStatsSchema.omit({ tag: true }).extend({
   id: z.string(),
   key: z.string(),
   // The full short link, ready to share.
   url: z.string(),
   destination: z.string(),
   createdAt: z.string(),
-  visits: z.number().int(),
-  signups: z.number().int(),
-  customers: z.number().int(),
-  earnings: z.array(
-    z.object({ currency: z.string(), amount: z.number().int() }),
-  ),
 });
 export type AffiliateLink = z.infer<typeof affiliateLinkSchema>;
 export const linkListSchema = z.object({
@@ -676,11 +690,8 @@ export const createInviteSchema = z.object({
 export type CreateInvite = z.infer<typeof createInviteSchema>;
 
 // The program as someone about to apply sees it, from a join link or an
-// invite. Public: no names or addresses beyond the group's own.
-export const programQuerySchema = z.object({
-  group: z.string().max(40).optional(),
-  invite: z.string().max(100).optional(),
-});
+// invite (`joinQuerySchema`). Public: no names or addresses beyond the
+// group's own.
 export const publicProgramSchema = z.object({
   terms: affiliateTermsSchema,
   group: z

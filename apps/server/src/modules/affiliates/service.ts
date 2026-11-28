@@ -8,6 +8,7 @@ import {
   type AffiliateDecision,
   type AffiliateOverview,
   type AffiliateTerms,
+  affiliateCodeSchema,
   affiliateStatusSchema,
   affiliateTerms,
   type Commission,
@@ -18,6 +19,7 @@ import {
   decimalAmount,
   type FlagAction,
   growthDays,
+  type JoinQuery,
   monthBounds,
   type NotificationSettings,
   nextPayoutDate,
@@ -59,9 +61,9 @@ import { createEmailSender } from "../auth/email.js";
 import type { BillingHooks } from "../billing/hooks.js";
 import { approveDueCommissions, commissionHooks } from "./commissions.js";
 import { createFlags } from "./flags.js";
-import { createGroups, type GroupRow } from "./groups.js";
+import { createGroups, type GroupRow, groupNotFound } from "./groups.js";
 import { createInvites } from "./invites.js";
-import { createLinks, isBot } from "./links.js";
+import { createLinks, isBot, isUniqueViolation } from "./links.js";
 import {
   type AffiliateNotice,
   createNotifier,
@@ -180,15 +182,14 @@ export function createAffiliates(
   const linkFor = (code: string | null) =>
     code ? `${env.APP_ORIGIN}/?ref=${encodeURIComponent(code)}` : null;
   const groups = createGroups(db, { terms, now, appOrigin: env.APP_ORIGIN });
-  const links = createLinks(db, { appOrigin: env.APP_ORIGIN, groups });
+  const links = createLinks(db, { appOrigin: env.APP_ORIGIN });
   const invites = createInvites(db, {
     appOrigin: env.APP_ORIGIN,
     groups,
     now,
   });
-  async function groupOf(affiliate: Pick<AffiliateRow, "groupId">) {
-    return (await groups.resolve([affiliate.groupId]))(affiliate.groupId);
-  }
+  const groupOf = (affiliate: Pick<AffiliateRow, "groupId">) =>
+    groups.of(affiliate.groupId);
   const approveDue = () => approveDueCommissions(db, now());
 
   async function statsFor(affiliateIds: string[]) {
@@ -757,42 +758,37 @@ export function createAffiliates(
 
   // Counts a visit for an affiliate's code and works out the cookie: set
   // only when no live one is, for the affiliate's group's cookie days.
+  // Counts a visit through an approved affiliate's link, and the cookie to
+  // set: none when a live one is there already, so the first link a visitor
+  // followed keeps them. The cookie carries the link's campaign tag.
   async function visit(
-    code: string,
-    tag: string | null,
+    target: {
+      affiliateId: string;
+      code: string;
+      tag: string | null;
+      cookieDays: number | null;
+    },
     cookieHeader: string | undefined,
   ) {
-    const affiliate = await referrals.recordVisit(code, tag);
-    if (!affiliate)
-      return { accepted: false, cookie: null, cookieDays: terms.cookieDays };
     const existing = referralCode(cookieHeader);
-    const keep = existing && (await referrals.liveAffiliate(existing));
-    const [row] = await db
-      .select({
-        code: schema.affiliates.code,
-        groupId: schema.affiliates.groupId,
-      })
-      .from(schema.affiliates)
-      .where(eq(schema.affiliates.id, affiliate.id))
-      .limit(1);
-    const group = row ? await groupOf(row) : null;
-    return {
-      accepted: true,
-      cookie:
-        keep || !row?.code
-          ? null
-          : referralCookieValue({ code: row.code, tag }),
-      cookieDays: group?.cookieDays ?? terms.cookieDays,
-    };
+    const [, keep] = await Promise.all([
+      referrals.countVisit(target.affiliateId, target.tag),
+      existing ? referrals.liveAffiliate(existing) : null,
+    ]);
+    return keep
+      ? null
+      : {
+          value: referralCookieValue(target),
+          days: target.cookieDays ?? terms.cookieDays,
+        };
   }
 
   // The affiliates in a group, for list filters; no filter without one.
   async function inGroup(filter: { groupId?: string }) {
     if (!filter.groupId) return undefined;
     const group = await groups.byId(filter.groupId);
-    if (!group)
-      throw new HTTPException(404, { message: "That group doesn't exist" });
-    return groups.memberFilter(group);
+    if (!group) throw groupNotFound();
+    return eq(schema.affiliates.groupId, group.id);
   }
 
   // A code no affiliate or short link uses yet.
@@ -807,7 +803,7 @@ export function createAffiliates(
   // Decides on an application or an affiliate. adminId is null when the
   // program decided itself (an invite, or a group that approves on its
   // own). On approve, groupId moves them to that group.
-  async function decide(
+  async function settle(
     affiliateId: string,
     decision: AffiliateDecision,
     adminId: string | null,
@@ -855,15 +851,7 @@ export function createAffiliates(
         });
         break;
       } catch (error) {
-        const unique =
-          typeof error === "object" &&
-          error !== null &&
-          "cause" in error &&
-          typeof error.cause === "object" &&
-          error.cause !== null &&
-          "code" in error.cause &&
-          error.cause.code === "23505";
-        if (!unique || attempt >= 4) throw error;
+        if (!isUniqueViolation(error) || attempt >= 4) throw error;
       }
     }
     // An application's outcome is emailed; pausing and reinstating aren't.
@@ -871,7 +859,31 @@ export function createAffiliates(
       notify(affiliateId, {
         kind: decision === "approve" ? "approved" : "rejected",
       });
+  }
+  async function decide(
+    affiliateId: string,
+    decision: AffiliateDecision,
+    adminId: string | null,
+    groupId?: string,
+  ) {
+    await settle(affiliateId, decision, adminId, groupId);
     return adminAffiliate(affiliateId);
+  }
+
+  // The group someone joins through: an invite's, a join link's or the
+  // default. An unknown invite, or a missing or closed group, is a 404.
+  async function joinTarget(query: JoinQuery) {
+    if (query.invite) {
+      const invite = await invites.lookup(query.invite);
+      if (!invite)
+        throw new HTTPException(404, { message: "That invite doesn't exist" });
+      return { group: invite.group, invite };
+    }
+    const group = query.group
+      ? await groups.bySlug(query.group)
+      : await groups.defaultGroup();
+    if (!group || group.archivedAt) throw groupNotFound();
+    return { group, invite: null };
   }
 
   async function affiliateRow(affiliateId: string) {
@@ -895,15 +907,15 @@ export function createAffiliates(
       });
     return affiliate;
   }
-  async function linkList(affiliate: AffiliateRow) {
-    const [tags, group] = await Promise.all([
-      growth.tags(affiliate.id),
-      groupOf(affiliate),
+  async function linkList(
+    affiliate: AffiliateRow,
+    group: GroupRow | Promise<GroupRow> = groupOf(affiliate),
+  ) {
+    const [list, { maxLinks }] = await Promise.all([
+      links.list(affiliate.id, growth.tags(affiliate.id)),
+      group,
     ]);
-    return {
-      links: await links.list(affiliate.id, tags),
-      maxLinks: group.maxLinks,
-    };
+    return { links: list, maxLinks };
   }
 
   return {
@@ -911,15 +923,21 @@ export function createAffiliates(
     referrals,
     hooks,
     approveDue,
-    // Counts a visit through a link. The cookie is set only when there is no
-    // live one already, so the first link a visitor followed keeps them.
-    // The cookie carries the link's campaign tag along with the code.
+    // Counts a visit through a link with ?ref=<code>, under the campaign tag
+    // from ?via=.
     async recordVisit(
       code: string,
       via: string | undefined,
       cookieHeader: string | undefined,
     ) {
-      return visit(code, parseCampaignTag(via), cookieHeader);
+      const parsed = affiliateCodeSchema.safeParse(code);
+      const target = parsed.success ? await links.byCode(parsed.data) : null;
+      if (!target) return { accepted: false, cookie: null };
+      const cookie = await visit(
+        { ...target, tag: parseCampaignTag(via) },
+        cookieHeader,
+      );
+      return { accepted: true, cookie };
     },
     // A short link, /r/<key>: where to send the visitor, and the cookie to
     // set. A link that doesn't resolve goes to the home page. Crawlers are
@@ -930,54 +948,29 @@ export function createAffiliates(
       userAgent: string | undefined,
     ) {
       const target = await links.resolve(key);
-      const home = {
-        location: `${env.APP_ORIGIN}/`,
-        cookie: null,
-        cookieDays: terms.cookieDays,
-      };
-      if (!target) return home;
+      if (!target) return { location: `${env.APP_ORIGIN}/`, cookie: null };
       const location = `${env.APP_ORIGIN}${target.destination}`;
-      if (isBot(userAgent))
-        return { location, cookie: null, cookieDays: terms.cookieDays };
-      const result = await visit(target.code, target.tag, cookieHeader);
-      return { location, cookie: result.cookie, cookieDays: result.cookieDays };
+      if (isBot(userAgent)) return { location, cookie: null };
+      return { location, cookie: await visit(target, cookieHeader) };
     },
     // The program as someone about to apply sees it: the default group's
     // terms, or a join link's or an invite's group.
-    async program(query: {
-      group?: string;
-      invite?: string;
-    }): Promise<PublicProgram> {
-      const publicGroup = (row: GroupRow) => ({
-        slug: row.slug,
-        name: row.name,
-        description: row.description,
-        applications: groups.dto(row, 0).applications,
-      });
-      if (query.invite) {
-        const found = await invites.lookup(query.invite);
-        if (!found)
-          throw new HTTPException(404, {
-            message: "That invite doesn't exist",
-          });
-        return {
-          terms: groups.termsFor(found.group),
-          group: publicGroup(found.group),
-          invite: {
-            status: found.status,
-            expiresAt: found.invite.expiresAt.toISOString(),
-          },
-        };
-      }
-      const row = query.group
-        ? await groups.bySlug(query.group)
-        : await groups.ensureDefault();
-      if (!row || row.archivedAt)
-        throw new HTTPException(404, { message: "That group doesn't exist" });
+    async program(query: JoinQuery): Promise<PublicProgram> {
+      const { group, invite } = await joinTarget(query);
       return {
-        terms: groups.termsFor(row),
-        group: publicGroup(row),
-        invite: null,
+        terms: groups.termsFor(group),
+        group: {
+          slug: group.slug,
+          name: group.name,
+          description: group.description,
+          applications: group.applications,
+        },
+        invite: invite
+          ? {
+              status: invite.status,
+              expiresAt: invite.invite.expiresAt.toISOString(),
+            }
+          : null,
       };
     },
     async overview(userId: string): Promise<AffiliateOverview> {
@@ -985,7 +978,7 @@ export function createAffiliates(
       const affiliate = await ownAffiliate(userId);
       if (!affiliate)
         return {
-          terms: groups.termsFor(await groups.ensureDefault()),
+          terms: groups.termsFor(await groups.defaultGroup()),
           affiliate: null,
           stats: null,
           commissions: [],
@@ -1014,20 +1007,17 @@ export function createAffiliates(
     // an invite's. An invite, or a group that approves automatically, makes
     // the person an affiliate at once; otherwise the admins are told.
     async apply(userId: string, input: AffiliateApplication) {
-      const [person] = await db
-        .select({ name: schema.user.name, email: schema.user.email })
-        .from(schema.user)
-        .where(eq(schema.user.id, userId))
-        .limit(1);
+      const [[person], { group, invite: found }, existing] = await Promise.all([
+        db
+          .select({ name: schema.user.name, email: schema.user.email })
+          .from(schema.user)
+          .where(eq(schema.user.id, userId))
+          .limit(1),
+        joinTarget(input),
+        ownAffiliate(userId),
+      ]);
       if (!person) throw new HTTPException(401, { message: "Sign in first" });
-      let group: GroupRow;
-      let invite: { id: string } | null = null;
-      if (input.invite) {
-        const found = await invites.lookup(input.invite);
-        if (!found)
-          throw new HTTPException(404, {
-            message: "That invite doesn't exist",
-          });
+      if (found) {
         if (found.status !== "pending")
           throw conflict(
             found.status === "accepted"
@@ -1041,16 +1031,10 @@ export function createAffiliates(
             message:
               "That invite was sent to another email address. Sign in with that address to use it.",
           });
-        if (found.group.archivedAt)
+        if (group.archivedAt)
           throw conflict("The group in that invite is closed");
-        group = found.group;
-        invite = found.invite;
-      } else if (input.group) {
-        const found = await groups.bySlug(input.group);
-        if (!found || found.archivedAt)
-          throw new HTTPException(404, { message: "That group doesn't exist" });
-        group = found;
-      } else group = await groups.ensureDefault();
+      }
+      const invite = found?.invite ?? null;
       if (!invite && group.applications === "invite")
         throw new HTTPException(403, {
           message: "Joining is by invitation only",
@@ -1061,7 +1045,6 @@ export function createAffiliates(
         payoutMethod: input.payoutMethod,
         payoutDetails: input.payoutDetails,
       };
-      const existing = await ownAffiliate(userId);
       // An invite also lifts an application that is still waiting.
       const again =
         existing &&
@@ -1092,6 +1075,7 @@ export function createAffiliates(
                 id: randomUUID(),
                 userId,
                 status: "applied",
+                groupId: group.id,
                 ...values,
               })
               .onConflictDoNothing({ target: schema.affiliates.userId })
@@ -1106,7 +1090,7 @@ export function createAffiliates(
       // Only an application this call wrote is news; a double submit isn't.
       if (written) {
         if (invite || group.applications === "auto")
-          await decide(written, "approve", null);
+          await settle(written, "approve", null);
         else
           background(() => notifier.newApplication(person.name || "Someone"));
       }
@@ -1314,12 +1298,14 @@ export function createAffiliates(
         throw new HTTPException(404, { message: "Apply to the program first" });
       const days = dayWindow(now(), growthDays);
       const group = await groupOf(affiliate);
-      const [daily, balances, tags, pages, rate] = await Promise.all([
+      const tagsLoading = growth.tags(affiliate.id);
+      const [daily, balances, tags, pages, rate, linkRows] = await Promise.all([
         growth.daily(days, affiliate.id),
         statsFor([affiliate.id]),
-        growth.tags(affiliate.id),
+        tagsLoading,
         growth.landingPages(),
         rateFor(affiliate.id, group),
+        links.list(affiliate.id, tagsLoading),
       ]);
       const entry = balances.get(affiliate.id);
       return {
@@ -1343,7 +1329,7 @@ export function createAffiliates(
           payouts: affiliate.notifyPayouts,
         },
         group: groups.ref(group),
-        links: await links.list(affiliate.id, tags),
+        links: linkRows,
         maxLinks: group.maxLinks,
       };
     },
@@ -1396,11 +1382,14 @@ export function createAffiliates(
     async affiliateDetail(affiliateId: string): Promise<AdminAffiliateDetail> {
       await approveDue();
       const affiliate = await adminAffiliate(affiliateId);
-      const group = await groupOf(await affiliateRow(affiliateId));
-      const [rate, raised, tags] = await Promise.all([
-        rateFor(affiliateId, group),
+      const tagsLoading = growth.tags(affiliateId);
+      const [rate, raised, tags, linkRows] = await Promise.all([
+        groups
+          .of(affiliate.group.id)
+          .then((group) => rateFor(affiliateId, group)),
         flags.list({ affiliateId }),
-        growth.tags(affiliateId),
+        tagsLoading,
+        links.list(affiliateId, tagsLoading),
       ]);
       return {
         affiliate,
@@ -1408,7 +1397,7 @@ export function createAffiliates(
         rateHistory: rate.history,
         flags: raised,
         tags,
-        links: await links.list(affiliateId, tags),
+        links: linkRows,
       };
     },
     // Sets an affiliate's own rate, or goes back to the terms with null. It
@@ -1436,14 +1425,12 @@ export function createAffiliates(
     // Groups.
     groups: () => groups.list(),
     async groupDetail(groupId: string) {
-      const group = await groups.get(groupId);
-      const row = await groups.byId(groupId);
-      if (!row) throw notFound();
-      const [rateHistory, members] = await Promise.all([
+      const [group, rateHistory, members] = await Promise.all([
+        groups.get(groupId),
         groups.rateHistory(groupId),
         listAffiliates(
           and(
-            groups.memberFilter(row),
+            eq(schema.affiliates.groupId, groupId),
             notInArray(schema.affiliates.status, ["closed"]),
           ),
         ),
@@ -1451,8 +1438,7 @@ export function createAffiliates(
       return { group, rateHistory, members };
     },
     async createGroup(input: CreateGroup, adminId: string) {
-      const group = await groups.create(input, adminId);
-      return this.groupDetail(group.id);
+      return this.groupDetail(await groups.create(input, adminId));
     },
     async updateGroup(groupId: string, input: UpdateGroup, adminId: string) {
       await groups.update(groupId, input, adminId);
@@ -1472,7 +1458,7 @@ export function createAffiliates(
       const affiliate = await affiliateRow(affiliateId);
       if (affiliate.status === "closed")
         throw conflict("That affiliate closed their account");
-      if ((await groupOf(affiliate)).id !== target.id)
+      if (affiliate.groupId !== target.id)
         await db.transaction((tx) =>
           groups.move(tx, affiliateId, target.id, adminId),
         );
@@ -1493,7 +1479,7 @@ export function createAffiliates(
         userId,
         max: group.maxLinks,
       });
-      return linkList(affiliate);
+      return linkList(affiliate, group);
     },
     async updateOwnLink(userId: string, linkId: string, destination: string) {
       const affiliate = await linkOwner(userId);
@@ -1540,7 +1526,7 @@ export function createAffiliates(
     async invite(email: string, groupId: string | undefined, adminId: string) {
       const group = groupId
         ? await groups.open(groupId)
-        : await groups.ensureDefault();
+        : await groups.defaultGroup();
       const invite = await invites.create(email, group.id, adminId);
       background(() => notifier.invite(invite.email, group.name, invite.link));
       return invite;

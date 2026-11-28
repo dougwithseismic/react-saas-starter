@@ -244,6 +244,13 @@ describe("flags", () => {
   });
 });
 
+// The detail view's other controls, unused here.
+const detailHandlers = {
+  groups: [],
+  onMove: () => {},
+  links: { onCreate: () => {}, onUpdate: () => {}, onDelete: () => {} },
+};
+
 describe("an affiliate's custom rate", () => {
   const detail: AdminAffiliateDetail = {
     affiliate: {
@@ -287,7 +294,13 @@ describe("an affiliate's custom rate", () => {
 
   it("is saved from the form, with blank months meaning for life", async () => {
     const onSaveRate = vi.fn();
-    render(<AffiliateDetailView detail={detail} onSaveRate={onSaveRate} />);
+    render(
+      <AffiliateDetailView
+        detail={detail}
+        onSaveRate={onSaveRate}
+        {...detailHandlers}
+      />,
+    );
     expect(
       screen.getByText("Always on the program's terms."),
     ).toBeInTheDocument();
@@ -327,6 +340,7 @@ describe("an affiliate's custom rate", () => {
           ],
         }}
         onSaveRate={onSaveRate}
+        {...detailHandlers}
       />,
     );
     expect(screen.getAllByText(/by Grace/).length).toBeGreaterThan(0);

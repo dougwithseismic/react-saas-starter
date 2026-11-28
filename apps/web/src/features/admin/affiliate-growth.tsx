@@ -10,11 +10,10 @@ import {
   adminAffiliateDetailSchema,
   affiliateFlagSchema,
   type CommissionRate,
-  type CreateLink,
   commissionRateSchema,
   type FlagAction,
   type FlagKind,
-  linkListSchema,
+  type GroupRef,
   type ProgramOverview,
 } from "@repo/contracts";
 import { Button, Feedback, Panel } from "@repo/ui";
@@ -22,10 +21,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post, removeReturning } from "../../lib/api";
-import { formatDate, formatMoney, statusLabels } from "../affiliates/copy";
+import { post } from "../../lib/api";
+import {
+  formatDate,
+  formatMoney,
+  rateCopy,
+  statusLabels,
+} from "../affiliates/copy";
 import { TagTable, TrendTiles } from "../affiliates/dashboard";
-import { type LinkHandlers, LinksPanel } from "../affiliates/links";
+import {
+  type LinkHandlers,
+  LinksPanel,
+  useLinkMutations,
+} from "../affiliates/links";
 import {
   adminKey,
   adminPath,
@@ -33,21 +41,15 @@ import {
   affiliateLinksPath,
   groupsOptions,
   programOverviewOptions,
+  refreshAdminExcept,
 } from "../affiliates/queries";
+import { GroupSelect } from "./group-select";
 
 export const flagKindLabels: Record<FlagKind, string> = {
   email_match: "Matching email",
   same_ip: "Same IP address",
   refund_rate: "High refund rate",
 };
-
-export function rateCopy(rate: CommissionRate) {
-  return `${rate.commissionPercent}% ${
-    rate.commissionMonths === null
-      ? "for as long as the customer pays"
-      : `for ${rate.commissionMonths} month${rate.commissionMonths === 1 ? "" : "s"}`
-  }`;
-}
 
 function useResolveFlag() {
   const client = useQueryClient();
@@ -346,54 +348,44 @@ const rateSourceCopy = {
 // Which group an affiliate is in, and moving them to another. Moving
 // changes the rate for commission earned from then on.
 export function GroupPanel({
-  detail,
+  group,
   groups,
   busy,
   onMove,
 }: {
-  detail: AdminAffiliateDetail;
+  group: GroupRef;
   groups: AffiliateGroup[];
   busy: boolean;
   onMove: (groupId: string) => void;
 }) {
-  const current = detail.affiliate.group;
-  const [chosen, setChosen] = useState(current.id);
-  const options = groups.filter(
-    (group) => !group.archivedAt || group.id === current.id,
-  );
+  const [chosen, setChosen] = useState(group.id);
   return (
     <Panel title="Group">
       <p>
         <Link
           to="/admin/affiliates"
-          search={{ tab: "groups", group: current.id }}
+          search={{ tab: "groups", group: group.id }}
         >
-          <b>{current.name}</b>
+          <b>{group.name}</b>
         </Link>
       </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (chosen !== current.id) onMove(chosen);
+          if (chosen !== group.id) onMove(chosen);
         }}
       >
-        <label>
-          Move to
-          <select
-            value={chosen}
-            onChange={(event) => setChosen(event.target.value)}
-          >
-            {options.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name} — {rateCopy(group.effective)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <GroupSelect
+          label="Move to"
+          groups={groups}
+          value={chosen}
+          onChange={setChosen}
+          disabled={groups.length === 0}
+        />
         <Button
           type="submit"
           variant="secondary"
-          disabled={busy || chosen === current.id}
+          disabled={busy || chosen === group.id}
         >
           Move
         </Button>
@@ -417,10 +409,10 @@ export function AffiliateDetailView({
   detail: AdminAffiliateDetail;
   busy?: boolean;
   onSaveRate: (rate: CommissionRate | null) => void;
-  // The groups to move them to; the panel shows once these arrive.
-  groups?: AffiliateGroup[];
-  onMove?: (groupId: string) => void;
-  links?: LinkHandlers;
+  // The groups to move them to.
+  groups: AffiliateGroup[];
+  onMove: (groupId: string) => void;
+  links: LinkHandlers;
 }) {
   const { affiliate } = detail;
   const origin = affiliate.link ? new URL(affiliate.link).origin : "";
@@ -446,15 +438,13 @@ export function AffiliateDetailView({
           </p>
         </Panel>
       </section>
-      {groups && onMove && (
-        <GroupPanel
-          key={affiliate.group.id}
-          detail={detail}
-          groups={groups}
-          busy={busy}
-          onMove={onMove}
-        />
-      )}
+      <GroupPanel
+        key={affiliate.group.id}
+        group={affiliate.group}
+        groups={groups}
+        busy={busy}
+        onMove={onMove}
+      />
       <RateEditor detail={detail} busy={busy} onSave={onSaveRate} />
       <Panel title="Rate history">
         {detail.rateHistory.length === 0 ? (
@@ -484,7 +474,7 @@ export function AffiliateDetailView({
           <Flags flags={detail.flags} showAffiliate={false} />
         </Panel>
       </section>
-      {links && affiliate.status === "approved" && (
+      {affiliate.status === "approved" && (
         <LinksPanel
           links={detail.links}
           maxLinks={null}
@@ -509,9 +499,10 @@ export function AffiliateDetailTab({ affiliateId }: { affiliateId: string }) {
   const groups = useQuery(groupsOptions);
   const [notice, setNotice] = useState("");
   const path = `${adminPath}/${encodeURIComponent(affiliateId)}`;
+  const detailKey = affiliateDetailOptions(affiliateId).queryKey;
   const saved = (message: string) => (data: AdminAffiliateDetail) => {
-    client.setQueryData(affiliateDetailOptions(affiliateId).queryKey, data);
-    void client.invalidateQueries({ queryKey: adminKey });
+    client.setQueryData(detailKey, data);
+    void refreshAdminExcept(client, detailKey);
     setNotice(message);
   };
   const saveRate = useMutation({
@@ -524,36 +515,16 @@ export function AffiliateDetailTab({ affiliateId }: { affiliateId: string }) {
       post(`${path}/group`, adminAffiliateDetailSchema, { groupId }, "PUT"),
     onSuccess: saved("Moved to the new group."),
   });
-  // Link changes answer with the links; the detail is fetched again for
-  // everything else.
-  const linkDone = (message: string) => () => {
-    void client.invalidateQueries({ queryKey: adminKey });
-    setNotice(message);
-  };
-  const createLink = useMutation({
-    mutationFn: (input: CreateLink) =>
-      post(affiliateLinksPath(affiliateId), linkListSchema, input),
-    onSuccess: linkDone("Link made."),
+  const links = useLinkMutations(affiliateLinksPath(affiliateId), {
+    onStart: () => setNotice(""),
+    onDone: (list, message) => {
+      client.setQueryData(detailKey, (old) =>
+        old ? { ...old, links: list.links } : old,
+      );
+      setNotice(message);
+    },
   });
-  const updateLink = useMutation({
-    mutationFn: ({ id, destination }: { id: string; destination: string }) =>
-      post(
-        `${affiliateLinksPath(affiliateId)}/${encodeURIComponent(id)}`,
-        linkListSchema,
-        { destination },
-        "PATCH",
-      ),
-    onSuccess: linkDone("Link saved."),
-  });
-  const deleteLink = useMutation({
-    mutationFn: (id: string) =>
-      removeReturning(
-        `${affiliateLinksPath(affiliateId)}/${encodeURIComponent(id)}`,
-        linkListSchema,
-      ),
-    onSuccess: linkDone("Link deleted."),
-  });
-  const mutations = [saveRate, move, createLink, updateLink, deleteLink];
+  const mutations = [saveRate, move, ...links.mutations];
   if (detail.isPending) return <Loading />;
   if (detail.error)
     return (
@@ -572,25 +543,12 @@ export function AffiliateDetailTab({ affiliateId }: { affiliateId: string }) {
           setNotice("");
           saveRate.mutate(rate);
         }}
-        groups={groups.data}
+        groups={groups.data ?? []}
         onMove={(groupId) => {
           setNotice("");
           move.mutate(groupId);
         }}
-        links={{
-          onCreate: (input) => {
-            setNotice("");
-            createLink.mutate(input);
-          },
-          onUpdate: (id, destination) => {
-            setNotice("");
-            updateLink.mutate({ id, destination });
-          },
-          onDelete: (id) => {
-            setNotice("");
-            deleteLink.mutate(id);
-          },
-        }}
+        links={links.handlers}
       />
     </>
   );

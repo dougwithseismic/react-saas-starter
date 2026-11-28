@@ -43,7 +43,10 @@ export const affiliateGroups = pgTable(
     cookieDays: integer("cookie_days"),
     // review (an admin decides), auto (approved on applying) or invite
     // (only people with an invite can join).
-    applications: text("applications").default("review").notNull(),
+    applications: text("applications")
+      .$type<"review" | "auto" | "invite">()
+      .default("review")
+      .notNull(),
     // Where a member's main link (/r/<code>) lands.
     landingPath: text("landing_path").default("/").notNull(),
     // How many short links a member may make themselves.
@@ -79,9 +82,11 @@ export const affiliates = pgTable(
     code: text("code").unique(),
     website: text("website"),
     pitch: text("pitch").notNull(),
-    // The group whose rate, cookie and link settings apply. null is the
-    // default group. Changes are kept in affiliate_group_memberships.
-    groupId: text("group_id").references(() => affiliateGroups.id),
+    // The group whose rate, cookie and link settings apply. Changes are kept
+    // in affiliate_group_memberships.
+    groupId: text("group_id")
+      .notNull()
+      .references(() => affiliateGroups.id),
     // bank, paypal or wise, and where to send it. Only the affiliate and
     // admins see the details.
     payoutMethod: text("payout_method").notNull(),

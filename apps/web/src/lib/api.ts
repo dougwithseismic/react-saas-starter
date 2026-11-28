@@ -41,14 +41,13 @@ export function post<T extends z.ZodType>(
     body: JSON.stringify(body),
   });
 }
-// DELETE answers 204 with no body.
-export async function remove(path: string): Promise<void> {
-  await request(path, z.null(), { method: "DELETE" });
-}
-// A DELETE that answers with what's left, such as the remaining list.
-export function removeReturning<T extends z.ZodType>(
+// DELETE answers 204 with no body, or with what it changed when a schema
+// is given (such as the list that's left).
+export function remove(path: string): Promise<null>;
+export function remove<T extends z.ZodType>(
   path: string,
   schema: T,
-): Promise<z.infer<T>> {
+): Promise<z.infer<T>>;
+export function remove(path: string, schema: z.ZodType = z.null()) {
   return request(path, schema, { method: "DELETE" });
 }

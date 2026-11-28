@@ -1,13 +1,11 @@
 import { randomUUID } from "node:crypto";
-import {
-  type AffiliateGroup,
-  type AffiliateTerms,
-  type CommissionRate,
-  type CreateGroup,
-  type GroupRef,
-  groupApplicationModeSchema,
-  shortLinkPrefix,
-  type UpdateGroup,
+import type {
+  AffiliateGroup,
+  AffiliateTerms,
+  CommissionRate,
+  CreateGroup,
+  GroupRef,
+  UpdateGroup,
 } from "@repo/contracts";
 import {
   and,
@@ -16,85 +14,41 @@ import {
   desc,
   eq,
   inArray,
-  isNull,
   notInArray,
-  or,
   schema,
-  sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 
 export type GroupRow = typeof schema.affiliateGroups.$inferSelect;
 type Writer = Pick<Database, "select" | "insert" | "update">;
 
-// The default group's id. Migration 0009 creates it; `ensureDefault` puts it
-// back if a test or a script cleared the table.
+// The default group's id, as migration 0009 seeds it.
 export const defaultGroupId = "default";
-const defaultGroup = {
-  id: defaultGroupId,
-  slug: "default",
-  name: "Everyone",
-  description: "Affiliates who joined without a group link or an invite.",
-  isDefault: true,
-};
 
-const notFound = () =>
+export const groupNotFound = () =>
   new HTTPException(404, { message: "That group doesn't exist" });
 const conflict = (message: string) => new HTTPException(409, { message });
 
-// A link a member may not point at: another short link, or the API.
-export function unusableDestination(path: string) {
-  return (
-    path.startsWith(shortLinkPrefix) ||
-    path === "/r" ||
-    path === "/api" ||
-    path.startsWith("/api/") ||
-    path.startsWith("/api?")
-  );
-}
-function checkLandingPath(path: string | undefined) {
-  if (path !== undefined && unusableDestination(path))
-    throw new HTTPException(400, {
-      message: "Point it at a page, not a short link or the API",
-    });
-}
-
 // Affiliate groups: who earns what, how they join and where links land.
-// Rates are kept as a history, like an affiliate's own rate, because
-// commissions use the rate as it stood when the invoice was paid.
+// Every affiliate is in one. Rates are kept as a history, like an
+// affiliate's own rate, because commissions use the rate as it stood when
+// the invoice was paid.
 export function createGroups(
   db: Database,
   options: { terms: AffiliateTerms; now: () => Date; appOrigin: string },
 ) {
   const { terms, now } = options;
 
-  async function ensureDefault(writer: Writer = db) {
-    const [current] = await writer
+  // The group people join without a link or an invite.
+  async function defaultGroup() {
+    const [row] = await db
       .select()
       .from(schema.affiliateGroups)
       .where(eq(schema.affiliateGroups.isDefault, true))
       .limit(1);
-    if (current) return current;
-    await writer
-      .insert(schema.affiliateGroups)
-      .values(defaultGroup)
-      .onConflictDoNothing();
-    const [made] = await writer
-      .select()
-      .from(schema.affiliateGroups)
-      .where(eq(schema.affiliateGroups.isDefault, true))
-      .limit(1);
-    if (made) return made;
-    // A group called "default" exists but isn't the default: make it so.
-    const [promoted] = await writer
-      .update(schema.affiliateGroups)
-      .set({ isDefault: true, archivedAt: null })
-      .where(eq(schema.affiliateGroups.id, defaultGroupId))
-      .returning();
-    if (!promoted) throw new Error("No default affiliate group");
-    return promoted;
+    if (!row) throw new Error("No default affiliate group");
+    return row;
   }
-
   async function byId(id: string) {
     const [row] = await db
       .select()
@@ -102,6 +56,12 @@ export function createGroups(
       .where(eq(schema.affiliateGroups.id, id))
       .limit(1);
     return row ?? null;
+  }
+  // An affiliate's group. The foreign key means it exists.
+  async function of(id: string) {
+    const row = await byId(id);
+    if (!row) throw new Error(`Missing affiliate group ${id}`);
+    return row;
   }
   async function bySlug(slug: string) {
     const [row] = await db
@@ -114,16 +74,13 @@ export function createGroups(
   // A group that can take members: it exists and isn't archived.
   async function open(id: string) {
     const row = await byId(id);
-    if (!row) throw notFound();
+    if (!row) throw groupNotFound();
     if (row.archivedAt) throw conflict("That group is archived");
     return row;
   }
-  // The group of each given affiliate group id; null is the default.
-  async function resolve(ids: (string | null)[]) {
-    const fallback = await ensureDefault();
-    const wanted = [
-      ...new Set(ids.filter((id): id is string => id !== null)),
-    ].filter((id) => id !== fallback.id);
+  // The groups behind a list of affiliates' group ids, in one query.
+  async function resolve(ids: string[]) {
+    const wanted = [...new Set(ids)];
     const rows = wanted.length
       ? await db
           .select()
@@ -131,8 +88,11 @@ export function createGroups(
           .where(inArray(schema.affiliateGroups.id, wanted))
       : [];
     const byKey = new Map(rows.map((row) => [row.id, row]));
-    byKey.set(fallback.id, fallback);
-    return (id: string | null) => (id && byKey.get(id)) || fallback;
+    return (id: string) => {
+      const row = byKey.get(id);
+      if (!row) throw new Error(`Missing affiliate group ${id}`);
+      return row;
+    };
   }
 
   const ref = (row: GroupRow): GroupRef => ({
@@ -157,19 +117,19 @@ export function createGroups(
       ? `${options.appOrigin}/affiliates`
       : `${options.appOrigin}/affiliates?group=${encodeURIComponent(row.slug)}`;
 
-  async function memberCounts() {
-    const fallback = await ensureDefault();
+  // Affiliates in each group now, by a status that counts (not closed).
+  async function memberCounts(groupId?: string) {
     const rows = await db
       .select({ groupId: schema.affiliates.groupId, total: count() })
       .from(schema.affiliates)
-      .where(inArray(schema.affiliates.status, ["approved", "suspended"]))
+      .where(
+        and(
+          inArray(schema.affiliates.status, ["approved", "suspended"]),
+          groupId ? eq(schema.affiliates.groupId, groupId) : undefined,
+        ),
+      )
       .groupBy(schema.affiliates.groupId);
-    const counts = new Map<string, number>();
-    for (const row of rows) {
-      const id = row.groupId ?? fallback.id;
-      counts.set(id, (counts.get(id) ?? 0) + row.total);
-    }
-    return counts;
+    return new Map(rows.map((row) => [row.groupId, row.total]));
   }
   function dto(row: GroupRow, members: number): AffiliateGroup {
     return {
@@ -177,7 +137,7 @@ export function createGroups(
       description: row.description,
       rate: row.rate,
       cookieDays: row.cookieDays,
-      applications: groupApplicationModeSchema.parse(row.applications),
+      applications: row.applications,
       landingPath: row.landingPath,
       maxLinks: row.maxLinks,
       isDefault: row.isDefault,
@@ -206,36 +166,23 @@ export function createGroups(
     a?.commissionPercent === b?.commissionPercent &&
     a?.commissionMonths === b?.commissionMonths;
 
-  // The affiliates in a group now (null affiliates.group_id is the default).
-  function memberFilter(group: GroupRow) {
-    return group.isDefault
-      ? or(
-          eq(schema.affiliates.groupId, group.id),
-          isNull(schema.affiliates.groupId),
-        )
-      : eq(schema.affiliates.groupId, group.id);
-  }
-
   return {
-    ensureDefault,
+    defaultGroup,
     byId,
+    of,
     bySlug,
     open,
     resolve,
     ref,
     termsFor,
-    effective,
-    joinLink,
-    memberFilter,
     dto,
+    // A group with its member count, for the admin.
     async get(id: string) {
-      await ensureDefault();
       const row = await byId(id);
-      if (!row) throw notFound();
-      return dto(row, (await memberCounts()).get(row.id) ?? 0);
+      if (!row) throw groupNotFound();
+      return dto(row, (await memberCounts(id)).get(id) ?? 0);
     },
     async list() {
-      await ensureDefault();
       const [rows, counts] = await Promise.all([
         db
           .select()
@@ -277,34 +224,22 @@ export function createGroups(
       }));
     },
     async create(input: CreateGroup, adminId: string) {
-      checkLandingPath(input.landingPath);
-      await ensureDefault();
       const id = randomUUID();
       await db.transaction(async (tx) => {
+        // Settings left out take the columns' defaults.
         const [row] = await tx
           .insert(schema.affiliateGroups)
-          .values({
-            id,
-            slug: input.slug,
-            name: input.name,
-            description: input.description ?? "",
-            rate: input.rate ?? null,
-            cookieDays: input.cookieDays ?? null,
-            applications: input.applications ?? "review",
-            landingPath: input.landingPath ?? "/",
-            maxLinks: input.maxLinks ?? 10,
-          })
+          .values({ id, ...input })
           .onConflictDoNothing({ target: schema.affiliateGroups.slug })
           .returning({ id: schema.affiliateGroups.id });
         if (!row) throw conflict("Another group already uses that slug");
         if (input.rate) await recordRate(tx, id, input.rate, adminId);
       });
-      return this.get(id);
+      return id;
     },
     // Changes a group's settings. A new rate applies to invoices paid from
     // now on and is kept in the history.
     async update(id: string, input: UpdateGroup, adminId: string) {
-      checkLandingPath(input.landingPath);
       await db.transaction(async (tx) => {
         const [row] = await tx
           .select()
@@ -312,7 +247,7 @@ export function createGroups(
           .where(eq(schema.affiliateGroups.id, id))
           .for("update")
           .limit(1);
-        if (!row) throw notFound();
+        if (!row) throw groupNotFound();
         await tx
           .update(schema.affiliateGroups)
           .set({
@@ -328,7 +263,6 @@ export function createGroups(
         if (input.rate !== undefined && !sameRate(row.rate, input.rate))
           await recordRate(tx, id, input.rate, adminId);
       });
-      return this.get(id);
     },
     // Makes a group the one people join without a link or an invite.
     async makeDefault(id: string) {
@@ -339,50 +273,26 @@ export function createGroups(
           .where(eq(schema.affiliateGroups.id, id))
           .for("update")
           .limit(1);
-        if (!row) throw notFound();
+        if (!row) throw groupNotFound();
         if (row.archivedAt) throw conflict("Restore the group first");
         if (row.isDefault) return;
-        const [previous] = await tx
-          .select({ id: schema.affiliateGroups.id })
-          .from(schema.affiliateGroups)
-          .where(eq(schema.affiliateGroups.isDefault, true))
-          .limit(1);
-        // Affiliates on "no group" stay with the group they were in, so
-        // moving the default doesn't change anyone's rate. Those without a
-        // membership history get one from the start, since commissions read
-        // "no membership" as the default group.
-        if (previous) {
-          await tx.execute(sql`
-            insert into ${schema.affiliateGroupMemberships}
-              (id, affiliate_id, group_id, changed_at)
-            select gen_random_uuid()::text, a.id, ${previous.id}, to_timestamp(0)
-            from ${schema.affiliates} a
-            where (a.group_id = ${previous.id} or a.group_id is null)
-              and not exists (
-                select 1 from ${schema.affiliateGroupMemberships} m
-                where m.affiliate_id = a.id
-              )`);
-          await tx
-            .update(schema.affiliates)
-            .set({ groupId: previous.id })
-            .where(isNull(schema.affiliates.groupId));
-          await tx
-            .update(schema.affiliateGroups)
-            .set({ isDefault: false })
-            .where(eq(schema.affiliateGroups.id, previous.id));
-        }
+        // Members of the old default stay where they are, so moving the
+        // default changes nobody's rate; only new affiliates join here.
+        await tx
+          .update(schema.affiliateGroups)
+          .set({ isDefault: false })
+          .where(eq(schema.affiliateGroups.isDefault, true));
         await tx
           .update(schema.affiliateGroups)
           .set({ isDefault: true })
           .where(eq(schema.affiliateGroups.id, id));
       });
-      return this.get(id);
     },
     // Archives a group: nobody can join or be moved into it. Only an empty
     // group, and never the default, so nobody's rate changes underneath them.
     async archive(id: string, archived: boolean) {
       const row = await byId(id);
-      if (!row) throw notFound();
+      if (!row) throw groupNotFound();
       if (archived) {
         if (row.isDefault)
           throw conflict("Make another group the default first");
@@ -402,7 +312,6 @@ export function createGroups(
         .update(schema.affiliateGroups)
         .set({ archivedAt: archived ? now() : null })
         .where(eq(schema.affiliateGroups.id, id));
-      return this.get(id);
     },
     // Puts an affiliate in a group from now on, keeping the history.
     async move(

@@ -8,7 +8,6 @@ import {
 } from "@repo/contracts";
 import { and, count, type Database, desc, eq, isNull, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
-import { type Groups, unusableDestination } from "./groups.js";
 
 const notFound = () =>
   new HTTPException(404, { message: "That link doesn't exist" });
@@ -22,7 +21,8 @@ export function isBot(userAgent: string | undefined) {
   return Boolean(userAgent && bots.test(userAgent));
 }
 
-function isUnique(error: unknown) {
+// Postgres refused a duplicate (unique_violation).
+export function isUniqueViolation(error: unknown) {
   const cause =
     typeof error === "object" && error && "cause" in error
       ? error.cause
@@ -38,10 +38,7 @@ function isUnique(error: unknown) {
 // Short links: /r/<key> lands on a path on the site and counts under the key
 // as the campaign tag, so a link's numbers are its tag's numbers. /r/<code>
 // is every affiliate's main link, landing on their group's landing page.
-export function createLinks(
-  db: Database,
-  options: { appOrigin: string; groups: Groups },
-) {
+export function createLinks(db: Database, options: { appOrigin: string }) {
   const url = (key: string) =>
     `${options.appOrigin}${shortLinkPrefix}${encodeURIComponent(key)}`;
 
@@ -63,10 +60,15 @@ export function createLinks(
     };
   }
 
-  async function owned(affiliateId: string, linkId: string) {
+  // Changes one of an affiliate's live links, or 404s.
+  async function change(
+    affiliateId: string,
+    linkId: string,
+    values: Partial<typeof schema.affiliateLinks.$inferInsert>,
+  ) {
     const [row] = await db
-      .select()
-      .from(schema.affiliateLinks)
+      .update(schema.affiliateLinks)
+      .set(values)
       .where(
         and(
           eq(schema.affiliateLinks.id, linkId),
@@ -74,15 +76,8 @@ export function createLinks(
           isNull(schema.affiliateLinks.deletedAt),
         ),
       )
-      .limit(1);
+      .returning({ id: schema.affiliateLinks.id });
     if (!row) throw notFound();
-    return row;
-  }
-  function checkDestination(destination: string) {
-    if (unusableDestination(destination))
-      throw new HTTPException(400, {
-        message: "Point it at a page, not a short link or the API",
-      });
   }
 
   return {
@@ -90,32 +85,37 @@ export function createLinks(
     // Whether a key is free: no link, live or deleted, and no affiliate code
     // uses it.
     async keyTaken(key: string) {
-      const [link] = await db
-        .select({ id: schema.affiliateLinks.id })
-        .from(schema.affiliateLinks)
-        .where(eq(schema.affiliateLinks.key, key))
-        .limit(1);
-      if (link) return true;
-      const [code] = await db
-        .select({ id: schema.affiliates.id })
-        .from(schema.affiliates)
-        .where(eq(schema.affiliates.code, key))
-        .limit(1);
-      return Boolean(code);
+      const [[link], [code]] = await Promise.all([
+        db
+          .select({ id: schema.affiliateLinks.id })
+          .from(schema.affiliateLinks)
+          .where(eq(schema.affiliateLinks.key, key))
+          .limit(1),
+        db
+          .select({ id: schema.affiliates.id })
+          .from(schema.affiliates)
+          .where(eq(schema.affiliates.code, key))
+          .limit(1),
+      ]);
+      return Boolean(link || code);
     },
-    // An affiliate's live links, newest first, with each one's numbers.
-    async list(affiliateId: string, tags: TagStats[]) {
-      const rows = await db
-        .select()
-        .from(schema.affiliateLinks)
-        .where(
-          and(
-            eq(schema.affiliateLinks.affiliateId, affiliateId),
-            isNull(schema.affiliateLinks.deletedAt),
-          ),
-        )
-        .orderBy(desc(schema.affiliateLinks.createdAt));
-      return rows.map((row) => dto(row, tags));
+    // An affiliate's live links, newest first, with each one's numbers. The
+    // tags can still be loading; the links are read alongside.
+    async list(affiliateId: string, tags: TagStats[] | Promise<TagStats[]>) {
+      const [rows, stats] = await Promise.all([
+        db
+          .select()
+          .from(schema.affiliateLinks)
+          .where(
+            and(
+              eq(schema.affiliateLinks.affiliateId, affiliateId),
+              isNull(schema.affiliateLinks.deletedAt),
+            ),
+          )
+          .orderBy(desc(schema.affiliateLinks.createdAt)),
+        tags,
+      ]);
+      return rows.map((row) => dto(row, stats));
     },
     // Makes a link. `max` is the group's limit for links an affiliate makes
     // themselves; null when an admin makes it.
@@ -124,7 +124,6 @@ export function createLinks(
       input: CreateLink,
       by: { userId: string; max: number | null },
     ) {
-      checkDestination(input.destination);
       if (by.max !== null) {
         const [made] = await db
           .select({ total: count() })
@@ -154,32 +153,24 @@ export function createLinks(
       try {
         await db.insert(schema.affiliateLinks).values(row);
       } catch (error) {
-        if (isUnique(error))
+        if (isUniqueViolation(error))
           throw conflict("That link name is taken. Try another.");
         throw error;
       }
       return row.id;
     },
     async update(affiliateId: string, linkId: string, destination: string) {
-      checkDestination(destination);
-      await owned(affiliateId, linkId);
-      await db
-        .update(schema.affiliateLinks)
-        .set({ destination })
-        .where(eq(schema.affiliateLinks.id, linkId));
+      await change(affiliateId, linkId, { destination });
     },
     // Deletes a link: it stops working and its key stays used, so nobody
     // else's link answers to an address already shared.
     async remove(affiliateId: string, linkId: string, at: Date) {
-      await owned(affiliateId, linkId);
-      await db
-        .update(schema.affiliateLinks)
-        .set({ deletedAt: at })
-        .where(eq(schema.affiliateLinks.id, linkId));
+      await change(affiliateId, linkId, { deletedAt: at });
     },
     // Where /r/<key> goes and whom it counts for. A live link of an approved
     // affiliate goes to its destination under its key; an approved
     // affiliate's code goes to their group's landing page with no tag.
+    // Either comes with the group's cookie length (null: the program's).
     // Anything else is null.
     async resolve(rawKey: string) {
       const parsed = linkKeySchema.safeParse(rawKey);
@@ -187,14 +178,19 @@ export function createLinks(
       const key = parsed.data;
       const [link] = await db
         .select({
+          affiliateId: schema.affiliates.id,
           code: schema.affiliates.code,
+          cookieDays: schema.affiliateGroups.cookieDays,
           destination: schema.affiliateLinks.destination,
-          groupId: schema.affiliates.groupId,
         })
         .from(schema.affiliateLinks)
         .innerJoin(
           schema.affiliates,
           eq(schema.affiliates.id, schema.affiliateLinks.affiliateId),
+        )
+        .innerJoin(
+          schema.affiliateGroups,
+          eq(schema.affiliateGroups.id, schema.affiliates.groupId),
         )
         .where(
           and(
@@ -204,36 +200,33 @@ export function createLinks(
           ),
         )
         .limit(1);
-      if (link?.code)
-        return {
-          code: link.code,
-          tag: key,
-          destination: link.destination,
-          groupId: link.groupId,
-        };
+      if (link?.code) return { ...link, code: link.code, tag: key };
+      return this.byCode(key);
+    },
+    // An approved affiliate's main link: their group's landing page and
+    // cookie length, or null.
+    async byCode(code: string) {
       const [affiliate] = await db
         .select({
+          affiliateId: schema.affiliates.id,
           code: schema.affiliates.code,
-          groupId: schema.affiliates.groupId,
+          cookieDays: schema.affiliateGroups.cookieDays,
+          destination: schema.affiliateGroups.landingPath,
         })
         .from(schema.affiliates)
+        .innerJoin(
+          schema.affiliateGroups,
+          eq(schema.affiliateGroups.id, schema.affiliates.groupId),
+        )
         .where(
           and(
-            eq(schema.affiliates.code, key),
+            eq(schema.affiliates.code, code),
             eq(schema.affiliates.status, "approved"),
           ),
         )
         .limit(1);
       if (!affiliate?.code) return null;
-      const group = (await options.groups.resolve([affiliate.groupId]))(
-        affiliate.groupId,
-      );
-      return {
-        code: affiliate.code,
-        tag: null,
-        destination: group.landingPath,
-        groupId: affiliate.groupId,
-      };
+      return { ...affiliate, code: affiliate.code, tag: null };
     },
   };
 }

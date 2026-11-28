@@ -4,8 +4,8 @@ import {
   groupSlugSchema,
   linkKeySchema,
   sitePathSchema,
+  unusableDestination,
 } from "@repo/contracts";
-import { unusableDestination } from "../../src/modules/affiliates/groups.js";
 import { isBot } from "../../src/modules/affiliates/links.js";
 
 test("link destinations are paths on the site", () => {
@@ -18,6 +18,8 @@ test("link destinations are paths on the site", () => {
     "https://evil.example",
     "/with space",
     "",
+    "/r/ada-yt",
+    "/api/affiliates",
   ])
     assert.equal(sitePathSchema.safeParse(path).success, false, path);
   assert.equal(unusableDestination("/r/abc"), true);
