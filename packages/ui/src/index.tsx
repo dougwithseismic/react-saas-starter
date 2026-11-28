@@ -12,6 +12,7 @@ import {
 
 export * from "./components/badge";
 export * from "./components/button";
+export * from "./components/chart";
 export * from "./components/chrome";
 export * from "./components/dialog";
 export * from "./components/form";

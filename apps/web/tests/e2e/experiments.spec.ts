@@ -1,0 +1,420 @@
+import { type Page as BrowserPage, expect, test } from "@playwright/test";
+import { type PageContent, starterPageContent } from "@repo/contracts";
+
+// The API is stubbed: these runs prove the experiment screens and how the
+// public site shows variants. Assignment, counting and the statistics are
+// tested against a database in apps/server.
+const now = "2026-11-20T10:00:00.000Z";
+const runtimeErrors = new WeakMap<BrowserPage, string[]>();
+test.afterEach(async ({ page }) => {
+  expect(runtimeErrors.get(page) ?? []).toEqual([]);
+});
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  runtimeErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      !message.text().startsWith("Failed to load resource:")
+    )
+      errors.push(message.text());
+  });
+});
+
+async function signedIn(page: BrowserPage, role: "admin" | null) {
+  await page.route("**/api/auth/get-session*", (route) =>
+    role
+      ? route.fulfill({
+          json: {
+            session: {
+              id: "session_e2e",
+              userId: "user_e2e",
+              activeOrganizationId: null,
+              expiresAt: "2027-01-01T00:00:00.000Z",
+              createdAt: now,
+              updatedAt: now,
+            },
+            user: {
+              id: "user_e2e",
+              name: "Grace",
+              email: "admin@example.com",
+              emailVerified: true,
+              role,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        })
+      : route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+}
+
+const overview = {
+  users: 12,
+  admins: 1,
+  newUsers30d: 3,
+  organisations: 4,
+  activeSubscriptions: 2,
+  pastDueSubscriptions: 0,
+  affiliates: 1,
+  pendingApplications: 0,
+  pages: 1,
+};
+
+const pricing = {
+  id: "page_pricing",
+  slug: "pricing",
+  title: "Pricing",
+  status: "published",
+  hasUnpublishedChanges: false,
+  publishedAt: now,
+  updatedAt: now,
+  updatedBy: null,
+};
+
+function experiment(status: "draft" | "running" | "completed") {
+  return {
+    id: "exp_1",
+    name: "Shorter headline",
+    kind: "page",
+    status,
+    allocation: "split",
+    goal: { type: "click", value: "/sign-up" },
+    pageId: pricing.id,
+    pageSlug: "pricing",
+    pageTitle: "Pricing",
+    variantCount: 2,
+    visitors: status === "draft" ? 0 : 640,
+    conversions: status === "draft" ? 0 : 58,
+    winnerVariantId: null,
+    startedAt: status === "draft" ? null : "2026-11-14T10:00:00.000Z",
+    endedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    hypothesis: "",
+    variants: [
+      { id: "var_a", key: "a", name: "Control", weight: 50, content: null },
+      {
+        id: "var_b",
+        key: "b",
+        name: "Variant B",
+        weight: 50,
+        content: starterPageContent("Pricing, simply"),
+      },
+    ],
+  };
+}
+
+const results = {
+  experimentId: "exp_1",
+  variants: [
+    {
+      variantId: "var_a",
+      key: "a",
+      name: "Control",
+      visitors: 320,
+      conversions: 19,
+      rate: 0.059,
+      low: 0.038,
+      high: 0.091,
+      uplift: null,
+      beatControl: null,
+      best: 0.02,
+      share: 0.5,
+    },
+    {
+      variantId: "var_b",
+      key: "b",
+      name: "Variant B",
+      visitors: 320,
+      conversions: 39,
+      rate: 0.122,
+      low: 0.09,
+      high: 0.162,
+      uplift: 1.05,
+      beatControl: 0.98,
+      best: 0.98,
+      share: 0.5,
+    },
+  ],
+  daily: ["2026-11-14", "2026-11-15", "2026-11-16"].flatMap((date, i) => [
+    { date, variantId: "var_a", visitors: 100 + i, conversions: 6 },
+    { date, variantId: "var_b", visitors: 100 + i, conversions: 12 + i },
+  ]),
+  suggestedWinnerId: "var_b",
+};
+
+async function adminApi(page: BrowserPage, status: "draft" | "running") {
+  await signedIn(page, "admin");
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [pricing] } }),
+  );
+  await page.route(`**/api/admin/pages/${pricing.id}`, (route) =>
+    route.fulfill({
+      json: {
+        ...pricing,
+        description: "",
+        content: starterPageContent("Pricing"),
+      },
+    }),
+  );
+  let current = experiment(status);
+  const actions: unknown[] = [];
+  await page.route("**/api/admin/experiments", (route) => {
+    if (route.request().method() === "POST") {
+      current = experiment("draft");
+      return route.fulfill({ status: 201, json: current });
+    }
+    return route.fulfill({ json: { experiments: [current] } });
+  });
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: current }),
+  );
+  await page.route("**/api/admin/experiments/exp_1/results", (route) =>
+    route.fulfill({
+      json:
+        current.status === "draft"
+          ? { ...results, daily: [], suggestedWinnerId: null }
+          : results,
+    }),
+  );
+  await page.route("**/api/admin/experiments/exp_1/action", (route) => {
+    const body = route.request().postDataJSON() as { action: string };
+    actions.push(body);
+    current = experiment(body.action === "start" ? "running" : "completed");
+    if (body.action === "complete") current.winnerVariantId = "var_b" as never;
+    return route.fulfill({ json: current });
+  });
+  return actions;
+}
+
+test("an admin creates a page experiment and starts it", async ({ page }) => {
+  const actions = await adminApi(page, "draft");
+  await page.goto("/admin/experiments");
+  await expect(
+    page.getByRole("cell", { name: "Shorter headline" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "New experiment" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Shorter headline");
+  await dialog.getByRole("radio", { name: "Sign-up" }).click();
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
+  await expect(
+    page.getByText("Results appear here once the test is running."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Name of variant B")).toHaveValue("Variant B");
+  await page.getByRole("button", { name: "Start test" }).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  expect(actions).toEqual([{ action: "start" }]);
+});
+
+test("a running test shows results over time and suggests the winner", async ({
+  page,
+}) => {
+  const actions = await adminApi(page, "running");
+  await page.goto("/admin/experiments/exp_1");
+  await expect(page.getByText("is 98% likely to be the best")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /conversion rate by day/i }),
+  ).toBeVisible();
+  await expect(page.getByRole("cell", { name: "+105.0%" })).toBeVisible();
+  await expect(page.getByLabel("Name of variant B")).toBeDisabled();
+  await page.getByRole("radio", { name: "Visitors" }).click();
+  await expect(page.getByRole("img", { name: /new visitors/i })).toBeVisible();
+  await page.getByRole("button", { name: "Complete" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radio", { name: /Variant B/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Complete test" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply winner to page" }),
+  ).toBeVisible();
+  expect(actions).toEqual([{ action: "complete", winnerVariantId: "var_b" }]);
+});
+
+test("editing a variant in the editor saves only that variant's page", async ({
+  page,
+}) => {
+  await adminApi(page, "draft");
+  const saves: unknown[] = [];
+  await page.route(
+    "**/api/admin/experiments/exp_1/variants/var_b/content",
+    (route) => {
+      saves.push({
+        method: route.request().method(),
+        body: route.request().postDataJSON(),
+      });
+      return route.fulfill({ json: experiment("draft") });
+    },
+  );
+  await page.goto("/admin/experiments/exp_1/variants/var_b/edit");
+  const heading = page.getByRole("heading", {
+    level: 1,
+    name: "Pricing, simply",
+  });
+  await heading.dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Pricing that scales");
+  // Leaving the text commits the edit.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect.poll(() => saves.length, { timeout: 5000 }).toBeGreaterThan(0);
+  const save = saves.at(-1) as {
+    method: string;
+    body: { content: Record<string, unknown> };
+  };
+  expect(save.method).toBe("PUT");
+  expect(JSON.stringify(save.body.content)).toContain("Pricing that scales");
+});
+
+function splitContent(): PageContent {
+  const node = (
+    resolvedName: string,
+    props: Record<string, unknown>,
+    parent: string | null,
+    nodes: string[] = [],
+    linkedNodes: Record<string, string> = {},
+  ) => ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0 || resolvedName === "SplitArm",
+    props,
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes,
+    parent,
+  });
+  return {
+    ROOT: node("Page", {}, null, ["split"]),
+    split: node(
+      "SplitTest",
+      {
+        experimentId: "exp_block",
+        arms: [
+          { key: "a", name: "Control" },
+          { key: "b", name: "Variant B" },
+        ],
+      },
+      "ROOT",
+      [],
+      { "arm-a": "armA", "arm-b": "armB" },
+    ),
+    armA: node("SplitArm", {}, "split", ["textA"]),
+    textA: node("Heading", { text: "Start your trial", level: 1 }, "armA"),
+    armB: node("SplitArm", {}, "split", ["textB", "ctaB"]),
+    textB: node("Heading", { text: "Ship this week", level: 1 }, "armB"),
+    ctaB: node(
+      "Button",
+      { label: "Create an account", href: "/sign-up" },
+      "armB",
+    ),
+  } as PageContent;
+}
+
+test("visitors see the variant they're assigned and a click goal counts once", async ({
+  page,
+}) => {
+  await signedIn(page, null);
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: {
+            slug: "home",
+            title: "Home",
+            description: "",
+            content: splitContent(),
+            publishedAt: now,
+          },
+          header: null,
+          footer: null,
+          experiments: ["exp_block"],
+        },
+      }),
+  );
+  const assigns: unknown[] = [];
+  await page.route("**/api/experiments/assign", (route) => {
+    assigns.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        assignments: [
+          {
+            experimentId: "exp_block",
+            kind: "block",
+            variantId: "var_b",
+            key: "b",
+            content: null,
+            goal: { type: "click", value: "/sign-up" },
+          },
+        ],
+      },
+    });
+  });
+  const conversions: unknown[] = [];
+  await page.route("**/api/experiments/convert", (route) => {
+    // Sent as a beacon, whose body Playwright doesn't expose.
+    conversions.push(route.request().method());
+    return route.fulfill({ json: { counted: true } });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Ship this week" }),
+  ).toBeVisible();
+  await expect(page.getByText("Start your trial")).toHaveCount(0);
+  expect(assigns).toEqual([{ experimentIds: ["exp_block"] }]);
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/sign-up/);
+  await page.goBack();
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/sign-up/);
+  expect(conversions).toEqual(["POST"]);
+});
+
+test("a page experiment swaps the whole page for its variant", async ({
+  page,
+}) => {
+  await signedIn(page, null);
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: {
+            slug: "pricing",
+            title: "Pricing",
+            description: "",
+            content: starterPageContent("Pricing"),
+            publishedAt: now,
+          },
+          header: null,
+          footer: null,
+          experiments: ["exp_1"],
+        },
+      }),
+  );
+  await page.route("**/api/experiments/assign", (route) =>
+    route.fulfill({
+      json: {
+        assignments: [
+          {
+            experimentId: "exp_1",
+            kind: "page",
+            variantId: "var_b",
+            key: "b",
+            content: starterPageContent("Pricing, simply"),
+            goal: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/pricing");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pricing, simply" }),
+  ).toBeVisible();
+});

@@ -116,6 +116,16 @@
   --input: var(--fr-input);
   --ring: var(--fr-tint);
   --radius: var(--fr-radius);
+  /* Chart series, in fixed order (validated light and dark as a set). */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+  --chart-7: #6250d6;
+  --chart-8: #e34948;
+  --chart-good: #008300;
 }
 
 :root[data-theme="dark"] {
@@ -173,6 +183,15 @@
   --fr-segment-shadow: inset 0 0 0 1px #ffffff08;
   --fr-checkbox-shadow: inset 0 0 0 1px #ffffff1a;
   color-scheme: dark;
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #0ca30c;
+  --chart-7: #9085e9;
+  --chart-8: #e66767;
+  --chart-good: #0ca30c;
 }
 
 @theme inline {

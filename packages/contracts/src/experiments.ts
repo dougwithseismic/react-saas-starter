@@ -1,0 +1,243 @@
+import { z } from "zod";
+import { pageContentSchema } from "./pages.js";
+
+// A/B and multi-armed tests on site pages (PRD 22).
+
+export const experimentLimits = {
+  variants: 8,
+  name: 120,
+  hypothesis: 1000,
+  // Visitors every arm needs before a winner is suggested or the bandit
+  // starts favouring arms.
+  minVisitors: 100,
+  // Chance to be best a variant needs before it is suggested as the winner.
+  winnerChance: 0.95,
+  // Experiments a page can ask for at once.
+  perPage: 10,
+} as const;
+
+// page: each variant is a whole page tree. block: a SplitTest block on the
+// page holds one arm per variant.
+export const experimentKindSchema = z.enum(["page", "block"]);
+export type ExperimentKind = z.infer<typeof experimentKindSchema>;
+
+export const experimentStatusSchema = z.enum([
+  "draft",
+  "running",
+  "paused",
+  "completed",
+]);
+export type ExperimentStatus = z.infer<typeof experimentStatusSchema>;
+
+// split: by weight. bandit: Thompson sampling after a warm-up.
+export const experimentAllocationSchema = z.enum(["split", "bandit"]);
+export type ExperimentAllocation = z.infer<typeof experimentAllocationSchema>;
+
+// click: a link whose address starts with value. visit: a page at the path.
+// signup and subscribe are recorded by the server.
+export const experimentGoalSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("click"),
+    value: z.string().trim().min(1).max(300),
+  }),
+  z.object({
+    type: z.literal("visit"),
+    value: z.string().trim().regex(/^\//, "Start the path with /").max(300),
+  }),
+  z.object({ type: z.literal("signup") }),
+  z.object({ type: z.literal("subscribe") }),
+]);
+export type ExperimentGoal = z.infer<typeof experimentGoalSchema>;
+
+// Variants are a, b, c... in order; a is the control.
+export const variantKeySchema = z.string().regex(/^[a-h]$/);
+export const controlKey = "a";
+
+export const experimentVariantSchema = z.object({
+  id: z.string(),
+  key: variantKeySchema,
+  name: z.string(),
+  weight: z.number().int().min(0).max(100),
+  // Page experiments only, and never for the control (the published page).
+  content: pageContentSchema.nullable(),
+});
+export type ExperimentVariant = z.infer<typeof experimentVariantSchema>;
+
+export const experimentVariantInputSchema = z.object({
+  // Omitted for a new variant.
+  id: z.string().max(100).optional(),
+  key: variantKeySchema,
+  name: z.string().trim().min(1).max(60),
+  weight: z.number().int().min(0).max(100),
+  content: pageContentSchema.nullable().optional(),
+});
+export type ExperimentVariantInput = z.infer<
+  typeof experimentVariantInputSchema
+>;
+
+export const experimentVariantsInputSchema = z
+  .array(experimentVariantInputSchema)
+  .min(2, "An experiment needs at least two variants")
+  .max(experimentLimits.variants)
+  .superRefine((variants, ctx) => {
+    variants.forEach((variant, index) => {
+      if (variant.key !== "abcdefgh"[index])
+        ctx.addIssue({
+          code: "custom",
+          message: "Variants are keyed a, b, c… in order",
+        });
+    });
+    const total = variants.reduce((sum, variant) => sum + variant.weight, 0);
+    if (total !== 100)
+      ctx.addIssue({ code: "custom", message: "Weights must add up to 100" });
+  });
+
+export const experimentSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: experimentKindSchema,
+  status: experimentStatusSchema,
+  allocation: experimentAllocationSchema,
+  goal: experimentGoalSchema,
+  pageId: z.string(),
+  pageSlug: z.string(),
+  pageTitle: z.string(),
+  variantCount: z.number().int(),
+  visitors: z.number().int(),
+  conversions: z.number().int(),
+  winnerVariantId: z.string().nullable(),
+  startedAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
+
+export const experimentSchema = experimentSummarySchema.extend({
+  hypothesis: z.string(),
+  variants: z.array(experimentVariantSchema),
+});
+export type Experiment = z.infer<typeof experimentSchema>;
+
+export const experimentListSchema = z.object({
+  experiments: z.array(experimentSummarySchema),
+});
+export type ExperimentList = z.infer<typeof experimentListSchema>;
+
+export const experimentCreateSchema = z.object({
+  name: z.string().trim().min(1).max(experimentLimits.name),
+  hypothesis: z.string().trim().max(experimentLimits.hypothesis).default(""),
+  kind: experimentKindSchema,
+  pageId: z.string().min(1).max(200),
+  goal: experimentGoalSchema,
+  allocation: experimentAllocationSchema.default("split"),
+});
+export type ExperimentCreate = z.input<typeof experimentCreateSchema>;
+
+// Variants can change only while the experiment is a draft.
+export const experimentUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(experimentLimits.name),
+    hypothesis: z.string().trim().max(experimentLimits.hypothesis),
+    goal: experimentGoalSchema,
+    allocation: experimentAllocationSchema,
+    variants: experimentVariantsInputSchema,
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, "Nothing to change");
+export type ExperimentUpdate = z.infer<typeof experimentUpdateSchema>;
+
+// One page variant's tree, saved by the variant editor while the test is a
+// draft.
+export const experimentVariantContentSchema = z.object({
+  content: pageContentSchema,
+});
+export type ExperimentVariantContent = z.infer<
+  typeof experimentVariantContentSchema
+>;
+
+export const experimentActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("start") }),
+  z.object({ action: z.literal("pause") }),
+  z.object({ action: z.literal("resume") }),
+  z.object({
+    action: z.literal("complete"),
+    winnerVariantId: z.string().max(100).nullable(),
+  }),
+]);
+export type ExperimentAction = z.infer<typeof experimentActionSchema>;
+
+export const variantResultSchema = z.object({
+  variantId: z.string(),
+  key: variantKeySchema,
+  name: z.string(),
+  visitors: z.number().int(),
+  conversions: z.number().int(),
+  rate: z.number(),
+  // 95% interval for the rate (Wilson).
+  low: z.number(),
+  high: z.number(),
+  // Relative to the control; null for the control.
+  uplift: z.number().nullable(),
+  beatControl: z.number().nullable(),
+  best: z.number(),
+  // Share of new visitors this arm gets now (weights, or the bandit's).
+  share: z.number(),
+});
+export type VariantResult = z.infer<typeof variantResultSchema>;
+
+export const experimentDaySchema = z.object({
+  date: z.string(), // YYYY-MM-DD, UTC
+  variantId: z.string(),
+  visitors: z.number().int(),
+  conversions: z.number().int(),
+});
+export type ExperimentDay = z.infer<typeof experimentDaySchema>;
+
+export const experimentResultsSchema = z.object({
+  experimentId: z.string(),
+  variants: z.array(variantResultSchema),
+  daily: z.array(experimentDaySchema),
+  // The variant to ship once past the thresholds; null until then.
+  suggestedWinnerId: z.string().nullable(),
+});
+export type ExperimentResults = z.infer<typeof experimentResultsSchema>;
+
+export const experimentApplySchema = z.object({
+  pageId: z.string(),
+  pageSlug: z.string(),
+});
+
+// Public: the browser asks for its variants before rendering a page.
+export const experimentAssignRequestSchema = z.object({
+  experimentIds: z.array(z.string().max(100)).max(experimentLimits.perPage),
+  // Admins only: show a variant without counting the visit.
+  preview: z.record(z.string().max(100), variantKeySchema).optional(),
+});
+export type ExperimentAssignRequest = z.infer<
+  typeof experimentAssignRequestSchema
+>;
+
+export const experimentAssignmentSchema = z.object({
+  experimentId: z.string(),
+  kind: experimentKindSchema,
+  variantId: z.string(),
+  key: variantKeySchema,
+  // A page variant's tree; null for the control and for block experiments.
+  content: pageContentSchema.nullable(),
+  // Click and visit goals the browser reports; null for server-side goals
+  // and for previews.
+  goal: experimentGoalSchema.nullable(),
+});
+export type ExperimentAssignment = z.infer<typeof experimentAssignmentSchema>;
+
+export const experimentAssignResponseSchema = z.object({
+  assignments: z.array(experimentAssignmentSchema),
+});
+
+export const experimentConvertSchema = z.object({
+  experimentId: z.string().max(100),
+});
+export const experimentConvertResponseSchema = z.object({
+  counted: z.boolean(),
+});

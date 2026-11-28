@@ -2,6 +2,12 @@ import { notFoundSlug, type SitePage, sitePageSchema } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
+import { queryClient } from "../../lib/query-client";
+import {
+  assignOptions,
+  experimentIdsFor,
+  previewFromSearch,
+} from "../experiments/runtime";
 
 export type SiteResult = (SitePage & { missing: boolean }) | null;
 
@@ -31,3 +37,22 @@ export const siteOptions = (path: string) =>
     queryFn: ({ signal }) => fetchSite(path, signal),
     staleTime: 60_000,
   });
+
+/**
+ * Loads the page, then the visitor's variants for any experiment running on
+ * it, so the page renders once, already in its variant. If assignment fails
+ * the visitor sees the control. A preload (hovering a link) fetches only the
+ * page: assigning would count a visitor who never opened it.
+ */
+export async function loadSite(
+  pathname: string,
+  search: string,
+  preload = false,
+) {
+  const data = await queryClient.ensureQueryData(siteOptions(pathname));
+  const ids = experimentIdsFor(data?.experiments ?? [], search);
+  if (ids.length > 0 && !preload)
+    await queryClient
+      .ensureQueryData(assignOptions(ids, previewFromSearch(search)))
+      .catch(() => undefined);
+}

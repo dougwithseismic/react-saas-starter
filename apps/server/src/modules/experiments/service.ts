@@ -1,0 +1,918 @@
+import { randomUUID } from "node:crypto";
+import {
+  controlKey,
+  type Experiment,
+  type ExperimentAction,
+  type ExperimentAssignment,
+  type ExperimentDay,
+  type ExperimentGoal,
+  type ExperimentResults,
+  type ExperimentSummary,
+  type ExperimentUpdate,
+  type ExperimentVariant,
+  type experimentCreateSchema,
+  experimentLimits,
+  type PageContent,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  count,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { z } from "zod";
+import type { Logger } from "../../lib/logger.js";
+import type { BillingHooks, BillingTransaction } from "../billing/hooks.js";
+import { armResults, chooseArm, type Random } from "./stats.js";
+import {
+  applySplitWinner,
+  SplitTestError,
+  splitTestArmKeys,
+  splitTestExperimentIds,
+} from "./tree.js";
+
+type ExperimentRow = typeof schema.experiments.$inferSelect;
+type VariantRow = typeof schema.experimentVariants.$inferSelect;
+type PageRow = typeof schema.pages.$inferSelect;
+type Executor = Database | BillingTransaction;
+export type ExperimentCreateInput = z.output<typeof experimentCreateSchema>;
+
+export type ExperimentsOptions = {
+  logger?: Pick<Logger, "warn">;
+  now?: () => Date;
+  random?: Random;
+};
+export type Experiments = ReturnType<typeof createExperiments>;
+
+const {
+  experiments,
+  experimentVariants: variants,
+  experimentAssignments: assignments,
+} = schema;
+const iso = (value: Date | null) => value?.toISOString() ?? null;
+const notFound = () =>
+  new HTTPException(404, { message: "That experiment doesn't exist" });
+const conflict = (message: string) => new HTTPException(409, { message });
+// Goals the browser reports; signup and subscribe are the server's.
+const browserGoal = (goal: ExperimentGoal) =>
+  goal.type === "click" || goal.type === "visit" ? goal : null;
+const dayOf = (
+  column: typeof assignments.assignedAt | typeof assignments.convertedAt,
+) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
+
+function variantDto(row: VariantRow): ExperimentVariant {
+  return {
+    id: row.id,
+    key: row.key,
+    name: row.name,
+    weight: row.weight,
+    content: (row.content as PageContent | null) ?? null,
+  };
+}
+
+// The tree a new page variant starts from: what visitors see, or the draft
+// before the page is first published.
+const baseContent = (page: PageRow) =>
+  (page.published?.content ?? page.content) as PageContent;
+
+// Started and not completed. A paused test still shows returning visitors
+// their variant; it only stops assigning new ones.
+const live = ["running", "paused"];
+
+// Two admins starting page tests on one page at once: the partial unique
+// index on experiments(page_id) refuses the second.
+function isLivePageTaken(error: unknown) {
+  const cause = (error as { cause?: { code?: string; constraint?: string } })
+    ?.cause;
+  const target = cause ?? (error as { code?: string; constraint?: string });
+  return (
+    target?.code === "23505" &&
+    target.constraint === "experiments_live_page_unique"
+  );
+}
+const pageTaken = () =>
+  conflict(
+    "Another page test is running or paused on this page; complete it first",
+  );
+
+/**
+ * Running and paused experiments that apply to a published page: page
+ * experiments on it, and block experiments whose SplitTest block is in its
+ * tree or in the shared header and footer.
+ */
+export async function runningExperimentIds(
+  db: Database,
+  pageId: string,
+  contents: unknown[],
+) {
+  const blockIds = contents.flatMap(splitTestExperimentIds);
+  const rows = await db
+    .select({ id: experiments.id })
+    .from(experiments)
+    .where(
+      and(
+        inArray(experiments.status, live),
+        or(
+          and(eq(experiments.kind, "page"), eq(experiments.pageId, pageId)),
+          blockIds.length
+            ? and(
+                eq(experiments.kind, "block"),
+                inArray(experiments.id, blockIds),
+              )
+            : undefined,
+        ),
+      ),
+    )
+    .orderBy(asc(experiments.createdAt), asc(experiments.id))
+    .limit(experimentLimits.perPage);
+  return rows.map((row) => row.id);
+}
+
+export function createExperiments(
+  db: Database,
+  options: ExperimentsOptions = {},
+) {
+  const now = options.now ?? (() => new Date());
+  const logger = options.logger ?? { warn() {} };
+  const random = options.random ?? Math.random;
+
+  async function findRow(id: string) {
+    const [row] = await db
+      .select({ experiment: experiments, page: schema.pages })
+      .from(experiments)
+      .innerJoin(schema.pages, eq(schema.pages.id, experiments.pageId))
+      .where(eq(experiments.id, id));
+    if (!row) throw notFound();
+    return row;
+  }
+  async function variantsOf(ids: string[]) {
+    const byExperiment = new Map<string, VariantRow[]>();
+    if (!ids.length) return byExperiment;
+    const rows = await db
+      .select()
+      .from(variants)
+      .where(inArray(variants.experimentId, ids))
+      .orderBy(asc(variants.position));
+    for (const row of rows) {
+      const list = byExperiment.get(row.experimentId) ?? [];
+      list.push(row);
+      byExperiment.set(row.experimentId, list);
+    }
+    return byExperiment;
+  }
+  async function totals(ids: string[]) {
+    const byExperiment = new Map<
+      string,
+      { visitors: number; conversions: number }
+    >();
+    if (!ids.length) return byExperiment;
+    const rows = await db
+      .select({
+        experimentId: assignments.experimentId,
+        visitors: count(),
+        conversions: count(assignments.convertedAt),
+      })
+      .from(assignments)
+      .where(inArray(assignments.experimentId, ids))
+      .groupBy(assignments.experimentId);
+    for (const row of rows) byExperiment.set(row.experimentId, row);
+    return byExperiment;
+  }
+  async function variantTotals(experimentId: string) {
+    const rows = await db
+      .select({
+        variantId: assignments.variantId,
+        visitors: count(),
+        conversions: count(assignments.convertedAt),
+      })
+      .from(assignments)
+      .where(eq(assignments.experimentId, experimentId))
+      .groupBy(assignments.variantId);
+    return new Map(rows.map((row) => [row.variantId, row]));
+  }
+
+  function summary(
+    row: ExperimentRow,
+    page: Pick<PageRow, "slug" | "title">,
+    variantCount: number,
+    total: { visitors: number; conversions: number } | undefined,
+  ): ExperimentSummary {
+    return {
+      id: row.id,
+      name: row.name,
+      kind: row.kind as ExperimentSummary["kind"],
+      status: row.status as ExperimentSummary["status"],
+      allocation: row.allocation as ExperimentSummary["allocation"],
+      goal: row.goal as ExperimentGoal,
+      pageId: row.pageId,
+      pageSlug: page.slug,
+      pageTitle: page.title,
+      variantCount,
+      visitors: total?.visitors ?? 0,
+      conversions: total?.conversions ?? 0,
+      winnerVariantId: row.winnerVariantId,
+      startedAt: iso(row.startedAt),
+      endedAt: iso(row.endedAt),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async function get(id: string): Promise<Experiment> {
+    const { experiment, page } = await findRow(id);
+    const list = (await variantsOf([id])).get(id) ?? [];
+    const total = (await totals([id])).get(id);
+    return {
+      ...summary(experiment, page, list.length, total),
+      hypothesis: experiment.hypothesis,
+      variants: list.map(variantDto),
+    };
+  }
+
+  // Writes content as a normal draft save does, so the page shows unpublished
+  // changes.
+  async function saveDraft(
+    actorId: string,
+    pageId: string,
+    content: PageContent,
+  ) {
+    await db
+      .update(schema.pages)
+      .set({ content, updatedBy: actorId, updatedAt: now() })
+      .where(eq(schema.pages.id, pageId));
+  }
+
+  // Server-side goals: convert the users' assignments in running
+  // experiments with this goal, once each.
+  async function convertUsers(
+    executor: Executor,
+    userIds: string[],
+    goal: "signup" | "subscribe",
+  ) {
+    if (!userIds.length) return 0;
+    const converted = await executor
+      .update(assignments)
+      .set({ convertedAt: now() })
+      .where(
+        and(
+          inArray(assignments.userId, userIds),
+          isNull(assignments.convertedAt),
+          inArray(
+            assignments.experimentId,
+            executor
+              .select({ id: experiments.id })
+              .from(experiments)
+              .where(
+                and(
+                  eq(experiments.status, "running"),
+                  sql`${experiments.goal}->>'type' = ${goal}`,
+                ),
+              ),
+          ),
+        ),
+      )
+      .returning({ id: assignments.id });
+    return converted.length;
+  }
+
+  async function results(id: string): Promise<ExperimentResults> {
+    const { experiment } = await findRow(id);
+    const list = (await variantsOf([id])).get(id) ?? [];
+    const sums = await variantTotals(id);
+    const { arms, suggestedWinnerId } = armResults(
+      list.map((variant) => ({
+        id: variant.id,
+        weight: variant.weight,
+        visitors: sums.get(variant.id)?.visitors ?? 0,
+        conversions: sums.get(variant.id)?.conversions ?? 0,
+      })),
+      {
+        allocation: experiment.allocation as "split" | "bandit",
+        running: experiment.status === "running",
+        random,
+      },
+    );
+    const visitorDays = await db
+      .select({
+        date: dayOf(assignments.assignedAt),
+        variantId: assignments.variantId,
+        count: count(),
+      })
+      .from(assignments)
+      .where(eq(assignments.experimentId, id))
+      .groupBy(dayOf(assignments.assignedAt), assignments.variantId);
+    const conversionDays = await db
+      .select({
+        date: dayOf(assignments.convertedAt),
+        variantId: assignments.variantId,
+        count: count(),
+      })
+      .from(assignments)
+      .where(
+        and(
+          eq(assignments.experimentId, id),
+          sql`${assignments.convertedAt} is not null`,
+        ),
+      )
+      .groupBy(dayOf(assignments.convertedAt), assignments.variantId);
+    const days = new Map<string, ExperimentDay>();
+    const day = (date: string, variantId: string) => {
+      const key = `${date} ${variantId}`;
+      let entry = days.get(key);
+      if (!entry) {
+        entry = { date, variantId, visitors: 0, conversions: 0 };
+        days.set(key, entry);
+      }
+      return entry;
+    };
+    for (const row of visitorDays)
+      day(row.date, row.variantId).visitors += row.count;
+    for (const row of conversionDays)
+      day(row.date, row.variantId).conversions += row.count;
+    const position = new Map(list.map((variant, index) => [variant.id, index]));
+    const daily = [...days.values()].sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (position.get(a.variantId) ?? 0) - (position.get(b.variantId) ?? 0),
+    );
+    return {
+      experimentId: id,
+      variants: arms.map((arm, index) => {
+        const variant = list[index] as VariantRow;
+        return {
+          variantId: arm.id,
+          key: variant.key,
+          name: variant.name,
+          visitors: arm.visitors,
+          conversions: arm.conversions,
+          rate: arm.rate,
+          low: arm.low,
+          high: arm.high,
+          uplift: arm.uplift,
+          beatControl: arm.beatControl,
+          best: arm.best,
+          share: arm.share,
+        };
+      }),
+      daily,
+      suggestedWinnerId,
+    };
+  }
+
+  async function linkVisitor(userId: string, visitorId: string) {
+    await db
+      .update(assignments)
+      .set({ userId })
+      .where(
+        and(eq(assignments.visitorId, visitorId), isNull(assignments.userId)),
+      );
+  }
+
+  const hooks: BillingHooks = {
+    invoicePaid: [
+      // An organisation's first payment credits its members' assignments,
+      // once each. A trial's first invoice is for nothing, so any paid
+      // invoice counts, whatever its billing reason. It runs in a savepoint
+      // and never throws: experiments must not fail a Stripe webhook.
+      async (event, tx) => {
+        if (event.amountPaid <= 0) return;
+        try {
+          await tx.transaction(async (savepoint) => {
+            const members = await savepoint
+              .select({ userId: schema.member.userId })
+              .from(schema.member)
+              .where(eq(schema.member.organizationId, event.organizationId));
+            await convertUsers(
+              savepoint,
+              members.map((row) => row.userId),
+              "subscribe",
+            );
+          });
+        } catch (error) {
+          logger.warn(
+            {
+              eventId: event.eventId,
+              errorName: error instanceof Error ? error.name : "Error",
+            },
+            "Counting the subscribe goal failed; the payment was recorded",
+          );
+        }
+      },
+    ],
+  };
+
+  return {
+    hooks,
+    get,
+    async list(pageId?: string): Promise<ExperimentSummary[]> {
+      const rows = await db
+        .select({ experiment: experiments, page: schema.pages })
+        .from(experiments)
+        .innerJoin(schema.pages, eq(schema.pages.id, experiments.pageId))
+        .where(pageId ? eq(experiments.pageId, pageId) : undefined)
+        .orderBy(desc(experiments.updatedAt), asc(experiments.id));
+      const ids = rows.map((row) => row.experiment.id);
+      const [lists, sums] = await Promise.all([variantsOf(ids), totals(ids)]);
+      return rows.map(({ experiment, page }) =>
+        summary(
+          experiment,
+          page,
+          lists.get(experiment.id)?.length ?? 0,
+          sums.get(experiment.id),
+        ),
+      );
+    },
+
+    async create(actorId: string, input: ExperimentCreateInput) {
+      const [page] = await db
+        .select()
+        .from(schema.pages)
+        .where(eq(schema.pages.id, input.pageId));
+      if (!page)
+        throw new HTTPException(404, { message: "That page doesn't exist" });
+      const at = now();
+      const id = randomUUID();
+      await db.transaction(async (tx) => {
+        await tx.insert(experiments).values({
+          id,
+          name: input.name,
+          hypothesis: input.hypothesis,
+          kind: input.kind,
+          status: "draft",
+          allocation: input.allocation,
+          goal: input.goal,
+          pageId: page.id,
+          createdBy: actorId,
+          createdAt: at,
+          updatedAt: at,
+        });
+        await tx.insert(variants).values([
+          {
+            id: randomUUID(),
+            experimentId: id,
+            key: controlKey,
+            name: "Control",
+            weight: 50,
+            content: null,
+            position: 0,
+            createdAt: at,
+            updatedAt: at,
+          },
+          {
+            id: randomUUID(),
+            experimentId: id,
+            key: "b",
+            name: "Variant B",
+            weight: 50,
+            content: input.kind === "page" ? baseContent(page) : null,
+            position: 1,
+            createdAt: at,
+            updatedAt: at,
+          },
+        ]);
+      });
+      return get(id);
+    },
+
+    async update(id: string, input: ExperimentUpdate) {
+      const { experiment, page } = await findRow(id);
+      const draft = experiment.status === "draft";
+      if (input.variants && !draft)
+        throw conflict("Variants are locked once the test has started");
+      if ((input.goal || input.allocation) && !draft)
+        throw conflict(
+          "The goal and allocation are locked once the test has started",
+        );
+      const at = now();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(experiments)
+          .set({
+            ...(input.name === undefined ? {} : { name: input.name }),
+            ...(input.hypothesis === undefined
+              ? {}
+              : { hypothesis: input.hypothesis }),
+            ...(input.goal ? { goal: input.goal } : {}),
+            ...(input.allocation ? { allocation: input.allocation } : {}),
+            updatedAt: at,
+          })
+          .where(eq(experiments.id, id));
+        const locked = input.variants || input.goal || input.allocation;
+        if (locked) {
+          // Still a draft: a start in the meantime locks these.
+          const [row] = await tx
+            .select({ status: experiments.status })
+            .from(experiments)
+            .where(eq(experiments.id, id))
+            .for("update");
+          if (row?.status !== "draft")
+            throw conflict("The test has started, so that is locked");
+        }
+        if (!input.variants) return;
+        const existing = await tx
+          .select()
+          .from(variants)
+          .where(eq(variants.experimentId, id));
+        const byId = new Map(existing.map((row) => [row.id, row]));
+        // Replaced as a set, so keys can move between variants. A draft has
+        // no assignments to lose.
+        await tx.delete(variants).where(eq(variants.experimentId, id));
+        await tx.insert(variants).values(
+          input.variants.map((variant, position) => {
+            const previous = variant.id ? byId.get(variant.id) : undefined;
+            const content =
+              experiment.kind !== "page" || variant.key === controlKey
+                ? null
+                : (variant.content ??
+                  (previous?.content as PageContent | null | undefined) ??
+                  baseContent(page));
+            return {
+              id: previous?.id ?? randomUUID(),
+              experimentId: id,
+              key: variant.key,
+              name: variant.name,
+              weight: variant.weight,
+              content,
+              position,
+              createdAt: previous?.createdAt ?? at,
+              updatedAt: at,
+            };
+          }),
+        );
+      });
+      return get(id);
+    },
+
+    async remove(id: string) {
+      const { experiment } = await findRow(id);
+      if (experiment.status === "running" || experiment.status === "paused")
+        throw conflict("Complete the test before deleting it");
+      await db.delete(experiments).where(eq(experiments.id, id));
+    },
+
+    async act(id: string, action: ExperimentAction) {
+      const { experiment, page } = await findRow(id);
+      const at = now();
+      const from = experiment.status;
+      let change: Partial<ExperimentRow>;
+      switch (action.action) {
+        case "start":
+          if (from !== "draft") throw conflict("Only a draft can start");
+          if (!page.published || !page.publishedAt)
+            throw conflict("Publish the page before starting the test");
+          if (experiment.kind === "page") {
+            const [other] = await db
+              .select({ id: experiments.id })
+              .from(experiments)
+              .where(
+                and(
+                  eq(experiments.pageId, page.id),
+                  eq(experiments.kind, "page"),
+                  inArray(experiments.status, live),
+                ),
+              )
+              .limit(1);
+            if (other) throw pageTaken();
+          } else {
+            const arms = splitTestArmKeys(page.published.content, id);
+            const keys = (
+              await db
+                .select({ key: variants.key })
+                .from(variants)
+                .where(eq(variants.experimentId, id))
+            ).map((row) => row.key);
+            if (!arms || keys.some((key) => !arms.has(key)))
+              throw conflict(
+                "Add every variant's arm to the Split test on the page and publish it",
+              );
+          }
+          change = { status: "running", startedAt: at };
+          break;
+        case "pause":
+          if (from !== "running")
+            throw conflict("Only a running test can pause");
+          change = { status: "paused" };
+          break;
+        case "resume":
+          if (from !== "paused")
+            throw conflict("Only a paused test can resume");
+          change = { status: "running" };
+          break;
+        case "complete": {
+          if (from !== "running" && from !== "paused")
+            throw conflict("Only a running or paused test can complete");
+          if (action.winnerVariantId) {
+            const [winner] = await db
+              .select({ id: variants.id })
+              .from(variants)
+              .where(
+                and(
+                  eq(variants.experimentId, id),
+                  eq(variants.id, action.winnerVariantId),
+                ),
+              );
+            if (!winner)
+              throw new HTTPException(400, {
+                message: "The winner must be one of the test's variants",
+              });
+          }
+          change = {
+            status: "completed",
+            endedAt: at,
+            winnerVariantId: action.winnerVariantId,
+          };
+          break;
+        }
+      }
+      // The status in the WHERE makes two admins acting at once safe.
+      let updated: { id: string } | undefined;
+      try {
+        [updated] = await db
+          .update(experiments)
+          .set({ ...change, updatedAt: at })
+          .where(and(eq(experiments.id, id), eq(experiments.status, from)))
+          .returning({ id: experiments.id });
+      } catch (error) {
+        if (isLivePageTaken(error)) throw pageTaken();
+        throw error;
+      }
+      if (!updated) throw conflict("The test changed; reload and try again");
+      return get(id);
+    },
+
+    results,
+
+    /**
+     * Writes the winner into the page's draft: a page variant's tree, or the
+     * winning arm in place of the SplitTest block. A running test applies
+     * the suggested winner; it needs one.
+     */
+    async apply(actorId: string, id: string) {
+      const { experiment, page } = await findRow(id);
+      if (experiment.status !== "completed" && experiment.status !== "running")
+        throw conflict(
+          "Only a running or completed test has a winner to apply",
+        );
+      let winnerId = experiment.winnerVariantId;
+      if (!winnerId && experiment.status === "running")
+        winnerId = (await results(id)).suggestedWinnerId;
+      if (!winnerId) throw conflict("Choose a winner before applying it");
+      const [winner] = await db
+        .select()
+        .from(variants)
+        .where(and(eq(variants.experimentId, id), eq(variants.id, winnerId)));
+      if (!winner) throw conflict("The winning variant no longer exists");
+      if (experiment.kind === "page") {
+        if (winner.key !== controlKey && winner.content)
+          await saveDraft(actorId, page.id, winner.content as PageContent);
+      } else {
+        let content: PageContent;
+        try {
+          content = applySplitWinner(
+            page.content as PageContent,
+            id,
+            winner.key,
+          );
+        } catch (error) {
+          if (error instanceof SplitTestError) throw conflict(error.message);
+          throw error;
+        }
+        await saveDraft(actorId, page.id, content);
+      }
+      return { pageId: page.id, pageSlug: page.slug };
+    },
+
+    /**
+     * The variants a visitor sees. Bots and admins are shown a variant but
+     * never stored; admins may preview any variant by key. Running
+     * experiments assign; a paused one shows returning visitors their
+     * variant but assigns nobody new; a completed one shows its winner. A
+     * signed-in visitor's assignments are linked to their account, so
+     * server-side goals can credit them.
+     */
+    async assign(input: {
+      experimentIds: string[];
+      preview?: Record<string, string>;
+      visitorId: string;
+      userId?: string | null;
+      bot: boolean;
+      admin: boolean;
+    }): Promise<ExperimentAssignment[]> {
+      const ids = [...new Set(input.experimentIds)];
+      if (!ids.length) return [];
+      const counting = !input.bot && !input.admin;
+      const userId = counting ? (input.userId ?? null) : null;
+      if (userId) await linkVisitor(userId, input.visitorId);
+      const rows = await db
+        .select()
+        .from(experiments)
+        .where(inArray(experiments.id, ids));
+      const lists = await variantsOf(rows.map((row) => row.id));
+      const started = rows
+        .filter((row) => live.includes(row.status))
+        .map((row) => row.id);
+      const existing =
+        counting && started.length
+          ? await db
+              .select()
+              .from(assignments)
+              .where(
+                and(
+                  inArray(assignments.experimentId, started),
+                  eq(assignments.visitorId, input.visitorId),
+                ),
+              )
+          : [];
+      const result: ExperimentAssignment[] = [];
+      for (const id of ids) {
+        const experiment = rows.find((row) => row.id === id);
+        const list = lists.get(id);
+        if (!experiment || !list?.length) continue;
+        const control =
+          list.find((variant) => variant.key === controlKey) ??
+          (list[0] as VariantRow);
+        const byId = (variantId: string | null | undefined) =>
+          list.find((variant) => variant.id === variantId);
+        const answer = (
+          variant: VariantRow | undefined,
+          goal: ExperimentGoal | null,
+        ) => {
+          const chosen = variant ?? control;
+          result.push({
+            experimentId: id,
+            kind: experiment.kind as ExperimentAssignment["kind"],
+            variantId: chosen.id,
+            key: chosen.key,
+            content:
+              experiment.kind === "page" && chosen.key !== controlKey
+                ? ((chosen.content as PageContent | null) ?? null)
+                : null,
+            goal,
+          });
+        };
+        if (input.bot) {
+          answer(control, null);
+          continue;
+        }
+        if (input.admin) {
+          const key = input.preview?.[id];
+          answer(
+            list.find((variant) => variant.key === key),
+            null,
+          );
+          continue;
+        }
+        const stored = existing.find((row) => row.experimentId === id);
+        if (experiment.status === "paused") {
+          answer(byId(stored?.variantId), null);
+          continue;
+        }
+        if (experiment.status !== "running") {
+          // A cached page list can still name a test that just completed.
+          answer(
+            experiment.status === "completed"
+              ? byId(experiment.winnerVariantId)
+              : undefined,
+            null,
+          );
+          continue;
+        }
+        const goal = browserGoal(experiment.goal as ExperimentGoal);
+        if (stored) {
+          answer(byId(stored.variantId), goal);
+          continue;
+        }
+        const sums =
+          experiment.allocation === "bandit"
+            ? await variantTotals(id)
+            : new Map<string, { visitors: number; conversions: number }>();
+        const arm = chooseArm(
+          list.map((variant) => ({
+            id: variant.id,
+            weight: variant.weight,
+            visitors: sums.get(variant.id)?.visitors ?? 0,
+            conversions: sums.get(variant.id)?.conversions ?? 0,
+          })),
+          experiment.allocation as "split" | "bandit",
+          random,
+        );
+        const pick = byId(arm?.id) ?? control;
+        await db
+          .insert(assignments)
+          .values({
+            id: randomUUID(),
+            experimentId: id,
+            variantId: pick.id,
+            visitorId: input.visitorId,
+            userId,
+            assignedAt: now(),
+          })
+          .onConflictDoNothing({
+            target: [assignments.experimentId, assignments.visitorId],
+          });
+        // Another request may have assigned this visitor first; theirs wins.
+        const [row] = await db
+          .select({ variantId: assignments.variantId })
+          .from(assignments)
+          .where(
+            and(
+              eq(assignments.experimentId, id),
+              eq(assignments.visitorId, input.visitorId),
+            ),
+          );
+        answer(byId(row?.variantId) ?? pick, goal);
+      }
+      return result;
+    },
+
+    /**
+     * Saves one page variant's tree while the test is a draft; the variant
+     * editor's autosave uses it.
+     */
+    async setVariantContent(
+      id: string,
+      variantId: string,
+      content: PageContent,
+    ) {
+      const { experiment } = await findRow(id);
+      const [variant] = await db
+        .select()
+        .from(variants)
+        .where(and(eq(variants.experimentId, id), eq(variants.id, variantId)));
+      if (!variant)
+        throw new HTTPException(404, {
+          message: "That variant doesn't exist",
+        });
+      if (experiment.kind !== "page")
+        throw new HTTPException(400, {
+          message:
+            "A block test's variants are edited in the Split test on the page",
+        });
+      if (variant.key === controlKey)
+        throw new HTTPException(400, {
+          message: "The control is the published page; edit the page instead",
+        });
+      if (experiment.status !== "draft")
+        throw conflict("Variants are locked once the test has started");
+      const at = now();
+      await db.transaction(async (tx) => {
+        // Still a draft: a start in the meantime locks the variants.
+        const [still] = await tx
+          .update(experiments)
+          .set({ updatedAt: at })
+          .where(and(eq(experiments.id, id), eq(experiments.status, "draft")))
+          .returning({ id: experiments.id });
+        if (!still)
+          throw conflict("Variants are locked once the test has started");
+        await tx
+          .update(variants)
+          .set({ content, updatedAt: at })
+          .where(eq(variants.id, variantId));
+      });
+      return get(id);
+    },
+
+    /** A browser-reported goal: counted once, for an assigned visitor. */
+    async convert(experimentId: string, visitorId: string) {
+      const [experiment] = await db
+        .select({ status: experiments.status, goal: experiments.goal })
+        .from(experiments)
+        .where(eq(experiments.id, experimentId));
+      if (
+        experiment?.status !== "running" ||
+        !browserGoal(experiment.goal as ExperimentGoal)
+      )
+        return false;
+      const [row] = await db
+        .update(assignments)
+        .set({ convertedAt: now() })
+        .where(
+          and(
+            eq(assignments.experimentId, experimentId),
+            eq(assignments.visitorId, visitorId),
+            isNull(assignments.convertedAt),
+          ),
+        )
+        .returning({ id: assignments.id });
+      return Boolean(row);
+    },
+
+    /** Links a visitor's assignments to the account that signed in. */
+    linkVisitor,
+
+    /** A new account: link the visitor, then count the sign-up goal. */
+    async recordSignup(userId: string, visitorId: string | null) {
+      if (visitorId) await linkVisitor(userId, visitorId);
+      const converted = await convertUsers(db, [userId], "signup");
+      return converted;
+    },
+  };
+}

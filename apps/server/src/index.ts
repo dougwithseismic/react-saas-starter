@@ -9,7 +9,9 @@ import { createAnalytics } from "./modules/analytics/analytics.js";
 import { createAuth } from "./modules/auth/auth.js";
 import { missingEmailSettings } from "./modules/auth/email.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
+import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createExperiments } from "./modules/experiments/service.js";
 
 const env = readEnvironment();
 const { db, pool } = createDatabase(env.DATABASE_URL);
@@ -24,10 +26,11 @@ pool.on("error", (error) => {
 });
 const analytics = createAnalytics(env, logger);
 const affiliates = createAffiliates(db, env, { analytics, logger });
+const experiments = createExperiments(db, { logger });
 const billing = createBilling(db, env, {
   analytics,
   logger,
-  hooks: affiliates.hooks,
+  hooks: combineHooks(affiliates.hooks, experiments.hooks),
 });
 const app = createApp(
   db,
@@ -36,6 +39,7 @@ const app = createApp(
   logger,
   billing,
   affiliates,
+  experiments,
 );
 const server = serve({
   fetch: (request, bindings) =>

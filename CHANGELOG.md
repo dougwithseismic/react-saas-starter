@@ -2,6 +2,19 @@
 
 ## 2026-11-28
 
+### A/B and multi-armed tests on your pages (PRD 22) · New
+- Test what converts without a deploy or a third-party script. Create an experiment on any
+  published page, then build each variant in the same editor: a whole copy of the page, or just
+  one section by dropping in a Split test block and building each arm on the canvas.
+- Pick the goal: a click on a link, a visit to a page, a new account or a paid subscription.
+  Each visitor sees one variant, always the same one, and counts once.
+- Run a fixed split, or a multi-armed bandit that moves traffic toward the variants that are
+  winning after every arm has had its first 100 visitors.
+- The experiment page shows visitors, conversions, conversion rate with its range, uplift
+  against the control and each variant's chance to be best, with a day-by-day chart. It says
+  when there's a winner, and applying it writes the winning version into the page's draft.
+- Try it: Admin → Experiments → New experiment.
+
 ### A finished marketing site you can edit in place (PRD 21) · New
 - The starter now comes with a full site: home, about, features, pricing, guides, blog, contact,
   legal pages and a not-found page, with scroll reveals, count-ups, tickers and smooth page

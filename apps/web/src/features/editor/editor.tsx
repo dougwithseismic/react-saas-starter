@@ -61,7 +61,22 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { adminKey, pageOptions, pagesOptions } from "../admin/queries";
 import { SiteContext } from "../site/kit/editable";
-import { type Changes, isTyping, SaveStatus, useAutosave } from "./autosave";
+import {
+  type Changes,
+  isTyping,
+  type Persist,
+  SaveStatus,
+  useAutosave,
+} from "./autosave";
+
+/** Editing an experiment's variant instead of the page's draft. */
+export type VariantMode = {
+  title: string;
+  backLabel: string;
+  back: () => Promise<void> | void;
+  persist: Persist;
+};
+
 import { insertables, resolver, siteInsertables } from "./blocks";
 import { iconFor } from "./icons";
 import { OverlayContext, RenderNode } from "./overlay";
@@ -169,6 +184,7 @@ const insertGroups: [string, InsertName[]][] = [
   ["Sections", siteInsertables],
   ["Layout", ["Section", "Stack", "Spacer", "Divider"]],
   ["Basic", ["Heading", "Text", "Button", "Image"]],
+  ["Testing", ["SplitTest"]],
 ];
 // Section blocks go on the page itself, like a Section.
 const pageLevel = new Set(["Section", ...siteInsertables]);
@@ -346,7 +362,7 @@ function PageDetails({ page }: { page: Page }) {
   );
 }
 
-function StylePanel({ page }: { page: Page }) {
+function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
   const { actions, selected } = useEditor((state, query) => {
     const [id] = state.events.selected;
     if (!id || !state.nodes[id]) return { selected: null };
@@ -383,7 +399,13 @@ function StylePanel({ page }: { page: Page }) {
           </Tooltip>
         )}
       </div>
-      {isPage && <PageDetails page={page} />}
+      {isPage && !variant && <PageDetails page={page} />}
+      {isPage && variant && (
+        <p className="px-2.5 text-(--fr-text-muted)">
+          This variant replaces the whole page for the visitors it is shown to.
+          Select a block to style it.
+        </p>
+      )}
       {!isPage && (
         <PanelSection title="Visibility">
           <PropertyRow label="Visible">
@@ -490,9 +512,11 @@ function Canvas({
 function EditorChrome({
   page,
   changes,
+  variant,
 }: {
   page: Page;
   changes: RefObject<Changes | null>;
+  variant?: VariantMode;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -503,7 +527,7 @@ function EditorChrome({
       enabled: state.options.enabled,
     }),
   );
-  const autosave = useAutosave(page, changes);
+  const autosave = useAutosave(page, changes, variant?.persist);
   const [tab, setTab] = useState("layers");
   const [viewportId, setViewportId] = useState<ViewportId>("desktop");
   const [zoom, setZoom] = useState<number | "fit">("fit");
@@ -580,17 +604,19 @@ function EditorChrome({
       <TopBar
         start={
           <>
-            <Tooltip content="Back to pages">
+            <Tooltip content={variant?.backLabel ?? "Back to pages"}>
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Back to pages"
+                aria-label={variant?.backLabel ?? "Back to pages"}
                 onClick={async () => {
                   await autosave.save().catch(() => undefined);
-                  await navigate({
-                    to: "/admin/pages",
-                    search: { selected: page.id },
-                  });
+                  if (variant) await variant.back();
+                  else
+                    await navigate({
+                      to: "/admin/pages",
+                      search: { selected: page.id },
+                    });
                 }}
               >
                 <ArrowLeft />
@@ -614,7 +640,7 @@ function EditorChrome({
         }
         center={
           <span className="flex min-w-0 items-center gap-2 max-md:hidden">
-            <span className="truncate">{page.title}</span>
+            <span className="truncate">{variant?.title ?? page.title}</span>
             <Badge
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
@@ -638,7 +664,18 @@ function EditorChrome({
                 <Eye />
               </Button>
             </Tooltip>
-            {page.status === "published" &&
+            {variant && (
+              <Button
+                onClick={async () => {
+                  await autosave.save().catch(() => undefined);
+                  await variant.back();
+                }}
+              >
+                Done
+              </Button>
+            )}
+            {!variant &&
+              page.status === "published" &&
               !sitePartSlugs.includes(page.slug) && (
                 <Button asChild variant="secondary">
                   <a
@@ -650,16 +687,18 @@ function EditorChrome({
                   </a>
                 </Button>
               )}
-            <Button
-              disabled={publish.isPending || upToDate}
-              onClick={() => publish.mutate()}
-            >
-              {publish.isPending
-                ? "Publishing…"
-                : upToDate
-                  ? "Published"
-                  : "Publish"}
-            </Button>
+            {!variant && (
+              <Button
+                disabled={publish.isPending || upToDate}
+                onClick={() => publish.mutate()}
+              >
+                {publish.isPending
+                  ? "Publishing…"
+                  : upToDate
+                    ? "Published"
+                    : "Publish"}
+              </Button>
+            )}
           </>
         }
       />
@@ -676,7 +715,7 @@ function EditorChrome({
           >
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="py-2.5">
-                <TabsTrigger value="pages">Pages</TabsTrigger>
+                {!variant && <TabsTrigger value="pages">Pages</TabsTrigger>}
                 <TabsTrigger value="layers">Layers</TabsTrigger>
                 <TabsTrigger value="insert">Insert</TabsTrigger>
               </TabsList>
@@ -695,7 +734,7 @@ function EditorChrome({
         <Canvas page={page} viewport={viewport} zoom={zoom} preview={preview}>
           <Frame data={JSON.stringify(page.content)} />
         </Canvas>
-        {!preview && <StylePanel page={page} />}
+        {!preview && <StylePanel page={page} variant={!!variant} />}
       </div>
       {!preview && (
         <FloatingToolbar aria-label="Canvas" className="bottom-2.5 left-1/2">
@@ -784,7 +823,6 @@ function EditorChrome({
 export default function PageEditor() {
   const { pageId } = useParams({ from: "/admin/pages/$pageId/edit" });
   const page = useQuery(pageOptions(pageId));
-  const changes = useRef<Changes | null>(null);
   if (page.isPending) return <Loading />;
   if (page.isError)
     return (
@@ -796,14 +834,25 @@ export default function PageEditor() {
         <Link to="/admin/pages">Back to pages</Link>
       </main>
     );
+  return <EditorShell key={pageId} page={page.data} />;
+}
+
+/** The full-window editor over a page, or over a variant of it. */
+export function EditorShell({
+  page,
+  variant,
+}: {
+  page: Page;
+  variant?: VariantMode;
+}) {
+  const changes = useRef<Changes | null>(null);
   return (
     <TooltipProvider delayDuration={400}>
       <main id="main-content">
         <SiteContext.Provider
-          value={{ nav: "light", part: sitePartSlugs.includes(page.data.slug) }}
+          value={{ nav: "light", part: sitePartSlugs.includes(page.slug) }}
         >
           <Editor
-            key={pageId}
             resolver={resolver}
             onRender={RenderNode}
             indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
@@ -811,7 +860,7 @@ export default function PageEditor() {
               changes.current?.(() => query.serialize())
             }
           >
-            <EditorChrome page={page.data} changes={changes} />
+            <EditorChrome page={page} changes={changes} variant={variant} />
           </Editor>
         </SiteContext.Provider>
       </main>

@@ -1,0 +1,114 @@
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+import { pages } from "./pages.js";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+// A/B and multi-armed tests on site pages (PRD 22). A page experiment swaps
+// the whole page tree; a block experiment is a SplitTest block on the page.
+export const experiments = pgTable(
+  "experiments",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    hypothesis: text("hypothesis").default("").notNull(),
+    // page or block.
+    kind: text("kind").notNull(),
+    // draft, running, paused or completed.
+    status: text("status").notNull(),
+    // split or bandit.
+    allocation: text("allocation").notNull(),
+    // Validated by experimentGoalSchema.
+    goal: jsonb("goal").$type<Record<string, unknown>>().notNull(),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    winnerVariantId: text("winner_variant_id"),
+    startedAt: at("started_at"),
+    endedAt: at("ended_at"),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("experiments_page_idx").on(t.pageId),
+    index("experiments_status_idx").on(t.status),
+    // One started page test per page: two would fight over the whole tree.
+    uniqueIndex("experiments_live_page_unique")
+      .on(t.pageId)
+      .where(sql`${t.kind} = 'page' and ${t.status} in ('running', 'paused')`),
+  ],
+);
+
+// Variants are keyed a, b, c... in order; a is the control. Only page
+// experiments' non-control variants carry a tree.
+export const experimentVariants = pgTable(
+  "experiment_variants",
+  {
+    id: text("id").primaryKey(),
+    experimentId: text("experiment_id")
+      .notNull()
+      .references(() => experiments.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    weight: integer("weight").notNull(),
+    content: jsonb("content").$type<Record<string, unknown>>(),
+    position: integer("position").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [unique("experiment_variants_key_unique").on(t.experimentId, t.key)],
+);
+
+// One per experiment and visitor, so a visitor never changes variant. The
+// visitor is the anonymous exp_vid cookie; the user is linked on sign-up or
+// sign-in, so server-side goals can credit it.
+export const experimentAssignments = pgTable(
+  "experiment_assignments",
+  {
+    id: text("id").primaryKey(),
+    experimentId: text("experiment_id")
+      .notNull()
+      .references(() => experiments.id, { onDelete: "cascade" }),
+    variantId: text("variant_id")
+      .notNull()
+      .references(() => experimentVariants.id, { onDelete: "cascade" }),
+    visitorId: text("visitor_id").notNull(),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    assignedAt: at("assigned_at").defaultNow().notNull(),
+    convertedAt: at("converted_at"),
+  },
+  (t) => [
+    unique("experiment_assignments_visitor_unique").on(
+      t.experimentId,
+      t.visitorId,
+    ),
+    index("experiment_assignments_assigned_idx").on(
+      t.experimentId,
+      t.assignedAt,
+    ),
+    index("experiment_assignments_converted_idx").on(
+      t.experimentId,
+      t.convertedAt,
+    ),
+    index("experiment_assignments_user_idx").on(t.userId),
+    // Linking a visitor's assignments to the account that signs in.
+    index("experiment_assignments_visitor_idx")
+      .on(t.visitorId)
+      .where(sql`${t.userId} is null`),
+  ],
+);

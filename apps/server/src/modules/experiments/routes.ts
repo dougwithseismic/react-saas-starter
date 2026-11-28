@@ -1,0 +1,398 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  experimentActionSchema,
+  experimentApplySchema,
+  experimentAssignRequestSchema,
+  experimentAssignResponseSchema,
+  experimentConvertResponseSchema,
+  experimentConvertSchema,
+  experimentCreateSchema,
+  experimentListSchema,
+  experimentResultsSchema,
+  experimentSchema,
+  experimentUpdateSchema,
+  experimentVariantContentSchema,
+} from "@repo/contracts";
+import type { Context } from "hono";
+import { setCookie } from "hono/cookie";
+import { z } from "zod";
+import type { Environment } from "../../config/env.js";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
+import type { Auth } from "../auth/auth.js";
+import type { Experiments } from "./service.js";
+import {
+  isBot,
+  visitorCookie,
+  visitorCookieMaxAge,
+  visitorId,
+} from "./visitor.js";
+
+const experimentParams = z.object({ experimentId: z.string().min(1).max(200) });
+const variantParams = experimentParams.extend({
+  variantId: z.string().min(1).max(200),
+});
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const tags = ["Experiments"];
+
+// Assign and convert are public and write to the database: a visitor's
+// browser calls each once or twice per page view.
+export const publicLimit = { limit: 120, windowMs: 60_000 };
+
+export function experimentRoutes(
+  auth: Auth,
+  experiments: Experiments,
+  env: Pick<Environment, "NODE_ENV">,
+  limits: { limit: number; windowMs: number } = publicLimit,
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  const limited = rateLimit(limits);
+  app.use("/experiments/assign", limited);
+  app.use("/experiments/convert", limited);
+  app.use("/admin/experiments", requireAdmin(auth));
+  app.use("/admin/experiments/*", requireAdmin(auth));
+  const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
+    c.get("session").user.id;
+
+  // The visitor's id from the exp_vid cookie, set when missing (not for
+  // bots, which are never stored), and whether the request is from an admin
+  // or a bot.
+  async function visitor(c: Context<AppEnv>) {
+    const headers = c.req.raw.headers;
+    const bot = isBot(headers.get("user-agent"));
+    let id = visitorId(headers.get("cookie"));
+    if (!id && !bot) {
+      id = crypto.randomUUID();
+      setCookie(c, visitorCookie, id, {
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: env.NODE_ENV === "production",
+        path: "/",
+        maxAge: visitorCookieMaxAge,
+      });
+    }
+    const session = headers.get("cookie")
+      ? await auth.api.getSession({ headers })
+      : null;
+    return {
+      id,
+      bot,
+      admin: session?.user.role === "admin",
+      userId: session?.user.id ?? null,
+    };
+  }
+
+  return app
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/experiments/assign",
+        tags,
+        request: {
+          body: {
+            required: true,
+            content: json(experimentAssignRequestSchema),
+          },
+        },
+        responses: {
+          200: {
+            description:
+              "The visitor's variant of each running experiment, the same one every time. Sets the exp_vid cookie when missing. Bots and admins are never counted; admins may preview a variant by key. Public.",
+            content: json(experimentAssignResponseSchema),
+          },
+          400: errorResponse("The request is not valid"),
+          429: errorResponse("Too many requests from this address"),
+        },
+      }),
+      async (c) => {
+        const body = c.req.valid("json");
+        const who = await visitor(c);
+        const assignments = await experiments.assign({
+          experimentIds: body.experimentIds,
+          preview: body.preview,
+          visitorId: who.id ?? "",
+          userId: who.userId,
+          bot: who.bot || !who.id,
+          admin: who.admin,
+        });
+        c.header("Cache-Control", "no-store");
+        return c.json({ assignments }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/experiments/convert",
+        tags,
+        request: {
+          body: { required: true, content: json(experimentConvertSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Counts a click or visit goal once for the visitor's variant. counted is false when the visitor has no assignment, already converted, or the experiment isn't running with a browser goal. Public.",
+            content: json(experimentConvertResponseSchema),
+          },
+          400: errorResponse("The request is not valid"),
+          429: errorResponse("Too many requests from this address"),
+        },
+      }),
+      async (c) => {
+        const { experimentId } = c.req.valid("json");
+        const who = await visitor(c);
+        const counted =
+          who.id && !who.bot && !who.admin
+            ? await experiments.convert(experimentId, who.id)
+            : false;
+        c.header("Cache-Control", "no-store");
+        return c.json({ counted }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments",
+        tags,
+        security: signedIn,
+        request: {
+          query: z.object({ pageId: z.string().min(1).max(200).optional() }),
+        },
+        responses: {
+          200: {
+            description:
+              "Every experiment, most recently changed first, optionally for one page",
+            content: json(experimentListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          { experiments: await experiments.list(c.req.valid("query").pageId) },
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/experiments",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(experimentCreateSchema) },
+        },
+        responses: {
+          201: {
+            description:
+              "A draft experiment with a control and Variant B at 50/50. A page variant starts as a copy of the published page.",
+            content: json(experimentSchema),
+          },
+          400: errorResponse("The experiment is not valid"),
+          404: errorResponse("No such page"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await experiments.create(actor(c), c.req.valid("json")), 201),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments/{experimentId}",
+        tags,
+        security: signedIn,
+        request: { params: experimentParams },
+        responses: {
+          200: {
+            description: "An experiment with its variants",
+            content: json(experimentSchema),
+          },
+          404: errorResponse("No such experiment"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await experiments.get(c.req.valid("param").experimentId), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/admin/experiments/{experimentId}",
+        tags,
+        security: signedIn,
+        request: {
+          params: experimentParams,
+          body: { required: true, content: json(experimentUpdateSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "The experiment after the change. Variants, goal and allocation change only while it is a draft.",
+            content: json(experimentSchema),
+          },
+          400: errorResponse("The change is not valid"),
+          404: errorResponse("No such experiment"),
+          409: errorResponse("The test has started, so that is locked"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await experiments.update(
+            c.req.valid("param").experimentId,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/experiments/{experimentId}/variants/{variantId}/content",
+        tags,
+        security: signedIn,
+        request: {
+          params: variantParams,
+          body: {
+            required: true,
+            content: json(experimentVariantContentSchema),
+          },
+        },
+        responses: {
+          200: {
+            description:
+              "Saves a page variant's tree while the test is a draft, and returns the experiment",
+            content: json(experimentSchema),
+          },
+          400: errorResponse(
+            "The tree is not valid, or the variant is the control or in a block test",
+          ),
+          404: errorResponse("No such experiment or variant"),
+          409: errorResponse("The test has started, so variants are locked"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { experimentId, variantId } = c.req.valid("param");
+        return c.json(
+          await experiments.setVariantContent(
+            experimentId,
+            variantId,
+            c.req.valid("json").content,
+          ),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/admin/experiments/{experimentId}",
+        tags,
+        security: signedIn,
+        request: { params: experimentParams },
+        responses: {
+          204: { description: "The experiment and its results are gone" },
+          404: errorResponse("No such experiment"),
+          409: errorResponse("Only a draft or completed test can be deleted"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        await experiments.remove(c.req.valid("param").experimentId);
+        return c.body(null, 204);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/experiments/{experimentId}/action",
+        tags,
+        security: signedIn,
+        request: {
+          params: experimentParams,
+          body: { required: true, content: json(experimentActionSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Starts (the page must be published), pauses, resumes or completes the test",
+            content: json(experimentSchema),
+          },
+          400: errorResponse("The action is not valid"),
+          404: errorResponse("No such experiment"),
+          409: errorResponse("The test can't do that from its current status"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await experiments.act(
+            c.req.valid("param").experimentId,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments/{experimentId}/results",
+        tags,
+        security: signedIn,
+        request: { params: experimentParams },
+        responses: {
+          200: {
+            description:
+              "Per-variant visitors, conversions, rate with a 95% interval, uplift, chances to beat the control and to be best, traffic share, the daily series and a suggested winner",
+            content: json(experimentResultsSchema),
+          },
+          404: errorResponse("No such experiment"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await experiments.results(c.req.valid("param").experimentId),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/experiments/{experimentId}/apply",
+        tags,
+        security: signedIn,
+        request: { params: experimentParams },
+        responses: {
+          200: {
+            description:
+              "Writes the winner into the page's draft, ready to publish: the winning page tree, or the winning arm in place of the split test block. A running test applies its suggested winner.",
+            content: json(experimentApplySchema),
+          },
+          404: errorResponse("No such experiment"),
+          409: errorResponse(
+            "The test has no winner yet, or the page has no split test block for it",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await experiments.apply(actor(c), c.req.valid("param").experimentId),
+          200,
+        ),
+    );
+}

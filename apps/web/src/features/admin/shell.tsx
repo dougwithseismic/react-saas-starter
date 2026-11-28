@@ -31,6 +31,7 @@ import {
   ChevronDown,
   CreditCard,
   FileText,
+  FlaskConical,
   Handshake,
   LayoutGrid,
   Users,
@@ -57,6 +58,12 @@ export const adminSections = [
     count: "activeSubscriptions",
   },
   { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
+  {
+    to: "/admin/experiments",
+    label: "Experiments",
+    icon: FlaskConical,
+    count: null,
+  },
   {
     to: "/admin/affiliates",
     label: "Affiliates",

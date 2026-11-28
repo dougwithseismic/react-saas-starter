@@ -24,8 +24,19 @@ export function isTyping(target: EventTarget | null) {
   );
 }
 
-/** Saves the draft a moment after each change, one request at a time. */
-export function useAutosave(page: Page, changes: RefObject<Changes | null>) {
+/** Writes a serialized tree somewhere other than the page's draft. */
+export type Persist = (content: Record<string, unknown>) => Promise<void>;
+
+/**
+ * Saves the draft a moment after each change, one request at a time. By
+ * default the tree is the page's draft; `persist` sends it elsewhere (an
+ * experiment's variant).
+ */
+export function useAutosave(
+  page: Page,
+  changes: RefObject<Changes | null>,
+  persist?: Persist,
+) {
   const queryClient = useQueryClient();
   const { query } = useEditor();
   const [state, setState] = useState<SaveState>("saved");
@@ -43,16 +54,25 @@ export function useAutosave(page: Page, changes: RefObject<Changes | null>) {
       return;
     }
     setState("saving");
-    const request = post(
-      `/api/admin/pages/${encodeURIComponent(page.id)}`,
-      pageSchema,
-      { content: JSON.parse(content) },
-      "PATCH",
+    const tree = JSON.parse(content) as Record<string, unknown>;
+    const request = (
+      persist
+        ? persist(tree)
+        : post(
+            `/api/admin/pages/${encodeURIComponent(page.id)}`,
+            pageSchema,
+            { content: tree },
+            "PATCH",
+          ).then((saved) => {
+            queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
+            void queryClient.invalidateQueries({
+              queryKey: pagesKey,
+              exact: true,
+            });
+          })
     )
-      .then((saved) => {
+      .then(() => {
         baseline.current = content;
-        queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
-        void queryClient.invalidateQueries({ queryKey: pagesKey, exact: true });
         setError(null);
         setState(query.serialize() === content ? "saved" : "pending");
       })
@@ -66,7 +86,7 @@ export function useAutosave(page: Page, changes: RefObject<Changes | null>) {
       });
     inflight.current = request.catch(() => undefined);
     await request;
-  }, [page.id, query, queryClient]);
+  }, [page.id, query, queryClient, persist]);
 
   useEffect(() => {
     changes.current = (serialize) => {

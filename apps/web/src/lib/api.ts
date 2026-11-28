@@ -33,7 +33,7 @@ export function post<T extends z.ZodType>(
   path: string,
   schema: T,
   body: unknown = {},
-  method: "POST" | "PATCH" = "POST",
+  method: "POST" | "PATCH" | "PUT" = "POST",
 ): Promise<z.infer<T>> {
   return request(path, schema, {
     method,

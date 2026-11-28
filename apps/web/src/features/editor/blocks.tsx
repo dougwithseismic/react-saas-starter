@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { SplitArm, SplitTest } from "../experiments/split-test";
 import { useSite } from "../site/kit/editable";
 import { prefersReducedMotion } from "../site/kit/motion";
 import { siteResolver, templateProps } from "../site/registry";
@@ -534,6 +535,8 @@ export const resolver = {
   Spacer,
   Divider,
   ...siteResolver,
+  SplitTest,
+  SplitArm,
 };
 
 /** What the Insert tab offers, with the element a drag or click adds. */
@@ -551,6 +554,7 @@ export const insertables: Record<string, () => ReactElement> = {
   Image: () => <PageImage />,
   Spacer: () => <Spacer />,
   Divider: () => <Divider />,
+  SplitTest: () => <SplitTest />,
   ...Object.fromEntries(
     Object.entries(siteResolver).map(([name, Block]) => {
       const Component = Block as unknown as (props: object) => ReactNode;

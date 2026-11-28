@@ -14,20 +14,31 @@ import {
   createAffiliates,
 } from "./modules/affiliates/service.js";
 import type { Auth } from "./modules/auth/auth.js";
+import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
 import { registerDocumentation } from "./modules/docs/routes.js";
+import {
+  createExperiments,
+  type Experiments,
+} from "./modules/experiments/service.js";
 import { apiRoutes } from "./routes/index.js";
 export function createApp(
   db: Database,
   auth: Auth,
   env: Environment,
   logger: Logger = createLogger(env),
-  // Without one, billing is made with the affiliate program's listeners.
+  // Without one, billing is made with the affiliate program's and the
+  // experiments' listeners.
   givenBilling?: Billing,
   affiliates: Affiliates = createAffiliates(db, env, { logger }),
+  experiments: Experiments = createExperiments(db, { logger }),
 ) {
   const billing =
-    givenBilling ?? createBilling(db, env, { logger, hooks: affiliates.hooks });
+    givenBilling ??
+    createBilling(db, env, {
+      logger,
+      hooks: combineHooks(affiliates.hooks, experiments.hooks),
+    });
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
   app.use("*", requestLog(logger));
@@ -37,7 +48,7 @@ export function createApp(
     cors({
       origin: env.APP_ORIGIN,
       credentials: true,
-      allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization"],
       exposeHeaders: ["X-Request-Id"],
     }),
@@ -60,7 +71,10 @@ export function createApp(
     }),
   );
   app.onError(errorHandler(logger));
-  const routes = app.route("/", apiRoutes(db, auth, env, billing, affiliates));
+  const routes = app.route(
+    "/",
+    apiRoutes(db, auth, env, billing, affiliates, experiments),
+  );
   app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
     type: "apiKey",
     in: "cookie",

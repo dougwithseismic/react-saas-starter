@@ -1,0 +1,51 @@
+# Backlog
+
+`[ ]` to do · `[~]` shipped up to a seam, or being built · `[x]` complete for users end to end.
+Ship rights aren't recorded yet, so "shipped" means merged into `main` locally (see
+`docs/DECISIONS.md`).
+
+## Needs you
+
+- **Confirm ship rights.** May autopilot push to GitHub, merge and deploy without asking? Until
+  then work is merged locally only. Unblocks every launch-bar item that needs production.
+- **Pick a host and create it.** Railway is the default (`railway` CLI is installed but not
+  linked to a project). Unblocks a live URL and production checks.
+- **Stripe live keys and a domain**, when you're ready to take real money.
+
+## Launch bar
+
+The starter is the product: a buyer clones it and has a sellable SaaS.
+
+- [x] Sign-up, sign-in, email verification, password reset, organisations and invitations
+- [x] Plans, checkout, customer portal and subscription state from Stripe's webhook (PRD 18)
+- [x] Affiliate program with commissions from paid invoices (PRD 19)
+- [x] Admin panel and the page editor (PRD 20)
+- [x] Editable marketing site with on-page editing (PRD 21)
+- [x] A/B and multi-armed tests on site pages (PRD 22)
+- [ ] Public changelog page reading from `CHANGELOG.md`
+- [ ] Deployed demo at a public URL (needs you: ship rights and host)
+- [ ] Docs: a getting-started guide that takes a stranger from clone to deployed in one sitting
+
+## Queue
+
+- [x] PRD 18 — Billing
+- [x] PRD 19 — Affiliates
+- [x] PRD 20 — Admin panel and page editor
+- [x] PRD 21 — Editable marketing site
+- [~] PRD 22 — Experiments (merged locally 2026-11-28; Layers doesn't list Split test arms yet)
+- [~] PRD 23 — Nestable layout primitives in the site editor (building since 2026-11-28 in the
+  `site-primitives` side session, branch `claude/site-primitives-510e85`)
+- [ ] PRD 24 — Public changelog page and "what's new" marker
+- [ ] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
+  action and the pricing layout, plus a sample-size estimate on the create dialog
+
+## UX
+
+- [ ] Editor: an empty-state hint for every empty container, not only Split test arms
+- [ ] Results: export a test's daily numbers as CSV
+
+## Parking lot
+
+- Segment results by device and referrer
+- Scheduled start and stop dates for experiments
+- Personalisation rules (show a variant to a segment instead of testing)

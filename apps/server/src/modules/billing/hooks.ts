@@ -63,3 +63,11 @@ export type BillingHooks = {
   invoicePaid?: Array<Listener<InvoicePaid>>;
   invoiceRefunded?: Array<Listener<InvoiceRefunded>>;
 };
+
+// Several modules' listeners as one set, run in the order given.
+export function combineHooks(...sets: BillingHooks[]): BillingHooks {
+  return {
+    invoicePaid: sets.flatMap((set) => set.invoicePaid ?? []),
+    invoiceRefunded: sets.flatMap((set) => set.invoiceRefunded ?? []),
+  };
+}

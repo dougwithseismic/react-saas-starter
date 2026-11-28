@@ -13,6 +13,7 @@ import {
 } from "@repo/contracts";
 import { type Database, desc, eq, inArray, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { runningExperimentIds } from "../experiments/service.js";
 
 type Row = typeof schema.pages.$inferSelect;
 
@@ -175,6 +176,12 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
         page: publicPage(page),
         header: header ? publicPage(header) : null,
         footer: footer ? publicPage(footer) : null,
+        // Ids only, so the response stays the same for every visitor.
+        experiments: await runningExperimentIds(
+          db,
+          page.id,
+          [page, header, footer].map((row) => row?.published?.content),
+        ),
       };
     },
     /**

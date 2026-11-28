@@ -10,6 +10,12 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { sessionOptions } from "../auth/queries";
 import { resolver } from "../editor/blocks";
+import {
+  assignOptions,
+  experimentIdsFor,
+  previewFromSearch,
+} from "../experiments/runtime";
+import { ExperimentContext } from "../experiments/split-test";
 import { SiteContext } from "./kit/editable";
 import { siteOptions } from "./queries";
 
@@ -53,7 +59,23 @@ export default function SiteView(): ReactNode {
   const pathname: string = useRouterState({
     select: (state) => state.location.pathname,
   });
+  const search: string = useRouterState({
+    select: (state) => state.location.searchStr,
+  });
   const { data } = useSuspenseQuery(siteOptions(pathname));
+  // The loader has already fetched the visitor's variants.
+  const experimentIds = experimentIdsFor(data?.experiments ?? [], search);
+  const assigned = useQuery({
+    ...assignOptions(experimentIds, previewFromSearch(search)),
+    enabled: experimentIds.length > 0,
+  });
+  const assignments = assigned.data ?? [];
+  const pageVariant = assignments.find(
+    (assignment) => assignment.kind === "page" && assignment.content,
+  );
+  const variants = Object.fromEntries(
+    assignments.map((assignment) => [assignment.experimentId, assignment.key]),
+  );
   const session = useQuery(sessionOptions);
   const admin = session.data?.user.role === "admin";
   useEffect(() => {
@@ -75,7 +97,7 @@ export default function SiteView(): ReactNode {
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   const site = (
-    <>
+    <ExperimentContext.Provider value={variants}>
       {data.header && (
         <SiteContext.Provider value={{ nav, part: true }}>
           <Content
@@ -87,8 +109,8 @@ export default function SiteView(): ReactNode {
       <SiteContext.Provider value={{ nav, part: false }}>
         <main id="main-content">
           <Content
-            key={`${data.page.slug}-${data.page.publishedAt}`}
-            content={data.page.content}
+            key={`${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}`}
+            content={pageVariant?.content ?? data.page.content}
           />
         </main>
       </SiteContext.Provider>
@@ -100,7 +122,7 @@ export default function SiteView(): ReactNode {
           />
         </SiteContext.Provider>
       )}
-    </>
+    </ExperimentContext.Provider>
   );
   if (!admin) return site;
   return (

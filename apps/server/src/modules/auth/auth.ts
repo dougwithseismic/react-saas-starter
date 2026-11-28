@@ -9,6 +9,8 @@ import { guardAccountDeletion } from "../account/policy.js";
 import { affiliatePlugin } from "../affiliates/plugin.js";
 import { createReferrals } from "../affiliates/referrals.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
+import { experimentPlugin } from "../experiments/plugin.js";
+import { createExperiments } from "../experiments/service.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
 import { createEmailSender } from "./email.js";
 export function createAuth(
@@ -100,6 +102,7 @@ export function createAuth(
     plugins: [
       createOrganizationPlugin(db, env, sendEmail, analytics),
       affiliatePlugin(referrals, logger),
+      experimentPlugin(createExperiments(db), logger),
       openAPI({ disableDefaultReference: true }),
     ],
     rateLimit: { enabled: true, storage: "database" },

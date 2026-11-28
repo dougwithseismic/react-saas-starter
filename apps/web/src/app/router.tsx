@@ -25,6 +25,13 @@ const AdminSubscriptionsPage = lazy(
   () => import("../features/admin/subscriptions"),
 );
 const AdminPagesPage = lazy(() => import("../features/admin/pages"));
+const AdminExperimentsPage = lazy(
+  () => import("../features/admin/experiments"),
+);
+const AdminExperimentPage = lazy(() => import("../features/admin/experiment"));
+const VariantEditor = lazy(
+  () => import("../features/experiments/variant-editor"),
+);
 const PageEditor = lazy(() => import("../features/editor/editor"));
 const SiteView = lazy(() => import("../features/site/page"));
 const BillingPage = lazy(() => import("../features/billing/page"));
@@ -47,13 +54,14 @@ import {
 import { sessionOptions } from "../features/auth/queries";
 import { PaymentBanner } from "../features/billing/banner";
 import { billingSearch } from "../features/billing/search";
-import { siteOptions } from "../features/site/queries";
+import { loadSite } from "../features/site/queries";
 
 const InvitationPage = lazy(
   () => import("../features/organisations/invitation"),
 );
 const OrganisationsPage = lazy(() => import("../features/organisations/page"));
 
+import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
 import { organisationSearch } from "../features/organisations/search";
 import { analytics, analyticsPath } from "../lib/analytics";
 import { ApiError, authClient, unwrap } from "../lib/auth-client";
@@ -237,9 +245,11 @@ const siteHome = createRoute({
   component: SiteView,
   // Keep the current page on screen until the next one is ready.
   pendingMs: 60_000,
-  loader: async ({ location }): Promise<void> => {
-    await queryClient.ensureQueryData(siteOptions(location.pathname));
-  },
+  // A preload skips experiment assignment, so the real visit loads again; the
+  // page itself comes from the query cache.
+  preloadStaleTime: 0,
+  loader: ({ location, preload }) =>
+    loadSite(location.pathname, location.searchStr, preload),
 });
 const sitePage = createRoute({
   getParentRoute: () => root,
@@ -247,9 +257,11 @@ const sitePage = createRoute({
   component: SiteView,
   // Keep the current page on screen until the next one is ready.
   pendingMs: 60_000,
-  loader: async ({ location }): Promise<void> => {
-    await queryClient.ensureQueryData(siteOptions(location.pathname));
-  },
+  // A preload skips experiment assignment, so the real visit loads again; the
+  // page itself comes from the query cache.
+  preloadStaleTime: 0,
+  loader: ({ location, preload }) =>
+    loadSite(location.pathname, location.searchStr, preload),
 });
 const authRoutes = (
   ["sign-in", "sign-up", "forgot-password", "reset-password"] as const
@@ -341,6 +353,17 @@ const adminPages = createRoute({
   component: AdminPagesPage,
   validateSearch: (search) => adminListSearch.parse(search),
 });
+const adminExperiments = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "experiments",
+  component: AdminExperimentsPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
+const adminExperiment = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "experiments/$experimentId",
+  component: AdminExperimentPage,
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -362,6 +385,16 @@ const pageEditor = createRoute({
   ),
   beforeLoad: ({ location }) => requireSession(location),
 });
+const variantEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/experiments/$experimentId/variants/$variantId/edit",
+  component: () => (
+    <AdminGate>
+      <VariantEditor />
+    </AdminGate>
+  ),
+  beforeLoad: ({ location }) => requireSession(location),
+});
 // Pages used to live under /p/; old links go to the page's own address.
 const legacyPage = createRoute({
   getParentRoute: () => root,
@@ -377,6 +410,8 @@ const invitation = createRoute({
 });
 // A visit through an affiliate's link (?ref=<code>) is recorded and the code
 // taken out of the address before the router reads it.
+// Click and visit goals of the experiments this visitor is in.
+watchGoalClicks();
 captureReferral({
   location: window.location,
   history: window.history,
@@ -402,15 +437,21 @@ export const router = createRouter({
       adminOrganisations,
       adminSubscriptions,
       adminPages,
+      adminExperiments,
+      adminExperiment,
       affiliateAdmin,
     ]),
     pageEditor,
+    variantEditor,
   ]),
   defaultPreload: "intent",
   defaultPendingComponent: PageLoading,
   defaultViewTransition: true,
   scrollRestoration: true,
 });
+router.subscribe("onResolved", ({ toLocation }) =>
+  reportVisit(toLocation.pathname),
+);
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;

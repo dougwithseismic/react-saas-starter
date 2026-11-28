@@ -14,9 +14,12 @@ export const basicBlockNames = [
   "Spacer",
   "Divider",
 ] as const;
+// A section under test: SplitTest holds one SplitArm canvas per variant.
+export const experimentBlockNames = ["SplitTest", "SplitArm"] as const;
 export const pageComponentNames = [
   ...basicBlockNames,
   ...siteBlockNames,
+  ...experimentBlockNames,
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
@@ -222,6 +225,8 @@ export const sitePageSchema = z.object({
   page: publicPageSchema,
   header: publicPageSchema.nullable(),
   footer: publicPageSchema.nullable(),
+  // Running experiments on this page; the browser asks for its variants.
+  experiments: z.array(z.string()).optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 
