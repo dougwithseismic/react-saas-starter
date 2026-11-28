@@ -70,3 +70,15 @@ feed. Search engines and assistants get Article, BreadcrumbList, FAQPage and Pro
 ## Implementation Notes
 
 _Filled in after shipping._
+- Live 2026-11-29 at 7e9ae9f (PR 11), migration `0016_answers`. Production already had the site
+  template, so the seed answers and template changes were applied with a one-off script over
+  `railway ssh`, which ran as a dry run (rolled back) first. It inserted 1 author, 4 topics,
+  6 published answers and 7 topic links (insert-if-missing). It replaced the header, footer and
+  pricing page with the new template only because each still matched a known untouched version
+  and had no unpublished draft edits. Header and pricing had also missed the earlier Tools link
+  and the "Most popular" label, so those arrived too.
+- In production: `/answers` and `/answers/how-long-should-an-ab-test-run` answer 200 as
+  server-rendered HTML in 0.24–0.27s. Answer pages carry FAQPage, Article, Person and BreadcrumbList
+  JSON-LD. `/answers/rss.xml` serves RSS and the sitemap lists 7 answer addresses. In a browser,
+  search ("affiliate") narrows the library from 7 links to 2 and sets `?q=`, in-app navigation
+  opens the answer, pricing shows its answer cards, and there are no console errors.

@@ -69,8 +69,8 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
 - [x] PRD 33 — A site crawlers and assistants can read: server-rendered HTML, true 404s, head
   tags and JSON-LD, robots, sitemap, llms.txt, site settings, slug redirects, share images
   (live 2026-11-28: part A f692b9a, share cards da6df6b, site settings and redirects 55f7009)
-- [~] PRD 34 — Answers library: answer pages, library with search, topics, authors, RSS, admin
-  editor with live preview (building since 2026-11-28, side session, lane B)
+- [x] PRD 34 — Answers library: answer pages, library with search, topics, authors, RSS, admin
+  editor with live preview (live 2026-11-29, 7e9ae9f)
 - [~] PRD 35 — Audience: email signups with double opt-in, contact enquiries, gated downloads,
   Admin → Audience (building since 2026-11-28, side session, lane C)
 - [x] PRD 36 — Free tools (sample-size and revenue calculators) and a booking block (live
