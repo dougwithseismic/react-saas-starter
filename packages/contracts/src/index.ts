@@ -36,6 +36,7 @@ export type User = z.infer<typeof userSchema>;
 
 export * from "./admin.js";
 export * from "./affiliates.js";
+export * from "./agent-tools.js";
 export * from "./billing.js";
 export * from "./experiments.js";
 export * from "./handbook.js";

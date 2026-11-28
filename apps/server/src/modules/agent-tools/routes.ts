@@ -1,0 +1,297 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  adminAgentToolListSchema,
+  adminAgentToolSchema,
+  agentToolCallInputSchema,
+  agentToolCallLogQuerySchema,
+  agentToolCallLogSchema,
+  agentToolCallResultSchema,
+  agentToolListSchema,
+  agentToolNameSchema,
+  agentToolSettingUpdateSchema,
+  agentToolStatsSchema,
+} from "@repo/contracts";
+import type { Context } from "hono";
+import { z } from "zod";
+import type { Environment } from "../../config/env.js";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
+import type { Auth } from "../auth/auth.js";
+import { handleMcp, rpcErrors } from "./mcp.js";
+import type { AgentCaller } from "./registry.js";
+import type { AgentTools } from "./service.js";
+
+const tags = ["Agent tools"];
+const nameParams = z.object({ name: agentToolNameSchema });
+// Unknown names get the call's own 404 shape from the service.
+const callParams = z.object({ name: z.string().min(1).max(100) });
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const callResponse = (description: string) => ({
+  description,
+  content: json(agentToolCallResultSchema),
+});
+
+// Listing and MCP traffic per address; tool calls also count per user and
+// address in the service.
+export const requestLimit = { limit: 240, windowMs: 60_000 };
+
+export function agentToolRoutes(
+  auth: Auth,
+  agentTools: AgentTools,
+  env: Pick<Environment, "APP_ORIGIN">,
+  limits: { limit: number; windowMs: number } = requestLimit,
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  const limited = rateLimit(limits);
+  app.use("/agent/tools", limited);
+  app.use("/agent/tools/*", limited);
+  app.use("/mcp", limited);
+  app.use("/admin/agent-tools", requireAdmin(auth));
+  app.use("/admin/agent-tools/*", requireAdmin(auth));
+
+  async function caller(c: Context<AppEnv>): Promise<AgentCaller> {
+    const headers = c.req.raw.headers;
+    const session = headers.get("cookie")
+      ? await auth.api.getSession({ headers })
+      : null;
+    return {
+      session,
+      headers,
+      ip: headers.get(CLIENT_IP_HEADER) ?? "unknown",
+    };
+  }
+  // Browsers send Origin on cross-site POSTs; anything but the app is
+  // refused, which also guards MCP against DNS rebinding.
+  const foreignOrigin = (c: Context<AppEnv>) => {
+    const origin = c.req.header("origin");
+    return origin !== undefined && origin !== env.APP_ORIGIN;
+  };
+
+  // MCP's single endpoint takes POST only: no SSE stream, no sessions.
+  app.on(["GET", "DELETE"], "/mcp", (c) => {
+    c.header("Allow", "POST");
+    return c.json(
+      {
+        error: {
+          code: "METHOD_NOT_ALLOWED",
+          message: "POST JSON-RPC messages to this endpoint",
+          requestId: c.get("requestId"),
+        },
+      },
+      405,
+    );
+  });
+  app.post("/mcp", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (foreignOrigin(c))
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: rpcErrors.invalidRequest, message: "Origin refused" },
+        },
+        403,
+      );
+    const who = await caller(c);
+    const reply = await handleMcp(await c.req.text(), c.req.raw.headers, {
+      signedIn: who.session !== null,
+      list: () => agentTools.list(who),
+      call: (name, input) => agentTools.call(who, name, input, "mcp"),
+    });
+    if (!reply.body) return c.body(null, 202);
+    return c.json(reply.body, reply.status);
+  });
+
+  return app
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/agent/tools",
+        tags,
+        responses: {
+          200: {
+            description:
+              "The tools this caller may use: public ones for anyone, account tools with a session and admin tools for admins. Disabled tools are never listed. WebMCP registers these in the browser.",
+            content: json(agentToolListSchema),
+          },
+          429: errorResponse("Too many requests from this address"),
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        c.header("Vary", "Cookie");
+        return c.json({ tools: await agentTools.list(await caller(c)) }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/agent/tools/{name}",
+        tags,
+        request: {
+          params: callParams,
+          body: { required: false, content: json(agentToolCallInputSchema) },
+        },
+        responses: {
+          200: callResponse("The tool's result"),
+          400: callResponse("The input doesn't match the tool's schema"),
+          401: callResponse("Sign in to use this tool"),
+          403: callResponse("Only admins can use this tool"),
+          404: callResponse(
+            "No such tool, it's disabled, or the thing it looked for doesn't exist",
+          ),
+          409: callResponse("The tool can't do that in the current state"),
+          429: callResponse("Too many calls; see Retry-After"),
+          500: callResponse("The tool failed"),
+          503: callResponse("The service the tool needs is unavailable"),
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "no-store");
+        const requestId = c.get("requestId");
+        if (foreignOrigin(c))
+          return c.json(
+            {
+              ok: false as const,
+              error: {
+                code: "FORBIDDEN" as const,
+                message: "Origin refused",
+                requestId,
+              },
+            },
+            403,
+          );
+        const { name } = c.req.valid("param");
+        const body = c.req.valid("json") as { input?: unknown } | undefined;
+        const outcome = await agentTools.call(
+          await caller(c),
+          name,
+          body?.input ?? {},
+          "api",
+        );
+        if (outcome.ok)
+          return c.json({ ok: true as const, result: outcome.result }, 200);
+        if (outcome.retryAfter)
+          c.header("Retry-After", String(outcome.retryAfter));
+        return c.json(
+          {
+            ok: false as const,
+            error: { code: outcome.code, message: outcome.message, requestId },
+          },
+          outcome.status,
+        );
+      },
+      (result, c) => {
+        if (!result.success)
+          return c.json(
+            {
+              ok: false as const,
+              error: {
+                code: "INVALID_INPUT" as const,
+                message: "Send { input: { ... } } as JSON",
+                requestId: c.get("requestId"),
+              },
+            },
+            400,
+          );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/agent-tools",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Every tool in the registry with its audience, whether it writes, whether it is enabled, its description override and its calls over the last 30 days",
+            content: json(adminAgentToolListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await agentTools.adminList(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/agent-tools/calls",
+        tags,
+        security: signedIn,
+        request: { query: agentToolCallLogQuerySchema },
+        responses: {
+          200: {
+            description:
+              "The most recent tool calls, newest first: tool, user, audience, transport, success, duration and error code. Inputs are never stored.",
+            content: json(agentToolCallLogSchema),
+          },
+          400: errorResponse("The query is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json({ calls: await agentTools.log(c.req.valid("query")) }, 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/agent-tools/stats",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Tool calls and errors per day over the last 30 days, with totals",
+            content: json(agentToolStatsSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await agentTools.stats(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/admin/agent-tools/{name}",
+        tags,
+        security: signedIn,
+        request: {
+          params: nameParams,
+          body: { required: true, content: json(agentToolSettingUpdateSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Enables or disables the tool, or overrides its description (null or empty restores the one in code). Takes effect on the next listing everywhere.",
+            content: json(adminAgentToolSchema),
+          },
+          400: errorResponse("The change is not valid"),
+          404: errorResponse("No such tool"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await agentTools.update(
+            c.req.valid("param").name,
+            c.req.valid("json"),
+            c.get("session").user.id,
+          ),
+          200,
+        ),
+    );
+}

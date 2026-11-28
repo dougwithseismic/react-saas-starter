@@ -1,0 +1,282 @@
+/*
+ * A stateless MCP server over Streamable HTTP, answering with JSON (no SSE,
+ * no sessions). It speaks both the current revision (2026-07-28: no
+ * initialize, a protocol version on every request, server/discover) and the
+ * initialize handshake of 2025-11-25 and earlier, which most clients still
+ * use. Framing lives here, apart from the routes, so it can be unit-tested.
+ */
+import type { AgentToolDescriptor } from "@repo/contracts";
+import type { CallOutcome } from "./service.js";
+
+export const modernVersion = "2026-07-28";
+export const legacyVersions = ["2025-11-25", "2025-06-18", "2025-03-26"];
+export const supportedVersions = [modernVersion, ...legacyVersions];
+const metaKey = {
+  version: "io.modelcontextprotocol/protocolVersion",
+  capabilities: "io.modelcontextprotocol/clientCapabilities",
+  serverInfo: "io.modelcontextprotocol/serverInfo",
+} as const;
+export const serverInfo = {
+  name: "react-saas-starter",
+  title: "React SaaS Starter",
+  version: "1.0.0",
+};
+const instructions =
+  "Tools for this app, scoped to the signed-in session: public tools for anyone, account tools for signed-in users and admin tools for admins.";
+
+export const rpcErrors = {
+  parse: -32700,
+  invalidRequest: -32600,
+  methodNotFound: -32601,
+  invalidParams: -32602,
+  internal: -32603,
+  headerMismatch: -32020,
+  unsupportedVersion: -32022,
+} as const;
+
+type Id = string | number | null;
+export type McpReply = {
+  status: 200 | 202 | 400 | 404;
+  body: Record<string, unknown> | null;
+};
+export type McpHandlers = {
+  list(): Promise<AgentToolDescriptor[]>;
+  call(name: string, input: unknown): Promise<CallOutcome>;
+  // Lets clients cache a signed-out listing across callers.
+  signedIn: boolean;
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function error(
+  status: McpReply["status"],
+  id: Id,
+  code: number,
+  message: string,
+  data?: unknown,
+): McpReply {
+  return {
+    status,
+    body: {
+      jsonrpc: "2.0",
+      id,
+      error: { code, message, ...(data === undefined ? {} : { data }) },
+    },
+  };
+}
+
+function tool(descriptor: AgentToolDescriptor) {
+  return {
+    name: descriptor.name,
+    title: descriptor.title,
+    description: descriptor.description,
+    inputSchema: descriptor.inputSchema,
+    annotations: {
+      title: descriptor.title,
+      readOnlyHint: descriptor.annotations.readOnlyHint,
+      destructiveHint: descriptor.annotations.destructiveHint,
+      idempotentHint:
+        descriptor.annotations.idempotentHint ??
+        descriptor.annotations.readOnlyHint,
+      // The tools only reach this app's own data.
+      openWorldHint: descriptor.annotations.openWorldHint ?? false,
+    },
+  };
+}
+
+/** A tool's outcome as a CallToolResult: errors are results with isError. */
+export function callResult(outcome: CallOutcome) {
+  if (!outcome.ok)
+    return {
+      content: [{ type: "text", text: outcome.message }],
+      structuredContent: {
+        error: { code: outcome.code, message: outcome.message },
+      },
+      isError: true,
+    };
+  const structured = isObject(outcome.result)
+    ? outcome.result
+    : { result: outcome.result };
+  return {
+    content: [{ type: "text", text: JSON.stringify(outcome.result) }],
+    structuredContent: structured,
+    isError: false,
+  };
+}
+
+/**
+ * Answers one POSTed body. headers are the request's; the routes have
+ * already checked the Origin.
+ */
+export async function handleMcp(
+  raw: string,
+  headers: Headers,
+  handlers: McpHandlers,
+): Promise<McpReply> {
+  let message: unknown;
+  try {
+    message = JSON.parse(raw);
+  } catch {
+    return error(400, null, rpcErrors.parse, "Parse error");
+  }
+  if (Array.isArray(message))
+    return error(
+      400,
+      null,
+      rpcErrors.invalidRequest,
+      "Send one JSON-RPC message per request",
+    );
+  if (!isObject(message) || message.jsonrpc !== "2.0")
+    return error(400, null, rpcErrors.invalidRequest, "Invalid request");
+  // A response from the client (to a request we never send): accept it.
+  if (
+    message.method === undefined &&
+    "id" in message &&
+    ("result" in message || "error" in message)
+  )
+    return { status: 202, body: null };
+  if (typeof message.method !== "string")
+    return error(400, null, rpcErrors.invalidRequest, "Invalid request");
+  // Notifications (no id) get 202 with no body.
+  if (!("id" in message)) return { status: 202, body: null };
+  const id = message.id;
+  if (typeof id !== "string" && typeof id !== "number")
+    return error(400, null, rpcErrors.invalidRequest, "Invalid request id");
+  const method = message.method;
+  const params = isObject(message.params) ? message.params : {};
+  const meta = isObject(params._meta) ? params._meta : undefined;
+  const headerVersion = headers.get("mcp-protocol-version");
+
+  // Which revision this request speaks.
+  let modern = false;
+  if (method !== "initialize") {
+    if (headerVersion) {
+      if (!supportedVersions.includes(headerVersion))
+        return error(
+          400,
+          id,
+          rpcErrors.unsupportedVersion,
+          "Unsupported protocol version",
+          { supported: supportedVersions, requested: headerVersion },
+        );
+      modern = headerVersion === modernVersion;
+    } else if (meta?.[metaKey.version] !== undefined)
+      return error(
+        400,
+        id,
+        rpcErrors.headerMismatch,
+        "Send the MCP-Protocol-Version header",
+      );
+  }
+  if (modern) {
+    if (
+      typeof meta?.[metaKey.version] !== "string" ||
+      !isObject(meta[metaKey.capabilities])
+    )
+      return error(
+        400,
+        id,
+        rpcErrors.invalidParams,
+        "params._meta needs the protocol version and client capabilities",
+      );
+    if (meta[metaKey.version] !== headerVersion)
+      return error(
+        400,
+        id,
+        rpcErrors.headerMismatch,
+        "MCP-Protocol-Version doesn't match params._meta",
+      );
+    if (headers.get("mcp-method") !== method)
+      return error(
+        400,
+        id,
+        rpcErrors.headerMismatch,
+        "Mcp-Method doesn't match the method",
+      );
+    if (method === "tools/call" && headers.get("mcp-name") !== params.name)
+      return error(
+        400,
+        id,
+        rpcErrors.headerMismatch,
+        "Mcp-Name doesn't match the tool name",
+      );
+  }
+  const complete = modern ? { resultType: "complete" } : {};
+  const ok = (result: Record<string, unknown>): McpReply => ({
+    status: 200,
+    body: { jsonrpc: "2.0", id, result: { ...complete, ...result } },
+  });
+
+  switch (method) {
+    case "initialize": {
+      const requested = params.protocolVersion;
+      return ok({
+        protocolVersion:
+          typeof requested === "string" && legacyVersions.includes(requested)
+            ? requested
+            : legacyVersions[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo,
+        instructions,
+      });
+    }
+    case "ping":
+      return ok({});
+    case "server/discover":
+      return ok({
+        supportedVersions,
+        capabilities: { tools: { listChanged: false } },
+        ttlMs: 0,
+        cacheScope: "private",
+        instructions,
+        _meta: { [metaKey.serverInfo]: serverInfo },
+      });
+    case "tools/list": {
+      const tools = (await handlers.list()).map(tool);
+      return ok(
+        modern
+          ? {
+              tools,
+              // Admins can change the set at any time.
+              ttlMs: 0,
+              cacheScope: handlers.signedIn ? "private" : "public",
+            }
+          : { tools },
+      );
+    }
+    case "tools/call": {
+      if (typeof params.name !== "string")
+        return error(
+          modern ? 400 : 200,
+          id,
+          rpcErrors.invalidParams,
+          "params.name is required",
+        );
+      if (params.arguments !== undefined && !isObject(params.arguments))
+        return error(
+          modern ? 400 : 200,
+          id,
+          rpcErrors.invalidParams,
+          "params.arguments must be an object",
+        );
+      const outcome = await handlers.call(params.name, params.arguments ?? {});
+      if (!outcome.ok && outcome.missing)
+        return error(
+          200,
+          id,
+          rpcErrors.invalidParams,
+          `Unknown tool: ${params.name}`,
+        );
+      return ok(callResult(outcome));
+    }
+    default:
+      // The current revision answers 404; older clients expect a 200 body.
+      return error(
+        modern ? 404 : 200,
+        id,
+        rpcErrors.methodNotFound,
+        "Method not found",
+      );
+  }
+}

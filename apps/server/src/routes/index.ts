@@ -2,11 +2,14 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Database } from "@repo/db";
 import type { Environment } from "../config/env.js";
 import type { AppEnv } from "../lib/context.js";
+import { createLogger } from "../lib/logger.js";
 import { accountRoutes } from "../modules/account/routes.js";
 import { adminRoutes } from "../modules/admin/routes.js";
 import { createAdmin } from "../modules/admin/service.js";
 import { affiliateRoutes } from "../modules/affiliates/routes.js";
 import type { Affiliates } from "../modules/affiliates/service.js";
+import { agentToolRoutes } from "../modules/agent-tools/routes.js";
+import { createAgentTools } from "../modules/agent-tools/service.js";
 import type { Auth } from "../modules/auth/auth.js";
 import { authRoutes } from "../modules/auth/routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
@@ -36,5 +39,24 @@ export function apiRoutes(
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", pageRoutes(auth, pages))
     .route("/api", experimentRoutes(auth, experiments, env))
+    .route(
+      "/api",
+      agentToolRoutes(
+        auth,
+        createAgentTools(
+          db,
+          {
+            auth,
+            admin: createAdmin(db),
+            affiliates,
+            billing,
+            experiments,
+            pages,
+          },
+          { logger: createLogger(env) },
+        ),
+        env,
+      ),
+    )
     .route("/", healthRoutes(db));
 }

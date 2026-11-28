@@ -30,6 +30,7 @@ const AdminExperimentsPage = lazy(
   () => import("../features/admin/experiments"),
 );
 const AdminExperimentPage = lazy(() => import("../features/admin/experiment"));
+const AdminAgentsPage = lazy(() => import("../features/admin/agents"));
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -54,6 +55,7 @@ import {
   captureReferral,
   sendReferralVisit,
 } from "../features/affiliates/referral";
+import { AgentTools } from "../features/agent-tools/provider";
 import { sessionOptions } from "../features/auth/queries";
 import { PaymentBanner } from "../features/billing/banner";
 import { billingSearch } from "../features/billing/search";
@@ -110,6 +112,7 @@ function Root() {
         Skip to content
       </a>
       <Outlet />
+      <AgentTools />
     </>
   );
 }
@@ -379,6 +382,12 @@ const adminDocsPage = createRoute({
   component: AdminDocsPage,
   validateSearch: (search) => docsSearch.parse(search),
 });
+const adminAgents = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "agents",
+  component: AdminAgentsPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -457,6 +466,7 @@ export const router = createRouter({
       affiliateAdmin,
       adminDocs,
       adminDocsPage,
+      adminAgents,
     ]),
     pageEditor,
     variantEditor,

@@ -1,0 +1,550 @@
+import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
+import test from "node:test";
+import { createDatabase, eq, gte, inArray, schema } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { createApp } from "../../src/app.js";
+import { readEnvironment } from "../../src/config/env.js";
+import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import { defineTool } from "../../src/modules/agent-tools/registry.js";
+import { createAgentTools } from "../../src/modules/agent-tools/service.js";
+import type { AgentToolServices } from "../../src/modules/agent-tools/tools.js";
+import { createAuth } from "../../src/modules/auth/auth.js";
+
+type Listed = { tools: { name: string; description: string }[] };
+type Called = {
+  ok: boolean;
+  result?: Record<string, unknown>;
+  error?: { code: string; message: string };
+};
+
+test("agent tools list, call, authorise, log and expose MCP", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const analytics = { capture() {}, identify() {}, async shutdown() {} };
+  const auth = createAuth(db, env, analytics);
+  const app = createApp(db, auth, env);
+  const started = new Date();
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const users: string[] = [];
+  const ip = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
+  const touched = [
+    "get_pricing",
+    "decide_affiliate_application",
+    "get_affiliate_terms",
+  ];
+
+  async function account(name: string) {
+    const response = await auth.api.signUpEmail({
+      body: {
+        email: `${name}-${suffix}@example.com`,
+        name,
+        password: "correct-horse-battery-staple",
+      },
+      asResponse: true,
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json();
+    users.push(result.user.id);
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    return { cookie, id: result.user.id as string };
+  }
+  function request(
+    method: string,
+    path: string,
+    options: {
+      cookie?: string;
+      body?: unknown;
+      raw?: string;
+      headers?: Record<string, string>;
+    } = {},
+  ) {
+    return app.request(path, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        [CLIENT_IP_HEADER]: ip,
+        ...(options.cookie ? { cookie: options.cookie } : {}),
+        ...options.headers,
+      },
+      ...(options.raw !== undefined
+        ? { body: options.raw }
+        : options.body === undefined
+          ? {}
+          : { body: JSON.stringify(options.body) }),
+    });
+  }
+  async function list(cookie?: string) {
+    const response = await request("GET", "/api/agent/tools", { cookie });
+    assert.equal(response.status, 200);
+    return ((await response.json()) as Listed).tools;
+  }
+  async function call(name: string, input: unknown, cookie?: string) {
+    const response = await request("POST", `/api/agent/tools/${name}`, {
+      cookie,
+      body: { input },
+    });
+    return { status: response.status, body: (await response.json()) as Called };
+  }
+  let rpcId = 0;
+  async function mcp(method: string, params: unknown, cookie?: string) {
+    const response = await request("POST", "/api/mcp", {
+      cookie,
+      headers: {
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-11-25",
+      },
+      body: { jsonrpc: "2.0", id: ++rpcId, method, params },
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    return (await response.json()) as {
+      result?: Record<string, unknown>;
+      error?: { code: number; message: string };
+    };
+  }
+
+  try {
+    const member = await account("agents-user");
+    const admin = await account("agents-admin");
+    await db
+      .update(schema.user)
+      .set({ role: "admin" })
+      .where(eq(schema.user.id, admin.id));
+
+    // Listings follow the caller's audience; writers are off by default.
+    const anonymous = (await list()).map((tool) => tool.name);
+    assert.ok(anonymous.includes("get_pricing"));
+    assert.ok(!anonymous.includes("get_my_account"));
+    assert.ok(!anonymous.includes("get_admin_overview"));
+    const signedIn = (await list(member.cookie)).map((tool) => tool.name);
+    assert.ok(signedIn.includes("get_my_account"));
+    assert.ok(!signedIn.includes("get_admin_overview"));
+    const asAdmin = (await list(admin.cookie)).map((tool) => tool.name);
+    assert.ok(asAdmin.includes("get_admin_overview"));
+    assert.ok(asAdmin.includes("get_my_account"));
+    assert.ok(!asAdmin.includes("decide_affiliate_application"));
+    assert.ok(!asAdmin.includes("set_experiment_status"));
+
+    // Calls check audience, enablement and input on the server.
+    let result = await call("get_pricing", {});
+    assert.equal(result.status, 200);
+    assert.equal(result.body.ok, true);
+    assert.ok(Array.isArray(result.body.result?.plans));
+    result = await call("get_my_account", {});
+    assert.equal(result.status, 401);
+    assert.equal(result.body.error?.code, "UNAUTHORIZED");
+    result = await call("get_admin_overview", {});
+    assert.equal(result.status, 401);
+    result = await call("get_admin_overview", {}, member.cookie);
+    assert.equal(result.status, 403);
+    assert.equal(result.body.error?.code, "FORBIDDEN");
+    result = await call("decide_affiliate_application", {}, admin.cookie);
+    assert.equal(result.status, 404);
+    assert.equal(result.body.error?.code, "NOT_FOUND");
+    result = await call("no_such_tool", {}, admin.cookie);
+    assert.equal(result.status, 404);
+    result = await call("Not-A-Tool", {}, admin.cookie);
+    assert.equal(result.status, 404);
+    assert.equal(result.body.ok, false);
+    assert.equal(result.body.error?.code, "NOT_FOUND");
+    result = await call("get_pricing", { extra: true });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error?.code, "INVALID_INPUT");
+    const marker = `marker-${suffix}`;
+    result = await call(
+      "get_experiment_results",
+      { experimentId: marker },
+      admin.cookie,
+    );
+    assert.equal(result.status, 404);
+    assert.equal(result.body.error?.code, "NOT_FOUND");
+    result = await call("get_my_account", {}, member.cookie);
+    assert.equal(result.status, 200);
+    assert.equal(
+      (result.body.result as { user: { id: string } }).user.id,
+      member.id,
+      "a user's tool answers for that user",
+    );
+    result = await call("get_my_subscription", {}, member.cookie);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.result?.organization, null);
+    result = await call("get_admin_overview", {}, admin.cookie);
+    assert.equal(result.status, 200);
+    assert.equal(typeof result.body.result?.users, "number");
+    const cross = await request("POST", "/api/agent/tools/get_pricing", {
+      headers: { origin: "http://evil.test" },
+      body: { input: {} },
+    });
+    assert.equal(cross.status, 403);
+
+    // Admin routes: 401 signed out, 403 for a non-admin.
+    for (const path of [
+      "/api/admin/agent-tools",
+      "/api/admin/agent-tools/calls",
+      "/api/admin/agent-tools/stats",
+    ]) {
+      assert.equal((await request("GET", path)).status, 401, path);
+      assert.equal(
+        (await request("GET", path, { cookie: member.cookie })).status,
+        403,
+        path,
+      );
+    }
+    assert.equal(
+      (
+        await request("PATCH", "/api/admin/agent-tools/get_pricing", {
+          cookie: member.cookie,
+          body: { enabled: false },
+        })
+      ).status,
+      403,
+    );
+
+    // Enabling a writer lists it for admins only; it then checks its input
+    // and calls the affiliates service.
+    let response = await request(
+      "PATCH",
+      "/api/admin/agent-tools/decide_affiliate_application",
+      { cookie: admin.cookie, body: { enabled: true } },
+    );
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(
+      ((await response.json()) as { enabled: boolean }).enabled,
+      true,
+    );
+    assert.ok(
+      (await list(admin.cookie)).some(
+        (tool) => tool.name === "decide_affiliate_application",
+      ),
+    );
+    assert.ok(
+      !(await list(member.cookie)).some(
+        (tool) => tool.name === "decide_affiliate_application",
+      ),
+    );
+    result = await call(
+      "decide_affiliate_application",
+      { affiliateId: "missing", decision: "maybe" },
+      admin.cookie,
+    );
+    assert.equal(result.status, 400);
+    result = await call(
+      "decide_affiliate_application",
+      { affiliateId: "missing", decision: "approve" },
+      admin.cookie,
+    );
+    assert.equal(result.status, 404);
+
+    // A description override and a disabled tool show on every path.
+    response = await request(
+      "PATCH",
+      "/api/admin/agent-tools/get_affiliate_terms",
+      { cookie: admin.cookie, body: { description: "Overridden terms" } },
+    );
+    assert.equal(response.status, 200);
+    assert.equal(
+      (await list()).find((tool) => tool.name === "get_affiliate_terms")
+        ?.description,
+      "Overridden terms",
+    );
+    const mcpTools = (await mcp("tools/list", {})).result?.tools as {
+      name: string;
+      description: string;
+    }[];
+    assert.equal(
+      mcpTools.find((tool) => tool.name === "get_affiliate_terms")?.description,
+      "Overridden terms",
+    );
+    response = await request("PATCH", "/api/admin/agent-tools/get_pricing", {
+      cookie: admin.cookie,
+      body: { enabled: false },
+    });
+    assert.equal(response.status, 200);
+    assert.ok(!(await list()).some((tool) => tool.name === "get_pricing"));
+    assert.ok(
+      !(
+        (await mcp("tools/list", {})).result as { tools: { name: string }[] }
+      ).tools.some((tool) => tool.name === "get_pricing"),
+    );
+    assert.equal((await call("get_pricing", {})).status, 404);
+    assert.equal(
+      (await mcp("tools/call", { name: "get_pricing", arguments: {} })).error
+        ?.code,
+      -32602,
+    );
+    response = await request(
+      "PATCH",
+      "/api/admin/agent-tools/get_affiliate_terms",
+      { cookie: admin.cookie, body: { description: null } },
+    );
+    assert.equal(
+      (await list())
+        .find((tool) => tool.name === "get_affiliate_terms")
+        ?.description.startsWith("Returns the affiliate program's terms"),
+      true,
+    );
+    assert.equal(
+      (
+        await request("PATCH", "/api/admin/agent-tools/no_such_tool", {
+          cookie: admin.cookie,
+          body: { enabled: true },
+        })
+      ).status,
+      404,
+    );
+
+    // MCP: the handshake, then tools scoped to the session.
+    const init = await mcp("initialize", {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    assert.equal(init.result?.protocolVersion, "2025-11-25");
+    const memberTools = (await mcp("tools/list", {}, member.cookie)).result
+      ?.tools as { name: string }[];
+    assert.ok(memberTools.some((tool) => tool.name === "get_my_account"));
+    assert.ok(!memberTools.some((tool) => tool.name === "get_admin_overview"));
+    const own = await mcp(
+      "tools/call",
+      { name: "get_my_account", arguments: {} },
+      member.cookie,
+    );
+    assert.equal(own.result?.isError, false);
+    assert.equal(
+      (own.result as { structuredContent: { user: { id: string } } })
+        .structuredContent.user.id,
+      member.id,
+    );
+    const refused = await mcp("tools/call", {
+      name: "get_admin_overview",
+      arguments: {},
+    });
+    assert.equal(refused.result?.isError, true);
+    assert.deepEqual(
+      (refused.result as { structuredContent: { error: { code: string } } })
+        .structuredContent.error.code,
+      "UNAUTHORIZED",
+    );
+    const notification = await request("POST", "/api/mcp", {
+      body: { jsonrpc: "2.0", method: "notifications/initialized" },
+    });
+    assert.equal(notification.status, 202);
+    assert.equal((await request("GET", "/api/mcp")).status, 405);
+    assert.equal(
+      (await request("POST", "/api/mcp", { raw: "{oops" })).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request("POST", "/api/mcp", {
+          headers: { origin: "http://evil.test" },
+          body: { jsonrpc: "2.0", id: 1, method: "ping" },
+        })
+      ).status,
+      403,
+    );
+
+    // Every call to a known tool is logged, never with its input.
+    const rows = await db
+      .select()
+      .from(schema.agentToolCalls)
+      .where(gte(schema.agentToolCalls.createdAt, started));
+    assert.ok(rows.length >= 15);
+    for (const row of rows) {
+      assert.ok(!JSON.stringify(row).includes(marker), "no input is stored");
+      assert.deepEqual(Object.keys(row).sort(), [
+        "audience",
+        "createdAt",
+        "durationMs",
+        "errorCode",
+        "id",
+        "ok",
+        "source",
+        "tool",
+        "userId",
+      ]);
+    }
+    const lookup = rows.find(
+      (row) => row.tool === "get_experiment_results" && row.userId === admin.id,
+    );
+    assert.equal(lookup?.ok, false);
+    assert.equal(lookup?.errorCode, "NOT_FOUND");
+    assert.equal(lookup?.audience, "admin");
+    assert.ok(rows.some((row) => row.source === "mcp" && row.ok));
+    assert.ok(!rows.some((row) => row.tool === "no_such_tool"));
+
+    response = await request("GET", "/api/admin/agent-tools", {
+      cookie: admin.cookie,
+    });
+    const adminList = (await response.json()) as {
+      tools: { name: string; calls: number; errors: number; writes: boolean }[];
+      days: number;
+      mcpPath: string;
+    };
+    assert.equal(adminList.days, 30);
+    assert.equal(adminList.mcpPath, "/api/mcp");
+    const results = adminList.tools.find(
+      (tool) => tool.name === "get_experiment_results",
+    );
+    assert.ok((results?.calls ?? 0) >= 1);
+    assert.ok((results?.errors ?? 0) >= 1);
+    assert.equal(
+      adminList.tools.find((tool) => tool.name === "set_experiment_status")
+        ?.writes,
+      true,
+    );
+    response = await request(
+      "GET",
+      "/api/admin/agent-tools/calls?tool=get_my_account&limit=5",
+      { cookie: admin.cookie },
+    );
+    const log = (await response.json()) as {
+      calls: { tool: string; user: { id: string } | null }[];
+    };
+    assert.ok(log.calls.length >= 1 && log.calls.length <= 5);
+    assert.ok(log.calls.every((entry) => entry.tool === "get_my_account"));
+    assert.ok(log.calls.some((entry) => entry.user?.id === member.id));
+    response = await request("GET", "/api/admin/agent-tools/stats", {
+      cookie: admin.cookie,
+    });
+    const stats = (await response.json()) as {
+      days: string[];
+      totals: { calls: number; mcp: number };
+    };
+    assert.equal(stats.days.length, 30);
+    assert.ok(stats.totals.calls >= rows.length);
+    assert.ok(stats.totals.mcp >= 1);
+  } finally {
+    await db
+      .delete(schema.agentToolSettings)
+      .where(inArray(schema.agentToolSettings.name, touched));
+    await db
+      .delete(schema.agentToolCalls)
+      .where(gte(schema.agentToolCalls.createdAt, started));
+    if (users.length)
+      await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await pool.end();
+  }
+});
+
+test("tool calls are rate-limited per user and address, and old calls pruned", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const name = `rate_probe_${randomInt(1e6, 9e6)}`;
+  const agentTools = createAgentTools(db, {} as AgentToolServices, {
+    userLimit: { limit: 2, windowMs: 60_000 },
+    ipLimit: { limit: 3, windowMs: 60_000 },
+    tools: [
+      defineTool({
+        name,
+        title: "Probe",
+        description: "Echoes",
+        audience: "public",
+        input: z.object({ secret: z.string() }).strict(),
+        annotations: { readOnlyHint: true, destructiveHint: false },
+        handler: async () => ({ fine: true }),
+      }),
+    ],
+  });
+  const old = crypto.randomUUID();
+  try {
+    await db.insert(schema.agentToolCalls).values({
+      id: old,
+      tool: name,
+      audience: "public",
+      source: "api",
+      ok: true,
+      durationMs: 1,
+      createdAt: new Date(Date.now() - 31 * 86_400_000),
+    });
+    const caller = (ip: string) => ({
+      session: null,
+      headers: new Headers(),
+      ip,
+    });
+    const outcomes = [];
+    for (let index = 0; index < 4; index++)
+      outcomes.push(
+        await agentTools.call(caller("10.9.9.9"), name, { secret: "s" }, "api"),
+      );
+    assert.deepEqual(
+      outcomes.map((outcome) => outcome.ok),
+      [true, true, true, false],
+    );
+    const limited = outcomes[3];
+    assert.ok(limited && !limited.ok && limited.code === "RATE_LIMITED");
+    assert.ok(limited.retryAfter && limited.retryAfter > 0);
+    assert.equal(
+      (await agentTools.call(caller("10.9.9.10"), name, { secret: "s" }, "api"))
+        .ok,
+      true,
+    );
+    // A signed-in caller is also limited per user, across addresses.
+    const session = {
+      user: { id: "rate-user", role: "user" },
+      session: {},
+    } as never;
+    const signed = (ip: string) => ({ session, headers: new Headers(), ip });
+    assert.equal(
+      (await agentTools.call(signed("10.8.0.1"), name, { secret: "s" }, "api"))
+        .ok,
+      true,
+    );
+    assert.equal(
+      (await agentTools.call(signed("10.8.0.2"), name, { secret: "s" }, "api"))
+        .ok,
+      true,
+    );
+    const third = await agentTools.call(
+      signed("10.8.0.3"),
+      name,
+      { secret: "s" },
+      "api",
+    );
+    assert.equal(!third.ok && third.code, "RATE_LIMITED");
+    const remaining = await db
+      .select({ id: schema.agentToolCalls.id })
+      .from(schema.agentToolCalls)
+      .where(eq(schema.agentToolCalls.id, old));
+    assert.equal(remaining.length, 0, "calls older than 30 days are pruned");
+
+    // A service's server error reaches the agent without its message.
+    const failing = createAgentTools(db, {} as AgentToolServices, {
+      tools: [
+        defineTool({
+          name,
+          title: "Probe",
+          description: "Fails",
+          audience: "public",
+          input: z.object({}).strict(),
+          annotations: { readOnlyHint: true, destructiveHint: false },
+          handler: async () => {
+            throw new HTTPException(502, { message: "internal detail" });
+          },
+        }),
+      ],
+    });
+    const failed = await failing.call(caller("10.7.7.7"), name, {}, "api");
+    assert.ok(!failed.ok);
+    assert.equal(failed.code, "TOOL_ERROR");
+    assert.equal(failed.status, 503);
+    assert.ok(!failed.message.includes("internal detail"));
+  } finally {
+    await db
+      .delete(schema.agentToolCalls)
+      .where(eq(schema.agentToolCalls.tool, name));
+    await pool.end();
+  }
+});

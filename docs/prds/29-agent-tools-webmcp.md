@@ -107,4 +107,64 @@ every business built on it be operable by agents from day one.
 
 ## Implementation Notes
 
-_To fill in after shipping._
+Built on `claude/agent-tools-57bccf`, alongside PRD 27 (affiliate growth, migration 0007).
+
+### Contracts, data and server
+- `packages/contracts/src/agent-tools.ts` holds the descriptor, call result and typed error
+  codes, the setting update, the log row, the admin DTOs and the limits (30 days, 1,000-character
+  description override, 100 log rows a page).
+- Migration `0008_agent-tools`: `agent_tool_settings` (keyed by tool name: enabled, description
+  override, who changed it) and `agent_tool_calls` (tool, user, audience, `api` or `mcp`, ok,
+  duration, error code, time; indexed by time and by tool and time). No input column exists.
+  Its snapshot was generated against 0006, as was PRD 27's 0007; regenerate the 0008 snapshot
+  after both are merged so the chain is 0006 → 0007 → 0008.
+- `apps/server/src/modules/agent-tools`:
+  - `registry.ts`: `defineTool`, the audience ranking, and `z.toJSONSchema` (draft 2020-12, input
+    side). The registry refuses names that aren't `snake_case`, duplicates and non-object inputs.
+  - `tools.ts`: the twelve starting tools, each calling the existing service (pages, billing,
+    affiliates, experiments, admin). `get_my_subscription` relies on billing's own membership
+    check. The handbook tools wait for PRD 28.
+  - `service.ts`: list and call, the settings, the call log, stats and pruning. A call checks,
+    in order: the rate limits (60 a minute per user, 120 per address, in memory), that the tool
+    exists and is enabled (404, as if it didn't), the audience (401/403) and the input (400 with
+    the first issue's path). Service `HTTPException`s map to typed codes; server errors become
+    `TOOL_ERROR` with a fixed message so internals never reach an agent. Rows older than 30 days
+    are pruned at most hourly, after a call is recorded.
+  - `mcp.ts`: the Streamable HTTP endpoint without a dependency. It answers JSON only (no SSE,
+    no sessions): GET and DELETE are 405, notifications and client responses 202, batches 400.
+    It speaks both the stateless 2026-07-28 revision (`server/discover`, the
+    `MCP-Protocol-Version`/`Mcp-Method`/`Mcp-Name` header checks against `_meta`, `resultType`,
+    `ttlMs: 0` and `cacheScope` on listings, 404 for an unknown method) and the
+    `initialize`-based 2025-11-25, 2025-06-18 and 2025-03-26 revisions most clients still use.
+    Tool errors come back as `isError` results with the typed error in `structuredContent`; an
+    unknown or disabled tool is JSON-RPC `-32602`.
+  - `routes.ts`: list and call, `/api/mcp` and the admin routes (list, PATCH a setting, call log,
+    stats) behind `requireAdmin`. List, call and MCP also sit behind the address rate limit
+    (240 a minute). POSTs with an `Origin` other than `APP_ORIGIN` are refused, which also guards
+    MCP against DNS rebinding. The session is looked up only when a cookie is sent.
+- Mounted in `apps/server/src/routes/index.ts` next to the other modules (`app.ts` is unchanged).
+
+### Web
+- `features/agent-tools/model-context.ts` finds `document.modelContext`, then
+  `navigator.modelContext`; `registerTool` never throws, and unregisters on abort through the
+  draft's signal, a returned handle or the older `unregisterTool(name)`.
+- `registrar.ts` diffs the wanted tools against what's registered, so only changed tools are
+  re-registered, and a replacement waits for the old registration to settle (an older build's
+  `unregisterTool(name)` could otherwise remove the new one).
+- `provider.tsx` (`<AgentTools />` in the root route) fetches the list keyed by the user, every
+  60 seconds and on focus, and registers each tool with `execute` posting to the call endpoint.
+  WebMCP's annotations have no `destructiveHint`, so a tool that writes is marked
+  `consequentialHint`. The client-only `navigate` (same-origin paths only) and
+  `get_current_page` take precedence on a name clash. With no WebMCP nothing is fetched.
+- Admin → Agents: metrics with daily sparklines, the connection panel, the tools table with
+  enable switches, the recent calls, and an inspector with the description override and a
+  "Run as you" runner seeded from the input schema.
+
+### Tests
+- Unit: JSON Schema output, registry refusals, audiences, the window counter and JSON-RPC framing
+  for both protocol revisions.
+- Integration: every path and its auth, enable/disable and description overrides on REST and
+  MCP, logging without input, the call log and stats, rate limits per user and address, pruning,
+  and server errors hidden from agents.
+- E2E: the admin page with the API stubbed, and a fake `document.modelContext` checking the tools
+  register, re-register when an admin enables one, and that executing one calls the API.

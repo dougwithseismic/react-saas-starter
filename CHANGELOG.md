@@ -2,6 +2,21 @@
 
 ## 2026-11-28
 
+### Let AI agents use your app, safely (PRD 29) · New
+- Browsers with WebMCP now see tools on every page: an agent can look up pricing, the affiliate
+  terms and the site's pages for anyone, and a signed-in user's account, subscription and
+  affiliate earnings for them, without scraping the screen.
+- Admins get admin tools too: the overview, the experiments dashboard and results, and the
+  affiliate applications.
+- Remote agents connect over MCP at `/api/mcp` and act as the signed-in session they send.
+- An agent can only do what the person could already do in the app. Tools that change things
+  (deciding an affiliate application, starting or stopping a test) are off until you turn
+  them on.
+- Admin → Agents shows each tool's use over 30 days and the latest calls, lets you switch tools
+  on and off or reword what agents are told, and runs any tool as you. What agents send is never
+  stored.
+- Try it: Admin → Agents.
+
 ### Grow your affiliate program (PRD 27) · New
 - Affiliates get a dashboard: visits, sign-ups, paying customers and earnings over the last 30
   days, each with a daily trend, conversion from visit to sign-up and from sign-up to paid,

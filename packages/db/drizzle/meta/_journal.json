@@ -57,6 +57,13 @@
       "when": 1795865825633,
       "tag": "0007_affiliates-growth",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795867900089,
+      "tag": "0008_agent-tools",
+      "breakpoints": true
     }
   ]
 }

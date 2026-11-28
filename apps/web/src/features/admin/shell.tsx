@@ -28,6 +28,7 @@ import {
 import {
   ArrowLeft,
   BookOpen,
+  Bot,
   Building2,
   ChevronDown,
   CreditCard,
@@ -72,6 +73,7 @@ export const adminSections = [
     count: "affiliates",
   },
   { to: "/admin/docs", label: "Docs", icon: BookOpen, count: null },
+  { to: "/admin/agents", label: "Agents", icon: Bot, count: null },
 ] as const satisfies readonly {
   to: string;
   label: string;
