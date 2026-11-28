@@ -81,12 +81,14 @@ test("audience emails use their own templates and never join the Loops audience"
   await sender({
     kind: "confirmSubscription",
     email: "a@example.com",
+    name: "",
     url: "https://example.com/email/confirm?token=t",
     unsubscribeUrl: "https://example.com/email/unsubscribe?token=u",
   });
   await sender({
     kind: "download",
     email: "a@example.com",
+    name: "",
     url: "https://example.com/email/download?token=d",
     title: "The guide",
   });
@@ -95,6 +97,7 @@ test("audience emails use their own templates and never join the Loops audience"
     sender({
       kind: "enquiry",
       email: "owner@example.com",
+      name: "Ada",
       url: "https://example.com/admin/audience",
     }),
   );
@@ -105,6 +108,7 @@ test("audience emails use their own templates and never join the Loops audience"
       addToAudience: false,
       dataVariables: {
         url: "https://example.com/email/confirm?token=t",
+        name: "",
         unsubscribeUrl: "https://example.com/email/unsubscribe?token=u",
       },
     },
@@ -114,6 +118,7 @@ test("audience emails use their own templates and never join the Loops audience"
       addToAudience: false,
       dataVariables: {
         url: "https://example.com/email/download?token=d",
+        name: "",
         title: "The guide",
       },
     },

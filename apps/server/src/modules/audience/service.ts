@@ -30,6 +30,8 @@ import {
   eq,
   ilike,
   isNotNull,
+  isNull,
+  lt,
   or,
   type SQL,
   schema,
@@ -136,24 +138,24 @@ export function createAudience(
     }
   }
 
-  /** Copies a subscriber's state to the Loops audience, when switched on. */
-  async function sync(email: string, subscribed: boolean, source?: string) {
+  /** Calls Loops' contacts API, when the sync is on; never throws. */
+  async function contacts(
+    method: "PUT" | "POST",
+    path: "update" | "delete",
+    body: Record<string, unknown>,
+  ) {
     if (!syncing) return;
     try {
       const response = await transport(
-        "https://app.loops.so/api/v1/contacts/update",
+        `https://app.loops.so/api/v1/contacts/${path}`,
         {
-          method: "PUT",
+          method,
           signal: AbortSignal.timeout(10_000),
           headers: {
             authorization: `Bearer ${env.LOOPS_API_KEY}`,
             "content-type": "application/json",
           },
-          body: JSON.stringify({
-            email,
-            subscribed,
-            ...(source ? { source } : {}),
-          }),
+          body: JSON.stringify(body),
         },
       );
       if (!response.ok) throw new Error("Loops refused the contact");
@@ -164,6 +166,15 @@ export function createAudience(
       );
     }
   }
+  /** Copies a subscriber's state to the Loops audience. */
+  const sync = (email: string, subscribed: boolean, source?: string) =>
+    contacts("PUT", "update", {
+      email,
+      subscribed,
+      ...(source ? { source } : {}),
+    });
+  /** Removes an erased subscriber from the Loops audience. */
+  const forget = (email: string) => contacts("POST", "delete", { email });
 
   async function byToken(purpose: "confirm" | "unsubscribe", token: string) {
     const column =
@@ -336,23 +347,38 @@ export function createAudience(
       const row = await findOrCreate(input.email, input);
       if (row.status === "confirmed") return { result: "already" };
       const at = now();
-      const recent =
-        row.status === "pending" &&
-        row.consentAt &&
-        row.confirmationSentAt &&
-        at.getTime() - row.confirmationSentAt.getTime() <
-          audienceLimits.resendMinutes * 60_000;
+      // A pending signup isn't emailed again within the resend window. The
+      // send is claimed in the UPDATE, so two quick signups send one email.
+      const waiting = row.status === "pending" && row.consentAt !== null;
+      const cutoff = new Date(
+        at.getTime() - audienceLimits.resendMinutes * 60_000,
+      );
+      const [claimed] = await db
+        .update(subscribers)
+        .set({ confirmationSentAt: at })
+        .where(
+          and(
+            eq(subscribers.id, row.id),
+            waiting
+              ? or(
+                  isNull(subscribers.confirmationSentAt),
+                  lt(subscribers.confirmationSentAt, cutoff),
+                )
+              : undefined,
+          ),
+        )
+        .returning({ id: subscribers.id });
       await db
         .update(subscribers)
         .set({
           status: "pending",
           consentText: input.consent,
           consentAt: at,
+          unsubscribedAt: null,
           updatedAt: at,
-          ...(recent ? {} : { confirmationSentAt: at }),
         })
         .where(eq(subscribers.id, row.id));
-      if (!recent) {
+      if (claimed) {
         const link = links(row.id);
         await deliver({
           kind: "confirmSubscription",
@@ -372,7 +398,7 @@ export function createAudience(
       // An unsubscribed address stays unsubscribed: an old confirmation
       // email can't sign someone back up.
       if (await confirmRow(row))
-        return { email: row.email, status: "confirmed" };
+        return { email: row.email, status: "confirmed", confirmedNow: true };
       return {
         email: row.email,
         status: row.status as SubscriptionState["status"],
@@ -389,7 +415,9 @@ export function createAudience(
           .update(subscribers)
           .set({ status: "unsubscribed", unsubscribedAt: at, updatedAt: at })
           .where(eq(subscribers.id, row.id));
-        await sync(row.email, false);
+        // Only addresses that once confirmed are in Loops; an upsert would
+        // add one that never did.
+        if (row.confirmedAt) await sync(row.email, false);
       }
       return { email: row.email, status: "unsubscribed" };
     },
@@ -586,8 +614,7 @@ export function createAudience(
             select
               to_char(days.day, 'YYYY-MM-DD') as day,
               (select count(*)::int from ${subscribers}
-                where ${subscribers.status} = 'confirmed'
-                  and (${subscribers.confirmedAt} at time zone 'utc')::date = days.day) as confirmed,
+                where (${subscribers.confirmedAt} at time zone 'utc')::date = days.day) as confirmed,
               (select count(*)::int from ${enquiries}
                 where (${enquiries.createdAt} at time zone 'utc')::date = days.day) as enquiries,
               (select count(*)::int from ${downloadRequests}
@@ -694,14 +721,17 @@ export function createAudience(
       ]);
     },
 
-    /** Erases a subscriber and their download requests. */
+    /** Erases a subscriber and their download requests, in Loops too. */
     async deleteSubscriber(id: string) {
       const [row] = await db
         .delete(subscribers)
         .where(eq(subscribers.id, id))
-        .returning({ email: subscribers.email });
+        .returning({
+          email: subscribers.email,
+          confirmedAt: subscribers.confirmedAt,
+        });
       if (!row) throw new AudienceError(404, "Subscriber not found");
-      await sync(row.email, false);
+      if (row.confirmedAt) await forget(row.email);
     },
 
     async enquiries(query: EnquiryListQuery) {
@@ -754,6 +784,17 @@ export function createAudience(
           row.message,
         ]),
       ]);
+    },
+
+    /** One enquiry, for a link to it that isn't on the list's page. */
+    async enquiry(id: string) {
+      const [row] = await db
+        .select()
+        .from(enquiries)
+        .where(eq(enquiries.id, id))
+        .limit(1);
+      if (!row) throw new AudienceError(404, "Enquiry not found");
+      return enquiryDto(row);
     },
 
     async setEnquiryStatus(id: string, status: EnquiryStatus, adminId: string) {

@@ -49,7 +49,8 @@ Admin → Audience leaves it out.
 3. Otherwise the row is set to `pending` with the new consent line, and the
    `confirmSubscription` email goes out with the confirm and unsubscribe links. A pending
    address isn't emailed again within `resendMinutes` (2), so repeat clicks can't flood an
-   inbox.
+   inbox. The send is claimed in a conditional `UPDATE`, so two signups at once send one
+   email. Signing up again after unsubscribing clears `unsubscribed_at`.
 
 **Tokens.** A subscriber's confirm and unsubscribe tokens are an HMAC of their id with
 `BETTER_AUTH_SECRET`, so every email ever sent keeps working. Only SHA-256 hashes are stored.
@@ -60,7 +61,7 @@ Download tokens are 32 random bytes per request, also stored as a hash. Rotating
 
 | Page | Calls | Says |
 | --- | --- | --- |
-| `/email/confirm?token=` | `POST /api/audience/confirm` | "You're subscribed", and tracks `subscription_confirmed` |
+| `/email/confirm?token=` | `POST /api/audience/confirm` | "You're subscribed". Tracks `subscription_confirmed` only when the answer has `confirmedNow`, so reopening the link doesn't count again |
 | `/email/unsubscribe?token=` | `POST /api/audience/unsubscribe` | "You're unsubscribed", with a Resubscribe button (`POST /api/audience/resubscribe`) |
 | `/email/download?token=` | `POST /api/audience/downloads/open` | The download's title and a button to it; records the first open and confirms a pending opt-in |
 
@@ -79,7 +80,9 @@ template as `unsubscribeUrl` for its footer. If you move to a provider that sets
 **Enquiries** (`contact`). The honeypot and `contactFillMs` (2.5 s) catch bots the same way. The
 enquiry is stored, then the `enquiry` email goes to `CONTACT_EMAIL`, or to every user with the
 admin role when it is unset. The email's `url` opens the enquiry in Admin → Audience, `replyTo`
-is the visitor's address, and `subject` and `body` carry the topic and message.
+is the visitor's address, and `subject` and `body` carry the topic and message. The admin page
+fetches a linked enquiry by id (`GET /api/admin/audience/enquiries/{id}`) when it isn't on the
+list's current page.
 
 **Downloads** (`requestDownload`). An unknown slug is a 404 ("This download isn't available
 right now"). Otherwise a request row is stored and the `download` email sends the link and the
@@ -99,7 +102,9 @@ Loops. Admin → Audience warns while any of the three templates is missing.
 
 **Loops audience sync.** With `LOOPS_AUDIENCE_SYNC=true` and `LOOPS_API_KEY` set, confirming
 puts the contact in Loops (`PUT /api/v1/contacts/update`, `subscribed: true`, with the
-source), and unsubscribing sets `subscribed: false`. A failed sync is logged and never undoes
+source). Unsubscribing an address that once confirmed sets `subscribed: false`; one that never
+confirmed was never sent, so it isn't added. Deleting a subscriber in Admin → Audience removes
+them from Loops too (`POST /api/v1/contacts/delete`). A failed sync is logged and never undoes
 the change. Transactional sends still use `addToAudience: false`.
 
 **Events.** The site tracks `subscribed` (with `source`), `subscription_confirmed`,

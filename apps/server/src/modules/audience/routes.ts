@@ -404,6 +404,25 @@ export function audienceRoutes(
       )
       .openapi(
         createRoute({
+          method: "get",
+          path: "/admin/audience/enquiries/{enquiryId}",
+          tags: adminTags,
+          security: signedIn,
+          request: { params: z.object({ enquiryId: z.string().max(200) }) },
+          responses: {
+            200: { description: "One enquiry", content: json(enquirySchema) },
+            404: errorResponse("Enquiry not found"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await guard(() => audience.enquiry(c.req.valid("param").enquiryId)),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
           method: "patch",
           path: "/admin/audience/enquiries/{enquiryId}",
           tags: adminTags,

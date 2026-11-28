@@ -208,7 +208,11 @@ test.describe("the email links' pages", () => {
   test("confirming says you're subscribed and is noindex", async ({ page }) => {
     await page.route("**/api/audience/confirm", (route) =>
       route.fulfill({
-        json: { email: "ada@example.com", status: "confirmed" },
+        json: {
+          email: "ada@example.com",
+          status: "confirmed",
+          confirmedNow: true,
+        },
       }),
     );
     await page.goto("/email/confirm?token=abcdefghijklmnopqrstuvwxyz");

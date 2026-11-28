@@ -80,6 +80,7 @@ import {
   downloadOptions,
   downloadsOptions,
   enquiriesOptions,
+  enquiryOptions,
   subscribersOptions,
 } from "./queries";
 import type { AudienceSearch, AudienceTab } from "./search";
@@ -567,7 +568,13 @@ function EnquiriesTab({ search, select, filter }: TabProps) {
   const list = useQuery(enquiriesOptions(search));
   const items = list.data?.enquiries ?? [];
   const index = items.findIndex((item) => item.id === search.selected);
-  const selected = items[index];
+  // A link from the owner's email may point past this page or filter.
+  const linked = useQuery({
+    ...enquiryOptions(search.selected ?? ""),
+    enabled: Boolean(search.selected) && list.isSuccess && index < 0,
+    retry: false,
+  });
+  const selected = items[index] ?? linked.data;
   const next = [
     ...items.slice(index + 1),
     ...items.slice(0, Math.max(index, 0)),

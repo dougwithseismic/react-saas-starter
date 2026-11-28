@@ -128,6 +128,8 @@ export const audienceTokenSchema = z.object({
 export const subscriptionStateSchema = z.object({
   email: z.string(),
   status: subscriberStatusSchema,
+  /** On confirm: true only for the call that did the confirming. */
+  confirmedNow: z.boolean().optional(),
 });
 export type SubscriptionState = z.infer<typeof subscriptionStateSchema>;
 

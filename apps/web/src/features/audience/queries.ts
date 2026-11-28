@@ -3,6 +3,7 @@ import {
   downloadDetailSchema,
   downloadListSchema,
   enquiryListSchema,
+  enquirySchema,
   subscriberListSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -51,6 +52,18 @@ export const enquiriesOptions = (search: ListSearch) =>
     queryFn: ({ signal }) =>
       api(audiencePath("enquiries", search), enquiryListSchema, signal),
     placeholderData: (previous) => previous,
+  });
+
+/** One enquiry: an emailed link to one that isn't on the list's page. */
+export const enquiryOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...audienceKey, "enquiry", id],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/audience/enquiries/${encodeURIComponent(id)}`,
+        enquirySchema,
+        signal,
+      ),
   });
 
 export const downloadsOptions = queryOptions({

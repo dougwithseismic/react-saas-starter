@@ -40,9 +40,12 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
   // Nothing leaves the process: Loops is a fake that records each call.
   const sent: Sent[] = [];
   const synced: { email: string; subscribed: boolean; source?: string }[] = [];
+  const forgotten: string[] = [];
   const loops = (async (url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     if (String(url).endsWith("/transactional")) sent.push(body);
+    else if (String(url).endsWith("/contacts/delete"))
+      forgotten.push(body.email);
     else synced.push(body);
     return new Response(JSON.stringify({ success: true }), { status: 200 });
   }) as typeof fetch;
@@ -148,13 +151,18 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     const confirmToken = token(confirmation?.dataVariables.url ?? "");
     assert.notEqual(row?.confirmTokenHash, confirmToken);
 
-    // Signing up again straight away doesn't send a second email.
-    await ok(
-      await call("POST", "/api/audience/subscribe", {
-        email: reader,
-        consent: "Email me",
-        ...human,
-      }),
+    // Signing up again straight away, even twice at once, doesn't send a
+    // second email.
+    await Promise.all(
+      [0, 1].map(async () =>
+        ok(
+          await call("POST", "/api/audience/subscribe", {
+            email: reader,
+            consent: "Email me",
+            ...human,
+          }),
+        ),
+      ),
     );
     assert.equal(sent.filter((m) => m.email === lower).length, 1);
 
@@ -167,12 +175,17 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       ).status,
       404,
     );
-    for (let i = 0; i < 2; i++)
+    // Only the call that confirms says so, so the goal counts once.
+    for (const confirmedNow of [true, undefined])
       assert.deepEqual(
         await ok(
           await call("POST", "/api/audience/confirm", { token: confirmToken }),
         ),
-        { email: lower, status: "confirmed" },
+        {
+          email: lower,
+          status: "confirmed",
+          ...(confirmedNow ? { confirmedNow } : {}),
+        },
       );
     assert.deepEqual(synced.at(-1), {
       email: lower,
@@ -244,6 +257,44 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       .where(eq(schema.subscribers.email, lower));
     assert.equal(row?.status, "unsubscribed");
     assert.ok(row?.unsubscribedAt);
+
+    // Signing up again clears the old unsubscribe.
+    await ok(
+      await call("POST", "/api/audience/subscribe", {
+        email: reader,
+        consent: "Email me again",
+        ...human,
+      }),
+    );
+    [row] = await db
+      .select()
+      .from(schema.subscribers)
+      .where(eq(schema.subscribers.email, lower));
+    assert.equal(row?.status, "pending");
+    assert.equal(row?.unsubscribedAt, null);
+    await ok(
+      await call("POST", "/api/audience/unsubscribe", {
+        token: unsubscribeToken,
+      }),
+    );
+
+    // An address that never confirmed isn't in Loops, so unsubscribing it
+    // doesn't add it there.
+    const stranger = address("stranger");
+    await ok(
+      await call("POST", "/api/audience/subscribe", {
+        email: stranger,
+        consent: "Email me",
+        ...human,
+      }),
+    );
+    const syncedBefore = synced.length;
+    await ok(
+      await call("POST", "/api/audience/unsubscribe", {
+        token: token(lastTo(stranger)?.dataVariables.unsubscribeUrl ?? ""),
+      }),
+    );
+    assert.equal(synced.length, syncedBefore);
 
     // Bots: the honeypot, a form sent too fast, or one without timing are
     // answered as a success and stored nowhere.
@@ -512,7 +563,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     );
     const exported = await call(
       "GET",
-      `/api/admin/audience/subscribers/export?q=${suffix}&status=unsubscribed`,
+      `/api/admin/audience/subscribers/export?q=${encodeURIComponent(lower)}&status=unsubscribed`,
       undefined,
       boss.cookie,
     );
@@ -565,6 +616,20 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       .from(schema.auditLog)
       .where(eq(schema.auditLog.targetId, enquiry?.id ?? ""));
     assert.equal(entry?.action, "enquiry.status_changed");
+    // The owner's email links to the enquiry by id.
+    assert.equal(
+      (
+        await ok(
+          await call(
+            "GET",
+            `/api/admin/audience/enquiries/${enquiry?.id}`,
+            undefined,
+            boss.cookie,
+          ),
+        )
+      ).status,
+      "handled",
+    );
 
     // Erasing a subscriber removes their requests too.
     await ok(
@@ -581,6 +646,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       .from(schema.downloadRequests)
       .where(eq(schema.downloadRequests.subscriberId, leadRow?.id ?? ""));
     assert.equal(left.length, 0);
+    assert.deepEqual(forgotten, [leadRow?.email]);
 
     // The forms share one budget per address; past it, a 429. Bot-shaped
     // posts, so nothing is stored while the budget runs down.

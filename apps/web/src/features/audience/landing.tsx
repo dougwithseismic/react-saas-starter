@@ -169,7 +169,8 @@ export function ConfirmPage({ token }: { token?: string }) {
   const confirm = usePostOnce(token, confirmSubscription);
   const tracked = useRef(false);
   useEffect(() => {
-    if (confirm.data?.status !== "confirmed" || tracked.current) return;
+    // Only the visit that confirmed counts; reopening the link doesn't.
+    if (!confirm.data?.confirmedNow || tracked.current) return;
     tracked.current = true;
     analytics.track("subscription_confirmed");
   }, [confirm.data]);
