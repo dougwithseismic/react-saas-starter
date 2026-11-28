@@ -45,9 +45,8 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 31 — Analytics and events, measured first-party: an event registry in code, every
   event captured to Postgres (and PostHog when set), sessions, bounces, Admin → Analytics and a
   conversion query (live 2026-11-28, 599ae72; migration 0011)
-- [~] PRD 32 — Experiments on measured events: goals from the registry with any/all, a measured
-  baseline, tooltips on allocation, and a full New experiment page (building since 2026-11-28,
-  autopilot; after PRD 31)
+- [x] PRD 32 — Experiments on measured events: goals from the registry with any/all, a measured
+  baseline, tooltips on allocation, and a full New experiment page (live 2026-11-28, 58f77af)
 
 ## UX
 

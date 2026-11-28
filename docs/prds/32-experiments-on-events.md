@@ -66,4 +66,12 @@ modal. With PRD 31 every event is registered and measured, so experiments should
 
 ## Implementation Notes
 
-_Filled in after shipping._
+Shipped 2026-11-28 as 58f77af (no migration: goals are jsonb).
+
+- `experimentGoalSchema` gains `events` (`eventGoalShape`: any/all of one to five goal steps). The four older types still count; `toEventGoal` shows them as events in the builder.
+- The server counts event goals: `recordEvent` is registered with the event store's `onRecorded` in `createApp`; `settle` checks the whole goal in SQL over `analytics_events` at or after assignment, for the visitor, its account and accounts it signed in as. `settleAccount` re-checks on sign-up and sign-in. Running events-goal tests are cached for 5 seconds and cleared by create/update/remove/act.
+- The call-to-action template's goal is `link_clicked` equals the button's address, cleaned like stored clicks (`cleanHref` against `APP_ORIGIN`).
+- `/admin/experiments/new` replaces the dialog: templates, name, hypothesis, page, what changes, `GoalBuilder`, traffic cards with tooltips, and the estimate seeded from the 28-day measured conversion (debounced; 3% below 100 visitors).
+- Review fixes before shipping: goal autosave no longer overwrites in-flight typing or saves on open; an unfiltered "Viewed a page" step is refused.
+- Production check: the new page's chunk and the server's settle code are deployed, `/api/events` answers 204, and `/api/changelog` leads with this entry. No event-goal test is running in production yet, so there are no conversion numbers.
+- Open: no production numbers until an admin starts an events-goal test.
