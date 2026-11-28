@@ -33,4 +33,19 @@ keeping a second copy anywhere.
 
 ## Implementation Notes
 
-To be filled in after shipping.
+Shipped 2026-11-28 (9ef2113), live at https://starter.withseismic.com/changelog.
+
+- `parseChangelog` in contracts; `apps/server/src/modules/changelog` serves `GET /api/changelog`
+  (`public, max-age=300`), reading the file once (every request in development). The server
+  image copies `CHANGELOG.md`.
+- `ChangelogFeed` block and the `changelog` template page; the header's Home link made way for
+  Changelog, which also sits under Resources in the footer.
+- Only bullets that start with "Try it:" become `tryIt`; one that mentions it midway stays a
+  point so its sentence reads whole.
+- Production: the page was inserted and the header and footer patched (draft and published)
+  through `railway ssh`, with Doug's admin as `updated_by`. 2 days, 14 entries on launch.
+- Found while checking: the editor's Sections list offered SiteNav and SiteFooter, so a page could
+  hold a second header (the local home page had one). Fixed in 09832d0: not insertable, and
+  public rendering drops them from page bodies.
+- Open: no agent tool reads the changelog yet; the editor still shows a stray header block in a
+  page so an admin can delete it.
