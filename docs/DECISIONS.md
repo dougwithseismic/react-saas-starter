@@ -5,11 +5,10 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
 ## How autopilot runs here
 
 - **Status:** Running (since 2026-11-28).
-- **Ship rights:** on 2026-11-28 the user said "push it all brother", and `main` was pushed to
-  GitHub; later that day they asked for the starter.withseismic.com domains to be "all sorted"
-  and the push that deploys them went out. Standing rights aren't confirmed: commit in the
-  worktree, merge into `main` locally, and ask before the next push or any deploy.
-  "Confirm ship rights" is under Needs you in `docs/BACKLOG.md`.
+- **Ship rights:** granted on 2026-11-28 ("i give you ship rights yes."). Autopilot may push to
+  GitHub's `main`, merge and deploy to the Railway project below without asking, and install or
+  patch site pages in production through `railway ssh`. Never bypass branch protection, and
+  never set passwords or secrets: the user sets those.
 - **Base branch:** `main`. Claims are made in `docs/BACKLOG.md` on the base branch.
 - **Deploy targets:** Railway project `react-saas-starter` (5e10994d-94a2-407d-b5b7-fba9ca0ad710),
   environment `production` (1ef231c6-3448-4b89-80f3-68bfd6a6d413), services `web`, `server` and

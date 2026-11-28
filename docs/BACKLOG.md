@@ -1,14 +1,11 @@
 # Backlog
 
 `[ ]` to do · `[~]` shipped up to a seam, or being built · `[x]` complete for users end to end.
-Everything through 2026-11-28 is pushed to GitHub's `main`; nothing is deployed yet (see
-`docs/DECISIONS.md`).
+Everything through 2026-11-28 is pushed to GitHub's `main` and deployed to
+https://starter.withseismic.com (see `docs/DECISIONS.md`).
 
 ## Needs you
 
-- **Confirm ship rights.** May autopilot push to GitHub, merge and deploy without asking? You
-  asked for one push on 2026-11-28; until you confirm, later work is merged locally and pushed
-  when you ask. Unblocks every launch-bar item that needs production.
 - **Stripe live keys**, when you're ready to take real money.
 
 ## Launch bar
@@ -32,18 +29,16 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 20 — Admin panel and page editor
 - [x] PRD 21 — Editable marketing site
 - [~] PRD 22 — Experiments (pushed 2026-11-28; Layers doesn't list Split test arms yet)
-- [~] PRD 23 — Nestable layout primitives in the site editor (pushed 2026-11-28; not
-  deployed)
-- [ ] PRD 24 — Public changelog page and "what's new" marker
+- [x] PRD 23 — Nestable layout primitives in the site editor
+- [~] PRD 24 — Public changelog page and "what's new" marker (building since 2026-11-28, lead)
 - [ ] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
   action and the pricing layout, plus a sample-size estimate on the create dialog
 - [~] PRD 26 — Experiments dashboard (pushed 2026-11-28; flags aren't emailed yet)
-- [~] PRD 27 — Affiliate program, fleshed out: dashboards over time, campaign tags, link builder,
-  per-affiliate rates, fraud flags, emails, an editable program page (pushed 2026-11-28; not deployed)
-- [~] PRD 28 — Handbook for builders and their agents at Admin → Docs (pushed 2026-11-28, with the
-  agent tools page and handbook tools; not deployed)
-- [~] PRD 29 — Agent tools over WebMCP and an MCP endpoint, hosted by the backend (pushed
-  2026-11-28; not deployed)
+- [x] PRD 27 — Affiliate program, fleshed out: dashboards over time, campaign tags, link builder,
+  per-affiliate rates, fraud flags, emails, an editable program page
+- [x] PRD 28 — Handbook for builders and their agents at Admin → Docs, with the agent tools page
+  and handbook tools
+- [x] PRD 29 — Agent tools over WebMCP and an MCP endpoint, hosted by the backend
 
 ## UX
 
