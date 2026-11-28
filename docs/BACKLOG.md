@@ -53,8 +53,30 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] Admin impersonation with a reason and banner, bans, ending sessions, a passkey step-up for
   every admin change, and an append-only audit log at Admin → Audit (live 2026-11-28, 42a10cb;
   migration 0014)
-- [ ] Content roadmap: everything a product needs to do what `docs/content-roadmap.md` preaches,
-  starting with HTML crawlers can read (`docs/content-roadmap-checklist.md`)
+
+### Wave: present online (the content roadmap, `docs/content-roadmap-checklist.md`)
+
+Lanes run side by side. Shared append-only registries (changelog, `reservedPaths`,
+`siteBlockNames`, `features/site/registry.ts`, `analyticsEvents`, audit rules) resolve on rebase.
+
+| Lane | Rows | Owns | Ports (web/api) | Dev/test DBs | Migration |
+| --- | --- | --- | --- | --- | --- |
+| A | PRD 33 | `deploy/`, `apps/web/src/main.tsx`, `entry-server.tsx`, router factory, `modules/seo`, `features/site/page.tsx`, `queries.ts` | 4700/4701 | `starter_seo_*` | 0017 |
+| B | PRD 34 | `modules/answers`, `features/answers`, answers admin, `AnswerCards` block | 4500/4501 | `starter_ans_*` | 0015 |
+| C | PRD 35 | `modules/audience`, `features/audience`, signup/download/contact blocks | 4600/4601 | `starter_aud_*` | 0016 |
+| D | PRD 36 | `features/tools`, `BookCall` block | 4800/4801 | `starter_tool_*` | none |
+
+- [~] PRD 33 — A site crawlers and assistants can read: server-rendered HTML, true 404s, head
+  tags and JSON-LD, robots, sitemap, llms.txt, site settings, slug redirects, share images
+  (building since 2026-11-28, autopilot lead, lane A)
+- [~] PRD 34 — Answers library: answer pages, library with search, topics, authors, RSS, admin
+  editor with live preview (building since 2026-11-28, side session, lane B)
+- [~] PRD 35 — Audience: email signups with double opt-in, contact enquiries, gated downloads,
+  Admin → Audience (building since 2026-11-28, side session, lane C)
+- [~] PRD 36 — Free tools (sample-size and revenue calculators) and a booking block (building
+  since 2026-11-28, side session, lane D)
+- [ ] PRD 37 — Comparison pages and case studies
+- [ ] PRD 38 — Measuring content: first touch, content report, funnels, stale pages
 
 ## UX
 
@@ -69,3 +91,4 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - Personalisation rules (show a variant to a segment instead of testing)
 - Affiliate coupon codes (a Stripe promotion code per affiliate, attributed from the invoice)
 - Personal access tokens for the MCP endpoint (Better Auth's API key plugin)
+- Hydrate the server-rendered HTML instead of replacing it (after PRD 33 proves parity)
