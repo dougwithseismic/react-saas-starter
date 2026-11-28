@@ -7,6 +7,11 @@
 # terminates TLS), point API_UPSTREAM at the server's private domain, and set
 # TRUSTED_PROXIES so the client address comes from the edge's X-Real-IP.
 #
+# Pages: every address that isn't a file goes to the server, which renders
+# public pages with the web app's own components (PRD 33). Set
+# WEB_TEMPLATE_URL on the server to this service's private address so it can
+# read the built index.html.
+#
 # Optional hosts of their own, both pointed at this service:
 # - API_HOST (api.example.com): every path goes to the API, and / opens its
 #   reference at /docs.
@@ -49,9 +54,46 @@
 		import api
 	}
 
-	handle {
+	# Files the web build made (assets, index.html, the manifest) come from
+	# here. "/" is a directory, so it goes on to the server like any page.
+	@file {
+		file {
+			root /srv
+		}
+		not path /
+	}
+	handle @file {
 		root * /srv
-		try_files {path} /index.html
+		file_server
+	}
+
+	# Every page address goes to the server, which renders public pages as
+	# HTML (PRD 33) and answers the app shell for the app's own paths. When
+	# it isn't rendering (no WEB_TEMPLATE_URL) it says so with X-Render: off.
+	# The shell is served from here then, for any answer without X-Render (a
+	# server older than this file), and when the server is down.
+	handle {
+		reverse_proxy {$API_UPSTREAM:server:4301} {
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Render-Request 1
+			@off header X-Render off
+			handle_response @off {
+				root * /srv
+				rewrite * /index.html
+				file_server
+			}
+			@unmarked header !X-Render
+			handle_response @unmarked {
+				root * /srv
+				rewrite * /index.html
+				file_server
+			}
+		}
+	}
+
+	handle_errors 502 503 504 {
+		root * /srv
+		rewrite * /index.html
 		file_server
 	}
 }

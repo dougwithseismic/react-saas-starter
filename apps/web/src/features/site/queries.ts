@@ -3,6 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
+import { ssrContext } from "../../lib/ssr";
 import {
   assignOptions,
   experimentIdsFor,
@@ -51,8 +52,11 @@ export async function loadSite(
 ) {
   const data = await queryClient.ensureQueryData(siteOptions(pathname));
   const ids = experimentIdsFor(data?.experiments ?? [], search);
-  if (ids.length > 0 && !preload)
+  // A server render shows the control: bots get it, and the browser swaps in
+  // the visitor's arm before showing the test (see SplitTest).
+  if (ids.length > 0 && !preload && !ssrContext())
     await queryClient
       .ensureQueryData(assignOptions(ids, previewFromSearch(search)))
       .catch(() => undefined);
+  return data;
 }

@@ -1,5 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Database } from "@repo/db";
+import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
@@ -45,6 +46,14 @@ import {
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
+import { createPages } from "./modules/pages/service.js";
+import { createRenderer } from "./modules/seo/renderer.js";
+import { seoRoutes } from "./modules/seo/routes.js";
+import {
+  pagesIdentity,
+  pagesSource,
+  publishedPages,
+} from "./modules/seo/sources.js";
 import { apiRoutes } from "./routes/index.js";
 export function createApp(
   db: Database,
@@ -109,6 +118,26 @@ export function createApp(
   app.use("/api/*", impersonationGuard(auth));
   app.use("/api/*", requirePasskeyStepUp(auth, db, env));
   app.use("/api/*", auditChanges(auth, audit));
+  // Public pages rendered on the server (PRD 33), cached for a minute. Any
+  // admin change (a publish, a test started) clears them, so it shows at once.
+  const renderer = createRenderer({
+    origin: env.APP_ORIGIN,
+    templateUrl: env.WEB_TEMPLATE_URL,
+    entry: env.WEB_SSR_ENTRY,
+    logger,
+    // Signed out on purpose: a rendered page never holds anyone's data.
+    fetchApi: (path) =>
+      Promise.resolve(
+        app.request(path, { headers: { Accept: "application/json" } }),
+      ),
+  });
+  const clearRendered: MiddlewareHandler = async (c, next) => {
+    await next();
+    if (c.req.method !== "GET" && c.res.ok) renderer.clear();
+  };
+  // Admin screens and the agent tools are where pages and tests change.
+  app.use("/api/admin/*", clearRendered);
+  app.use("/api/mcp", clearRendered);
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -132,12 +161,14 @@ export function createApp(
       },
     ],
   });
+  const pages = createPages(db);
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
       handbook,
       events,
       audit,
+      pages,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -166,6 +197,18 @@ export function createApp(
     },
   );
   registerDocumentation(app, auth);
+  // Public pages as HTML, and the files crawlers read (PRD 33). Last, so
+  // every API route matches first.
+  const published = publishedPages(pages);
+  app.route(
+    "/",
+    seoRoutes({
+      origin: env.APP_ORIGIN,
+      sources: [pagesSource(published)],
+      identity: pagesIdentity(published),
+      renderer,
+    }),
+  );
   app.notFound((c) =>
     c.json(
       {

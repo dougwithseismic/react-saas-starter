@@ -1,0 +1,245 @@
+/*
+ * Server-rendered pages (PRD 33). The web app builds a render bundle
+ * (`apps/web/src/entry-server.tsx`); this module loads it, renders a public
+ * address with it, and writes the result into the web app's own built
+ * index.html, fetched from the web service so its asset names always match
+ * what that service serves. Anything that goes wrong falls back to the plain
+ * app shell, so a render bug never takes a page down.
+ */
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { type Head, headHtml } from "@repo/contracts";
+import type { Logger } from "../../lib/logger.js";
+
+/** What the web bundle's `render` returns (see entry-server.tsx). */
+export type RenderResult = {
+  status: number;
+  html: string;
+  head: Head;
+  css: string;
+  state: unknown;
+  holdMain: boolean;
+};
+export type RenderFunction = (input: {
+  url: string;
+  origin: string;
+  fetch: (path: string, init?: RequestInit) => Promise<Response>;
+}) => Promise<RenderResult>;
+
+type Template = { html: string; css: string[] };
+export type RenderedPage = { status: number; html: string };
+
+type Options = {
+  origin: string;
+  /** The web service's address, serving index.html and the manifest. */
+  templateUrl?: string;
+  /** The render bundle's path, or a render function (tests). */
+  entry?: string | RenderFunction;
+  /** Serves `/api/...` in-process for the render. */
+  fetchApi: (path: string) => Promise<Response>;
+  logger?: Pick<Logger, "error" | "warn">;
+  load?: typeof fetch;
+  now?: () => number;
+};
+
+const templateTtl = 10_000;
+const pageTtl = 60_000;
+const maxPages = 300;
+
+/** The bundle above the server's own folder, from source, build or image. */
+export function findSsrEntry(given?: string) {
+  if (given) return resolve(given);
+  const starts = [dirname(fileURLToPath(import.meta.url)), process.cwd()];
+  for (const start of starts) {
+    let dir = start;
+    for (let depth = 0; depth < 8; depth += 1) {
+      const candidate = join(dir, "apps", "web", "dist-ssr", "entry-server.js");
+      if (existsSync(candidate)) return candidate;
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return null;
+}
+
+// Scripts and styles the rendered page carries. `ssr-js` marks a browser
+// that runs scripts, so a page with an experiment hides its main content
+// until the client has drawn the visitor's arm; without scripts (crawlers)
+// it shows the control.
+const holdStyle =
+  "<style>.ssr-js #root[data-ssr-hold] main{visibility:hidden}</style>" +
+  "<script>document.documentElement.classList.add('ssr-js')</script>";
+
+function json(value: unknown) {
+  return JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(" ", "\\u2028")
+    .replaceAll(" ", "\\u2029");
+}
+
+type Manifest = Record<string, { css?: string[]; imports?: string[] }>;
+// The chunks a server-rendered page uses: the app and the site page. Lazy
+// chunks (the editor, admin screens) keep their styles until they load.
+const renderedChunks = ["index.html", "src/features/site/page.tsx"];
+
+/** Stylesheets of the given chunks and everything they import. */
+export function stylesFor(manifest: Manifest, keys: string[]) {
+  const css = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (key: string) => {
+    const chunk = manifest[key];
+    if (!chunk || seen.has(key)) return;
+    seen.add(key);
+    for (const file of chunk.css ?? []) css.add(`/${file}`);
+    for (const next of chunk.imports ?? []) visit(next);
+  };
+  for (const key of keys) visit(key);
+  return [...css];
+}
+
+/** The shell's own title and description give way to the page's. */
+function withoutDefaultHead(html: string) {
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/, "")
+    .replace(/<meta name="description"[^>]*>/, "");
+}
+
+export function composePage(template: Template, result: RenderResult) {
+  const links = template.css
+    .filter((href) => !template.html.includes(href))
+    .map((href) => `<link rel="stylesheet" crossorigin href="${href}">`)
+    .join("");
+  const head =
+    headHtml(result.head) +
+    links +
+    (result.css ? `<style data-layers-ssr>${result.css}</style>` : "") +
+    (result.holdMain ? holdStyle : "");
+  const root = `<div id="root" data-ssr${result.holdMain ? " data-ssr-hold" : ""}>${result.html}</div>`;
+  // Replacer functions, so a "$" in page text is never read as a pattern.
+  return withoutDefaultHead(template.html)
+    .replace("</head>", () => `${head}</head>`)
+    .replace(/<div id="boot-loading"[^>]*><\/div>/, "")
+    .replace('<div id="root"></div>', () => root)
+    .replace(
+      "</body>",
+      () =>
+        `<script id="__SSR__" type="application/json">${json(result.state)}</script></body>`,
+    );
+}
+
+/** The plain app shell, for app paths and as the fallback. */
+export function composeShell(template: Template, noindex: boolean) {
+  return noindex
+    ? template.html.replace(
+        "</head>",
+        '<meta name="robots" content="noindex"></head>',
+      )
+    : template.html;
+}
+
+export function createRenderer(options: Options) {
+  const load = options.load ?? fetch;
+  const now = options.now ?? Date.now;
+  let template: { value: Template; at: number } | null = null;
+  let renderFn: Promise<RenderFunction | null> | null = null;
+  const cache = new Map<string, { page: RenderedPage; at: number }>();
+
+  async function readTemplate(): Promise<Template | null> {
+    if (!options.templateUrl) return null;
+    if (template && now() - template.at < templateTtl) return template.value;
+    const base = options.templateUrl.replace(/\/+$/, "");
+    try {
+      const [htmlResponse, manifestResponse] = await Promise.all([
+        load(`${base}/index.html`),
+        load(`${base}/.vite/manifest.json`).catch(() => null),
+      ]);
+      if (!htmlResponse.ok)
+        throw new Error(`index.html: ${htmlResponse.status}`);
+      const html = await htmlResponse.text();
+      const manifest = manifestResponse?.ok
+        ? ((await manifestResponse.json()) as Manifest)
+        : {};
+      const css = stylesFor(manifest, renderedChunks);
+      template = { value: { html, css }, at: now() };
+    } catch (error) {
+      options.logger?.warn(
+        { err: error },
+        "Couldn't fetch the web app's index.html",
+      );
+      // Keep serving the last good copy.
+      if (template) template.at = now();
+    }
+    return template?.value ?? null;
+  }
+
+  function renderer() {
+    if (!renderFn) {
+      const entry = options.entry;
+      renderFn =
+        typeof entry === "function"
+          ? Promise.resolve(entry)
+          : (async () => {
+              const path = entry ?? findSsrEntry();
+              if (!path || !existsSync(path)) return null;
+              try {
+                const module = (await import(pathToFileURL(path).href)) as {
+                  render: RenderFunction;
+                };
+                return module.render;
+              } catch (error) {
+                options.logger?.error(
+                  { err: error },
+                  "Couldn't load the render bundle",
+                );
+                // Try again on the next request.
+                renderFn = null;
+                return null;
+              }
+            })();
+    }
+    return renderFn;
+  }
+
+  return {
+    /** Whether pages can be rendered at all (a template address is set). */
+    enabled: Boolean(options.templateUrl),
+    async shell(noindex: boolean): Promise<string | null> {
+      const value = await readTemplate();
+      return value ? composeShell(value, noindex) : null;
+    },
+    /** A public address as HTML, or null when there is no template. */
+    async page(url: string): Promise<RenderedPage | null> {
+      const value = await readTemplate();
+      if (!value) return null;
+      const hit = cache.get(url);
+      if (hit && now() - hit.at < pageTtl) return hit.page;
+      const render = await renderer();
+      if (!render) return { status: 200, html: composeShell(value, false) };
+      try {
+        const result = await render({
+          url,
+          origin: options.origin,
+          fetch: (path) => options.fetchApi(path),
+        });
+        const page = {
+          status: result.status,
+          html: composePage(value, result),
+        };
+        if (cache.size >= maxPages)
+          cache.delete(cache.keys().next().value as string);
+        cache.set(url, { page, at: now() });
+        return page;
+      } catch (error) {
+        options.logger?.error({ err: error, url }, "Server render failed");
+        return { status: 200, html: composeShell(value, false) };
+      }
+    },
+    /** Forget rendered pages (after a publish). */
+    clear() {
+      cache.clear();
+    },
+  };
+}
+export type Renderer = ReturnType<typeof createRenderer>;

@@ -142,6 +142,20 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(12).optional(),
   ),
+  // Server-rendered pages (PRD 33). Where the web app's built index.html is
+  // served (the web service's private address; it also serves the
+  // manifest). Unset, public pages aren't rendered here and the web
+  // service answers them with the app shell.
+  WEB_TEMPLATE_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
+  // The web app's server render bundle. Unset, the server looks for
+  // apps/web/dist-ssr/entry-server.js above its own folder.
+  WEB_SSR_ENTRY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

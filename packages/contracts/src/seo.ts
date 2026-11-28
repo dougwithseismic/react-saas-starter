@@ -1,0 +1,326 @@
+// What search engines, assistants and share cards read about a page (PRD 33):
+// the head tags, the structured data and the page's plain text. The browser
+// and the server build them with the same functions, so the HTML the server
+// sends and the head the browser keeps after navigating always agree.
+
+import { plans } from "./billing.js";
+import { homeSlug, notFoundSlug, pagePath } from "./site.js";
+
+/** A head entry in TanStack Router's `head` format. */
+export type HeadMeta =
+  | { title: string }
+  | { name: string; content: string }
+  | { property: string; content: string }
+  | { "script:ld+json": Record<string, unknown> };
+export type HeadLink = {
+  rel: string;
+  href: string;
+  type?: string;
+  title?: string;
+};
+export type Head = { meta: HeadMeta[]; links: HeadLink[] };
+
+/** The site's own name and summary, until Admin → Site settings sets them. */
+export const siteDefaults = {
+  name: "SaaS Starter",
+  summary:
+    "A React SaaS starter with accounts, billing, affiliates, an admin panel, a page editor and A/B tests.",
+} as const;
+
+/** Bots the default robots.txt welcomes by name (search and assistants). */
+export const welcomedBots = [
+  "Googlebot",
+  "Bingbot",
+  "GPTBot",
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "ClaudeBot",
+  "Claude-SearchBot",
+  "PerplexityBot",
+] as const;
+
+/** An absolute URL on the site, without a query or trailing slash. */
+export function absoluteUrl(origin: string, path: string) {
+  const clean = path.split(/[?#]/)[0] || "/";
+  const trimmed = clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
+  return `${origin.replace(/\/+$/, "")}${trimmed}`;
+}
+
+type HeadInput = {
+  origin: string;
+  path: string;
+  title: string;
+  description: string;
+  siteName?: string;
+  /** A share image; defaults to the generated card for the path. */
+  image?: string;
+  type?: "website" | "article" | "profile";
+  noindex?: boolean;
+  structuredData?: Record<string, unknown>[];
+};
+
+/** Title, description, canonical, Open Graph, Twitter and JSON-LD for a page. */
+export function headFor(input: HeadInput): Head {
+  const url = absoluteUrl(input.origin, input.path);
+  const path = new URL(url).pathname;
+  const siteName = input.siteName ?? siteDefaults.name;
+  const image =
+    input.image ??
+    absoluteUrl(input.origin, `/og${path === "/" ? "/home" : path}.png`);
+  const meta: HeadMeta[] = [
+    { title: input.title },
+    { name: "description", content: input.description },
+    { property: "og:title", content: input.title },
+    { property: "og:description", content: input.description },
+    { property: "og:type", content: input.type ?? "website" },
+    { property: "og:url", content: url },
+    { property: "og:site_name", content: siteName },
+    { property: "og:image", content: image },
+    { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:title", content: input.title },
+    { name: "twitter:description", content: input.description },
+    { name: "twitter:image", content: image },
+  ];
+  if (input.noindex) meta.push({ name: "robots", content: "noindex" });
+  for (const data of input.structuredData ?? [])
+    meta.push({ "script:ld+json": data });
+  return {
+    meta,
+    links: input.noindex ? [] : [{ rel: "canonical", href: url }],
+  };
+}
+
+/** Breadcrumbs from the home page down to this path, for BreadcrumbList. */
+export function breadcrumbs(
+  origin: string,
+  trail: { name: string; path: string }[],
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: trail.map((crumb, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: crumb.name,
+      item: absoluteUrl(origin, crumb.path),
+    })),
+  };
+}
+
+type ContentNode = {
+  type: { resolvedName: string };
+  props: Record<string, unknown>;
+  nodes: string[];
+  linkedNodes?: Record<string, string>;
+  hidden?: boolean;
+};
+type Content = Record<string, ContentNode>;
+
+/** Nodes from ROOT in reading order, skipping hidden ones. */
+function walk(content: Content) {
+  const order: ContentNode[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const node = content[id];
+    if (!node || node.hidden) return;
+    order.push(node);
+    for (const child of [
+      ...node.nodes,
+      ...Object.values(node.linkedNodes ?? {}),
+    ])
+      visit(child);
+  };
+  visit("ROOT");
+  return order;
+}
+
+// Props that hold settings rather than words.
+const settingKeys = new Set([
+  "href",
+  "src",
+  "icon",
+  "tone",
+  "anchor",
+  "variant",
+  "style",
+  "nav",
+  "tag",
+  "motion",
+  "effect",
+  "layout",
+  "align",
+  "kind",
+  "id",
+  "type",
+  "preset",
+  "image",
+  "logo",
+  "video",
+  "joined",
+  "experimentId",
+  "key",
+]);
+const notWords = /^(#|\/|https?:|mailto:|[a-z]+(-[a-z]+)*$|\d+(px|%|rem)?$)/;
+
+function collect(value: unknown, out: string[], depth = 0) {
+  if (depth > 8) return;
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (text.length > 1 && !notWords.test(text)) out.push(text);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collect(item, out, depth + 1);
+  } else if (value && typeof value === "object") {
+    for (const [key, item] of Object.entries(value))
+      if (!settingKeys.has(key)) collect(item, out, depth + 1);
+  }
+}
+
+/** A page's words in reading order, one block per line (for llms-full.txt). */
+export function pageText(content: Content): string {
+  const lines: string[] = [];
+  for (const node of walk(content)) {
+    const words: string[] = [];
+    collect(node.props, words);
+    lines.push(...words);
+  }
+  return [...new Set(lines)].join("\n");
+}
+
+/** Question and answer pairs from every FAQ on the page. */
+export function faqItems(content: Content) {
+  const items: { question: string; answer: string }[] = [];
+  for (const node of walk(content)) {
+    if (node.type.resolvedName !== "FaqList") continue;
+    const list = node.props.items;
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const { question, answer } = (item ?? {}) as Record<string, unknown>;
+      if (typeof question === "string" && typeof answer === "string")
+        items.push({ question, answer });
+    }
+  }
+  return items;
+}
+
+function priceNumber(price: string) {
+  const match = /([\d.]+)/.exec(price.replaceAll(",", ""));
+  return match ? match[1] : "0";
+}
+
+type SitePageInput = {
+  origin: string;
+  slug: string;
+  title: string;
+  description: string;
+  content: Content;
+  siteName?: string;
+  /** The page's last publish, for the sitemap and Article-like dates. */
+  publishedAt?: string;
+};
+
+/** Structured data for a site page, by what the page is and holds. */
+export function sitePageStructuredData(input: SitePageInput) {
+  const siteName = input.siteName ?? siteDefaults.name;
+  const origin = input.origin;
+  const data: Record<string, unknown>[] = [];
+  if (input.slug === homeSlug) {
+    data.push(
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: siteName,
+        url: absoluteUrl(origin, "/"),
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        name: siteName,
+        url: absoluteUrl(origin, "/"),
+        description: input.description,
+      },
+    );
+  } else if (input.slug !== notFoundSlug) {
+    const trail = [{ name: "Home", path: "/" }];
+    const parts = input.slug.split("/");
+    parts.forEach((part, index) => {
+      const path = `/${parts.slice(0, index + 1).join("/")}`;
+      trail.push({
+        name:
+          index === parts.length - 1 ? input.title : part.replaceAll("-", " "),
+        path,
+      });
+    });
+    data.push(breadcrumbs(origin, trail));
+  }
+  const faqs = faqItems(input.content);
+  if (faqs.length > 0)
+    data.push({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: faqs.map((faq) => ({
+        "@type": "Question",
+        name: faq.question,
+        acceptedAnswer: { "@type": "Answer", text: faq.answer },
+      })),
+    });
+  if (
+    walk(input.content).some(
+      (node) => node.type.resolvedName === "PricingPlans",
+    )
+  )
+    data.push({
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: siteName,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: absoluteUrl(origin, pagePath(input.slug)),
+      offers: Object.values(plans).map((plan) => ({
+        "@type": "Offer",
+        name: plan.name,
+        description: plan.description,
+        price: priceNumber(plan.price),
+        priceCurrency: "USD",
+      })),
+    });
+  return data;
+}
+
+/** Escapes text for HTML element content and attribute values. */
+export function escapeHtml(text: string) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/** Head entries as HTML, for the server's first response. */
+export function headHtml(head: Head, marker = "data-ssr-head") {
+  const out: string[] = [];
+  for (const entry of head.meta) {
+    if ("title" in entry)
+      out.push(`<title ${marker}>${escapeHtml(entry.title)}</title>`);
+    else if ("script:ld+json" in entry)
+      out.push(
+        `<script type="application/ld+json" ${marker}>${JSON.stringify(entry["script:ld+json"]).replaceAll("<", "\\u003c")}</script>`,
+      );
+    else if ("name" in entry)
+      out.push(
+        `<meta ${marker} name="${escapeHtml(entry.name)}" content="${escapeHtml(entry.content)}">`,
+      );
+    else
+      out.push(
+        `<meta ${marker} property="${escapeHtml(entry.property)}" content="${escapeHtml(entry.content)}">`,
+      );
+  }
+  for (const link of head.links)
+    out.push(
+      `<link ${marker} ${Object.entries(link)
+        .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`)
+        .join(" ")}>`,
+    );
+  return out.join("");
+}

@@ -1,0 +1,95 @@
+import { reservedPaths } from "@repo/contracts";
+import { Hono } from "hono";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  collect,
+  defaultIdentity,
+  llmsFullTxt,
+  llmsTxt,
+  robotsTxt,
+  type SeoSource,
+  type SiteIdentity,
+  sitemapXml,
+} from "./files.js";
+import type { Renderer } from "./renderer.js";
+
+type Deps = {
+  origin: string;
+  renderer: Renderer;
+  sources: SeoSource[];
+  identity?: () => Promise<SiteIdentity>;
+};
+
+// Paths the API and its docs own; never rendered as pages.
+const backendPath = /^\/(api|docs|openapi\.json|health|r)(\/|$)/;
+const appPath = new RegExp(`^/(${reservedPaths.join("|")})(/|$)`);
+// Files and anything with an extension other than a page.
+const filePath = /\.[a-z0-9]{1,8}$/i;
+
+// Every answer the web service's Caddy gets from here says it came from this
+// module. Caddy serves the shell for anything unmarked (a server that predates
+// this module) or marked off (not rendering).
+const answered = { "X-Render": "on" };
+const text = (type: string) => ({
+  ...answered,
+  "Content-Type": `${type}; charset=utf-8`,
+  "Cache-Control": "public, max-age=300",
+});
+
+export function seoRoutes(deps: Deps) {
+  const identity = deps.identity ?? (async () => defaultIdentity);
+  const app = new Hono<AppEnv>();
+  app.get("/robots.txt", async (c) =>
+    c.body(robotsTxt(deps.origin, await identity()), 200, text("text/plain")),
+  );
+  app.get("/sitemap.xml", async (c) =>
+    c.body(
+      sitemapXml(deps.origin, await collect(deps.sources)),
+      200,
+      text("application/xml"),
+    ),
+  );
+  app.get("/llms.txt", async (c) =>
+    c.body(
+      llmsTxt(deps.origin, await identity(), await collect(deps.sources)),
+      200,
+      text("text/plain"),
+    ),
+  );
+  app.get("/llms-full.txt", async (c) =>
+    c.body(
+      llmsFullTxt(deps.origin, await identity(), await collect(deps.sources)),
+      200,
+      text("text/plain"),
+    ),
+  );
+  // Every other page address: rendered on the server (public pages) or the
+  // app shell (the app's own paths). Off until WEB_TEMPLATE_URL is set.
+  app.get("*", async (c, next) => {
+    const path = c.req.path;
+    // Only the web service's Caddy asks for pages (see deploy/Caddyfile).
+    if (!c.req.header("X-Render-Request") || backendPath.test(path))
+      return next();
+    // Not rendering here: the web service serves the shell itself.
+    const off = () => c.body(null, 200, { "X-Render": "off" });
+    // A file the web build doesn't have is missing, not a page.
+    if (filePath.test(path)) return c.body("Not found", 404, answered);
+    if (!deps.renderer.enabled) return off();
+    const headers = {
+      ...answered,
+      "Content-Type": "text/html; charset=utf-8",
+      // The HTML names hashed asset files that change on deploy.
+      "Cache-Control": "public, max-age=0, must-revalidate",
+    };
+    if (appPath.test(path)) {
+      const shell = await deps.renderer.shell(true);
+      return shell ? c.body(shell, 200, headers) : off();
+    }
+    // By path alone: nothing a page renders reads the query, and tracking
+    // parameters would make every visit a fresh render.
+    const page = await deps.renderer.page(path);
+    if (!page) return off();
+    return c.body(page.html, page.status as 200, headers);
+  });
+  return app;
+}

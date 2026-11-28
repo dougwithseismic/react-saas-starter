@@ -2,6 +2,18 @@
 
 ## 2026-11-28
 
+### Search engines and AI assistants can read every page (PRD 33) · New
+- Every public page now arrives as finished HTML, so Google, ChatGPT, Claude and Perplexity read
+  its words without running any JavaScript, and visitors see the page before the app loads.
+- Each page carries its title, description, canonical address and share card tags, plus
+  structured data: your organisation on the home page, breadcrumbs, FAQ answers and your plans
+  with their prices.
+- Addresses with no page now say so with a real "not found", and the app's own screens stay out
+  of search results.
+- New: `/sitemap.xml`, `/robots.txt`, and `/llms.txt` with `/llms-full.txt`, the files assistants
+  read to learn a site. They list published pages only and update when you publish.
+- Try it: open /llms.txt, or view the source of /pricing.
+
 ### Act as a user, ban accounts, and an audit log of every admin change · New
 - Admins can act as a user to see what they see. They give a reason, a banner shows who they're
   acting as and the time left, and one click takes them back. Password, sign-in, billing and

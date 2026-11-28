@@ -19,7 +19,9 @@ export function onTwoFactorRequired(handler: () => void) {
 }
 
 export const authClient = createAuthClient({
-  baseURL: window.location.origin,
+  // A server render never signs in; any absolute origin will do there.
+  baseURL:
+    typeof window === "undefined" ? "http://localhost" : window.location.origin,
   // Admin changes refused for want of a recent passkey ask for it and retry.
   fetchOptions: { customFetchImpl: stepUpFetch },
   plugins: [

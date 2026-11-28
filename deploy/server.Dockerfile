@@ -6,6 +6,9 @@ COPY . .
 # lefthook prepare hook. Nothing below depends on an install script.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 RUN pnpm --filter @repo/server build
+# The server renders public pages with the web app's server bundle (PRD 33).
+# It bundles its dependencies, so the runtime image needs no web packages.
+RUN pnpm --filter @repo/web build:ssr
 
 # Keep this stage last: Railway builds the final stage and cannot pick a target.
 # The same image runs migrations with `node apps/server/dist/migrate.mjs`, so the
@@ -21,6 +24,7 @@ COPY --from=build --chown=node:node /workspace/packages/db/drizzle ./packages/db
 COPY --from=build --chown=node:node /workspace/docs/handbook ./docs/handbook
 # The public changelog page reads CHANGELOG.md at run time.
 COPY --from=build --chown=node:node /workspace/CHANGELOG.md ./CHANGELOG.md
+COPY --from=build --chown=node:node /workspace/apps/web/dist-ssr ./apps/web/dist-ssr
 USER node
 EXPOSE 4301
 CMD ["node", "apps/server/dist/index.mjs"]

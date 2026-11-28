@@ -6,6 +6,7 @@
  */
 import { compileStyles, type Styles } from "@repo/contracts";
 import { useInsertionEffect, useMemo } from "react";
+import { ssrContext } from "../../../lib/ssr";
 
 const injected = new Set<string>();
 let sheet: CSSStyleSheet | null = null;
@@ -66,6 +67,9 @@ function compile(styles: Styles | undefined): Compiled {
 /** The class for these styles ("" when there are none). */
 export function useStyleClass(styles: Styles | undefined) {
   const { className, css } = useMemo(() => compile(styles), [styles]);
+  // A server render inlines the styles it used in the page's head.
+  const server = ssrContext();
+  if (server && css) server.styles.set(className, css);
   useInsertionEffect(() => {
     if (!css || injected.has(className)) return;
     injected.add(className);

@@ -12,7 +12,7 @@ import {
 } from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { sessionOptions } from "../auth/queries";
 import {
   assignOptions,
@@ -27,18 +27,6 @@ import { resolver } from "./resolver";
 
 // Editing tools load only for admins; visitors never download them.
 const LiveSite = lazy(() => import("./live-editor"));
-
-function descriptionTag() {
-  let meta = document.querySelector<HTMLMetaElement>(
-    'meta[name="description"]',
-  );
-  if (!meta) {
-    meta = document.createElement("meta");
-    meta.name = "description";
-    document.head.append(meta);
-  }
-  return meta;
-}
 
 function Content({ content }: { content: PageContent }) {
   return (
@@ -84,21 +72,6 @@ export default function SiteView(): ReactNode {
   );
   const session = useQuery(sessionOptions);
   const admin = opensAdmin(session.data?.user.role);
-  useEffect(() => {
-    if (!data) return;
-    const meta = descriptionTag();
-    document.title = data.page.title;
-    meta.content = data.page.description;
-  }, [data]);
-  // A missing address keeps its 404 meaning for crawlers.
-  useEffect(() => {
-    if (!data?.missing) return;
-    const robots = document.createElement("meta");
-    robots.name = "robots";
-    robots.content = "noindex";
-    document.head.append(robots);
-    return () => robots.remove();
-  }, [data?.missing]);
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";

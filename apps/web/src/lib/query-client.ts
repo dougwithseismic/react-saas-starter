@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "./auth-client";
+import { ssrContext } from "./ssr";
 
 // A 401 that means "that code or password was wrong", not "you're signed out".
 // The form shows these; sending people to sign-in would lose their place.
@@ -42,4 +43,18 @@ export function createQueryClient() {
     },
   });
 }
-export const queryClient = createQueryClient();
+const browserClient = createQueryClient();
+/**
+ * The app's query client. During a server render each request has its own
+ * (see `lib/ssr.ts`), so this resolves to it; in the browser it is one client.
+ */
+export const queryClient: QueryClient =
+  typeof window === "undefined"
+    ? new Proxy(browserClient, {
+        get(_target, property) {
+          const client = ssrContext()?.queryClient ?? browserClient;
+          const value = Reflect.get(client, property, client);
+          return typeof value === "function" ? value.bind(client) : value;
+        },
+      })
+    : browserClient;

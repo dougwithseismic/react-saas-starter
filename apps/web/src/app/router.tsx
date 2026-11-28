@@ -5,8 +5,11 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  HeadContent,
   Link,
+  lazyRouteComponent,
   Outlet,
+  type RouterHistory,
   redirect,
   useNavigate,
   useRouterState,
@@ -42,7 +45,8 @@ const VariantEditor = lazy(
 );
 const CompareVariants = lazy(() => import("../features/experiments/compare"));
 const PageEditor = lazy(() => import("../features/editor/editor"));
-const SiteView = lazy(() => import("../features/site/page"));
+// Preloaded by the router, so a server-rendered page swaps in already drawn.
+const SiteView = lazyRouteComponent(() => import("../features/site/page"));
 const BillingPage = lazy(() => import("../features/billing/page"));
 const AuthForm = lazy(() =>
   import("../features/auth/forms").then((module) => ({
@@ -86,6 +90,7 @@ import {
 } from "../features/auth/search";
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
+import { siteHead } from "../features/site/head";
 import { loadSite } from "../features/site/queries";
 
 const InvitationPage = lazy(
@@ -110,6 +115,7 @@ import {
 } from "../lib/auth-client";
 import { onRemoteAuthChange } from "../lib/auth-events";
 import { queryClient } from "../lib/query-client";
+import { isBrowser } from "../lib/ssr";
 import { useUiStore } from "../stores/ui-store";
 
 function Root() {
@@ -149,9 +155,20 @@ function Root() {
   }, [theme]);
   useEffect(() => onRemoteAuthChange(() => void router.invalidate()), []);
   // index.html shows a loading bar until the first screen is ready.
-  useEffect(() => document.getElementById("boot-loading")?.remove(), []);
+  // A server-rendered page has been replaced by now: show any experiment.
+  useEffect(() => {
+    document.getElementById("boot-loading")?.remove();
+    const root = document.getElementById("root");
+    root?.removeAttribute("data-ssr");
+    root?.removeAttribute("data-ssr-hold");
+    // The router's head is in place now; the server's copy can go.
+    for (const tag of document.head.querySelectorAll("[data-ssr-head]"))
+      tag.remove();
+  }, []);
   return (
     <>
+      {/* The server writes the first page's head itself (PRD 33). */}
+      {isBrowser && <HeadContent />}
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -174,6 +191,12 @@ function Protected() {
 }
 const root = createRootRoute({
   component: Root,
+  head: () => ({
+    meta: [
+      { title: "Workspace" },
+      { name: "description", content: "Account and organisation workspace" },
+    ],
+  }),
   notFoundComponent: () => (
     <main id="main-content" className="grid min-h-dvh place-items-center p-6">
       <EmptyState
@@ -223,6 +246,7 @@ const siteHome = createRoute({
   preloadStaleTime: 0,
   loader: ({ location, preload }) =>
     loadSite(location.pathname, location.searchStr, preload),
+  head: ({ loaderData, match }) => siteHead(loaderData, match.pathname),
 });
 const sitePage = createRoute({
   getParentRoute: () => root,
@@ -235,6 +259,7 @@ const sitePage = createRoute({
   preloadStaleTime: 0,
   loader: ({ location, preload }) =>
     loadSite(location.pathname, location.searchStr, preload),
+  head: ({ loaderData, match }) => siteHead(loaderData, match.pathname),
 });
 const authRoutes = (
   ["sign-in", "sign-up", "forgot-password", "reset-password"] as const
@@ -495,57 +520,70 @@ const invitation = createRoute({
 });
 // A visit through an affiliate's link (?ref=<code>) is recorded and the code
 // taken out of the address before the router reads it.
-// Click and visit goals of the experiments this visitor is in.
-watchGoalClicks();
-// Every followed link, for Admin → Analytics and experiment goals.
-watchLinkClicks();
-captureReferral({
-  location: window.location,
-  history: window.history,
-  send: sendReferralVisit,
-  track: (event) => analytics.track(event),
-});
-export const router = createRouter({
-  routeTree: root.addChildren([
-    publicRoute.addChildren([...authRoutes, twoFactor]),
-    onboarding,
-    designSystem,
-    siteHome,
-    sitePage,
-    legacyPage,
-    protectedRoute.addChildren([
-      dashboard,
-      account,
-      organisations,
-      billing,
-      affiliates,
-      invitation,
-    ]),
-    adminRoute.addChildren([
-      adminOverview,
-      adminUsers,
-      adminOrganisations,
-      adminSubscriptions,
-      adminPages,
-      adminAnalytics,
-      adminExperiments,
-      adminNewExperiment,
-      adminExperiment,
-      affiliateAdmin,
-      adminDocs,
-      adminDocsPage,
-      adminAgents,
-      adminAudit,
-    ]),
-    pageEditor,
-    variantEditor,
-    compareVariants,
+if (isBrowser) {
+  // Click and visit goals of the experiments this visitor is in.
+  watchGoalClicks();
+  // Every followed link, for Admin → Analytics and experiment goals.
+  watchLinkClicks();
+  captureReferral({
+    location: window.location,
+    history: window.history,
+    send: sendReferralVisit,
+    track: (event) => analytics.track(event),
+  });
+}
+const routeTree = root.addChildren([
+  publicRoute.addChildren([...authRoutes, twoFactor]),
+  onboarding,
+  designSystem,
+  siteHome,
+  sitePage,
+  legacyPage,
+  protectedRoute.addChildren([
+    dashboard,
+    account,
+    organisations,
+    billing,
+    affiliates,
+    invitation,
   ]),
-  defaultPreload: "intent",
-  defaultPendingComponent: PageLoading,
-  defaultViewTransition: true,
-  scrollRestoration: true,
-});
+  adminRoute.addChildren([
+    adminOverview,
+    adminUsers,
+    adminOrganisations,
+    adminSubscriptions,
+    adminPages,
+    adminAnalytics,
+    adminExperiments,
+    adminNewExperiment,
+    adminExperiment,
+    affiliateAdmin,
+    adminDocs,
+    adminDocsPage,
+    adminAgents,
+    adminAudit,
+  ]),
+  pageEditor,
+  variantEditor,
+  compareVariants,
+]);
+/**
+ * One router per browser tab, or per request when the server renders a page
+ * (it passes a memory history).
+ */
+export function createAppRouter(options: { history?: RouterHistory } = {}) {
+  return createRouter({
+    routeTree,
+    history: options.history,
+    defaultPreload: "intent",
+    defaultPendingComponent: PageLoading,
+    defaultViewTransition: true,
+    scrollRestoration: true,
+  });
+}
+export type AppRouter = ReturnType<typeof createAppRouter>;
+/** The browser's router. Undefined during a server render. */
+export const router = (isBrowser ? createAppRouter() : undefined) as AppRouter;
 // The router starts a view transition per navigation and never observes its
 // `ready` promise. A navigation that interrupts another skips the first
 // transition, which rejects `ready` with "Transition was skipped" and shows up
@@ -563,11 +601,12 @@ if (typeof document !== "undefined" && document.startViewTransition) {
     return transition;
   }) as typeof document.startViewTransition;
 }
-router.subscribe("onResolved", ({ toLocation }) =>
-  reportVisit(toLocation.pathname),
-);
+if (isBrowser)
+  router.subscribe("onResolved", ({ toLocation }) =>
+    reportVisit(toLocation.pathname),
+  );
 declare module "@tanstack/react-router" {
   interface Register {
-    router: typeof router;
+    router: AppRouter;
   }
 }

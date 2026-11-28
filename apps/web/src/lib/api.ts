@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "./auth-client";
+import { ssrContext } from "./ssr";
 import { stepUpFetch } from "./step-up";
 
 async function request<T extends z.ZodType>(
@@ -7,11 +8,16 @@ async function request<T extends z.ZodType>(
   schema: T,
   init: RequestInit,
 ): Promise<z.infer<T>> {
-  const response = await stepUpFetch(path, {
+  const options: RequestInit = {
     ...init,
     credentials: "include",
     headers: { Accept: "application/json", ...init.headers },
-  });
+  };
+  // A server render answers `/api/...` in-process (see lib/ssr.ts).
+  const server = ssrContext();
+  const response = server
+    ? await server.fetch(path, options)
+    : await stepUpFetch(path, options);
   const data: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
     const error = data as { error?: { message?: string; code?: string } };

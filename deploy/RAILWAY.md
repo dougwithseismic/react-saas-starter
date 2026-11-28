@@ -42,6 +42,8 @@ Watch paths:
 
 ```text
 /apps/server/**
+/apps/web/**
+/packages/ui/**
 /packages/db/**
 /packages/contracts/**
 /packages/typescript-config/**
@@ -54,8 +56,9 @@ Watch paths:
 /docs/handbook/**
 ```
 
-The server image bundles `CHANGELOG.md` (the public changelog page) and `docs/handbook` (Admin →
-Docs and the handbook tools), so a change to either must rebuild it.
+The server image bundles `CHANGELOG.md` (the public changelog page), `docs/handbook` (Admin →
+Docs and the handbook tools) and the web app's server bundle (it renders public pages), so a change
+to any of them must rebuild it.
 
 Variables:
 
@@ -70,6 +73,7 @@ Variables:
 | `PORT` | `4301` | API port on the private network. |
 | `TRUSTED_PROXY_IPS` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7` | Private ranges the proxy connects from. See Client addresses. |
 | `LOG_LEVEL` | `info` | Pino log level. |
+| `WEB_TEMPLATE_URL` | `http://${{web.RAILWAY_PRIVATE_DOMAIN}}:${{web.PORT}}` | Where the server fetches the built `index.html` to render public pages into. Unset, pages are rendered in the browser only. |
 
 Optional, left out of the template so nothing has to be typed. Add them to `server` after deploying:
 

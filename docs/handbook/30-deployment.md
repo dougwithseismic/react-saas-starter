@@ -20,19 +20,25 @@ analytics and billing stay off until their variables are set.
   --ignore-scripts`), runs `pnpm --filter @repo/server build`, and copies `node_modules`,
   `apps/server/dist`, `packages/db/drizzle` and `docs/handbook` (served at Admin → Docs) into a
   `node:24-alpine` image. It runs as `node`, exposes 4301 and starts
-  `node apps/server/dist/index.mjs`. The same image runs migrations with
+  `node apps/server/dist/index.mjs`. It also builds the web app's render bundle
+  (`pnpm --filter @repo/web build:ssr`) and copies `apps/web/dist-ssr`, which renders public
+  pages (see [Search engines and assistants](seo-and-crawlers)). The same image runs migrations with
   `node apps/server/dist/migrate.mjs`. `HANDBOOK_DIR` points the server at another handbook
   folder; unset, it finds `docs/handbook` above its own files.
 - `deploy/web.Dockerfile` builds the SPA with `pnpm --filter @repo/web build`, taking
   `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` as build args, then copies `apps/web/dist`
   to `/srv` in a `caddy:2-alpine` image with `deploy/Caddyfile`.
-- `.dockerignore` keeps `node_modules`, `dist`, `.turbo` and `.env` files out of the build context.
+- `.dockerignore` keeps `node_modules`, `dist`, `dist-ssr`, `.turbo` and `.env` files out of the build context.
 
 ### Caddy
 
 `deploy/Caddyfile` proxies `/api`, `/docs`, `/openapi.json` and `/health` to `API_UPSTREAM`
 (default `server:4301`) and replaces `X-Forwarded-For` with the one client address it resolved.
-Every other path is served from `/srv` with `try_files {path} /index.html`, the SPA fallback.
+Files that exist in `/srv` are served from there. Every other path goes to the server with
+`X-Render-Request: 1`, which renders public pages and answers the shell for the app's paths. The
+server needs `WEB_TEMPLATE_URL` (the web service's address) to fetch the built `index.html`;
+without it, or when it answers `X-Render: off`, answers without `X-Render`, or is down, Caddy
+serves `/index.html` itself, the SPA fallback.
 With `SITE_ADDRESS` set, Caddy obtains certificates for that host. Unset, it serves plain HTTP on
 `PORT`.
 

@@ -1,0 +1,34 @@
+/*
+ * A site page's head: title, description, canonical, share tags and the
+ * structured data for what the page holds. The router's `head` option calls
+ * this, so the server writes it into the first response and the browser keeps
+ * it current on navigation.
+ */
+import { headFor, pagePath, sitePageStructuredData } from "@repo/contracts";
+import { routeHead } from "../../lib/head";
+import { siteOrigin } from "../../lib/ssr";
+import type { SiteResult } from "./queries";
+
+export function siteHead(data: SiteResult | undefined, pathname: string) {
+  if (!data) return routeHead({ meta: [], links: [] });
+  const origin = siteOrigin();
+  const { page } = data;
+  return routeHead(
+    headFor({
+      origin,
+      path: data.missing ? pathname : pagePath(page.slug),
+      title: page.title,
+      description: page.description,
+      noindex: data.missing,
+      structuredData: data.missing
+        ? []
+        : sitePageStructuredData({
+            origin,
+            slug: page.slug,
+            title: page.title,
+            description: page.description,
+            content: page.content,
+          }),
+    }),
+  );
+}
