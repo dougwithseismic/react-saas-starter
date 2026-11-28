@@ -7,6 +7,12 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
 ## Needs you
 
 - **Stripe live keys**, when you're ready to take real money.
+- **Audience emails (PRD 35)**: create the three transactional emails in Loops and set
+  `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID`, `LOOPS_DOWNLOAD_TEMPLATE_ID`, `LOOPS_ENQUIRY_TEMPLATE_ID`
+  and `CONTACT_EMAIL` on Railway's server service. Until then sign-up confirmations, download links
+  and enquiry notices aren't sent.
+- **Railway watch paths**: add `/apps/web/**` and `/packages/ui/**` to the server service so a
+  web-only change still rebuilds the server that serves the crawlable pages.
 
 ## Launch bar
 
@@ -73,13 +79,13 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
   (live 2026-11-28: part A f692b9a, share cards da6df6b, site settings and redirects 55f7009)
 - [x] PRD 34 — Answers library: answer pages, library with search, topics, authors, RSS, admin
   editor with live preview (live 2026-11-29, 7e9ae9f)
-- [~] PRD 35 — Audience: email signups with double opt-in, contact enquiries, gated downloads,
-  Admin → Audience (building since 2026-11-28, side session, lane C)
+- [x] PRD 35 — Audience: email signups with double opt-in, contact enquiries, gated downloads,
+  Admin → Audience (live 2026-11-29, e8051d6; emails need the Loops template ids, see Needs you)
 - [x] PRD 36 — Free tools (sample-size and revenue calculators) and a booking block (live
   2026-11-28, 0a9a5ac)
-- [~] PRD 37 — Comparison pages and case studies (building since 2026-11-29, side session, lane E)
-- [~] PRD 38 — Measuring content: first touch, content report, funnels, stale pages (building
-  since 2026-11-29, side session, lane F)
+- [~] PRD 37 — Comparison pages and case studies (building since 2026-11-29, lead, lane E, PR #12)
+- [~] PRD 38 — Measuring content: first touch, content report, funnels, stale pages (claimed
+  2026-11-29, lead, lane F)
 
 ## UX
 

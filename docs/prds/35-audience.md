@@ -81,3 +81,17 @@ enquiries with where each came from, and exports CSV.
   doesn't create; Admin → Audience → Downloads offers to add it.
 - The landing pages' routes set their title and `noindex`; `email` is in `appPaths`, so the
   server serves them as the noindex shell and robots.txt disallows them.
+
+### Production (2026-11-29)
+
+- Live as e8051d6; migration `0017_audience` applied by the pre-deploy step.
+- A content patch inserted the `launch-checklist` download and updated the footer, guides, blog
+  and contact pages, each only because it still matched an unedited version. The home page was
+  left alone: it was edited in production on 2026-11-28 and holds an unpublished draft, so its
+  signup section has to be added in the editor.
+- Checked live: the guides page offers the checklist, the blog and footer show signup forms, the
+  contact page's enquiry form renders, `POST /api/audience/subscribe` answers 400 to a bad address
+  and `/api/admin/audience/overview` answers 401 without a session.
+- Open: confirmation, download and enquiry emails send only once `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID`,
+  `LOOPS_DOWNLOAD_TEMPLATE_ID`, `LOOPS_ENQUIRY_TEMPLATE_ID` and `CONTACT_EMAIL` are set on the
+  server service (user step).
