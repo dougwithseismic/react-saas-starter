@@ -7,7 +7,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     server: {
       host: "127.0.0.1",
-      port: 4300,
+      // WEB_PORT lets parallel worktrees run side by side.
+      port: Number(env.WEB_PORT) || 4300,
       strictPort: true,
       proxy: {
         "/api": {
