@@ -39,6 +39,15 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [ ] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
   action and the pricing layout, plus a sample-size estimate on the create dialog
 - [~] PRD 26 — Experiments dashboard (merged locally 2026-11-28; flags aren't emailed yet)
+- [~] PRD 27 — Affiliate program, fleshed out: dashboards over time, campaign tags, link builder,
+  per-affiliate rates, fraud flags, emails, an editable program page (building since 2026-11-28
+  in the `affiliates-growth` side session; migration 0007, ports 4310/4311, databases
+  `starter_dev_aff` / `starter_test_aff`)
+- [~] PRD 28 — Handbook for builders and their agents at Admin → Docs (building since 2026-11-28
+  in the lead session; no migration)
+- [~] PRD 29 — Agent tools over WebMCP and an MCP endpoint, hosted by the backend (building since
+  2026-11-28 in the `agent-tools` side session; migration 0008, ports 4320/4321, databases
+  `starter_dev_agents` / `starter_test_agents`)
 
 ## UX
 
@@ -51,3 +60,6 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - Scheduled start and stop dates for experiments
 - Email or Slack an admin when a test is ready to call or its traffic split breaks
 - Personalisation rules (show a variant to a segment instead of testing)
+- Affiliate coupon codes (a Stripe promotion code per affiliate, attributed from the invoice)
+- Personal access tokens for the MCP endpoint (Better Auth's API key plugin)
+- A public `llms.txt` describing the site's pages and agent tools
