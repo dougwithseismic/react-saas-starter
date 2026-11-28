@@ -47,6 +47,19 @@ drawn around every public page. They are edited like other pages but have no add
 own. The page's root `Page` block has a `nav` prop: `light` (header on white) or `transparent`
 (header over the hero).
 
+**Header mega menu** (`SiteNav` in `features/site/blocks/nav.tsx`, motion in `blocks/nav.css`).
+Each entry in the header's `links` is a plain link unless it has `items`; then it opens a mega
+menu under the bar with three columns: the intro (`kicker`, `intro`, and `more`, the label of a
+link to the entry's own `href`), the items (`label`, `text`, `icon` from `featureIcons`, `href`)
+and an optional featured card (`feature.tag`, `title`, `text`, `image`, `href`). For visitors a
+menu opens on hover after 70ms, moves instantly to the next menu, slides between menus in the
+direction of travel, and closes 200ms after the pointer leaves the header, on Escape, on a
+click on the dimmed page and on navigation. Click and ArrowDown open it from the keyboard. In
+the full editor a click toggles a menu and it opens in the canvas, so its text edits in place;
+every field is also in the Style panel. Below 1280px the links become a full-height drawer
+where each menu folds open with its items and card. The changelog's "New" marker sits on the
+Changelog item inside a menu, or on a top-level Changelog link.
+
 **Validation.** Every save is checked by `pageContentSchema`:
 
 - only names in `pageComponentNames` (`basicBlockNames`, `layoutBlockNames`, `siteBlockNames`
@@ -232,6 +245,7 @@ so links point at real pages. Two ways to load it:
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `style.ts` (`useStyleClass`), `primitives.css`.
 - `apps/web/src/features/site/registry.ts`: `siteResolver`, `templateProps`, fonts and CSS.
+- `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `glyph.tsx`, `social.tsx`, `site.css`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.
@@ -314,6 +328,9 @@ Use this when a section is plain layout, so editors can select and restyle its p
    in `features/editor/settings.tsx`).
 4. Brand name, navigation and footer links: `packages/contracts/src/site-template/global.ts`
    for new installs, or edit `site-header` and `site-footer` in the editor for an existing site.
+   To give a header link a mega menu, add menu items to it under Links in the Navigation's
+   Style panel; removing every item makes it a plain link again. A site installed before the
+   mega menu keeps its plain links until you add items or reinstall the header.
 5. Images: add files to `apps/web/public/site/` and their names to `siteImages` in
    `kit/fields.tsx`.
 
@@ -362,6 +379,7 @@ pnpm --filter @repo/server exec tsx --test tests/unit/pages.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/changelog.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/admin.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
+pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
 pnpm --filter @repo/server site:reset
 ```
 
@@ -379,5 +397,8 @@ pnpm --filter @repo/server site:reset
   tools when the server refuses. Stub `/api/admin/pages` and `/api/admin/pages/{id}` for the
   editors and on-page editing. Stub public pages with
   `page.route((url) => url.pathname === "/api/pages", ...)`.
+- `apps/web/tests/e2e/site-nav.spec.ts`: the template's header opens a mega menu on hover,
+  switches menus, closes on Escape and opens from the keyboard on desktop; on phones the
+  drawer folds a menu open.
 - By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
   editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.

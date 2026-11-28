@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BookOpen,
   Code2,
   CreditCard,
   Database,
@@ -7,12 +8,14 @@ import {
   Handshake,
   Layers,
   LayoutDashboard,
+  LifeBuoy,
   Lock,
   type LucideIcon,
   Mail,
   PenTool,
   Rocket,
   ShieldCheck,
+  Sparkles,
   Users,
   Zap,
 } from "lucide-react";
@@ -61,6 +64,9 @@ export const featureIcons = {
   chart: BarChart3,
   code: Code2,
   layers: Layers,
+  book: BookOpen,
+  sparkles: Sparkles,
+  help: LifeBuoy,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

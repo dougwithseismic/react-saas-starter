@@ -3,14 +3,162 @@ import { sitemap } from "./sitemap.js";
 
 const brand = "React SaaS Starter";
 
+const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
+
+/*
+ * The header. A link with items opens a mega menu: an intro with a link to
+ * the section's index page, a grid of items with icons, and a featured card.
+ * A link without items is a plain link.
+ */
 export const navProps = {
   brand,
-  // The logo links home, which leaves room for the changelog.
   links: [
-    { label: "About", href: sitemap.about },
-    { label: "Features", href: sitemap.features },
-    { label: "Guides", href: sitemap.guides },
-    { label: "Blog", href: sitemap.blog },
+    {
+      label: "Product",
+      href: sitemap.features,
+      kicker: "Product",
+      intro:
+        "Everything a subscription business needs on day one, already wired together.",
+      more: "All features",
+      items: [
+        {
+          label: "Authentication",
+          text: "Sign-in, verification and password reset.",
+          icon: "shield",
+          href: sitemap.feature.authentication,
+        },
+        {
+          label: "Organisations",
+          text: "Teams with members, roles and invites.",
+          icon: "users",
+          href: sitemap.feature.organisations,
+        },
+        {
+          label: "Billing",
+          text: "Stripe plans, checkout and the portal.",
+          icon: "card",
+          href: sitemap.feature.billing,
+        },
+        {
+          label: "Affiliates",
+          text: "Referral links, commissions and payouts.",
+          icon: "handshake",
+          href: sitemap.feature.affiliates,
+        },
+        {
+          label: "Admin panel",
+          text: "Users, organisations and subscriptions.",
+          icon: "dashboard",
+          href: sitemap.feature.adminPanel,
+        },
+        {
+          label: "Page editor",
+          text: "Build and publish pages without a deploy.",
+          icon: "pen",
+          href: sitemap.feature.pageEditor,
+        },
+      ],
+      feature: {
+        tag: "Pricing",
+        title: "Start free, upgrade when you grow",
+        text: "Free, Pro and Team plans, billed through Stripe.",
+        image: img("pricing", "A bright workspace with a long table"),
+        href: sitemap.pricing,
+      },
+    },
+    {
+      label: "Resources",
+      href: sitemap.guides,
+      kicker: "Resources",
+      intro:
+        "Step-by-step guides, notes from the build and what shipped lately.",
+      more: "All guides",
+      items: [
+        {
+          label: "Add a plan",
+          text: "Describe a plan and connect a Stripe price.",
+          icon: "layers",
+          href: sitemap.guide.addAPlan,
+        },
+        {
+          label: "Add a page block",
+          text: "Give the editor a new section type.",
+          icon: "code",
+          href: sitemap.guide.addABlock,
+        },
+        {
+          label: "Deploy to Railway",
+          text: "From a fresh clone to a live URL.",
+          icon: "rocket",
+          href: sitemap.guide.deploy,
+        },
+        {
+          label: "Blog",
+          text: "Notes and updates from building the starter.",
+          icon: "book",
+          href: sitemap.blog,
+        },
+        {
+          label: "Changelog",
+          text: "Every user-visible change, newest first.",
+          icon: "sparkles",
+          href: sitemap.changelog,
+        },
+        {
+          label: "Help & FAQs",
+          text: "Answers to the questions people ask most.",
+          icon: "help",
+          href: sitemap.faqs,
+        },
+      ],
+      feature: {
+        tag: "From the blog",
+        title: "Publish pages without a deploy",
+        text: "Build pages from blocks and edit text in place.",
+        image: img("post-c", "Two colleagues in conversation at a high table"),
+        href: sitemap.post.pages,
+      },
+    },
+    {
+      label: "Company",
+      href: sitemap.about,
+      kicker: "Company",
+      intro: "Who builds the starter, who it's for and how to work with us.",
+      more: "About us",
+      items: [
+        {
+          label: "About",
+          text: "Why the starter exists and how it's made.",
+          icon: "globe",
+          href: sitemap.about,
+        },
+        {
+          label: "Partner program",
+          text: "Earn on every payment your referrals make.",
+          icon: "handshake",
+          href: sitemap.partners,
+        },
+        {
+          label: "Contact",
+          text: "Questions, quotes and support.",
+          icon: "mail",
+          href: sitemap.contact,
+        },
+        {
+          label: "Terms & privacy",
+          text: "How we handle your account and data.",
+          icon: "lock",
+          href: sitemap.terms,
+        },
+      ],
+      feature: {
+        tag: "Let's talk",
+        title: "Building something on the starter?",
+        text: "Tell us what you're making and how we can help.",
+        image: img("talk", "A woman pinning shapes to a glass wall"),
+        href: sitemap.contact,
+      },
+    },
     { label: "Pricing", href: sitemap.pricing },
     { label: "Changelog", href: sitemap.changelog },
   ],

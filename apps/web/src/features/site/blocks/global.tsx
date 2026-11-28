@@ -1,22 +1,15 @@
 /*
  * The header and footer every public page shares. Each lives in its own page
  * ("site-header", "site-footer") so it is edited once, in the same editor.
- * Measured from the reference: a 98px bar (80px on phones) with the logo in a
- * 340px block, centred links and the call to action on the right; it hides
- * while scrolling down and comes back, on white, while scrolling up.
+ * The header and its mega menu are in nav.tsx.
  */
-import { sitemap } from "@repo/contracts";
-import { useRouterState } from "@tanstack/react-router";
-import { Menu, X } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
-import { useChangelogNews } from "../../changelog/queries";
+import { type FormEvent, useState } from "react";
 import {
   ELink,
   EText,
   type LinkValue,
   SiteLink,
   useEditing,
-  useSite,
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { Glyph } from "../kit/glyph";
@@ -24,216 +17,12 @@ import { Ticker } from "../kit/motion";
 import { SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
 
-type NavProps = {
-  brand?: string;
-  links?: LinkValue[];
-  cta?: LinkValue;
-};
-
-function isActive(pathname: string, href = "") {
-  const path = href.split("#")[0] ?? "";
-  if (!path.startsWith("/")) return false;
-  return path === "/" ? pathname === "/" : pathname.startsWith(path);
-}
-
-// Links to the changelog carry a "New" marker until it's been read.
-const isChangelog = (href = "") => href.split("#")[0] === sitemap.changelog;
-
-function Brand({ light }: { light: boolean }) {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span
-        aria-hidden="true"
-        className="grid size-8 place-items-center rounded-full"
-        style={{ background: light ? "#fff" : "var(--ink-2)" }}
-      >
-        <span
-          className="size-2.5"
-          style={{ background: light ? "var(--ink-2)" : "var(--lime)" }}
-        />
-      </span>
-      <EText
-        path="brand"
-        className="whitespace-nowrap font-medium text-[20px] tracking-[-0.04em]"
-        style={{ fontFamily: "var(--font-display)" }}
-      />
-    </span>
-  );
-}
-
-function SiteNavView({ links = [] }: NavProps) {
-  const editing = useEditing();
-  const { nav, live } = useSite();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [hidden, setHidden] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [open, setOpen] = useState(false);
-  const news = useChangelogNews();
-
-  useEffect(() => {
-    if (editing) return;
-    let last = window.scrollY;
-    const onScroll = () => {
-      const y = window.scrollY;
-      setScrolled(y > 10);
-      if (Math.abs(y - last) < 4) return;
-      setHidden(y > last && y > 120);
-      last = y;
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [editing]);
-  // A new page closes the menu.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on navigation
-  useEffect(() => setOpen(false), [pathname]);
-
-  // White text over a dark hero at the top; dark on white everywhere else.
-  const light = nav === "transparent" && !scrolled && !open;
-  const fixed = !editing || !!live;
-  return (
-    <>
-      <Block
-        as="header"
-        className="z-50 w-full"
-        style={{
-          position: fixed ? "fixed" : "relative",
-          top: 0,
-          left: 0,
-          transform: hidden && !open ? "translateY(-100%)" : "none",
-          transition:
-            "transform 0.45s var(--ease-tween), background-color 0.3s var(--ease-tween), color 0.3s var(--ease-tween)",
-          background: light ? "transparent" : "#fff",
-          color: light ? "#fff" : "var(--ink-2)",
-        }}
-      >
-        <nav
-          aria-label="Main"
-          className="site-wrap grid h-[98px] grid-cols-[340px_1fr_340px] items-center @max-[1280px]/page:flex @max-[1280px]/page:justify-between @max-[810px]/page:h-20"
-          style={{
-            boxShadow: light
-              ? "inset 0 -1px 0 var(--line-soft)"
-              : "inset 0 -1px 0 var(--line)",
-          }}
-        >
-          <SiteLink href="/" aria-label="Home" className="justify-self-start">
-            <Brand light={light} />
-          </SiteLink>
-          <ul className="flex items-center justify-center gap-6 @max-[1280px]/page:hidden">
-            {links.map((link, index) => {
-              const active = isActive(pathname, link.href);
-              return (
-                // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
-                <li key={index}>
-                  <SiteLink
-                    href={link.href ?? ""}
-                    aria-current={active ? "page" : undefined}
-                    className="group flex items-center gap-1 font-medium text-[16px] leading-[1.1]"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1 bg-(--lime) transition-opacity duration-300"
-                      style={{ opacity: active ? 1 : 0 }}
-                    />
-                    <span className="relative">
-                      <EText path={`links.${index}.label`} />
-                      {news && isChangelog(link.href) && (
-                        <span
-                          className="-top-1 -right-2.5 absolute size-1.5 rounded-full bg-(--lime)"
-                          style={{ boxShadow: "0 0 0 1.5px var(--ink-2)" }}
-                        >
-                          <span className="sr-only">(new)</span>
-                        </span>
-                      )}
-                    </span>
-                  </SiteLink>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="flex items-center justify-end gap-3.5">
-            <span className="@max-[810px]/page:hidden">
-              <ELink path="cta" variant={light ? "light" : "dark"} />
-            </span>
-            <button
-              type="button"
-              aria-label={open ? "Close menu" : "Open menu"}
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-              className="hidden size-[30px] place-items-center @max-[1280px]/page:grid"
-            >
-              {open ? <X size={24} /> : <Menu size={24} />}
-            </button>
-          </div>
-        </nav>
-        {open && (
-          <div className="site-wrap hidden border-(--line) border-b bg-white pt-6 pb-8 text-(--ink-2) @max-[1280px]/page:block">
-            <ul className="grid gap-1">
-              {links.map((link, index) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
-                <li key={index}>
-                  <SiteLink
-                    href={link.href ?? ""}
-                    className="t-h3 flex items-center gap-3 py-2"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 bg-(--lime)"
-                      style={{
-                        opacity: isActive(pathname, link.href) ? 1 : 0,
-                      }}
-                    />
-                    {link.label}
-                    {news && isChangelog(link.href) && (
-                      <span
-                        className="t-tag rounded-[1px] px-1.5 py-1 leading-[1.2]"
-                        style={{
-                          background: "var(--lime)",
-                          color: "var(--ink)",
-                        }}
-                      >
-                        New
-                      </span>
-                    )}
-                  </SiteLink>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-6">
-              <ELink path="cta" variant="dark" />
-            </div>
-          </div>
-        )}
-      </Block>
-      {/* On pages without a dark hero the content starts below the bar. */}
-      {fixed && nav === "light" && (
-        <div aria-hidden="true" className="h-[98px] @max-[810px]/page:h-20" />
-      )}
-    </>
-  );
-}
+export { SiteNav } from "./nav";
 
 const linkItem: Field[] = [
   { type: "text", key: "label", label: "Label" },
   { type: "href", key: "href", label: "Link to" },
 ];
-
-export const SiteNav = defineBlock(SiteNavView, {
-  label: "Navigation",
-  fields: [
-    { type: "text", key: "brand", label: "Brand" },
-    { type: "link", key: "cta", label: "Button" },
-    {
-      type: "list",
-      key: "links",
-      label: "Links",
-      title: "label",
-      fields: linkItem,
-      make: () => ({ label: "New link", href: "/" }),
-      max: 8,
-    },
-  ],
-});
 
 type FooterProps = {
   newsletterTitle?: string;

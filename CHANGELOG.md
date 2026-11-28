@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+### A mega menu in the site header · New
+- Product, Resources and Company now open a full-width menu: a short intro, every page in that
+  section with an icon and a line about it, and a featured card with an image.
+- Menus open as you hover, glide from one to the next, and close when you move away or press
+  Escape. They work from the keyboard too.
+- On phones and tablets the menu is a full-screen drawer where each section folds open.
+- Admins edit every label, description, icon and card in the page editor, like any other text.
+- Try it: hover Product in the header at starter.withseismic.com.
+
 ### Start an A/B test in one step, and know how long it will take (PRD 25) · New
 - Three ready-made tests: a new hero headline, a new label on the main button, or the pricing
   page's middle plan highlighted as "Most popular". Write the new wording and Variant B is
