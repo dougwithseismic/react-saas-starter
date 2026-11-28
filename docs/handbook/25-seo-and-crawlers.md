@@ -1,6 +1,6 @@
 ---
 title: Search engines and assistants
-summary: Server-rendered public pages, true 404s, head tags and JSON-LD, and the robots, sitemap and llms files that let search engines and AI assistants read the site.
+summary: Server-rendered public pages, true 404s, head tags and JSON-LD, share cards, and the robots, sitemap and llms files that let search engines and AI assistants read the site.
 area: Product
 order: 25
 ---
@@ -23,6 +23,12 @@ Around the pages, the server answers four files built from published content onl
 | `/sitemap.xml` | Every published page with the day it was last published. |
 | `/llms.txt` | The site's name and summary (the home page's title and description), then each page as a linked line with its description ([llmstxt.org](https://llmstxt.org)). |
 | `/llms-full.txt` | Every published page's words in reading order, for assistants that read a site in one go. |
+
+Every page also has a share card: `og:image` points at `/og/<path>.png` (`/og/home.png` for the
+home page), a 1200×630 image drawn from the page's title and description and the site's name, in
+the marketing site's colours and type. Links pasted into Slack, LinkedIn, X or iMessage show it. An
+address with no published page gets the site's own card, so a shared link never shows a broken
+image.
 
 Structured data by page:
 
@@ -73,6 +79,14 @@ the styles and the dehydrated query cache.
   `X-Render: on`, and answers `X-Render: off` when `WEB_TEMPLATE_URL` is unset.
 - `files.ts` builds the files from `SeoSource`s; `sources.ts` has the pages source and the site
   identity.
+- `og.ts` draws share cards: an element tree rendered to SVG by `satori` with the Rethink Sans and
+  DM Sans files from `@fontsource` (Latin, plus Latin Extended registered as a fallback family,
+  since satori reads one file per family name), then to PNG by `@resvg/resvg-js`. A card's words come from the
+  same `SeoSource` entries as the sitemap, so any content type with a source gets cards. Cards are
+  cached in memory by a hash of their words (up to 200), which is also the `ETag`; an edit changes
+  the words and so the card. The first card takes about a second while the libraries and fonts
+  load, later ones under 100 ms. The libraries load on the first card, so a missing native binary
+  answers 404 for cards and logs, and never stops the server starting.
 
 **Caddy** serves files that exist in `/srv` (assets, `index.html`, the manifest) and sends every
 other path to the server. It serves the shell itself when the server answers `X-Render: off`,
@@ -93,7 +107,7 @@ Development is unchanged: Vite serves the SPA and the browser renders everything
 - `apps/web/src/lib/ssr.ts`, `lib/head.ts`, `lib/query-client.ts`, `lib/api.ts`: request
   context, head typing, the per-request client, the in-process fetch.
 - `apps/web/src/features/site/head.ts`: a site page's head.
-- `apps/server/src/modules/seo/`: renderer, routes, files, sources.
+- `apps/server/src/modules/seo/`: renderer, routes, files, sources, share cards (`og.ts`).
 - `apps/server/src/modules/pages/service.ts`: `publishedPages()`.
 - `deploy/Caddyfile`, `deploy/server.Dockerfile` (builds and copies `apps/web/dist-ssr`).
 - `apps/server/tests/unit/seo.test.ts`.
@@ -131,6 +145,18 @@ Return `routeHead(headFor({...}))` from the route's `head` option, with its own 
 (`queryClient.ensureQueryData`) so the server render has it and the browser reuses it. Use
 `lazyRouteComponent` for its component so the server bundle can render it.
 
+### Change the share card's look
+
+Edit `cardTree` in `apps/server/src/modules/seo/og.ts`. Satori supports flexbox only, so every
+`div` sets `display: flex`, and it adds padding outside a box's size, so the root's width and
+height are the canvas less its padding. To check a change, draw a card to a file:
+
+```bash
+pnpm --filter @repo/server exec tsx -e 'import("./src/modules/seo/og.ts").then(async ({ drawCard }) => require("node:fs").writeFileSync("/tmp/card.png", await drawCard({ title: "Pricing", description: "Plans", siteName: "Acme", address: "example.com/pricing" })))'
+```
+
+A page that sets its own image (`image` in `headFor`) uses it instead of the card.
+
 ### Change what the robots file welcomes
 
 Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `robotsTxt` in
@@ -162,4 +188,8 @@ curl -s https://starter.withseismic.com/pricing | grep -o '<title[^<]*</title>'
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' https://starter.withseismic.com/no-such-page
+```
+
+```bash
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://starter.withseismic.com/og/pricing.png
 ```

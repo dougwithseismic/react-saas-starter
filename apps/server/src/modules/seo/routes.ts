@@ -1,6 +1,7 @@
 import { appPaths } from "@repo/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
+import type { Logger } from "../../lib/logger.js";
 import {
   collect,
   defaultIdentity,
@@ -11,6 +12,7 @@ import {
   type SiteIdentity,
   sitemapXml,
 } from "./files.js";
+import { cardPath, createShareCards, type ShareCards } from "./og.js";
 import type { Renderer } from "./renderer.js";
 
 type Deps = {
@@ -18,6 +20,9 @@ type Deps = {
   renderer: Renderer;
   sources: SeoSource[];
   identity?: () => Promise<SiteIdentity>;
+  /** Share cards; built from the sources and identity when not given. */
+  cards?: ShareCards;
+  logger?: Pick<Logger, "error">;
 };
 
 // Paths the API and its docs own; never rendered as pages.
@@ -63,6 +68,39 @@ export function seoRoutes(deps: Deps) {
       text("text/plain"),
     ),
   );
+  const cards =
+    deps.cards ??
+    createShareCards({
+      origin: deps.origin,
+      entries: () => collect(deps.sources),
+      identity,
+    });
+  // Share cards named by every page's og:image (headFor in contracts).
+  app.get("/og/*", async (c) => {
+    const path = cardPath(c.req.path);
+    if (!path) return c.body("Not found", 404, answered);
+    const failed = (error: unknown) => {
+      deps.logger?.error({ err: error, path }, "Share card failed");
+      return c.body("Not found", 404, answered);
+    };
+    try {
+      const { png, etag } = await cards.card(path);
+      const headers = {
+        ...answered,
+        "Content-Type": "image/png",
+        ETag: etag,
+        // Cards change when a page's words do; a day keeps shares fresh.
+        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+      };
+      if (c.req.header("If-None-Match") === etag) {
+        png.catch(() => {});
+        return c.body(null, 304, headers);
+      }
+      return c.body(new Uint8Array(await png), 200, headers);
+    } catch (error) {
+      return failed(error);
+    }
+  });
   // Every other page address: rendered on the server (public pages) or the
   // app shell (the app's own paths). Off until WEB_TEMPLATE_URL is set.
   app.get("*", async (c, next) => {
