@@ -181,6 +181,7 @@ export function createApp(
       pages,
       siteSettings,
       site,
+      redirects,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

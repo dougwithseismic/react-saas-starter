@@ -322,6 +322,8 @@ export const publicPageSchema = z.object({
 export type PublicPage = z.infer<typeof publicPageSchema>;
 
 /** A public page with the site's shared header and footer, when published. */
+/** Where a renamed page's old address now goes, or null. */
+export const pageMovedSchema = z.object({ to: z.string().nullable() });
 export const sitePageSchema = z.object({
   page: publicPageSchema,
   header: publicPageSchema.nullable(),

@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   pageCreateSchema,
   pageListSchema,
+  pageMovedSchema,
   pageSchema,
   pageSlugSchema,
   pageUpdateSchema,
@@ -34,6 +35,7 @@ export function pageRoutes(
   auth: Auth,
   pages: Pages,
   site?: Pick<SiteInfo, "publicSite">,
+  redirects?: (path: string) => Promise<string | null>,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -72,6 +74,28 @@ export function pageRoutes(
         ]);
         c.header("Cache-Control", "public, max-age=60");
         return c.json(info ? { ...page, site: info } : page, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/pages/moved",
+        tags,
+        request: {
+          query: z.object({ path: z.string().max(300) }),
+        },
+        responses: {
+          200: {
+            description:
+              "Where a renamed published page's old address now goes, or null, so the app can follow it like the server's 301. Public.",
+            content: json(pageMovedSchema),
+          },
+        },
+      }),
+      async (c) => {
+        const path = c.req.valid("query").path.replace(/\/+$/, "") || "/";
+        c.header("Cache-Control", "public, max-age=60");
+        return c.json({ to: (await redirects?.(path)) ?? null }, 200);
       },
     )
     .openapi(

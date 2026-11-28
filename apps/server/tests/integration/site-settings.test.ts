@@ -172,6 +172,20 @@ test("admins set the site's settings and renamed pages keep their old addresses"
     );
     assert.equal(moved.status, 301);
     assert.equal(moved.headers.get("Location"), `/${slug}-team?ref=mail`);
+    // The app asks the same question for links followed in the browser.
+    assert.deepEqual(
+      await ok(
+        await call(
+          "GET",
+          `/api/pages/moved?path=${encodeURIComponent(`/${slug}/`)}`,
+        ),
+      ),
+      { to: `/${slug}-team` },
+    );
+    assert.deepEqual(
+      await ok(await call("GET", "/api/pages/moved?path=%2Fnowhere-at-all")),
+      { to: null },
+    );
 
     // A new page at an old address takes it over.
     const taker = await ok(

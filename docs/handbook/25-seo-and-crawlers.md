@@ -106,8 +106,10 @@ the styles and the dehydrated query cache.
   `settings-routes.ts` is the admin API: `GET`/`PUT /api/admin/site/settings`,
   `GET /api/admin/site/redirects`, `DELETE /api/admin/site/redirects?from=/old-path`.
 - The catch-all looks up a redirect (trailing slash ignored) before rendering and answers `301`
-  with `Cache-Control: max-age=3600`. Lookups are cached for a minute and cleared, with rendered
-  pages, by any admin change.
+  with `Cache-Control: max-age=3600`. Lookups are cached for ten seconds and cleared, with
+  rendered pages, by any admin change. A link followed inside the app never reaches the server's
+  catch-all, so when a site page comes back missing, `loadSite` asks `GET /api/pages/moved?path=`
+  and redirects the same way, keeping the query.
 - `og.ts` draws share cards: an element tree rendered to SVG by `satori` with the Rethink Sans and
   DM Sans files from `@fontsource` (Latin, plus Latin Extended registered as a fallback family,
   since satori reads one file per family name), then to PNG by `@resvg/resvg-js`. A card's words come from the

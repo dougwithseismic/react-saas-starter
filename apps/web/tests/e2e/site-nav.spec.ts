@@ -101,3 +101,58 @@ test("on phones the drawer folds each menu open", async ({
   await expect(product).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test("an old address of a renamed page lands on its new one, keeping the query", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  const sitePage = (slug: string, title: string) => ({
+    page: {
+      slug,
+      title,
+      description: title,
+      content: starterPageContent(title),
+      publishedAt: now,
+    },
+    header: null,
+    footer: null,
+  });
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      if (path === "/team")
+        return route.fulfill({ json: sitePage("team", "Team") });
+      if (path === "/not-found")
+        return route.fulfill({ json: sitePage("not-found", "Not found") });
+      return route.fulfill({
+        status: 404,
+        json: {
+          error: { code: "NOT_FOUND", message: "That page doesn't exist" },
+        },
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/pages/moved",
+    (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      return route.fulfill({
+        json: { to: path === "/about" ? "/team" : null },
+      });
+    },
+  );
+  await page.goto("/about?utm_source=mail");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Team" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/team\?utm_source=mail$/);
+
+  // An address that was never a page still says so.
+  await page.goto("/nowhere");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Not found" }),
+  ).toBeVisible();
+});
