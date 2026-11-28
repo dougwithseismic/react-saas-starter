@@ -66,7 +66,7 @@ export function apiRoutes(
     siteSettings = createSiteSettings(db),
     site = siteInfo(publishedPages(pages), siteSettings),
     redirects = publishedRedirects(pages),
-    answers = createAnswers(db, { appOrigin: env.APP_ORIGIN }),
+    answers = createAnswers(db),
   }: {
     pages?: Pages;
     handbook?: Handbook;

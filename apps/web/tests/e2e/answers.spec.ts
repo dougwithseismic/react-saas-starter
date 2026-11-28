@@ -12,7 +12,6 @@ import {
 // editor. Publishing, search and authorization are tested against a database
 // in apps/server.
 const now = "2026-11-20T10:00:00.000Z";
-const origin = "http://localhost:4300";
 const headerPage = siteTemplate.find((page) => page.slug === "site-header");
 const runtimeErrors = new WeakMap<BrowserPage, string[]>();
 test.beforeEach(async ({ page }) => {
@@ -96,7 +95,7 @@ test("the library searches as you type, keeps the search in the address and help
         ),
       );
       return route.fulfill({
-        json: { origin, answers, topics, total: cards.length },
+        json: { answers, topics, total: cards.length },
       });
     },
   );
@@ -152,7 +151,6 @@ test("an answer page leads with the answer and never ends in a dead end", async 
   await page.route(`**/api/answers/${seed.slug}`, (route) =>
     route.fulfill({
       json: {
-        origin,
         answer: {
           ...card,
           body: seed.body,

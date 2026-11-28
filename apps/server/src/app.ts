@@ -28,6 +28,8 @@ import {
   createEventStore,
   type EventStore,
 } from "./modules/analytics/store.js";
+import { answersSource } from "./modules/answers/seo.js";
+import { createAnswers } from "./modules/answers/service.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
@@ -173,6 +175,7 @@ export function createApp(
       },
     ],
   });
+  const answers = createAnswers(db);
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
@@ -183,6 +186,7 @@ export function createApp(
       siteSettings,
       site,
       redirects,
+      answers,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -217,7 +221,7 @@ export function createApp(
     "/",
     seoRoutes({
       origin: env.APP_ORIGIN,
-      sources: [pagesSource(published), toolsSource()],
+      sources: [pagesSource(published), toolsSource(), answersSource(answers)],
       identity: site.identity,
       redirects,
       renderer,

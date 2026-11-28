@@ -13,12 +13,12 @@ import {
   snippetOf,
   snippetWords,
 } from "@repo/contracts";
-import { cn } from "@repo/ui";
+import { Badge, cn } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { post } from "../../../lib/api";
-import { answersAdminKey } from "./queries";
+import { adminTopicsOptions } from "./queries";
 
 /** "47 words · aim for 40–60", green inside the range. */
 export function WordCount({ text }: { text: string }) {
@@ -101,12 +101,9 @@ export function TopicPicker({
       }),
     onSuccess: (topic) => {
       queryClient.setQueryData<{ topics: AdminTopic[] }>(
-        [...answersAdminKey, "topics"],
+        adminTopicsOptions.queryKey,
         (prev) => prev && { topics: [...prev.topics, topic] },
       );
-      void queryClient.invalidateQueries({
-        queryKey: [...answersAdminKey, "topics"],
-      });
       onChange([...value, topic.id]);
       setText("");
     },
@@ -208,5 +205,14 @@ export function TopicPicker({
         </div>
       )}
     </div>
+  );
+}
+
+/** An answer's state, in the list and the editor's top bar. */
+export function AnswerStatus({ status }: { status: "draft" | "published" }) {
+  return status === "published" ? (
+    <Badge variant="tint">Published</Badge>
+  ) : (
+    <Badge variant="neutral">Draft</Badge>
   );
 }

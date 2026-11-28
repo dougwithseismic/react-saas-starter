@@ -45,6 +45,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { SeoEntry } from "../seo/files.js";
 
 const { answers, authors, topics, answerTopics } = schema;
 type AnswerRow = typeof answers.$inferSelect;
@@ -97,14 +98,6 @@ async function guarded<T>(work: () => Promise<T>) {
 
 const iso = (date: Date) => date.toISOString();
 
-export type SeoEntry = {
-  path: string;
-  title: string;
-  description: string;
-  lastmod: string;
-  text: string;
-};
-
 export type FeedItem = {
   slug: string;
   question: string;
@@ -116,12 +109,8 @@ export type FeedItem = {
 
 export function createAnswers(
   db: Database,
-  {
-    appOrigin,
-    now = () => new Date(),
-  }: { appOrigin: string; now?: () => Date },
+  { now = () => new Date() }: { now?: () => Date } = {},
 ) {
-  const origin = appOrigin.replace(/\/+$/, "");
   const published = eq(answers.status, "published");
 
   /** Topics (in the writer's order) and authors for a set of answers. */
@@ -146,15 +135,20 @@ export function createAnswers(
         ? db.select().from(authors).where(inArray(authors.id, authorIds))
         : Promise.resolve([] as AuthorRow[]),
     ]);
+    const byId = new Map(people.map((person) => [person.id, person]));
+    const topicsOf = new Map<string, { slug: string; name: string }[]>();
+    for (const { answerId, slug, name } of links)
+      topicsOf.set(answerId, [
+        ...(topicsOf.get(answerId) ?? []),
+        { slug, name },
+      ]);
     return rows.map((row) => {
-      const author = people.find((person) => person.id === row.authorId);
+      const author = row.authorId ? byId.get(row.authorId) : undefined;
       return {
         slug: row.slug,
         question: row.question,
         shortAnswer: row.shortAnswer,
-        topics: links
-          .filter((link) => link.answerId === row.id)
-          .map(({ slug, name }) => ({ slug, name })),
+        topics: topicsOf.get(row.id) ?? [],
         author: author
           ? {
               slug: author.slug,
@@ -327,7 +321,6 @@ export function createAnswers(
         topicCounts(),
       ]);
       return {
-        origin,
         answers: await cardsFor(rows),
         topics: topicList,
         total,
@@ -340,8 +333,20 @@ export function createAnswers(
         .from(answers)
         .where(and(eq(answers.slug, slug), published));
       if (!row) throw notFound("answer");
-      const [[card], author] = await Promise.all([
-        cardsFor([row]),
+      // Related: most topics in common first, then the newest; topped up
+      // with the latest answers so the page never ends empty-handed.
+      const shared = sql<number>`(
+        select count(*)::int from ${answerTopics} mine
+        join ${answerTopics} theirs on theirs.topic_id = mine.topic_id
+        where mine.answer_id = ${row.id} and theirs.answer_id = ${answers.id}
+      )`;
+      const [relatedRows, author] = await Promise.all([
+        db
+          .select()
+          .from(answers)
+          .where(and(published, ne(answers.id, row.id)))
+          .orderBy(desc(shared), desc(answers.publishedAt), asc(answers.id))
+          .limit(answerLimits.related),
         row.authorId
           ? db
               .select()
@@ -350,46 +355,32 @@ export function createAnswers(
               .then(([found]) => found)
           : Promise.resolve(undefined),
       ]);
+      const [card, ...related] = await cardsFor([row, ...relatedRows]);
       if (!card) throw notFound("answer");
-      // Related: most topics in common first, then the newest; topped up
-      // with the latest answers so the page never ends empty-handed.
-      const shared = sql<number>`(
-        select count(*)::int from ${answerTopics} mine
-        join ${answerTopics} theirs on theirs.topic_id = mine.topic_id
-        where mine.answer_id = ${row.id} and theirs.answer_id = ${answers.id}
-      )`;
-      const relatedRows = await db
-        .select()
-        .from(answers)
-        .where(and(published, ne(answers.id, row.id)))
-        .orderBy(desc(shared), desc(answers.publishedAt), asc(answers.id))
-        .limit(answerLimits.related);
       return {
-        origin,
         answer: {
           ...card,
           body: row.body,
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
         },
-        related: await cardsFor(relatedRows),
+        related,
       };
     },
 
     async topic(slug: string): Promise<TopicPage> {
-      const [topicList, total] = await Promise.all([
+      const [topicList, total, rows] = await Promise.all([
         topicCounts(),
         publishedCount(),
+        db
+          .select()
+          .from(answers)
+          .where(and(published, inTopic(slug)))
+          .orderBy(desc(answers.publishedAt), asc(answers.id)),
       ]);
       const topic = topicList.find((item) => item.slug === slug);
       if (!topic) throw notFound("topic");
-      const rows = await db
-        .select()
-        .from(answers)
-        .where(and(published, inTopic(slug)))
-        .orderBy(desc(answers.publishedAt), asc(answers.id));
       return {
-        origin,
         topic,
         answers: await cardsFor(rows),
         topics: topicList,
@@ -414,7 +405,6 @@ export function createAnswers(
       for (const card of cards)
         for (const topic of card.topics) seen.set(topic.slug, topic.name);
       return {
-        origin,
         author: authorDto(row),
         answers: cards,
         topics: [...seen].map(([slug, name]) => ({ slug, name })),

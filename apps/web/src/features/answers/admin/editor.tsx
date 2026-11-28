@@ -18,7 +18,6 @@ import {
   readingMinutes,
 } from "@repo/contracts";
 import {
-  Badge,
   Button,
   ConfirmAction,
   Feedback,
@@ -47,7 +46,7 @@ import { post, remove } from "../../../lib/api";
 import { SaveStatus } from "../../editor/autosave";
 import { AnswerView } from "../answer-view";
 import { type AnswerDraft, useAnswerDraft } from "./draft";
-import { SnippetPreview, TopicPicker, WordCount } from "./fields";
+import { AnswerStatus, SnippetPreview, TopicPicker, WordCount } from "./fields";
 import {
   adminAnswerOptions,
   adminAuthorsOptions,
@@ -67,7 +66,6 @@ function previewPage(
   const author = authors.find((item) => item.id === draft.authorId);
   const now = new Date().toISOString();
   return {
-    origin: "",
     answer: {
       slug: draft.slug,
       question: draft.question,
@@ -299,7 +297,11 @@ function Editor({
   const path = `/api/admin/answers/${encodeURIComponent(answer.id)}`;
   const refresh = (result: AdminAnswer) => {
     queryClient.setQueryData(adminAnswerOptions(answer.id).queryKey, result);
-    void queryClient.invalidateQueries({ queryKey: answersAdminKey });
+    // The list's rows and the authors' answer counts; this answer is set above.
+    for (const part of ["list", "authors"])
+      void queryClient.invalidateQueries({
+        queryKey: [...answersAdminKey, part],
+      });
   };
   const publish = useMutation({
     mutationFn: async (action: "publish" | "unpublish") => {
@@ -350,13 +352,7 @@ function Editor({
               </span>
             </>
           }
-          center={
-            live ? (
-              <Badge variant="tint">Published</Badge>
-            ) : (
-              <Badge variant="neutral">Draft</Badge>
-            )
-          }
+          center={<AnswerStatus status={live ? "published" : "draft"} />}
           end={
             <>
               <SaveStatus

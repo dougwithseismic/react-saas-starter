@@ -42,8 +42,8 @@ const card = {
   updatedAt: "2026-11-20T00:00:00.000Z",
   readingMinutes: 2,
 };
+const origin = "https://example.com/";
 const page: AnswerPage = {
-  origin: "https://example.com/",
   answer: {
     ...card,
     body: "## Why\n\nBecause.",
@@ -109,7 +109,10 @@ test("an update can't list a topic twice", () => {
 });
 
 test("an answer describes itself as an article, a FAQ and a breadcrumb", () => {
-  const [article, faq, crumbs] = answerStructuredData(page) as unknown as [
+  const [article, faq, crumbs] = answerStructuredData(
+    origin,
+    page,
+  ) as unknown as [
     Record<string, unknown>,
     { mainEntity: { name: string; acceptedAnswer: { text: string } }[] },
     { itemListElement: { name: string; item: string }[] },
@@ -137,8 +140,7 @@ test("an answer describes itself as an article, a FAQ and a breadcrumb", () => {
 });
 
 test("topics and authors have collection and profile pages", () => {
-  const [collection] = topicStructuredData({
-    origin: "https://example.com",
+  const [collection] = topicStructuredData(origin, {
     topic: {
       slug: "experiments",
       name: "Experiments",
@@ -153,8 +155,7 @@ test("topics and authors have collection and profile pages", () => {
   ];
   assert.equal(collection["@type"], "CollectionPage");
   assert.equal(collection.mainEntity.itemListElement.length, 1);
-  const [profile] = authorStructuredData({
-    origin: "https://example.com",
+  const [profile] = authorStructuredData(origin, {
     author,
     answers: [card],
     topics: [],

@@ -70,16 +70,23 @@ const ToolsIndex = lazyRouteComponent(
 const ToolView = lazyRouteComponent(() => import("../features/tools/page"));
 
 // Answers library (PRD 34)
-const AnswersLibraryPage = lazy(() => import("../features/answers/library"));
-const AnswerPage = lazy(() => import("../features/answers/answer"));
-// Lazy like the pages, so the site's CSS loads after the app's base styles.
-const AnswersNotFound = lazy(() =>
-  import("../features/answers/not-found").then((module) => ({
-    default: module.AnswersNotFound,
-  })),
+// Public pages render on the server, so they load with the route, not React.lazy.
+const AnswersLibraryPage = lazyRouteComponent(
+  () => import("../features/answers/library"),
 );
-const AnswersTopicPage = lazy(() => import("../features/answers/topic"));
-const AnswersAuthorPage = lazy(() => import("../features/answers/author"));
+const AnswerPage = lazyRouteComponent(
+  () => import("../features/answers/answer"),
+);
+const AnswersNotFound = lazyRouteComponent(
+  () => import("../features/answers/not-found"),
+  "AnswersNotFound",
+);
+const AnswersTopicPage = lazyRouteComponent(
+  () => import("../features/answers/topic"),
+);
+const AnswersAuthorPage = lazyRouteComponent(
+  () => import("../features/answers/author"),
+);
 const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
 const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
 

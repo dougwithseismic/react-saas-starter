@@ -6,7 +6,7 @@
  */
 import { headingId } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -73,12 +73,20 @@ const components: Components = {
   ),
 };
 
-export function AnswerMarkdown({ body }: { body: string }) {
+const remarkPlugins = [remarkGfm];
+const rehypePlugins = [rehypeAnswerHeadings];
+
+/** Memoised: the editor's preview re-renders on every keystroke elsewhere. */
+export const AnswerMarkdown = memo(function AnswerMarkdown({
+  body,
+}: {
+  body: string;
+}) {
   return (
     <div className="answer-body">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeAnswerHeadings]}
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
         components={components}
         skipHtml
       >
@@ -86,4 +94,4 @@ export function AnswerMarkdown({ body }: { body: string }) {
       </ReactMarkdown>
     </div>
   );
-}
+});

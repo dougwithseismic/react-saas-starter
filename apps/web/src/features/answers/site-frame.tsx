@@ -7,8 +7,7 @@
 import { Editor, Frame } from "@craftjs/core";
 import type { PageContent } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 import { SiteContext } from "../site/kit/editable";
 import { upgradeContent } from "../site/primitives";
 import { siteOptions } from "../site/queries";
@@ -24,29 +23,9 @@ function Part({ content }: { content: PageContent }) {
   );
 }
 
-/**
- * The tab title from the route's `head`. Stopgap until the app mounts
- * TanStack Router's <HeadContent /> (PRD 33), which then renders the whole
- * head (description, canonical, social tags, JSON-LD); delete this then.
- */
-function useHeadTitle() {
-  const title = useRouterState({
-    select: (state) => {
-      const meta = state.matches.at(-1)?.meta as
-        | { title?: string }[]
-        | undefined;
-      return meta?.find((tag) => tag?.title)?.title;
-    },
-  });
-  useEffect(() => {
-    if (title) document.title = title;
-  }, [title]);
-}
-
 export function AnswersFrame({ children }: { children: ReactNode }) {
   // The loader has fetched it; a site without a home page has no chrome.
   const site = useQuery(siteOptions("/")).data;
-  useHeadTitle();
   return (
     <>
       {site?.header && (

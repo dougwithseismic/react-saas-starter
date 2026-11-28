@@ -1,18 +1,18 @@
 import { answerOutline } from "@repo/contracts";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { answersHead, scriptJson } from "../src/features/answers/head";
+import { answersHead } from "../src/features/answers/head";
 import { AnswerMarkdown } from "../src/features/answers/markdown";
 
 describe("answers head", () => {
-  it("builds canonical, social tags, the feed link and JSON-LD", () => {
+  it("adds the feed link to the shared page head", () => {
     const head = answersHead({
       origin: "https://example.com/",
       path: "/answers/how-much",
       title: "How much? | Acme",
       description: "It depends.",
       type: "article",
-      structuredData: [{ "@type": "Article", headline: "</script><b>" }],
+      structuredData: [{ "@type": "Article", headline: "How much?" }],
     });
     expect(head.links).toEqual([
       { rel: "canonical", href: "https://example.com/answers/how-much" },
@@ -28,43 +28,27 @@ describe("answers head", () => {
       property: "og:url",
       content: "https://example.com/answers/how-much",
     });
+    // JSON-LD rides in meta, which the server writes into the first response.
     expect(head.meta).toContainEqual({
-      name: "twitter:card",
-      content: "summary",
-    });
-    expect(
-      head.meta.some((tag) => "name" in tag && tag.name === "robots"),
-    ).toBe(false);
-    // JSON-LD can't close its own <script> tag.
-    expect(head.scripts[0]?.children).not.toContain("</script>");
-    expect(JSON.parse(head.scripts[0]?.children ?? "")).toEqual({
-      "@type": "Article",
-      headline: "</script><b>",
+      "script:ld+json": { "@type": "Article", headline: "How much?" },
     });
   });
 
-  it("keeps search results out of the index and uses large cards with images", () => {
+  it("keeps search results out of the index and makes a photo absolute", () => {
     const head = answersHead({
       origin: "https://example.com",
       path: "/answers",
       title: "Answers",
       description: "",
-      image: "/og.png",
+      image: "/people/sam.png",
       noindex: true,
     });
-    expect(head.meta).toContainEqual({
-      name: "robots",
-      content: "noindex, follow",
-    });
+    expect(head.meta).toContainEqual({ name: "robots", content: "noindex" });
+    expect(head.links.map((link) => link.rel)).toEqual(["alternate"]);
     expect(head.meta).toContainEqual({
       property: "og:image",
-      content: "https://example.com/og.png",
+      content: "https://example.com/people/sam.png",
     });
-    expect(head.meta).toContainEqual({
-      name: "twitter:card",
-      content: "summary_large_image",
-    });
-    expect(scriptJson("<")).toBe('"\\u003c"');
   });
 });
 

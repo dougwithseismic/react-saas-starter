@@ -24,9 +24,12 @@ export type AnswerCardsProps = {
 function AnswerCardsView({ topic = "", count = 3 }: AnswerCardsProps) {
   const editing = useEditing();
   const { data, isPending } = useQuery(
-    libraryOptions({ topic: topic.trim() || undefined }),
+    libraryOptions({
+      topic: topic.trim() || undefined,
+      limit: Math.max(1, count),
+    }),
   );
-  const answers = (data?.answers ?? []).slice(0, Math.max(1, count));
+  const answers = data?.answers ?? [];
   // Visitors never see an empty section; the editor says why it's empty.
   if (!editing && !isPending && answers.length === 0) return null;
   return (

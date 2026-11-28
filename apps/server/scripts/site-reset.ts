@@ -49,7 +49,7 @@ await db.transaction(async (tx) => {
   );
   await tx.insert(schema.pages).values(rows);
 });
-await createAnswers(db, { appOrigin: "" }).installTemplate(null);
+await createAnswers(db).installTemplate(null);
 console.log(
   `Installed ${rows.length} template pages: ${rows.map((row) => row.slug).join(", ")}`,
 );

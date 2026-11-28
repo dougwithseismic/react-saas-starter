@@ -209,6 +209,18 @@ test("answers are written by admins and read by everyone once published", {
       [`zebras-${suffix}`],
     );
 
+    // Crawlers find it in the sitemap, with its topic and author.
+    const sitemap = await (await call("GET", "/sitemap.xml")).text();
+    for (const path of [
+      `/answers/${slug}`,
+      `/topics/zebras-${suffix}`,
+      `/authors/ada-${suffix}`,
+    ])
+      assert.match(
+        sitemap,
+        new RegExp(`<loc>http://localhost:4300${path}</loc>`),
+      );
+
     // The whole library lists it, newest first.
     const library = await ok(await call("GET", "/api/answers"));
     assert.ok(library.answers.some((a: { slug: string }) => a.slug === slug));

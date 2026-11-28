@@ -1,23 +1,21 @@
-import { answerPath, answersFeedPath, answersPath } from "@repo/contracts";
+import {
+  absoluteUrl,
+  answerPath,
+  answersFeedPath,
+  answersPath,
+  escapeHtml as xml,
+} from "@repo/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
 import type { Answers, FeedItem } from "./service.js";
-
-const xml = (text: string) =>
-  text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 /** RSS 2.0 for the newest published answers. */
 export function answersFeed(
   items: FeedItem[],
   { origin, siteName }: { origin: string; siteName: string },
 ) {
-  const base = origin.replace(/\/+$/, "");
   const entries = items.map((item) => {
-    const url = `${base}${answerPath(item.slug)}`;
+    const url = absoluteUrl(origin, answerPath(item.slug));
     return [
       "    <item>",
       `      <title>${xml(item.question)}</title>`,
@@ -37,8 +35,8 @@ export function answersFeed(
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">',
     "  <channel>",
     `    <title>${xml(`${siteName} answers`)}</title>`,
-    `    <link>${xml(`${base}${answersPath}`)}</link>`,
-    `    <atom:link href="${xml(`${base}${answersFeedPath}`)}" rel="self" type="application/rss+xml"/>`,
+    `    <link>${xml(absoluteUrl(origin, answersPath))}</link>`,
+    `    <atom:link href="${xml(absoluteUrl(origin, answersFeedPath))}" rel="self" type="application/rss+xml"/>`,
     `    <description>${xml(`Answers to the questions buyers ask ${siteName}.`)}</description>`,
     "    <language>en</language>",
     ...(items[0]

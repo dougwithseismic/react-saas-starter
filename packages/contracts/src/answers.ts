@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { headingId } from "./handbook.js";
 import { isSafeUrl } from "./pages.js";
+import { absoluteUrl, breadcrumbs } from "./seo.js";
 
 // The answers library (PRD 34): one real buyer question per page, answered in
 // the first lines, written by a named person, grouped by topic. Public
@@ -181,7 +182,6 @@ export const answerLibraryQuerySchema = z.object({
 export type AnswerLibraryQuery = z.infer<typeof answerLibraryQuerySchema>;
 
 export const answerLibrarySchema = z.object({
-  origin: z.string(),
   answers: z.array(answerCardSchema),
   // Every topic with published answers, and how many each has.
   topics: z.array(topicCountSchema),
@@ -197,7 +197,6 @@ export const authorSchema = authorRefSchema.extend({
 export type Author = z.infer<typeof authorSchema>;
 
 export const answerPageSchema = z.object({
-  origin: z.string(),
   answer: answerCardSchema.extend({
     body: z.string(),
     author: authorSchema.nullable(),
@@ -209,7 +208,6 @@ export const answerPageSchema = z.object({
 export type AnswerPage = z.infer<typeof answerPageSchema>;
 
 export const topicPageSchema = z.object({
-  origin: z.string(),
   topic: topicCountSchema,
   answers: z.array(answerCardSchema),
   // Every topic (this one included) and the library's total, for the chips.
@@ -219,7 +217,6 @@ export const topicPageSchema = z.object({
 export type TopicPage = z.infer<typeof topicPageSchema>;
 
 export const authorPageSchema = z.object({
-  origin: z.string(),
   author: authorSchema,
   answers: z.array(answerCardSchema),
   topics: z.array(topicRefSchema),
@@ -378,23 +375,6 @@ export function slugFrom(text: string, max = 80) {
 
 /* Structured data ------------------------------------------------------ */
 
-type Crumb = { name: string; path: string };
-const absolute = (origin: string, path: string) =>
-  /^https?:\/\//i.test(path) ? path : `${origin.replace(/\/+$/, "")}${path}`;
-
-function breadcrumbData(origin: string, crumbs: Crumb[]) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: crumbs.map((crumb, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      name: crumb.name,
-      item: absolute(origin, crumb.path),
-    })),
-  };
-}
-
 function personData(
   origin: string,
   author: AuthorRef & { links?: AuthorLink[] },
@@ -402,9 +382,16 @@ function personData(
   return {
     "@type": "Person",
     name: author.name,
-    url: absolute(origin, authorPath(author.slug)),
+    url: absoluteUrl(origin, authorPath(author.slug)),
     ...(author.role ? { jobTitle: author.role } : {}),
-    ...(author.photoUrl ? { image: absolute(origin, author.photoUrl) } : {}),
+    ...(author.photoUrl
+      ? {
+          // A photo may be hosted elsewhere already.
+          image: /^https?:\/\//i.test(author.photoUrl)
+            ? author.photoUrl
+            : absoluteUrl(origin, author.photoUrl),
+        }
+      : {}),
     ...(author.links?.length
       ? {
           sameAs: author.links
@@ -416,9 +403,9 @@ function personData(
 }
 
 /** Article, FAQPage and BreadcrumbList for an answer page. */
-export function answerStructuredData(page: AnswerPage) {
-  const { origin, answer } = page;
-  const url = absolute(origin, answerPath(answer.slug));
+export function answerStructuredData(origin: string, page: AnswerPage) {
+  const { answer } = page;
+  const url = absoluteUrl(origin, answerPath(answer.slug));
   const article = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -449,7 +436,7 @@ export function answerStructuredData(page: AnswerPage) {
     ],
   };
   const topic = answer.topics[0];
-  const crumbs = breadcrumbData(origin, [
+  const crumbs = breadcrumbs(origin, [
     { name: "Answers", path: answersPath },
     ...(topic ? [{ name: topic.name, path: topicPath(topic.slug) }] : []),
     { name: answer.question, path: answerPath(answer.slug) },
@@ -458,26 +445,26 @@ export function answerStructuredData(page: AnswerPage) {
 }
 
 /** CollectionPage and BreadcrumbList for a topic. */
-export function topicStructuredData(page: TopicPage) {
-  const { origin, topic } = page;
+export function topicStructuredData(origin: string, page: TopicPage) {
+  const { topic } = page;
   return [
     {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
       name: topic.name,
       description: topic.description || undefined,
-      url: absolute(origin, topicPath(topic.slug)),
+      url: absoluteUrl(origin, topicPath(topic.slug)),
       mainEntity: {
         "@type": "ItemList",
         itemListElement: page.answers.map((answer, index) => ({
           "@type": "ListItem",
           position: index + 1,
-          url: absolute(origin, answerPath(answer.slug)),
+          url: absoluteUrl(origin, answerPath(answer.slug)),
           name: answer.question,
         })),
       },
     },
-    breadcrumbData(origin, [
+    breadcrumbs(origin, [
       { name: "Answers", path: answersPath },
       { name: topic.name, path: topicPath(topic.slug) },
     ]),
@@ -485,19 +472,19 @@ export function topicStructuredData(page: TopicPage) {
 }
 
 /** ProfilePage and BreadcrumbList for an author. */
-export function authorStructuredData(page: AuthorPage) {
-  const { origin, author } = page;
+export function authorStructuredData(origin: string, page: AuthorPage) {
+  const { author } = page;
   return [
     {
       "@context": "https://schema.org",
       "@type": "ProfilePage",
-      url: absolute(origin, authorPath(author.slug)),
+      url: absoluteUrl(origin, authorPath(author.slug)),
       mainEntity: {
         ...personData(origin, author),
         ...(author.bio ? { description: author.bio } : {}),
       },
     },
-    breadcrumbData(origin, [
+    breadcrumbs(origin, [
       { name: "Answers", path: answersPath },
       { name: author.name, path: authorPath(author.slug) },
     ]),
@@ -505,19 +492,23 @@ export function authorStructuredData(page: AuthorPage) {
 }
 
 /** CollectionPage for the library itself. */
-export function libraryStructuredData(library: AnswerLibrary, name: string) {
+export function libraryStructuredData(
+  origin: string,
+  library: AnswerLibrary,
+  name: string,
+) {
   return [
     {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
       name,
-      url: absolute(library.origin, answersPath),
+      url: absoluteUrl(origin, answersPath),
       mainEntity: {
         "@type": "ItemList",
         itemListElement: library.answers.map((answer, index) => ({
           "@type": "ListItem",
           position: index + 1,
-          url: absolute(library.origin, answerPath(answer.slug)),
+          url: absoluteUrl(origin, answerPath(answer.slug)),
           name: answer.question,
         })),
       },

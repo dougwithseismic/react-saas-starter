@@ -11,7 +11,6 @@ import {
   slugFrom,
 } from "@repo/contracts";
 import {
-  Badge,
   Button,
   ConfirmAction,
   Dialog,
@@ -48,6 +47,7 @@ import {
   SelectableRow,
 } from "../../admin/list";
 import { formatDay } from "../format";
+import { AnswerStatus } from "./fields";
 import { AuthorsTab, TopicsTab } from "./people";
 import { adminAnswersOptions, answersAdminKey } from "./queries";
 import { type AnswersAdminTab, answersAdminTabs } from "./search";
@@ -57,14 +57,6 @@ const tabNames: Record<AnswersAdminTab, string> = {
   authors: "Authors",
   topics: "Topics",
 };
-
-export function AnswerStatus({ status }: { status: "draft" | "published" }) {
-  return status === "published" ? (
-    <Badge variant="tint">Published</Badge>
-  ) : (
-    <Badge variant="neutral">Draft</Badge>
-  );
-}
 
 function NewAnswerDialog() {
   const queryClient = useQueryClient();

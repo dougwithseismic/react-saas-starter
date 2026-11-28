@@ -15,13 +15,24 @@ export const answersKey = ["answers"] as const;
 const slugPath = (base: string, slug: string) =>
   `/api/${base}/${encodeURIComponent(slug)}`;
 
-export const libraryOptions = (search: { q?: string; topic?: string }) =>
+export const libraryOptions = (search: {
+  q?: string;
+  topic?: string;
+  limit?: number;
+}) =>
   queryOptions({
-    queryKey: [...answersKey, "library", search.q ?? "", search.topic ?? ""],
+    queryKey: [
+      ...answersKey,
+      "library",
+      search.q ?? "",
+      search.topic ?? "",
+      search.limit ?? 0,
+    ],
     queryFn: ({ signal }) => {
       const params = new URLSearchParams();
       if (search.q) params.set("q", search.q);
       if (search.topic) params.set("topic", search.topic);
+      if (search.limit) params.set("limit", String(search.limit));
       const query = params.size ? `?${params}` : "";
       return api(`/api/answers${query}`, answerLibrarySchema, signal);
     },

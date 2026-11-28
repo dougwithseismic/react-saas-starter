@@ -31,7 +31,7 @@ handbook. Installing the template adds them.
 
 ## How it works
 
-**Data** (`packages/db/src/schema/answers.ts`, migration `0015_answers.sql`):
+**Data** (`packages/db/src/schema/answers.ts`, migration `0016_answers.sql`):
 
 | Table | Holds |
 | --- | --- |
@@ -57,8 +57,7 @@ Only published answers are ever returned; a draft's address is a 404. Successful
 carry `Cache-Control: public, max-age=60`; errors are not cached. Search splits the query into
 words, and every word must appear in the question, short answer or body (`ilike`). A question
 that contains the whole search ranks first, then the newest. Related answers are those sharing
-the most topics, then the newest, topped up with the latest so the page always has some. Every
-response carries `origin` (the API's `APP_ORIGIN`) for canonical and structured-data addresses.
+the most topics, then the newest, topped up with the latest so the page always has some.
 
 **Admin writes** (`/api/admin/answers`, `/api/admin/authors`, `/api/admin/topics`) check the
 `admin` role on the server and need a recent passkey sign-in like every admin change (see
@@ -77,9 +76,13 @@ becomes `##` (the question is the only `h1`), and links off the site open in a n
 `rehypeAnswerHeadings` gives `##` and `###` headings the same ids as `answerOutline` in
 contracts, so the outline links land on them. The outline highlights the section being read.
 
-**Head tags.** Each route's `head` (`apps/web/src/features/answers/head.ts` and
-`routes.tsx`) sets the title, description, canonical address, Open Graph and Twitter tags, the
-RSS alternate, and JSON-LD built in contracts:
+**Server rendering and head tags.** The public routes render on the server like site pages
+(see [Search engines](seo-and-crawlers)): their components load with `lazyRouteComponent`, their
+loaders fetch through `api()` with `queryClient.ensureQueryData`, and a missing answer, topic or
+author throws `notFound()`, so the response is a 404. Each route's `head`
+(`apps/web/src/features/answers/head.ts` and `routes.tsx`) is the shared `headFor` from
+contracts with the origin from `siteOrigin()`, plus the RSS alternate link. It sets the title,
+description, canonical address, Open Graph and Twitter tags, and JSON-LD built in contracts:
 
 | Page | JSON-LD |
 | --- | --- |
@@ -88,14 +91,13 @@ RSS alternate, and JSON-LD built in contracts:
 | Author | `ProfilePage` with a `Person` |
 | Library | `CollectionPage` |
 
-The app does not mount `<HeadContent />` yet (PRD 33 adds it). Until then only the title
-reaches the page, set by `useHeadTitle` in `site-frame.tsx`; remove that hook when
-`<HeadContent />` lands.
+A search (`?q=`) is a view of the library, so the browser marks it `noindex`. The server renders
+by path alone, so crawlers get the plain library with its canonical address.
 
-**Sitemap and llms files.** `answersSeoSource(db)` in
-`apps/server/src/modules/answers/seo.ts` lists the library, every published answer, and the
-topics and authors with published answers, as site-relative paths with their last-modified
-dates. PRD 33's seo module adds it to its sources.
+**Sitemap and llms files.** `answersSource(answers)` in
+`apps/server/src/modules/answers/seo.ts` is a `SeoSource` listing the library, every published
+answer, and the topics and authors with published answers, as site-relative paths with their
+last-modified dates. `apps/server/src/app.ts` passes it to `seoRoutes` with the pages source.
 
 **On site pages.** The `AnswerCards` block (`apps/web/src/features/answers/block.tsx`) shows
 the newest published answers, optionally from one topic, with a link to the library. The
