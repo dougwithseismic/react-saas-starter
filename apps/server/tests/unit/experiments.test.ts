@@ -20,9 +20,11 @@ import {
   type Arm,
   armResults,
   chances,
+  chiSquareTail,
   chooseArm,
   sampleBeta,
   sampleGamma,
+  sampleRatioPValue,
   seeded,
   uplift,
   warmingUp,
@@ -487,4 +489,35 @@ test("the subscribe listener skips unpaid invoices and never fails the webhook",
   await listener({ ...event, amountPaid: 1900 }, tx, context);
   assert.equal(opened, 1);
   assert.equal(warnings.length, 1);
+});
+
+test("chi-square tail matches known critical values", () => {
+  // P(X >= x) for df 1, 2 and 7 at their 5%, 1% and 0.1% critical values.
+  const cases: [number, number, number][] = [
+    [3.841458820694124, 1, 0.05],
+    [9.21034037197618, 2, 0.01],
+    [24.321886347856854, 7, 0.001],
+    [0, 3, 1],
+  ];
+  for (const [x, df, p] of cases)
+    assert.ok(Math.abs(chiSquareTail(x, df) - p) < 1e-9, `${x} df ${df}`);
+});
+
+test("sample ratio mismatch flags a split that doesn't match the weights", () => {
+  const arm = (weight: number, visitors: number) => ({ weight, visitors });
+  // 5000/5000 against 50/50 is exactly right.
+  assert.equal(sampleRatioPValue([arm(50, 5000), arm(50, 5000)]), 1);
+  // 5100/4900 is ordinary noise at this size.
+  const noise = sampleRatioPValue([arm(50, 5100), arm(50, 4900)]) ?? 0;
+  assert.ok(noise > 0.04 && noise < 0.05);
+  // 5300/4700 is broken assignment.
+  assert.ok((sampleRatioPValue([arm(50, 5300), arm(50, 4700)]) ?? 1) < 1e-8);
+  // Unequal weights are what's expected, not a mismatch.
+  const weighted = sampleRatioPValue([arm(20, 2010), arm(80, 7990)]) ?? 0;
+  assert.ok(weighted > 0.5);
+  // An arm at weight 0 is left out.
+  assert.equal(sampleRatioPValue([arm(50, 500), arm(50, 500), arm(0, 0)]), 1);
+  // Nothing to test with one live arm or no visitors.
+  assert.equal(sampleRatioPValue([arm(100, 50), arm(0, 0)]), null);
+  assert.equal(sampleRatioPValue([arm(50, 0), arm(50, 0)]), null);
 });

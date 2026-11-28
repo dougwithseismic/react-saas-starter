@@ -7,6 +7,7 @@ import {
   experimentConvertResponseSchema,
   experimentConvertSchema,
   experimentCreateSchema,
+  experimentDashboardSchema,
   experimentListSchema,
   experimentResultsSchema,
   experimentSchema,
@@ -183,6 +184,23 @@ export function experimentRoutes(
           { experiments: await experiments.list(c.req.valid("query").pageId) },
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments/dashboard",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Every experiment with its leader, progress and flags, and activity across experiments over the last 30 days",
+            content: json(experimentDashboardSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await experiments.dashboard(), 200),
     )
     .openapi(
       createRoute({

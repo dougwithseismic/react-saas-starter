@@ -38,6 +38,7 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [ ] PRD 24 — Public changelog page and "what's new" marker
 - [ ] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
   action and the pricing layout, plus a sample-size estimate on the create dialog
+- [~] PRD 26 — Experiments dashboard (merged locally 2026-11-28; flags aren't emailed yet)
 
 ## UX
 
@@ -48,4 +49,5 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 
 - Segment results by device and referrer
 - Scheduled start and stop dates for experiments
+- Email or Slack an admin when a test is ready to call or its traffic split breaks
 - Personalisation rules (show a variant to a segment instead of testing)

@@ -74,6 +74,17 @@ test("an admin searches users and changes a role", async ({ page }) => {
   await page.route("**/api/admin/overview", (route) =>
     route.fulfill({ json: overview }),
   );
+  await page.route("**/api/admin/experiments/dashboard", (route) =>
+    route.fulfill({
+      json: {
+        days: [],
+        activity: [],
+        counts: { draft: 0, running: 0, paused: 0, completed: 0 },
+        record: { completed: 0, shipped: 0 },
+        experiments: [],
+      },
+    }),
+  );
   const ada = {
     id: "user_ada",
     name: "Ada Lovelace",

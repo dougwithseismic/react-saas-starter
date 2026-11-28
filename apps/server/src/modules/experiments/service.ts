@@ -1,12 +1,17 @@
 import { randomUUID } from "node:crypto";
 import {
   controlKey,
+  dashboardLimits,
   type Experiment,
   type ExperimentAction,
   type ExperimentAssignment,
+  type ExperimentDashboard,
   type ExperimentDay,
+  type ExperimentFlag,
   type ExperimentGoal,
+  type ExperimentInsight,
   type ExperimentResults,
+  type ExperimentStatus,
   type ExperimentSummary,
   type ExperimentUpdate,
   type ExperimentVariant,
@@ -31,7 +36,12 @@ import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
 import type { BillingHooks, BillingTransaction } from "../billing/hooks.js";
-import { armResults, chooseArm, type Random } from "./stats.js";
+import {
+  armResults,
+  chooseArm,
+  type Random,
+  sampleRatioPValue,
+} from "./stats.js";
 import {
   applySplitWinner,
   SplitTestError,
@@ -64,6 +74,7 @@ const conflict = (message: string) => new HTTPException(409, { message });
 // Goals the browser reports; signup and subscribe are the server's.
 const browserGoal = (goal: ExperimentGoal) =>
   goal.type === "click" || goal.type === "visit" ? goal : null;
+const dayMs = 24 * 60 * 60 * 1000;
 const dayOf = (
   column: typeof assignments.assignedAt | typeof assignments.convertedAt,
 ) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
@@ -376,6 +387,183 @@ export function createExperiments(
       );
   }
 
+  // The last `days` UTC dates, oldest first.
+  function window(days: number) {
+    const today = Date.UTC(
+      now().getUTCFullYear(),
+      now().getUTCMonth(),
+      now().getUTCDate(),
+    );
+    return Array.from({ length: days }, (_, index) =>
+      new Date(today - (days - 1 - index) * dayMs).toISOString().slice(0, 10),
+    );
+  }
+
+  /**
+   * Every test with its leader, progress and flags, plus activity across
+   * tests over the window. The statistics are the results page's, so the
+   * two always agree.
+   */
+  async function dashboard(): Promise<ExperimentDashboard> {
+    const days = window(dashboardLimits.days);
+    const since = new Date(`${days[0]}T00:00:00Z`);
+    const rows = await db
+      .select({ experiment: experiments, page: schema.pages })
+      .from(experiments)
+      .innerJoin(schema.pages, eq(schema.pages.id, experiments.pageId))
+      .orderBy(desc(experiments.updatedAt), asc(experiments.id));
+    const ids = rows.map((row) => row.experiment.id);
+    const [lists, armRows, entered, converted] = await Promise.all([
+      variantsOf(ids),
+      db
+        .select({
+          variantId: assignments.variantId,
+          visitors: count(),
+          conversions: count(assignments.convertedAt),
+        })
+        .from(assignments)
+        .groupBy(assignments.variantId),
+      db
+        .select({
+          experimentId: assignments.experimentId,
+          date: dayOf(assignments.assignedAt),
+          count: count(),
+        })
+        .from(assignments)
+        .where(sql`${assignments.assignedAt} >= ${since}`)
+        .groupBy(assignments.experimentId, dayOf(assignments.assignedAt)),
+      db
+        .select({ date: dayOf(assignments.convertedAt), count: count() })
+        .from(assignments)
+        .where(sql`${assignments.convertedAt} >= ${since}`)
+        .groupBy(dayOf(assignments.convertedAt)),
+    ]);
+    const arms = new Map(armRows.map((row) => [row.variantId, row]));
+    const position = new Map(days.map((day, index) => [day, index]));
+    const trends = new Map<string, number[]>();
+    const activity = days.map((date) => ({
+      date,
+      visitors: 0,
+      conversions: 0,
+    }));
+    for (const row of entered) {
+      const index = position.get(row.date);
+      if (index === undefined) continue;
+      let trend = trends.get(row.experimentId);
+      if (!trend) {
+        trend = days.map(() => 0);
+        trends.set(row.experimentId, trend);
+      }
+      trend[index] = row.count;
+      (activity[index] as { visitors: number }).visitors += row.count;
+    }
+    for (const row of converted) {
+      const index = position.get(row.date);
+      if (index !== undefined)
+        (activity[index] as { conversions: number }).conversions = row.count;
+    }
+
+    const counts: Record<ExperimentStatus, number> = {
+      draft: 0,
+      running: 0,
+      paused: 0,
+      completed: 0,
+    };
+    const record = { completed: 0, shipped: 0 };
+    const insights = rows.map(({ experiment, page }): ExperimentInsight => {
+      const status = experiment.status as ExperimentStatus;
+      const list = lists.get(experiment.id) ?? [];
+      counts[status] += 1;
+      const winnerKey = list.find(
+        (variant) => variant.id === experiment.winnerVariantId,
+      )?.key;
+      if (status === "completed") {
+        record.completed += 1;
+        if (winnerKey && winnerKey !== controlKey) record.shipped += 1;
+      }
+      const inputs = list.map((variant) => ({
+        id: variant.id,
+        weight: variant.weight,
+        visitors: arms.get(variant.id)?.visitors ?? 0,
+        conversions: arms.get(variant.id)?.conversions ?? 0,
+      }));
+      const visitors = inputs.reduce((sum, arm) => sum + arm.visitors, 0);
+      const conversions = inputs.reduce((sum, arm) => sum + arm.conversions, 0);
+      const { arms: results, suggestedWinnerId } = armResults(inputs, {
+        allocation: experiment.allocation as "split" | "bandit",
+        running: status === "running",
+        random,
+      });
+      const live = status === "running" || status === "paused";
+      const taking = inputs.filter((arm) => arm.weight > 0);
+      const smallest = taking.length
+        ? Math.min(...taking.map((arm) => arm.visitors))
+        : 0;
+      // A finished test shows its winner; others the arm most likely best,
+      // once every arm taking traffic has a visitor (before that the chances
+      // only reflect the prior).
+      const leaderIndex =
+        status === "completed" && experiment.winnerVariantId
+          ? results.findIndex((arm) => arm.id === experiment.winnerVariantId)
+          : smallest === 0
+            ? -1
+            : results.reduce(
+                (found, arm, index) =>
+                  (inputs[index]?.weight ?? 0) > 0 &&
+                  (found < 0 || arm.best > (results[found]?.best ?? 0))
+                    ? index
+                    : found,
+                -1,
+              );
+      const leaderArm = results[leaderIndex];
+      const leaderVariant = list[leaderIndex];
+      const srmPValue =
+        live &&
+        experiment.allocation === "split" &&
+        visitors >= dashboardLimits.srmMinVisitors
+          ? sampleRatioPValue(inputs)
+          : null;
+      const elapsed = (from: Date | null) =>
+        from ? (now().getTime() - from.getTime()) / dayMs : 0;
+      const flags: ExperimentFlag[] = [];
+      if (live && suggestedWinnerId) flags.push("winner");
+      if (srmPValue !== null && srmPValue < dashboardLimits.srmPValue)
+        flags.push("srm");
+      if (
+        status === "running" &&
+        !suggestedWinnerId &&
+        elapsed(experiment.startedAt) >= dashboardLimits.staleDays
+      )
+        flags.push("stale");
+      if (
+        status === "draft" &&
+        elapsed(experiment.updatedAt) >= dashboardLimits.idleDraftDays
+      )
+        flags.push("idle");
+      return {
+        ...summary(experiment, page, list.length, { visitors, conversions }),
+        leader:
+          leaderArm && leaderVariant
+            ? {
+                variantId: leaderArm.id,
+                key: leaderVariant.key,
+                name: leaderVariant.name,
+                rate: leaderArm.rate,
+                uplift: leaderArm.uplift,
+                best: leaderArm.best,
+              }
+            : null,
+        controlRate: results[0]?.rate ?? 0,
+        suggestedWinnerId: live ? suggestedWinnerId : null,
+        progress: Math.min(1, smallest / experimentLimits.minVisitors),
+        srmPValue,
+        flags,
+        trend: trends.get(experiment.id) ?? days.map(() => 0),
+      };
+    });
+    return { days, activity, counts, record, experiments: insights };
+  }
+
   const hooks: BillingHooks = {
     invoicePaid: [
       // An organisation's first payment credits its members' assignments,
@@ -412,6 +600,7 @@ export function createExperiments(
   return {
     hooks,
     get,
+    dashboard,
     async list(pageId?: string): Promise<ExperimentSummary[]> {
       const rows = await db
         .select({ experiment: experiments, page: schema.pages })

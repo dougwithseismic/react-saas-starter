@@ -89,12 +89,16 @@ export function ChanceMeter({
   value,
   threshold,
   index,
+  neutral,
   label,
   className,
 }: {
   value: number;
   threshold?: number;
+  /** The series it belongs to; otherwise the tint. */
   index?: number;
+  /** Not about any series (progress, say): a grey fill. */
+  neutral?: boolean;
   label: string;
   className?: string;
 }) {
@@ -117,8 +121,11 @@ export function ChanceMeter({
         className="absolute inset-y-0 left-0 rounded-full"
         style={{
           width: `${clamped * 100}%`,
-          background:
-            index === undefined ? "var(--fr-tint)" : seriesColor(index),
+          background: neutral
+            ? "var(--fr-text-muted)"
+            : index === undefined
+              ? "var(--fr-tint)"
+              : seriesColor(index),
         }}
       />
       {threshold !== undefined && (
@@ -371,6 +378,106 @@ export function TrendChart({
             );
           })}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A small trend with no axes, for a tile or a card. Hovering marks the day
+ * and shows its value; `labels` name the points (dates) for that readout.
+ */
+export function Sparkline({
+  values,
+  labels,
+  format = (value) => value.toLocaleString(),
+  index,
+  neutral,
+  label,
+  height = 32,
+  className,
+}: {
+  values: number[];
+  labels?: string[];
+  format?: (value: number) => string;
+  index?: number;
+  neutral?: boolean;
+  label: string;
+  height?: number;
+  className?: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const width = 100;
+  const max = Math.max(1, ...values);
+  const last = values.length - 1;
+  const x = (i: number) => (last <= 0 ? width / 2 : (i / last) * width);
+  // Two px of headroom so the 2px line isn't clipped at the top or bottom.
+  const y = (value: number) => 2 + (1 - value / max) * (height - 4);
+  const line = values.map((value, i) => `${x(i)},${y(value)}`).join(" L ");
+  const colour = neutral
+    ? "var(--fr-text-muted)"
+    : index === undefined
+      ? "var(--fr-tint)"
+      : seriesColor(index);
+  const shown = hover ?? last;
+  return (
+    <div className={cn("relative w-full", className)}>
+      <svg
+        role="img"
+        aria-label={label}
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        className="block w-full overflow-visible"
+        style={{ height }}
+        onPointerLeave={() => setHover(null)}
+        onPointerMove={(event) => {
+          if (last < 0) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const ratio = (event.clientX - rect.left) / Math.max(1, rect.width);
+          setHover(Math.min(last, Math.max(0, Math.round(ratio * last))));
+        }}
+      >
+        {values.length > 0 && (
+          <>
+            <path
+              d={`M ${x(0)},${height} L ${line} L ${x(last)},${height} Z`}
+              fill={colour}
+              opacity={0.12}
+            />
+            <path
+              d={`M ${line}`}
+              fill="none"
+              stroke={colour}
+              strokeWidth={2}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </>
+        )}
+        {hover !== null && (
+          <line
+            x1={x(hover)}
+            x2={x(hover)}
+            y1={0}
+            y2={height}
+            stroke="var(--fr-text-muted)"
+            strokeWidth={1}
+            strokeDasharray="2 3"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+      </svg>
+      {hover !== null && shown >= 0 && (
+        <span
+          className="pointer-events-none absolute -top-5 whitespace-nowrap rounded-[4px] bg-(--fr-panel) px-1.5 py-0.5 text-[10px] text-foreground tabular-nums shadow-(--fr-card-shadow)"
+          style={{
+            left: `${(x(shown) / width) * 100}%`,
+            transform: `translateX(${shown > last / 2 ? "-100%" : "0"})`,
+          }}
+        >
+          {labels?.[shown] ? `${labels[shown]}: ` : ""}
+          {format(values[shown] ?? 0)}
+        </span>
       )}
     </div>
   );

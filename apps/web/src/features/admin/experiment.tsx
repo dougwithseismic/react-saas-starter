@@ -53,6 +53,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import {
   count,
+  durationCopy,
   experimentOptions,
   experimentPath,
   experimentsKey,
@@ -60,6 +61,7 @@ import {
   percent,
   resultsOptions,
   saveVariants,
+  shortDay,
   signedPercent,
   variantInputs,
 } from "../experiments/queries";
@@ -67,14 +69,6 @@ import { ExperimentStatusBadge, GoalFields } from "./experiments";
 import { pageOptions } from "./queries";
 
 const keys = "abcdefgh";
-
-function dayLabel(date: string) {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-}
 
 type ChartMode = "rate" | "visitors" | "conversions";
 
@@ -115,7 +109,7 @@ function chartSeries(
             : mode === "visitors"
               ? (row?.visitors ?? 0)
               : (row?.conversions ?? 0);
-        return { x: dayLabel(date), y };
+        return { x: shortDay(date), y };
       }),
     };
   });
@@ -140,18 +134,7 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
   const suggested = data.variants.find(
     (variant) => variant.variantId === data.suggestedWinnerId,
   );
-  const elapsed = experiment.startedAt
-    ? (experiment.endedAt ? Date.parse(experiment.endedAt) : Date.now()) -
-      Date.parse(experiment.startedAt)
-    : 0;
-  const hours = Math.floor(elapsed / 36e5);
-  const days = Math.floor(hours / 24);
-  const duration =
-    hours < 1
-      ? "Under an hour"
-      : hours < 24
-        ? `${hours} hour${hours === 1 ? "" : "s"}`
-        : `${days} day${days === 1 ? "" : "s"}`;
+  const duration = durationCopy(experiment.startedAt, experiment.endedAt);
   const short = data.variants.filter(
     (variant) => variant.visitors < experimentLimits.minVisitors,
   ).length;

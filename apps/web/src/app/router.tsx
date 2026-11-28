@@ -45,6 +45,7 @@ import { PageLoading } from "../components/query-state";
 import {
   adminListSearch,
   affiliateAdminSearch,
+  experimentListSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
 import {
@@ -357,7 +358,7 @@ const adminExperiments = createRoute({
   getParentRoute: () => adminRoute,
   path: "experiments",
   component: AdminExperimentsPage,
-  validateSearch: (search) => adminListSearch.parse(search),
+  validateSearch: (search) => experimentListSearch.parse(search),
 });
 const adminExperiment = createRoute({
   getParentRoute: () => adminRoute,

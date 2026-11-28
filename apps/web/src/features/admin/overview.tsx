@@ -2,7 +2,49 @@ import { SettingsCard, SettingsPage } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
+import { dashboardOptions } from "../experiments/queries";
 import { overviewOptions } from "./queries";
+
+function ExperimentsCard() {
+  const dashboard = useQuery(dashboardOptions);
+  if (!dashboard.data) return null;
+  const { counts, experiments, activity, days } = dashboard.data;
+  const ready = experiments.filter((test) =>
+    test.flags.includes("winner"),
+  ).length;
+  const attention = experiments.filter((test) => test.flags.length > 0).length;
+  return (
+    <SettingsCard
+      title="Experiments"
+      className="grid-cols-3 max-sm:grid-cols-1"
+    >
+      <Stat
+        label="Running"
+        value={counts.running ?? 0}
+        to="/admin/experiments"
+        hint={`${counts.paused ?? 0} paused`}
+      />
+      <Stat
+        label="Ready to call"
+        value={ready}
+        to="/admin/experiments"
+        hint={
+          attention > ready
+            ? `${attention} need a decision in all`
+            : ready
+              ? "A variant is clearly ahead"
+              : "Nothing to decide yet"
+        }
+      />
+      <Stat
+        label="Visitors in tests"
+        value={activity.reduce((sum, day) => sum + day.visitors, 0)}
+        to="/admin/experiments"
+        hint={`Last ${days.length} days`}
+      />
+    </SettingsCard>
+  );
+}
 
 function Stat({
   label,
@@ -101,6 +143,7 @@ export default function AdminOverviewPage() {
                 to="/admin/pages"
               />
             </SettingsCard>
+            <ExperimentsCard />
           </>
         )}
       </SettingsPage>

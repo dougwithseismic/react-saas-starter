@@ -261,6 +261,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
       ["POST", "/api/admin/experiments/missing/action", { action: "start" }],
       ["GET", "/api/admin/experiments/missing/results"],
       ["POST", "/api/admin/experiments/missing/apply"],
+      ["GET", "/api/admin/experiments/dashboard"],
     ];
     for (const [method, path, body] of checks) {
       assert.equal((await call(method, path, { body })).status, 401, path);
@@ -614,6 +615,52 @@ test("experiments assign visitors, count goals, report and apply winners", {
     assert.equal(summary?.visitors, 21);
     assert.equal(summary?.conversions, 1);
 
+    // The dashboard agrees with the results and fills in empty days.
+    type Insight = {
+      id: string;
+      status: string;
+      visitors: number;
+      conversions: number;
+      leader: { variantId: string; uplift: number | null } | null;
+      suggestedWinnerId: string | null;
+      progress: number;
+      srmPValue: number | null;
+      flags: string[];
+      trend: number[];
+    };
+    type Dashboard = {
+      days: string[];
+      activity: { date: string; visitors: number; conversions: number }[];
+      counts: Record<string, number>;
+      record: { completed: number; shipped: number };
+      experiments: Insight[];
+    };
+    const board = await ok<Dashboard>(
+      await call("GET", "/api/admin/experiments/dashboard", {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.equal(board.days.length, 30);
+    assert.equal(board.days.at(-1), today);
+    assert.equal(board.activity.length, 30);
+    assert.ok((board.activity.at(-1)?.visitors ?? 0) >= 21);
+    assert.ok(board.activity.slice(0, -1).every((day) => day.visitors >= 0));
+    const running = board.experiments.find((e) => e.id === headline.id);
+    assert.ok(running);
+    assert.equal(running.visitors, 21);
+    assert.equal(running.conversions, 1);
+    assert.equal(running.trend.length, 30);
+    assert.equal(running.trend.at(-1), 21);
+    assert.equal(running.suggestedWinnerId, null);
+    assert.deepEqual(running.flags, []);
+    assert.ok(running.progress > 0 && running.progress < 1);
+    // Fewer than 200 visitors: the split isn't checked yet.
+    assert.equal(running.srmPValue, null);
+    assert.equal(
+      running.leader?.variantId,
+      [...results.variants].sort((a, b) => b.best - a.best)[0]?.variantId,
+    );
+
     // Pausing stops new assignments but keeps returning visitors' variants;
     // the page still lists it. Completing shows the winner, unstored.
     await act(allB.id, { action: "pause" });
@@ -651,6 +698,36 @@ test("experiments assign visitors, count goals, report and apply winners", {
     assert.equal(after.byId.get(headline.id)?.goal, null);
     assert.equal(await stored(headline.id), 21);
     assert.equal(await convert(headline.id, first.cookie), false);
+
+    // A completed test shows its winner and counts towards the record. A
+    // month on, a running test with no winner is flagged, and drafts idle.
+    const finished = await ok<Dashboard>(
+      await call("GET", "/api/admin/experiments/dashboard", {
+        cookie: admin.cookie,
+      }),
+    );
+    const called = finished.experiments.find((e) => e.id === headline.id);
+    assert.equal(called?.status, "completed");
+    assert.equal(called?.leader?.variantId, winnerB);
+    assert.deepEqual(called?.flags, []);
+    assert.ok(finished.record.completed >= 1);
+    assert.ok(finished.record.shipped >= 1);
+    const later = await createExperiments(db, {
+      random: seeded(1),
+      now: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    }).dashboard();
+    assert.deepEqual(later.experiments.find((e) => e.id === allB.id)?.flags, [
+      "stale",
+    ]);
+    assert.deepEqual(
+      later.experiments.find((e) => e.id === headline.id)?.flags,
+      [],
+    );
+    const drafts = later.experiments.filter(
+      (e) => e.status === "draft" && pageIds.includes(e.pageId),
+    );
+    assert.ok(drafts.length > 0);
+    assert.ok(drafts.every((e) => e.flags.includes("idle")));
 
     // Applying a page winner writes its tree into the draft.
     await ok(

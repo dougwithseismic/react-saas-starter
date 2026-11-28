@@ -251,3 +251,86 @@ export function armResults(
     suggestedWinnerId: enough && leader ? leader.id : null,
   };
 }
+
+// Lanczos approximation of ln Γ(z) for z > 0.
+const lanczos = [
+  676.5203681218851, -1259.1392167224028, 771.3234287776531, -176.6150291621406,
+  12.507343278686905, -0.13857109526572012, 9.984369578019572e-6,
+  1.5056327351493116e-7,
+];
+function logGamma(z: number): number {
+  if (z < 0.5)
+    return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+  const shifted = z - 1;
+  let sum = 0.9999999999998099;
+  lanczos.forEach((c, i) => {
+    sum += c / (shifted + i + 1);
+  });
+  const t = shifted + lanczos.length - 0.5;
+  return (
+    0.5 * Math.log(2 * Math.PI) +
+    (shifted + 0.5) * Math.log(t) -
+    t +
+    Math.log(sum)
+  );
+}
+
+/** The regularised upper incomplete gamma function Q(a, x). */
+function gammaQ(a: number, x: number): number {
+  if (x <= 0) return 1;
+  const front = Math.exp(-x + a * Math.log(x) - logGamma(a));
+  if (x < a + 1) {
+    // Series for P(a, x).
+    let term = 1 / a;
+    let sum = term;
+    for (let n = 1; n < 500 && Math.abs(term) > Math.abs(sum) * 1e-15; n++) {
+      term *= x / (a + n);
+      sum += term;
+    }
+    return Math.max(0, 1 - sum * front);
+  }
+  // Continued fraction for Q(a, x) (modified Lentz).
+  const tiny = 1e-300;
+  let b = x + 1 - a;
+  let c = 1 / tiny;
+  let d = 1 / b;
+  let h = d;
+  for (let n = 1; n < 500; n++) {
+    const an = -n * (n - a);
+    b += 2;
+    d = an * d + b;
+    if (Math.abs(d) < tiny) d = tiny;
+    c = b + an / c;
+    if (Math.abs(c) < tiny) c = tiny;
+    d = 1 / d;
+    const step = d * c;
+    h *= step;
+    if (Math.abs(step - 1) < 1e-15) break;
+  }
+  return Math.min(1, front * h);
+}
+
+/** P(X ≥ x) for a chi-square distribution with df degrees of freedom. */
+export function chiSquareTail(x: number, df: number) {
+  return gammaQ(df / 2, x / 2);
+}
+
+/**
+ * Sample ratio mismatch: the chi-square p-value of each arm's visitors
+ * against its weight. A tiny p-value means assignment is broken (redirects,
+ * caching, bots, a crash in one arm), so the results can't be trusted. Only
+ * arms taking traffic count; null when fewer than two do or no one visited.
+ */
+export function sampleRatioPValue(
+  arms: Pick<Arm, "weight" | "visitors">[],
+): number | null {
+  const live = arms.filter((arm) => arm.weight > 0);
+  const visitors = live.reduce((sum, arm) => sum + arm.visitors, 0);
+  const weights = live.reduce((sum, arm) => sum + arm.weight, 0);
+  if (live.length < 2 || visitors === 0 || weights === 0) return null;
+  const statistic = live.reduce((sum, arm) => {
+    const expected = (visitors * arm.weight) / weights;
+    return sum + (arm.visitors - expected) ** 2 / expected;
+  }, 0);
+  return chiSquareTail(statistic, live.length - 1);
+}

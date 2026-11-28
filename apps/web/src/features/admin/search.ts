@@ -1,4 +1,4 @@
-import { monthSchema } from "@repo/contracts";
+import { experimentStatusSchema, monthSchema } from "@repo/contracts";
 import { z } from "zod";
 
 export const adminTabs = [
@@ -22,3 +22,8 @@ export const adminListSearch = z.object({
   selected: z.string().max(200).optional().catch(undefined),
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
+
+// The experiments page also keeps its status tab in the URL.
+export const experimentListSearch = adminListSearch.extend({
+  status: experimentStatusSchema.optional().catch(undefined),
+});

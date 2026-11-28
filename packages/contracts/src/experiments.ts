@@ -241,3 +241,71 @@ export const experimentConvertSchema = z.object({
 export const experimentConvertResponseSchema = z.object({
   counted: z.boolean(),
 });
+
+// The portfolio of tests for the admin dashboard (PRD 26).
+
+export const dashboardLimits = {
+  // Days of activity the dashboard shows.
+  days: 30,
+  // Days a test can run without a suggested winner before it is flagged.
+  staleDays: 28,
+  // Days a draft can sit unchanged before it is flagged.
+  idleDraftDays: 14,
+  // Sample ratio mismatch: flagged below this p-value, from this many visitors.
+  srmPValue: 0.001,
+  srmMinVisitors: 200,
+} as const;
+
+// winner: a variant is ready to call. srm: traffic doesn't match the
+// weights. stale: no winner after staleDays. idle: a draft untouched for
+// idleDraftDays.
+export const experimentFlagSchema = z.enum(["winner", "srm", "stale", "idle"]);
+export type ExperimentFlag = z.infer<typeof experimentFlagSchema>;
+
+export const experimentInsightSchema = experimentSummarySchema.extend({
+  // The winner once completed; otherwise the arm taking traffic most likely
+  // to be best, or null until every such arm has a visitor.
+  leader: z
+    .object({
+      variantId: z.string(),
+      key: variantKeySchema,
+      name: z.string(),
+      rate: z.number(),
+      // Relative to the control; null when the leader is the control.
+      uplift: z.number().nullable(),
+      best: z.number(),
+    })
+    .nullable(),
+  controlRate: z.number(),
+  suggestedWinnerId: z.string().nullable(),
+  // Visitors in the smallest arm taking traffic, over the minimum sample,
+  // capped at 1.
+  progress: z.number(),
+  // Chi-square p-value of the split against the weights; null when not
+  // checked (bandits, drafts, too few visitors).
+  srmPValue: z.number().nullable(),
+  flags: z.array(experimentFlagSchema),
+  // Visitors entering the test per day over the window, oldest first.
+  trend: z.array(z.number().int()),
+});
+export type ExperimentInsight = z.infer<typeof experimentInsightSchema>;
+
+export const experimentDashboardSchema = z.object({
+  // UTC days, oldest first.
+  days: z.array(z.string()),
+  activity: z.array(
+    z.object({
+      date: z.string(),
+      visitors: z.number().int(),
+      conversions: z.number().int(),
+    }),
+  ),
+  counts: z.record(experimentStatusSchema, z.number().int()),
+  // Completed tests, and how many shipped a variant other than the control.
+  record: z.object({
+    completed: z.number().int(),
+    shipped: z.number().int(),
+  }),
+  experiments: z.array(experimentInsightSchema),
+});
+export type ExperimentDashboard = z.infer<typeof experimentDashboardSchema>;

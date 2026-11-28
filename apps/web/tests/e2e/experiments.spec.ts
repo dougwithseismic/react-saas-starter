@@ -60,6 +60,7 @@ const overview = {
   affiliates: 1,
   pendingApplications: 0,
   pages: 1,
+  publishedPages: 1,
 };
 
 const pricing = {
@@ -145,6 +146,64 @@ const results = {
   suggestedWinnerId: "var_b",
 };
 
+const days = Array.from({ length: 30 }, (_, i) =>
+  new Date(Date.UTC(2026, 9, 22 + i)).toISOString().slice(0, 10),
+);
+
+type Summary = ReturnType<typeof experiment>;
+/** A test as the dashboard reports it. */
+function insight(
+  test: Summary,
+  extra: Partial<{
+    leader: {
+      variantId: string;
+      key: string;
+      name: string;
+      rate: number;
+      uplift: number | null;
+      best: number;
+    } | null;
+    progress: number;
+    srmPValue: number | null;
+    flags: string[];
+    suggestedWinnerId: string | null;
+  }> = {},
+) {
+  const { hypothesis: _hypothesis, variants: _variants, ...summary } = test;
+  return {
+    ...summary,
+    leader: null,
+    controlRate: 0,
+    suggestedWinnerId: null,
+    progress: 0,
+    srmPValue: null,
+    flags: [],
+    trend: days.map((_, i) => (summary.visitors && i > 23 ? 100 + i : 0)),
+    ...extra,
+  };
+}
+
+function dashboard(tests: ReturnType<typeof insight>[]) {
+  const counts = { draft: 0, running: 0, paused: 0, completed: 0 };
+  for (const test of tests) counts[test.status] += 1;
+  return {
+    days,
+    activity: days.map((date, i) => ({
+      date,
+      visitors: tests.reduce((sum, test) => sum + (test.trend[i] ?? 0), 0),
+      conversions: i > 23 ? 9 : 0,
+    })),
+    counts,
+    record: {
+      completed: counts.completed,
+      shipped: tests.filter(
+        (test) => test.status === "completed" && test.winnerVariantId,
+      ).length,
+    },
+    experiments: tests,
+  };
+}
+
 async function adminApi(page: BrowserPage, status: "draft" | "running") {
   await signedIn(page, "admin");
   await page.route("**/api/admin/overview", (route) =>
@@ -171,6 +230,9 @@ async function adminApi(page: BrowserPage, status: "draft" | "running") {
     }
     return route.fulfill({ json: { experiments: [current] } });
   });
+  await page.route("**/api/admin/experiments/dashboard", (route) =>
+    route.fulfill({ json: dashboard([insight(current)]) }),
+  );
   await page.route("**/api/admin/experiments/exp_1", (route) =>
     route.fulfill({ json: current }),
   );
@@ -211,6 +273,125 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
   await page.getByRole("button", { name: "Start test" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   expect(actions).toEqual([{ action: "start" }]);
+});
+
+test("the dashboard shows what needs a decision and filters by status", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const winning = insight(
+    { ...experiment("running"), id: "exp_win", name: "Shorter headline" },
+    {
+      leader: {
+        variantId: "var_b",
+        key: "b",
+        name: "Variant B",
+        rate: 0.122,
+        uplift: 1.05,
+        best: 0.98,
+      },
+      progress: 1,
+      flags: ["winner"],
+      suggestedWinnerId: "var_b",
+    },
+  );
+  const skewed = insight(
+    { ...experiment("running"), id: "exp_srm", name: "Social proof strip" },
+    {
+      leader: {
+        variantId: "var_a",
+        key: "a",
+        name: "Control",
+        rate: 0.05,
+        uplift: null,
+        best: 0.6,
+      },
+      progress: 0.4,
+      srmPValue: 0.00002,
+      flags: ["srm"],
+    },
+  );
+  const idle = insight(
+    { ...experiment("draft"), id: "exp_idle", name: "Annual toggle" },
+    { flags: ["idle"] },
+  );
+  const shipped = insight({
+    ...experiment("completed"),
+    id: "exp_done",
+    name: "Green button",
+    winnerVariantId: "var_b" as never,
+    endedAt: "2026-11-18T10:00:00.000Z" as never,
+  });
+  const board = dashboard([winning, skewed, idle, shipped]);
+  await page.route("**/api/admin/experiments/dashboard", (route) =>
+    route.fulfill({ json: board }),
+  );
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  await page.route("**/api/admin/experiments/exp_srm", (route) =>
+    route.fulfill({
+      json: {
+        ...experiment("running"),
+        id: "exp_srm",
+        name: "Social proof strip",
+      },
+    }),
+  );
+  await page.route("**/api/admin/experiments/exp_srm/results", (route) =>
+    route.fulfill({ json: { ...results, experimentId: "exp_srm" } }),
+  );
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [pricing] } }),
+  );
+  await page.route("**/api/admin/pages/page_pricing", (route) =>
+    route.fulfill({
+      json: {
+        ...pricing,
+        description: "",
+        content: starterPageContent("Pricing"),
+      },
+    }),
+  );
+
+  await page.goto("/admin/experiments");
+  const decisions = page.getByRole("region", { name: /Needs a decision/ });
+  await expect(decisions.getByRole("listitem")).toHaveCount(3);
+  // The broken split comes first: it makes every other number suspect.
+  await expect(decisions.getByRole("listitem").first()).toContainText(
+    "Traffic split is off",
+  );
+  await expect(decisions).toContainText(
+    "Variant B is 98% likely to be best, +105.0% against the control",
+  );
+  await expect(decisions).toContainText("Idle draft");
+  const live = page.getByRole("region", { name: /Live now/ });
+  await expect(live.getByRole("link")).toHaveCount(2);
+  await expect(live).toContainText("Variant B leads");
+  await expect(live).toContainText("Enough to call");
+  await expect(page.getByText("1 of 1")).toBeVisible();
+
+  await page.getByRole("radio", { name: /Completed/ }).click();
+  await expect(page).toHaveURL(/status=completed/);
+  const rows = page.getByRole("region", { name: "All tests" }).getByRole("row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText("Green button");
+  await page.reload();
+  await expect(page.getByRole("radio", { name: /Completed/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+
+  await decisions.getByRole("link", { name: /Traffic split is off/ }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\/exp_srm$/);
+
+  await expect(
+    page.getByRole("heading", { name: "Social proof strip" }),
+  ).toBeVisible();
+
+  await page.goto("/admin");
+  await expect(page.getByText("Ready to call")).toBeVisible();
+  await expect(page.getByText("3 need a decision in all")).toBeVisible();
 });
 
 test("a running test shows results over time and suggests the winner", async ({

@@ -2,6 +2,19 @@
 
 ## 2026-11-28
 
+### See every test at a glance (PRD 26) · New
+- Experiments now opens on a dashboard: how many tests are running, how many visitors entered a
+  test and converted in the last 30 days, and how many finished tests shipped a variant that
+  beat the control.
+- "Needs a decision" lists the tests that need you: a variant that's ready to call, a traffic
+  split that doesn't match its weights (usually redirects, caching or a broken variant), a test
+  that has run four weeks without a clear winner, and drafts left untouched.
+- Each live test gets a card with the variant in the lead, its uplift and chance to be best, how
+  much of the minimum sample it has, and its daily visitors.
+- The list filters by status and shows the leader, chance to be best and how long each test has
+  run. Admin → Overview shows running tests and those ready to call.
+- Try it: Admin → Experiments.
+
 ### A/B and multi-armed tests on your pages (PRD 22) · New
 - Test what converts without a deploy or a third-party script. Create an experiment on any
   published page, then build each variant in the same editor: a whole copy of the page, or just

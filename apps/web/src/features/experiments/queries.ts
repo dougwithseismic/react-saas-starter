@@ -4,6 +4,7 @@ import {
   type ExperimentStatus,
   type ExperimentVariant,
   type ExperimentVariantInput,
+  experimentDashboardSchema,
   experimentListSchema,
   experimentResultsSchema,
   experimentSchema,
@@ -18,6 +19,14 @@ export const experimentsOptions = queryOptions({
   queryKey: experimentsKey,
   queryFn: ({ signal }) =>
     api("/api/admin/experiments", experimentListSchema, signal),
+});
+
+export const dashboardOptions = queryOptions({
+  queryKey: [...experimentsKey, "dashboard"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/experiments/dashboard", experimentDashboardSchema, signal),
+  // Live tests move; refresh while the page is open.
+  refetchInterval: 60_000,
 });
 
 export const experimentPath = (id: string) =>
@@ -92,3 +101,28 @@ export const signedPercent = (value: number) =>
   `${value > 0 ? "+" : ""}${(value * 100).toFixed(1)}%`;
 
 export const count = (value: number) => value.toLocaleString("en-GB");
+
+/** How long a test ran, or has run so far: "Under an hour", "3 days". */
+export function durationCopy(startedAt: string | null, endedAt: string | null) {
+  if (!startedAt) return "—";
+  const elapsed =
+    (endedAt ? Date.parse(endedAt) : Date.now()) - Date.parse(startedAt);
+  const hours = Math.floor(elapsed / 36e5);
+  const days = Math.floor(hours / 24);
+  return hours < 1
+    ? "Under an hour"
+    : hours < 24
+      ? `${hours} hour${hours === 1 ? "" : "s"}`
+      : `${days} day${days === 1 ? "" : "s"}`;
+}
+
+/** The series position of a variant, from its key (a is 0). */
+export const keyIndex = (key: string) => "abcdefgh".indexOf(key);
+
+/** "28 Nov" from a YYYY-MM-DD day. */
+export const shortDay = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
