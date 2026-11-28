@@ -54,6 +54,9 @@ export function createAudit(
     affiliates,
     affiliateGroups,
     affiliateInvites,
+    answers,
+    authors,
+    topics,
   } = schema;
 
   async function snapshot(
@@ -116,6 +119,30 @@ export function createAudit(
           .from(affiliateInvites)
           .where(eq(affiliateInvites.id, id));
         return row ? { label: row.email, state: {} } : null;
+      }
+      // Answers library (PRD 34).
+      case "answer": {
+        const [row] = await db
+          .select({ slug: answers.slug, status: answers.status })
+          .from(answers)
+          .where(eq(answers.id, id));
+        return row
+          ? { label: `/answers/${row.slug}`, state: { status: row.status } }
+          : null;
+      }
+      case "author": {
+        const [row] = await db
+          .select({ name: authors.name })
+          .from(authors)
+          .where(eq(authors.id, id));
+        return row ? { label: row.name, state: {} } : null;
+      }
+      case "topic": {
+        const [row] = await db
+          .select({ name: topics.name })
+          .from(topics)
+          .where(eq(topics.id, id));
+        return row ? { label: row.name, state: {} } : null;
       }
       case "agent_tool":
         return { label: id, state: {} };

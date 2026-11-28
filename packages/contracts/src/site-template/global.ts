@@ -71,7 +71,7 @@ export const navProps = {
       href: sitemap.guides,
       kicker: "Resources",
       intro:
-        "Step-by-step guides, notes from the build and what shipped lately.",
+        "Step-by-step guides, straight answers, notes from the build and what shipped lately.",
       more: "All guides",
       items: [
         {
@@ -105,10 +105,10 @@ export const navProps = {
           href: sitemap.changelog,
         },
         {
-          label: "Help & FAQs",
-          text: "Answers to the questions people ask most.",
+          label: "Answers",
+          text: "Straight answers to the questions buyers ask.",
           icon: "help",
-          href: sitemap.faqs,
+          href: sitemap.answers,
         },
       ],
       feature: {
@@ -200,6 +200,7 @@ export const footerProps = {
     {
       title: "Resources",
       links: [
+        { label: "Answers", href: sitemap.answers },
         { label: "Blog", href: sitemap.blog },
         { label: "Changelog", href: sitemap.changelog },
         { label: "Help & FAQs", href: sitemap.faqs },

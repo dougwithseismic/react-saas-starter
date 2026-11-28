@@ -38,6 +38,7 @@ import {
   Globe,
   Handshake,
   LayoutGrid,
+  MessageCircleQuestion,
   ScrollText,
   Users,
 } from "lucide-react";
@@ -64,6 +65,13 @@ export const adminSections = [
   },
   { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
   { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
+  // Answers library (PRD 34)
+  {
+    to: "/admin/answers",
+    label: "Answers",
+    icon: MessageCircleQuestion,
+    count: null,
+  },
   { to: "/admin/analytics", label: "Analytics", icon: ChartLine, count: null },
   {
     to: "/admin/experiments",

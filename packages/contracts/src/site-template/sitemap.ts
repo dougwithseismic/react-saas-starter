@@ -27,6 +27,7 @@ export const sitemap = {
   partners: "/partners",
   changelog: "/changelog",
   tools: "/tools",
+  answers: "/answers",
   affiliates: "/affiliates",
   contact: "/contact",
   faqs: "/contact#faqs",

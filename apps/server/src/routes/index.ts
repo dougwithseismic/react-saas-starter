@@ -19,6 +19,9 @@ import {
   createEventStore,
   type EventStore,
 } from "../modules/analytics/store.js";
+import { answerRoutes } from "../modules/answers/routes.js";
+import { answersFeedRoutes } from "../modules/answers/rss.js";
+import { type Answers, createAnswers } from "../modules/answers/service.js";
 import { auditAgentToolWrites } from "../modules/audit/agent-tools.js";
 import { auditRoutes } from "../modules/audit/routes.js";
 import { type Audit, createAudit } from "../modules/audit/service.js";
@@ -63,6 +66,7 @@ export function apiRoutes(
     siteSettings = createSiteSettings(db),
     site = siteInfo(publishedPages(pages), siteSettings),
     redirects = publishedRedirects(pages),
+    answers = createAnswers(db),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -71,6 +75,7 @@ export function apiRoutes(
     siteSettings?: SiteSettingsStore;
     site?: SiteInfo;
     redirects?: (path: string) => Promise<string | null>;
+    answers?: Answers;
   } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
@@ -83,8 +88,22 @@ export function apiRoutes(
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", auditRoutes(auth, audit))
-    .route("/api", pageRoutes(auth, pages, site, redirects))
+    .route(
+      "/api",
+      pageRoutes(auth, pages, site, redirects, {
+        // The template's answers library installs with its pages.
+        onTemplateInstall: (actorId) => answers.installTemplate(actorId),
+      }),
+    )
     .route("/api", siteSettingsRoutes(auth, siteSettings, site, pages))
+    .route("/api", answerRoutes(auth, answers))
+    .route(
+      "/",
+      answersFeedRoutes(answers, {
+        origin: env.APP_ORIGIN,
+        siteName: env.APP_NAME,
+      }),
+    )
     .route("/api", experimentRoutes(auth, experiments, env))
     .route("/api", analyticsRoutes(auth, events, createMetrics(db), env))
     .route(

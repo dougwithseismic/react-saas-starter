@@ -49,6 +49,18 @@ export const auditActions = {
   "affiliate_group.archived": "Archived a group",
   "affiliate_invite.created": "Created an invite",
   "affiliate_invite.revoked": "Revoked an invite",
+  // Answers library (PRD 34).
+  "answer.created": "Created an answer",
+  "answer.updated": "Edited an answer",
+  "answer.published": "Published an answer",
+  "answer.unpublished": "Unpublished an answer",
+  "answer.deleted": "Deleted an answer",
+  "author.created": "Added an author",
+  "author.updated": "Edited an author",
+  "author.deleted": "Deleted an author",
+  "topic.created": "Added a topic",
+  "topic.updated": "Edited a topic",
+  "topic.deleted": "Deleted a topic",
   "agent_tool.updated": "Changed an agent tool",
   "agent_tool.called": "Ran a write tool",
   // A write under /api/admin with no mapping yet. The route test keeps this
@@ -72,6 +84,10 @@ export const auditTargetTypes = [
   "affiliate_group",
   "affiliate_invite",
   "agent_tool",
+  // Answers library (PRD 34).
+  "answer",
+  "author",
+  "topic",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

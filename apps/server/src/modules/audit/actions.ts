@@ -266,6 +266,73 @@ export const auditRules: AuditRule[] = [
     action: "affiliate.link_deleted",
     target: { type: "affiliate", param: "affiliateId" },
   },
+  // Answers library (PRD 34).
+  {
+    method: "POST",
+    path: "/api/admin/answers",
+    action: "answer.created",
+    target: { type: "answer", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/answers/{answerId}",
+    action: "answer.updated",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/answers/{answerId}/publish",
+    action: "answer.published",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/answers/{answerId}/unpublish",
+    action: "answer.unpublished",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/answers/{answerId}",
+    action: "answer.deleted",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/authors",
+    action: "author.created",
+    target: { type: "author", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/authors/{authorId}",
+    action: "author.updated",
+    target: { type: "author", param: "authorId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/authors/{authorId}",
+    action: "author.deleted",
+    target: { type: "author", param: "authorId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/topics",
+    action: "topic.created",
+    target: { type: "topic", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/topics/{topicId}",
+    action: "topic.updated",
+    target: { type: "topic", param: "topicId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/topics/{topicId}",
+    action: "topic.deleted",
+    target: { type: "topic", param: "topicId" },
+  },
   // Agent tools.
   {
     method: "PATCH",

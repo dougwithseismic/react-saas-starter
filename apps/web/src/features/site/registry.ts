@@ -9,6 +9,7 @@ import {
   type SiteBlockName,
   siteTemplate,
 } from "@repo/contracts";
+import { AnswerCards } from "../answers/block";
 import { BookCall } from "./blocks/book-call";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
@@ -23,6 +24,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...homeBlocks,
   ...pageBlocks,
   BookCall: BookCall as UserComponent<never>,
+  // Answers library (PRD 34)
+  AnswerCards: AnswerCards as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {

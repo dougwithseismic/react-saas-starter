@@ -1,0 +1,91 @@
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+// The answers library (PRD 34): one buyer question per page, written by a
+// named author and grouped by topic. Visitors only ever see published rows.
+
+export const authors = pgTable("authors", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  role: text("role").default("").notNull(),
+  bio: text("bio").default("").notNull(),
+  photoUrl: text("photo_url").default("").notNull(),
+  // [{ label, href }], validated by authorLinkSchema.
+  links: jsonb("links")
+    .$type<{ label: string; href: string }[]>()
+    .default([])
+    .notNull(),
+  // The account the author writes from, when they have one.
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: at("created_at").defaultNow().notNull(),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+export const topics = pgTable("topics", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").default("").notNull(),
+  createdAt: at("created_at").defaultNow().notNull(),
+});
+
+export const answers = pgTable(
+  "answers",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    question: text("question").notNull(),
+    // The snippet: what search results and assistants quote.
+    shortAnswer: text("short_answer").default("").notNull(),
+    // Markdown.
+    body: text("body").default("").notNull(),
+    authorId: text("author_id").references(() => authors.id, {
+      onDelete: "set null",
+    }),
+    // draft or published.
+    status: text("status").default("draft").notNull(),
+    // { label, href, text }; null uses the site default (pricing).
+    nextStep: jsonb("next_step").$type<{
+      label: string;
+      href: string;
+      text: string;
+    }>(),
+    // Set on first publish and kept, so the date doesn't move on re-publish.
+    publishedAt: at("published_at"),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("answers_status_published_idx").on(t.status, t.publishedAt)],
+);
+
+export const answerTopics = pgTable(
+  "answer_topics",
+  {
+    answerId: text("answer_id")
+      .notNull()
+      .references(() => answers.id, { onDelete: "cascade" }),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    // The order the writer picked; the first topic is the answer's main one.
+    position: integer("position").default(0).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.answerId, t.topicId] }),
+    index("answer_topics_topic_idx").on(t.topicId),
+  ],
+);

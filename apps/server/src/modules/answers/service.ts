@@ -1,0 +1,822 @@
+import {
+  type AdminAnswer,
+  type AdminAnswerSummary,
+  type AnswerCard,
+  type AnswerCreate,
+  type AnswerLibrary,
+  type AnswerLibraryQuery,
+  type AnswerPage,
+  type AnswerStatus,
+  type AnswerUpdate,
+  type AuthorInput,
+  type AuthorPage,
+  type AuthorUpdate,
+  answerLimits,
+  answerPath,
+  answersPath,
+  authorInputSchema,
+  authorPath,
+  countWords,
+  defaultNextStep,
+  markdownText,
+  publishIssues,
+  readingMinutes,
+  snippetOf,
+  type TopicCount,
+  type TopicInput,
+  type TopicPage,
+  type TopicUpdate,
+  templateAnswers,
+  topicInputSchema,
+  topicPath,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  ne,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { SeoEntry } from "../seo/files.js";
+
+const { answers, authors, topics, answerTopics } = schema;
+type AnswerRow = typeof answers.$inferSelect;
+type AuthorRow = typeof authors.$inferSelect;
+
+const notFound = (what: string) =>
+  new HTTPException(404, { message: `That ${what} doesn't exist` });
+
+// LIKE patterns match the words as typed, wildcards and all.
+const contains = (term: string) =>
+  `%${term.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+
+/** Words of a search, each of which must appear somewhere in the answer. */
+function searchWords(q: string | undefined) {
+  return (q ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length > 0)
+    .slice(0, 8);
+}
+
+// Postgres codes: 23505 is a taken unique value, 23503 a missing reference.
+function pgError(error: unknown) {
+  const cause = (error as { cause?: { code?: string; constraint?: string } })
+    ?.cause;
+  return cause ?? (error as { code?: string; constraint?: string });
+}
+async function guarded<T>(work: () => Promise<T>) {
+  try {
+    return await work();
+  } catch (error) {
+    const { code, constraint } = pgError(error) ?? {};
+    if (code === "23505" && constraint?.endsWith("_slug_unique")) {
+      const what = constraint.startsWith("answers")
+        ? "answer"
+        : constraint.startsWith("authors")
+          ? "author"
+          : "topic";
+      throw new HTTPException(409, {
+        message: `Another ${what} already uses that address`,
+      });
+    }
+    if (code === "23503")
+      throw new HTTPException(400, {
+        message: "That author or topic doesn't exist any more",
+      });
+    throw error;
+  }
+}
+
+const iso = (date: Date) => date.toISOString();
+
+export type FeedItem = {
+  slug: string;
+  question: string;
+  shortAnswer: string;
+  author: string | null;
+  topics: string[];
+  publishedAt: Date;
+};
+
+export function createAnswers(
+  db: Database,
+  { now = () => new Date() }: { now?: () => Date } = {},
+) {
+  const published = eq(answers.status, "published");
+
+  /** Topics (in the writer's order) and authors for a set of answers. */
+  async function cardsFor(rows: AnswerRow[]): Promise<AnswerCard[]> {
+    if (rows.length === 0) return [];
+    const ids = rows.map((row) => row.id);
+    const authorIds = [
+      ...new Set(rows.map((row) => row.authorId).filter(Boolean)),
+    ] as string[];
+    const [links, people] = await Promise.all([
+      db
+        .select({
+          answerId: answerTopics.answerId,
+          slug: topics.slug,
+          name: topics.name,
+        })
+        .from(answerTopics)
+        .innerJoin(topics, eq(answerTopics.topicId, topics.id))
+        .where(inArray(answerTopics.answerId, ids))
+        .orderBy(asc(answerTopics.position), asc(topics.name)),
+      authorIds.length
+        ? db.select().from(authors).where(inArray(authors.id, authorIds))
+        : Promise.resolve([] as AuthorRow[]),
+    ]);
+    const byId = new Map(people.map((person) => [person.id, person]));
+    const topicsOf = new Map<string, { slug: string; name: string }[]>();
+    for (const { answerId, slug, name } of links)
+      topicsOf.set(answerId, [
+        ...(topicsOf.get(answerId) ?? []),
+        { slug, name },
+      ]);
+    return rows.map((row) => {
+      const author = row.authorId ? byId.get(row.authorId) : undefined;
+      return {
+        slug: row.slug,
+        question: row.question,
+        shortAnswer: row.shortAnswer,
+        topics: topicsOf.get(row.id) ?? [],
+        author: author
+          ? {
+              slug: author.slug,
+              name: author.name,
+              role: author.role,
+              photoUrl: author.photoUrl,
+            }
+          : null,
+        publishedAt: iso(row.publishedAt ?? row.createdAt),
+        updatedAt: iso(row.updatedAt),
+        readingMinutes: readingMinutes(row.shortAnswer, row.body),
+      };
+    });
+  }
+
+  /** Every topic with published answers, busiest first. */
+  async function topicCounts(): Promise<TopicCount[]> {
+    const rows = await db
+      .select({
+        slug: topics.slug,
+        name: topics.name,
+        description: topics.description,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(topics)
+      .innerJoin(answerTopics, eq(answerTopics.topicId, topics.id))
+      .innerJoin(answers, eq(answerTopics.answerId, answers.id))
+      .where(published)
+      .groupBy(topics.id)
+      .orderBy(desc(sql`count(*)`), asc(topics.name));
+    return rows;
+  }
+
+  const inTopic = (slug: string) =>
+    inArray(
+      answers.id,
+      db
+        .select({ id: answerTopics.answerId })
+        .from(answerTopics)
+        .innerJoin(topics, eq(answerTopics.topicId, topics.id))
+        .where(eq(topics.slug, slug)),
+    );
+
+  function authorDto(row: AuthorRow) {
+    return {
+      slug: row.slug,
+      name: row.name,
+      role: row.role,
+      photoUrl: row.photoUrl,
+      bio: row.bio,
+      links: row.links,
+    };
+  }
+
+  async function findAnswer(id: string) {
+    const [row] = await db.select().from(answers).where(eq(answers.id, id));
+    if (!row) throw notFound("answer");
+    return row;
+  }
+
+  async function adminAnswer(row: AnswerRow): Promise<AdminAnswer> {
+    const links = await db
+      .select({ topicId: answerTopics.topicId })
+      .from(answerTopics)
+      .where(eq(answerTopics.answerId, row.id))
+      .orderBy(asc(answerTopics.position));
+    return {
+      id: row.id,
+      slug: row.slug,
+      question: row.question,
+      shortAnswer: row.shortAnswer,
+      body: row.body,
+      status: row.status as AnswerStatus,
+      authorId: row.authorId,
+      topicIds: links.map((link) => link.topicId),
+      nextStep: row.nextStep ?? null,
+      publishedAt: row.publishedAt ? iso(row.publishedAt) : null,
+      createdAt: iso(row.createdAt),
+      updatedAt: iso(row.updatedAt),
+    };
+  }
+
+  async function listAuthors(id?: string) {
+    const rows = await db
+      .select({
+        author: authors,
+        answers: sql<number>`count(${answers.id})::int`,
+      })
+      .from(authors)
+      .leftJoin(answers, eq(answers.authorId, authors.id))
+      .where(id ? eq(authors.id, id) : undefined)
+      .groupBy(authors.id)
+      .orderBy(asc(authors.name));
+    return rows.map(({ author, answers: count }) => ({
+      id: author.id,
+      userId: author.userId,
+      ...authorDto(author),
+      answers: count,
+      updatedAt: iso(author.updatedAt),
+    }));
+  }
+
+  async function listTopics(id?: string) {
+    return db
+      .select({
+        id: topics.id,
+        slug: topics.slug,
+        name: topics.name,
+        description: topics.description,
+        answers: sql<number>`count(${answers.id})::int`,
+        published: sql<number>`(count(${answers.id}) filter (where ${answers.status} = 'published'))::int`,
+      })
+      .from(topics)
+      .leftJoin(answerTopics, eq(answerTopics.topicId, topics.id))
+      .leftJoin(answers, eq(answerTopics.answerId, answers.id))
+      .where(id ? eq(topics.id, id) : undefined)
+      .groupBy(topics.id)
+      .orderBy(asc(topics.name));
+  }
+
+  async function oneAuthor(id: string) {
+    const [author] = await listAuthors(id);
+    if (!author) throw notFound("author");
+    return author;
+  }
+
+  async function oneTopic(id: string) {
+    const [topic] = await listTopics(id);
+    if (!topic) throw notFound("topic");
+    return topic;
+  }
+
+  async function publishedCount() {
+    const [row] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(answers)
+      .where(published);
+    return row?.count ?? 0;
+  }
+
+  return {
+    /* Public: published answers only ------------------------------- */
+
+    async library(query: AnswerLibraryQuery): Promise<AnswerLibrary> {
+      const words = searchWords(query.q);
+      const filters: (SQL | undefined)[] = [published];
+      for (const word of words)
+        filters.push(
+          or(
+            ilike(answers.question, contains(word)),
+            ilike(answers.shortAnswer, contains(word)),
+            ilike(answers.body, contains(word)),
+          ),
+        );
+      if (query.topic) filters.push(inTopic(query.topic));
+      // A question that holds the whole search outranks one that doesn't.
+      const rank = words.length
+        ? [
+            sql`case when ${answers.question} ilike ${contains(words.join(" "))} then 0 when ${answers.question} ilike ${contains(words[0] ?? "")} then 1 else 2 end`,
+          ]
+        : [];
+      const [rows, total, topicList] = await Promise.all([
+        db
+          .select()
+          .from(answers)
+          .where(and(...filters))
+          .orderBy(...rank, desc(answers.publishedAt), asc(answers.id))
+          .limit(query.limit ?? 100),
+        publishedCount(),
+        topicCounts(),
+      ]);
+      return {
+        answers: await cardsFor(rows),
+        topics: topicList,
+        total,
+      };
+    },
+
+    async answer(slug: string): Promise<AnswerPage> {
+      const [row] = await db
+        .select()
+        .from(answers)
+        .where(and(eq(answers.slug, slug), published));
+      if (!row) throw notFound("answer");
+      // Related: most topics in common first, then the newest; topped up
+      // with the latest answers so the page never ends empty-handed.
+      const shared = sql<number>`(
+        select count(*)::int from ${answerTopics} mine
+        join ${answerTopics} theirs on theirs.topic_id = mine.topic_id
+        where mine.answer_id = ${row.id} and theirs.answer_id = ${answers.id}
+      )`;
+      const [relatedRows, author] = await Promise.all([
+        db
+          .select()
+          .from(answers)
+          .where(and(published, ne(answers.id, row.id)))
+          .orderBy(desc(shared), desc(answers.publishedAt), asc(answers.id))
+          .limit(answerLimits.related),
+        row.authorId
+          ? db
+              .select()
+              .from(authors)
+              .where(eq(authors.id, row.authorId))
+              .then(([found]) => found)
+          : Promise.resolve(undefined),
+      ]);
+      const [card, ...related] = await cardsFor([row, ...relatedRows]);
+      if (!card) throw notFound("answer");
+      return {
+        answer: {
+          ...card,
+          body: row.body,
+          author: author ? authorDto(author) : null,
+          nextStep: row.nextStep ?? { ...defaultNextStep },
+        },
+        related,
+      };
+    },
+
+    async topic(slug: string): Promise<TopicPage> {
+      const [topicList, total, rows] = await Promise.all([
+        topicCounts(),
+        publishedCount(),
+        db
+          .select()
+          .from(answers)
+          .where(and(published, inTopic(slug)))
+          .orderBy(desc(answers.publishedAt), asc(answers.id)),
+      ]);
+      const topic = topicList.find((item) => item.slug === slug);
+      if (!topic) throw notFound("topic");
+      return {
+        topic,
+        answers: await cardsFor(rows),
+        topics: topicList,
+        total,
+      };
+    },
+
+    async author(slug: string): Promise<AuthorPage> {
+      const [row] = await db
+        .select()
+        .from(authors)
+        .where(eq(authors.slug, slug));
+      if (!row) throw notFound("author");
+      const rows = await db
+        .select()
+        .from(answers)
+        .where(and(published, eq(answers.authorId, row.id)))
+        .orderBy(desc(answers.publishedAt), asc(answers.id));
+      if (rows.length === 0) throw notFound("author");
+      const cards = await cardsFor(rows);
+      const seen = new Map<string, string>();
+      for (const card of cards)
+        for (const topic of card.topics) seen.set(topic.slug, topic.name);
+      return {
+        author: authorDto(row),
+        answers: cards,
+        topics: [...seen].map(([slug, name]) => ({ slug, name })),
+      };
+    },
+
+    /** The newest published answers, for the RSS feed. */
+    async feed(limit = 50): Promise<FeedItem[]> {
+      const rows = await db
+        .select()
+        .from(answers)
+        .where(published)
+        .orderBy(desc(answers.publishedAt), asc(answers.id))
+        .limit(limit);
+      const cards = await cardsFor(rows);
+      return cards.map((card) => ({
+        slug: card.slug,
+        question: card.question,
+        shortAnswer: card.shortAnswer,
+        author: card.author?.name ?? null,
+        topics: card.topics.map((topic) => topic.name),
+        publishedAt: new Date(card.publishedAt),
+      }));
+    },
+
+    /** Published answers, topics and authors for the sitemap and llms files. */
+    async seoEntries(): Promise<SeoEntry[]> {
+      const rows = await db
+        .select()
+        .from(answers)
+        .where(published)
+        .orderBy(desc(answers.publishedAt), asc(answers.id));
+      if (rows.length === 0) return [];
+      const cards = await cardsFor(rows);
+      const newest = (list: AnswerRow[]) =>
+        iso(new Date(Math.max(...list.map((row) => row.updatedAt.getTime()))));
+      const entries: SeoEntry[] = [
+        {
+          path: answersPath,
+          title: "Answers",
+          description: `${rows.length} answers to the questions buyers ask.`,
+          lastmod: newest(rows),
+          text: cards
+            .map((card) => `${card.question}\n${card.shortAnswer}`)
+            .join("\n\n"),
+        },
+      ];
+      rows.forEach((row) => {
+        entries.push({
+          path: answerPath(row.slug),
+          title: row.question,
+          description: snippetOf(row.shortAnswer),
+          lastmod: iso(row.updatedAt),
+          text: `${row.question}\n\n${row.shortAnswer}\n\n${markdownText(row.body)}`,
+        });
+      });
+      for (const topic of await topicCounts()) {
+        const inIt = rows.filter((_, index) =>
+          cards[index]?.topics.some((item) => item.slug === topic.slug),
+        );
+        entries.push({
+          path: topicPath(topic.slug),
+          title: topic.name,
+          description:
+            topic.description || `Answers about ${topic.name.toLowerCase()}.`,
+          lastmod: newest(inIt),
+          text: inIt.map((row) => row.question).join("\n"),
+        });
+      }
+      const authorIds = [...new Set(rows.map((row) => row.authorId))].filter(
+        Boolean,
+      ) as string[];
+      const people = authorIds.length
+        ? await db.select().from(authors).where(inArray(authors.id, authorIds))
+        : [];
+      for (const person of people) {
+        const theirs = rows.filter((row) => row.authorId === person.id);
+        entries.push({
+          path: authorPath(person.slug),
+          title: person.name,
+          description: person.bio
+            ? snippetOf(person.bio)
+            : `Answers by ${person.name}.`,
+          lastmod: newest(theirs),
+          text: [person.role, person.bio, ...theirs.map((row) => row.question)]
+            .filter(Boolean)
+            .join("\n"),
+        });
+      }
+      return entries;
+    },
+
+    /* Admin ---------------------------------------------------------- */
+
+    async list(query: { q?: string; status?: AnswerStatus }) {
+      const words = searchWords(query.q);
+      const filters: (SQL | undefined)[] = words.map((word) =>
+        or(
+          ilike(answers.question, contains(word)),
+          ilike(answers.slug, contains(word)),
+          ilike(answers.shortAnswer, contains(word)),
+        ),
+      );
+      if (query.status) filters.push(eq(answers.status, query.status));
+      const [rows, counts] = await Promise.all([
+        db
+          .select({
+            answer: answers,
+            authorName: authors.name,
+          })
+          .from(answers)
+          .leftJoin(authors, eq(answers.authorId, authors.id))
+          .where(and(...filters))
+          .orderBy(desc(answers.updatedAt), asc(answers.id)),
+        db
+          .select({
+            status: answers.status,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(answers)
+          .groupBy(answers.status),
+      ]);
+      const cards = await cardsFor(rows.map((row) => row.answer));
+      const count = (status: string) =>
+        counts.find((row) => row.status === status)?.count ?? 0;
+      return {
+        answers: rows.map(
+          ({ answer, authorName }, index): AdminAnswerSummary => ({
+            id: answer.id,
+            slug: answer.slug,
+            question: answer.question,
+            status: answer.status as AnswerStatus,
+            authorName,
+            topics: cards[index]?.topics ?? [],
+            words: countWords(
+              `${answer.shortAnswer} ${markdownText(answer.body)}`,
+            ),
+            publishedAt: answer.publishedAt ? iso(answer.publishedAt) : null,
+            updatedAt: iso(answer.updatedAt),
+          }),
+        ),
+        counts: {
+          all: count("draft") + count("published"),
+          draft: count("draft"),
+          published: count("published"),
+        },
+      };
+    },
+
+    async get(id: string) {
+      return adminAnswer(await findAnswer(id));
+    },
+
+    async create(actorId: string, input: AnswerCreate) {
+      const at = now();
+      // The writer's own author profile when they have one, else the only
+      // author there is: one less field to fill in.
+      const people = await db
+        .select({ id: authors.id, userId: authors.userId })
+        .from(authors)
+        .limit(50);
+      const authorId =
+        people.find((person) => person.userId === actorId)?.id ??
+        (people.length === 1 ? people[0]?.id : undefined) ??
+        null;
+      const [row] = await guarded(() =>
+        db
+          .insert(answers)
+          .values({
+            id: crypto.randomUUID(),
+            slug: input.slug,
+            question: input.question,
+            authorId,
+            updatedBy: actorId,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .returning(),
+      );
+      if (!row) throw new Error("The answer was not created");
+      return adminAnswer(row);
+    },
+
+    async update(actorId: string, id: string, input: AnswerUpdate) {
+      const { topicIds, ...fields } = input;
+      const current = await findAnswer(id);
+      // A live answer keeps what publishing required.
+      if (current.status === "published") {
+        const issues = publishIssues({ ...current, ...fields });
+        if (issues.length)
+          throw new HTTPException(400, { message: issues.join(". ") });
+      }
+      await guarded(() =>
+        db.transaction(async (tx) => {
+          await tx
+            .update(answers)
+            .set({ ...fields, updatedBy: actorId, updatedAt: now() })
+            .where(eq(answers.id, id));
+          if (topicIds) {
+            await tx.delete(answerTopics).where(eq(answerTopics.answerId, id));
+            if (topicIds.length)
+              await tx.insert(answerTopics).values(
+                topicIds.map((topicId, position) => ({
+                  answerId: id,
+                  topicId,
+                  position,
+                })),
+              );
+          }
+        }),
+      );
+      return adminAnswer(await findAnswer(id));
+    },
+
+    async publish(actorId: string, id: string) {
+      const current = await findAnswer(id);
+      const issues = publishIssues(current);
+      if (issues.length)
+        throw new HTTPException(400, { message: issues.join(". ") });
+      const [row] = await db
+        .update(answers)
+        .set({
+          status: "published",
+          publishedAt: current.publishedAt ?? now(),
+          // Going live is a change: dates and sitemaps shouldn't predate it.
+          updatedAt: now(),
+          updatedBy: actorId,
+        })
+        .where(eq(answers.id, id))
+        .returning();
+      if (!row) throw notFound("answer");
+      return adminAnswer(row);
+    },
+
+    async unpublish(actorId: string, id: string) {
+      const [row] = await db
+        .update(answers)
+        .set({ status: "draft", updatedBy: actorId })
+        .where(eq(answers.id, id))
+        .returning();
+      if (!row) throw notFound("answer");
+      return adminAnswer(row);
+    },
+
+    async remove(id: string) {
+      const [row] = await db
+        .delete(answers)
+        .where(eq(answers.id, id))
+        .returning({ id: answers.id });
+      if (!row) throw notFound("answer");
+    },
+
+    /* Authors -------------------------------------------------------- */
+
+    authors: listAuthors,
+
+    async createAuthor(input: AuthorInput) {
+      const values = authorInputSchema.parse(input);
+      const at = now();
+      const [row] = await guarded(() =>
+        db
+          .insert(authors)
+          .values({
+            id: crypto.randomUUID(),
+            ...values,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .returning(),
+      );
+      if (!row) throw new Error("The author was not created");
+      return oneAuthor(row.id);
+    },
+
+    async updateAuthor(id: string, input: AuthorUpdate) {
+      const [row] = await guarded(() =>
+        db
+          .update(authors)
+          .set({ ...input, updatedAt: now() })
+          .where(eq(authors.id, id))
+          .returning(),
+      );
+      if (!row) throw notFound("author");
+      return oneAuthor(id);
+    },
+
+    async removeAuthor(id: string) {
+      const [row] = await db
+        .delete(authors)
+        .where(eq(authors.id, id))
+        .returning({ id: authors.id });
+      if (!row) throw notFound("author");
+    },
+
+    /* Topics --------------------------------------------------------- */
+
+    topics: listTopics,
+
+    async createTopic(input: TopicInput) {
+      const values = topicInputSchema.parse(input);
+      const [row] = await guarded(() =>
+        db
+          .insert(topics)
+          .values({ id: crypto.randomUUID(), ...values, createdAt: now() })
+          .returning(),
+      );
+      if (!row) throw new Error("The topic was not created");
+      return oneTopic(row.id);
+    },
+
+    async updateTopic(id: string, input: TopicUpdate) {
+      const [row] = await guarded(() =>
+        db.update(topics).set(input).where(eq(topics.id, id)).returning(),
+      );
+      if (!row) throw notFound("topic");
+      return oneTopic(id);
+    },
+
+    async removeTopic(id: string) {
+      const [row] = await db
+        .delete(topics)
+        .where(eq(topics.id, id))
+        .returning({ id: topics.id });
+      if (!row) throw notFound("topic");
+    },
+
+    /* The site template's library -------------------------------------- */
+
+    /**
+     * Adds the template's authors, topics and answers, published. Anything
+     * whose address is taken is left alone, so it never overwrites.
+     */
+    async installTemplate(actorId: string | null) {
+      const at = now();
+      const seed = templateAnswers;
+      await db
+        .insert(authors)
+        .values(
+          seed.authors.map((author) => ({
+            id: crypto.randomUUID(),
+            ...author,
+            createdAt: at,
+            updatedAt: at,
+          })),
+        )
+        .onConflictDoNothing({ target: authors.slug });
+      await db
+        .insert(topics)
+        .values(
+          seed.topics.map((topic) => ({
+            id: crypto.randomUUID(),
+            ...topic,
+            createdAt: at,
+          })),
+        )
+        .onConflictDoNothing({ target: topics.slug });
+      const [people, subjects] = await Promise.all([
+        db
+          .select({ id: authors.id, slug: authors.slug })
+          .from(authors)
+          .where(
+            inArray(
+              authors.slug,
+              seed.authors.map((author) => author.slug),
+            ),
+          ),
+        db
+          .select({ id: topics.id, slug: topics.slug })
+          .from(topics)
+          .where(
+            inArray(
+              topics.slug,
+              seed.topics.map((topic) => topic.slug),
+            ),
+          ),
+      ]);
+      const rows = seed.answers.map((answer) => {
+        // Spread the dates out, newest first, so the library reads as kept.
+        const date = new Date(at.getTime() - answer.daysAgo * 86_400_000);
+        return {
+          id: crypto.randomUUID(),
+          slug: answer.slug,
+          question: answer.question,
+          shortAnswer: answer.shortAnswer,
+          body: answer.body,
+          authorId:
+            people.find((person) => person.slug === answer.author)?.id ?? null,
+          status: "published",
+          nextStep: answer.nextStep ?? null,
+          publishedAt: date,
+          updatedBy: actorId,
+          createdAt: date,
+          updatedAt: date,
+        };
+      });
+      const created = await db
+        .insert(answers)
+        .values(rows)
+        .onConflictDoNothing({ target: answers.slug })
+        .returning({ id: answers.id, slug: answers.slug });
+      const links = created.flatMap((row) => {
+        const answer = seed.answers.find((item) => item.slug === row.slug);
+        return (answer?.topics ?? []).flatMap((slug, position) => {
+          const topic = subjects.find((item) => item.slug === slug);
+          return topic
+            ? [{ answerId: row.id, topicId: topic.id, position }]
+            : [];
+        });
+      });
+      if (links.length) await db.insert(answerTopics).values(links);
+      return { created: created.map((row) => row.slug) };
+    },
+  };
+}
+export type Answers = ReturnType<typeof createAnswers>;

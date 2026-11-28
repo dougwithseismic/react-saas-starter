@@ -1,7 +1,9 @@
 /*
  * Puts the site template's pages back as they ship: every template address is
  * replaced (draft and published) with the template's content. Pages at other
- * addresses are left alone. For development; edits to template pages are lost.
+ * addresses are left alone. The template's answers library (authors, topics and
+ * answers) is added where its addresses are free. For development; edits to
+ * template pages are lost.
  *
  *   pnpm --filter @repo/server site:reset
  */
@@ -11,6 +13,7 @@ import {
   templateContent,
 } from "@repo/contracts";
 import { createDatabase, inArray, schema } from "@repo/db";
+import { createAnswers } from "../src/modules/answers/service.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("Set DATABASE_URL");
@@ -46,6 +49,7 @@ await db.transaction(async (tx) => {
   );
   await tx.insert(schema.pages).values(rows);
 });
+await createAnswers(db).installTemplate(null);
 console.log(
   `Installed ${rows.length} template pages: ${rows.map((row) => row.slug).join(", ")}`,
 );
