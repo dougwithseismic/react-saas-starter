@@ -1,0 +1,263 @@
+---
+title: Agent tools (WebMCP and MCP)
+summary: One registry of server-side tools that browser agents call through WebMCP and other agents call through MCP at POST /api/mcp, scoped to the caller's session, with writes off until an admin turns them on.
+area: Operate
+order: 32
+---
+
+## What it does
+
+Agents can use the app through tools instead of scraping pages. A visitor's browser agent gets
+them through WebMCP on every page of the site. A remote agent (an MCP client such as a coding
+agent or a desktop assistant) gets the same tools from the MCP endpoint at `POST /api/mcp`.
+Both paths run the same code on the server.
+
+Each caller sees only the tools for who they are:
+
+| Audience | Who | Starting tools |
+| --- | --- | --- |
+| `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
+| `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `list_affiliate_applications`, `decide_affiliate_application`, `set_experiment_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+
+Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
+[Reference](reference) page lists every tool in this build with its audience and whether it
+reads or writes.
+
+Tools that read are on by default. Tools that write (today `decide_affiliate_application` and
+`set_experiment_status`) are off until an admin switches them on at Admin → Agents
+(`/admin/agents`). There an admin can also reword a tool's description, see each tool's calls and
+errors over 30 days, read the recent call log, and run a tool as themselves.
+
+## How it works
+
+**The registry.** Tools are defined in code with `defineTool` (`registry.ts`): a snake_case
+`name`, `title`, `description`, `audience`, a Zod `input` schema (always an object),
+`annotations` (`readOnlyHint`, `destructiveHint`, optional `idempotentHint`, `openWorldHint`) and
+an async `handler(input, { session, headers })`. `startingTools(services)` in `tools.ts` returns
+the list. `createRegistry` checks it once at start-up and throws on a name that isn't snake_case,
+a duplicate name or a non-object input. Inputs are served as JSON Schema draft 2020-12 through
+`z.toJSONSchema`.
+
+**Who is calling.** `routes.ts` builds an `AgentCaller` for each request: the Better Auth session
+(looked up only when a `Cookie` header is sent), the headers and the client address.
+`audienceOf` turns the session into an audience: no session is `public`, `role === "admin"` is
+`admin`, anyone else signed in is `user`. There is no separate token system; MCP clients
+authenticate with the same session cookie as the browser.
+
+**Settings.** A row in `agent_tool_settings` overrides a tool's default: `enabled` and an optional
+`description` (up to 1,000 characters; null or empty restores the one in code). Without a row a
+tool is enabled when `readOnlyHint` is true. Changes apply on the next listing everywhere.
+
+**Listing** (`service.list`) returns the tools the caller's audience may use that are enabled,
+with any description override applied. Disabled tools are never listed.
+
+**Calling** (`service.call`) checks, in this order:
+
+1. Rate limits: 60 calls a minute per signed-in user and 120 per address, both counted for every
+   call (429 `RATE_LIMITED` with `Retry-After`).
+2. The tool exists and is enabled. A disabled tool answers 404 `NOT_FOUND`, the same as a missing
+   one.
+3. The audience: 401 `UNAUTHORIZED` when signed out, 403 `FORBIDDEN` for a non-admin calling an
+   admin tool.
+4. The input against the Zod schema: 400 `INVALID_INPUT` with the first issue's path.
+
+Then the handler runs. An `AgentToolFailure` thrown by a handler keeps its code and status. An
+`HTTPException` from a service maps to the matching code (400, 401, 403, 404, 409, 429); a 5xx
+becomes `TOOL_ERROR` 503 with a fixed message, and any other error becomes `INTERNAL_ERROR` 500,
+so internals never reach an agent. Every call after the existence check is written to
+`agent_tool_calls` with the tool, user, audience, source (`api` or `mcp`), ok, duration and error
+code. The input is never stored. Rows older than 30 days are pruned, at most once an hour.
+
+**Rate limits.** On top of the per-call limits above, `GET /api/agent/tools`,
+`POST /api/agent/tools/{name}` and `POST /api/mcp` share the address limit of 240 requests a
+minute (`requestLimit` in `routes.ts`). All counters live in memory, per server process.
+
+**REST endpoints** (all in the OpenAPI document under "Agent tools"):
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/agent/tools` | anyone | `{ tools }` for this caller, `Cache-Control: private, no-store`, `Vary: Cookie` |
+| `POST /api/agent/tools/{name}` `{ input }` | per tool | `{ ok: true, result }` or `{ ok: false, error: { code, message, requestId } }` with the status above |
+| `GET /api/admin/agent-tools` | admin | every tool with its setting, `writes`, and calls and errors over 30 days |
+| `PATCH /api/admin/agent-tools/{name}` `{ enabled?, description? }` | admin | changes a setting |
+| `GET /api/admin/agent-tools/calls?tool=&limit=` | admin | recent calls, newest first |
+| `GET /api/admin/agent-tools/stats` | admin | calls and errors per day over 30 days, with totals |
+
+A POST to the call route or to `/api/mcp` with an `Origin` header other than `APP_ORIGIN` is
+refused with 403. Clients that send no `Origin` (most non-browser MCP clients) pass. This also
+guards the MCP endpoint against DNS rebinding.
+
+**MCP** (`mcp.ts`) is a stateless Streamable HTTP server written without an SDK. It answers each
+POSTed JSON-RPC message with JSON: no SSE stream, no sessions. GET and DELETE on `/api/mcp` are
+405. Notifications and client responses get 202 with no body; batches get 400. It speaks two
+revisions:
+
+- 2026-07-28: no `initialize`; every request carries the `MCP-Protocol-Version` header and
+  `params._meta` with the version and client capabilities, plus `Mcp-Method` (and `Mcp-Name` for
+  `tools/call`) headers that must match the body. `server/discover` describes the server.
+  Listings carry `ttlMs: 0` and `cacheScope` (`private` when signed in).
+- 2025-11-25, 2025-06-18 and 2025-03-26: the `initialize` handshake, which most clients still
+  use.
+
+Methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`. A tool failure comes
+back as a result with `isError: true` and the typed error in `structuredContent`. An unknown or
+disabled tool is JSON-RPC error `-32602`. Calls over MCP are logged with source `mcp`.
+
+**WebMCP in the browser.** `<AgentTools />` is mounted once in `apps/web/src/app/router.tsx`.
+`findModelContext` (`model-context.ts`) looks for `document.modelContext` (the current draft),
+then `navigator.modelContext` (earlier builds). If neither exists, nothing is fetched or
+registered. Otherwise the provider:
+
+1. Fetches `GET /api/agent/tools` with TanStack Query, keyed by the signed-in user id, refetched
+   every 60 seconds and on focus, so a sign-in, sign-out or admin change re-registers the set.
+2. Adds two client-only tools that never touch the server: `navigate` (same-origin paths only)
+   and `get_current_page`. They win on a name clash.
+3. Turns each server tool into a WebMCP tool whose `execute` posts to
+   `POST /api/agent/tools/{name}` with the cookie, and returns an MCP-shaped result
+   (`content`, `structuredContent`, `isError`). A tool whose `readOnlyHint` is false is marked
+   `consequentialHint: true`, since WebMCP has no `destructiveHint`.
+4. Registers through the registrar (`registrar.ts`), which only touches tools that were added,
+   removed or changed. Each tool gets its own `AbortController`; `registerTool(tool, { signal })`
+   is awaited, and aborting the signal unregisters it. For older builds, a returned handle's
+   `unregister()` or `unregisterTool(name)` is called on abort. A replacement waits for the old
+   registration to settle so the browser never sees two of one name.
+
+`registerTool` in `model-context.ts` never throws: a refused registration is logged with
+`console.warn` and the page carries on.
+
+**Admin → Agents** (`apps/web/src/features/admin/agents.tsx`) shows totals with daily sparklines,
+a "Connect an agent" panel with the MCP endpoint to copy and the tools WebMCP has registered in
+this browser, the tools table with enable switches, the recent calls, and an inspector with the
+description override and a "Run as you" runner seeded from the input schema. The runner calls the
+REST route, so its calls log as `api`, and it only runs enabled tools.
+
+**Handbook tools.** `list_handbook_pages`, `read_handbook_page` and `search_handbook` read this
+handbook through `services.handbook`, created in `apps/server/src/app.ts` and passed to
+`apiRoutes` as `{ handbook }`. They are admin-only and read-only. Without a handbook they answer
+503 `TOOL_ERROR`. `read_handbook_page` with slug `reference` returns the generated reference.
+
+## Where it lives
+
+- `packages/contracts/src/agent-tools.ts`: audiences, name rule, limits, descriptor, call
+  result, error codes, setting update, call log and admin DTOs.
+- `packages/db/src/schema/agent-tools.ts`: `agent_tool_settings` and `agent_tool_calls`
+  (migration `packages/db/drizzle/0008_agent-tools.sql`).
+- `apps/server/src/modules/agent-tools/registry.ts`: `defineTool`, `noInput`, `audienceOf`,
+  `canUse`, `AgentToolFailure`, `createRegistry`, JSON Schema output.
+- `apps/server/src/modules/agent-tools/tools.ts`: `AgentToolServices` and `startingTools`.
+- `apps/server/src/modules/agent-tools/service.ts`: `createAgentTools`; list, call, rate limits,
+  settings, call log, stats, pruning.
+- `apps/server/src/modules/agent-tools/routes.ts`: REST, `/api/mcp` and the admin routes; Origin
+  check; address rate limit.
+- `apps/server/src/modules/agent-tools/mcp.ts`: `handleMcp`, JSON-RPC framing for both revisions.
+- `apps/server/src/routes/index.ts`: builds the services object and mounts the routes.
+- `apps/server/src/modules/handbook/reference.ts`: `agentToolsMarkdown`, the tools table on the
+  reference page.
+- `apps/web/src/features/agent-tools/model-context.ts`: WebMCP detection and `registerTool`.
+- `apps/web/src/features/agent-tools/registrar.ts`: keeps registrations in step with the list.
+- `apps/web/src/features/agent-tools/provider.tsx`: `<AgentTools />`, `serverTool`,
+  `clientTools`, `useWebMcp`.
+- `apps/web/src/features/agent-tools/queries.ts`: list and admin queries, `callAgentTool`.
+- `apps/web/src/features/admin/agents.tsx`: Admin → Agents.
+- `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
+  `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
+
+## Change it
+
+### Add a tool
+
+1. Make sure the module's service already does the work, including its own authorization
+   (membership, ownership, role). If not, add the method to the service first, in its module.
+   Tools never query the database.
+2. If the tool needs a service that isn't in `AgentToolServices` (`tools.ts`), add it there and
+   pass it in the services object in `apps/server/src/routes/index.ts`. Use it only inside
+   handlers: the reference page builds the registry with an empty services object, so touching a
+   service while building the list throws.
+3. Append a `defineTool({...})` to `startingTools` in the section for its audience:
+   - `name`: snake_case, unique, verb first (`get_`, `list_`, `set_`).
+   - `description`: what it returns or changes, in one or two sentences an agent can act on.
+   - `audience`: the lowest that should see it. User and admin handlers get a non-null
+     `session`.
+   - `input`: `noInput`, or `z.object({...}).strict()` with `.describe()` on each field.
+   - `annotations`: `readOnly` if it only reads, `writes` otherwise (set `destructiveHint: true`
+     if it deletes or can't be undone).
+   - `handler`: call the service with `session.user.id` or `headers`. Throw `AgentToolFailure`
+     for an expected failure; let service `HTTPException`s through, they are mapped.
+4. Add the name to the expected list in "the starting tools are valid" in
+   `apps/server/tests/unit/agent-tools.test.ts`. If it writes, add it to the `writers` list there.
+5. In `apps/server/tests/integration/agent-tools.test.ts`, call it over REST as the right
+   audience and as one below (expect 401 or 403), and with bad input (expect 400). For a writer,
+   check it answers 404 until enabled with `PATCH /api/admin/agent-tools/{name}`.
+6. Open Admin → Agents, check it is listed (and off, if it writes), and try it with "Run as you".
+   The reference page picks it up on its own.
+
+### Turn on a tool that writes
+
+1. Sign in as an admin and open Admin → Agents.
+2. Switch the tool on. Rewording its description is optional; clear the field to restore the one
+   in code.
+3. Open pages pick up the change within a minute or on focus; MCP clients on their next
+   `tools/list`.
+
+### Connect an MCP client
+
+1. Copy the endpoint from Admin → Agents ("Connect an agent"). It is `APP_ORIGIN` plus
+   `/api/mcp`, for example `http://localhost:4300/api/mcp` in development (Vite proxies `/api` to
+   the API on 4301).
+2. Sign in to the app in a browser as the user the agent should act as. Copy the session cookie
+   from the browser's developer tools: `better-auth.session_token` in development,
+   `__Secure-better-auth.session_token` in production.
+3. Add the server to the client as a Streamable HTTP server with a `Cookie` header. For Claude
+   Code: `claude mcp add --transport http my-app http://localhost:4300/api/mcp --header "Cookie: better-auth.session_token=<value>"`.
+   Without the cookie the client sees only the public tools.
+4. The client must not send an `Origin` other than `APP_ORIGIN`. The session lasts until it
+   expires or the user signs out; then copy a fresh cookie.
+
+### Let a coding agent read the handbook
+
+1. An agent working in this repo reads `docs/handbook/*.md` directly. Point it at
+   `docs/handbook/00-start-here.md` and `AGENTS.md`; no server is needed.
+2. An agent outside the repo (or one that should see the live reference) connects over MCP as an
+   admin, following "Connect an MCP client" with an admin's cookie. It then has
+   `list_handbook_pages`, `read_handbook_page` (`{ "slug": "billing" }`, or `reference` for the
+   generated routes, variables, blocks and tools) and `search_handbook` (`{ "q": "webhook" }`).
+3. Without MCP, an admin session can fetch every page as one document from
+   `GET /api/admin/handbook.md`.
+4. Pages are re-read on each request in development, so an edit to `docs/handbook` is visible to
+   the agent on its next call.
+
+## Rules
+
+- Authorization lives in the service the tool calls, not only in the tool's `audience`. A user
+  tool that takes an id must reach a service method that checks the caller owns or belongs to it
+  (as `billing.summary(organizationId, userId)` does).
+- Handlers call module services. Never import `@repo/db` or query the database in `tools.ts`.
+- `readOnlyHint` must be true only for tools that change nothing. It decides whether a tool is on
+  by default and whether browsers ask the visitor before running it.
+- Never log or store tool inputs. The call log keeps the tool, user, outcome and timing only; keep
+  it that way, and don't put inputs in log lines from handlers.
+- Don't return internal details from a handler error. Throw `AgentToolFailure` with a message
+  meant for an agent, or let the service's `HTTPException` be mapped.
+- Don't add API keys or a second token system for agents. Sessions come from Better Auth.
+- Keep the Origin check on every POST route that runs a tool.
+
+## Check it
+
+- `pnpm --filter @repo/server exec tsx --test tests/unit/agent-tools.test.ts`: JSON Schema
+  output, registry refusals, starting tools and default-off writers, audiences, the window counter
+  and MCP framing for both revisions.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/handbook.test.ts`: the handbook tools and
+  the reference's tools table.
+- `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server exec tsx --test tests/integration/agent-tools.test.ts`:
+  every route and its auth, enable and disable, description overrides on REST and MCP, logging
+  without input, the call log and stats, rate limits per user and address, pruning, and hidden
+  server errors.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/agents.spec.ts`: Admin → Agents with
+  the API stubbed, and a fake `document.modelContext` that checks tools register, re-register
+  when a writer is enabled, and call the API when executed.
+- By hand, with `pnpm dev` running:
+  `curl -s localhost:4301/api/agent/tools` lists the public tools, and
+  `curl -s -X POST localhost:4301/api/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
+  returns them over MCP.
+- `pnpm verify` from the repo root.

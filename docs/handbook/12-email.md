@@ -93,12 +93,15 @@ domain and publish each template with the variables in the table above.
 
 ### Send a new kind of email from a module
 
-The sender lives in the auth module, but any module can use it. The example below is a
-"welcome to the affiliate program" email; the starter does not send it today.
+The sender lives in the auth module, but any module can use it. The affiliate emails (PRD 27)
+are the worked example: one `affiliate` kind with the template id
+`LOOPS_AFFILIATE_TEMPLATE_ID`, sent from `apps/server/src/modules/affiliates/notify.ts`, which
+logs instead of sending while the id or `LOOPS_API_KEY` is unset. See
+[Affiliates](affiliates). For a new kind, say a `"welcome"` email:
 
 1. In `apps/server/src/modules/auth/email.ts`, add the kind to `TransactionalEmail["kind"]`
-   (for example `"affiliateApproved"`) and its template id to the `templates` object.
-2. In `apps/server/src/config/env.ts`, add `LOOPS_AFFILIATE_APPROVED_TEMPLATE_ID` with the
+   (for example `"welcome"`) and its template id to the `templates` object.
+2. In `apps/server/src/config/env.ts`, add `LOOPS_WELCOME_TEMPLATE_ID` with the
    same `z.preprocess(...)` shape as the other `LOOPS_*` ids.
 3. If start-up should warn when it's missing, add it to `emailSettings` in `email.ts`.
 4. If the template needs more variables than `url`, `name` and `organizationName`, add
