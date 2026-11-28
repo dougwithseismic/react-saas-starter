@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { nextPayoutDate, parseCampaignTag } from "@repo/contracts";
-import { emailSignal, mailbox } from "../../src/modules/affiliates/flags.js";
+import {
+  emailSignal,
+  mailbox,
+  sharedAddress,
+} from "../../src/modules/affiliates/flags.js";
 import {
   readReferral,
   referralCode,
@@ -124,4 +128,22 @@ test("the next payout is the first of next month, UTC", () => {
     nextPayoutDate(new Date("2026-12-31T23:59:59Z")),
     "2027-01-01T00:00:00.000Z",
   );
+});
+
+test("addresses many people share don't count as the same person", () => {
+  for (const ip of [
+    "127.0.0.1",
+    "::1",
+    "::ffff:127.0.0.1",
+    "10.1.2.3",
+    "172.20.0.5",
+    "192.168.1.9",
+    "169.254.0.1",
+    "100.64.0.1",
+    "fd12::1",
+    "fe80::1",
+  ])
+    assert.equal(sharedAddress(ip), true, ip);
+  for (const ip of ["198.51.100.20", "8.8.8.8", "172.32.0.1", "2001:db8::1"])
+    assert.equal(sharedAddress(ip), false, ip);
 });

@@ -486,6 +486,8 @@ export const programOverviewSchema = z.object({
     }),
   ),
   applications: z.number().int(),
+  // Every open flag; the list holds the newest of them.
+  openFlags: z.number().int(),
   flags: z.array(affiliateFlagSchema),
   terms: affiliateTermsSchema,
 });

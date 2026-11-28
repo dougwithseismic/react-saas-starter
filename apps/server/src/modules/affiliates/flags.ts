@@ -80,6 +80,32 @@ export function emailSignal(affiliateEmail: string, referredEmail: string) {
   return null;
 }
 
+// Addresses many people share: loopback, private ranges, link-local and
+// unique-local IPv6, including IPv4 written as IPv6.
+export function sharedAddress(ip: string) {
+  const v4 = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  const parts = v4.split(".").map(Number);
+  if (parts.length === 4 && parts.every((n) => Number.isInteger(n))) {
+    const [a = 0, b = 0] = parts;
+    return (
+      a === 127 ||
+      a === 10 ||
+      a === 0 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127)
+    );
+  }
+  return (
+    ip === "::1" ||
+    ip === "::" ||
+    ip.startsWith("fc") ||
+    ip.startsWith("fd") ||
+    ip.startsWith("fe80:")
+  );
+}
+
 const resolver = alias(schema.user, "flag_resolver");
 const flagAffiliate = alias(schema.user, "flag_affiliate");
 
@@ -194,18 +220,24 @@ export function createFlags(db: Database, now: () => Date) {
           organizationId,
           reason: emailReason,
         });
-      const own = alias(schema.session, "affiliate_session");
-      const [shared] = await db
-        .select({ found: sql<number>`1` })
-        .from(schema.session)
-        .innerJoin(own, eq(own.ipAddress, schema.session.ipAddress))
-        .where(
-          and(
-            eq(schema.session.userId, referredUserId),
-            eq(own.userId, people.affiliateUserId),
-          ),
-        )
-        .limit(1);
+      // Loopback and private addresses are shared by everyone on a machine,
+      // a network or behind an untrusted proxy, so they say nothing.
+      const ips = async (userId: string) =>
+        new Set(
+          (
+            await db
+              .selectDistinct({ ip: schema.session.ipAddress })
+              .from(schema.session)
+              .where(eq(schema.session.userId, userId))
+          )
+            .map((row) => row.ip?.trim().toLowerCase() ?? "")
+            .filter((ip) => ip && !sharedAddress(ip)),
+        );
+      const [theirs, own] = await Promise.all([
+        ips(referredUserId),
+        ips(people.affiliateUserId),
+      ]);
+      const shared = [...theirs].some((ip) => own.has(ip));
       if (shared)
         await raise(db, {
           affiliateId,

@@ -784,40 +784,43 @@ export function createAffiliates(
       const existing = await ownAffiliate(userId);
       if (existing && existing.status !== "rejected")
         throw conflict("You have already applied");
-      if (existing)
-        await db
-          .update(schema.affiliates)
-          .set({
-            ...values,
-            status: "applied",
-            appliedAt: now(),
-            decidedAt: null,
-            decidedBy: null,
-          })
-          .where(
-            and(
-              eq(schema.affiliates.id, existing.id),
-              eq(schema.affiliates.status, "rejected"),
-            ),
-          );
-      else
-        await db
-          .insert(schema.affiliates)
-          .values({
-            id: randomUUID(),
-            userId,
-            status: "applied",
-            ...values,
-          })
-          .onConflictDoNothing({ target: schema.affiliates.userId });
-      background(async () => {
-        const [applicant] = await db
-          .select({ name: schema.user.name })
-          .from(schema.user)
-          .where(eq(schema.user.id, userId))
-          .limit(1);
-        await notifier.newApplication(applicant?.name ?? "Someone");
-      });
+      const written = existing
+        ? await db
+            .update(schema.affiliates)
+            .set({
+              ...values,
+              status: "applied",
+              appliedAt: now(),
+              decidedAt: null,
+              decidedBy: null,
+            })
+            .where(
+              and(
+                eq(schema.affiliates.id, existing.id),
+                eq(schema.affiliates.status, "rejected"),
+              ),
+            )
+            .returning({ id: schema.affiliates.id })
+        : await db
+            .insert(schema.affiliates)
+            .values({
+              id: randomUUID(),
+              userId,
+              status: "applied",
+              ...values,
+            })
+            .onConflictDoNothing({ target: schema.affiliates.userId })
+            .returning({ id: schema.affiliates.id });
+      // Only an application this call wrote is news; a double submit isn't.
+      if (written.length > 0)
+        background(async () => {
+          const [applicant] = await db
+            .select({ name: schema.user.name })
+            .from(schema.user)
+            .where(eq(schema.user.id, userId))
+            .limit(1);
+          await notifier.newApplication(applicant?.name ?? "Someone");
+        });
       return this.overview(userId);
     },
     async updatePayout(
@@ -1123,15 +1126,21 @@ export function createAffiliates(
     async programOverview(): Promise<ProgramOverview> {
       await approveDue();
       const days = dayWindow(now(), growthDays);
-      const [daily, top, [waiting], openFlags] = await Promise.all([
-        growth.daily(days),
-        growth.top(days),
-        db
-          .select({ total: count() })
-          .from(schema.affiliates)
-          .where(eq(schema.affiliates.status, "applied")),
-        flags.list({ status: "open", limit: 50 }),
-      ]);
+      const [daily, top, [waiting], openFlags, [flagTotal]] = await Promise.all(
+        [
+          growth.daily(days),
+          growth.top(days),
+          db
+            .select({ total: count() })
+            .from(schema.affiliates)
+            .where(eq(schema.affiliates.status, "applied")),
+          flags.list({ status: "open", limit: 50 }),
+          db
+            .select({ total: count() })
+            .from(schema.affiliateFlags)
+            .where(eq(schema.affiliateFlags.status, "open")),
+        ],
+      );
       return {
         days,
         visits: daily.visits,
@@ -1140,6 +1149,7 @@ export function createAffiliates(
         commissions: daily.earnings,
         top,
         applications: waiting?.total ?? 0,
+        openFlags: flagTotal?.total ?? 0,
         flags: openFlags,
         terms,
       };

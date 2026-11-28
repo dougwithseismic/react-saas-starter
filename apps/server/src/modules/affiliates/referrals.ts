@@ -143,8 +143,16 @@ export function createReferrals(db: Database, options: Options) {
         })
         .onConflictDoNothing()
         .returning({ affiliateId: schema.affiliateReferrals.affiliateId });
+      // The referral stands either way; a failed check only loses its flags.
       if (row && options.checkReferral)
-        await options.checkReferral(row.affiliateId, organizationId, creatorId);
+        await options
+          .checkReferral(row.affiliateId, organizationId, creatorId)
+          .catch((error) =>
+            options.logger.warn(
+              { errorName: error instanceof Error ? error.name : "Error" },
+              "Affiliate referral check failed",
+            ),
+          );
       return row?.affiliateId ?? null;
     },
     // Runs before Better Auth deletes an account. An affiliate's row stays,
