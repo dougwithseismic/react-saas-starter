@@ -50,6 +50,9 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] Sign-in methods (magic link, passkeys, two-factor, social, last method, multi-session,
   breached-password check), onboarding, the app shell with organisation switcher and user
   menu, account settings and `/design-system` (2026-11-28; migration 0012)
+- [x] Admin impersonation with a reason and banner, bans, ending sessions, a passkey step-up for
+  every admin change, and an append-only audit log at Admin → Audit (live 2026-11-28, 42a10cb;
+  migration 0014)
 
 ## UX
 
