@@ -1,11 +1,14 @@
 import { APIError } from "better-auth/api";
 import type { Environment } from "../../config/env.js";
 export type TransactionalEmail = {
-  kind: "resetPassword" | "verifyEmail" | "invitation";
+  kind: "resetPassword" | "verifyEmail" | "invitation" | "affiliate";
   email: string;
   url: string;
   name: string;
   organizationName?: string;
+  // The affiliate program's notices share one template that shows these.
+  subject?: string;
+  body?: string;
 };
 const emailSettings = [
   "LOOPS_API_KEY",
@@ -16,6 +19,10 @@ const emailSettings = [
 export function missingEmailSettings(env: Environment) {
   return emailSettings.filter((name) => !env[name]);
 }
+// Whether the affiliate program's notices can be delivered.
+export function affiliateEmailConfigured(env: Environment) {
+  return Boolean(env.LOOPS_API_KEY && env.LOOPS_AFFILIATE_TEMPLATE_ID);
+}
 export function createEmailSender(
   env: Environment,
   transport: typeof fetch = fetch,
@@ -24,6 +31,7 @@ export function createEmailSender(
     resetPassword: env.LOOPS_RESET_PASSWORD_TEMPLATE_ID,
     verifyEmail: env.LOOPS_VERIFY_EMAIL_TEMPLATE_ID,
     invitation: env.LOOPS_INVITATION_TEMPLATE_ID,
+    affiliate: env.LOOPS_AFFILIATE_TEMPLATE_ID,
   };
   return async (message: TransactionalEmail) => {
     const transactionalId = templates[message.kind];
@@ -52,6 +60,8 @@ export function createEmailSender(
               ...(message.organizationName
                 ? { organizationName: message.organizationName }
                 : {}),
+              ...(message.subject ? { subject: message.subject } : {}),
+              ...(message.body ? { body: message.body } : {}),
             },
           }),
         },

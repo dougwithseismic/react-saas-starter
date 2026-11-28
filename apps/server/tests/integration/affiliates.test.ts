@@ -525,11 +525,10 @@ test("affiliates refer, earn, get approved and get paid", {
     );
     assert.equal((await referralOf(harrier))?.affiliateId, adaApplication.id);
     // A stored attribution never changes.
-    await affiliates.referrals.attributeOrganization(
-      kestrel,
-      lin.id,
-      boApproved.code,
-    );
+    await affiliates.referrals.attributeOrganization(kestrel, lin.id, {
+      code: boApproved.code,
+      tag: null,
+    });
     assert.equal((await referralOf(kestrel))?.affiliateId, adaApplication.id);
     // Someone who signed up without a link is attributed by the cookie.
     const noor = await account("Noor");
@@ -555,7 +554,10 @@ test("affiliates refer, earn, get approved and get paid", {
     );
     assert.equal(await referralOf(own), null);
     assert.equal(
-      await affiliates.referrals.attributeOrganization(own, ada.id, adaCode),
+      await affiliates.referrals.attributeOrganization(own, ada.id, {
+        code: adaCode,
+        tag: null,
+      }),
       null,
     );
     assert.equal(await referralOf(own), null);

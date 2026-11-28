@@ -1,0 +1,320 @@
+import { randomUUID } from "node:crypto";
+import {
+  type AffiliateFlag,
+  type FlagAction,
+  type FlagKind,
+  flagKindSchema,
+  flagStatusSchema,
+  flagThresholds,
+} from "@repo/contracts";
+import {
+  alias,
+  and,
+  count,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { BillingTransaction } from "../billing/hooks.js";
+
+type Writer = Database | BillingTransaction;
+
+// Mailbox providers anyone can sign up with. Two people sharing one of these
+// domains says nothing; sharing a company's domain might.
+const publicDomains = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "outlook.com",
+  "hotmail.com",
+  "hotmail.co.uk",
+  "live.com",
+  "msn.com",
+  "yahoo.com",
+  "yahoo.co.uk",
+  "ymail.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "aol.com",
+  "proton.me",
+  "protonmail.com",
+  "pm.me",
+  "gmx.com",
+  "gmx.de",
+  "gmx.net",
+  "web.de",
+  "mail.com",
+  "zoho.com",
+  "yandex.com",
+  "yandex.ru",
+  "fastmail.com",
+  "hey.com",
+  "qq.com",
+  "163.com",
+]);
+
+// An address as a mailbox: lowercased, without a +suffix, and for Gmail
+// without dots, since those all reach the same person.
+export function mailbox(email: string) {
+  const [local = "", domain = ""] = email.trim().toLowerCase().split("@");
+  let name = local.split("+")[0] ?? "";
+  const gmail = domain === "gmail.com" || domain === "googlemail.com";
+  if (gmail) name = name.replaceAll(".", "");
+  return { name, domain: gmail ? "gmail.com" : domain };
+}
+
+// Whether a referred person's email points back at the affiliate, and why.
+export function emailSignal(affiliateEmail: string, referredEmail: string) {
+  const a = mailbox(affiliateEmail);
+  const b = mailbox(referredEmail);
+  if (!a.domain || !b.domain) return null;
+  if (a.name === b.name && a.domain === b.domain)
+    return "The customer's email is the affiliate's own mailbox";
+  if (a.domain === b.domain && !publicDomains.has(a.domain))
+    return `The customer's email shares the affiliate's domain, ${a.domain}`;
+  return null;
+}
+
+const resolver = alias(schema.user, "flag_resolver");
+const flagAffiliate = alias(schema.user, "flag_affiliate");
+
+export function createFlags(db: Database, now: () => Date) {
+  async function raise(
+    writer: Writer,
+    flag: {
+      affiliateId: string;
+      kind: FlagKind;
+      subject: string;
+      organizationId: string | null;
+      reason: string;
+    },
+  ) {
+    await writer
+      .insert(schema.affiliateFlags)
+      .values({ id: randomUUID(), raisedAt: now(), ...flag })
+      .onConflictDoNothing();
+  }
+
+  async function list(filter: {
+    id?: string;
+    status?: string;
+    affiliateId?: string;
+    limit?: number;
+  }): Promise<AffiliateFlag[]> {
+    const rows = await db
+      .select({
+        flag: schema.affiliateFlags,
+        affiliateName: flagAffiliate.name,
+        organizationName: schema.organization.name,
+        resolverName: resolver.name,
+      })
+      .from(schema.affiliateFlags)
+      .innerJoin(
+        schema.affiliates,
+        eq(schema.affiliates.id, schema.affiliateFlags.affiliateId),
+      )
+      .leftJoin(flagAffiliate, eq(flagAffiliate.id, schema.affiliates.userId))
+      .leftJoin(
+        schema.organization,
+        eq(schema.organization.id, schema.affiliateFlags.organizationId),
+      )
+      .leftJoin(resolver, eq(resolver.id, schema.affiliateFlags.resolvedBy))
+      .where(
+        and(
+          filter.id ? eq(schema.affiliateFlags.id, filter.id) : undefined,
+          filter.status
+            ? eq(schema.affiliateFlags.status, filter.status)
+            : undefined,
+          filter.affiliateId
+            ? eq(schema.affiliateFlags.affiliateId, filter.affiliateId)
+            : undefined,
+        ),
+      )
+      .orderBy(desc(schema.affiliateFlags.raisedAt))
+      .limit(filter.limit ?? 200);
+    return rows.map(
+      ({ flag, affiliateName, organizationName, resolverName }) => ({
+        id: flag.id,
+        kind: flagKindSchema.parse(flag.kind),
+        status: flagStatusSchema.parse(flag.status),
+        reason: flag.reason,
+        affiliate: {
+          id: flag.affiliateId,
+          name: affiliateName ?? "Deleted account",
+        },
+        organizationId: flag.organizationId,
+        organizationName,
+        raisedAt: flag.raisedAt.toISOString(),
+        resolvedAt: flag.resolvedAt?.toISOString() ?? null,
+        resolvedBy: flag.resolvedBy
+          ? { id: flag.resolvedBy, name: resolverName ?? "" }
+          : null,
+      }),
+    );
+  }
+
+  return {
+    list,
+    // Looks at a new referral for signs the affiliate referred themselves:
+    // the same mailbox or a shared company domain, or the referred person
+    // signed in from an address the affiliate has signed in from.
+    async checkReferral(
+      affiliateId: string,
+      organizationId: string,
+      referredUserId: string,
+    ) {
+      const [people] = await db
+        .select({
+          affiliateUserId: schema.affiliates.userId,
+          affiliateEmail: flagAffiliate.email,
+        })
+        .from(schema.affiliates)
+        .leftJoin(flagAffiliate, eq(flagAffiliate.id, schema.affiliates.userId))
+        .where(eq(schema.affiliates.id, affiliateId))
+        .limit(1);
+      const [referred] = await db
+        .select({ email: schema.user.email })
+        .from(schema.user)
+        .where(eq(schema.user.id, referredUserId))
+        .limit(1);
+      if (!people?.affiliateUserId || !referred) return;
+      const emailReason = people.affiliateEmail
+        ? emailSignal(people.affiliateEmail, referred.email)
+        : null;
+      if (emailReason)
+        await raise(db, {
+          affiliateId,
+          kind: "email_match",
+          subject: organizationId,
+          organizationId,
+          reason: emailReason,
+        });
+      const own = alias(schema.session, "affiliate_session");
+      const [shared] = await db
+        .select({ found: sql<number>`1` })
+        .from(schema.session)
+        .innerJoin(own, eq(own.ipAddress, schema.session.ipAddress))
+        .where(
+          and(
+            eq(schema.session.userId, referredUserId),
+            eq(own.userId, people.affiliateUserId),
+          ),
+        )
+        .limit(1);
+      if (shared)
+        await raise(db, {
+          affiliateId,
+          kind: "same_ip",
+          subject: organizationId,
+          organizationId,
+          reason:
+            "The customer signed in from an IP address the affiliate has signed in from",
+        });
+    },
+    // After a refund or chargeback: flags the affiliate when an unusual share
+    // of their commissions were refunded or disputed. Runs in the webhook's
+    // transaction.
+    async checkRefundRate(tx: BillingTransaction, affiliateId: string) {
+      const [totals] = await tx
+        .select({
+          all: count(),
+          refunded:
+            sql<number>`count(*) filter (where ${schema.affiliateCommissions.refunded} + ${schema.affiliateCommissions.disputed} > 0)`.mapWith(
+              Number,
+            ),
+        })
+        .from(schema.affiliateCommissions)
+        .where(eq(schema.affiliateCommissions.affiliateId, affiliateId));
+      if (!totals || totals.all < flagThresholds.minimumCommissions) return;
+      const share = totals.refunded / totals.all;
+      if (share < flagThresholds.refundShare) return;
+      await raise(tx, {
+        affiliateId,
+        kind: "refund_rate",
+        subject: "affiliate",
+        organizationId: null,
+        reason: `${totals.refunded} of ${totals.all} commissions (${Math.round(share * 100)}%) were refunded or disputed`,
+      });
+    },
+    // An admin's verdict. Dismiss closes the flag. Reverse voids the
+    // referral it's about: its unpaid commissions are reversed and its later
+    // invoices earn nothing. Paid commissions stay paid, as with refunds.
+    async resolve(flagId: string, action: FlagAction, adminId: string) {
+      const at = now();
+      await db.transaction(async (tx) => {
+        const [flag] = await tx
+          .select()
+          .from(schema.affiliateFlags)
+          .where(eq(schema.affiliateFlags.id, flagId))
+          .for("update")
+          .limit(1);
+        if (!flag)
+          throw new HTTPException(404, { message: "That flag doesn't exist" });
+        if (flag.status !== "open")
+          throw new HTTPException(409, {
+            message: "That flag has already been resolved; reload",
+          });
+        const resolved = { resolvedAt: at, resolvedBy: adminId };
+        if (action === "dismiss") {
+          await tx
+            .update(schema.affiliateFlags)
+            .set({ status: "dismissed", ...resolved })
+            .where(eq(schema.affiliateFlags.id, flagId));
+          return;
+        }
+        const organizationId = flag.organizationId;
+        if (!organizationId)
+          throw new HTTPException(409, {
+            message:
+              "This flag is about the affiliate, not one referral. Dismiss it, or pause the affiliate.",
+          });
+        // The referral first, then its commissions: the order billing's
+        // listener locks them in, so the two can't deadlock.
+        await tx
+          .update(schema.affiliateReferrals)
+          .set({ voidedAt: at })
+          .where(
+            and(
+              eq(schema.affiliateReferrals.organizationId, organizationId),
+              eq(schema.affiliateReferrals.affiliateId, flag.affiliateId),
+              isNull(schema.affiliateReferrals.voidedAt),
+            ),
+          );
+        await tx
+          .update(schema.affiliateCommissions)
+          .set({ status: "reversed", amount: 0, reversedAt: at })
+          .where(
+            and(
+              eq(schema.affiliateCommissions.organizationId, organizationId),
+              eq(schema.affiliateCommissions.affiliateId, flag.affiliateId),
+              inArray(schema.affiliateCommissions.status, [
+                "pending",
+                "approved",
+              ]),
+              isNull(schema.affiliateCommissions.payoutId),
+            ),
+          );
+        // Every open flag on the same referral is settled by this.
+        await tx
+          .update(schema.affiliateFlags)
+          .set({ status: "reversed", ...resolved })
+          .where(
+            and(
+              eq(schema.affiliateFlags.affiliateId, flag.affiliateId),
+              eq(schema.affiliateFlags.organizationId, organizationId),
+              eq(schema.affiliateFlags.status, "open"),
+            ),
+          );
+      });
+      const [result] = await list({ id: flagId });
+      if (!result) throw new Error("The resolved flag is missing");
+      return result;
+    },
+  };
+}
+export type Flags = ReturnType<typeof createFlags>;

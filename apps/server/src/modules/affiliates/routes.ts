@@ -1,24 +1,33 @@
 import type { Hook } from "@hono/zod-openapi";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  adminAffiliateDetailSchema,
   adminAffiliateListSchema,
   adminAffiliateSchema,
   adminCommissionListSchema,
   affiliateApplicationSchema,
+  affiliateDashboardSchema,
   affiliateDecisionSchema,
+  affiliateFlagSchema,
   affiliateOverviewSchema,
   applicationListSchema,
   commissionQuerySchema,
   errorResponseSchema,
+  flagActionSchema,
+  flagListSchema,
+  flagQuerySchema,
   monthSchema,
+  notificationSettingsSchema,
   payoutDetailsSchema,
   payoutListSchema,
   payoutQuerySchema,
   payoutSchema,
   payoutSettingsSchema,
+  programOverviewSchema,
   recordPayoutSchema,
   referralVisitResultSchema,
   referralVisitSchema,
+  setRateSchema,
   statementSchema,
 } from "@repo/contracts";
 import { setCookie } from "hono/cookie";
@@ -46,6 +55,7 @@ const adminOrToken: Security = [
 ];
 const affiliateParams = z.object({ affiliateId: z.string().min(1).max(200) });
 const monthParams = z.object({ month: monthSchema });
+const flagParams = z.object({ flagId: z.string().min(1).max(200) });
 
 // Answers a request that fails validation with the first problem found.
 function invalid<E extends { Variables: { requestId: string } }>(): Hook<
@@ -113,8 +123,10 @@ export function affiliateRoutes(
         },
       }),
       async (c) => {
+        const { code, via } = c.req.valid("json");
         const result = await affiliates.recordVisit(
-          c.req.valid("json").code,
+          code,
+          via,
           c.req.header("cookie"),
         );
         if (result.cookie)
@@ -198,6 +210,53 @@ export function affiliateRoutes(
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/affiliates/me/dashboard",
+        tags: ["Affiliates"],
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The last 30 days by day, conversion, balances and the next payout, the rate, campaign tags, the site pages to link to and email settings",
+            content: json(affiliateDashboardSchema),
+          },
+          401: error("Authentication required"),
+          404: error("Not applied yet"),
+        },
+      }),
+      async (c) =>
+        c.json(await affiliates.dashboard(c.get("session").user.id), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/affiliates/me/notifications",
+        tags: ["Affiliates"],
+        security: signedIn,
+        request: {
+          body: { content: json(notificationSettingsSchema), required: true },
+        },
+        responses: {
+          200: {
+            description: "Which program emails the affiliate gets",
+            content: json(notificationSettingsSchema),
+          },
+          400: error("The settings are incomplete"),
+          401: error("Authentication required"),
+          404: error("Not applied yet"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.updateNotifications(
+            c.get("session").user.id,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
     );
 
   const adminRoutes = new OpenAPIHono<AdminEnv>({
@@ -220,6 +279,76 @@ export function affiliateRoutes(
         },
       }),
       async (c) => c.json({ affiliates: await affiliates.affiliates() }, 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/overview",
+        tags: ["Affiliate admin"],
+        security: adminOrToken,
+        middleware: [reader] as const,
+        responses: {
+          200: {
+            description:
+              "The program over the last 30 days: visits, referred sign-ups, referred revenue and commissions by day, the top affiliates, applications waiting and open flags",
+            content: json(programOverviewSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await affiliates.programOverview(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/flags",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { query: flagQuerySchema },
+        responses: {
+          200: {
+            description: "Self-referral and fraud flags, newest first",
+            content: json(flagListSchema),
+          },
+          400: error("Not a flag status"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json({ flags: await affiliates.flags(c.req.valid("query")) }, 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/affiliates/flags/{flagId}",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: flagParams,
+          body: { content: json(flagActionSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Dismissed, or reversed: the referral's unpaid commissions are reversed and its later invoices earn nothing",
+            content: json(affiliateFlagSchema),
+          },
+          ...adminErrors,
+          404: error("No such flag"),
+          409: error("Already resolved, or a flag that can't be reversed"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.resolveFlag(
+            c.req.valid("param").flagId,
+            c.req.valid("json").action,
+            adminId(c.get("actor")),
+          ),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -422,6 +551,63 @@ export function affiliateRoutes(
           200,
         );
       },
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/affiliates/{affiliateId}/rate",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: affiliateParams,
+          body: { content: json(setRateSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "The affiliate's own rate, used for invoices paid from now on; null goes back to the program's terms. Recorded with who and when.",
+            content: json(adminAffiliateDetailSchema),
+          },
+          400: error("Not a rate"),
+          ...adminErrors,
+          404: error("No such affiliate"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.setRate(
+            c.req.valid("param").affiliateId,
+            c.req.valid("json").rate,
+            adminId(c.get("actor")),
+          ),
+          200,
+        ),
+    )
+    // Last, so the fixed paths above aren't read as an affiliate id.
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/{affiliateId}",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { params: affiliateParams },
+        responses: {
+          200: {
+            description:
+              "One affiliate with their rate and its history, flags and campaign tags",
+            content: json(adminAffiliateDetailSchema),
+          },
+          ...adminErrors,
+          404: error("No such affiliate"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.affiliateDetail(c.req.valid("param").affiliateId),
+          200,
+        ),
     );
 
   return new OpenAPIHono<AppEnv>()

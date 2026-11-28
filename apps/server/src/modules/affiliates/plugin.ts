@@ -1,7 +1,7 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import type { Logger } from "../../lib/logger.js";
-import { type Referrals, referralCode } from "./referrals.js";
+import { type Referrals, readReferral } from "./referrals.js";
 
 function failed(logger: Pick<Logger, "warn">, step: string, error: unknown) {
   logger.warn(
@@ -34,7 +34,7 @@ export function affiliatePlugin(
                   try {
                     await referrals.recordSignup(
                       user.id,
-                      referralCode(context?.headers?.get("cookie")),
+                      readReferral(context?.headers?.get("cookie")),
                     );
                   } catch (error) {
                     failed(logger, "signup", error);
@@ -73,7 +73,7 @@ export function affiliatePlugin(
               await referrals.attributeOrganization(
                 created.id,
                 creatorId,
-                referralCode(context.headers?.get("cookie")),
+                readReferral(context.headers?.get("cookie")),
               );
             } catch (error) {
               failed(logger, "organization", error);

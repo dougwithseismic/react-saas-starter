@@ -6,6 +6,7 @@ import type { Environment } from "../../config/env.js";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { Logger } from "../../lib/logger.js";
 import { guardAccountDeletion } from "../account/policy.js";
+import { createFlags } from "../affiliates/flags.js";
 import { affiliatePlugin } from "../affiliates/plugin.js";
 import { createReferrals } from "../affiliates/referrals.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
@@ -20,10 +21,13 @@ export function createAuth(
   logger: Pick<Logger, "warn"> = { warn() {} },
 ) {
   const sendEmail = createEmailSender(env);
+  const now = () => new Date();
   const referrals = createReferrals(db, {
     analytics,
     logger,
-    now: () => new Date(),
+    now,
+    // New referrals are checked for self-referral signs (PRD 27).
+    checkReferral: createFlags(db, now).checkReferral,
   });
   return betterAuth({
     database: drizzleAdapter(db, { provider: "pg", schema }),

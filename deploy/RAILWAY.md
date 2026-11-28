@@ -74,6 +74,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `LOOPS_RESET_PASSWORD_TEMPLATE_ID` | Published Loops template for password reset. |
 | `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` | Published Loops template for verification and email changes. |
 | `LOOPS_INVITATION_TEMPLATE_ID` | Published Loops template for organisation invitations. |
+| `LOOPS_AFFILIATE_TEMPLATE_ID` | Optional. One published Loops template for the affiliate program's notices, with `subject`, `body`, `url` and `name`. Unset, the notices are skipped. |
 | `POSTHOG_PROJECT_KEY` | PostHog project key for server events. |
 | `POSTHOG_HOST` | PostHog ingestion host, for example `https://eu.i.posthog.com`. |
 | `STRIPE_SECRET_KEY` | Stripe secret or restricted key. Server only. Test mode (`sk_test_...`) until you go live. |

@@ -41,6 +41,12 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // One template for the affiliate program's notices, showing `subject`,
+  // `body`, `url` and `name`. Unset, they're logged in development.
+  LOOPS_AFFILIATE_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   POSTHOG_PROJECT_KEY: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),

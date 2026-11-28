@@ -1,12 +1,15 @@
 import {
   bigint,
+  boolean,
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  unique,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { organization } from "./organizations.js";
@@ -41,6 +44,11 @@ export const affiliates = pgTable(
     decidedBy: text("decided_by").references(() => user.id, {
       onDelete: "set null",
     }),
+    // Which emails the affiliate gets: a decision on their application, a
+    // commission earned, a payout recorded.
+    notifyDecisions: boolean("notify_decisions").default(true).notNull(),
+    notifyCommissions: boolean("notify_commissions").default(true).notNull(),
+    notifyPayouts: boolean("notify_payouts").default(true).notNull(),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at")
       .defaultNow()
@@ -50,7 +58,8 @@ export const affiliates = pgTable(
   (t) => [index("affiliates_status_idx").on(t.status)],
 );
 
-// Visits through an affiliate's link, counted per UTC day.
+// Visits through an affiliate's link, counted per UTC day and campaign tag.
+// The tag is "" for links without one, since it is part of the key.
 export const affiliateVisits = pgTable(
   "affiliate_visits",
   {
@@ -58,9 +67,10 @@ export const affiliateVisits = pgTable(
       .notNull()
       .references(() => affiliates.id, { onDelete: "cascade" }),
     day: date("day", { mode: "string" }).notNull(),
+    tag: text("tag").default("").notNull(),
     visits: integer("visits").default(0).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.affiliateId, t.day] })],
+  (t) => [primaryKey({ columns: [t.affiliateId, t.day, t.tag] })],
 );
 
 // People who signed up with an affiliate's link. It is their first touch: an
@@ -74,6 +84,8 @@ export const affiliateSignups = pgTable(
     affiliateId: text("affiliate_id")
       .notNull()
       .references(() => affiliates.id, { onDelete: "cascade" }),
+    // The campaign tag of the link they came through.
+    tag: text("tag"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [index("affiliate_signups_affiliate_idx").on(t.affiliateId)],
@@ -96,6 +108,11 @@ export const affiliateReferrals = pgTable(
     }),
     // signup (the creator signed up with the link) or cookie.
     source: text("source").notNull(),
+    // The campaign tag of the link, copied onto each commission.
+    tag: text("tag"),
+    // Set when an admin reverses the referral over a fraud flag: its unpaid
+    // commissions were reversed and its later invoices earn nothing.
+    voidedAt: at("voided_at"),
     // The organisation's first paid invoice; commission months count from it.
     firstPaidAt: at("first_paid_at"),
     createdAt: at("created_at").defaultNow().notNull(),
@@ -146,6 +163,8 @@ export const affiliateCommissions = pgTable(
     }),
     invoiceId: text("invoice_id").notNull().unique(),
     stripeEventId: text("stripe_event_id").notNull(),
+    // The referral's campaign tag when the commission was earned.
+    tag: text("tag"),
     currency: text("currency").notNull(),
     amountPaid: money("amount_paid").notNull(),
     tax: money("tax").notNull(),
@@ -193,3 +212,90 @@ export const affiliateEarlyRefunds = pgTable("affiliate_early_refunds", {
   refundedAt: at("refunded_at").notNull(),
   createdAt: at("created_at").defaultNow().notNull(),
 });
+
+// A rate an admin set for one affiliate, kept as a history: a commission uses
+// the latest change made before its invoice was paid. rate null goes back to
+// the program's terms.
+export const affiliateRateChanges = pgTable(
+  "affiliate_rate_changes",
+  {
+    id: text("id").primaryKey(),
+    affiliateId: text("affiliate_id")
+      .notNull()
+      .references(() => affiliates.id, { onDelete: "cascade" }),
+    rate: jsonb("rate").$type<{
+      commissionPercent: number;
+      commissionMonths: number | null;
+    }>(),
+    changedBy: text("changed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    changedAt: at("changed_at").notNull(),
+  },
+  (t) => [
+    index("affiliate_rate_changes_affiliate_idx").on(
+      t.affiliateId,
+      t.changedAt,
+    ),
+  ],
+);
+
+// Signs of self-referral or fraud, for an admin to judge. One per affiliate,
+// kind and subject (the organisation, or "affiliate" for the whole account),
+// so a signal seen twice doesn't flag twice.
+export const affiliateFlags = pgTable(
+  "affiliate_flags",
+  {
+    id: text("id").primaryKey(),
+    affiliateId: text("affiliate_id")
+      .notNull()
+      .references(() => affiliates.id, { onDelete: "cascade" }),
+    // email_match, same_ip or refund_rate.
+    kind: text("kind").notNull(),
+    subject: text("subject").notNull(),
+    organizationId: text("organization_id").references(() => organization.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason").notNull(),
+    // open, dismissed or reversed.
+    status: text("status").default("open").notNull(),
+    raisedAt: at("raised_at").notNull(),
+    resolvedAt: at("resolved_at"),
+    resolvedBy: text("resolved_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    unique("affiliate_flags_subject_key").on(t.affiliateId, t.kind, t.subject),
+    index("affiliate_flags_status_idx").on(t.status),
+  ],
+);
+
+// Every paid invoice of a referred organisation, whether or not it earned a
+// commission, so the program's referred revenue and paying customers can be
+// charted. Written by billing's invoice listener, one row per invoice.
+export const affiliateReferredPayments = pgTable(
+  "affiliate_referred_payments",
+  {
+    invoiceId: text("invoice_id").primaryKey(),
+    affiliateId: text("affiliate_id")
+      .notNull()
+      .references(() => affiliates.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id").references(() => organization.id, {
+      onDelete: "set null",
+    }),
+    tag: text("tag"),
+    currency: text("currency").notNull(),
+    amountPaid: money("amount_paid").notNull(),
+    // amountPaid less tax.
+    base: money("base").notNull(),
+    paidAt: at("paid_at").notNull(),
+  },
+  (t) => [
+    index("affiliate_referred_payments_paid_idx").on(t.paidAt),
+    index("affiliate_referred_payments_affiliate_idx").on(
+      t.affiliateId,
+      t.paidAt,
+    ),
+  ],
+);

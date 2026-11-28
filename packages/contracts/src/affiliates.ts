@@ -43,7 +43,9 @@ export const affiliateTermsSchema = z.object({
 
 // The commission on a payment: the rate on the amount paid net of tax, in the
 // currency's smallest unit. Basis points keep fractional rates exact.
-export function commissionBasisPoints(terms: AffiliateTerms) {
+export function commissionBasisPoints(
+  terms: Pick<AffiliateTerms, "commissionPercent">,
+) {
   return Math.round(terms.commissionPercent * 100);
 }
 export function commissionFor(base: number, basisPoints: number) {
@@ -126,7 +128,12 @@ export const payoutSettingsSchema = affiliateApplicationSchema.pick({
   payoutMethod: true,
   payoutDetails: true,
 });
-export const referralVisitSchema = z.object({ code: z.string().max(100) });
+export const referralVisitSchema = z.object({
+  code: z.string().max(100),
+  // The campaign tag from `?via=`. Kept as given; the server drops one that
+  // isn't a valid tag rather than refusing the visit.
+  via: z.string().max(200).optional(),
+});
 export const referralVisitResultSchema = z.object({ accepted: z.boolean() });
 
 // Money per currency, in each currency's smallest unit.
@@ -161,6 +168,8 @@ export const commissionSchema = z.object({
   // How much of the payment has been refunded or lost to a chargeback.
   refunded: z.number().int(),
   status: commissionStatusSchema,
+  // The campaign tag the customer came through, if any.
+  tag: z.string().nullable(),
   earnedAt: z.string(),
   approvesAt: z.string(),
   approvedAt: z.string().nullable(),
@@ -210,6 +219,10 @@ export const adminAffiliateSchema = z.object({
   appliedAt: z.string(),
   decidedAt: z.string().nullable(),
   stats: affiliateStatsSchema,
+  // The percent they earn now, and whether an admin set it for them.
+  commissionPercent: z.number(),
+  customRate: z.boolean(),
+  openFlags: z.number().int(),
 });
 export type AdminAffiliate = z.infer<typeof adminAffiliateSchema>;
 export const adminAffiliateListSchema = z.object({
@@ -314,3 +327,176 @@ export const payoutSchema = z.object({
 export type Payout = z.infer<typeof payoutSchema>;
 export const payoutListSchema = z.object({ payouts: z.array(payoutSchema) });
 export const payoutQuerySchema = z.object({ month: monthSchema.optional() });
+
+// ---------------------------------------------------------------------------
+// Growth (PRD 27): campaign tags, per-affiliate rates, dashboards, fraud
+// flags and notifications.
+
+// How many days the dashboards chart, ending today (UTC).
+export const growthDays = 30;
+
+// A campaign tag (sub-ID) from `?via=<tag>` on a link: a short slug. An
+// unknown or malformed tag is dropped, never rejected, so the visit counts.
+export const campaignTagSchema = z
+  .string()
+  .regex(/^[a-z0-9-]{1,32}$/, "Use up to 32 lowercase letters, digits or -");
+export function parseCampaignTag(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const parsed = campaignTagSchema.safeParse(value.trim().toLowerCase());
+  return parsed.success ? parsed.data : null;
+}
+
+// Fraud signals are flags for an admin to judge, never automatic rejections.
+// refund_rate is raised when at least `minimumCommissions` of an affiliate's
+// commissions exist and `refundShare` of them were refunded or disputed.
+export const flagThresholds = { refundShare: 0.3, minimumCommissions: 3 };
+export const flagKinds = ["email_match", "same_ip", "refund_rate"] as const;
+export const flagKindSchema = z.enum(flagKinds);
+export type FlagKind = z.infer<typeof flagKindSchema>;
+export const flagStatuses = ["open", "dismissed", "reversed"] as const;
+export const flagStatusSchema = z.enum(flagStatuses);
+export type FlagStatus = z.infer<typeof flagStatusSchema>;
+
+// Statements are monthly and a month is paid once it has ended, so the next
+// payout is the first day of the next UTC month.
+export function nextPayoutDate(now: Date) {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+  ).toISOString();
+}
+
+// The terms that decide a commission. A per-affiliate rate replaces both.
+export const commissionRateSchema = z.object({
+  commissionPercent: z.number().positive().max(100),
+  commissionMonths: z.number().int().positive().max(1200).nullable(),
+});
+export type CommissionRate = z.infer<typeof commissionRateSchema>;
+// The rate in force for an affiliate, and whether it's their own.
+export const affiliateRateSchema = commissionRateSchema.extend({
+  custom: z.boolean(),
+  changedAt: z.string().nullable(),
+  changedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+export type AffiliateRate = z.infer<typeof affiliateRateSchema>;
+// null goes back to the program's terms.
+export const setRateSchema = z.object({
+  rate: commissionRateSchema.nullable(),
+});
+export const rateChangeSchema = z.object({
+  id: z.string(),
+  rate: commissionRateSchema.nullable(),
+  changedAt: z.string(),
+  changedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+
+export const notificationSettingsSchema = z.object({
+  decisions: z.boolean(),
+  commissions: z.boolean(),
+  payouts: z.boolean(),
+});
+export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
+
+// A daily series per currency, in the currency's smallest unit.
+export const moneySeriesSchema = z.object({
+  currency: z.string(),
+  total: z.number().int(),
+  values: z.array(z.number().int()),
+});
+export type MoneySeries = z.infer<typeof moneySeriesSchema>;
+export const countSeriesSchema = z.object({
+  total: z.number().int(),
+  values: z.array(z.number().int()),
+});
+export const tagStatsSchema = z.object({
+  // null: links without a tag.
+  tag: z.string().nullable(),
+  visits: z.number().int(),
+  signups: z.number().int(),
+  customers: z.number().int(),
+  earnings: z.array(
+    z.object({ currency: z.string(), amount: z.number().int() }),
+  ),
+});
+export type TagStats = z.infer<typeof tagStatsSchema>;
+// A published site page an affiliate can send people to.
+export const landingPageSchema = z.object({
+  path: z.string(),
+  title: z.string(),
+});
+export const affiliateDashboardSchema = z.object({
+  // UTC days, oldest first; every series has one value per day.
+  days: z.array(z.string()),
+  visits: countSeriesSchema,
+  signups: countSeriesSchema,
+  customers: countSeriesSchema,
+  earnings: z.array(moneySeriesSchema),
+  // Shares over the same days; null when there is nothing to divide by.
+  conversion: z.object({
+    visitToSignup: z.number().nullable(),
+    signupToPaid: z.number().nullable(),
+  }),
+  balances: z.array(earningsSchema),
+  nextPayoutAt: z.string(),
+  rate: affiliateRateSchema,
+  tags: z.array(tagStatsSchema),
+  pages: z.array(landingPageSchema),
+  notifications: notificationSettingsSchema,
+});
+export type AffiliateDashboard = z.infer<typeof affiliateDashboardSchema>;
+
+export const affiliateFlagSchema = z.object({
+  id: z.string(),
+  kind: flagKindSchema,
+  status: flagStatusSchema,
+  reason: z.string(),
+  affiliate: z.object({ id: z.string(), name: z.string() }),
+  // The referral it's about; null for flags on the affiliate as a whole.
+  organizationId: z.string().nullable(),
+  organizationName: z.string().nullable(),
+  raisedAt: z.string(),
+  resolvedAt: z.string().nullable(),
+  resolvedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+export type AffiliateFlag = z.infer<typeof affiliateFlagSchema>;
+export const flagListSchema = z.object({ flags: z.array(affiliateFlagSchema) });
+export const flagQuerySchema = z.object({
+  status: flagStatusSchema.optional(),
+  affiliateId: z.string().min(1).max(200).optional(),
+});
+// dismiss: the flag was fine. reverse: the referral was not; its unpaid
+// commissions are reversed and its later invoices earn nothing.
+export const flagActions = ["dismiss", "reverse"] as const;
+export const flagActionSchema = z.object({ action: z.enum(flagActions) });
+export type FlagAction = (typeof flagActions)[number];
+
+export const programOverviewSchema = z.object({
+  days: z.array(z.string()),
+  visits: countSeriesSchema,
+  signups: countSeriesSchema,
+  // What referred organisations paid, before tax, and the commission on it.
+  revenue: z.array(moneySeriesSchema),
+  commissions: z.array(moneySeriesSchema),
+  top: z.array(
+    z.object({
+      affiliate: z.object({ id: z.string(), name: z.string() }),
+      revenue: z.array(
+        z.object({ currency: z.string(), amount: z.number().int() }),
+      ),
+      customers: z.number().int(),
+    }),
+  ),
+  applications: z.number().int(),
+  flags: z.array(affiliateFlagSchema),
+  terms: affiliateTermsSchema,
+});
+export type ProgramOverview = z.infer<typeof programOverviewSchema>;
+
+// One affiliate in full, for the admin's affiliate page.
+export const adminAffiliateDetailSchema = z.object({
+  affiliate: adminAffiliateSchema,
+  rate: affiliateRateSchema,
+  rateHistory: z.array(rateChangeSchema),
+  flags: z.array(affiliateFlagSchema),
+  tags: z.array(tagStatsSchema),
+});
+export type AdminAffiliateDetail = z.infer<typeof adminAffiliateDetailSchema>;

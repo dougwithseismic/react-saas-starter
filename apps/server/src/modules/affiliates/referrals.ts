@@ -1,4 +1,4 @@
-import { affiliateCodeSchema } from "@repo/contracts";
+import { affiliateCodeSchema, parseCampaignTag } from "@repo/contracts";
 import { and, type Database, eq, schema, sql } from "@repo/db";
 import { parse } from "hono/utils/cookie";
 import type { Logger } from "../../lib/logger.js";
@@ -9,18 +9,38 @@ import type { AnalyticsSink } from "../analytics/analytics.js";
 // keep it for the configured number of days.
 export const referralCookie = "affiliate_ref";
 
-export function referralCode(cookieHeader: string | null | undefined) {
+// The cookie holds the code, and the campaign tag after a dot when the link
+// had one: "ada-1f2e3d" or "ada-1f2e3d.newsletter". Neither may contain a
+// dot, so the split is unambiguous.
+export type Referral = { code: string; tag: string | null };
+export function referralCookieValue({ code, tag }: Referral) {
+  return tag ? `${code}.${tag}` : code;
+}
+export function readReferral(
+  cookieHeader: string | null | undefined,
+): Referral | null {
   if (!cookieHeader) return null;
-  const parsed = affiliateCodeSchema.safeParse(
-    parse(cookieHeader, referralCookie)[referralCookie],
-  );
-  return parsed.success ? parsed.data : null;
+  const value = parse(cookieHeader, referralCookie)[referralCookie] ?? "";
+  const [code, tag] = value.split(".", 2);
+  const parsed = affiliateCodeSchema.safeParse(code);
+  return parsed.success
+    ? { code: parsed.data, tag: parseCampaignTag(tag) }
+    : null;
+}
+export function referralCode(cookieHeader: string | null | undefined) {
+  return readReferral(cookieHeader)?.code ?? null;
 }
 
 type Options = {
   analytics: AnalyticsSink;
   logger: Pick<Logger, "warn">;
   now: () => Date;
+  // Looks at a new referral for signs of self-referral.
+  checkReferral?: (
+    affiliateId: string,
+    organizationId: string,
+    referredUserId: string,
+  ) => Promise<void>;
 };
 export type Referrals = ReturnType<typeof createReferrals>;
 
@@ -45,31 +65,32 @@ export function createReferrals(db: Database, options: Options) {
 
   return {
     liveAffiliate,
-    // Counts a visit through a link and returns its affiliate, or null when
-    // the code isn't an approved affiliate's.
-    async recordVisit(code: string) {
+    // Counts a visit through a link, under its campaign tag, and returns its
+    // affiliate, or null when the code isn't an approved affiliate's.
+    async recordVisit(code: string, tag: string | null = null) {
       const affiliate = await liveAffiliate(code);
       if (!affiliate) return null;
       const day = options.now().toISOString().slice(0, 10);
       await db
         .insert(schema.affiliateVisits)
-        .values({ affiliateId: affiliate.id, day, visits: 1 })
+        .values({ affiliateId: affiliate.id, day, tag: tag ?? "", visits: 1 })
         .onConflictDoUpdate({
           target: [
             schema.affiliateVisits.affiliateId,
             schema.affiliateVisits.day,
+            schema.affiliateVisits.tag,
           ],
           set: { visits: sql`${schema.affiliateVisits.visits} + 1` },
         });
       return affiliate;
     },
     // Runs after Better Auth commits a new account.
-    async recordSignup(userId: string, code: string | null) {
-      const affiliate = await liveAffiliate(code);
+    async recordSignup(userId: string, referral: Referral | null) {
+      const affiliate = await liveAffiliate(referral?.code);
       if (!affiliate || affiliate.userId === userId) return;
       const [row] = await db
         .insert(schema.affiliateSignups)
-        .values({ userId, affiliateId: affiliate.id })
+        .values({ userId, affiliateId: affiliate.id, tag: referral?.tag })
         .onConflictDoNothing()
         .returning({ userId: schema.affiliateSignups.userId });
       if (row)
@@ -80,14 +101,19 @@ export function createReferrals(db: Database, options: Options) {
     // Runs after Better Auth creates an organisation. The creator's first
     // touch wins: the affiliate they signed up through, or else the cookie.
     // An affiliate's own organisation is never attributed, and a stored
-    // attribution is never replaced.
+    // attribution is never replaced. The campaign tag comes with whichever
+    // touch won. A new referral is then checked for self-referral signs.
     async attributeOrganization(
       organizationId: string,
       creatorId: string,
-      code: string | null,
+      referral: Referral | null,
     ) {
       const [signup] = await db
-        .select({ id: schema.affiliates.id, userId: schema.affiliates.userId })
+        .select({
+          id: schema.affiliates.id,
+          userId: schema.affiliates.userId,
+          tag: schema.affiliateSignups.tag,
+        })
         .from(schema.affiliateSignups)
         .innerJoin(
           schema.affiliates,
@@ -100,10 +126,10 @@ export function createReferrals(db: Database, options: Options) {
           ),
         )
         .limit(1);
-      const cookie = await liveAffiliate(code);
+      const cookie = await liveAffiliate(referral?.code);
       const chosen = [
         signup && { ...signup, source: "signup" },
-        cookie && { ...cookie, source: "cookie" },
+        cookie && { ...cookie, tag: referral?.tag ?? null, source: "cookie" },
       ].find((candidate) => candidate && candidate.userId !== creatorId);
       if (!chosen) return null;
       const [row] = await db
@@ -113,9 +139,12 @@ export function createReferrals(db: Database, options: Options) {
           affiliateId: chosen.id,
           referredUserId: creatorId,
           source: chosen.source,
+          tag: chosen.tag,
         })
         .onConflictDoNothing()
         .returning({ affiliateId: schema.affiliateReferrals.affiliateId });
+      if (row && options.checkReferral)
+        await options.checkReferral(row.affiliateId, organizationId, creatorId);
       return row?.affiliateId ?? null;
     },
     // Runs before Better Auth deletes an account. An affiliate's row stays,

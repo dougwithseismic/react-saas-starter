@@ -4,7 +4,7 @@ import {
   commissionBasisPoints,
   commissionFor,
 } from "@repo/contracts";
-import { and, type Database, eq, lte, schema, sql } from "@repo/db";
+import { and, type Database, desc, eq, lte, schema, sql } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
 import type { AnalyticsSink } from "../analytics/analytics.js";
 import type {
@@ -64,7 +64,42 @@ type Options = {
   terms: AffiliateTerms;
   analytics: AnalyticsSink;
   logger: Pick<Logger, "error">;
+  // Emails the affiliate about a commission, after the webhook commits.
+  onEarned?: (affiliateId: string, amount: number, currency: string) => void;
+  // Flags an affiliate whose commissions are often refunded.
+  checkRefundRate?: (
+    tx: BillingTransaction,
+    affiliateId: string,
+  ) => Promise<void>;
 };
+
+// The rate an affiliate earned at, at a moment: the latest rate an admin set
+// for them before it, or the program's terms. A change applies to invoices
+// paid after it, as a change to the terms does.
+export async function rateAt(
+  reader: Pick<Database, "select">,
+  affiliateId: string,
+  at: Date,
+  terms: Pick<AffiliateTerms, "commissionPercent" | "commissionMonths">,
+) {
+  const [change] = await reader
+    .select({ rate: schema.affiliateRateChanges.rate })
+    .from(schema.affiliateRateChanges)
+    .where(
+      and(
+        eq(schema.affiliateRateChanges.affiliateId, affiliateId),
+        lte(schema.affiliateRateChanges.changedAt, at),
+      ),
+    )
+    .orderBy(desc(schema.affiliateRateChanges.changedAt))
+    .limit(1);
+  return (
+    change?.rate ?? {
+      commissionPercent: terms.commissionPercent,
+      commissionMonths: terms.commissionMonths,
+    }
+  );
+}
 type Listener<T> = (
   event: T,
   tx: BillingTransaction,
@@ -111,6 +146,8 @@ export function commissionHooks({
   terms,
   analytics,
   logger,
+  onEarned,
+  checkRefundRate,
 }: Options): BillingHooks {
   function isolated<T extends { eventId: string; invoiceId: string }>(
     step: string,
@@ -160,6 +197,8 @@ export function commissionHooks({
         referredUserId: schema.affiliateReferrals.referredUserId,
         affiliateUserId: schema.affiliates.userId,
         status: schema.affiliates.status,
+        tag: schema.affiliateReferrals.tag,
+        voidedAt: schema.affiliateReferrals.voidedAt,
       })
       .from(schema.affiliateReferrals)
       .innerJoin(
@@ -193,14 +232,31 @@ export function commissionHooks({
           }),
         );
     }
-    // A suspended or closed affiliate earns nothing.
-    if (referral.status !== "approved") return;
+    const base = Math.max(0, event.amountPaid - event.tax);
+    // Every payment of a referred organisation counts as referred revenue,
+    // whether or not it earns.
+    await tx
+      .insert(schema.affiliateReferredPayments)
+      .values({
+        invoiceId: event.invoiceId,
+        affiliateId: referral.affiliateId,
+        organizationId: event.organizationId,
+        tag: referral.tag,
+        currency: event.currency.toLowerCase(),
+        amountPaid: event.amountPaid,
+        base,
+        paidAt: event.paidAt,
+      })
+      .onConflictDoNothing();
+    // A suspended or closed affiliate earns nothing, nor does a referral an
+    // admin reversed over a fraud flag.
+    if (referral.status !== "approved" || referral.voidedAt) return;
+    const rate = await rateAt(tx, referral.affiliateId, event.paidAt, terms);
     if (
-      !withinCommissionMonths(firstPaidAt, event.paidAt, terms.commissionMonths)
+      !withinCommissionMonths(firstPaidAt, event.paidAt, rate.commissionMonths)
     )
       return;
-    const base = Math.max(0, event.amountPaid - event.tax);
-    const rateBasisPoints = commissionBasisPoints(terms);
+    const rateBasisPoints = commissionBasisPoints(rate);
     const earned = commissionFor(base, rateBasisPoints);
     if (earned <= 0) return;
     const refunds = {
@@ -220,6 +276,7 @@ export function commissionHooks({
         organizationId: event.organizationId,
         invoiceId: event.invoiceId,
         stripeEventId: event.eventId,
+        tag: referral.tag,
         currency: event.currency.toLowerCase(),
         amountPaid: event.amountPaid,
         tax: event.tax,
@@ -239,7 +296,7 @@ export function commissionHooks({
       .onConflictDoNothing({ target: schema.affiliateCommissions.invoiceId })
       .returning({ id: schema.affiliateCommissions.id });
     const affiliateUserId = referral.affiliateUserId;
-    if (row && amount > 0 && affiliateUserId)
+    if (row && amount > 0 && affiliateUserId) {
       context.afterCommit(() =>
         analytics.capture("affiliate.commission_earned", affiliateUserId, {
           organizationId: event.organizationId,
@@ -248,6 +305,11 @@ export function commissionHooks({
           amount,
         }),
       );
+      if (onEarned)
+        context.afterCommit(() =>
+          onEarned(referral.affiliateId, amount, event.currency.toLowerCase()),
+        );
+    }
   }
 
   // A pending or approved commission shrinks by the share of the payment
@@ -322,6 +384,7 @@ export function commissionHooks({
         .update(schema.affiliateCommissions)
         .set(next)
         .where(eq(schema.affiliateCommissions.id, commission.id));
+      await checkRefundRate?.(tx, commission.affiliateId);
       return;
     }
     const amount = remainingCommission(
@@ -339,6 +402,7 @@ export function commissionHooks({
           : {}),
       })
       .where(eq(schema.affiliateCommissions.id, commission.id));
+    await checkRefundRate?.(tx, commission.affiliateId);
   }
 
   return {
