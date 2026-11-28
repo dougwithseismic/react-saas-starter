@@ -43,13 +43,27 @@ describe("account action safety", () => {
 });
 
 describe("UI preferences storage", () => {
-  it("persists theme but does not restore an open mobile navigation", () => {
+  it("persists theme but does not restore an open mobile navigation or command menu", () => {
     useUiStore.getState().setTheme("dark");
     useUiStore.getState().toggleNavigation();
+    useUiStore.getState().setCommandOpen(true);
     const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
-    expect(saved.state).toEqual({ theme: "dark", changelogSeen: null });
+    expect(saved.state).toEqual({
+      theme: "dark",
+      changelogSeen: null,
+      checklistHidden: [],
+    });
     useUiStore.getState().closeNavigation();
+    useUiStore.getState().setCommandOpen(false);
     useUiStore.getState().setTheme("system");
+  });
+
+  it("hides the getting-started list per user, once", () => {
+    const { hideChecklist } = useUiStore.getState();
+    hideChecklist("user-1");
+    hideChecklist("user-1");
+    const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
+    expect(saved.state.checklistHidden).toEqual(["user-1"]);
   });
 
   it("remembers the newest changelog day seen, never going back", () => {

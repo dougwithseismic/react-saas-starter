@@ -80,8 +80,10 @@ marketer can't edit, and the affiliate program you promised a partner. This star
 ## What's inside
 
 ### Accounts and teams
-- Sign-up, sign-in, email verification, password reset and email change through
-  [Better Auth](https://better-auth.com). The starter never handles passwords or cookies itself.
+- Sign-up, sign-in (password, emailed link, passkey, Google, GitHub), two-factor with backup
+  codes, several accounts per device, email verification, password reset and email change
+  through [Better Auth](https://better-auth.com). The starter never handles passwords or
+  cookies itself.
 - Organisations with owner, admin and member roles, email invitations (or a shareable link), and
   protection so the last owner can't leave or be removed.
 - Session list and revocation, profile edits and account deletion.

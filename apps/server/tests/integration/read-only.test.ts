@@ -149,11 +149,61 @@ test("viewers see the admin panel but can't change anything", {
       ["/api/auth/organization/create", { name: "Org", slug: `o-${suffix}` }],
     ] as const)
       await status(await call("POST", path, viewer.cookie, body), 403);
+    // Nor can they add a way in that would lock other visitors of a shared
+    // demo login out: two-factor, a passkey, a linked account, onboarding.
+    for (const [path, body] of [
+      [
+        "/api/auth/two-factor/enable",
+        { password: "correct-horse-battery-staple" },
+      ],
+      [
+        "/api/auth/two-factor/disable",
+        { password: "correct-horse-battery-staple" },
+      ],
+      ["/api/auth/two-factor/generate-backup-codes", { password: "x" }],
+      ["/api/auth/passkey/verify-registration", { response: {} }],
+      ["/api/auth/passkey/delete-passkey", { id: "x" }],
+      ["/api/auth/link-social", { provider: "google" }],
+      ["/api/auth/unlink-account", { providerId: "credential" }],
+      ["/api/auth/update-user", { onboardedAt: new Date().toISOString() }],
+    ] as const) {
+      const refused = await status(
+        await call("POST", path, viewer.cookie, body),
+        403,
+      );
+      assert.equal(refused.code, "READ_ONLY", path);
+    }
     const [viewerRow] = await db
-      .select({ name: schema.user.name })
+      .select({
+        name: schema.user.name,
+        twoFactorEnabled: schema.user.twoFactorEnabled,
+        onboardedAt: schema.user.onboardedAt,
+      })
       .from(schema.user)
       .where(eq(schema.user.id, viewer.id));
     assert.equal(viewerRow?.name, "viewer");
+    assert.equal(viewerRow?.twoFactorEnabled, false);
+    assert.equal(viewerRow?.onboardedAt, null);
+    for (const table of [schema.twoFactor, schema.passkey])
+      assert.deepEqual(
+        await db.select().from(table).where(eq(table.userId, viewer.id)),
+        [],
+      );
+
+    // Signing in by any method and switching accounts still reach Better
+    // Auth, which answers for itself (here: nothing to verify).
+    for (const [path, body] of [
+      ["/api/auth/two-factor/verify-totp", { code: "000000" }],
+      ["/api/auth/two-factor/verify-backup-code", { code: "x" }],
+      ["/api/auth/passkey/verify-authentication", { response: {} }],
+      ["/api/auth/sign-in/magic-link", { email: `m-${suffix}@example.com` }],
+      ["/api/auth/multi-session/set-active", { sessionToken: "missing" }],
+      ["/api/auth/multi-session/revoke", { sessionToken: "missing" }],
+    ] as const) {
+      const response = await call("POST", path, viewer.cookie, body);
+      const answer = await response.json().catch(() => ({}));
+      assert.notEqual(answer?.code, "READ_ONLY", path);
+    }
 
     // Agent tools list the admin read tools, and no tool that writes.
     const { tools } = await status(

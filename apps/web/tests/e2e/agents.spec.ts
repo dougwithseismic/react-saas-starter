@@ -38,6 +38,7 @@ async function signedInAdmin(page: BrowserPage) {
           name: "Grace",
           email: "admin@example.com",
           emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
           role: "admin",
           createdAt: now,
           updatedAt: now,

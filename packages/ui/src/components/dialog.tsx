@@ -7,9 +7,10 @@ import type { ComponentProps } from "react";
 import { cn } from "../lib/utils";
 import { Button, buttonVariants } from "./button";
 
-const overlay = "fixed inset-0 z-50 bg-black/60";
+const overlay =
+  "fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in-fade";
 const content =
-  "fixed top-1/2 left-1/2 z-50 grid w-[min(400px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-(--fr-modal) p-5 shadow-(--fr-modal-shadow) outline-none";
+  "fixed top-1/2 left-1/2 z-50 grid w-[min(400px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-(--fr-modal) p-5 shadow-(--fr-modal-shadow) outline-none data-[state=open]:animate-in-pop";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;

@@ -60,8 +60,11 @@ no API) and reuses a running server outside CI.
 
 There is no API behind the e2e run. Each test stubs the calls the page makes with `page.route`,
 for example `**/api/auth/get-session*` for the session (with `role: "admin"` for admin screens)
-and `**/api/admin/overview` for the admin shell. The specs record page errors and console errors
-in `beforeEach` and fail in `afterEach` if any occurred.
+and `**/api/admin/overview` for the admin shell. Signed-in session stubs need `onboardedAt` set,
+or the app sends the run to `/onboarding`. Pages inside the app shell also call `stubShell(page)`
+from `tests/e2e/shell.ts` first, which answers the organisation, device-session, passkey and
+linked-account lists the shell reads. The specs record page errors and console errors in
+`beforeEach` and fail in `afterEach` if any occurred.
 
 ### Biome and lefthook
 

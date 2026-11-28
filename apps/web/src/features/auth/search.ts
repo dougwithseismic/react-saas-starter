@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+// Search params of the sign-in pages. Every field is optional and a bad value
+// is dropped rather than failing the page.
+export const authSearch = z.object({
+  // Where to go after signing in; checked by `safeRedirect` before use.
+  redirect: z.string().max(2000).optional().catch(undefined),
+  // Prefills the email field (from "Sign in instead", or a reset link).
+  email: z.string().max(320).optional().catch(undefined),
+  // Sign in to a second account while staying signed in to the first.
+  add: z.boolean().optional().catch(undefined),
+  // Better Auth's reset and callback links.
+  token: z.string().max(500).optional().catch(undefined),
+  error: z.string().max(200).optional().catch(undefined),
+});
+
+export const redirectSearch = z.object({
+  redirect: z.string().max(2000).optional().catch(undefined),
+});
+
+// The onboarding step is in the URL so refresh and Back keep the place.
+export const onboardingSteps = [
+  "about",
+  "workspace",
+  "invite",
+  "done",
+] as const;
+export type OnboardingStep = (typeof onboardingSteps)[number];
+export const onboardingSearch = redirectSearch.extend({
+  step: z.enum(onboardingSteps).optional().catch(undefined),
+});
+
+export const accountTabs = ["profile", "security", "sessions"] as const;
+export type AccountTab = (typeof accountTabs)[number];
+export const accountSearch = z.object({
+  tab: z.enum(accountTabs).optional().catch(undefined),
+});
+
+export const dashboardSearch = z.object({
+  // Set by the email verification link.
+  verified: z.coerce.number().optional().catch(undefined),
+});

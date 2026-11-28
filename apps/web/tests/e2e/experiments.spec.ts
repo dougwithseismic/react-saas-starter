@@ -40,6 +40,7 @@ async function signedIn(page: BrowserPage, role: "admin" | null) {
               name: "Grace",
               email: "admin@example.com",
               emailVerified: true,
+              onboardedAt: "2026-01-01T00:00:00.000Z",
               role,
               createdAt: now,
               updatedAt: now,

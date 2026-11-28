@@ -47,6 +47,9 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
   conversion query (live 2026-11-28, 599ae72; migration 0011)
 - [x] PRD 32 — Experiments on measured events: goals from the registry with any/all, a measured
   baseline, tooltips on allocation, and a full New experiment page (live 2026-11-28, 58f77af)
+- [x] Sign-in methods (magic link, passkeys, two-factor, social, last method, multi-session,
+  breached-password check), onboarding, the app shell with organisation switcher and user
+  menu, account settings and `/design-system` (2026-11-28; migration 0012)
 
 ## UX
 

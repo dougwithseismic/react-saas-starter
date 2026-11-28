@@ -12,9 +12,18 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 // is recorded), analytics events (not stored for them either) and the
 // conversion query, which only reads, and agent tools, which refuse tools that
 // write themselves.
+// Signing in covers every method: email, magic link and social (sign-in/*),
+// a provider's form-post callback, a passkey, and the second factor during
+// sign-in. Switching between signed-in accounts touches sessions only.
+// Enabling 2FA, adding a passkey and linking an account stay refused: on the
+// shared demo login they would lock every other visitor out.
 const allowed = [
   /^\/api\/auth\/sign-in\//,
   /^\/api\/auth\/sign-out$/,
+  /^\/api\/auth\/callback\/[^/]+$/,
+  /^\/api\/auth\/passkey\/verify-authentication$/,
+  /^\/api\/auth\/two-factor\/verify-(totp|backup-code|otp)$/,
+  /^\/api\/auth\/multi-session\/(set-active|revoke)$/,
   /^\/api\/auth\/organization\/set-active$/,
   /^\/api\/experiments\/(assign|convert)$/,
   /^\/api\/events$/,

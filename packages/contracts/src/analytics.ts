@@ -93,7 +93,67 @@ export const analyticsEvents = {
     source: "client",
     category: "account",
     goal: false,
-    properties: ["action"],
+    // method: email, passkey, google, github, two-factor or backup-code.
+    properties: ["action", "method"],
+  },
+  magic_link_requested: {
+    label: "Asked for a sign-in link",
+    description: "The sign-in page emailed a magic link.",
+    source: "client",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  onboarding_step_completed: {
+    label: "Finished an onboarding step",
+    description:
+      "A step of first-run onboarding was done: about, workspace or invite.",
+    source: "client",
+    category: "account",
+    goal: false,
+    // role: what they said they do; choice: joined, existing or created.
+    properties: ["step", "role", "choice", "invited"],
+  },
+  onboarding_completed: {
+    label: "Finished onboarding",
+    description: "The last onboarding step was reached and saved.",
+    source: "client",
+    category: "account",
+    goal: true,
+    properties: [],
+  },
+  two_factor_enabled: {
+    label: "Turned on two-factor",
+    description: "Two-factor was confirmed with a code on the account page.",
+    source: "client",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  account_deleted: {
+    label: "Deleted their account",
+    description: "The user deleted their own account.",
+    source: "client",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  organisation_created: {
+    label: "Created a workspace",
+    description:
+      "An organisation was created from onboarding or the organisation page.",
+    source: "client",
+    category: "organization",
+    goal: true,
+    properties: [],
+  },
+  organisation_switched: {
+    label: "Switched workspace",
+    description: "The active organisation changed.",
+    source: "client",
+    category: "organization",
+    goal: false,
+    properties: [],
   },
   signed_out: {
     label: "Signed out",
