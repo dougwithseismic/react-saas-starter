@@ -93,4 +93,10 @@ Build one analytics library that every part of the product uses:
 
 ## Implementation Notes
 
-_Filled in after shipping._
+Shipped 2026-11-28 as 599ae72; migration 0011 ran as the server's pre-deploy.
+
+- Built as planned: registry in `packages/contracts/src/analytics.ts`, `analytics_events`, `POST /api/events` (204, sets `exp_vid`, drops bots, admins and viewers), server events fanned out to the store and PostHog, Admin → Analytics (7/30/90 days), `POST /api/admin/analytics/conversion`.
+- Events carry their age; the server dates them from its own clock, strictly increasing and never in the future.
+- `account.deleted` is stored with no user id (the row is gone by then).
+- Production check: `POST /api/events` answered 204 and set `exp_vid`; the row landed in `analytics_events`; the admin overview answers 401 signed out; `/api/changelog` leads with this entry.
+- Open: PRD 32 puts experiments on these events.
