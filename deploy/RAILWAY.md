@@ -50,7 +50,12 @@ Watch paths:
 /pnpm-lock.yaml
 /pnpm-workspace.yaml
 /.dockerignore
+/CHANGELOG.md
+/docs/handbook/**
 ```
+
+The server image bundles `CHANGELOG.md` (the public changelog page) and `docs/handbook` (Admin →
+Docs and the handbook tools), so a change to either must rebuild it.
 
 Variables:
 
