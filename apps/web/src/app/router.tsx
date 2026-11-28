@@ -69,6 +69,20 @@ const ToolsIndex = lazyRouteComponent(
 );
 const ToolView = lazyRouteComponent(() => import("../features/tools/page"));
 
+// Answers library (PRD 34)
+const AnswersLibraryPage = lazy(() => import("../features/answers/library"));
+const AnswerPage = lazy(() => import("../features/answers/answer"));
+// Lazy like the pages, so the site's CSS loads after the app's base styles.
+const AnswersNotFound = lazy(() =>
+  import("../features/answers/not-found").then((module) => ({
+    default: module.AnswersNotFound,
+  })),
+);
+const AnswersTopicPage = lazy(() => import("../features/answers/topic"));
+const AnswersAuthorPage = lazy(() => import("../features/answers/author"));
+const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
+const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
+
 import { PageLoading } from "../components/query-state";
 import { ImpersonationBanner } from "../features/admin/impersonation-banner";
 import {
@@ -87,6 +101,19 @@ import {
 } from "../features/affiliates/referral";
 import { affiliateJoinSearch } from "../features/affiliates/search";
 import { AgentTools } from "../features/agent-tools/provider";
+// Answers library (PRD 34)
+import { adminAnswersSearch } from "../features/answers/admin/search";
+import {
+  answerHead,
+  authorHead,
+  libraryHead,
+  loadAnswer,
+  loadAuthor,
+  loadLibrary,
+  loadTopic,
+  topicHead,
+} from "../features/answers/routes";
+import { answersSearch } from "../features/answers/search";
 import { sessionOptions } from "../features/auth/queries";
 import {
   accountSearch,
@@ -296,6 +323,46 @@ const toolRoutes = tools.map((tool) =>
     staleTime: Number.POSITIVE_INFINITY,
   }),
 );
+
+// Answers library (PRD 34): the library, an answer, a topic and an author.
+// The search box changes `q` without reloading the page; results come from
+// the query cache.
+const answersCommon = {
+  getParentRoute: () => root,
+  pendingMs: 60_000,
+  notFoundComponent: AnswersNotFound,
+} as const;
+const answersLibrary = createRoute({
+  ...answersCommon,
+  path: "/answers",
+  component: AnswersLibraryPage,
+  validateSearch: (search) => answersSearch.parse(search),
+  loader: ({ location }) => loadLibrary(answersSearch.parse(location.search)),
+  head: ({ loaderData }) => libraryHead(loaderData),
+});
+const answerRoute = createRoute({
+  ...answersCommon,
+  path: "/answers/$slug",
+  component: AnswerPage,
+  loader: ({ params }) => loadAnswer(params.slug),
+  head: ({ loaderData }) => answerHead(loaderData),
+});
+const answersTopic = createRoute({
+  ...answersCommon,
+  path: "/topics/$slug",
+  component: AnswersTopicPage,
+  validateSearch: (search) => answersSearch.parse(search),
+  loader: ({ params, location }) =>
+    loadTopic(params.slug, answersSearch.parse(location.search)),
+  head: ({ loaderData }) => topicHead(loaderData),
+});
+const answersAuthor = createRoute({
+  ...answersCommon,
+  path: "/authors/$slug",
+  component: AnswersAuthorPage,
+  loader: ({ params }) => loadAuthor(params.slug),
+  head: ({ loaderData }) => authorHead(loaderData),
+});
 const authRoutes = (
   ["sign-in", "sign-up", "forgot-password", "reset-password"] as const
 ).map((mode) =>
@@ -496,6 +563,13 @@ const adminAudit = createRoute({
   component: AdminAuditPage,
   validateSearch: (search) => auditSearch.parse(search),
 });
+// Answers library (PRD 34)
+const adminAnswers = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "answers",
+  component: AdminAnswersPage,
+  validateSearch: (search) => adminAnswersSearch.parse(search),
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -545,6 +619,19 @@ const compareVariants = createRoute({
     await requireSession(location);
   },
 });
+// Answers library (PRD 34): the answer editor fills the window too.
+const answerEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/answers/$answerId/edit",
+  component: () => (
+    <AdminGate>
+      <AnswerEditor />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // Pages used to live under /p/; old links go to the page's own address.
 const legacyPage = createRoute({
   getParentRoute: () => root,
@@ -581,6 +668,10 @@ const routeTree = root.addChildren([
   toolsIndex,
   ...toolRoutes,
   legacyPage,
+  answersLibrary,
+  answerRoute,
+  answersTopic,
+  answersAuthor,
   protectedRoute.addChildren([
     dashboard,
     account,
@@ -605,10 +696,12 @@ const routeTree = root.addChildren([
     adminAgents,
     adminAudit,
     adminSite,
+    adminAnswers,
   ]),
   pageEditor,
   variantEditor,
   compareVariants,
+  answerEditor,
 ]);
 /**
  * One router per browser tab, or per request when the server renders a page

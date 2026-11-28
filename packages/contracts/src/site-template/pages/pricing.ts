@@ -94,6 +94,17 @@ export const pricingPage: TemplatePage = {
         },
       },
     },
+    // Answers library (PRD 34): the questions buyers ask before choosing.
+    {
+      block: "AnswerCards",
+      props: {
+        kicker: "Questions buyers ask",
+        title: "Straight answers before you choose a plan.",
+        topic: "pricing",
+        count: 3,
+        link: { label: "All answers", href: sitemap.answers },
+      },
+    },
     { block: "ValueMosaic", props: homeProps("ValueMosaic") },
     { block: "Testimonials", props: homeProps("Testimonials") },
     { block: "FaqList", props: homeProps("FaqList") },

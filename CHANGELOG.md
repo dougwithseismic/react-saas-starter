@@ -2,6 +2,22 @@
 
 ## 2026-11-28
 
+### Answer the questions buyers ask, one page each (PRD 34) · New
+- `/answers` is a library of buyer questions, each answered on its own page: the direct answer
+  in the first lines, the full answer with an "On this page" outline, a named author, related
+  answers and a next step at the end.
+- It searches as you type and keeps the search in the address, so a search can be shared.
+  Topic chips show how many answers each topic has. Each topic and author has a page, and a
+  feed at `/answers/rss.xml` lists the newest answers.
+- Every page tells search engines what it is: canonical address, social tags, and article, FAQ,
+  breadcrumb, topic and author structured data.
+- Admin → Answers lists answers by status with search. The editor shows the page as visitors
+  will see it beside the fields, counts the short answer's words against the 40 to 60 that
+  read best, and shows how it looks in search results. Drafts save themselves.
+- The site template ships six answers, an Answer cards block on the pricing page, and links in
+  the menu and footer.
+- Try it: open /answers, or Admin → Answers → New answer.
+
 ### Free calculators and a Book a call section (PRD 36) · New
 - `/tools` opens with two free calculators: how long an A/B test needs to find a lift, and what
   your MRR will be in a year from price, visitors, conversion and churn.

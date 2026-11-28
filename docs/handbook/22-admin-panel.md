@@ -19,6 +19,7 @@ place an admin can:
 - search organisations and see each one's members and plan;
 - read subscriptions as Stripe last reported them;
 - create, edit, publish and delete site pages (see [Site editor and pages](site-editor));
+- write and publish answers, and manage their authors and topics (see [Answers library](answers));
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
 - run experiments (see [Experiments](experiments));
 - run the affiliate program (see [Affiliates](affiliates));

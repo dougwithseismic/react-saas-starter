@@ -54,6 +54,7 @@ Product
 - [Experiments](experiments): split and bandit tests on site pages, goals and results.
 - [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
 - [Free tools](free-tools): calculators at `/tools` whose inputs live in the URL, and the Book a call block.
+- [Answers library](answers): buyer questions answered on their own pages, by topic and author, with search, RSS and structured data.
 
 Operate
 

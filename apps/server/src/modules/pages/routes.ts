@@ -36,6 +36,12 @@ export function pageRoutes(
   pages: Pages,
   site?: Pick<SiteInfo, "publicSite">,
   redirects?: (path: string) => Promise<string | null>,
+  {
+    onTemplateInstall,
+  }: {
+    // Other content the template ships (the answers library) installs too.
+    onTemplateInstall?: (actorId: string) => Promise<unknown>;
+  } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -113,7 +119,12 @@ export function pageRoutes(
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await pages.installTemplate(actor(c)), 200),
+      async (c) => {
+        const installed = await pages.installTemplate(actor(c));
+        // Both skip addresses in use, so after a failure here a retry is safe.
+        await onTemplateInstall?.(actor(c));
+        return c.json(installed, 200);
+      },
     )
     .openapi(
       createRoute({

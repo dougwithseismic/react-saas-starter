@@ -1,0 +1,266 @@
+/*
+ * The answers library (PRD 34) on the site template's tokens (kit/site.css).
+ * Everything is scoped to .site so the editor's live preview, which wraps
+ * the same components in .site, looks the same as the public page.
+ */
+@layer components {
+  .site.answers {
+    min-height: calc(100dvh - 98px);
+  }
+
+  /* Search: a 56px pill with the icon inside. */
+  .site .answers-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 56px;
+    border: 1px solid var(--line);
+    border-radius: 100px;
+    background: #fff;
+    transition: border-color 0.2s var(--ease-tween);
+  }
+  .site .answers-search:focus-within {
+    border-color: var(--ink);
+  }
+  .site .answers-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 8px 0 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    font-size: 18px;
+    color: var(--ink);
+  }
+  .site .answers-search input::placeholder {
+    color: var(--muted);
+    opacity: 0.8;
+  }
+  .site .answers-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  /* Topic chips: outlined pills; the current one is filled. */
+  .site .answers-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 100px;
+    font-size: 14px;
+    color: var(--ink);
+    white-space: nowrap;
+    transition:
+      background-color 0.2s var(--ease-tween),
+      border-color 0.2s var(--ease-tween);
+  }
+  .site .answers-chip:hover {
+    border-color: var(--ink);
+  }
+  .site .answers-chip[data-active] {
+    background: var(--ink-2);
+    border-color: var(--ink-2);
+    color: var(--lime);
+  }
+  .site .answers-chip .answers-count {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .site .answers-chip[data-active] .answers-count {
+    color: inherit;
+    opacity: 0.7;
+  }
+
+  /* Rows: a hairline between, the question in display type. */
+  .site .answers-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 40px;
+    padding: 28px 0;
+    border-top: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .site .answers-row:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .site .answers-row .answers-question {
+    transition: color 0.2s var(--ease-tween);
+  }
+  .site .answers-row:hover .answers-question {
+    color: var(--deep-2);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  .site .answers-row mark {
+    background: var(--lime);
+    color: inherit;
+    border-radius: 2px;
+  }
+
+  /* The short answer: what search results and assistants quote. */
+  .site .answers-short {
+    border-left: 3px solid var(--lime);
+    background: var(--mint);
+    border-radius: 0 4px 4px 0;
+  }
+
+  /* The body: Markdown at reading size. */
+  .site .answer-body {
+    font-size: 18px;
+    line-height: 1.6;
+    letter-spacing: -0.01em;
+    color: var(--muted);
+  }
+  .site .answer-body > * + * {
+    margin-top: 20px;
+  }
+  .site .answer-body h2,
+  .site .answer-body h3 {
+    position: relative;
+    font-family: var(--font-display);
+    color: var(--ink);
+    scroll-margin-top: 120px;
+  }
+  .site .answer-body h2 {
+    margin-top: 48px;
+    font-size: 30px;
+    line-height: 1.15;
+    letter-spacing: -0.04em;
+  }
+  .site .answer-body h3 {
+    margin-top: 32px;
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+  }
+  .site .answer-body > :first-child {
+    margin-top: 0;
+  }
+  .site .answer-body strong {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .site .answer-body a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--fog);
+    text-underline-offset: 3px;
+  }
+  .site .answer-body a:hover {
+    text-decoration-color: var(--ink);
+  }
+  .site .answer-body ul,
+  .site .answer-body ol {
+    padding-left: 24px;
+  }
+  .site .answer-body ul {
+    list-style: disc;
+  }
+  .site .answer-body ol {
+    list-style: decimal;
+  }
+  .site .answer-body li + li {
+    margin-top: 8px;
+  }
+  .site .answer-body li::marker {
+    color: var(--ink);
+  }
+  .site .answer-body blockquote {
+    padding-left: 20px;
+    border-left: 2px solid var(--line);
+    color: var(--ink);
+  }
+  .site .answer-body code {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--paper);
+    font-size: 0.85em;
+    color: var(--ink);
+  }
+  .site .answer-body pre {
+    overflow-x: auto;
+    padding: 16px 20px;
+    border-radius: 4px;
+    background: var(--deep);
+    color: #fff;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .site .answer-body pre code {
+    padding: 0;
+    background: none;
+    color: inherit;
+  }
+  .site .answer-body img {
+    max-width: 100%;
+    border-radius: 4px;
+  }
+  .site .answer-body hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .site .answer-table {
+    overflow-x: auto;
+  }
+  .site .answer-body table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 16px;
+  }
+  .site .answer-body th,
+  .site .answer-body td {
+    padding: 12px 16px 12px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .site .answer-body th {
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  /* "On this page": the current section is ink, with a lime tick. */
+  .site .answers-toc a {
+    display: block;
+    padding: 6px 0 6px 14px;
+    border-left: 1px solid var(--line);
+    color: var(--muted);
+    transition:
+      color 0.2s var(--ease-tween),
+      border-color 0.2s var(--ease-tween);
+  }
+  .site .answers-toc a:hover {
+    color: var(--ink);
+  }
+  .site .answers-toc a[data-depth="3"] {
+    padding-left: 28px;
+  }
+  .site .answers-toc a[data-current] {
+    border-left: 2px solid var(--ink);
+    padding-left: 13px;
+    color: var(--ink);
+  }
+  .site .answers-toc a[data-current][data-depth="3"] {
+    padding-left: 27px;
+  }
+
+  @container page (max-width: 809.98px) {
+    .site .answer-body {
+      font-size: 16px;
+    }
+    .site .answer-body h2 {
+      font-size: 24px;
+      margin-top: 36px;
+    }
+    .site .answers-row {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 20px 0;
+    }
+  }
+}
