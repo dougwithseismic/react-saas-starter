@@ -37,6 +37,16 @@ import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
+import {
+  createSiteSettings,
+  type SiteSettingsStore,
+} from "../modules/seo/settings.js";
+import { siteSettingsRoutes } from "../modules/seo/settings-routes.js";
+import {
+  publishedPages,
+  type SiteInfo,
+  siteInfo,
+} from "../modules/seo/sources.js";
 export function apiRoutes(
   db: Database,
   auth: Auth,
@@ -49,11 +59,15 @@ export function apiRoutes(
     handbook,
     events = createEventStore(db),
     audit = createAudit(db),
+    siteSettings = createSiteSettings(db),
+    site = siteInfo(publishedPages(pages), siteSettings),
   }: {
     pages?: Pages;
     handbook?: Handbook;
     events?: EventStore;
     audit?: Audit;
+    siteSettings?: SiteSettingsStore;
+    site?: SiteInfo;
   } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
@@ -66,7 +80,8 @@ export function apiRoutes(
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", auditRoutes(auth, audit))
-    .route("/api", pageRoutes(auth, pages))
+    .route("/api", pageRoutes(auth, pages, site))
+    .route("/api", siteSettingsRoutes(auth, siteSettings, site, pages))
     .route("/api", experimentRoutes(auth, experiments, env))
     .route("/api", analyticsRoutes(auth, events, createMetrics(db), env))
     .route(

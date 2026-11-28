@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
+import { publicSiteSchema } from "./seo.js";
 import { reservedPaths, siteBlockNames, sitePartBlockNames } from "./site.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
@@ -327,6 +328,8 @@ export const sitePageSchema = z.object({
   footer: publicPageSchema.nullable(),
   // Running experiments on this page; the browser asks for its variants.
   experiments: z.array(z.string()).optional(),
+  // The site's name, share image and verification token for the head.
+  site: publicSiteSchema.optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

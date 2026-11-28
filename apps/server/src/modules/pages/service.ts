@@ -3,9 +3,11 @@ import {
   type Page,
   type PageContent,
   type PageCreate,
+  type PageRedirect,
   type PageSummary,
   type PageUpdate,
   type PublicPage,
+  pagePath,
   type SitePage,
   sitePartSlugs,
   siteParts,
@@ -75,7 +77,7 @@ function publicPage(row: Row): PublicPage {
 }
 
 export function createPages(db: Database, now: () => Date = () => new Date()) {
-  const { pages } = schema;
+  const { pages, pageRedirects } = schema;
   async function find(id: string) {
     const [row] = await db.select().from(pages).where(eq(pages.id, id));
     if (!row) throw notFound();
@@ -95,32 +97,115 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
     async create(actorId: string, input: PageCreate) {
       const at = now();
       const [row] = await withSlugCheck(() =>
-        db
-          .insert(pages)
-          .values({
-            id: crypto.randomUUID(),
-            slug: input.slug,
-            title: input.title,
-            content: starterPageContent(input.title),
-            updatedBy: actorId,
-            createdAt: at,
-            updatedAt: at,
-          })
-          .returning(),
+        db.transaction(async (tx) => {
+          // A page made at an old address takes it over from the redirect.
+          await tx
+            .delete(pageRedirects)
+            .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
+          return tx
+            .insert(pages)
+            .values({
+              id: crypto.randomUUID(),
+              slug: input.slug,
+              title: input.title,
+              content: starterPageContent(input.title),
+              updatedBy: actorId,
+              createdAt: at,
+              updatedAt: at,
+            })
+            .returning();
+        }),
       );
       if (!row) throw new Error("The page was not created");
       return detail(row);
     },
     async update(actorId: string, id: string, input: PageUpdate) {
       const [row] = await withSlugCheck(() =>
-        db
-          .update(pages)
-          .set({ ...input, updatedBy: actorId, updatedAt: now() })
-          .where(eq(pages.id, id))
-          .returning(),
+        db.transaction(async (tx) => {
+          const [before] = await tx
+            .select({ slug: pages.slug, publishedAt: pages.publishedAt })
+            .from(pages)
+            .where(eq(pages.id, id))
+            .for("update");
+          if (!before) return [];
+          const moved = input.slug && input.slug !== before.slug;
+          if (moved && input.slug) {
+            // The new address is this page's now, not an old one's.
+            await tx
+              .delete(pageRedirects)
+              .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
+            // Links to a published page keep working: its old address
+            // answers 301. A draft had no visitors to keep, and the header,
+            // footer and not-found page have no address of their own.
+            const addressed =
+              !sitePartSlugs.includes(before.slug) &&
+              before.slug !== notFoundSlug;
+            if (before.publishedAt && addressed)
+              await tx
+                .insert(pageRedirects)
+                .values({ fromPath: pagePath(before.slug), pageId: id })
+                .onConflictDoUpdate({
+                  target: pageRedirects.fromPath,
+                  set: { pageId: id, createdAt: now() },
+                });
+          }
+          return tx
+            .update(pages)
+            .set({ ...input, updatedBy: actorId, updatedAt: now() })
+            .where(eq(pages.id, id))
+            .returning();
+        }),
       );
       if (!row) throw notFound();
       return detail(row);
+    },
+    /** Old addresses of pages, newest first, with where each now goes. */
+    async redirects(): Promise<PageRedirect[]> {
+      const rows = await db
+        .select({
+          from: pageRedirects.fromPath,
+          slug: pages.slug,
+          title: pages.title,
+          createdAt: pageRedirects.createdAt,
+        })
+        .from(pageRedirects)
+        .innerJoin(pages, eq(pages.id, pageRedirects.pageId))
+        .orderBy(desc(pageRedirects.createdAt));
+      return rows.map((row) => ({
+        from: row.from,
+        to: pagePath(row.slug),
+        title: row.title,
+        createdAt: row.createdAt.toISOString(),
+      }));
+    },
+    /**
+     * Old addresses of published pages and the address each answers 301
+     * with, for the server's page requests.
+     */
+    async redirectMap() {
+      const rows = await db
+        .select({
+          from: pageRedirects.fromPath,
+          slug: pages.slug,
+          publishedAt: pages.publishedAt,
+        })
+        .from(pageRedirects)
+        .innerJoin(pages, eq(pages.id, pageRedirects.pageId));
+      return new Map(
+        rows
+          .filter((row) => row.publishedAt)
+          .map((row) => [row.from, pagePath(row.slug)] as const),
+      );
+    },
+    async removeRedirect(fromPath: string) {
+      const [row] = await db
+        .delete(pageRedirects)
+        .where(eq(pageRedirects.fromPath, fromPath))
+        .returning({ from: pageRedirects.fromPath });
+      if (!row)
+        throw new HTTPException(404, {
+          message: "That redirect doesn't exist",
+        });
     },
     // Visitors see the draft as it is now; later edits stay in the draft.
     async publish(actorId: string, id: string) {

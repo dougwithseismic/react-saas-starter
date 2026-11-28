@@ -3,6 +3,7 @@
 // and the server build them with the same functions, so the HTML the server
 // sends and the head the browser keeps after navigating always agree.
 
+import { z } from "zod";
 import { plans } from "./billing.js";
 import { homeSlug, notFoundSlug, pagePath } from "./site.js";
 
@@ -68,6 +69,70 @@ export function absoluteUrl(origin: string, path: string) {
   return `${origin.replace(/\/+$/, "")}${trimmed}`;
 }
 
+/*
+ * Admin → Site settings. Empty means "use the default": the home page's
+ * title and description, generated share cards, no extra robots lines and
+ * no verification tag.
+ */
+// Search Console hands out a whole tag; keep only its content.
+const verificationToken = z.preprocess(
+  (value) =>
+    typeof value === "string"
+      ? (/content=["']([^"']*)["']/i.exec(value)?.[1] ?? value).trim()
+      : value,
+  z
+    .string()
+    .max(200)
+    .regex(
+      /^[\w-]*$/,
+      "Paste the token or the whole meta tag Search Console gives you",
+    ),
+);
+export const siteSettingsInputSchema = z.object({
+  name: z.string().trim().max(80),
+  summary: z.string().trim().max(300),
+  shareImage: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (value) =>
+        value === "" ||
+        /^\/(?!\/)\S*$/.test(value) ||
+        /^https:\/\/\S+$/.test(value),
+      "Use an https:// address or a path on this site such as /share.png",
+    ),
+  robots: z
+    .string()
+    .max(4000)
+    .transform((value) => value.replace(/\r\n?/g, "\n").trim()),
+  googleVerification: verificationToken,
+});
+export type SiteSettingsInput = z.infer<typeof siteSettingsInputSchema>;
+export const siteSettingsSchema = siteSettingsInputSchema.extend({
+  updatedAt: z.string().nullable(),
+  /** What empty fields fall back to, shown as placeholders. */
+  defaults: z.object({ name: z.string(), summary: z.string() }),
+});
+export type SiteSettings = z.infer<typeof siteSettingsSchema>;
+/** An old address of a published page, answered with a 301 to its new one. */
+export const pageRedirectSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+});
+export const pageRedirectListSchema = z.array(pageRedirectSchema);
+export type PageRedirect = z.infer<typeof pageRedirectSchema>;
+
+/** The settings every public page needs for its head, already resolved. */
+export const publicSiteSchema = z.object({
+  name: z.string(),
+  shareImage: z.string(),
+  googleVerification: z.string(),
+});
+export type PublicSite = z.infer<typeof publicSiteSchema>;
+
 type HeadInput = {
   origin: string;
   path: string;
@@ -78,6 +143,8 @@ type HeadInput = {
   image?: string;
   type?: "website" | "article" | "profile";
   noindex?: boolean;
+  /** Search Console's verification token, as a meta tag. */
+  googleVerification?: string;
   structuredData?: Record<string, unknown>[];
 };
 
@@ -86,9 +153,13 @@ export function headFor(input: HeadInput): Head {
   const url = absoluteUrl(input.origin, input.path);
   const path = new URL(url).pathname;
   const siteName = input.siteName ?? siteDefaults.name;
-  const image =
-    input.image ??
-    absoluteUrl(input.origin, `/og${path === "/" ? "/home" : path}.png`);
+  // A path on this site (a default share image) is made absolute; share
+  // previews need a full address.
+  const image = input.image
+    ? input.image.startsWith("/")
+      ? `${input.origin.replace(/\/+$/, "")}${input.image}`
+      : input.image
+    : absoluteUrl(input.origin, `/og${path === "/" ? "/home" : path}.png`);
   const meta: HeadMeta[] = [
     { title: input.title },
     { name: "description", content: input.description },
@@ -107,6 +178,14 @@ export function headFor(input: HeadInput): Head {
         ]),
     { property: "og:image:alt", content: input.title },
     { name: "twitter:card", content: "summary_large_image" },
+    ...(input.googleVerification
+      ? [
+          {
+            name: "google-site-verification",
+            content: input.googleVerification,
+          },
+        ]
+      : []),
     { name: "twitter:title", content: input.title },
     { name: "twitter:description", content: input.description },
     { name: "twitter:image", content: image },

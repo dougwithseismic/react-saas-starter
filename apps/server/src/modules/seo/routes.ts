@@ -23,6 +23,8 @@ type Deps = {
   /** Share cards; built from the sources and identity when not given. */
   cards?: ShareCards;
   logger?: Pick<Logger, "error">;
+  /** The address an old page address now redirects to (PRD 33). */
+  redirects?: (path: string) => Promise<string | null>;
 };
 
 // Paths the API and its docs own; never rendered as pages.
@@ -112,6 +114,16 @@ export function seoRoutes(deps: Deps) {
     const off = () => c.body(null, 200, { "X-Render": "off" });
     // A file the web build doesn't have is missing, not a page.
     if (filePath.test(path)) return c.body("Not found", 404, answered);
+    // A renamed page's old address, before anything renders.
+    const moved = await deps.redirects?.(path.replace(/\/+$/, "") || "/");
+    if (moved) {
+      const query = new URL(c.req.url).search;
+      return c.body(null, 301, {
+        ...answered,
+        Location: `${moved}${query}`,
+        "Cache-Control": "public, max-age=3600",
+      });
+    }
     if (!deps.renderer.enabled) return off();
     const headers = {
       ...answered,

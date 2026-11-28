@@ -1,6 +1,6 @@
 ---
 title: Search engines and assistants
-summary: Server-rendered public pages, true 404s, head tags and JSON-LD, share cards, and the robots, sitemap and llms files that let search engines and AI assistants read the site.
+summary: Server-rendered public pages, true 404s, head tags and JSON-LD, share cards, site settings, redirects for renamed pages, and the robots, sitemap and llms files that let search engines and AI assistants read the site.
 area: Product
 order: 25
 ---
@@ -21,7 +21,7 @@ Around the pages, the server answers four files built from published content onl
 | --- | --- |
 | `/robots.txt` | Allows every crawler, names the search and assistant bots it welcomes, disallows the app paths, points at the sitemap. |
 | `/sitemap.xml` | Every published page with the day it was last published. |
-| `/llms.txt` | The site's name and summary (the home page's title and description), then each page as a linked line with its description ([llmstxt.org](https://llmstxt.org)). |
+| `/llms.txt` | The site's name and summary (from site settings, else the home page's title and description), then each page as a linked line with its description ([llmstxt.org](https://llmstxt.org)). |
 | `/llms-full.txt` | Every published page's words in reading order, for assistants that read a site in one go. |
 
 Every page also has a share card: `og:image` points at `/og/<path>.png` (`/og/home.png` for the
@@ -29,6 +29,28 @@ home page), a 1200×630 image drawn from the page's title and description and th
 the marketing site's colours and type. Links pasted into Slack, LinkedIn, X or iMessage show it. An
 address with no published page gets the site's own card, so a shared link never shows a broken
 image.
+
+**Admin → Site settings** (`/admin/site`) holds what the site says about itself, in one
+`site_settings` row (`id = 'site'`):
+
+| Setting | Where it shows | Empty means |
+| --- | --- | --- |
+| Site name | `og:site_name`, JSON-LD, share cards, the top of `llms.txt` | the home page's title |
+| Summary | `llms.txt`, the site's own share card | the home page's description |
+| Share image | `og:image` and `twitter:image` on every page; a `/path` is made absolute | each page gets its own drawn card |
+| Google Search Console | a `google-site-verification` meta tag on every page; a pasted tag is reduced to its token | no tag |
+| Extra robots.txt lines | appended after the standard rules | the standard rules only |
+
+The screen shows a live link preview as you type, and saving clears the rendered pages so the
+change shows at once.
+
+**Redirects for renamed pages.** Changing a published page's address records its old address in
+`page_redirects`, and the old address then answers `301` to the new one, keeping the query string,
+so shared links and search results keep working. Renaming twice keeps both old addresses pointing
+at the page. A draft that was never published records nothing. A new page created at an old
+address takes it over (the redirect is dropped), and deleting a page drops its redirects. The
+editor says so under the Address field before you save, and Admin → Site settings lists every
+redirect with a button to stop one.
 
 Structured data by page:
 
@@ -77,8 +99,15 @@ the styles and the dehydrated query cache.
 - `routes.ts` serves the four files and a catch-all for page requests. The catch-all only answers
   requests carrying `X-Render-Request` (Caddy adds it), marks everything it answers with
   `X-Render: on`, and answers `X-Render: off` when `WEB_TEMPLATE_URL` is unset.
-- `files.ts` builds the files from `SeoSource`s; `sources.ts` has the pages source and the site
-  identity.
+- `files.ts` builds the files from `SeoSource`s; `sources.ts` has the pages source, the redirect
+  lookup (`publishedRedirects`) and `siteInfo`, which resolves the site's name, summary and share
+  image from settings, then the home page, then `siteDefaults`.
+- `settings.ts` reads and saves the settings row (memoised for 10 seconds, reset on save);
+  `settings-routes.ts` is the admin API: `GET`/`PUT /api/admin/site/settings`,
+  `GET /api/admin/site/redirects`, `DELETE /api/admin/site/redirects?from=/old-path`.
+- The catch-all looks up a redirect (trailing slash ignored) before rendering and answers `301`
+  with `Cache-Control: max-age=3600`. Lookups are cached for a minute and cleared, with rendered
+  pages, by any admin change.
 - `og.ts` draws share cards: an element tree rendered to SVG by `satori` with the Rethink Sans and
   DM Sans files from `@fontsource` (Latin, plus Latin Extended registered as a fallback family,
   since satori reads one file per family name), then to PNG by `@resvg/resvg-js`. A card's words come from the
@@ -108,9 +137,15 @@ Development is unchanged: Vite serves the SPA and the browser renders everything
   context, head typing, the per-request client, the in-process fetch.
 - `apps/web/src/features/site/head.ts`: a site page's head.
 - `apps/server/src/modules/seo/`: renderer, routes, files, sources, share cards (`og.ts`).
-- `apps/server/src/modules/pages/service.ts`: `publishedPages()`.
+- `apps/server/src/modules/pages/service.ts`: `publishedPages()`, redirects recorded on rename
+  (`update`), `redirects()`, `redirectMap()`, `removeRedirect()`.
+- `packages/db/src/schema/pages.ts`: `pageRedirects`, `siteSettings`.
+- `packages/contracts/src/seo.ts`: `siteSettingsInputSchema`, `siteSettingsSchema`,
+  `pageRedirectSchema`, `publicSiteSchema` (what `/api/pages` sends the site as `site`).
+- `apps/web/src/features/admin/site-settings.tsx`: the admin screen.
 - `deploy/Caddyfile`, `deploy/server.Dockerfile` (builds and copies `apps/web/dist-ssr`).
-- `apps/server/tests/unit/seo.test.ts`.
+- `apps/server/tests/unit/seo.test.ts`, `apps/server/tests/integration/site-settings.test.ts`,
+  `apps/web/tests/e2e/site-settings.spec.ts`.
 
 ## Change it
 
@@ -157,6 +192,12 @@ pnpm --filter @repo/server exec tsx -e 'import("./src/modules/seo/og.ts").then(a
 
 A page that sets its own image (`image` in `headFor`) uses it instead of the card.
 
+### Add a site setting
+
+Add the column to `siteSettings` in `packages/db/src/schema/pages.ts` and run `pnpm db:generate`;
+add the field to `siteSettingsInputSchema` (and `publicSiteSchema` if public pages need it); read
+it in `siteInfo` or `routes.ts`; add a field to `SettingsForm` in `site-settings.tsx`.
+
 ### Change what the robots file welcomes
 
 Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `robotsTxt` in
@@ -170,6 +211,8 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
   or during render. Guard browser-only work with `isBrowser` from `lib/ssr.ts` or put it in an
   effect.
 - Unpublished pages never appear in the files: sources return published content only.
+- Redirects point at a page id, never a path, so a later rename moves them along. Only published
+  pages redirect.
 - A signed-in screen goes in `appPaths` (shell, `noindex`, disallowed in robots). A public section
   that only needs its slug kept from site pages goes in `reservedPaths` alone, so it still renders
   and gets crawled.
@@ -192,4 +235,8 @@ curl -s -o /dev/null -w '%{http_code}\n' https://starter.withseismic.com/no-such
 
 ```bash
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://starter.withseismic.com/og/pricing.png
+```
+
+```bash
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://starter.withseismic.com/<old-address>
 ```

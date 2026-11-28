@@ -20,6 +20,7 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import type { SiteInfo } from "../seo/sources.js";
 import type { Pages } from "./service.js";
 
 const pageParams = z.object({ pageId: z.string().min(1).max(200) });
@@ -29,7 +30,11 @@ const adminErrors = {
 };
 const tags = ["Pages"];
 
-export function pageRoutes(auth: Auth, pages: Pages) {
+export function pageRoutes(
+  auth: Auth,
+  pages: Pages,
+  site?: Pick<SiteInfo, "publicSite">,
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -61,9 +66,12 @@ export function pageRoutes(auth: Auth, pages: Pages) {
         );
         if (!slug.success)
           throw new HTTPException(404, { message: "That page doesn't exist" });
-        const page = await pages.site(slug.data);
+        const [page, info] = await Promise.all([
+          pages.site(slug.data),
+          site?.publicSite(),
+        ]);
         c.header("Cache-Control", "public, max-age=60");
-        return c.json(page, 200);
+        return c.json(info ? { ...page, site: info } : page, 200);
       },
     )
     .openapi(

@@ -46,7 +46,7 @@ const formatWhen = (value: string) => when.format(new Date(value));
 // The action menu, grouped by what the actions change.
 const groups: { label: string; prefix: string[] }[] = [
   { label: "Users", prefix: ["user.", "impersonation."] },
-  { label: "Pages", prefix: ["page."] },
+  { label: "Pages and site", prefix: ["page.", "site."] },
   { label: "Experiments", prefix: ["experiment."] },
   { label: "Affiliates", prefix: ["affiliate"] },
   { label: "Agent tools", prefix: ["agent_tool."] },
