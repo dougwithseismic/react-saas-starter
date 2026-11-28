@@ -56,3 +56,15 @@ Built 2026-11-29 by the lead (the side session couldn't start over Remote Contro
 - Footer: About gains Customers and Compare, Resources gains Alternatives.
 - Production: a content patch inserts the three pages (published) where the address is free,
   and replaces the footer only if it still matches a version nobody has edited.
+
+### Production (2026-11-29)
+
+- Live as 1a581fa (no migration). The content patch inserted the three pages, published, and
+  replaced the footer, which still matched the unedited version.
+- Checked live at 1280 and 390 wide: the comparison shows 11 rows and "Where they differ" narrows
+  it to 10 with the lead summary, no sideways scroll; the alternatives page lists 5 with the
+  starter marked; the case study renders without the approval notice; the footer has Customers,
+  Compare and Alternatives; all three addresses are in the sitemap and the comparison's table is
+  in the server-rendered HTML.
+- Fixed after launch: with one even row the summary read "The other 1 are the same on both";
+  it now says "The other one is the same on both" (shipped with PRD 38).

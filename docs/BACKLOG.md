@@ -83,9 +83,9 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
   Admin → Audience (live 2026-11-29, e8051d6; emails need the Loops template ids, see Needs you)
 - [x] PRD 36 — Free tools (sample-size and revenue calculators) and a booking block (live
   2026-11-28, 0a9a5ac)
-- [~] PRD 37 — Comparison pages and case studies (building since 2026-11-29, lead, lane E, PR #12)
-- [~] PRD 38 — Measuring content: first touch, content report, funnels, stale pages (claimed
-  2026-11-29, lead, lane F)
+- [x] PRD 37 — Comparison pages and case studies (live 2026-11-29, 1a581fa)
+- [~] PRD 38 — Measuring content: first touch, content report, funnels, stale pages (building
+  since 2026-11-29, lead, lane F, migration 0018)
 
 ## UX
 
