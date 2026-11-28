@@ -14,7 +14,8 @@ page, how many bounce, where they come from, and how many of them go on to do so
 
 Admin → Analytics shows traffic, sessions, bounce rate, top pages, referrers and every
 registered event with its count. A conversion query measures, for a page and a goal, how many
-of the page's visitors went on to reach the goal. Experiments use it as their baseline.
+of the page's visitors went on to reach the goal. Experiments use it as their baseline, and
+count their goals from the same stored events.
 
 PostHog is optional. With a key, it gets every event as well, for funnels and retention.
 

@@ -3,6 +3,7 @@ import {
   applyExperimentTemplate,
   controlKey,
   dashboardLimits,
+  type EventExperimentGoal,
   type Experiment,
   type ExperimentAction,
   type ExperimentAssignment,
@@ -20,6 +21,7 @@ import {
   experimentLimits,
   experimentTemplates,
   type PageContent,
+  stepMatches,
 } from "@repo/contracts";
 import {
   and,
@@ -31,12 +33,15 @@ import {
   inArray,
   isNull,
   or,
+  type SQL,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
+import { stepCondition } from "../analytics/metrics.js";
+import { cleanHref, type StoredEvent } from "../analytics/store.js";
 import type { BillingHooks, BillingTransaction } from "../billing/hooks.js";
 import {
   armResults,
@@ -61,6 +66,8 @@ export type ExperimentsOptions = {
   logger?: Pick<Logger, "warn">;
   now?: () => Date;
   random?: Random;
+  /** The site's origin, to store button addresses as clicks are stored. */
+  appOrigin?: string;
 };
 export type Experiments = ReturnType<typeof createExperiments>;
 
@@ -74,6 +81,11 @@ const notFound = () =>
   new HTTPException(404, { message: "That experiment doesn't exist" });
 const conflict = (message: string) => new HTTPException(409, { message });
 // Goals the browser reports; signup and subscribe are the server's.
+// A button's address exactly as link_clicked stores it (`cleanHref`): a path
+// on this site, an origin and path elsewhere, without query or hash.
+export const linkGoal = (href: string, origin = "http://localhost") =>
+  cleanHref(href, origin);
+
 const browserGoal = (goal: ExperimentGoal) =>
   goal.type === "click" || goal.type === "visit" ? goal : null;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -380,6 +392,117 @@ export function createExperiments(
     };
   }
 
+  // Event goals (PRD 32). Running tests with an events goal, kept a few
+  // seconds so each stored event doesn't query them; any change to a test
+  // clears it.
+  let eventTests: {
+    at: number;
+    rows: Promise<{ id: string; goal: EventExperimentGoal }[]>;
+  } | null = null;
+  function runningEventTests(fresh = false) {
+    if (fresh || !eventTests || Date.now() - eventTests.at > 5000) {
+      const rows = db
+        .select({ id: experiments.id, goal: experiments.goal })
+        .from(experiments)
+        .where(
+          and(
+            eq(experiments.status, "running"),
+            sql`${experiments.goal}->>'type' = 'events'`,
+          ),
+        )
+        .then((found) =>
+          found.map((row) => ({
+            id: row.id,
+            goal: row.goal as EventExperimentGoal,
+          })),
+        );
+      eventTests = { at: Date.now(), rows };
+      rows.catch(() => {
+        eventTests = null;
+      });
+    }
+    return eventTests.rows;
+  }
+  const changed =
+    <A extends unknown[], R>(action: (...args: A) => Promise<R>) =>
+    async (...args: A) => {
+      try {
+        return await action(...args);
+      } finally {
+        eventTests = null;
+      }
+    };
+
+  // Converts the chosen unconverted assignments of a test whose goal their
+  // own events now meet, from assignment on. An assignment's events are its
+  // visitor's, its account's, and those of accounts its visitor signed in as.
+  async function settle(
+    test: { id: string; goal: EventExperimentGoal },
+    who: SQL,
+  ) {
+    const reached = test.goal.events.map(
+      (step) => sql`exists (
+        select 1 from analytics_events e
+        where ${stepCondition(step)}
+          and e.occurred_at >= a.assigned_at
+          and (e.visitor_id = a.visitor_id or e.user_id = a.user_id
+            or e.user_id in (
+              select l.user_id from analytics_events l
+              where l.visitor_id = a.visitor_id and l.user_id is not null
+            ))
+      )`,
+    );
+    const goal = sql.join(
+      reached,
+      test.goal.match === "all" ? sql` and ` : sql` or `,
+    );
+    const result = await db.execute(sql`
+      update experiment_assignments a set converted_at = ${now()}
+      where a.experiment_id = ${test.id} and a.converted_at is null
+        and (${who}) and (${goal})`);
+    return result.rowCount ?? 0;
+  }
+
+  // Assignments that belong to a visitor or an account: the account's own,
+  // and those of visitors it has been signed in on.
+  function belongingTo(visitorId: string | null, userId: string | null) {
+    const parts: SQL[] = [];
+    if (visitorId) parts.push(sql`a.visitor_id = ${visitorId}`);
+    if (userId)
+      parts.push(
+        sql`a.user_id = ${userId}`,
+        sql`a.visitor_id in (
+          select s.visitor_id from analytics_events s
+          where s.user_id = ${userId} and s.visitor_id is not null
+        )`,
+      );
+    return parts.length ? sql.join(parts, sql` or `) : null;
+  }
+
+  /** A stored event: settle the tests whose goal it can complete. */
+  async function recordEvent(event: StoredEvent) {
+    const who = belongingTo(event.visitorId, event.userId);
+    if (!who) return 0;
+    const tests = (await runningEventTests()).filter((test) =>
+      test.goal.events.some((step) => stepMatches(step, event)),
+    );
+    let converted = 0;
+    for (const test of tests) converted += await settle(test, who);
+    return converted;
+  }
+
+  // An account just linked to a visitor can complete a goal from events
+  // stored before the link (account.created lands before sign-up links).
+  async function settleAccount(userId: string) {
+    const who = belongingTo(null, userId);
+    if (!who) return 0;
+    let converted = 0;
+    // Uncached: another instance (the auth plugin's) may have started a test.
+    for (const test of await runningEventTests(true))
+      converted += await settle(test, who);
+    return converted;
+  }
+
   async function linkVisitor(userId: string, visitorId: string) {
     await db
       .update(assignments)
@@ -599,7 +722,7 @@ export function createExperiments(
     ],
   };
 
-  return {
+  const service = {
     hooks,
     get,
     dashboard,
@@ -647,8 +770,20 @@ export function createExperiments(
         kind = "page";
         variantContent = applied.content;
         // A button test counts clicks on that button, wherever it goes.
-        if (input.template.id === "cta" && applied.target.href)
-          goal = { type: "click", value: applied.target.href.slice(0, 300) };
+        if (input.template.id === "cta" && applied.target.href) {
+          const href = linkGoal(applied.target.href, options.appOrigin);
+          if (href)
+            goal = {
+              type: "events",
+              match: "any",
+              events: [
+                {
+                  name: "link_clicked",
+                  filter: { op: "equals", value: href },
+                },
+              ],
+            };
+        }
       }
       const at = now();
       const id = randomUUID();
@@ -1118,13 +1253,26 @@ export function createExperiments(
     },
 
     /** Links a visitor's assignments to the account that signed in. */
-    linkVisitor,
+    async linkVisitor(userId: string, visitorId: string) {
+      await linkVisitor(userId, visitorId);
+      await settleAccount(userId);
+    },
 
-    /** A new account: link the visitor, then count the sign-up goal. */
+    /** A new account: link the visitor, then count the sign-up goals. */
     async recordSignup(userId: string, visitorId: string | null) {
       if (visitorId) await linkVisitor(userId, visitorId);
       const converted = await convertUsers(db, [userId], "signup");
-      return converted;
+      return converted + (await settleAccount(userId));
     },
+
+    /** Counts event goals; registered with the event store's onRecorded. */
+    recordEvent,
+  };
+  return {
+    ...service,
+    create: changed(service.create),
+    update: changed(service.update),
+    remove: changed(service.remove),
+    act: changed(service.act),
   };
 }

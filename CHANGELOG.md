@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+### Test against any event you measure, with the real conversion rate (PRD 32) · Improved
+- An experiment's goal is now any event the product records: a page view, a click on a given
+  link, a sign-up, a checkout, a payment. Combine up to five, counted when any or all of them
+  happen.
+- New experiment is a full page. It explains what changes, the goal, and fixed split versus
+  multi-armed bandit, and starts the "How long it takes" estimate from the page's measured
+  conversion rate and daily visitors over the last four weeks.
+- Try it: Admin → Experiments → New experiment.
+
 ### See who visits, what they do and who bounces (PRD 31) · New
 - Admin → Analytics shows visitors, sessions, page views and bounce rate for the last 7, 30 or
   90 days, a chart by day, your top pages with their bounce rates, and the sites that send you

@@ -1,4 +1,8 @@
-import { experimentStatusSchema, monthSchema } from "@repo/contracts";
+import {
+  experimentStatusSchema,
+  experimentTemplateIdSchema,
+  monthSchema,
+} from "@repo/contracts";
 import { z } from "zod";
 
 export const adminTabs = [
@@ -37,4 +41,11 @@ export const experimentListSearch = adminListSearch.extend({
 // Admin → Docs keeps its search in the URL, like the lists.
 export const docsSearch = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
+});
+
+// New experiment: a template and page to start from, so other pages can link
+// straight to a prepared test.
+export const newExperimentSearch = z.object({
+  template: experimentTemplateIdSchema.optional().catch(undefined),
+  pageId: z.string().max(200).optional().catch(undefined),
 });

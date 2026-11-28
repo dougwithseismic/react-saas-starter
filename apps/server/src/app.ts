@@ -49,9 +49,14 @@ export function createApp(
   // experiments' listeners.
   givenBilling?: Billing,
   affiliates: Affiliates = createAffiliates(db, env, { logger }),
-  experiments: Experiments = createExperiments(db, { logger }),
+  experiments: Experiments = createExperiments(db, {
+    logger,
+    appOrigin: env.APP_ORIGIN,
+  }),
   events: EventStore = createEventStore(db, { logger }),
 ) {
+  // Stored events count experiments' event goals (PRD 32).
+  events.onRecorded(experiments.recordEvent);
   const billing =
     givenBilling ??
     createBilling(db, env, {

@@ -1,32 +1,13 @@
 import {
-  type ExperimentGoal,
   type ExperimentInsight,
-  type ExperimentKind,
   type ExperimentStatus,
   type ExperimentSummary,
-  type ExperimentTemplateId,
-  experimentCreateSchema,
   experimentLimits,
-  experimentSchema,
-  experimentTemplates,
-  homeSlug,
-  notFoundSlug,
-  pagePath,
-  sitePartSlugs,
 } from "@repo/contracts";
 import {
   Badge,
   Button,
   ChanceMeter,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-  DialogTrigger,
-  Feedback,
-  Field,
-  Input,
   Segmented,
   SegmentedItem,
   SeriesSwatch,
@@ -37,12 +18,10 @@ import {
   TableHeader,
   TableRow,
 } from "@repo/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { FlaskConical, Plus } from "lucide-react";
-import { useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post } from "../../lib/api";
 import {
   DashboardMetrics,
   LiveTests,
@@ -52,15 +31,12 @@ import {
   count,
   dashboardOptions,
   durationCopy,
-  experimentsKey,
   keyIndex,
   percent,
   signedPercent,
   statusCopy,
 } from "../experiments/queries";
-import { SampleSizeEstimate } from "./experiment-estimate";
 import { EmptyRow, ListToolbar, SelectableRow } from "./list";
-import { pagesOptions } from "./queries";
 
 export function ExperimentStatusBadge({
   status,
@@ -81,267 +57,14 @@ export function ExperimentStatusBadge({
 export const selectClass =
   "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
 
-/** Goal type plus, for clicks and visits, the address it watches. */
-export function GoalFields({
-  goal,
-  onChange,
-  disabled,
-}: {
-  goal: ExperimentGoal;
-  onChange: (goal: ExperimentGoal) => void;
-  disabled?: boolean;
-}) {
-  const needsValue = goal.type === "click" || goal.type === "visit";
+function NewExperimentButton() {
   return (
-    <div className="grid gap-2.5">
-      <Segmented
-        type="single"
-        aria-label="Goal"
-        value={goal.type}
-        disabled={disabled}
-        onValueChange={(type) => {
-          if (!type) return;
-          const value = "value" in goal ? goal.value : "";
-          onChange(
-            type === "click" || type === "visit"
-              ? { type, value: value || (type === "visit" ? "/" : "/sign-up") }
-              : { type: type as "signup" | "subscribe" },
-          );
-        }}
-      >
-        <SegmentedItem value="click">Click</SegmentedItem>
-        <SegmentedItem value="visit">Visit</SegmentedItem>
-        <SegmentedItem value="signup">Sign-up</SegmentedItem>
-        <SegmentedItem value="subscribe">Subscribe</SegmentedItem>
-      </Segmented>
-      {needsValue && (
-        <Input
-          aria-label={goal.type === "click" ? "Link address" : "Page address"}
-          placeholder={goal.type === "click" ? "/sign-up" : "/pricing"}
-          value={goal.value}
-          disabled={disabled}
-          onChange={(event) =>
-            onChange({ type: goal.type, value: event.target.value })
-          }
-        />
-      )}
-      <span className="text-muted-foreground leading-[1.6]">
-        {goal.type === "click"
-          ? "Counts a visitor who clicks any link whose address starts with this."
-          : goal.type === "visit"
-            ? "Counts a visitor who opens this page after seeing the test."
-            : goal.type === "signup"
-              ? "Counts a visitor who creates an account after seeing the test."
-              : "Counts a visitor whose organisation starts paying after seeing the test."}
-      </span>
-    </div>
-  );
-}
-
-function NewExperimentDialog() {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const pages = useQuery(pagesOptions);
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<ExperimentKind>("page");
-  const [pageId, setPageId] = useState("");
-  const [goal, setGoal] = useState<ExperimentGoal>({
-    type: "click",
-    value: "/sign-up",
-  });
-  const [allocation, setAllocation] = useState<"split" | "bandit">("split");
-  const [templateId, setTemplateId] = useState<ExperimentTemplateId | "">("");
-  const [templateText, setTemplateText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const template = templateId ? experimentTemplates[templateId] : null;
-  const testable =
-    pages.data?.pages.filter(
-      (page) =>
-        !sitePartSlugs.includes(page.slug) && page.slug !== notFoundSlug,
-    ) ?? [];
-  // Each template has a page it's usually run on.
-  const pick = (id: ExperimentTemplateId | "") => {
-    setTemplateId(id);
-    setTemplateText(id === "pricing" ? "Most popular" : "");
-    const slug = id === "pricing" ? "pricing" : id ? homeSlug : null;
-    const page = testable.find((item) => item.slug === slug);
-    if (page) setPageId(page.id);
-  };
-  const create = useMutation({
-    mutationFn: (input: unknown) =>
-      post("/api/admin/experiments", experimentSchema, input),
-    onSuccess: (experiment) => {
-      void queryClient.invalidateQueries({ queryKey: experimentsKey });
-      setOpen(false);
-      void navigate({
-        to: "/admin/experiments/$experimentId",
-        params: { experimentId: experiment.id },
-      });
-    },
-  });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setName("");
-          setTemplateId("");
-          setTemplateText("");
-          setError(null);
-          create.reset();
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button>
-          <Plus />
-          New experiment
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[480px] overflow-y-auto">
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const parsed = experimentCreateSchema.safeParse({
-              name: name.trim() || (template ? `${template.label} test` : ""),
-              kind: template ? "page" : kind,
-              pageId: pageId || testable[0]?.id,
-              goal,
-              allocation,
-              ...(templateId
-                ? { template: { id: templateId, text: templateText } }
-                : {}),
-            });
-            if (!parsed.success) {
-              setError(
-                parsed.error.issues[0]?.message ?? "Check the experiment",
-              );
-              return;
-            }
-            setError(null);
-            create.mutate(parsed.data);
-          }}
-        >
-          <div className="grid gap-1">
-            <DialogTitle>New experiment</DialogTitle>
-            <DialogDescription>
-              It starts as a draft with a control and one variant. Nothing
-              changes for visitors until you start it.
-            </DialogDescription>
-          </div>
-          <Field label="Start from">
-            <select
-              className={selectClass}
-              value={templateId}
-              onChange={(event) =>
-                pick(event.target.value as ExperimentTemplateId | "")
-              }
-            >
-              <option value="">A blank test</option>
-              {Object.entries(experimentTemplates).map(([id, item]) => (
-                <option key={id} value={id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {template && (
-            <Field label={template.textLabel} hint={template.description}>
-              <Input
-                placeholder={template.placeholder}
-                value={templateText}
-                maxLength={200}
-                onChange={(event) => setTemplateText(event.target.value)}
-              />
-            </Field>
-          )}
-          <Field label="Name">
-            <Input
-              autoFocus
-              placeholder={
-                template ? `${template.label} test` : "Shorter hero headline"
-              }
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </Field>
-          <Field label="Page">
-            <select
-              className={selectClass}
-              value={pageId || testable[0]?.id || ""}
-              onChange={(event) => setPageId(event.target.value)}
-            >
-              {testable.map((page) => (
-                <option key={page.id} value={page.id}>
-                  {page.title} ({pagePath(page.slug)})
-                </option>
-              ))}
-            </select>
-          </Field>
-          {!template && (
-            <div className="grid gap-2.5">
-              <span className="text-foreground">What changes</span>
-              <Segmented
-                type="single"
-                aria-label="What changes"
-                value={kind}
-                onValueChange={(value) =>
-                  value && setKind(value as ExperimentKind)
-                }
-              >
-                <SegmentedItem value="page">The whole page</SegmentedItem>
-                <SegmentedItem value="block">One section</SegmentedItem>
-              </Segmented>
-              <span className="text-muted-foreground leading-[1.6]">
-                {kind === "page"
-                  ? "Each variant is a full copy of the page you edit in the editor."
-                  : "Wrap a section in a Split test block on the page; each variant is an arm of it."}
-              </span>
-            </div>
-          )}
-          <div className="grid gap-2.5">
-            <span className="text-foreground">Goal</span>
-            {templateId === "cta" ? (
-              <span className="text-muted-foreground leading-[1.6]">
-                Clicks on the button being tested.
-              </span>
-            ) : (
-              <GoalFields goal={goal} onChange={setGoal} />
-            )}
-          </div>
-          <div className="grid gap-2.5">
-            <span className="text-foreground">Traffic</span>
-            <Segmented
-              type="single"
-              aria-label="Traffic"
-              value={allocation}
-              onValueChange={(value) =>
-                value && setAllocation(value as "split" | "bandit")
-              }
-            >
-              <SegmentedItem value="split">Fixed split</SegmentedItem>
-              <SegmentedItem value="bandit">Multi-armed bandit</SegmentedItem>
-            </Segmented>
-          </div>
-          <SampleSizeEstimate />
-          <Feedback error={error ?? create.error?.message} />
-          <DialogFooter>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={create.isPending || testable.length === 0}
-            >
-              Create
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <Button asChild>
+      <Link to="/admin/experiments/new">
+        <Plus />
+        New experiment
+      </Link>
+    </Button>
   );
 }
 
@@ -367,7 +90,7 @@ function EmptyState() {
         editor. Visitors are split on the server before the page renders, and
         sign-ups and first payments count as well as clicks.
       </p>
-      <NewExperimentDialog />
+      <NewExperimentButton />
     </div>
   );
 }
@@ -418,7 +141,7 @@ export default function AdminExperimentsPage() {
           void navigate({ search: (prev) => ({ ...prev, q: q || undefined }) })
         }
       >
-        <NewExperimentDialog />
+        <NewExperimentButton />
       </ListToolbar>
       <div className="min-h-0 flex-1 overflow-auto">
         {dashboard.isError ? (

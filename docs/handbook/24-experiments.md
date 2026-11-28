@@ -14,11 +14,15 @@ conversions, conversion rate, uplift against the control and each variant's chan
 day by day. It suggests a winner once the evidence is strong. Applying the winner writes it into
 the page's draft, ready to publish.
 
-The New experiment dialog can start from a template, the three tests worth running first: a new
-hero headline, a new label on the main button, or the pricing page's middle plan highlighted
-("Most popular"). The template writes Variant B, so the test is ready to start. The dialog also
-estimates how many visitors the test needs, and how many days that takes, from the page's
-conversion rate and the smallest lift worth finding.
+New experiment is a full page (`/admin/experiments/new`). It can start from a template, the
+three tests worth running first: a new hero headline, a new label on the main button, or the
+pricing page's middle plan highlighted ("Most popular"). The template writes Variant B, so the
+test is ready to start. The goal is built from the event registry (see
+[Analytics](analytics)): one to five events, counted when any or all of them happen, each
+narrowed to a page or link address where the event allows it. The page also estimates how many
+visitors the test needs, and how many days that takes, starting from the page's conversion rate
+for that goal as measured over the last 28 days. Help on "What changes", the goal and both
+traffic options explains each choice.
 
 Admin → Experiments opens on a dashboard: tests running, visitors and conversions over 30 days,
 how many finished tests shipped a variant, and a "Needs a decision" list.
@@ -45,9 +49,13 @@ none to keep the control. Each action is guarded by the current status in the `W
 admins acting at once can't both succeed.
 
 **Goals** (`experimentGoalSchema`). One conversion per visitor per test, only after assignment.
+New tests use `events`; the four older types stay so tests made before keep counting, and the
+detail page shows an older draft's goal as the same events (`toEventGoal`) and saves it that way
+when edited.
 
 | Type | Counted when | Recorded by |
 | --- | --- | --- |
+| `events` | Any or all of its steps (`goalStepSchema`: a goal event from the registry, optionally narrowed by `path` or `href`) happened at or after assignment | Server: every stored event goes to `recordEvent` (registered with the event store's `onRecorded` in `createApp`). It finds running events-goal tests with a step the event matches (`stepMatches`), then `settle` checks the whole goal in SQL over `analytics_events` (`stepCondition`) for that visitor's and account's assignments and sets `converted_at` once. Signing up or in links the visitor, then `settleAccount` re-checks, so server events stored before the link still count. Running events-goal tests are cached for 5 seconds; any change to a test clears the cache |
 | `click` | The visitor follows a link whose address starts with `value` | Browser: a capture-phase listener (`watchGoalClicks`) sends `POST /api/experiments/convert` as a beacon |
 | `visit` | The visitor opens the page at path `value` | Browser: `reportVisit` on route resolve |
 | `signup` | The visitor creates an account | Server: `experimentPlugin` (Better Auth `user.create.after`) |
@@ -117,9 +125,11 @@ test's suggested winner.
 
 **Admin screens.** `/admin/experiments` (`features/admin/experiments.tsx`) shows the dashboard
 (`features/experiments/dashboard.tsx`), then the list with status tabs (`?status=` in the URL,
-`experimentListSearch`) and a New experiment dialog. `/admin/experiments/$experimentId`
+`experimentListSearch`) and a New experiment link to `/admin/experiments/new`
+(`features/admin/experiment-new.tsx`, `?template=` and `?pageId=` preselect, `newExperimentSearch`). `/admin/experiments/$experimentId`
 (`features/admin/experiment.tsx`) shows results (metrics, a cumulative chart, the variants
-table), variants with weights and preview links, setup (name, hypothesis, goal, allocation), and
+table), variants with weights and preview links, setup (name, hypothesis, goal in the
+`GoalBuilder` from `features/experiments/goal-builder.tsx`, allocation), and
 Start, Pause, Resume, Complete, Apply and Delete. Results refetch every 30 seconds while running.
 **Download CSV**, beside the chart, saves the daily numbers (`resultsCsv` in
 `features/experiments/export.ts`): one row per variant per UTC day, days without visitors as
@@ -135,13 +145,17 @@ first block with a `primary` or `cta` link, or the first `Button` with a label a
 `findPricing` the first `PricingPlans`. `create` accepts an optional `template: {id, text}`: it
 forces a page test, applies the template to the published page for Variant B, and answers 422
 with a sentence when the page has nothing to change. The call-to-action template sets the goal
-to clicks on that button's address, whatever goal was sent. The pricing template sets the
+to `link_clicked` on that button's address (`linkGoal`: a path, or origin and path, without
+query or hash), whatever goal was sent. The pricing template sets the
 block's `featured` (the middle plan, counted from 1) and `featuredLabel`.
 
 **Estimate.** `sampleSizePerVariant(baseline, lift)` in the same file is the standard
 two-proportion formula, two-sided at 95% confidence with 80% power. `SampleSizeEstimate` in
-`features/admin/experiment-estimate.tsx` shows it in the dialog; nothing is saved. A bandit
-usually needs fewer visitors than the estimate, a test with more variants needs more.
+`features/admin/experiment-estimate.tsx` shows it on the New experiment page; nothing is saved.
+Its rate and visitors a day start from `POST /api/admin/analytics/conversion` for the chosen
+page and goal over `analyticsLimits.baselineDays` (28), once `baselineMinVisitors` (100) have
+been seen; under that it starts at 3% and says why. Either can be overwritten. A bandit usually
+needs fewer visitors than the estimate, a test with more variants needs more.
 
 ## Where it lives
 
@@ -162,7 +176,9 @@ usually needs fewer visitors than the estimate, a test with more variants needs 
 - `apps/web/src/features/experiments/dashboard.tsx`: tiles, "Needs a decision", live cards.
 - `apps/web/src/features/experiments/queries.ts`: query options, `goalCopy`, formatting helpers.
 - `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the list and detail screens.
-- `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate in the dialog.
+- `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline.
+- `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
+- `apps/web/src/features/experiments/goal-builder.tsx`: `GoalBuilder` and `goalProblem`.
 - `packages/ui/src/components/chart.tsx`: `TrendChart`, `Sparkline`, `ChanceMeter`, `ShareBar`.
 
 ## Change it
@@ -171,9 +187,10 @@ usually needs fewer visitors than the estimate, a test with more variants needs 
 
 1. Publish the page you want to test (see [Site editor and pages](site-editor)).
 2. Admin → Experiments → New experiment. Start from a template (then write the new headline,
-   button label or highlight label) or a blank test. Choose a name, what to test ("The whole
-   page" or "One section", blank tests only), the page, the goal, and the allocation ("Fixed
-   split" or "Multi-armed bandit"). Check "How long it takes" before you commit to a lift.
+   button label or highlight label) or a blank test. Choose a name, a hypothesis, the page, what
+   to test ("The whole page" or "One section", blank tests only), the goal events, and the
+   allocation ("Fixed split" or "Multi-armed bandit"). Check "How long it takes", which starts
+   from the page's measured rate, before you commit to a lift.
 3. Page test: on the detail page, edit Variant B's page in the editor. Section test: open the
    page in the editor, insert a Split test block (Insert → Testing), choose the experiment in
    its settings, build each arm, and publish the page.
@@ -191,8 +208,8 @@ usually needs fewer visitors than the estimate, a test with more variants needs 
    `applyExperimentTemplate`. Keep it a pure function of the tree; never mutate the input.
 3. If it needs a prop a block doesn't have yet, add the prop and its field to the block (as
    `featured` was added to `PricingPlans`), defaulting to what the page shows today.
-4. If it fixes the goal, set it in `create` in `service.ts` and hide the goal fields for it in
-   `NewExperimentDialog`.
+4. If it fixes the goal, set it in `create` in `service.ts` and hide the goal builder for it in
+   `features/admin/experiment-new.tsx`.
 5. Cover it in `apps/server/tests/unit/experiment-templates.test.ts` against the site template's
    pages.
 
@@ -206,20 +223,12 @@ usually needs fewer visitors than the estimate, a test with more variants needs 
    `apps/server/src/modules/experiments/stats.ts`.
 4. Update `apps/server/tests/unit/experiments.test.ts` if a case depended on the old value.
 
-### Add a goal type
+### Add a goal
 
-1. Add a member to `experimentGoalSchema` in `packages/contracts/src/experiments.ts`. Goals are
-   stored as `jsonb`, so no migration is needed.
-2. Browser-reported goal: return it from `browserGoal` in `service.ts`, and add a reporter in
-   `apps/web/src/features/experiments/runtime.ts` that calls `report()` with a matcher. Call it
-   where the event happens, as `reportVisit` is called from the router.
-3. Server-recorded goal: widen the `goal` parameter of `convertUsers` in `service.ts`, expose a
-   method that calls it (like `recordSignup`), and call it where the event happens. Never let it
-   throw into auth or billing: log and swallow, as `plugin.ts` and the `invoicePaid` hook do.
-4. Add a `SegmentedItem` and its help text to `GoalFields` in
-   `apps/web/src/features/admin/experiments.tsx`, and a case to `goalCopy` in
-   `apps/web/src/features/experiments/queries.ts`.
-5. Cover it in `apps/server/tests/integration/experiments.test.ts`.
+Goals are registered events, so a new goal is a new event: add it to `analyticsEvents` with
+`goal: true` (and `goalFilter` if it should be narrowed by page or link), and send it (see
+[Analytics](analytics)). It appears in the goal builder at once and counts with no experiment
+code. The four older goal types are kept only for tests made before; don't add more.
 
 ## Rules
 
@@ -244,13 +253,19 @@ usually needs fewer visitors than the estimate, a test with more variants needs 
 pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/experiment-templates.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
 - Unit tests cover Wilson values, uplift, the samplers, chances, split and bandit allocation,
   the winner thresholds, weight-0 arms, variant input, block winners, bots and the cookie, the
-  rate limit, the subscribe listener, chi-square values and SRM.
+  rate limit, the subscribe listener, chi-square values and SRM, older goals as events and
+  `linkGoal`.
+- `experiment-events.test.ts` covers event goals: `any` on a link address, events before
+  assignment ignored, `all` across a browser page view and a server sign-up, completed tests
+  ignored, and an account linked after its events.
+- The e2e test builds a two-event goal on the New experiment page, checks the measured baseline
+  fills the estimate, and checks what is sent.
 - The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
   previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the
   dashboard, and 401 and 403. It never calls Stripe.

@@ -1071,7 +1071,14 @@ test("experiments assign visitors, count goals, report and apply winners", {
       }),
     );
     assert.equal(buttonDetail.kind, "page");
-    assert.deepEqual(buttonDetail.goal, { type: "click", value: "/sign-up" });
+    // It counts clicks on the button's address, from stored events.
+    assert.deepEqual(buttonDetail.goal, {
+      type: "events",
+      match: "any",
+      events: [
+        { name: "link_clicked", filter: { op: "equals", value: "/sign-up" } },
+      ],
+    });
     // The home page has no pricing plans, so that template is refused.
     const refusedTemplate = await call("POST", "/api/admin/experiments", {
       cookie: admin.cookie,

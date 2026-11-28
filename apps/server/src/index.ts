@@ -28,7 +28,10 @@ pool.on("error", (error) => {
 const events = createEventStore(db, { logger });
 const analytics = createAnalytics(env, logger, events);
 const affiliates = createAffiliates(db, env, { analytics, logger });
-const experiments = createExperiments(db, { logger });
+const experiments = createExperiments(db, {
+  logger,
+  appOrigin: env.APP_ORIGIN,
+});
 const billing = createBilling(db, env, {
   analytics,
   logger,

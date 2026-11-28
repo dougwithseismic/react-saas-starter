@@ -6,7 +6,7 @@
  */
 import { sampleSizePerVariant } from "@repo/contracts";
 import { Input } from "@repo/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 const count = new Intl.NumberFormat("en-GB");
 
@@ -53,14 +53,33 @@ function NumberInput({
   );
 }
 
-export function SampleSizeEstimate({ variants = 2 }: { variants?: number }) {
-  const [rate, setRate] = useState("3");
+/** A measured starting point: the rate as a fraction and visitors a day. */
+export type Baseline = { rate: number; perDay: number };
+
+const asField = (value: number, digits: number) =>
+  String(Number(value.toFixed(digits)));
+
+export function SampleSizeEstimate({
+  variants = 2,
+  baseline,
+  children,
+}: {
+  variants?: number;
+  /** Fills the rate and visitors a day until they're edited. */
+  baseline?: Baseline | null;
+  /** Said under the heading, such as where the baseline came from. */
+  children?: ReactNode;
+}) {
+  const [editedRate, setRate] = useState<string | null>(null);
   const [lift, setLift] = useState("20");
-  const [perDay, setPerDay] = useState("");
+  const [editedPerDay, setPerDay] = useState<string | null>(null);
+  const rate = editedRate ?? (baseline ? asField(baseline.rate * 100, 2) : "3");
+  const perDay = editedPerDay ?? (baseline ? asField(baseline.perDay, 0) : "");
   const day = Number(perDay);
   return (
     <div className="grid gap-2.5">
       <span className="text-foreground">How long it takes</span>
+      {children}
       <div className="grid grid-cols-3 gap-2">
         <NumberInput label="Converts now %" value={rate} onChange={setRate} />
         <NumberInput label="Smallest lift %" value={lift} onChange={setLift} />

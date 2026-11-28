@@ -1,4 +1,5 @@
 import {
+  describeGoal,
   type Experiment,
   type ExperimentGoal,
   type ExperimentStatus,
@@ -91,6 +92,8 @@ export function goalCopy(goal: ExperimentGoal) {
       return "Creates an account";
     case "subscribe":
       return "Starts a paid subscription";
+    case "events":
+      return describeGoal(goal);
   }
 }
 

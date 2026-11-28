@@ -223,8 +223,22 @@ async function adminApi(page: BrowserPage, status: "draft" | "running") {
   );
   let current = experiment(status);
   const actions: unknown[] = [];
+  await page.route("**/api/admin/analytics/conversion", (route) =>
+    route.fulfill({
+      json: {
+        path: "/pricing",
+        days: 28,
+        visitors: 1400,
+        converted: 70,
+        rate: 0.05,
+        visitorsPerDay: 50,
+        reliable: true,
+      },
+    }),
+  );
   await page.route("**/api/admin/experiments", (route) => {
     if (route.request().method() === "POST") {
+      actions.push({ created: route.request().postDataJSON() });
       current = experiment("draft");
       return route.fulfill({ status: 201, json: current });
     }
@@ -260,11 +274,25 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
   await expect(
     page.getByRole("cell", { name: "Shorter headline" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "New experiment" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name").fill("Shorter headline");
-  await dialog.getByRole("radio", { name: "Sign-up" }).click();
-  await dialog.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("link", { name: "New experiment" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\/new$/);
+  await page.getByLabel("Name", { exact: true }).fill("Shorter headline");
+  // The goal is built from registered events: a sign-up and a pricing view.
+  await page.getByRole("button", { name: "Add an event" }).click();
+  await page.getByLabel("Event 2", { exact: true }).selectOption("page_viewed");
+  await page.getByRole("radio", { name: "All of these happen" }).click();
+  await expect(
+    page.getByText(
+      "Counts a visitor who, after seeing the test: Signed up and Viewed a page on /pricing.",
+    ),
+  ).toBeVisible();
+  // The estimate starts from the page's measured rate.
+  await expect(
+    page.getByText(/Measured over the last 28 days: 5\.0%/),
+  ).toBeVisible();
+  await expect(page.getByLabel("Converts now %")).toHaveValue("5");
+  await page.getByRole("radio", { name: "Multi-armed bandit" }).click();
+  await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
   await expect(
     page.getByText("Results appear here once the test is running."),
@@ -272,7 +300,26 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
   await expect(page.getByLabel("Name of variant B")).toHaveValue("Variant B");
   await page.getByRole("button", { name: "Start test" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-  expect(actions).toEqual([{ action: "start" }]);
+  expect(actions).toEqual([
+    {
+      created: expect.objectContaining({
+        name: "Shorter headline",
+        allocation: "bandit",
+        goal: {
+          type: "events",
+          match: "all",
+          events: [
+            { name: "account.created" },
+            {
+              name: "page_viewed",
+              filter: { op: "equals", value: "/pricing" },
+            },
+          ],
+        },
+      }),
+    },
+    { action: "start" },
+  ]);
 });
 
 test("the dashboard shows what needs a decision and filters by status", async ({

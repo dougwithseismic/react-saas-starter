@@ -106,7 +106,10 @@ export function createAuth(
     plugins: [
       createOrganizationPlugin(db, env, sendEmail, analytics),
       affiliatePlugin(referrals, logger),
-      experimentPlugin(createExperiments(db), logger),
+      experimentPlugin(
+        createExperiments(db, { appOrigin: env.APP_ORIGIN }),
+        logger,
+      ),
       openAPI({ disableDefaultReference: true }),
     ],
     rateLimit: { enabled: true, storage: "database" },

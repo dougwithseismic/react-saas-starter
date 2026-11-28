@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { eventGoalShape, type GoalStep } from "./analytics.js";
 import { experimentTemplateInputSchema } from "./experiment-templates.js";
 import { pageContentSchema } from "./pages.js";
 
@@ -35,7 +36,7 @@ export const experimentAllocationSchema = z.enum(["split", "bandit"]);
 export type ExperimentAllocation = z.infer<typeof experimentAllocationSchema>;
 
 // click: a link whose address starts with value. visit: a page at the path.
-// signup and subscribe are recorded by the server.
+// signup and subscribe are recorded by the server. events: registered events.
 export const experimentGoalSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("click"),
@@ -47,8 +48,38 @@ export const experimentGoalSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("signup") }),
   z.object({ type: z.literal("subscribe") }),
+  // Registered events (PRD 32): one or more, any or all, counted on the
+  // server from stored events. New tests use this; the four above stay so
+  // older tests keep counting.
+  z.object({ type: z.literal("events"), ...eventGoalShape }),
 ]);
 export type ExperimentGoal = z.infer<typeof experimentGoalSchema>;
+export type EventExperimentGoal = Extract<ExperimentGoal, { type: "events" }>;
+
+/** The same goal as registered events, for editing an older test's goal. */
+export function toEventGoal(goal: ExperimentGoal): EventExperimentGoal {
+  const step = (): GoalStep => {
+    switch (goal.type) {
+      case "click":
+        return {
+          name: "link_clicked",
+          filter: { op: "starts_with", value: goal.value },
+        };
+      case "visit":
+        return {
+          name: "page_viewed",
+          filter: { op: "equals", value: goal.value },
+        };
+      case "signup":
+        return { name: "account.created" };
+      default:
+        return { name: "billing.subscribed" };
+    }
+  };
+  return goal.type === "events"
+    ? goal
+    : { type: "events", match: "any", events: [step()] };
+}
 
 // Variants are a, b, c... in order; a is the control.
 export const variantKeySchema = z.string().regex(/^[a-h]$/);

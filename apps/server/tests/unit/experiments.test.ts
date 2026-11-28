@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  experimentGoalSchema,
   experimentLimits,
   experimentVariantsInputSchema,
   type PageContent,
   pageContentSchema,
+  toEventGoal,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
 import { Hono } from "hono";
@@ -15,7 +17,10 @@ import type {
   BillingTransaction,
   InvoicePaid,
 } from "../../src/modules/billing/hooks.js";
-import { createExperiments } from "../../src/modules/experiments/service.js";
+import {
+  createExperiments,
+  linkGoal,
+} from "../../src/modules/experiments/service.js";
 import {
   type Arm,
   armResults,
@@ -520,4 +525,46 @@ test("sample ratio mismatch flags a split that doesn't match the weights", () =>
   // Nothing to test with one live arm or no visitors.
   assert.equal(sampleRatioPValue([arm(100, 50), arm(0, 0)]), null);
   assert.equal(sampleRatioPValue([arm(50, 0), arm(50, 0)]), null);
+});
+
+test("event goals: older goals map to registered events, and button links to stored addresses", () => {
+  assert.deepEqual(toEventGoal({ type: "click", value: "/sign-up" }), {
+    type: "events",
+    match: "any",
+    events: [
+      {
+        name: "link_clicked",
+        filter: { op: "starts_with", value: "/sign-up" },
+      },
+    ],
+  });
+  assert.deepEqual(toEventGoal({ type: "visit", value: "/pricing" }).events, [
+    { name: "page_viewed", filter: { op: "equals", value: "/pricing" } },
+  ]);
+  assert.deepEqual(toEventGoal({ type: "signup" }).events, [
+    { name: "account.created" },
+  ]);
+  assert.deepEqual(toEventGoal({ type: "subscribe" }).events, [
+    { name: "billing.subscribed" },
+  ]);
+  assert.equal(
+    experimentGoalSchema.safeParse({
+      type: "events",
+      match: "any",
+      events: [{ name: "signed_out" }],
+    }).success,
+    false,
+    "only goal events",
+  );
+  assert.equal(linkGoal("/sign-up?plan=pro#top"), "/sign-up");
+  assert.equal(
+    linkGoal("https://example.com/docs?x=1"),
+    "https://example.com/docs",
+  );
+  assert.equal(linkGoal("mailto:hi@example.com"), "mailto:");
+  // Addresses on this site become paths, as clicks on them are stored.
+  const site = "https://starter.example.com";
+  assert.equal(linkGoal(`${site}/sign-up?x=1`, site), "/sign-up");
+  assert.equal(linkGoal("pricing", site), "/pricing");
+  assert.equal(linkGoal("#plans", site), "/");
 });

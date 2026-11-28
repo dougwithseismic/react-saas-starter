@@ -6,6 +6,7 @@ import {
   experimentLimits,
   experimentSchema,
   pagePath,
+  toEventGoal,
 } from "@repo/contracts";
 import {
   Badge,
@@ -49,7 +50,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import {
@@ -58,6 +59,7 @@ import {
   resultsCsv,
   resultsCsvName,
 } from "../experiments/export";
+import { GoalBuilder, goalProblem } from "../experiments/goal-builder";
 import {
   count,
   durationCopy,
@@ -72,7 +74,7 @@ import {
   signedPercent,
   variantInputs,
 } from "../experiments/queries";
-import { ExperimentStatusBadge, GoalFields } from "./experiments";
+import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 
 const keys = "abcdefgh";
@@ -611,6 +613,20 @@ function SetupPanel({ experiment }: { experiment: Experiment }) {
     setName(experiment.name);
     setHypothesis(experiment.hypothesis);
   }, [experiment.name, experiment.hypothesis]);
+  // The goal is edited as registered events; an older test's goal is shown
+  // as the same events. Each valid change saves after a short pause.
+  // Only the user's edits save (opening an older draft never writes), and
+  // the server's copy replaces the local one only while nothing is edited.
+  const saved = JSON.stringify(experiment.goal);
+  const [goal, setLocalGoal] = useState(() => toEventGoal(experiment.goal));
+  const edited = useRef(false);
+  const setGoal = (next: typeof goal) => {
+    edited.current = true;
+    setLocalGoal(next);
+  };
+  useEffect(() => {
+    if (!edited.current) setLocalGoal(toEventGoal(JSON.parse(saved)));
+  }, [saved]);
   const update = useMutation({
     mutationFn: (change: Record<string, unknown>) =>
       post(experimentPath(experiment.id), experimentSchema, change, "PATCH"),
@@ -622,6 +638,18 @@ function SetupPanel({ experiment }: { experiment: Experiment }) {
       void queryClient.invalidateQueries({ queryKey: experimentsKey });
     },
   });
+  const { mutate } = update;
+  useEffect(() => {
+    if (
+      !edited.current ||
+      started ||
+      goalProblem(goal) ||
+      JSON.stringify(goal) === saved
+    )
+      return;
+    const timer = setTimeout(() => mutate({ goal }), 600);
+    return () => clearTimeout(timer);
+  }, [goal, saved, started, mutate]);
   return (
     <SidePanel
       side="right"
@@ -668,17 +696,7 @@ function SetupPanel({ experiment }: { experiment: Experiment }) {
           {started ? (
             <span>{goalCopy(experiment.goal)}</span>
           ) : (
-            <GoalFields
-              goal={experiment.goal}
-              onChange={(goal) => {
-                if (
-                  (goal.type === "click" || goal.type === "visit") &&
-                  !goal.value.trim()
-                )
-                  return;
-                update.mutate({ goal });
-              }}
-            />
+            <GoalBuilder goal={goal} onChange={setGoal} />
           )}
         </div>
       </PanelSection>
