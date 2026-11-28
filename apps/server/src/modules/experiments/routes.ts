@@ -13,6 +13,7 @@ import {
   experimentSchema,
   experimentUpdateSchema,
   experimentVariantContentSchema,
+  opensAdmin,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
@@ -90,7 +91,7 @@ export function experimentRoutes(
     return {
       id,
       bot,
-      admin: session?.user.role === "admin",
+      admin: opensAdmin(session?.user.role),
       userId: session?.user.id ?? null,
     };
   }

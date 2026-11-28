@@ -20,7 +20,9 @@ place an admin can:
 - run the affiliate program (see [Affiliates](affiliates));
 - read this handbook (Admin → Docs).
 
-Only accounts whose `role` is `admin` can use it. Everyone else is told "Admins only".
+Only accounts whose `role` is `admin` or `viewer` can use it. A viewer sees everything an admin
+sees and can't change anything, which suits a shared demo account. Everyone else is told
+"Admins only".
 
 ## How it works
 
@@ -33,13 +35,30 @@ no sign-up or profile update can set it. You make the first admin in the databas
 UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';
 ```
 
-After that, an admin can change other users' roles in Admin → Users. `setRole` in
-`apps/server/src/modules/admin/service.ts` refuses a change to your own role with 409, so the
-last admin can't lock everyone out.
+After that, an admin can change other users' roles (User, Viewer or Admin) in Admin → Users.
+`setRole` in `apps/server/src/modules/admin/service.ts` refuses a change to your own role with
+409, so the last admin can't lock everyone out. The roles and the `opensAdmin` and `isReadOnly`
+helpers are in `packages/contracts/src/admin.ts`.
+
+**Read-only accounts.** `readOnlyAccounts(auth)` in `apps/server/src/middleware/read-only.ts`
+runs on every `/api/*` write (anything but GET, HEAD and OPTIONS) that carries a cookie. If the
+session's role is `viewer` it answers 403 with `readOnlyMessage` ("This account is read-only, so
+it can look around but not change anything"), for the app's own routes and Better Auth's alike,
+so a viewer can't rename themselves, change the password, delete the account or create an
+organisation. Better Auth paths get `{ code: "READ_ONLY", message }` so its client shows the
+message. A few writes that store nothing are let through: sign-in, sign-out, choosing the active
+organisation, experiment assignment and goals (viewers count as admins there, so nothing is
+recorded), and agent tool calls, which refuse write tools for viewers themselves. A demo account
+for a public site:
+
+```sql
+UPDATE "user" SET role = 'viewer' WHERE email = 'demo@example.com';
+```
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
-Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` is 403
-("Only admins can open the admin panel"). Otherwise it stores the session on the context
+Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` or
+`viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's write. Otherwise it
+stores the session on the context
 (`c.get("session")`). Each module registers it per path with `app.use(...)`:
 
 | Module | Paths guarded |
@@ -48,13 +67,14 @@ Better Auth session. No session is 401 ("Sign in to continue"). A role other tha
 | `modules/pages/routes.ts` | `/admin/pages`, `/admin/pages/*` |
 | `modules/experiments/routes.ts` | `/admin/experiments`, `/admin/experiments/*` |
 | `modules/handbook/routes.ts` | `/admin/handbook`, `/admin/handbook.md`, `/admin/handbook/*` |
-| `modules/affiliates/access.ts` | its own check: admin session, or `AFFILIATES_READ_TOKEN` for read-only reports |
+| `modules/affiliates/access.ts` | its own check: admin session (viewers read only), or `AFFILIATES_READ_TOKEN` for read-only reports |
 
 All of these are mounted under `/api`: most in `apps/server/src/routes/index.ts`, the handbook
 in `apps/server/src/app.ts`.
 
 **The web check.** `AdminGate` in `apps/web/src/features/admin/shell.tsx` shows `AdminRefusal`
-unless `session.user.role === "admin"`. The admin routes in `apps/web/src/app/router.tsx` also
+unless `opensAdmin(session.user.role)`. For a viewer the top bar's badge reads "Read-only" and a
+line under it says changes won't save; the page editor opens, but saving is refused. The admin routes in `apps/web/src/app/router.tsx` also
 run `requireSession`, which redirects a signed-out visitor to `/sign-in`. This only decides what
 is shown. The server refuses every admin call from anyone else.
 

@@ -65,8 +65,9 @@ UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';
 After that, an admin can change other users' roles at Admin → Users
 (`PATCH /api/admin/users/{userId}`). Admins can't change their own role, so the last admin
 can't lock everyone out. `requireAdmin` in `apps/server/src/middleware/admin.ts` answers 401
-signed out and 403 for anyone whose session role isn't `admin`. The web app's `AdminGate` only
-hides the panel; the server is the check.
+signed out and 403 for anyone whose session role isn't `admin`, and for a `viewer`'s writes.
+Viewers are read-only everywhere, their own account included; see [Admin panel](admin-panel).
+The web app's `AdminGate` only hides the panel; the server is the check.
 
 **Web.** `apps/web/src/lib/auth-client.ts` creates the Better Auth client with
 `organizationClient()` and the `role` field. `sessionOptions` in `features/auth/queries.ts`

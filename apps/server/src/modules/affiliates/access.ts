@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { opensAdmin, readOnlyMessage } from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { Auth } from "../auth/auth.js";
@@ -47,10 +48,16 @@ export function adminAccess(
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session)
       throw new HTTPException(401, { message: "Sign in to continue" });
-    if (session.user.role !== "admin")
+    if (!opensAdmin(session.user.role))
       throw new HTTPException(403, {
         message: "Only admins can manage the affiliate program",
       });
+    if (
+      session.user.role !== "admin" &&
+      c.req.method !== "GET" &&
+      c.req.method !== "HEAD"
+    )
+      throw new HTTPException(403, { message: readOnlyMessage });
     c.set("actor", { kind: "admin", userId: session.user.id });
     return next();
   });

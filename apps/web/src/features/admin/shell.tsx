@@ -1,4 +1,4 @@
-import type { AdminOverview } from "@repo/contracts";
+import { type AdminOverview, isReadOnly, opensAdmin } from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -158,11 +158,12 @@ export function AdminRefusal() {
   );
 }
 
-// The admin role decides who sees this; the server checks it on every call.
+// The admin and viewer roles decide who sees this; the server checks it on
+// every call and refuses a viewer's changes.
 export function AdminGate({ children }: { children: React.ReactNode }) {
   const session = useQuery(sessionOptions);
   if (session.isPending) return <Loading />;
-  if (session.data?.user.role !== "admin") return <AdminRefusal />;
+  if (!opensAdmin(session.data?.user.role)) return <AdminRefusal />;
   return children;
 }
 
@@ -170,6 +171,8 @@ export function AdminShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const overview = useQuery(overviewOptions);
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
   const section = currentSection(pathname);
 
   // ⌥1–6 switch sections, as ⌥1–5 switch modes in Framer.
@@ -197,7 +200,7 @@ export function AdminShell() {
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
             >
-              Admin
+              {readOnly ? "Read-only" : "Admin"}
             </Badge>
           </span>
         }
@@ -207,6 +210,14 @@ export function AdminShell() {
           </Button>
         }
       />
+      {readOnly && (
+        <p
+          role="status"
+          className="border-b px-3 py-1.5 text-center text-muted-foreground"
+        >
+          This is a read-only account: look at anything, but changes won't save.
+        </p>
+      )}
       <div className="flex min-h-0 flex-1">
         <SidePanel className="pt-2.5 max-[809px]:hidden" aria-label="Admin">
           <PanelSection

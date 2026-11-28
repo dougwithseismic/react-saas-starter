@@ -8,6 +8,7 @@ import { type Environment, environmentSchema } from "./config/env.js";
 import type { AppEnv } from "./lib/context.js";
 import { createLogger, type Logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import { readOnlyAccounts } from "./middleware/read-only.js";
 import { requestLog } from "./middleware/request-log.js";
 import {
   type Affiliates,
@@ -82,6 +83,7 @@ export function createApp(
     }),
   );
   app.onError(errorHandler(logger));
+  app.use("/api/*", readOnlyAccounts(auth));
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({

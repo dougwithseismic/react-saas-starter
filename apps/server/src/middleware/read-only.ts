@@ -1,0 +1,35 @@
+import { isReadOnly, readOnlyMessage } from "@repo/contracts";
+import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
+import type { AppEnv } from "../lib/context.js";
+import type { Auth } from "../modules/auth/auth.js";
+
+const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Writes a read-only account may still make. None changes stored data:
+// signing in and out, choosing the active organisation (session state),
+// experiment assignment and goals (viewers count as admins there, so nothing
+// is recorded), and agent tools, which refuse tools that write themselves.
+const allowed = [
+  /^\/api\/auth\/sign-in\//,
+  /^\/api\/auth\/sign-out$/,
+  /^\/api\/auth\/organization\/set-active$/,
+  /^\/api\/experiments\/(assign|convert)$/,
+  /^\/api\/mcp$/,
+  /^\/api\/agent\/tools\/[^/]+$/,
+];
+
+/** Refuses every other write from a read-only account ("viewer"). */
+export function readOnlyAccounts(auth: Auth) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    if (safeMethods.has(c.req.method) || !c.req.header("cookie")) return next();
+    const path = c.req.path;
+    if (allowed.some((pattern) => pattern.test(path))) return next();
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!isReadOnly(session?.user.role)) return next();
+    // Better Auth's client reads `message` from the top level.
+    if (path.startsWith("/api/auth/"))
+      return c.json({ code: "READ_ONLY", message: readOnlyMessage }, 403);
+    throw new HTTPException(403, { message: readOnlyMessage });
+  });
+}

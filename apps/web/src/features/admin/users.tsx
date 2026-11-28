@@ -79,6 +79,7 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
                 }}
               >
                 <SegmentedItem value="user">User</SegmentedItem>
+                <SegmentedItem value="viewer">Viewer</SegmentedItem>
                 <SegmentedItem value="admin">Admin</SegmentedItem>
               </Segmented>
               {isSelf && (
@@ -170,6 +171,8 @@ export default function AdminUsersPage() {
                     <TableCell>
                       {user.role === "admin" ? (
                         <Badge variant="tint">Admin</Badge>
+                      ) : user.role === "viewer" ? (
+                        "Viewer"
                       ) : (
                         "User"
                       )}

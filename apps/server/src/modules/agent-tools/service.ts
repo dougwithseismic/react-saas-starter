@@ -9,6 +9,8 @@ import {
   agentToolAudienceSchema,
   agentToolLimits,
   agentToolSourceSchema,
+  isReadOnly,
+  readOnlyMessage,
 } from "@repo/contracts";
 import {
   and,
@@ -221,11 +223,13 @@ export function createAgentTools(
     /** The tools this caller may use, with admins' description overrides. */
     async list(caller: AgentCaller): Promise<AgentToolDescriptor[]> {
       const audience = audienceOf(caller.session);
+      const readOnly = isReadOnly(caller.session?.user.role);
       const rows = await settingsByName();
       return registry.all
         .filter(
           (tool) =>
             canUse(audience, tool.audience) &&
+            !(readOnly && !tool.annotations.readOnlyHint) &&
             isEnabled(tool, rows.get(tool.name)),
         )
         .map((tool) =>
@@ -285,6 +289,11 @@ export function createAgentTools(
             ? failure("UNAUTHORIZED", "Sign in to use this tool", 401)
             : failure("FORBIDDEN", "Only admins can use this tool", 403),
         );
+      if (
+        isReadOnly(caller.session?.user.role) &&
+        !tool.annotations.readOnlyHint
+      )
+        return finish(failure("FORBIDDEN", readOnlyMessage, 403));
       const parsed = tool.input.safeParse(input ?? {});
       if (!parsed.success) {
         const issue = parsed.error.issues[0];

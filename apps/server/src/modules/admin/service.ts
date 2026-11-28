@@ -6,6 +6,7 @@ import {
   entitledStatuses,
   type PlanId,
   type UserRole,
+  userRoleSchema,
 } from "@repo/contracts";
 import {
   and,
@@ -78,7 +79,7 @@ export function createAdmin(db: Database) {
       name: row.name,
       email: row.email,
       emailVerified: row.emailVerified,
-      role: (row.role === "admin" ? "admin" : "user") as UserRole,
+      role: userRoleSchema.catch("user").parse(row.role),
       createdAt: row.createdAt.toISOString(),
       organisations: memberships.length,
       memberships,
@@ -159,7 +160,7 @@ export function createAdmin(db: Database) {
         users: rows.map(
           (row): AdminUser => ({
             ...row,
-            role: row.role === "admin" ? "admin" : "user",
+            role: userRoleSchema.catch("user").parse(row.role),
             createdAt: row.createdAt.toISOString(),
           }),
         ),

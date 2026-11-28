@@ -41,8 +41,9 @@ a duplicate name or a non-object input. Inputs are served as JSON Schema draft 2
 
 **Who is calling.** `routes.ts` builds an `AgentCaller` for each request: the Better Auth session
 (looked up only when a `Cookie` header is sent), the headers and the client address.
-`audienceOf` turns the session into an audience: no session is `public`, `role === "admin"` is
-`admin`, anyone else signed in is `user`. There is no separate token system; MCP clients
+`audienceOf` turns the session into an audience: no session is `public`, `admin` and `viewer`
+roles are `admin`, anyone else signed in is `user`. Viewers are read-only: listing leaves out
+tools that write, and calling one answers 403 `FORBIDDEN`. There is no separate token system; MCP clients
 authenticate with the same session cookie as the browser.
 
 **Settings.** A row in `agent_tool_settings` overrides a tool's default: `enabled` and an optional

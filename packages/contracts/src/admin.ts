@@ -1,9 +1,24 @@
 import { z } from "zod";
 import { planIdSchema } from "./billing.js";
 
-export const userRoles = ["user", "admin"] as const;
+// "viewer" sees everything an admin sees and changes nothing: a shared demo
+// account, or someone who only needs the reports.
+export const userRoles = ["user", "viewer", "admin"] as const;
 export const userRoleSchema = z.enum(userRoles);
 export type UserRole = z.infer<typeof userRoleSchema>;
+
+/** Admins and viewers open the admin panel. */
+export function opensAdmin(role: string | null | undefined): boolean {
+  return role === "admin" || role === "viewer";
+}
+
+/** Viewers can't change anything, their own account included. */
+export function isReadOnly(role: string | null | undefined): boolean {
+  return role === "viewer";
+}
+
+export const readOnlyMessage =
+  "This account is read-only, so it can look around but not change anything";
 
 export const adminListQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),

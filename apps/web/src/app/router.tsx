@@ -1,3 +1,4 @@
+import { opensAdmin } from "@repo/contracts";
 import { Button, Feedback } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -171,7 +172,7 @@ function Protected() {
           <Link to="/affiliates" onClick={ui.closeNavigation}>
             Affiliates
           </Link>
-          {session.data?.user.role === "admin" && (
+          {opensAdmin(session.data?.user.role) && (
             <Link to="/admin" onClick={ui.closeNavigation}>
               Admin
             </Link>

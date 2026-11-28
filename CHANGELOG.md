@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+### Read-only accounts for demos and reviewers · New
+- Give someone the Viewer role and they can open the whole admin panel, the reports and the page
+  editor, but nothing they change saves, their own account included.
+- Good for a public demo login, or a teammate who only needs the numbers.
+- Try it: Admin → Users, pick a user, then Role → Viewer.
+
 ### Give the API and the MCP endpoint hosts of their own · New
 - Point `api.<your domain>` and `mcp.<your domain>` at the web service and set two variables:
   the API answers on its own host, and agents connect to `https://mcp.<your domain>`.

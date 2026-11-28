@@ -4,7 +4,7 @@ import type {
   AgentToolDescriptor,
   AgentToolErrorCode,
 } from "@repo/contracts";
-import { agentToolNameSchema } from "@repo/contracts";
+import { agentToolNameSchema, opensAdmin } from "@repo/contracts";
 import { z } from "zod";
 import type { Session } from "../../lib/context.js";
 
@@ -49,7 +49,7 @@ export const noInput = z.object({}).strict();
 
 export function audienceOf(session: Session | null): AgentToolAudience {
   if (!session) return "public";
-  return session.user.role === "admin" ? "admin" : "user";
+  return opensAdmin(session.user.role) ? "admin" : "user";
 }
 
 const rank: Record<AgentToolAudience, number> = {
