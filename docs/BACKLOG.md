@@ -73,8 +73,8 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
   editor with live preview (building since 2026-11-28, side session, lane B)
 - [~] PRD 35 — Audience: email signups with double opt-in, contact enquiries, gated downloads,
   Admin → Audience (building since 2026-11-28, side session, lane C)
-- [~] PRD 36 — Free tools (sample-size and revenue calculators) and a booking block (building
-  since 2026-11-28, side session, lane D)
+- [x] PRD 36 — Free tools (sample-size and revenue calculators) and a booking block (live
+  2026-11-28, 0a9a5ac)
 - [ ] PRD 37 — Comparison pages and case studies
 - [ ] PRD 38 — Measuring content: first touch, content report, funnels, stale pages
 

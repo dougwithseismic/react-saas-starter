@@ -47,3 +47,9 @@ URL updates without adding history entries; the next step is specific to the res
   `routeHead(headFor(...))` with an absolute canonical, and the route keeps only the search keys
   the address has, because TanStack redirects a server render whose validated search differs from
   its address (writing defaults in made `/tools/<slug>` render empty).
+- Live 2026-11-28 at 0a9a5ac (PR 6). In production, `/tools`, `/tools/ab-test-sample-size` and
+  `/tools/saas-revenue-calculator` answer 200 as server-rendered HTML with their titles and JSON-LD
+  in 0.17–0.47s. Their share cards draw, and the sitemap and llms.txt list all three. In a
+  browser, editing the price updates the result and the address (`?price=199`), and in-app
+  navigation from the index works with no console errors. The Book a call block falls back to
+  email until a Cal.com link is set on the contact page.
