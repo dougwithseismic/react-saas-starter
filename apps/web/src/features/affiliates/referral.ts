@@ -6,7 +6,7 @@ type Options = {
   location: Location;
   history: History;
   send: (code: string, via?: string) => Promise<boolean>;
-  track: (event: string) => void;
+  track: (event: "affiliate_referral_visit") => void;
 };
 
 // Tells the server about a visit through an affiliate's link, which sets the

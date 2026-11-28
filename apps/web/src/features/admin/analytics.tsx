@@ -1,0 +1,385 @@
+/*
+ * Admin → Analytics (PRD 31): first-party traffic, bounces, pages, referrers
+ * and every registered event with its count. All numbers come from the
+ * server; the browser only lays them out.
+ */
+import {
+  type AnalyticsCategory,
+  type AnalyticsEventName,
+  type AnalyticsOverview,
+  type AnalyticsWindow,
+  analyticsCategories,
+  analyticsEvents,
+  analyticsWindows,
+} from "@repo/contracts";
+import {
+  Badge,
+  Segmented,
+  SegmentedItem,
+  Sparkline,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TrendChart,
+} from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { overviewOptions } from "../analytics/queries";
+import { count, percent, shortDay } from "../experiments/queries";
+import { EmptyRow, ListToolbar } from "./list";
+
+function Tile({
+  label,
+  value,
+  hint,
+  children,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="grid min-w-0 content-start gap-1 rounded-(--fr-radius) bg-(--fr-input) px-3 pt-2.5 pb-3">
+      <span className="text-(--fr-text-muted)">{label}</span>
+      <span className="truncate font-[550] text-[18px] text-foreground tabular-nums leading-6">
+        {value}
+      </span>
+      {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
+      {children && <div className="pt-2">{children}</div>}
+    </div>
+  );
+}
+
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="border-border border-t">
+      <div className="flex flex-wrap items-baseline gap-2.5 px-5 py-2.5">
+        <h2 className="font-[550] text-foreground">{title}</h2>
+        {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Metrics({ data }: { data: AnalyticsOverview }) {
+  const labels = data.daily.map((day) => shortDay(day.day));
+  const { totals } = data;
+  return (
+    <div className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
+      <Tile
+        label="Visitors"
+        value={count(totals.visitors)}
+        hint={`${count(totals.pageViews)} page views`}
+      >
+        <Sparkline
+          label="Visitors each day"
+          values={data.daily.map((day) => day.visitors)}
+          labels={labels}
+        />
+      </Tile>
+      <Tile
+        label="Sessions"
+        value={count(totals.sessions)}
+        hint={`${totals.pagesPerSession.toFixed(1)} pages per session`}
+      >
+        <Sparkline
+          label="Sessions each day"
+          values={data.daily.map((day) => day.sessions)}
+          labels={labels}
+        />
+      </Tile>
+      <Tile
+        label="Bounce rate"
+        value={totals.sessions ? percent(totals.bounceRate) : "—"}
+        hint={`${count(totals.bounces)} sessions left without engaging`}
+      >
+        <Sparkline
+          label="Bounce rate each day"
+          values={data.daily.map((day) =>
+            day.sessions ? day.bounces / day.sessions : 0,
+          )}
+          labels={labels}
+          format={(value) => percent(value)}
+          neutral
+        />
+      </Tile>
+      <Tile
+        label="Events"
+        value={count(totals.events)}
+        hint="Everything captured, from the browser and the server"
+      />
+    </div>
+  );
+}
+
+function Traffic({ data }: { data: AnalyticsOverview }) {
+  const series = [
+    {
+      id: "visitors",
+      name: "Visitors",
+      index: 0,
+      points: data.daily.map((day) => ({
+        x: shortDay(day.day),
+        y: day.visitors,
+      })),
+    },
+    {
+      id: "views",
+      name: "Page views",
+      index: 1,
+      points: data.daily.map((day) => ({
+        x: shortDay(day.day),
+        y: day.pageViews,
+      })),
+    },
+  ];
+  return (
+    <TrendChart
+      label={`Visitors and page views each day, last ${data.days} days`}
+      series={series}
+      format={count}
+      height={200}
+    />
+  );
+}
+
+function Pages({ data }: { data: AnalyticsOverview }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Page</TableHead>
+          <TableHead className="text-right">Views</TableHead>
+          <TableHead className="text-right">Visitors</TableHead>
+          <TableHead className="text-right max-md:hidden">Entrances</TableHead>
+          <TableHead className="text-right">Bounce rate</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {data.pages.length === 0 && (
+          <EmptyRow columns={5}>No page views in this window yet.</EmptyRow>
+        )}
+        {data.pages.map((page) => (
+          <TableRow key={page.path}>
+            <TableCell className="font-mono text-[11px]">{page.path}</TableCell>
+            <TableCell className="text-right tabular-nums">
+              {count(page.views)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {count(page.visitors)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums max-md:hidden">
+              {count(page.entrances)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {page.entrances ? percent(page.bounceRate) : "—"}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function Referrers({ data }: { data: AnalyticsOverview }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Site</TableHead>
+          <TableHead className="text-right">Sessions</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {data.referrers.length === 0 && (
+          <EmptyRow columns={2}>
+            No visits from other sites yet. Direct visits aren't listed.
+          </EmptyRow>
+        )}
+        {data.referrers.map((referrer) => (
+          <TableRow key={referrer.host}>
+            <TableCell>{referrer.host}</TableCell>
+            <TableCell className="text-right tabular-nums">
+              {count(referrer.sessions)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+const lastSeen = (date: string | null) =>
+  date
+    ? new Date(date).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "Not yet";
+
+function Events({ data }: { data: AnalyticsOverview }) {
+  const byName = new Map(data.events.map((event) => [event.name, event]));
+  const categories = Object.keys(analyticsCategories) as AnalyticsCategory[];
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Event</TableHead>
+          <TableHead className="max-lg:hidden">What it means</TableHead>
+          <TableHead className="max-md:hidden">From</TableHead>
+          <TableHead className="text-right">Count</TableHead>
+          <TableHead className="text-right max-md:hidden">Unique</TableHead>
+          <TableHead className="text-right max-lg:hidden">Last seen</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {categories.flatMap((category) => {
+          const names = (
+            Object.keys(analyticsEvents) as AnalyticsEventName[]
+          ).filter((name) => analyticsEvents[name].category === category);
+          return [
+            <TableRow key={category} className="hover:bg-transparent">
+              <TableCell
+                colSpan={6}
+                className="pt-4 font-[550] text-(--fr-text-muted)"
+              >
+                {analyticsCategories[category]}
+              </TableCell>
+            </TableRow>,
+            ...names.map((name) => {
+              const definition = analyticsEvents[name];
+              const seen = byName.get(name);
+              return (
+                <TableRow key={name}>
+                  <TableCell>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {definition.label}
+                      {definition.goal && <Badge variant="label">Goal</Badge>}
+                    </span>
+                    <span className="block font-mono text-(--fr-text-muted) text-[11px]">
+                      {name}
+                    </span>
+                  </TableCell>
+                  <TableCell className="max-w-90 whitespace-normal text-(--fr-text-muted) max-lg:hidden">
+                    {definition.description}
+                  </TableCell>
+                  <TableCell className="max-md:hidden">
+                    {definition.source === "client" ? "Browser" : "Server"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {count(seen?.count ?? 0)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums max-md:hidden">
+                    {count(seen?.visitors ?? 0)}
+                  </TableCell>
+                  <TableCell className="text-right text-(--fr-text-muted) max-lg:hidden">
+                    {lastSeen(seen?.lastSeenAt ?? null)}
+                  </TableCell>
+                </TableRow>
+              );
+            }),
+          ];
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+export default function AdminAnalyticsPage() {
+  const search = useSearch({ from: "/admin/analytics" });
+  const navigate = useNavigate({ from: "/admin/analytics" });
+  const days: AnalyticsWindow = search.days ?? 30;
+  const overview = useQuery(overviewOptions(days));
+  const data = overview.data;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <ListToolbar title="Analytics">
+        <Segmented
+          type="single"
+          aria-label="Window"
+          value={String(days)}
+          className="w-auto"
+          onValueChange={(value) =>
+            value &&
+            void navigate({
+              search: (prev) => ({
+                ...prev,
+                days:
+                  Number(value) === 30
+                    ? undefined
+                    : (Number(value) as AnalyticsWindow),
+              }),
+            })
+          }
+        >
+          {analyticsWindows.map((window) => (
+            <SegmentedItem
+              key={window}
+              value={String(window)}
+              className="px-2.5"
+            >
+              {window} days
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      </ListToolbar>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {overview.isError ? (
+          <div className="p-5">
+            <QueryError
+              error={overview.error}
+              retry={() => overview.refetch()}
+            />
+          </div>
+        ) : !data ? (
+          <div className="p-5">
+            <Loading />
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-6 p-5">
+              <Metrics data={data} />
+              <Traffic data={data} />
+              <p className="text-(--fr-text-muted)">
+                Measured on this site, without cookies beyond a random visitor
+                id. Bots and admins aren't counted. A bounce is a session with
+                one page view, under 10 seconds and nothing clicked.
+              </p>
+            </div>
+            <div className="grid grid-cols-[2fr_1fr] max-lg:grid-cols-1">
+              <Section title="Pages" hint="Top 25 by views">
+                <Pages data={data} />
+              </Section>
+              <Section title="Referrers" hint="Sessions from other sites">
+                <Referrers data={data} />
+              </Section>
+            </div>
+            <Section
+              title="Events"
+              hint="Every event the product sends. Goal events can be an experiment's goal."
+            >
+              <Events data={data} />
+            </Section>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

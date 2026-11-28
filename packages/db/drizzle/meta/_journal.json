@@ -78,6 +78,13 @@
       "when": 1795877653092,
       "tag": "0010_affiliate-group-required",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795878960819,
+      "tag": "0011_analytics-events",
+      "breakpoints": true
     }
   ]
 }

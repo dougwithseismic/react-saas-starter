@@ -1,5 +1,12 @@
+import { analyticsLimits, type ClientEventName } from "@repo/contracts";
 import { analyticsPath, createClientAnalytics } from "./analytics-core";
-export const analytics = createClientAnalytics();
+import { firstPartyPlugin } from "./analytics-first-party";
+
+// Event names come from the registry in @repo/contracts (PRD 31): an
+// unregistered name is a type error here and dropped by the server.
+export const analytics = createClientAnalytics<ClientEventName>();
+// Every event goes to our own table; PostHog, below, only when it is set up.
+analytics.use(firstPartyPlugin());
 const key = import.meta.env.VITE_POSTHOG_PROJECT_KEY;
 if (key) {
   const ready = import("posthog-js")
@@ -52,9 +59,15 @@ if (key) {
   analytics.use({
     name: "posthog",
     track: (event, properties) => {
+      // PostHog's own name for a page view, with the address it expects.
+      const name = event === "page_viewed" ? "$pageview" : event;
+      const extra =
+        event === "page_viewed" && typeof properties.path === "string"
+          ? { $current_url: `${window.location.origin}${properties.path}` }
+          : {};
       void ready
         .then((client) =>
-          client?.capture(event, { ...properties, source: "client" }),
+          client?.capture(name, { ...properties, ...extra, source: "client" }),
         )
         .catch(() => {});
     },
@@ -68,3 +81,34 @@ if (key) {
 }
 
 export { analyticsPath } from "./analytics-core";
+
+/**
+ * Counts the page as engaged once it has been visible for 10 seconds.
+ * Returns a cleanup for when the visitor moves to another page.
+ */
+export function watchEngagement(path: string) {
+  let visible = 0;
+  const timer = setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    visible += 1;
+    if (visible >= analyticsLimits.engagedSeconds) {
+      clearInterval(timer);
+      analytics.track("page_engaged", { path });
+    }
+  }, 1000);
+  return () => clearInterval(timer);
+}
+
+/** Records every followed link: one capture-phase listener for the page. */
+export function watchLinkClicks() {
+  document.addEventListener(
+    "click",
+    (event) => {
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      const href = link?.getAttribute("href");
+      if (href && !href.startsWith("#"))
+        analytics.track("link_clicked", { href });
+    },
+    { capture: true },
+  );
+}

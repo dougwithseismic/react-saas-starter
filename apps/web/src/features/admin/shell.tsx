@@ -30,6 +30,7 @@ import {
   BookOpen,
   Bot,
   Building2,
+  ChartLine,
   ChevronDown,
   CreditCard,
   FileText,
@@ -60,6 +61,7 @@ export const adminSections = [
     count: "activeSubscriptions",
   },
   { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
+  { to: "/admin/analytics", label: "Analytics", icon: ChartLine, count: null },
   {
     to: "/admin/experiments",
     label: "Experiments",

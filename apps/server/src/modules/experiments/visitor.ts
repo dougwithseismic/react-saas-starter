@@ -1,3 +1,5 @@
+import type { Context } from "hono";
+import { setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
 
 // The anonymous, first-party visitor id experiments assign against. The
@@ -21,4 +23,25 @@ const botPattern =
 
 export function isBot(userAgent: string | null | undefined) {
   return !userAgent?.trim() || botPattern.test(userAgent);
+}
+
+/**
+ * The visitor's id from the cookie, set when missing. Bots get none, so
+ * nothing about them is stored.
+ */
+export function ensureVisitor(c: Context, secure: boolean) {
+  const headers = c.req.raw.headers;
+  const bot = isBot(headers.get("user-agent"));
+  let id = visitorId(headers.get("cookie"));
+  if (!id && !bot) {
+    id = crypto.randomUUID();
+    setCookie(c, visitorCookie, id, {
+      httpOnly: true,
+      sameSite: "Lax",
+      secure,
+      path: "/",
+      maxAge: visitorCookieMaxAge,
+    });
+  }
+  return { id, bot };
 }

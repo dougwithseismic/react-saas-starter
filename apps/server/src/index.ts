@@ -6,6 +6,7 @@ import { withClientIp } from "./lib/client-ip.js";
 import { createLogger } from "./lib/logger.js";
 import { createAffiliates } from "./modules/affiliates/service.js";
 import { createAnalytics } from "./modules/analytics/analytics.js";
+import { createEventStore } from "./modules/analytics/store.js";
 import { createAuth } from "./modules/auth/auth.js";
 import { missingEmailSettings } from "./modules/auth/email.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
@@ -24,7 +25,8 @@ pool.on("error", (error) => {
     "Idle database connection failed",
   );
 });
-const analytics = createAnalytics(env, logger);
+const events = createEventStore(db, { logger });
+const analytics = createAnalytics(env, logger, events);
 const affiliates = createAffiliates(db, env, { analytics, logger });
 const experiments = createExperiments(db, { logger });
 const billing = createBilling(db, env, {
@@ -40,6 +42,7 @@ const app = createApp(
   billing,
   affiliates,
   experiments,
+  events,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -86,11 +89,26 @@ async function approveCommissions() {
 void approveCommissions();
 const approvals = setInterval(approveCommissions, 60 * 60 * 1000);
 approvals.unref();
+// Analytics events past the retention window are deleted once a day.
+async function pruneEvents() {
+  try {
+    await events.prune();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pruning old analytics events failed; the next run retries",
+    );
+  }
+}
+void pruneEvents();
+const pruning = setInterval(pruneEvents, 24 * 60 * 60 * 1000);
+pruning.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
   clearInterval(approvals);
+  clearInterval(pruning);
   server.close(async () => {
     await analytics.shutdown();
     await pool.end();

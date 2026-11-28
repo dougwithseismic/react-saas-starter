@@ -1,29 +1,10 @@
+import type { ServerEventName } from "@repo/contracts";
 import { PostHog } from "posthog-node";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
-export type AnalyticsEvent =
-  | "account.created"
-  | "account.deleted"
-  | "account.updated"
-  | "session.created"
-  | "session.deleted"
-  | "organization.created"
-  | "organization.updated"
-  | "organization.deleted"
-  | "organization.member_added"
-  | "organization.member_removed"
-  | "organization.member_role_updated"
-  | "organization.invitation_created"
-  | "organization.invitation_accepted"
-  | "organization.invitation_cancelled"
-  | "organization.invitation_rejected"
-  | "billing.checkout_started"
-  | "billing.subscribed"
-  | "billing.cancelled"
-  | "billing.payment_failed"
-  | "affiliate.referred_signup"
-  | "affiliate.referred_subscription"
-  | "affiliate.commission_earned";
+import type { EventStore } from "./store.js";
+// Every server event is named in the registry (packages/contracts/src/analytics.ts).
+export type AnalyticsEvent = ServerEventName;
 export type AnalyticsProperties = {
   organizationId?: string;
   role?: string;
@@ -47,29 +28,55 @@ export const noopAnalytics: AnalyticsSink = {
   identify() {},
   async shutdown() {},
 };
+// Server events go to our own table (when a store is given) and to PostHog
+// (when a key is set). Either can be missing; neither can fail a request.
 export function createAnalytics(
   env: Environment,
   logger: Logger,
+  store?: EventStore,
 ): AnalyticsSink {
-  if (!env.POSTHOG_PROJECT_KEY) return noopAnalytics;
-  const client = new PostHog(env.POSTHOG_PROJECT_KEY, {
-    host: env.POSTHOG_HOST ?? "https://us.i.posthog.com",
-    requestTimeout: 10_000,
-    disableGeoip: true,
-  });
-  client.on("error", () =>
-    logger.warn({ provider: "posthog" }, "Analytics delivery failed"),
-  );
-  return protectAnalytics(
-    {
+  const sinks: AnalyticsSink[] = [];
+  if (store) sinks.push(store.sink);
+  if (env.POSTHOG_PROJECT_KEY) {
+    const client = new PostHog(env.POSTHOG_PROJECT_KEY, {
+      host: env.POSTHOG_HOST ?? "https://us.i.posthog.com",
+      requestTimeout: 10_000,
+      disableGeoip: true,
+    });
+    client.on("error", () =>
+      logger.warn({ provider: "posthog" }, "Analytics delivery failed"),
+    );
+    sinks.push({
       capture: (event, distinctId, properties) =>
         client.capture({ event, distinctId, properties }),
       identify: (distinctId) => client.identify({ distinctId }),
       shutdown: () => client.shutdown(5000),
-    },
-    logger,
-  );
+    });
+  }
+  if (!sinks.length) return noopAnalytics;
+  return protectAnalytics(fanOut(sinks, logger), logger);
 }
+
+function fanOut(sinks: AnalyticsSink[], logger: Pick<Logger, "warn">) {
+  const each = (callback: (sink: AnalyticsSink) => void) => {
+    for (const sink of sinks) {
+      try {
+        callback(sink);
+      } catch {
+        logger.warn({ provider: "analytics" }, "Analytics delivery failed");
+      }
+    }
+  };
+  return {
+    capture: (event, userId, properties) =>
+      each((sink) => sink.capture(event, userId, properties)),
+    identify: (userId) => each((sink) => sink.identify(userId)),
+    shutdown: async () => {
+      await Promise.allSettled(sinks.map((sink) => sink.shutdown()));
+    },
+  } satisfies AnalyticsSink;
+}
+
 export function protectAnalytics(
   sink: AnalyticsSink,
   logger: Pick<Logger, "warn">,

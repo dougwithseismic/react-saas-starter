@@ -32,6 +32,7 @@ const AdminExperimentsPage = lazy(
 );
 const AdminExperimentPage = lazy(() => import("../features/admin/experiment"));
 const AdminAgentsPage = lazy(() => import("../features/admin/agents"));
+const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -69,9 +70,15 @@ const InvitationPage = lazy(
 );
 const OrganisationsPage = lazy(() => import("../features/organisations/page"));
 
+import { analyticsSearch } from "../features/analytics/queries";
 import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
 import { organisationSearch } from "../features/organisations/search";
-import { analytics, analyticsPath } from "../lib/analytics";
+import {
+  analytics,
+  analyticsPath,
+  watchEngagement,
+  watchLinkClicks,
+} from "../lib/analytics";
 import { ApiError, authClient, unwrap } from "../lib/auth-client";
 import { onRemoteAuthChange, publishAuthChange } from "../lib/auth-events";
 import { queryClient } from "../lib/query-client";
@@ -90,11 +97,14 @@ function Root() {
     if (!session.isSuccess || lastPage.current === pathname) return;
     lastPage.current = pathname;
     const path = analyticsPath(pathname);
-    analytics.track("$pageview", {
-      path,
-      $current_url: `${window.location.origin}${path}`,
-    });
+    analytics.track("page_viewed", { path });
   }, [pathname, session.isSuccess]);
+  // Engagement counts only for a page view that was recorded.
+  useEffect(
+    () =>
+      session.isSuccess ? watchEngagement(analyticsPath(pathname)) : undefined,
+    [pathname, session.isSuccess],
+  );
   const theme = useUiStore((state) => state.theme);
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -376,6 +386,12 @@ const adminPages = createRoute({
   component: AdminPagesPage,
   validateSearch: (search) => adminListSearch.parse(search),
 });
+const adminAnalytics = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "analytics",
+  component: AdminAnalyticsPage,
+  validateSearch: (search) => analyticsSearch.parse(search),
+});
 const adminExperiments = createRoute({
   getParentRoute: () => adminRoute,
   path: "experiments",
@@ -453,6 +469,8 @@ const invitation = createRoute({
 // taken out of the address before the router reads it.
 // Click and visit goals of the experiments this visitor is in.
 watchGoalClicks();
+// Every followed link, for Admin → Analytics and experiment goals.
+watchLinkClicks();
 captureReferral({
   location: window.location,
   history: window.history,
@@ -478,6 +496,7 @@ export const router = createRouter({
       adminOrganisations,
       adminSubscriptions,
       adminPages,
+      adminAnalytics,
       adminExperiments,
       adminExperiment,
       affiliateAdmin,

@@ -9,12 +9,16 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 // Writes a read-only account may still make. None changes stored data:
 // signing in and out, choosing the active organisation (session state),
 // experiment assignment and goals (viewers count as admins there, so nothing
-// is recorded), and agent tools, which refuse tools that write themselves.
+// is recorded), analytics events (not stored for them either) and the
+// conversion query, which only reads, and agent tools, which refuse tools that
+// write themselves.
 const allowed = [
   /^\/api\/auth\/sign-in\//,
   /^\/api\/auth\/sign-out$/,
   /^\/api\/auth\/organization\/set-active$/,
   /^\/api\/experiments\/(assign|convert)$/,
+  /^\/api\/events$/,
+  /^\/api\/admin\/analytics\/conversion$/,
   /^\/api\/mcp$/,
   /^\/api\/agent\/tools\/[^/]+$/,
 ];

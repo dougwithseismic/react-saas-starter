@@ -1,0 +1,536 @@
+import { z } from "zod";
+
+// Analytics and events (PRD 31). Every event the product sends is named here,
+// once: the server's capture, the browser's track, the ingest endpoint, the
+// admin screens and experiment goals all read this registry.
+
+export const analyticsLimits = {
+  // Events kept before the daily prune deletes them.
+  retentionDays: 400,
+  // Events the browser sends in one request.
+  batch: 20,
+  // A browser session ends after this long without an event (GA4's rule).
+  sessionIdleMinutes: 30,
+  // Visible time on a page before it counts as engaged.
+  engagedSeconds: 10,
+  // Longest string a property, path or address keeps.
+  text: 300,
+  // Steps one goal can combine.
+  goalSteps: 5,
+  // Visitors a measured baseline needs before it is trusted.
+  baselineMinVisitors: 100,
+  // The window a baseline is measured over.
+  baselineDays: 28,
+} as const;
+
+export const analyticsWindows = [7, 30, 90] as const;
+export const analyticsWindowSchema = z.coerce
+  .number()
+  .refine((days) => (analyticsWindows as readonly number[]).includes(days))
+  .transform((days) => days as AnalyticsWindow)
+  .catch(30);
+export type AnalyticsWindow = (typeof analyticsWindows)[number];
+
+export const analyticsCategories = {
+  site: "Site",
+  account: "Accounts",
+  organization: "Organisations",
+  billing: "Billing",
+  affiliate: "Affiliates",
+} as const;
+export type AnalyticsCategory = keyof typeof analyticsCategories;
+
+type Definition = {
+  label: string;
+  description: string;
+  source: "client" | "server";
+  category: AnalyticsCategory;
+  // Whether an experiment can count it as a conversion.
+  goal: boolean;
+  // What a goal step can narrow it by: the page's path, or the link's address.
+  goalFilter?: "path" | "href";
+  // Properties kept with the event. Anything else is dropped.
+  properties: readonly string[];
+};
+
+const money = ["organizationId", "plan", "currency", "amount"] as const;
+
+export const analyticsEvents = {
+  // Browser: the site and the app.
+  page_viewed: {
+    label: "Viewed a page",
+    description: "A visitor opened a page. Sent once per address change.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: [],
+  },
+  page_engaged: {
+    label: "Stayed on a page",
+    description:
+      "The page was visible for 10 seconds. Sent at most once per page view; a session with one is not a bounce.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: [],
+  },
+  link_clicked: {
+    label: "Clicked a link",
+    description:
+      "A visitor followed a link or button with an address, on the site or away from it.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "href",
+    properties: ["href", "external"],
+  },
+  auth_flow_completed: {
+    label: "Finished an auth form",
+    description:
+      "Sign-in, sign-up, a reset request or a reset finished in the browser.",
+    source: "client",
+    category: "account",
+    goal: false,
+    properties: ["action"],
+  },
+  signed_out: {
+    label: "Signed out",
+    description: "The user signed out in the browser.",
+    source: "client",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  account_action_completed: {
+    label: "Changed their account",
+    description: "Any change on the account page succeeded.",
+    source: "client",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  organisation_action_completed: {
+    label: "Changed an organisation",
+    description: "Any change on the organisation page succeeded.",
+    source: "client",
+    category: "organization",
+    goal: false,
+    properties: [],
+  },
+  billing_plans_viewed: {
+    label: "Viewed billing plans",
+    description: "The billing page loaded for a signed-in member.",
+    source: "client",
+    category: "billing",
+    goal: true,
+    properties: ["plan"],
+  },
+  affiliate_referral_visit: {
+    label: "Arrived through an affiliate",
+    description: "The server accepted a ?ref= code on the visit.",
+    source: "client",
+    category: "affiliate",
+    goal: false,
+    properties: [],
+  },
+  affiliate_applied: {
+    label: "Applied to the affiliate program",
+    description: "An affiliate application was sent.",
+    source: "client",
+    category: "affiliate",
+    goal: true,
+    properties: [],
+  },
+
+  // Server: facts the server is sure of.
+  "account.created": {
+    label: "Signed up",
+    description: "An account was created.",
+    source: "server",
+    category: "account",
+    goal: true,
+    properties: [],
+  },
+  "account.updated": {
+    label: "Account updated",
+    description: "A user row changed.",
+    source: "server",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  "account.deleted": {
+    label: "Account deleted",
+    description: "A user deleted their account.",
+    source: "server",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  "session.created": {
+    label: "Signed in",
+    description: "A session started: sign-in, or sign-up's first session.",
+    source: "server",
+    category: "account",
+    goal: true,
+    properties: [],
+  },
+  "session.deleted": {
+    label: "Session ended",
+    description: "Sign-out or a revoked session.",
+    source: "server",
+    category: "account",
+    goal: false,
+    properties: [],
+  },
+  "organization.created": {
+    label: "Created an organisation",
+    description: "A new organisation was created.",
+    source: "server",
+    category: "organization",
+    goal: true,
+    properties: ["organizationId"],
+  },
+  "organization.updated": {
+    label: "Organisation updated",
+    description: "An organisation's name or slug changed.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId"],
+  },
+  "organization.deleted": {
+    label: "Organisation deleted",
+    description: "An organisation was deleted.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId"],
+  },
+  "organization.member_added": {
+    label: "Member added",
+    description: "Someone joined an organisation.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId", "role"],
+  },
+  "organization.member_removed": {
+    label: "Member removed",
+    description: "Someone left or was removed from an organisation.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId", "role"],
+  },
+  "organization.member_role_updated": {
+    label: "Member role changed",
+    description: "A member's role changed.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId", "role"],
+  },
+  "organization.invitation_created": {
+    label: "Invited a teammate",
+    description: "An invitation to an organisation was sent.",
+    source: "server",
+    category: "organization",
+    goal: true,
+    properties: ["organizationId", "role"],
+  },
+  "organization.invitation_accepted": {
+    label: "Accepted an invitation",
+    description: "An invitation was accepted.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId", "role"],
+  },
+  "organization.invitation_cancelled": {
+    label: "Invitation cancelled",
+    description: "An invitation was cancelled.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId"],
+  },
+  "organization.invitation_rejected": {
+    label: "Invitation rejected",
+    description: "An invitation was rejected.",
+    source: "server",
+    category: "organization",
+    goal: false,
+    properties: ["organizationId"],
+  },
+  "billing.checkout_started": {
+    label: "Started checkout",
+    description: "A Stripe Checkout session was created.",
+    source: "server",
+    category: "billing",
+    goal: true,
+    properties: ["organizationId", "plan"],
+  },
+  "billing.subscribed": {
+    label: "Subscribed",
+    description: "Checkout completed and the subscription started.",
+    source: "server",
+    category: "billing",
+    goal: true,
+    properties: money,
+  },
+  "billing.cancelled": {
+    label: "Cancelled",
+    description: "A subscription was deleted in Stripe.",
+    source: "server",
+    category: "billing",
+    goal: false,
+    properties: ["organizationId", "plan"],
+  },
+  "billing.payment_failed": {
+    label: "Payment failed",
+    description: "An invoice payment failed.",
+    source: "server",
+    category: "billing",
+    goal: false,
+    properties: money,
+  },
+  "affiliate.referred_signup": {
+    label: "Referred sign-up",
+    description: "Someone signed up through an affiliate.",
+    source: "server",
+    category: "affiliate",
+    goal: false,
+    properties: ["affiliateId"],
+  },
+  "affiliate.referred_subscription": {
+    label: "Referred subscription",
+    description: "A referred organisation paid its first invoice.",
+    source: "server",
+    category: "affiliate",
+    goal: false,
+    properties: ["affiliateId", ...money],
+  },
+  "affiliate.commission_earned": {
+    label: "Commission earned",
+    description: "A commission above zero was written for an affiliate.",
+    source: "server",
+    category: "affiliate",
+    goal: false,
+    properties: ["affiliateId", "currency", "amount"],
+  },
+} as const satisfies Record<string, Definition>;
+
+export type AnalyticsEventName = keyof typeof analyticsEvents;
+type Events = typeof analyticsEvents;
+export type ServerEventName = {
+  [K in AnalyticsEventName]: Events[K]["source"] extends "server" ? K : never;
+}[AnalyticsEventName];
+export type ClientEventName = {
+  [K in AnalyticsEventName]: Events[K]["source"] extends "client" ? K : never;
+}[AnalyticsEventName];
+
+export const analyticsEventDefinition = (name: string) =>
+  Object.hasOwn(analyticsEvents, name)
+    ? (analyticsEvents[name as AnalyticsEventName] as Definition)
+    : null;
+
+export const isGoalEvent = (name: string) =>
+  analyticsEventDefinition(name)?.goal === true;
+
+export type EventPropertyValue = string | number | boolean | null;
+export type EventProperties = Record<string, EventPropertyValue>;
+
+const sensitive = /password|token|secret|email|authorization|cookie/i;
+
+/**
+ * Keeps the properties the registry allows for this event, scalar values
+ * only, strings cut short. Unknown events keep nothing.
+ */
+export function eventProperties(
+  name: string,
+  properties: Record<string, unknown> | undefined,
+): EventProperties {
+  const allowed = analyticsEventDefinition(name)?.properties ?? [];
+  const kept: EventProperties = {};
+  if (!properties) return kept;
+  for (const key of allowed) {
+    const value = properties[key];
+    if (sensitive.test(key) || value === undefined) continue;
+    if (typeof value === "string")
+      kept[key] = value.slice(0, analyticsLimits.text);
+    else if (
+      value === null ||
+      typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))
+    )
+      kept[key] = value;
+  }
+  return kept;
+}
+
+const text = z.string().max(analyticsLimits.text * 4);
+
+// What the browser posts to /api/events. Names are checked against the
+// registry on the server; unknown ones are dropped, not refused.
+export const analyticsIngestSchema = z.object({
+  events: z
+    .array(
+      z.object({
+        name: z.string().max(80),
+        // How long ago it happened, in ms, by the browser's clock: the server
+        // dates it from its own clock, so a wrong client clock can't move it.
+        age: z.number().int().min(0).max(86_400_000).optional(),
+        sessionId: z
+          .string()
+          .regex(/^[A-Za-z0-9-]{8,64}$/)
+          .optional(),
+        path: text.optional(),
+        referrer: text.optional(),
+        properties: z
+          .record(
+            z.string().max(60),
+            z.union([z.string(), z.number(), z.boolean(), z.null()]),
+          )
+          .optional(),
+      }),
+    )
+    .max(analyticsLimits.batch),
+});
+export type AnalyticsIngest = z.infer<typeof analyticsIngestSchema>;
+
+// A goal: one event, or several combined with any or all. A step can narrow
+// a page view by its path, or a link click by its address.
+export const goalFilterSchema = z.object({
+  op: z.enum(["equals", "starts_with"]),
+  value: z.string().trim().min(1).max(analyticsLimits.text),
+});
+export type GoalFilter = z.infer<typeof goalFilterSchema>;
+
+export const goalStepSchema = z
+  .object({
+    name: z.string().refine(isGoalEvent, "Choose an event that can be a goal"),
+    filter: goalFilterSchema.optional(),
+  })
+  .refine(
+    (step) => !step.filter || analyticsEventDefinition(step.name)?.goalFilter,
+    { message: "This event can't be narrowed", path: ["filter"] },
+  )
+  .refine(
+    (step) =>
+      analyticsEventDefinition(step.name)?.goalFilter !== "path" ||
+      !step.filter ||
+      step.filter.value.startsWith("/"),
+    { message: "Start the path with /", path: ["filter", "value"] },
+  );
+export type GoalStep = z.infer<typeof goalStepSchema>;
+
+export const eventGoalShape = {
+  match: z.enum(["any", "all"]),
+  events: z.array(goalStepSchema).min(1).max(analyticsLimits.goalSteps),
+};
+export const eventGoalSchema = z.object(eventGoalShape);
+export type EventGoal = z.infer<typeof eventGoalSchema>;
+
+/** Does this event, with its path and properties, satisfy the step? */
+export function stepMatches(
+  step: GoalStep,
+  event: { name: string; path?: string | null; properties?: EventProperties },
+) {
+  if (step.name !== event.name) return false;
+  if (!step.filter) return true;
+  const field = analyticsEventDefinition(step.name)?.goalFilter;
+  const value =
+    field === "path"
+      ? event.path
+      : field === "href"
+        ? event.properties?.href
+        : null;
+  if (typeof value !== "string") return false;
+  return step.filter.op === "equals"
+    ? value === step.filter.value
+    : value.startsWith(step.filter.value);
+}
+
+/** How a goal reads in a sentence: "Signed up or Clicked a link to /pricing". */
+export function describeGoal(goal: EventGoal) {
+  const steps = goal.events.map((step) => {
+    const definition = analyticsEventDefinition(step.name);
+    const label = definition?.label ?? step.name;
+    if (!step.filter) return label;
+    const where = definition?.goalFilter === "href" ? "to" : "on";
+    const how = step.filter.op === "equals" ? "" : "anything under ";
+    return `${label} ${where} ${how}${step.filter.value}`;
+  });
+  return steps.join(goal.match === "all" ? " and " : " or ");
+}
+
+const count = z.number().int().nonnegative();
+
+export const analyticsOverviewSchema = z.object({
+  days: z.number().int(),
+  totals: z.object({
+    visitors: count,
+    sessions: count,
+    pageViews: count,
+    bounces: count,
+    bounceRate: z.number(),
+    pagesPerSession: z.number(),
+    events: count,
+  }),
+  daily: z.array(
+    z.object({
+      day: z.string(),
+      visitors: count,
+      sessions: count,
+      pageViews: count,
+      bounces: count,
+    }),
+  ),
+  pages: z.array(
+    z.object({
+      path: z.string(),
+      views: count,
+      visitors: count,
+      // Sessions that started on this page, and how many of them bounced.
+      entrances: count,
+      bounceRate: z.number(),
+    }),
+  ),
+  referrers: z.array(z.object({ host: z.string(), sessions: count })),
+  // Every registered event, including ones never seen.
+  events: z.array(
+    z.object({
+      name: z.string(),
+      count: count,
+      visitors: count,
+      lastSeenAt: z.string().nullable(),
+    }),
+  ),
+});
+export type AnalyticsOverview = z.infer<typeof analyticsOverviewSchema>;
+
+// The measured baseline: of the visitors who viewed a page, how many then
+// reached the goal.
+export const analyticsConversionQuerySchema = z.object({
+  path: z.string().regex(/^\//).max(analyticsLimits.text),
+  goal: eventGoalSchema,
+  days: z.number().int().min(1).max(90).default(analyticsLimits.baselineDays),
+});
+export type AnalyticsConversionQuery = z.input<
+  typeof analyticsConversionQuerySchema
+>;
+
+export const analyticsConversionSchema = z.object({
+  path: z.string(),
+  days: z.number().int(),
+  visitors: count,
+  converted: count,
+  rate: z.number(),
+  visitorsPerDay: z.number(),
+  // Whether enough visitors were measured to trust the rate.
+  reliable: z.boolean(),
+});
+export type AnalyticsConversion = z.infer<typeof analyticsConversionSchema>;

@@ -2,6 +2,16 @@
 
 ## 2026-11-28
 
+### See who visits, what they do and who bounces (PRD 31) · New
+- Admin → Analytics shows visitors, sessions, page views and bounce rate for the last 7, 30 or
+  90 days, a chart by day, your top pages with their bounce rates, and the sites that send you
+  visitors.
+- Every event the product sends is listed with what it means and how often it happened, so you
+  can see what is measured at a glance.
+- It's measured on your own database, so it works with no analytics account. PostHog still gets
+  every event when you set a key.
+- Try it: Admin → Analytics.
+
 ### Go from clone to live in one sitting · New
 - A getting-started guide walks through every step: your own copy, the local database, your
   admin account, the marketing site, a deploy to Railway and your own domain.

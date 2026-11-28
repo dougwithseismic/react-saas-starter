@@ -16,7 +16,6 @@ import {
   opensAdmin,
 } from "@repo/contracts";
 import type { Context } from "hono";
-import { setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -30,12 +29,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Experiments } from "./service.js";
-import {
-  isBot,
-  visitorCookie,
-  visitorCookieMaxAge,
-  visitorId,
-} from "./visitor.js";
+import { ensureVisitor } from "./visitor.js";
 
 const experimentParams = z.object({ experimentId: z.string().min(1).max(200) });
 const variantParams = experimentParams.extend({
@@ -73,18 +67,7 @@ export function experimentRoutes(
   // or a bot.
   async function visitor(c: Context<AppEnv>) {
     const headers = c.req.raw.headers;
-    const bot = isBot(headers.get("user-agent"));
-    let id = visitorId(headers.get("cookie"));
-    if (!id && !bot) {
-      id = crypto.randomUUID();
-      setCookie(c, visitorCookie, id, {
-        httpOnly: true,
-        sameSite: "Lax",
-        secure: env.NODE_ENV === "production",
-        path: "/",
-        maxAge: visitorCookieMaxAge,
-      });
-    }
+    const { id, bot } = ensureVisitor(c, env.NODE_ENV === "production");
     const session = headers.get("cookie")
       ? await auth.api.getSession({ headers })
       : null;

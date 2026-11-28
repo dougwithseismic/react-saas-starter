@@ -19,6 +19,10 @@ import {
   type AgentToolServices,
   startingTools,
 } from "./modules/agent-tools/tools.js";
+import {
+  createEventStore,
+  type EventStore,
+} from "./modules/analytics/store.js";
 import type { Auth } from "./modules/auth/auth.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
@@ -46,6 +50,7 @@ export function createApp(
   givenBilling?: Billing,
   affiliates: Affiliates = createAffiliates(db, env, { logger }),
   experiments: Experiments = createExperiments(db, { logger }),
+  events: EventStore = createEventStore(db, { logger }),
 ) {
   const billing =
     givenBilling ??
@@ -111,7 +116,10 @@ export function createApp(
   });
   const routes = app.route(
     "/",
-    apiRoutes(db, auth, env, billing, affiliates, experiments, { handbook }),
+    apiRoutes(db, auth, env, billing, affiliates, experiments, {
+      handbook,
+      events,
+    }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
   app.route(

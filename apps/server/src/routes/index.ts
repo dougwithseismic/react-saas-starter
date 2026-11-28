@@ -13,6 +13,12 @@ import {
 import type { Affiliates } from "../modules/affiliates/service.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { createAgentTools } from "../modules/agent-tools/service.js";
+import { createMetrics } from "../modules/analytics/metrics.js";
+import { analyticsRoutes } from "../modules/analytics/routes.js";
+import {
+  createEventStore,
+  type EventStore,
+} from "../modules/analytics/store.js";
 import type { Auth } from "../modules/auth/auth.js";
 import { authRoutes } from "../modules/auth/routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
@@ -37,7 +43,8 @@ export function apiRoutes(
   {
     pages = createPages(db),
     handbook,
-  }: { pages?: Pages; handbook?: Handbook } = {},
+    events = createEventStore(db),
+  }: { pages?: Pages; handbook?: Handbook; events?: EventStore } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
@@ -49,6 +56,7 @@ export function apiRoutes(
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", pageRoutes(auth, pages))
     .route("/api", experimentRoutes(auth, experiments, env))
+    .route("/api", analyticsRoutes(auth, events, createMetrics(db), env))
     .route(
       "/api",
       agentToolRoutes(

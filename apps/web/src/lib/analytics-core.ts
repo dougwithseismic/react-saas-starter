@@ -26,7 +26,9 @@ export function analyticsPath(path: string) {
       .replace(/\/organisations\/[^/]+/, "/organisations/:id") ?? "/"
   );
 }
-export function createClientAnalytics(plugins: ClientAnalyticsPlugin[] = []) {
+export function createClientAnalytics<Event extends string = string>(
+  plugins: ClientAnalyticsPlugin[] = [],
+) {
   let identity: string | null = null;
   function each(callback: (plugin: ClientAnalyticsPlugin) => void) {
     for (const plugin of plugins) {
@@ -46,7 +48,7 @@ export function createClientAnalytics(plugins: ClientAnalyticsPlugin[] = []) {
         } catch {}
       }
     },
-    track(event: string, properties: EventProperties = {}) {
+    track(event: Event, properties: EventProperties = {}) {
       each((plugin) => plugin.track(event, sanitizeProperties(properties)));
     },
     identify(userId: string | null) {
