@@ -29,8 +29,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { overviewOptions } from "../analytics/queries";
+import { type ContentSort, overviewOptions } from "../analytics/queries";
 import { count, percent, shortDay } from "../experiments/queries";
+import { ContentView } from "./content-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
 
 function Section({
@@ -283,7 +284,11 @@ export default function AdminAnalyticsPage() {
   const search = useSearch({ from: "/admin/analytics" });
   const navigate = useNavigate({ from: "/admin/analytics" });
   const days: AnalyticsWindow = search.days ?? 30;
-  const overview = useQuery(overviewOptions(days));
+  const view = search.view ?? "traffic";
+  const overview = useQuery({
+    ...overviewOptions(days),
+    enabled: view === "traffic",
+  });
   const data = overview.data;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -318,7 +323,48 @@ export default function AdminAnalyticsPage() {
         </Segmented>
       </ListToolbar>
       <div className="min-h-0 flex-1 overflow-auto">
-        {overview.isError ? (
+        <div className="px-5 pt-5">
+          <Segmented
+            type="single"
+            aria-label="View"
+            value={view}
+            className="w-auto"
+            onValueChange={(value) =>
+              value &&
+              void navigate({
+                search: (prev) => ({
+                  days: prev.days,
+                  view: value === "content" ? "content" : undefined,
+                }),
+              })
+            }
+          >
+            <SegmentedItem value="traffic" className="px-2.5">
+              Traffic
+            </SegmentedItem>
+            <SegmentedItem value="content" className="px-2.5">
+              Content
+            </SegmentedItem>
+          </Segmented>
+        </div>
+        {view === "content" ? (
+          <ContentView
+            days={days}
+            page={search.page}
+            sort={search.sort ?? "value"}
+            onPage={(page) =>
+              void navigate({ search: (prev) => ({ ...prev, page }) })
+            }
+            onSort={(sort: ContentSort) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  sort: sort === "value" ? undefined : sort,
+                }),
+              })
+            }
+          />
+        ) : overview.isError ? (
           <div className="p-5">
             <QueryError
               error={overview.error}

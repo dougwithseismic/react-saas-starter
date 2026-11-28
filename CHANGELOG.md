@@ -2,6 +2,21 @@
 
 ## 2026-11-29
 
+### See which pages bring in customers (PRD 38) · New
+- Every visitor's first page, the site that sent them and their campaign tags are kept, then
+  credited to their account when they sign up and to their organisation when it first pays.
+- Admin → Analytics → Content lists each page with its new visitors, how many went on or left,
+  and the sign-ups and paying customers whose first page it was. Pages nobody has changed in
+  six months are flagged as stale.
+- A funnel follows first visits through trying a tool or a download to signing up and paying.
+  Choose a page to see the funnel for visitors who landed there.
+- The user and organisation panels in the admin show where each one first came from.
+- Try it: Admin → Analytics → Content.
+
+### Comparison summary reads properly with one even row · Fixed
+- With one row the same on both sides, a narrowed comparison now says "The other one is the
+  same on both".
+
 ### Comparison pages and case studies (PRD 37) · New
 - Three new site blocks: a comparison matrix with an honest verdict for each side on every row,
   an alternatives list with what each option is best for, and a case study with the result in

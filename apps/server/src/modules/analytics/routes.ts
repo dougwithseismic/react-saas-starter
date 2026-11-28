@@ -1,10 +1,14 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  analyticsContentSchema,
   analyticsConversionQuerySchema,
   analyticsConversionSchema,
   analyticsIngestSchema,
   analyticsOverviewSchema,
   analyticsWindowSchema,
+  contentQuerySchema,
+  firstTouchQuerySchema,
+  firstTouchResponseSchema,
   opensAdmin,
 } from "@repo/contracts";
 import { z } from "zod";
@@ -20,6 +24,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import { ensureVisitor } from "../experiments/visitor.js";
+import type { Attribution } from "./attribution.js";
 import type { Metrics } from "./metrics.js";
 import { clientEvents, type EventStore } from "./store.js";
 
@@ -37,6 +42,7 @@ export function analyticsRoutes(
   store: EventStore,
   metrics: Metrics,
   env: Pick<Environment, "NODE_ENV" | "APP_ORIGIN">,
+  attribution: Pick<Attribution, "forUser" | "forOrganization">,
   limits = ingestLimit,
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -132,5 +138,53 @@ export function analyticsRoutes(
         },
       }),
       async (c) => c.json(await metrics.conversion(c.req.valid("json")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/content",
+        tags,
+        security: signedIn,
+        request: { query: contentQuerySchema },
+        responses: {
+          200: {
+            description:
+              "The content report: per page, new visitors who first landed on it, sessions that viewed it, went on from it or left from it, and the sign-ups and paying organisations whose first page it was, with stale pages flagged; and the funnel from first visit through a tool or download to sign-up and payment, optionally for one landing page",
+            content: json(analyticsContentSchema),
+          },
+          400: errorResponse("The request is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const query = c.req.valid("query");
+        const days = analyticsWindowSchema.parse(query.days);
+        return c.json(await metrics.content({ days, page: query.page }), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/first-touch",
+        tags,
+        security: signedIn,
+        request: { query: firstTouchQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Where an account or organisation first came from: landing page, referring site and campaign tags. Null when it arrived before first touch was kept, or without a stored visit.",
+            content: json(firstTouchResponseSchema),
+          },
+          400: errorResponse("The request is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { userId, organizationId } = c.req.valid("query");
+        const firstTouch = userId
+          ? await attribution.forUser(userId)
+          : await attribution.forOrganization(organizationId ?? "");
+        return c.json({ firstTouch }, 200);
+      },
     );
 }

@@ -67,7 +67,9 @@ test("a comparison shows every row and narrows to where the two differ", async (
     table.getByRole("rowheader", { name: /yours to change and keep/ }),
   ).toHaveCount(0);
   await expect(
-    page.getByText(/ahead on 8, Building it yourself on 2/),
+    page.getByText(
+      "The starter is ahead on 8, Building it yourself on 2. The other one is the same on both.",
+    ),
   ).toBeVisible();
   await page.getByRole("button", { name: "All 11" }).click();
   await expect(rows).toHaveCount(12);

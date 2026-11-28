@@ -6,6 +6,7 @@ import { withClientIp } from "./lib/client-ip.js";
 import { createLogger } from "./lib/logger.js";
 import { createAffiliates } from "./modules/affiliates/service.js";
 import { createAnalytics } from "./modules/analytics/analytics.js";
+import { createAttribution } from "./modules/analytics/attribution.js";
 import { createEventStore } from "./modules/analytics/store.js";
 import { createAuth } from "./modules/auth/auth.js";
 import { missingEmailSettings } from "./modules/auth/email.js";
@@ -32,10 +33,11 @@ const experiments = createExperiments(db, {
   logger,
   appOrigin: env.APP_ORIGIN,
 });
+const attribution = createAttribution(db, { logger });
 const billing = createBilling(db, env, {
   analytics,
   logger,
-  hooks: combineHooks(affiliates.hooks, experiments.hooks),
+  hooks: combineHooks(affiliates.hooks, experiments.hooks, attribution.hooks),
 });
 const app = createApp(
   db,
@@ -46,6 +48,8 @@ const app = createApp(
   affiliates,
   experiments,
   events,
+  undefined,
+  attribution,
 );
 const server = serve({
   fetch: (request, bindings) =>

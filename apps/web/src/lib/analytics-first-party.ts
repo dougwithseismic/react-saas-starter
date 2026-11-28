@@ -3,7 +3,7 @@
  * /api/events, our own table, whether or not PostHog is set up. The session
  * id lives in sessionStorage and rotates after 30 minutes without an event.
  */
-import { analyticsLimits } from "@repo/contracts";
+import { analyticsLimits, type UtmKey, utmKeys } from "@repo/contracts";
 import type { ClientAnalyticsPlugin, EventProperties } from "./analytics-core";
 
 type Queued = {
@@ -65,20 +65,36 @@ export function send(events: Sent[], endpoint = "/api/events") {
   }).catch(() => {});
 }
 
+/** The utm_* tags of a query string, or null when it has none. */
+export function campaignTags(query: string) {
+  const params = new URLSearchParams(query);
+  const tags: Partial<Record<UtmKey, string>> = {};
+  for (const key of utmKeys) {
+    const value = params.get(key)?.trim();
+    // A tag holding an email address is personal data: leave it out.
+    if (value && !value.includes("@"))
+      tags[key] = value.slice(0, analyticsLimits.text);
+  }
+  return Object.keys(tags).length ? tags : null;
+}
+
 export function firstPartyPlugin(
   options: {
     send?: (events: Sent[]) => void;
     path?: () => string;
     referrer?: () => string;
+    search?: () => string;
   } = {},
 ): ClientAnalyticsPlugin & { flush(): void } {
   const deliver = options.send ?? send;
   const path = options.path ?? (() => window.location.pathname);
   const referrer = options.referrer ?? (() => document.referrer);
+  const search = options.search ?? (() => window.location.search);
   let queue: Queued[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
-  // document.referrer never changes in a single-page app: send it with the
-  // first page view only, so a later session isn't credited to it.
+  // document.referrer never changes in a single-page app: send it, and the
+  // campaign tags of the address the visitor arrived on, with the first page
+  // view only, so a later session isn't credited to them.
   let referred = false;
 
   function flush() {
@@ -116,6 +132,8 @@ export function firstPartyPlugin(
       if (name === "page_viewed" && !referred) {
         referred = true;
         if (referrer()) event.referrer = referrer();
+        const tags = campaignTags(search());
+        if (tags) event.properties = { ...event.properties, ...tags };
       }
       queue.push(event);
       if (queue.length >= analyticsLimits.batch) flush();

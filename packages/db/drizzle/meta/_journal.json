@@ -127,6 +127,13 @@
       "when": 1795906930035,
       "tag": "0017_audience",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795908688774,
+      "tag": "0018_measuring-content",
+      "breakpoints": true
     }
   ]
 }

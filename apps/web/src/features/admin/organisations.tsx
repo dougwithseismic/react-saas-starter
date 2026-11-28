@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { QueryError } from "../../components/query-state";
 import { formatDate } from "../billing/copy";
+import { FirstTouchSection } from "./first-touch";
 import {
   EmptyRow,
   Fact,
@@ -147,6 +148,7 @@ export default function AdminOrganisationsPage() {
               here.
             </p>
           </PanelSection>
+          <FirstTouchSection subject={{ organizationId: selected.id }} />
         </Inspector>
       )}
     </div>

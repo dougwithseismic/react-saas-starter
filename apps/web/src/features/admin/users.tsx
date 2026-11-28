@@ -46,6 +46,7 @@ import { authClient, unwrap } from "../../lib/auth-client";
 import { friendlyAuthError } from "../auth/errors";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
+import { FirstTouchSection } from "./first-touch";
 import {
   EmptyRow,
   Fact,
@@ -497,6 +498,7 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
           </PanelSection>
           {canAct && <UserActions user={user.data} onChanged={refresh} />}
           <UserSessions user={user.data} canAct={canAct} onChanged={update} />
+          <FirstTouchSection subject={{ userId: id }} />
           <PanelSection title="Organisations">
             {user.data.memberships.length === 0 ? (
               <p className="pl-2.5 text-muted-foreground">
