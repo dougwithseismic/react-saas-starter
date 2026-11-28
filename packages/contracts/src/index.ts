@@ -8,6 +8,11 @@ export const userSchema = z.object({
   image: z.string().nullable().optional(),
 });
 export const accountResponseSchema = z.object({ user: userSchema });
+// A shared read-only login the sign-in page offers, for a public demo.
+export const demoAccountResponseSchema = z.object({
+  account: z.object({ email: z.email(), password: z.string() }).nullable(),
+});
+export type DemoAccountResponse = z.infer<typeof demoAccountResponseSchema>;
 export const healthResponseSchema = z.object({
   status: z.enum(["ok", "ready", "unavailable"]),
 });

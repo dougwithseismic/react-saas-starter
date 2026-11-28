@@ -42,7 +42,9 @@
         "STRIPE_PRICE_PRO",
         "STRIPE_PRICE_TEAM",
         "AFFILIATES_READ_TOKEN",
-        "MCP_URL"
+        "MCP_URL",
+        "DEMO_EMAIL",
+        "DEMO_PASSWORD"
       ]
     },
     "@repo/db#build": {

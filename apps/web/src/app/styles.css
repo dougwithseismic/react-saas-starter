@@ -105,6 +105,27 @@
     flex-wrap: wrap;
     gap: 15px;
   }
+  .demo-login {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--fr-divider);
+    border-radius: var(--fr-radius-card);
+  }
+  .demo-login dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    margin: 0;
+  }
+  .demo-login dt {
+    color: var(--fr-text-secondary);
+  }
+  .demo-login dd {
+    margin: 0;
+    font-family: var(--fr-font-mono, ui-monospace, monospace);
+    user-select: all;
+  }
   .shell {
     min-height: 100vh;
     display: grid;

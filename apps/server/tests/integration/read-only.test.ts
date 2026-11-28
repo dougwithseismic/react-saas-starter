@@ -79,6 +79,25 @@ test("viewers see the admin panel but can't change anything", {
     );
     assert.equal(promoted.role, "viewer");
 
+    // The sign-in page's demo login: only when configured, and only for a
+    // viewer, so pointing it at an admin shows nothing.
+    const demoPassword = "demo-password-for-tests";
+    const demoFor = async (email?: string) => {
+      const demoApp = createApp(db, auth, {
+        ...env,
+        DEMO_EMAIL: email,
+        DEMO_PASSWORD: email ? demoPassword : undefined,
+      });
+      const response = await demoApp.request("/api/demo-account");
+      return (await status(response, 200)).account;
+    };
+    assert.equal(await demoFor(), null);
+    assert.deepEqual(await demoFor(`VIEWER-${suffix}@example.com`), {
+      email: `VIEWER-${suffix}@example.com`,
+      password: demoPassword,
+    });
+    assert.equal(await demoFor(`admin-${suffix}@example.com`), null);
+
     // Viewers read every admin report.
     for (const path of [
       "/api/admin/overview",

@@ -7,6 +7,8 @@
   editor, but nothing they change saves, their own account included.
 - Good for a public demo login, or a teammate who only needs the numbers.
 - Try it: Admin → Users, pick a user, then Role → Viewer.
+- A public demo can show that login on the sign-in page, with a button that signs straight in.
+  Try it: the sign-in page at starter.withseismic.com.
 
 ### Give the API and the MCP endpoint hosts of their own · New
 - Point `api.<your domain>` and `mcp.<your domain>` at the web service and set two variables:

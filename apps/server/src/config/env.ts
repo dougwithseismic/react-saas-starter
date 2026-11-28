@@ -90,6 +90,16 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.url().optional(),
   ),
+  // A shared demo login shown on the sign-in page. It's offered only while
+  // that account's role is "viewer", so an admin's password is never shown.
+  DEMO_EMAIL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.email().optional(),
+  ),
+  DEMO_PASSWORD: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(12).optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

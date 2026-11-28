@@ -82,6 +82,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_PRICE_PRO` | Stripe price id for Pro. Comma separate older prices after the current one to keep their subscribers on Pro. |
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
+| `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
 
 ## web
 

@@ -55,6 +55,12 @@ for a public site:
 UPDATE "user" SET role = 'viewer' WHERE email = 'demo@example.com';
 ```
 
+Then set `DEMO_EMAIL` and `DEMO_PASSWORD` on the server, and the sign-in page shows that login
+with a "Sign in to the demo" button. `GET /api/demo-account` (`modules/demo/routes.ts`, public)
+returns `{ account: { email, password } | null }`; it answers null unless both are set and the
+account's role is `viewer`, so pointing it at an admin, or promoting the demo account, shows
+nothing. The form is in `apps/web/src/features/auth/forms.tsx`.
+
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
 Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` or
 `viewer` is 403 ("Only admins can open the admin panel"), and so is a viewer's write. Otherwise it

@@ -1,11 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { demoAccountResponseSchema } from "@repo/contracts";
 import { Button, Feedback, Panel } from "@repo/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { analytics } from "../../lib/analytics";
+import { api } from "../../lib/api";
 import { authClient, unwrap } from "../../lib/auth-client";
 import { publishAuthChange } from "../../lib/auth-events";
 export function AuthForm({
@@ -55,8 +57,19 @@ export function AuthForm({
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  // A public demo offers its read-only login here (DEMO_EMAIL, DEMO_PASSWORD).
+  const demo = useQuery({
+    queryKey: ["demo-account"],
+    queryFn: ({ signal }) =>
+      api("/api/demo-account", demoAccountResponseSchema, signal),
+    enabled: mode === "sign-in",
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const demoAccount = demo.data?.account ?? null;
   const mutation = useMutation({
     mutationFn: async (data: z.infer<typeof schema>) => {
       const email = data.email ?? "",
@@ -128,6 +141,32 @@ export function AuthForm({
           }
           notice={notice}
         />
+        {mode === "sign-in" && demoAccount && (
+          <section className="demo-login" aria-label="Demo account">
+            <p>
+              <strong>Try the demo.</strong> This account can open everything,
+              the admin panel included, but can't change anything.
+            </p>
+            <dl>
+              <dt>Email</dt>
+              <dd>{demoAccount.email}</dd>
+              <dt>Password</dt>
+              <dd>{demoAccount.password}</dd>
+            </dl>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={mutation.isPending}
+              onClick={() => {
+                setValue("email", demoAccount.email);
+                setValue("password", demoAccount.password);
+                mutation.mutate(demoAccount);
+              }}
+            >
+              Sign in to the demo
+            </Button>
+          </section>
+        )}
         {!invalidReset && (
           <form onSubmit={handleSubmit((data) => mutation.mutate(data))}>
             {Object.entries(errors).map(([field, error]) => (

@@ -53,6 +53,8 @@ services:
       STRIPE_PRICE_TEAM: ${STRIPE_PRICE_TEAM:-}
       AFFILIATES_READ_TOKEN: ${AFFILIATES_READ_TOKEN:-}
       MCP_URL: ${MCP_URL:-}
+      DEMO_EMAIL: ${DEMO_EMAIL:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

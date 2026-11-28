@@ -14,6 +14,7 @@ import type { Auth } from "../modules/auth/auth.js";
 import { authRoutes } from "../modules/auth/routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
+import { demoRoutes } from "../modules/demo/routes.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
   createExperiments,
@@ -38,6 +39,7 @@ export function apiRoutes(
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
+    .route("/api", demoRoutes(db, env))
     .route("/api", billingRoutes(auth, billing))
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
