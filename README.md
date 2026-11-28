@@ -1,5 +1,25 @@
 # React SaaS Starter
 
+## Screenshots
+
+The marketing site, edited in the browser and styled per site:
+
+| Home | Pricing |
+| --- | --- |
+| ![Marketing home page](docs/screenshots/site-home.webp) | ![Pricing page](docs/screenshots/site-pricing.webp) |
+
+The app and admin panel follow the system's light or dark setting, or the Theme menu in the app's sidebar:
+
+| | Light | Dark |
+| --- | --- | --- |
+| **Admin overview** | ![Admin overview, light](docs/screenshots/admin-overview-light.webp) | ![Admin overview, dark](docs/screenshots/admin-overview-dark.webp) |
+| **Page editor** | ![Page editor, light](docs/screenshots/page-editor-light.webp) | ![Page editor, dark](docs/screenshots/page-editor-dark.webp) |
+| **Experiment results** | ![Experiment results, light](docs/screenshots/admin-experiment-light.webp) | ![Experiment results, dark](docs/screenshots/admin-experiment-dark.webp) |
+| **Affiliate dashboard** | ![Affiliate dashboard, light](docs/screenshots/affiliate-dashboard-light.webp) | ![Affiliate dashboard, dark](docs/screenshots/affiliate-dashboard-dark.webp) |
+| **Affiliate admin** | ![Affiliate admin, light](docs/screenshots/admin-affiliates-light.webp) | ![Affiliate admin, dark](docs/screenshots/admin-affiliates-dark.webp) |
+| **Handbook** | ![Handbook at Admin, Docs, light](docs/screenshots/admin-docs-light.webp) | ![Handbook at Admin, Docs, dark](docs/screenshots/admin-docs-dark.webp) |
+| **Agent tools** | ![Agent tools at Admin, Agents, light](docs/screenshots/admin-agents-light.webp) | ![Agent tools at Admin, Agents, dark](docs/screenshots/admin-agents-dark.webp) |
+
 ## Deploy on Railway
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie)
