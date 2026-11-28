@@ -122,6 +122,10 @@ export const affiliateApplicationSchema = z.object({
     .trim()
     .min(1, "Say where payouts should go")
     .max(500, "Keep it under 500 characters"),
+  // The group from a join link (/affiliates?group=<slug>), and the token
+  // from an invite (/affiliates?invite=<token>). An invite wins.
+  group: z.string().trim().toLowerCase().max(40).optional(),
+  invite: z.string().trim().max(100).optional(),
 });
 export type AffiliateApplication = z.infer<typeof affiliateApplicationSchema>;
 export const payoutSettingsSchema = affiliateApplicationSchema.pick({
@@ -181,6 +185,14 @@ export const commissionSchema = z.object({
 });
 export type Commission = z.infer<typeof commissionSchema>;
 
+// The group an affiliate is in, as other DTOs mention it.
+export const groupRefSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+});
+export type GroupRef = z.infer<typeof groupRefSchema>;
+
 export const ownAffiliateSchema = z.object({
   id: z.string(),
   status: affiliateStatusSchema,
@@ -192,8 +204,13 @@ export const ownAffiliateSchema = z.object({
   payoutDetails: z.string(),
   appliedAt: z.string(),
   decidedAt: z.string().nullable(),
+  group: groupRefSchema,
+  // The main short link, /r/<code>, which lands on the group's landing page.
+  shortLink: z.string().nullable(),
 });
 export const affiliateOverviewSchema = z.object({
+  // The terms that apply to this person: their group's (or their own rate)
+  // over the program's. Before applying, the default group's.
   terms: affiliateTermsSchema,
   affiliate: ownAffiliateSchema.nullable(),
   stats: affiliateStatsSchema.nullable(),
@@ -218,6 +235,7 @@ export const adminAffiliateSchema = z.object({
   payoutMethod: payoutMethodSchema,
   appliedAt: z.string(),
   decidedAt: z.string().nullable(),
+  group: groupRefSchema,
   stats: affiliateStatsSchema,
   // The percent they earn now, and whether an admin set it for them.
   commissionPercent: z.number(),
@@ -239,6 +257,9 @@ export const affiliateDecisions = [
 ] as const;
 export const affiliateDecisionSchema = z.object({
   decision: z.enum(affiliateDecisions),
+  // On approve: the group to put them in. Without it they stay in the group
+  // they applied to.
+  groupId: z.string().min(1).max(200).optional(),
 });
 export type AffiliateDecision = (typeof affiliateDecisions)[number];
 // Commissions across affiliates, newest first, for the admin pages.
@@ -371,9 +392,12 @@ export const commissionRateSchema = z.object({
   commissionMonths: z.number().int().positive().max(1200).nullable(),
 });
 export type CommissionRate = z.infer<typeof commissionRateSchema>;
+// Where a rate comes from: the affiliate's own, their group's, or the terms.
+export const rateSources = ["affiliate", "group", "program"] as const;
 // The rate in force for an affiliate, and whether it's their own.
 export const affiliateRateSchema = commissionRateSchema.extend({
   custom: z.boolean(),
+  source: z.enum(rateSources),
   changedAt: z.string().nullable(),
   changedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
@@ -423,6 +447,54 @@ export const landingPageSchema = z.object({
   path: z.string(),
   title: z.string(),
 });
+// ---------------------------------------------------------------------------
+// Groups, short links and invites (PRD 30).
+
+// A path on this site: starts with one /, no spaces or backslashes. It may
+// carry a query and a fragment, so a link can land deep in a page.
+export const sitePathSchema = z
+  .string()
+  .trim()
+  .max(500, "Keep it under 500 characters")
+  .regex(/^\/(?![/\\])[^\s\\]*$/, "Use a path on this site, starting with /");
+// Short links live at /r/<key>. A key is also the link's campaign tag, so
+// it follows the tag's rules, at least three characters long.
+export const shortLinkPrefix = "/r/";
+export const linkKeySchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z0-9][a-z0-9-]{2,31}$/,
+    "Use 3 to 32 lowercase letters, digits or -, starting with a letter or digit",
+  );
+export const affiliateLinkSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  // The full short link, ready to share.
+  url: z.string(),
+  destination: z.string(),
+  createdAt: z.string(),
+  visits: z.number().int(),
+  signups: z.number().int(),
+  customers: z.number().int(),
+  earnings: z.array(
+    z.object({ currency: z.string(), amount: z.number().int() }),
+  ),
+});
+export type AffiliateLink = z.infer<typeof affiliateLinkSchema>;
+export const linkListSchema = z.object({
+  links: z.array(affiliateLinkSchema),
+  // How many links the affiliate may make themselves (their group's limit).
+  maxLinks: z.number().int(),
+});
+export const createLinkSchema = z.object({
+  key: linkKeySchema,
+  destination: sitePathSchema,
+});
+export type CreateLink = z.infer<typeof createLinkSchema>;
+export const updateLinkSchema = z.object({ destination: sitePathSchema });
+
 export const affiliateDashboardSchema = z.object({
   // UTC days, oldest first; every series has one value per day.
   days: z.array(z.string()),
@@ -441,6 +513,9 @@ export const affiliateDashboardSchema = z.object({
   tags: z.array(tagStatsSchema),
   pages: z.array(landingPageSchema),
   notifications: notificationSettingsSchema,
+  group: groupRefSchema,
+  links: z.array(affiliateLinkSchema),
+  maxLinks: z.number().int(),
 });
 export type AffiliateDashboard = z.infer<typeof affiliateDashboardSchema>;
 
@@ -500,5 +575,125 @@ export const adminAffiliateDetailSchema = z.object({
   rateHistory: z.array(rateChangeSchema),
   flags: z.array(affiliateFlagSchema),
   tags: z.array(tagStatsSchema),
+  links: z.array(affiliateLinkSchema),
 });
 export type AdminAffiliateDetail = z.infer<typeof adminAffiliateDetailSchema>;
+
+// How people join a group. review: they apply and an admin decides. auto:
+// they're approved on applying. invite: only people with an invite join.
+export const groupApplicationModes = ["review", "auto", "invite"] as const;
+export const groupApplicationModeSchema = z.enum(groupApplicationModes);
+export type GroupApplicationMode = z.infer<typeof groupApplicationModeSchema>;
+export const groupSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z0-9][a-z0-9-]{1,39}$/,
+    "Use 2 to 40 lowercase letters, digits or -, starting with a letter or digit",
+  );
+export const groupSettingsSchema = z.object({
+  name: z.string().trim().min(1, "Name the group").max(80),
+  description: z.string().trim().max(500),
+  // null: the program's terms.
+  rate: commissionRateSchema.nullable(),
+  cookieDays: z.number().int().positive().max(3650).nullable(),
+  applications: groupApplicationModeSchema,
+  landingPath: sitePathSchema,
+  maxLinks: z.number().int().min(0).max(100),
+});
+export type GroupSettings = z.infer<typeof groupSettingsSchema>;
+export const createGroupSchema = groupSettingsSchema.partial().extend({
+  name: groupSettingsSchema.shape.name,
+  slug: groupSlugSchema,
+});
+export type CreateGroup = z.infer<typeof createGroupSchema>;
+export const updateGroupSchema = groupSettingsSchema.partial();
+export type UpdateGroup = z.infer<typeof updateGroupSchema>;
+export const affiliateGroupSchema = groupRefSchema.extend({
+  description: z.string(),
+  rate: commissionRateSchema.nullable(),
+  cookieDays: z.number().int().nullable(),
+  applications: groupApplicationModeSchema,
+  landingPath: z.string(),
+  maxLinks: z.number().int(),
+  isDefault: z.boolean(),
+  archivedAt: z.string().nullable(),
+  // Affiliates in the group now, by status that counts (not closed).
+  members: z.number().int(),
+  // Where people apply to this group.
+  joinLink: z.string(),
+  // What a member earns, with the program's terms filled in.
+  effective: z.object({
+    commissionPercent: z.number(),
+    commissionMonths: z.number().int().nullable(),
+    cookieDays: z.number().int(),
+  }),
+});
+export type AffiliateGroup = z.infer<typeof affiliateGroupSchema>;
+export const groupListSchema = z.object({
+  groups: z.array(affiliateGroupSchema),
+});
+export const groupDetailSchema = z.object({
+  group: affiliateGroupSchema,
+  rateHistory: z.array(rateChangeSchema),
+  members: z.array(adminAffiliateSchema),
+});
+export type GroupDetail = z.infer<typeof groupDetailSchema>;
+export const setGroupSchema = z.object({ groupId: z.string().min(1).max(200) });
+
+export const inviteStatuses = [
+  "pending",
+  "accepted",
+  "expired",
+  "revoked",
+] as const;
+export const inviteStatusSchema = z.enum(inviteStatuses);
+export type InviteStatus = z.infer<typeof inviteStatusSchema>;
+// Invites last this many days.
+export const inviteDays = 30;
+export const affiliateInviteSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  group: groupRefSchema,
+  // The join link with the invite's token, to copy or resend.
+  link: z.string(),
+  status: inviteStatusSchema,
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  acceptedAt: z.string().nullable(),
+  invitedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+export type AffiliateInvite = z.infer<typeof affiliateInviteSchema>;
+export const inviteListSchema = z.object({
+  invites: z.array(affiliateInviteSchema),
+});
+export const createInviteSchema = z.object({
+  email: z.email("Use an email address").max(200),
+  // Without one, the default group.
+  groupId: z.string().min(1).max(200).optional(),
+});
+export type CreateInvite = z.infer<typeof createInviteSchema>;
+
+// The program as someone about to apply sees it, from a join link or an
+// invite. Public: no names or addresses beyond the group's own.
+export const programQuerySchema = z.object({
+  group: z.string().max(40).optional(),
+  invite: z.string().max(100).optional(),
+});
+export const publicProgramSchema = z.object({
+  terms: affiliateTermsSchema,
+  group: z
+    .object({
+      slug: z.string(),
+      name: z.string(),
+      description: z.string(),
+      applications: groupApplicationModeSchema,
+    })
+    .nullable(),
+  // Set when the request carried an invite: whether it can still be used.
+  invite: z
+    .object({ status: inviteStatusSchema, expiresAt: z.string() })
+    .nullable(),
+});
+export type PublicProgram = z.infer<typeof publicProgramSchema>;

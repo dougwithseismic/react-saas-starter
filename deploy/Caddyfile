@@ -44,7 +44,7 @@
 		import api
 	}
 
-	@backend path /api /api/* /docs /docs/* /openapi.json /health /health/*
+	@backend path /api /api/* /r/* /docs /docs/* /openapi.json /health /health/*
 	handle @backend {
 		import api
 	}

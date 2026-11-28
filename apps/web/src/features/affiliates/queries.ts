@@ -6,8 +6,13 @@ import {
   affiliateOverviewSchema,
   applicationListSchema,
   type CommissionStatus,
+  groupDetailSchema,
+  groupListSchema,
+  inviteListSchema,
+  linkListSchema,
   payoutListSchema,
   programOverviewSchema,
+  publicProgramSchema,
   statementSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -77,3 +82,45 @@ export const affiliateDetailOptions = (affiliateId: string) =>
         signal,
       ),
   });
+
+// The program as a join link or an invite shows it, before applying.
+export const programOptions = (query: { group?: string; invite?: string }) => {
+  const params = new URLSearchParams();
+  if (query.invite) params.set("invite", query.invite);
+  else if (query.group) params.set("group", query.group);
+  const qs = params.toString();
+  return queryOptions({
+    queryKey: ["affiliates", "program", qs],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/affiliates/program${qs ? `?${qs}` : ""}`,
+        publicProgramSchema,
+        signal,
+      ),
+  });
+};
+export const ownLinksPath = "/api/affiliates/me/links";
+export const ownLinksOptions = queryOptions({
+  queryKey: ["affiliates", "me", "links"],
+  queryFn: ({ signal }) => api(ownLinksPath, linkListSchema, signal),
+});
+
+export const groupsOptions = queryOptions({
+  queryKey: [...adminKey, "groups"],
+  queryFn: async ({ signal }) =>
+    (await api(`${adminPath}/groups`, groupListSchema, signal)).groups,
+});
+export const groupPath = (groupId: string) =>
+  `${adminPath}/groups/${encodeURIComponent(groupId)}`;
+export const groupDetailOptions = (groupId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "group", groupId],
+    queryFn: ({ signal }) => api(groupPath(groupId), groupDetailSchema, signal),
+  });
+export const invitesOptions = queryOptions({
+  queryKey: [...adminKey, "invites"],
+  queryFn: async ({ signal }) =>
+    (await api(`${adminPath}/invites`, inviteListSchema, signal)).invites,
+});
+export const affiliateLinksPath = (affiliateId: string) =>
+  `${adminPath}/${encodeURIComponent(affiliateId)}/links`;

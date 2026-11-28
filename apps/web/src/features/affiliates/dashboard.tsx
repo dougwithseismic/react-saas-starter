@@ -24,6 +24,7 @@ import {
 } from "@repo/ui";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { formatDate, formatMoney } from "./copy";
+import { CopyButton, type LinkHandlers, LinksPanel } from "./links";
 
 const count = (value: number) => value.toLocaleString("en-GB");
 export const percentOf = (share: number | null) =>
@@ -135,10 +136,12 @@ export function buildLink(
 
 function LinkBuilder({
   link,
+  shortLink,
   code,
   pages,
 }: {
   link: string;
+  shortLink: string | null;
   code: string;
   pages: AffiliateDashboard["pages"];
 }) {
@@ -152,6 +155,24 @@ function LinkBuilder({
   const built = buildLink(origin, path, code, tag);
   return (
     <Panel title="Your link">
+      {shortLink && (
+        <>
+          <label>
+            Your main link
+            <input
+              value={shortLink}
+              readOnly
+              onFocus={(event) => event.target.select()}
+            />
+          </label>
+          <div className="actions">
+            <CopyButton text={shortLink} />
+          </div>
+          <p className="helper">
+            Or build a link to any page, with a tag to tell your places apart:
+          </p>
+        </>
+      )}
       <label>
         Landing page
         <select
@@ -210,7 +231,7 @@ function LinkBuilder({
               .catch(() => setCopied(false));
           }}
         >
-          {copied ? "Copied" : "Copy link"}
+          {copied ? "Copied" : "Copy this link"}
         </Button>
       </div>
     </Panel>
@@ -302,14 +323,19 @@ function Notifications({
 export function GrowthDashboard({
   dashboard,
   link,
+  shortLink = null,
   code,
   busy = false,
+  links,
   onNotifications,
 }: {
   dashboard: AffiliateDashboard;
   link: string | null;
+  shortLink?: string | null;
   code: string | null;
   busy?: boolean;
+  // Handlers for the short links panel; left out while links can't be made.
+  links?: LinkHandlers;
   onNotifications: (next: NotificationSettings) => void;
 }) {
   const { rate } = dashboard;
@@ -368,11 +394,30 @@ export function GrowthDashboard({
           {rate.commissionMonths === null
             ? "for as long as each customer pays"
             : `for ${rate.commissionMonths} months per customer`}
-          {rate.custom ? ", agreed for you." : "."}
+          {rate.source === "affiliate"
+            ? ", agreed for you."
+            : rate.source === "group"
+              ? `, the ${dashboard.group.name} rate.`
+              : "."}
         </p>
       </Panel>
       {link && code && (
-        <LinkBuilder link={link} code={code} pages={dashboard.pages} />
+        <LinkBuilder
+          link={link}
+          shortLink={shortLink}
+          code={code}
+          pages={dashboard.pages}
+        />
+      )}
+      {link && links && (
+        <LinksPanel
+          links={dashboard.links}
+          maxLinks={dashboard.maxLinks}
+          pages={dashboard.pages}
+          origin={new URL(link).origin}
+          busy={busy}
+          {...links}
+        />
       )}
       <section className="wide">
         <Panel title="Campaign tags">

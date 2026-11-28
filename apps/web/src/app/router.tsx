@@ -56,6 +56,7 @@ import {
   captureReferral,
   sendReferralVisit,
 } from "../features/affiliates/referral";
+import { affiliateJoinSearch } from "../features/affiliates/search";
 import { AgentTools } from "../features/agent-tools/provider";
 import { sessionOptions } from "../features/auth/queries";
 import { PaymentBanner } from "../features/billing/banner";
@@ -332,6 +333,7 @@ const affiliates = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/affiliates",
   component: AffiliatePage,
+  validateSearch: (search) => affiliateJoinSearch.parse(search),
 });
 // The admin panel has its own Framer-style chrome. The role only decides what
 // is shown; the server refuses every admin call from anyone else.

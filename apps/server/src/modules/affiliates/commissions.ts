@@ -74,8 +74,10 @@ type Options = {
 };
 
 // The rate an affiliate earned at, at a moment: the latest rate an admin set
-// for them before it, or the program's terms. A change applies to invoices
-// paid after it, as a change to the terms does.
+// for them before it; or else the rate of the group they were in then (the
+// default group when they hadn't been moved), as it stood then; or else the
+// program's terms. A change applies to invoices paid after it, as a change
+// to the terms does.
 export async function rateAt(
   reader: Pick<Database, "select">,
   affiliateId: string,
@@ -93,12 +95,43 @@ export async function rateAt(
     )
     .orderBy(desc(schema.affiliateRateChanges.changedAt))
     .limit(1);
-  return (
-    change?.rate ?? {
-      commissionPercent: terms.commissionPercent,
-      commissionMonths: terms.commissionMonths,
-    }
-  );
+  if (change?.rate) return change.rate;
+  const [membership] = await reader
+    .select({ groupId: schema.affiliateGroupMemberships.groupId })
+    .from(schema.affiliateGroupMemberships)
+    .where(
+      and(
+        eq(schema.affiliateGroupMemberships.affiliateId, affiliateId),
+        lte(schema.affiliateGroupMemberships.changedAt, at),
+      ),
+    )
+    .orderBy(desc(schema.affiliateGroupMemberships.changedAt))
+    .limit(1);
+  const [fallback] = membership
+    ? [membership]
+    : await reader
+        .select({ groupId: schema.affiliateGroups.id })
+        .from(schema.affiliateGroups)
+        .where(eq(schema.affiliateGroups.isDefault, true))
+        .limit(1);
+  if (fallback) {
+    const [groupChange] = await reader
+      .select({ rate: schema.affiliateGroupRateChanges.rate })
+      .from(schema.affiliateGroupRateChanges)
+      .where(
+        and(
+          eq(schema.affiliateGroupRateChanges.groupId, fallback.groupId),
+          lte(schema.affiliateGroupRateChanges.changedAt, at),
+        ),
+      )
+      .orderBy(desc(schema.affiliateGroupRateChanges.changedAt))
+      .limit(1);
+    if (groupChange?.rate) return groupChange.rate;
+  }
+  return {
+    commissionPercent: terms.commissionPercent,
+    commissionMonths: terms.commissionMonths,
+  };
 }
 type Listener<T> = (
   event: T,

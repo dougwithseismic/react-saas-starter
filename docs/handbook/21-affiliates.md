@@ -1,6 +1,6 @@
 ---
 title: Affiliates
-summary: The affiliate program, from application and referral link through campaign tags, attribution, commissions on paid invoices, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
+summary: The affiliate program, from application and referral link through groups with their own rates, invites, short links, campaign tags, attribution, commissions on paid invoices, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
 area: Product
 order: 21
 ---
@@ -15,8 +15,15 @@ set number of months. Commissions wait out a refund window, then become payable.
 admin opens the statement, pays affiliates outside the app (bank, PayPal or Wise) and records
 each payout.
 
-Affiliates get a dashboard with 30-day trends, conversion, balances, a link builder and
-per-tag numbers, and emails when their application is decided, they earn and they're paid.
+Affiliates belong to **groups**, each a plan with its own rate, cookie length, way of joining
+(review, automatic approval or invite only), landing page and short-link allowance. Each group
+has a join link (`/affiliates?group=<slug>`), and admins can invite people by email straight
+into a group. Affiliates get a short main link (`/r/<code>`) and can make named short links
+(`/r/<key>`) to any page, deep links included.
+
+Affiliates get a dashboard with 30-day trends, conversion, balances, a link builder, their
+short links and per-tag numbers, and emails when their application is decided, they earn and
+they're paid.
 Admins get a program overview, can give one affiliate their own rate, and judge flags raised
 for self-referral or a high refund rate. The marketing site has a Partner program page
 (`/partners`) whose numbers come from the live terms.
@@ -33,10 +40,44 @@ and GBP. Set your own before inviting anyone.
 page, the partner page and the server read the same object. A change applies to new
 commissions only; each commission stores the rate it was written with.
 
+**Groups** (`groups.ts`, table `affiliate_groups`) carry the settings that differ between kinds
+of affiliate. Every affiliate is in exactly one; `affiliates.group_id` null means the default
+group. Migration `0009` seeds the default group with id `default` ("Everyone"), and
+`ensureDefault()` puts it back if it is missing.
+
+| Setting | Meaning |
+| --- | --- |
+| `rate` | `commissionPercent` and `commissionMonths`, or null for the terms |
+| `cookieDays` | how long a visit through a member's link counts, or null for the terms |
+| `applications` | `review` (an admin decides), `auto` (approved on applying) or `invite` (only invitees join; anyone else gets 403) |
+| `landingPath` | where the main short link `/r/<code>` lands |
+| `maxLinks` | how many short links a member may make themselves (0 to 100); admins aren't limited |
+
+Exactly one group is the default (a partial unique index on `is_default`). Making another the
+default first writes the old default into the membership history of everyone still in it, so
+their past invoices keep the old group's rate. The default group can't be archived, and a group
+with members who aren't closed or rejected can't be archived either (409). An archived group's
+join link stops working.
+
+**Rates resolve per invoice**, at its paid time (`rateAt` in `commissions.ts`):
+
+1. the affiliate's own rate, if the latest `affiliate_rate_changes` row at that time sets one;
+2. otherwise the rate of the group they were in then (`affiliate_group_memberships`, falling
+   back to the default group), from the latest `affiliate_group_rate_changes` row at that time;
+3. otherwise the terms.
+
+So a new group rate, a move to another group and a new own rate all apply to payments after
+the change, and earlier commissions keep theirs. The admin views show where a rate comes from
+(`rate.source`: `affiliate`, `group` or `program`).
+
 **Applications.** Any signed-in user applies at `/affiliates` with a pitch, an optional website
-and payout details (`affiliateApplicationSchema`). Every user with `role = 'admin'` is emailed
-that an application is waiting. An admin decides with
-`POST /api/admin/affiliates/{affiliateId}/decision`:
+and payout details (`affiliateApplicationSchema`). A join link adds `group=<slug>` and an invite
+adds `invite=<token>`; the form shows that group's name, description and terms from
+`GET /api/affiliates/program?group=|invite=` (public, 404 for an unknown or archived group or an
+unknown invite). A `review` application emails every user with `role = 'admin'`; `auto` and
+invite applications are approved at once and email nobody but the affiliate. An admin decides
+with `POST /api/admin/affiliates/{affiliateId}/decision`, optionally with a `groupId` to approve
+someone into a different group:
 
 | Decision | From | To |
 | --- | --- | --- |
@@ -50,6 +91,31 @@ suspended affiliate's link stops counting and new invoices earn nothing; what th
 already still approves and gets paid. When an affiliate deletes their account, the affiliate
 plugin sets the row to `closed`, unlinks the user and clears website, pitch and payout details.
 Commissions and payouts stay so the books add up.
+
+**Invites** (`invites.ts`, table `affiliate_invites`). `POST /api/admin/affiliates/invites`
+with an email and a group emails a link (`/affiliates?invite=<token>`) that works for 30 days
+(`inviteDays`). It only works for someone signed in with that address, so a forwarded link lets
+nobody else in (403). Using it approves the person into the invite's group, even an invite-only
+one, and also lifts an application that is still waiting. A new invite to the same address
+withdraws the earlier unused one; `DELETE /api/admin/affiliates/invites/{inviteId}` withdraws
+one by hand (409 once used). Inviting someone who is already approved or paused is a 409: move
+their group instead.
+
+**Short links** (`links.ts`, table `affiliate_links`). `GET /r/<key>` is served by the API
+outside `/api` (Caddy's `@backend` matcher and the Vite dev proxy both send `/r/*` to it). A
+live link of an approved affiliate counts a visit under the link's key as the campaign tag,
+sets the `affiliate_ref` cookie for the affiliate's group's `cookieDays` and answers 302 to
+`APP_ORIGIN` plus the link's destination. A destination is a path on the site
+(`sitePathSchema`: one leading `/`, no spaces or backslashes), so it may carry a query and a
+`#fragment` to land deep in a page, and can't point at another site, `/r/` or `/api`. Because
+the key is the tag, a link's numbers are its tag's numbers. `/r/<code>` is every affiliate's
+main link and lands on their group's `landingPath` with no tag. Keys are 3 to 32 lowercase
+letters, digits and `-` (`linkKeySchema`), unique across links and affiliate codes. Deleting a
+link stops it working and keeps its key used, so an address already shared never starts
+counting for someone else. Known crawlers and link previewers (`isBot`) are redirected without
+a visit or a cookie; an unknown key or a paused affiliate's link goes to the home page.
+Affiliates manage theirs at `/api/affiliates/me/links` (approved only); admins manage anyone's
+at `/api/admin/affiliates/{affiliateId}/links`.
 
 **Links, tags and the cookie.** `captureReferral` (`apps/web/src/features/affiliates/referral.ts`)
 runs before the router on every page. It removes `ref` and `via` from the address and posts
@@ -71,13 +137,13 @@ cookie is not replaced, so the first touch wins.
 - A new referral is checked for self-referral flags (below).
 - Errors are logged and never block sign-up or organisation creation.
 
-**Rates.** By default every affiliate earns at the terms. An admin can set one affiliate's
-`commissionPercent` and `commissionMonths` with `PUT /api/admin/affiliates/{affiliateId}/rate`;
-`{ "rate": null }` goes back to the terms. Each change is a row in `affiliate_rate_changes`
-with who made it and when, shown as history on the admin's affiliate page. `rateAt` in
-`commissions.ts` uses the latest change at or before the invoice's paid time, so a change
-applies to payments after it, months limit included. The refund window and payout minimums
-always come from the terms.
+**Own rates.** An admin can set one affiliate's `commissionPercent` and `commissionMonths` with
+`PUT /api/admin/affiliates/{affiliateId}/rate`; `{ "rate": null }` drops it, so they earn their
+group's rate again. Each change is a row in `affiliate_rate_changes` with who made it and when,
+shown as history on the admin's affiliate page. Group rate changes are kept the same way in
+`affiliate_group_rate_changes` and shown on the group's page. The refund window and payout
+minimums always come from the terms. `PUT /api/admin/affiliates/{affiliateId}/group` moves an
+affiliate and records the move in `affiliate_group_memberships`.
 
 **Commissions** are written only by billing's invoice listeners (`commissionHooks` in
 `commissions.ts`, passed to billing as `affiliates.hooks`). On `invoicePaid` for an attributed
@@ -157,11 +223,13 @@ While unset, every token is refused.
 
 | Route | Access |
 | --- | --- |
-| `POST /api/affiliates/visits` | public |
-| `GET`, `POST /api/affiliates/me`; `GET /api/affiliates/me/dashboard`; `PATCH /api/affiliates/me/payout`, `/me/notifications` | signed in |
-| `GET /api/admin/affiliates`, `/overview`, `/applications`, `/statements/{month}`, `/statements/{month}/export` | admin session or read token |
-| `GET /api/admin/affiliates/commissions`, `/payouts`, `/flags`, `/{affiliateId}`, `/{affiliateId}/payout-details` | admin session |
-| `POST /api/admin/affiliates/payouts`, `/flags/{flagId}`, `/{affiliateId}/decision`; `PUT /api/admin/affiliates/{affiliateId}/rate` | admin session |
+| `POST /api/affiliates/visits`; `GET /api/affiliates/program`; `GET /r/{key}` | public |
+| `GET`, `POST /api/affiliates/me`; `GET /api/affiliates/me/dashboard`; `PATCH /api/affiliates/me/payout`, `/me/notifications`; `GET`, `POST /api/affiliates/me/links`; `PATCH`, `DELETE /api/affiliates/me/links/{linkId}` | signed in |
+| `GET /api/admin/affiliates`, `/overview`, `/applications`, `/groups`, `/groups/{groupId}`, `/statements/{month}`, `/statements/{month}/export` | admin session or read token |
+| `GET /api/admin/affiliates/commissions`, `/payouts`, `/flags`, `/invites`, `/{affiliateId}`, `/{affiliateId}/payout-details`, `/{affiliateId}/links` | admin session |
+| `POST /api/admin/affiliates/payouts`, `/flags/{flagId}`, `/{affiliateId}/decision`, `/groups`, `/groups/{groupId}/default`, `/groups/{groupId}/archive`, `/invites`, `/{affiliateId}/links`; `PATCH /api/admin/affiliates/groups/{groupId}`, `/{affiliateId}/links/{linkId}`; `PUT /api/admin/affiliates/{affiliateId}/rate`, `/{affiliateId}/group`; `DELETE /api/admin/affiliates/invites/{inviteId}`, `/{affiliateId}/links/{linkId}` | admin session |
+
+`/api/admin/affiliates` and `/applications` take `?group=<id>` to list one group.
 
 `adminAccess` in `access.ts` answers 401 with no session or a wrong token, 403 for a non-admin
 session, and 403 for the token on an admin-only route. Only a `Bearer` header counts as a
@@ -170,52 +238,77 @@ export or the token's views.
 
 **Agent tools.** Four tools in `apps/server/src/modules/agent-tools/tools.ts` reach the program
 through the affiliates service (see [Agent tools](agent-tools)): `get_affiliate_terms`
-(public), `get_my_affiliate_summary` (signed in; the same data as `GET /api/affiliates/me`),
+(public; the default group's terms), `get_my_affiliate_summary` (signed in; the same data as `GET /api/affiliates/me`),
 `list_affiliate_applications` and `decide_affiliate_application` (admins only; the latter takes
 an affiliate id and any of the four decisions, and sends the same decision emails).
 
 **Web.** `/affiliates` (`features/affiliates/page.tsx`) shows the terms, the application,
-status, payout details and recent commissions. For approved and paused affiliates it shows the
-dashboard (`features/affiliates/dashboard.tsx`): trend tiles, conversion, balances and next
-payout, their rate, the link builder (approved only: pick a published page, add a tag, copy),
-the campaign tag table and email switches. Admins use `/admin/affiliates`
-(`features/admin/affiliates.tsx`) with tabs `overview` (the default), `applications`,
-`affiliates`, `commissions`, `statement` and `payouts`. `?tab=affiliates&selected=<id>` opens
-one affiliate's page with the rate editor, rate history, flags and tags
-(`features/admin/affiliate-growth.tsx`, which also holds the overview and flag rows). The tab,
-month and selected affiliate are in the URL (`affiliateAdminSearch` in
-`features/admin/search.ts`).
+status and group, payout details and recent commissions. `?group=` and `?invite=` survive
+sign-in (`affiliateJoinSearch` in `features/affiliates/search.ts`) and turn the form into
+"Join <group>" with that group's terms; an invite-only group without an invite shows no form,
+and a dead link falls back to applying to the program. For approved and paused affiliates it
+shows the dashboard (`features/affiliates/dashboard.tsx`): trend tiles, conversion, balances
+and next payout, their rate and where it comes from, the main short link and link builder
+(approved only: pick a published page, add a tag, copy), the short links panel
+(`features/affiliates/links.tsx`: make, copy, repoint and delete links, each with its numbers,
+up to the group's limit), the campaign tag table and email switches.
+
+Admins use `/admin/affiliates` (`features/admin/affiliates.tsx`) with tabs `overview` (the
+default), `applications`, `affiliates`, `groups`, `invites`, `commissions`, `statement` and
+`payouts`. Every view has its own address:
+
+| URL | Shows |
+| --- | --- |
+| `?tab=groups` | every group with its terms, members and join link, and the new-group form |
+| `?tab=groups&group=<id>` | one group: settings, make default, archive or restore, members, rate history |
+| `?tab=affiliates&group=<id>`, `?tab=applications&group=<id>` | the list narrowed to one group |
+| `?tab=affiliates&selected=<id>` | one affiliate: group, rate editor, rate history, flags, short links, tags |
+| `?tab=invites` | the invite form and every invite with its state, link and withdraw button |
+
+Applications can be approved into another group from the row. The groups and invites tabs live
+in `features/admin/affiliate-groups.tsx`; the affiliate page, overview and flag rows in
+`features/admin/affiliate-growth.tsx`. The search params are `affiliateAdminSearch` in
+`features/admin/search.ts`.
 
 **The partner page.** `/partners` is a site page from the template
 (`packages/contracts/src/site-template/pages/partners.ts`), editable in the site editor like
 any other. Its `AffiliateProgram` block (`apps/web/src/features/site/blocks/pages/program.tsx`)
-draws the rate, months, cookie and payout cards from `affiliateTerms`, so they aren't editable
+draws the rate, months, cookie and payout cards from the default group's terms
+(`GET /api/affiliates/program`, with `affiliateTerms` until it loads), so they aren't editable
 text and can't promise what the program doesn't pay; the heading, steps and button are
 editable. It is `/partners` because `/affiliates` is the app's route. Existing sites get it
 from Admin → Pages → Install site template.
 
 ## Where it lives
 
-- `packages/contracts/src/affiliates.ts`: terms, commission maths, statuses, decisions, campaign tags, rates, flags, notification settings, dashboard and overview DTOs, month helpers.
+- `packages/contracts/src/affiliates.ts`: terms, commission maths, statuses, decisions, campaign tags, rates, flags, notification settings, dashboard and overview DTOs, month helpers, and (PRD 30) groups, short links, invites and the public program.
 - `packages/contracts/src/money.ts`: currency decimals as Stripe counts them.
 - `apps/server/src/modules/affiliates/service.ts`: `createAffiliates`; visits, applications, decisions, statements, CSV, payouts, rates, dashboards, notification settings.
 - `apps/server/src/modules/affiliates/commissions.ts`: `commissionHooks`, `rateAt`, `approveDueCommissions`, refund maths, referred payments.
+- `apps/server/src/modules/affiliates/groups.ts`: groups, the default group, effective terms, moves, rate history.
+- `apps/server/src/modules/affiliates/links.ts`: short links, `isBot`, resolving `/r/<key>`.
+- `apps/server/src/modules/affiliates/invites.ts`: invites, their states and acceptance.
 - `apps/server/src/modules/affiliates/referrals.ts`: the `affiliate_ref` cookie and its tag, visits, sign-up and organisation attribution, account closing.
 - `apps/server/src/modules/affiliates/flags.ts`: email and address signals, the refund-rate check, dismiss and reverse.
 - `apps/server/src/modules/affiliates/notify.ts`: the affiliate and admin emails.
 - `apps/server/src/modules/affiliates/stats.ts`: daily series, per-tag numbers, top affiliates, landing pages.
 - `apps/server/src/modules/affiliates/plugin.ts`: the Better Auth plugin: attribution on sign-up and organisation creation, closing the row on account deletion.
 - `apps/server/src/modules/affiliates/access.ts`: `adminAccess`, `tokenMatches`, `bearerToken`.
-- `apps/server/src/modules/affiliates/routes.ts`: the routes above.
+- `apps/server/src/modules/affiliates/routes.ts`: the routes above, and `shortLinkRoutes` for `/r/{key}` (mounted in `apps/server/src/routes/index.ts`).
+- `deploy/Caddyfile` and `apps/web/vite.config.ts`: send `/r/*` to the API.
 - `apps/server/src/config/env.ts`: `AFFILIATES_READ_TOKEN`, `LOOPS_AFFILIATE_TEMPLATE_ID`.
 - `packages/db/src/schema/affiliates.ts`: `affiliates`, `affiliate_visits`, `affiliate_signups`,
   `affiliate_referrals`, `affiliate_commissions`, `affiliate_payouts`, `affiliate_early_refunds`,
-  `affiliate_rate_changes`, `affiliate_flags`, `affiliate_referred_payments`.
+  `affiliate_rate_changes`, `affiliate_flags`, `affiliate_referred_payments`, `affiliate_groups`,
+  `affiliate_group_rate_changes`, `affiliate_group_memberships`, `affiliate_links`,
+  `affiliate_invites`.
 - `packages/db/drizzle/0007_affiliates-growth.sql`: tags, rates, flags, referred payments and
   email settings. The `affiliate_visits` primary key change was reordered by hand to follow
   the `tag` column it needs.
-- `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `referral.ts`, `queries.ts`, `copy.ts` (terms in words).
-- `apps/web/src/features/admin/affiliates.tsx` and `affiliate-growth.tsx`: the admin tabs, overview, affiliate page, rate editor and flags.
+- `packages/db/drizzle/0009_affiliate-groups.sql`: groups, memberships, group rate history,
+  short links and invites, plus the seeded default group.
+- `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms in words).
+- `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx` and `affiliate-growth.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move, rate editor and flags.
 - `apps/web/src/features/site/blocks/pages/program.tsx` and
   `packages/contracts/src/site-template/pages/partners.ts`: the partner page.
 
@@ -230,12 +323,34 @@ from Admin → Pages → Install site template.
 3. Existing commissions keep their rate and approval date. Affiliates with their own rate keep
    it.
 
+### Set up a group with its own rate
+
+1. Open Admin → Affiliates → Groups and fill in the new-group form: name, slug, description,
+   own rate and cookie (unticked means the terms), how people join, where the main link lands
+   and how many short links each member gets.
+2. You land on the group's page. Copy its join link and share it, or send invites from the
+   Invites tab.
+3. Change the settings there later; a new rate applies to invoices paid from then on. To make
+   it where people land without a join link, press Make default.
+
+### Move an affiliate to another group
+
+1. Open the affiliate (Affiliates tab, or the group's member list) and pick the group in the
+   Group panel. Or approve an application straight into a group from the Applications tab.
+2. Invoices paid from then on earn the new group's rate unless they have their own.
+
 ### Give one affiliate a better rate
 
 1. Open Admin → Affiliates → Affiliates and select the affiliate.
-2. Set the percent and months in the rate editor and save. "Use the program's terms" goes
-   back to the terms.
+2. Set the percent and months in the rate editor and save. "Drop their own rate" goes back to
+   their group's rate.
 3. Invoices paid from then on use the new rate; the change shows in the history.
+
+### Invite someone
+
+1. Open Admin → Affiliates → Invites, enter their email and pick a group.
+2. They get an email with a link that works for 30 days when they're signed in with that
+   address. Copy the link from the list to send it another way, or withdraw it.
 
 ### Judge a flag
 
@@ -278,25 +393,36 @@ from Admin → Pages → Install site template.
 - Flags are for an admin to judge. Don't reject or reverse automatically.
 - Never reassign an organisation's attribution once written; voiding it is the only change.
 - A campaign tag that doesn't parse is dropped, never a reason to refuse the visit.
+- A short link only ever points at a path on this site. Never let a destination be a full URL:
+  `/r/` would become an open redirect.
+- Never reuse a deleted link's key, and keep keys and affiliate codes in one namespace.
+- Every rate change, group move and default switch is recorded with its time, so past
+  invoices keep the rate they were paid at. Don't update a rate in place.
 
 ## Check it
 
-- `pnpm --filter @repo/server exec tsx --test tests/unit/affiliates.test.ts tests/unit/affiliates-growth.test.ts`:
+- `pnpm --filter @repo/server exec tsx --test tests/unit/affiliates.test.ts tests/unit/affiliates-growth.test.ts tests/unit/affiliate-groups.test.ts`:
   commission maths, tax, months, refunds, CSV, decimals, the token and `Bearer` parsing; tag
-  parsing, the cookie, email signals, shared addresses, daily series and the payout date.
+  parsing, the cookie, email signals, shared addresses, daily series and the payout date; site
+  paths, link keys, group slugs and bot detection.
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server test` adds
   `tests/integration/affiliates.test.ts` ("affiliates refer, earn, get approved and get paid")
   and `tests/integration/affiliates-growth.test.ts` ("affiliate growth: tags, dashboards,
   rates, flags and emails"): attribution, signed Stripe events, refunds, chargebacks, approval,
   statements, payouts, tags through to commissions, dashboard numbers, rates before and after a
   change, all three flags with dismiss and reverse, email settings, and 401/403 on every admin
-  route. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
+  route. `tests/integration/affiliate-groups.test.ts` covers groups, rate precedence across
+  group changes, moves and own rates, auto and invite-only joining, invites end to end, short
+  links (limits, validation, the `/r/` redirect, its cookie and bots) and archiving and the
+  default switch. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
   commissions across the shared database.
-- `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx`
+- `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx tests/affiliates-groups.test.tsx`
   and `pnpm --filter @repo/web exec playwright test tests/e2e/affiliates.spec.ts` (tagged
-  visit, application, admin payout, the affiliate dashboard and link builder, and the admin
-  overview, flag dismissal and rate change).
+  visit, application, admin payout, the affiliate dashboard and link builder, the admin
+  overview, flag dismissal and rate change, applying through a join link, and making a group).
 - By hand: make yourself an admin (`UPDATE "user" SET role = 'admin' WHERE email = '...';`),
   apply at `/affiliates` with a second account, approve it at `/admin/affiliates`, build a link
   with a tag on its dashboard, then open the link in a private window and sign up. The
-  affiliate's tag table and the admin overview should count the visit and sign-up.
+  affiliate's tag table and the admin overview should count the visit and sign-up. Then make a
+  group with a higher rate, open its join link with a third account, make a short link to
+  `/pricing#faq` on the new affiliate's dashboard and follow it in a private window.

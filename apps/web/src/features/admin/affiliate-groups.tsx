@@ -1,0 +1,701 @@
+/*
+ * Admin → Affiliates → Groups and Invites. A group is a plan for affiliates:
+ * its own rate, cookie length, how people join, where its links land and
+ * how many short links each member may make. Every view is a URL
+ * (?tab=groups&group=<id>), so a group can be linked to directly.
+ */
+import {
+  type AffiliateGroup,
+  affiliateInviteSchema,
+  type CreateGroup,
+  createGroupSchema,
+  createInviteSchema,
+  type GroupApplicationMode,
+  type GroupDetail,
+  groupApplicationModes,
+  groupDetailSchema,
+  type UpdateGroup,
+  updateGroupSchema,
+} from "@repo/contracts";
+import { Button, ConfirmAction, Feedback, Panel } from "@repo/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { type FormEvent, useState } from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { post, removeReturning } from "../../lib/api";
+import {
+  applicationModeLabels,
+  formatDate,
+  inviteStatusLabels,
+  statusLabels,
+} from "../affiliates/copy";
+import { CopyButton } from "../affiliates/links";
+import {
+  adminKey,
+  adminPath,
+  groupDetailOptions,
+  groupPath,
+  groupsOptions,
+  invitesOptions,
+} from "../affiliates/queries";
+import { rateCopy } from "./affiliate-growth";
+
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
+
+export function groupSummary(group: AffiliateGroup) {
+  const { effective } = group;
+  return [
+    `${rateCopy(effective)}${group.rate ? "" : " (program terms)"}`,
+    `${plural(effective.cookieDays, "day")} cookie${group.cookieDays === null ? " (program terms)" : ""}`,
+    applicationModeLabels[group.applications],
+    `lands on ${group.landingPath}`,
+    `${plural(group.maxLinks, "short link")} each`,
+  ].join(" · ");
+}
+
+// A <select> of the groups that take new members (archived ones are left
+// out unless one is already chosen).
+export function GroupSelect({
+  value,
+  onChange,
+  label = "Group",
+  allLabel,
+  disabled,
+}: {
+  value: string;
+  onChange: (groupId: string) => void;
+  label?: string;
+  // With it, an empty first option for "any group".
+  allLabel?: string;
+  disabled?: boolean;
+}) {
+  const groups = useQuery(groupsOptions);
+  const options = (groups.data ?? []).filter(
+    (group) => !group.archivedAt || group.id === value,
+  );
+  return (
+    <label>
+      {label}
+      <select
+        value={value}
+        disabled={disabled || groups.isPending}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {allLabel !== undefined && <option value="">{allLabel}</option>}
+        {options.map((group) => (
+          <option key={group.id} value={group.id}>
+            {group.name}
+            {group.isDefault ? " (default)" : ""} —{" "}
+            {group.effective.commissionPercent}%
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+// The settings form, for a new group and for editing one. Unticking "own
+// rate" or "own cookie" puts the group back on the program's terms.
+function GroupForm({
+  group,
+  busy,
+  submitLabel,
+  onSubmit,
+}: {
+  group?: AffiliateGroup;
+  busy: boolean;
+  submitLabel: string;
+  onSubmit: (input: CreateGroup | UpdateGroup) => void;
+}) {
+  const [ownRate, setOwnRate] = useState(Boolean(group?.rate));
+  const [ownCookie, setOwnCookie] = useState(group?.cookieDays != null);
+  const [error, setError] = useState("");
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (key: string) => String(form.get(key) ?? "");
+    const months = text("commissionMonths").trim();
+    const input = {
+      name: text("name"),
+      ...(group ? {} : { slug: text("slug") }),
+      description: text("description"),
+      rate: ownRate
+        ? {
+            commissionPercent: Number(text("commissionPercent")),
+            commissionMonths: months === "" ? null : Number(months),
+          }
+        : null,
+      cookieDays: ownCookie ? Number(text("cookieDays")) : null,
+      applications: text("applications") as GroupApplicationMode,
+      landingPath: text("landingPath"),
+      maxLinks: Number(text("maxLinks")),
+    };
+    const parsed = (group ? updateGroupSchema : createGroupSchema).safeParse(
+      input,
+    );
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      setError(
+        issue
+          ? `${issue.path.join(" ") || "Form"}: ${issue.message}`
+          : "Check the form",
+      );
+      return;
+    }
+    setError("");
+    onSubmit(parsed.data);
+  };
+  return (
+    <form noValidate onSubmit={submit}>
+      <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+        <label>
+          Name
+          <input
+            name="name"
+            defaultValue={group?.name}
+            maxLength={80}
+            required
+          />
+        </label>
+        {group ? (
+          <label>
+            Join link
+            <input value={group.joinLink} readOnly />
+          </label>
+        ) : (
+          <label>
+            Slug (in the join link)
+            <input name="slug" maxLength={40} placeholder="creators" required />
+          </label>
+        )}
+      </div>
+      <label>
+        Description (shown to people applying)
+        <textarea
+          name="description"
+          defaultValue={group?.description}
+          rows={2}
+          maxLength={500}
+        />
+      </label>
+      <fieldset className="grid gap-2">
+        <legend>Commission</legend>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 flex-none"
+            checked={ownRate}
+            onChange={(event) => setOwnRate(event.target.checked)}
+          />
+          Its own rate (otherwise the program's terms)
+        </label>
+        {ownRate && (
+          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+            <label>
+              Percent of each payment
+              <input
+                name="commissionPercent"
+                type="number"
+                min={0.01}
+                max={100}
+                step={0.01}
+                defaultValue={group?.effective.commissionPercent}
+                required
+              />
+            </label>
+            <label>
+              Months per customer (blank for as long as they pay)
+              <input
+                name="commissionMonths"
+                type="number"
+                min={1}
+                max={1200}
+                step={1}
+                defaultValue={group?.effective.commissionMonths ?? ""}
+              />
+            </label>
+          </div>
+        )}
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 flex-none"
+            checked={ownCookie}
+            onChange={(event) => setOwnCookie(event.target.checked)}
+          />
+          Its own cookie length
+        </label>
+        {ownCookie && (
+          <label>
+            Days a visit counts
+            <input
+              name="cookieDays"
+              type="number"
+              min={1}
+              max={3650}
+              step={1}
+              defaultValue={group?.effective.cookieDays}
+              required
+            />
+          </label>
+        )}
+      </fieldset>
+      <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
+        <label>
+          How people join
+          <select
+            name="applications"
+            defaultValue={group?.applications ?? "review"}
+          >
+            {groupApplicationModes.map((mode) => (
+              <option key={mode} value={mode}>
+                {applicationModeLabels[mode]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Main link lands on
+          <input
+            name="landingPath"
+            defaultValue={group?.landingPath ?? "/"}
+            maxLength={500}
+            required
+          />
+        </label>
+        <label>
+          Short links each member may make
+          <input
+            name="maxLinks"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            defaultValue={group?.maxLinks ?? 10}
+            required
+          />
+        </label>
+      </div>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={busy}>
+        {submitLabel}
+      </Button>
+      <p className="helper">
+        A new rate applies to commission earned from now on. Commission already
+        earned keeps its rate. An affiliate's own rate beats the group's.
+      </p>
+    </form>
+  );
+}
+
+function GroupList() {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const groups = useQuery(groupsOptions);
+  const create = useMutation({
+    mutationFn: (input: CreateGroup) =>
+      post(`${adminPath}/groups`, groupDetailSchema, input),
+    onSuccess: (data) => {
+      client.setQueryData(groupDetailOptions(data.group.id).queryKey, data);
+      void client.invalidateQueries({ queryKey: adminKey });
+      void navigate({
+        to: "/admin/affiliates",
+        search: { tab: "groups", group: data.group.id },
+      });
+    },
+  });
+  if (groups.isPending) return <Loading />;
+  if (groups.error)
+    return (
+      <QueryError error={groups.error} retry={() => void groups.refetch()} />
+    );
+  return (
+    <div className="card-grid">
+      <section className="wide">
+        <Panel title="Groups">
+          <p className="helper">
+            Each affiliate is in one group. People who join without a group link
+            or an invite go to the default group.
+          </p>
+          <div>
+            {groups.data.map((group) => (
+              <div className="row" key={group.id}>
+                <div>
+                  <Link
+                    to="/admin/affiliates"
+                    search={{ tab: "groups", group: group.id }}
+                  >
+                    <b>{group.name}</b>
+                  </Link>
+                  {group.isDefault && " · default"}
+                  {group.archivedAt && " · archived"}
+                  <p>{groupSummary(group)}</p>
+                  <p>
+                    <Link
+                      to="/admin/affiliates"
+                      search={{ tab: "affiliates", group: group.id }}
+                    >
+                      {plural(group.members, "member")}
+                    </Link>
+                  </p>
+                </div>
+                {!group.archivedAt && (
+                  <div className="actions">
+                    <CopyButton text={group.joinLink} label="Copy join link" />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </section>
+      <section className="wide">
+        <Panel title="New group">
+          <Feedback error={create.error?.message} />
+          <GroupForm
+            busy={create.isPending}
+            submitLabel="Make group"
+            onSubmit={(input) => create.mutate(input as CreateGroup)}
+          />
+        </Panel>
+      </section>
+    </div>
+  );
+}
+
+function GroupView({ groupId }: { groupId: string }) {
+  const client = useQueryClient();
+  const detail = useQuery(groupDetailOptions(groupId));
+  const [notice, setNotice] = useState("");
+  const done = (message: string) => (data: GroupDetail) => {
+    client.setQueryData(groupDetailOptions(groupId).queryKey, data);
+    void client.invalidateQueries({ queryKey: adminKey });
+    setNotice(message);
+  };
+  const save = useMutation({
+    mutationFn: (input: UpdateGroup) =>
+      post(groupPath(groupId), groupDetailSchema, input, "PATCH"),
+    onSuccess: done("Group saved."),
+  });
+  const makeDefault = useMutation({
+    mutationFn: () => post(`${groupPath(groupId)}/default`, groupDetailSchema),
+    onSuccess: done("This is now the default group."),
+  });
+  const archive = useMutation({
+    mutationFn: (archived: boolean) =>
+      post(`${groupPath(groupId)}/archive`, groupDetailSchema, { archived }),
+    onSuccess: (data, archived) =>
+      done(archived ? "Group archived." : "Group restored.")(data),
+  });
+  if (detail.isPending) return <Loading />;
+  if (detail.error)
+    return (
+      <QueryError error={detail.error} retry={() => void detail.refetch()} />
+    );
+  const { group, rateHistory, members } = detail.data;
+  const busy = save.isPending || makeDefault.isPending || archive.isPending;
+  return (
+    <div className="card-grid">
+      <section className="wide">
+        <Feedback
+          error={
+            save.error?.message ??
+            makeDefault.error?.message ??
+            archive.error?.message
+          }
+          notice={notice}
+        />
+        <Panel title={group.name}>
+          <p>{groupSummary(group)}</p>
+          <p>
+            {[
+              group.isDefault && "The default group",
+              group.archivedAt && `Archived ${formatDate(group.archivedAt)}`,
+              plural(group.members, "member"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <div className="actions">
+            {!group.archivedAt && (
+              <CopyButton text={group.joinLink} label="Copy join link" />
+            )}
+            {!group.isDefault && !group.archivedAt && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => makeDefault.mutate()}
+              >
+                Make default
+              </Button>
+            )}
+            {!group.isDefault &&
+              (group.archivedAt ? (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => archive.mutate(false)}
+                >
+                  Restore
+                </Button>
+              ) : (
+                <ConfirmAction
+                  title={`Archive ${group.name}?`}
+                  description="Its join link stops working and it can't take new members. Move its members to another group first."
+                  confirmLabel="Archive group"
+                  disabled={busy}
+                  onConfirm={() => archive.mutate(true)}
+                >
+                  Archive
+                </ConfirmAction>
+              ))}
+          </div>
+          <p>
+            <Link to="/admin/affiliates" search={{ tab: "groups" }}>
+              Back to all groups
+            </Link>
+          </p>
+        </Panel>
+      </section>
+      <section className="wide">
+        <Panel title="Settings">
+          <GroupForm
+            key={`${group.id}:${JSON.stringify(group)}`}
+            group={group}
+            busy={busy}
+            submitLabel="Save group"
+            onSubmit={(input) => {
+              setNotice("");
+              save.mutate(input as UpdateGroup);
+            }}
+          />
+        </Panel>
+      </section>
+      <Panel title="Members">
+        {members.length === 0 ? (
+          <p>Nobody yet. Share the join link or send invites.</p>
+        ) : (
+          <div>
+            {members.map((member) => (
+              <div className="row" key={member.id}>
+                <div>
+                  <Link
+                    to="/admin/affiliates"
+                    search={{ tab: "affiliates", selected: member.id }}
+                  >
+                    <b>{member.name}</b>
+                  </Link>
+                  <p>
+                    {[
+                      statusLabels[member.status],
+                      member.customRate &&
+                        `own rate ${member.commissionPercent}%`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+      <Panel title="Rate history">
+        {rateHistory.length === 0 ? (
+          <p>Always on the program's terms.</p>
+        ) : (
+          <div>
+            {rateHistory.map((change) => (
+              <div className="row" key={change.id}>
+                <div>
+                  <b>
+                    {change.rate
+                      ? rateCopy(change.rate)
+                      : "Back to the program's terms"}
+                  </b>
+                  <p>
+                    {formatDate(change.changedAt)}
+                    {change.changedBy ? ` by ${change.changedBy.name}` : ""}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+export function GroupsTab({ groupId }: { groupId?: string }) {
+  return groupId ? <GroupView groupId={groupId} /> : <GroupList />;
+}
+
+export function InvitesTab() {
+  const client = useQueryClient();
+  const invites = useQuery(invitesOptions);
+  const [groupId, setGroupId] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const send = useMutation({
+    mutationFn: (input: { email: string; groupId?: string }) =>
+      post(`${adminPath}/invites`, affiliateInviteSchema, input),
+    onSuccess: (invite) => {
+      void client.invalidateQueries({ queryKey: invitesOptions.queryKey });
+      setNotice(`Invite sent to ${invite.email}.`);
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: (inviteId: string) =>
+      removeReturning(
+        `${adminPath}/invites/${encodeURIComponent(inviteId)}`,
+        affiliateInviteSchema,
+      ),
+    onSuccess: (invite) => {
+      void client.invalidateQueries({ queryKey: invitesOptions.queryKey });
+      setNotice(`Withdrew the invite to ${invite.email}.`);
+    },
+  });
+  return (
+    <div className="card-grid">
+      <section className="wide">
+        <Feedback
+          error={send.error?.message ?? revoke.error?.message}
+          notice={notice}
+        />
+        <Panel title="Invite an affiliate">
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const parsed = createInviteSchema.safeParse({
+                email: new FormData(form).get("email"),
+                ...(groupId ? { groupId } : {}),
+              });
+              if (!parsed.success) {
+                setError(parsed.error.issues[0]?.message ?? "Check the form");
+                return;
+              }
+              setError("");
+              setNotice("");
+              send.mutate(parsed.data, { onSuccess: () => form.reset() });
+            }}
+          >
+            <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+              <label>
+                Email
+                <input name="email" type="email" maxLength={200} required />
+              </label>
+              <InviteGroupSelect value={groupId} onChange={setGroupId} />
+            </div>
+            {error && (
+              <p className="field-error" role="alert">
+                {error}
+              </p>
+            )}
+            <Button type="submit" disabled={send.isPending}>
+              Send invite
+            </Button>
+          </form>
+          <p className="helper">
+            The invite works for 30 days, only for someone signed in with that
+            address, and joins them to the group without review, even an
+            invite-only group.
+          </p>
+        </Panel>
+      </section>
+      <section className="wide">
+        <Panel title="Invites">
+          {invites.isPending ? (
+            <Loading />
+          ) : invites.error ? (
+            <QueryError
+              error={invites.error}
+              retry={() => void invites.refetch()}
+            />
+          ) : invites.data.length === 0 ? (
+            <p>No invites yet.</p>
+          ) : (
+            <div>
+              {invites.data.map((invite) => (
+                <div className="row" key={invite.id}>
+                  <div>
+                    <b>{invite.email}</b>
+                    <p>
+                      {[
+                        inviteStatusLabels[invite.status],
+                        <Link
+                          key="group"
+                          to="/admin/affiliates"
+                          search={{ tab: "groups", group: invite.group.id }}
+                        >
+                          {invite.group.name}
+                        </Link>,
+                        `sent ${formatDate(invite.createdAt)}${invite.invitedBy ? ` by ${invite.invitedBy.name}` : ""}`,
+                        invite.status === "pending" &&
+                          `expires ${formatDate(invite.expiresAt)}`,
+                        invite.acceptedAt &&
+                          `joined ${formatDate(invite.acceptedAt)}`,
+                      ]
+                        .filter(Boolean)
+                        .flatMap((part, index) =>
+                          index === 0 ? [part] : [" · ", part],
+                        )}
+                    </p>
+                  </div>
+                  {invite.status === "pending" && (
+                    <div className="actions">
+                      <CopyButton text={invite.link} />
+                      <Button
+                        variant="secondary"
+                        disabled={revoke.isPending}
+                        onClick={() => {
+                          setNotice("");
+                          revoke.mutate(invite.id);
+                        }}
+                        aria-label={`Withdraw the invite to ${invite.email}`}
+                      >
+                        Withdraw
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </section>
+    </div>
+  );
+}
+
+function InviteGroupSelect({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (groupId: string) => void;
+}) {
+  const groups = useQuery(groupsOptions);
+  return (
+    <label>
+      Group
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">The default group</option>
+        {(groups.data ?? [])
+          .filter((group) => !group.archivedAt && !group.isDefault)
+          .map((group) => (
+            <option key={group.id} value={group.id}>
+              {group.name} — {group.effective.commissionPercent}%
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+}

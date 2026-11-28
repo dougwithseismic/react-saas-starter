@@ -40,6 +40,8 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 28 — Handbook for builders and their agents at Admin → Docs, with the agent tools page
   and handbook tools
 - [x] PRD 29 — Agent tools over WebMCP and an MCP endpoint, hosted by the backend
+- [~] PRD 30 — Affiliate groups with their own rates and joining rules, invites, short links
+  and deep links, for parity with Dub Partners (pushed 2026-11-28)
 
 ## UX
 

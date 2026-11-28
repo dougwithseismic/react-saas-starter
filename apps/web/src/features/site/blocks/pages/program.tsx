@@ -2,10 +2,13 @@
  * The affiliate program section for the partners page: a filling heading,
  * four terms cards drawn from the program's live terms (rate, how long it
  * lasts, the cookie and payouts), the steps to join and a button to apply.
- * The numbers aren't editable text: they come from the same terms the server
- * pays on, so the page can't promise a rate the program doesn't pay.
+ * The numbers aren't editable text: they come from the default group's terms,
+ * the same ones the server pays on, so the page can't promise a rate the
+ * program doesn't pay. Until they load, the program's built-in terms show.
  */
 import { affiliateTerms } from "@repo/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { programOptions } from "../../../affiliates/queries";
 import { ELink, EText, Reveal } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
 import { defineBlock } from "../../kit/ui";
@@ -61,6 +64,8 @@ export function programFacts(terms = affiliateTerms) {
 }
 
 function AffiliateProgramView({ steps = [] }: AffiliateProgramProps) {
+  const program = useQuery({ ...programOptions({}), staleTime: 300_000 });
+  const terms = program.data?.terms ?? affiliateTerms;
   return (
     <Section className={`bg-white ${PAD_Y}`}>
       <div className={WRAP}>
@@ -68,7 +73,7 @@ function AffiliateProgramView({ steps = [] }: AffiliateProgramProps) {
         <Reveal className="mt-12 @max-[810px]/page:mt-8">
           <Frame>
             <dl className="grid grid-cols-4 gap-[2px] @max-[1280px]/page:grid-cols-2 @max-[810px]/page:grid-cols-1">
-              {programFacts().map((fact) => (
+              {programFacts(terms).map((fact) => (
                 <div
                   key={fact.value}
                   className="flex min-h-[200px] flex-col justify-between gap-6 rounded-[2px] bg-white p-8 @max-[1280px]/page:p-6"

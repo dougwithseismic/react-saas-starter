@@ -2,6 +2,8 @@ import type {
   AffiliateStatus,
   AffiliateTerms,
   CommissionStatus,
+  GroupApplicationMode,
+  InviteStatus,
   PayoutMethod,
 } from "@repo/contracts";
 import { formatMoney } from "../billing/copy";
@@ -42,6 +44,17 @@ export const commissionLabels: Record<CommissionStatus, string> = {
   approved: "Approved",
   paid: "Paid",
   reversed: "Reversed",
+};
+export const applicationModeLabels: Record<GroupApplicationMode, string> = {
+  review: "Apply, then an admin decides",
+  auto: "Approved on applying",
+  invite: "Invite only",
+};
+export const inviteStatusLabels: Record<InviteStatus, string> = {
+  pending: "Waiting",
+  accepted: "Joined",
+  expired: "Expired",
+  revoked: "Withdrawn",
 };
 export const payoutMethodLabels: Record<PayoutMethod, string> = {
   bank: "Bank transfer",

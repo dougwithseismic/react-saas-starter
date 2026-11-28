@@ -37,6 +37,7 @@ import {
   statementOptions,
   statementPath,
 } from "../affiliates/queries";
+import { GroupSelect, GroupsTab, InvitesTab } from "./affiliate-groups";
 import { AffiliateDetailTab, ProgramOverviewTab } from "./affiliate-growth";
 import { type AdminTab, adminTabs, affiliateAdminSearch } from "./search";
 
@@ -44,6 +45,8 @@ const tabNames: Record<AdminTab, string> = {
   overview: "Overview",
   applications: "Applications",
   affiliates: "Affiliates",
+  groups: "Groups",
+  invites: "Invites",
   commissions: "Commissions",
   statement: "Month statement",
   payouts: "Payouts",
@@ -59,8 +62,9 @@ export default function AffiliateAdminPage() {
       <div className="page-title">
         <h1>Affiliate admin</h1>
         <p>
-          See how the program is doing, decide on applications, check flags,
-          follow commissions and record the payouts you make.
+          See how the program is doing, set up groups with their own rates,
+          invite and decide on affiliates, check flags, follow commissions and
+          record the payouts you make.
         </p>
       </div>
       <nav className="tabs" aria-label="Affiliate admin">
@@ -77,13 +81,15 @@ export default function AffiliateAdminPage() {
         ))}
       </nav>
       {tab === "overview" && <ProgramOverviewTab />}
-      {tab === "applications" && <Applications />}
+      {tab === "applications" && <Applications groupId={search.group} />}
       {tab === "affiliates" &&
         (search.selected ? (
           <AffiliateDetailTab affiliateId={search.selected} />
         ) : (
-          <Affiliates />
+          <Affiliates groupId={search.group} />
         ))}
+      {tab === "groups" && <GroupsTab groupId={search.group} />}
+      {tab === "invites" && <InvitesTab />}
       {tab === "commissions" && <Commissions />}
       {tab === "statement" && <Statement month={month} />}
       {tab === "payouts" && <Payouts />}
@@ -97,14 +103,16 @@ function useDecision() {
     mutationFn: ({
       id,
       decision,
+      groupId,
     }: {
       id: string;
       decision: AffiliateDecision;
+      groupId?: string;
     }) =>
       post(
         `${adminPath}/${encodeURIComponent(id)}/decision`,
         adminAffiliateSchema,
-        { decision },
+        { decision, ...(groupId ? { groupId } : {}) },
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: adminKey }),
   });
@@ -119,7 +127,8 @@ function AffiliateFacts({ affiliate }: { affiliate: AdminAffiliate }) {
           affiliate.email,
           statusLabels[affiliate.status],
           payoutMethodLabels[affiliate.payoutMethod],
-          `applied ${formatDate(affiliate.appliedAt)}`,
+          `applied to ${affiliate.group.name}`,
+          formatDate(affiliate.appliedAt),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -136,7 +145,75 @@ function AffiliateFacts({ affiliate }: { affiliate: AdminAffiliate }) {
   );
 }
 
-function Applications() {
+// Narrows a list to one group, from ?group= in the URL, with a way back.
+function GroupFilter({
+  tab,
+  groupId,
+}: {
+  tab: "applications" | "affiliates";
+  groupId?: string;
+}) {
+  const navigate = useNavigate();
+  return (
+    <GroupSelect
+      label="Group"
+      value={groupId ?? ""}
+      allLabel="All groups"
+      onChange={(group) =>
+        void navigate({
+          to: "/admin/affiliates",
+          search: { tab, ...(group ? { group } : {}) },
+        })
+      }
+    />
+  );
+}
+
+function ApplicationRow({
+  affiliate,
+  busy,
+  onDecide,
+}: {
+  affiliate: AdminAffiliate;
+  busy: boolean;
+  onDecide: (decision: AffiliateDecision, groupId?: string) => void;
+}) {
+  const [groupId, setGroupId] = useState(affiliate.group.id);
+  return (
+    <div className="row">
+      <AffiliateFacts affiliate={affiliate} />
+      <div className="actions">
+        <GroupSelect
+          label="Approve into"
+          value={groupId}
+          onChange={setGroupId}
+        />
+        <Button
+          disabled={busy}
+          onClick={() =>
+            onDecide(
+              "approve",
+              groupId !== affiliate.group.id ? groupId : undefined,
+            )
+          }
+          aria-label={`Approve ${affiliate.name}`}
+        >
+          Approve
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => onDecide("reject")}
+          aria-label={`Reject ${affiliate.name}`}
+        >
+          Reject
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Applications({ groupId }: { groupId?: string }) {
   const applications = useQuery(applicationsOptions);
   const decide = useDecision();
   if (applications.isPending) return <Loading />;
@@ -147,38 +224,26 @@ function Applications() {
         retry={() => void applications.refetch()}
       />
     );
+  const shown = groupId
+    ? applications.data.filter((item) => item.group.id === groupId)
+    : applications.data;
   return (
     <Panel title="Applications">
+      <GroupFilter tab="applications" groupId={groupId} />
       <Feedback error={decide.error?.message} />
-      {applications.data.length === 0 ? (
+      {shown.length === 0 ? (
         <p>No applications waiting.</p>
       ) : (
         <div>
-          {applications.data.map((affiliate) => (
-            <div className="row" key={affiliate.id}>
-              <AffiliateFacts affiliate={affiliate} />
-              <div className="actions">
-                <Button
-                  disabled={decide.isPending}
-                  onClick={() =>
-                    decide.mutate({ id: affiliate.id, decision: "approve" })
-                  }
-                  aria-label={`Approve ${affiliate.name}`}
-                >
-                  Approve
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={decide.isPending}
-                  onClick={() =>
-                    decide.mutate({ id: affiliate.id, decision: "reject" })
-                  }
-                  aria-label={`Reject ${affiliate.name}`}
-                >
-                  Reject
-                </Button>
-              </div>
-            </div>
+          {shown.map((affiliate) => (
+            <ApplicationRow
+              key={affiliate.id}
+              affiliate={affiliate}
+              busy={decide.isPending}
+              onDecide={(decision, group) =>
+                decide.mutate({ id: affiliate.id, decision, groupId: group })
+              }
+            />
           ))}
         </div>
       )}
@@ -186,7 +251,7 @@ function Applications() {
   );
 }
 
-function Affiliates() {
+function Affiliates({ groupId }: { groupId?: string }) {
   const affiliates = useQuery(affiliatesOptions);
   const decide = useDecision();
   if (affiliates.isPending) return <Loading />;
@@ -202,14 +267,22 @@ function Affiliates() {
     suspended: ["reinstate", "Reinstate"],
     rejected: ["approve", "Approve"],
   };
+  const shown = groupId
+    ? affiliates.data.filter((item) => item.group.id === groupId)
+    : affiliates.data;
   return (
     <Panel title="Affiliates">
+      <GroupFilter tab="affiliates" groupId={groupId} />
       <Feedback error={decide.error?.message} />
-      {affiliates.data.length === 0 ? (
-        <p>No affiliates yet. Approve an application to add one.</p>
+      {shown.length === 0 ? (
+        <p>
+          {groupId
+            ? "Nobody in this group."
+            : "No affiliates yet. Approve an application or send an invite."}
+        </p>
       ) : (
         <div>
-          {affiliates.data.map((affiliate) => {
+          {shown.map((affiliate) => {
             const action = next[affiliate.status];
             const { stats } = affiliate;
             return (
@@ -225,9 +298,11 @@ function Affiliates() {
                     {[
                       affiliate.email,
                       statusLabels[affiliate.status],
+                      affiliate.group.name,
                       affiliate.code && `code ${affiliate.code}`,
-                      affiliate.customRate &&
-                        `custom rate ${affiliate.commissionPercent}%`,
+                      affiliate.customRate
+                        ? `own rate ${affiliate.commissionPercent}%`
+                        : `${affiliate.commissionPercent}%`,
                       affiliate.openFlags > 0 &&
                         `${affiliate.openFlags} open flag${affiliate.openFlags === 1 ? "" : "s"}`,
                     ]

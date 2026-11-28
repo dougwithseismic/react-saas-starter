@@ -139,7 +139,7 @@ const overview = (
   commissions: [],
   ...overrides,
 });
-const approved: AffiliateOverview["affiliate"] = {
+const approved: NonNullable<AffiliateOverview["affiliate"]> = {
   id: "affiliate_1",
   status: "approved",
   code: "ada-1f2e3d",
@@ -150,6 +150,8 @@ const approved: AffiliateOverview["affiliate"] = {
   payoutDetails: "ada@example.com",
   appliedAt: "2026-09-01T00:00:00.000Z",
   decidedAt: "2026-09-02T00:00:00.000Z",
+  group: { id: "default", slug: "default", name: "Everyone" },
+  shortLink: "http://localhost:4300/r/ada-1f2e3d",
 };
 
 describe("the affiliate page", () => {
@@ -208,8 +210,9 @@ describe("the affiliate page", () => {
       />,
     );
     expect(screen.getByLabelText("Link to share")).toHaveValue(
-      "http://localhost:4300/?ref=ada-1f2e3d",
+      "http://localhost:4300/r/ada-1f2e3d",
     );
+    expect(screen.getByText("Group: Everyone")).toBeInTheDocument();
     expect(screen.getByText("41")).toBeInTheDocument();
     expect(screen.getByText("Paying customers")).toBeInTheDocument();
     expect(screen.getByText("$15.00")).toBeInTheDocument();
@@ -226,7 +229,13 @@ describe("the affiliate page", () => {
     render(
       <AffiliateDetails
         overview={overview({
-          affiliate: { ...approved, status: "applied", code: null, link: null },
+          affiliate: {
+            ...approved,
+            status: "applied",
+            code: null,
+            link: null,
+            shortLink: null,
+          },
           stats: {
             visits: 0,
             signups: 0,

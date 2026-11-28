@@ -118,7 +118,7 @@ mode menu at the top left also switches section and sets the theme (stored in th
 
 Search, page and selected row live in the URL, validated by `adminListSearch` in
 `features/admin/search.ts` (`q`, `page`, `selected`). `experimentListSearch` adds `status`, and
-`affiliateAdminSearch` holds the affiliate tab and month. Query options in
+`affiliateAdminSearch` holds the affiliate tab, month, selected affiliate and group. Query options in
 `features/admin/queries.ts` put the search in the query key and keep the previous page on screen
 while the next loads (`placeholderData`). Pages are the exception: `GET /api/admin/pages`
 returns every page, and `features/admin/pages.tsx` filters by `q` in the browser.

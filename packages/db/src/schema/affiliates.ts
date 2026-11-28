@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -10,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { organization } from "./organizations.js";
@@ -18,6 +20,48 @@ const at = (name: string) => timestamp(name, { withTimezone: true });
 // Money in the currency's smallest unit. bigint, so a large invoice in a
 // currency with big numbers can't overflow and fail the billing webhook.
 const money = (name: string) => bigint(name, { mode: "number" });
+
+// Groups of affiliates on the same deal: a rate, a cookie, how people join
+// and where links land by default. One group is the default, for affiliates
+// who joined without a group. A group that has had members is archived,
+// never deleted, because commissions resolve their rate through it.
+export const affiliateGroups = pgTable(
+  "affiliate_groups",
+  {
+    id: text("id").primaryKey(),
+    // Used in join links: /affiliates?group=<slug>.
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    // The group's rate; null uses the program's terms. Changes are kept in
+    // affiliate_group_rate_changes, which commissions read.
+    rate: jsonb("rate").$type<{
+      commissionPercent: number;
+      commissionMonths: number | null;
+    }>(),
+    // Cookie days for visits through members' links; null uses the terms.
+    cookieDays: integer("cookie_days"),
+    // review (an admin decides), auto (approved on applying) or invite
+    // (only people with an invite can join).
+    applications: text("applications").default("review").notNull(),
+    // Where a member's main link (/r/<code>) lands.
+    landingPath: text("landing_path").default("/").notNull(),
+    // How many short links a member may make themselves.
+    maxLinks: integer("max_links").default(10).notNull(),
+    isDefault: boolean("is_default").default(false).notNull(),
+    archivedAt: at("archived_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("affiliate_groups_default_key")
+      .on(t.isDefault)
+      .where(sql`${t.isDefault}`),
+  ],
+);
 
 // One row per person who applied. The code is given on approval and never
 // changes, so links already shared keep working. When the person deletes
@@ -35,6 +79,9 @@ export const affiliates = pgTable(
     code: text("code").unique(),
     website: text("website"),
     pitch: text("pitch").notNull(),
+    // The group whose rate, cookie and link settings apply. null is the
+    // default group. Changes are kept in affiliate_group_memberships.
+    groupId: text("group_id").references(() => affiliateGroups.id),
     // bank, paypal or wise, and where to send it. Only the affiliate and
     // admins see the details.
     payoutMethod: text("payout_method").notNull(),
@@ -55,7 +102,10 @@ export const affiliates = pgTable(
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  (t) => [index("affiliates_status_idx").on(t.status)],
+  (t) => [
+    index("affiliates_status_idx").on(t.status),
+    index("affiliates_group_idx").on(t.groupId),
+  ],
 );
 
 // Visits through an affiliate's link, counted per UTC day and campaign tag.
@@ -298,4 +348,102 @@ export const affiliateReferredPayments = pgTable(
       t.paidAt,
     ),
   ],
+);
+
+// A group's rate over time: a commission uses the latest change made before
+// its invoice was paid. rate null means the program's terms.
+export const affiliateGroupRateChanges = pgTable(
+  "affiliate_group_rate_changes",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => affiliateGroups.id),
+    rate: jsonb("rate").$type<{
+      commissionPercent: number;
+      commissionMonths: number | null;
+    }>(),
+    changedBy: text("changed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    changedAt: at("changed_at").notNull(),
+  },
+  (t) => [
+    index("affiliate_group_rate_changes_group_idx").on(t.groupId, t.changedAt),
+  ],
+);
+
+// Which group an affiliate was in over time. An affiliate with no row before
+// an invoice was in the default group.
+export const affiliateGroupMemberships = pgTable(
+  "affiliate_group_memberships",
+  {
+    id: text("id").primaryKey(),
+    affiliateId: text("affiliate_id")
+      .notNull()
+      .references(() => affiliates.id, { onDelete: "cascade" }),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => affiliateGroups.id),
+    changedBy: text("changed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    changedAt: at("changed_at").notNull(),
+  },
+  (t) => [
+    index("affiliate_group_memberships_affiliate_idx").on(
+      t.affiliateId,
+      t.changedAt,
+    ),
+  ],
+);
+
+// Short links: /r/<key> lands on `destination`, a path on the site, and
+// counts under the key as the campaign tag. Keys are unique across links and
+// affiliate codes, and a deleted link keeps its key so it can't be reused.
+export const affiliateLinks = pgTable(
+  "affiliate_links",
+  {
+    id: text("id").primaryKey(),
+    affiliateId: text("affiliate_id")
+      .notNull()
+      .references(() => affiliates.id, { onDelete: "cascade" }),
+    key: text("key").notNull().unique(),
+    destination: text("destination").notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+    deletedAt: at("deleted_at"),
+  },
+  (t) => [index("affiliate_links_affiliate_idx").on(t.affiliateId)],
+);
+
+// An invitation to join a group, sent to one email address. Applying with
+// the token, signed in with that address, approves the person at once.
+export const affiliateInvites = pgTable(
+  "affiliate_invites",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull().unique(),
+    email: text("email").notNull(),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => affiliateGroups.id),
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    expiresAt: at("expires_at").notNull(),
+    acceptedAt: at("accepted_at"),
+    affiliateId: text("affiliate_id").references(() => affiliates.id, {
+      onDelete: "set null",
+    }),
+    revokedAt: at("revoked_at"),
+  },
+  (t) => [index("affiliate_invites_email_idx").on(t.email)],
 );

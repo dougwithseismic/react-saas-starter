@@ -6,7 +6,10 @@ import { createLogger } from "../lib/logger.js";
 import { accountRoutes } from "../modules/account/routes.js";
 import { adminRoutes } from "../modules/admin/routes.js";
 import { createAdmin } from "../modules/admin/service.js";
-import { affiliateRoutes } from "../modules/affiliates/routes.js";
+import {
+  affiliateRoutes,
+  shortLinkRoutes,
+} from "../modules/affiliates/routes.js";
 import type { Affiliates } from "../modules/affiliates/service.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { createAgentTools } from "../modules/agent-tools/service.js";
@@ -42,6 +45,7 @@ export function apiRoutes(
     .route("/api", demoRoutes(db, env))
     .route("/api", billingRoutes(auth, billing))
     .route("/api", affiliateRoutes(auth, affiliates, env))
+    .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", pageRoutes(auth, pages))
     .route("/api", experimentRoutes(auth, experiments, env))

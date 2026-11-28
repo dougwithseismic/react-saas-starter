@@ -106,6 +106,17 @@ export function createNotifier(
         ...copy(notice),
       });
     },
+    // Invites someone to join a group. Sent whatever their settings, since
+    // they aren't an affiliate yet.
+    async invite(email: string, groupName: string, url: string) {
+      await send({
+        email,
+        name: "",
+        url,
+        subject: "You're invited to our affiliate program",
+        body: `You're invited to join the affiliate program (${groupName}). Open the link, sign in or create an account with this email address, and add where payouts should go. You're approved straight away.`,
+      });
+    },
     // Tells every admin that an application is waiting.
     async newApplication(applicantName: string) {
       const admins = await db

@@ -103,12 +103,12 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       name: "get_affiliate_terms",
       title: "Get affiliate terms",
       description:
-        "Returns the affiliate program's terms: commission rate, how long it is paid, the cookie window, refund hold and payout minimums.",
+        "Returns the affiliate program's terms for someone joining without a group link: commission rate, how long it is paid, the cookie window, refund hold and payout minimums.",
       audience: "public",
       input: noInput,
       annotations: readOnly,
       async handler() {
-        return { terms: affiliates.terms };
+        return { terms: (await affiliates.program({})).terms };
       },
     }),
 

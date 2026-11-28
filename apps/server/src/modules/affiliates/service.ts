@@ -12,6 +12,8 @@ import {
   affiliateTerms,
   type Commission,
   type CommissionRate,
+  type CreateGroup,
+  type CreateLink,
   commissionStatusSchema,
   decimalAmount,
   type FlagAction,
@@ -21,12 +23,14 @@ import {
   nextPayoutDate,
   type Payout,
   type ProgramOverview,
+  type PublicProgram,
   parseCampaignTag,
   payoutMethodSchema,
   payoutMinimum,
   type RecordPayout,
   type Statement,
   type StatementRow,
+  type UpdateGroup,
 } from "@repo/contracts";
 import {
   alias,
@@ -42,6 +46,8 @@ import {
   lte,
   max,
   ne,
+  notInArray,
+  type SQL,
   schema,
   sum,
 } from "@repo/db";
@@ -53,6 +59,9 @@ import { createEmailSender } from "../auth/email.js";
 import type { BillingHooks } from "../billing/hooks.js";
 import { approveDueCommissions, commissionHooks } from "./commissions.js";
 import { createFlags } from "./flags.js";
+import { createGroups, type GroupRow } from "./groups.js";
+import { createInvites } from "./invites.js";
+import { createLinks, isBot } from "./links.js";
 import {
   type AffiliateNotice,
   createNotifier,
@@ -170,6 +179,16 @@ export function createAffiliates(
   });
   const linkFor = (code: string | null) =>
     code ? `${env.APP_ORIGIN}/?ref=${encodeURIComponent(code)}` : null;
+  const groups = createGroups(db, { terms, now, appOrigin: env.APP_ORIGIN });
+  const links = createLinks(db, { appOrigin: env.APP_ORIGIN, groups });
+  const invites = createInvites(db, {
+    appOrigin: env.APP_ORIGIN,
+    groups,
+    now,
+  });
+  async function groupOf(affiliate: Pick<AffiliateRow, "groupId">) {
+    return (await groups.resolve([affiliate.groupId]))(affiliate.groupId);
+  }
   const approveDue = () => approveDueCommissions(db, now());
 
   async function statsFor(affiliateIds: string[]) {
@@ -360,7 +379,7 @@ export function createAffiliates(
     },
   });
 
-  function ownDto(row: AffiliateRow) {
+  function ownDto(row: AffiliateRow, group: GroupRow) {
     return {
       id: row.id,
       status: affiliateStatusSchema.parse(row.status),
@@ -372,11 +391,13 @@ export function createAffiliates(
       payoutDetails: row.payoutDetails,
       appliedAt: row.appliedAt.toISOString(),
       decidedAt: iso(row.decidedAt),
+      group: groups.ref(group),
+      shortLink: row.code ? links.url(row.code) : null,
     };
   }
 
   async function listAffiliates(
-    where: ReturnType<typeof eq> | undefined,
+    where: SQL | undefined,
   ): Promise<AdminAffiliate[]> {
     const rows = await db
       .select({
@@ -389,7 +410,7 @@ export function createAffiliates(
       .where(where)
       .orderBy(desc(schema.affiliates.appliedAt));
     const ids = rows.map((row) => row.affiliate.id);
-    const [stats, rates, openFlags] = await Promise.all([
+    const [stats, rates, openFlags, groupFor] = await Promise.all([
       statsFor(ids),
       currentRates(ids),
       ids.length
@@ -407,6 +428,7 @@ export function createAffiliates(
             )
             .groupBy(schema.affiliateFlags.affiliateId)
         : [],
+      groups.resolve(rows.map((row) => row.affiliate.groupId)),
     ]);
     const flagCount = new Map(
       openFlags.map((row) => [row.affiliateId, row.total]),
@@ -415,6 +437,7 @@ export function createAffiliates(
       const entry = stats.get(affiliate.id);
       if (!entry) throw new Error("Missing affiliate stats");
       const custom = rates.get(affiliate.id) ?? null;
+      const group = groupFor(affiliate.groupId);
       return {
         id: affiliate.id,
         userId: affiliate.userId,
@@ -428,8 +451,9 @@ export function createAffiliates(
         payoutMethod: payoutMethodSchema.parse(affiliate.payoutMethod),
         appliedAt: affiliate.appliedAt.toISOString(),
         decidedAt: iso(affiliate.decidedAt),
+        group: groups.ref(group),
         stats: statsDto(entry),
-        commissionPercent: (custom ?? terms).commissionPercent,
+        commissionPercent: (custom ?? group.rate ?? terms).commissionPercent,
         customRate: custom !== null,
         openFlags: flagCount.get(affiliate.id) ?? 0,
       };
@@ -484,17 +508,23 @@ export function createAffiliates(
         : null,
     }));
   }
-  async function rateFor(affiliateId: string) {
+  // The rate an affiliate earns now: their own, their group's or the terms.
+  async function rateFor(affiliateId: string, group: GroupRow) {
     const history = await rateHistory(affiliateId);
     const latest = history.find(
       (change) => change.changedAt <= now().toISOString(),
     );
-    const rate = latest?.rate ?? terms;
+    const rate = latest?.rate ?? group.rate ?? terms;
     return {
       rate: {
         commissionPercent: rate.commissionPercent,
         commissionMonths: rate.commissionMonths,
         custom: Boolean(latest?.rate),
+        source: latest?.rate
+          ? ("affiliate" as const)
+          : group.rate
+            ? ("group" as const)
+            : ("program" as const),
         changedAt: latest?.changedAt ?? null,
         changedBy: latest?.changedBy ?? null,
       },
@@ -725,6 +755,157 @@ export function createAffiliates(
     }));
   }
 
+  // Counts a visit for an affiliate's code and works out the cookie: set
+  // only when no live one is, for the affiliate's group's cookie days.
+  async function visit(
+    code: string,
+    tag: string | null,
+    cookieHeader: string | undefined,
+  ) {
+    const affiliate = await referrals.recordVisit(code, tag);
+    if (!affiliate)
+      return { accepted: false, cookie: null, cookieDays: terms.cookieDays };
+    const existing = referralCode(cookieHeader);
+    const keep = existing && (await referrals.liveAffiliate(existing));
+    const [row] = await db
+      .select({
+        code: schema.affiliates.code,
+        groupId: schema.affiliates.groupId,
+      })
+      .from(schema.affiliates)
+      .where(eq(schema.affiliates.id, affiliate.id))
+      .limit(1);
+    const group = row ? await groupOf(row) : null;
+    return {
+      accepted: true,
+      cookie:
+        keep || !row?.code
+          ? null
+          : referralCookieValue({ code: row.code, tag }),
+      cookieDays: group?.cookieDays ?? terms.cookieDays,
+    };
+  }
+
+  // The affiliates in a group, for list filters; no filter without one.
+  async function inGroup(filter: { groupId?: string }) {
+    if (!filter.groupId) return undefined;
+    const group = await groups.byId(filter.groupId);
+    if (!group)
+      throw new HTTPException(404, { message: "That group doesn't exist" });
+    return groups.memberFilter(group);
+  }
+
+  // A code no affiliate or short link uses yet.
+  async function freshCode(name: string) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = newCode(name);
+      if (!(await links.keyTaken(code))) return code;
+    }
+    throw new Error("Couldn't find a free affiliate code");
+  }
+
+  // Decides on an application or an affiliate. adminId is null when the
+  // program decided itself (an invite, or a group that approves on its
+  // own). On approve, groupId moves them to that group.
+  async function decide(
+    affiliateId: string,
+    decision: AffiliateDecision,
+    adminId: string | null,
+    groupId?: string,
+  ) {
+    const rule = transitions[decision];
+    const target =
+      groupId && decision === "approve" ? await groups.open(groupId) : null;
+    const [row] = await db
+      .select()
+      .from(schema.affiliates)
+      .leftJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
+      .where(eq(schema.affiliates.id, affiliateId))
+      .limit(1);
+    if (!row) throw notFound();
+    if (!rule.from.includes(row.affiliates.status))
+      throw conflict(
+        `An affiliate who is ${row.affiliates.status} can't be given that decision`,
+      );
+    for (let attempt = 0; ; attempt++) {
+      const code =
+        rule.to === "approved" && !row.affiliates.code
+          ? await freshCode(row.user?.name ?? "")
+          : row.affiliates.code;
+      try {
+        await db.transaction(async (tx) => {
+          const [updated] = await tx
+            .update(schema.affiliates)
+            .set({
+              status: rule.to,
+              code,
+              decidedAt: now(),
+              decidedBy: adminId,
+            })
+            .where(
+              and(
+                eq(schema.affiliates.id, affiliateId),
+                eq(schema.affiliates.status, row.affiliates.status),
+              ),
+            )
+            .returning({ id: schema.affiliates.id });
+          if (!updated) throw conflict("Someone else decided first; reload");
+          if (target && target.id !== row.affiliates.groupId)
+            await groups.move(tx, affiliateId, target.id, adminId);
+        });
+        break;
+      } catch (error) {
+        const unique =
+          typeof error === "object" &&
+          error !== null &&
+          "cause" in error &&
+          typeof error.cause === "object" &&
+          error.cause !== null &&
+          "code" in error.cause &&
+          error.cause.code === "23505";
+        if (!unique || attempt >= 4) throw error;
+      }
+    }
+    // An application's outcome is emailed; pausing and reinstating aren't.
+    if (decision === "approve" || decision === "reject")
+      notify(affiliateId, {
+        kind: decision === "approve" ? "approved" : "rejected",
+      });
+    return adminAffiliate(affiliateId);
+  }
+
+  async function affiliateRow(affiliateId: string) {
+    const [row] = await db
+      .select()
+      .from(schema.affiliates)
+      .where(eq(schema.affiliates.id, affiliateId))
+      .limit(1);
+    if (!row) throw notFound();
+    return row;
+  }
+  // An affiliate who may make links: approved, or paused (whose links
+  // count again once they're reinstated).
+  async function linkOwner(userId: string) {
+    const affiliate = await ownAffiliate(userId);
+    if (!affiliate)
+      throw new HTTPException(404, { message: "Apply to the program first" });
+    if (affiliate.status !== "approved")
+      throw new HTTPException(403, {
+        message: "Links are for approved affiliates",
+      });
+    return affiliate;
+  }
+  async function linkList(affiliate: AffiliateRow) {
+    const [tags, group] = await Promise.all([
+      growth.tags(affiliate.id),
+      groupOf(affiliate),
+    ]);
+    return {
+      links: await links.list(affiliate.id, tags),
+      maxLinks: group.maxLinks,
+    };
+  }
+
   return {
     terms,
     referrals,
@@ -738,43 +919,142 @@ export function createAffiliates(
       via: string | undefined,
       cookieHeader: string | undefined,
     ) {
-      const tag = parseCampaignTag(via);
-      const affiliate = await referrals.recordVisit(code, tag);
-      if (!affiliate) return { accepted: false, cookie: null };
-      const existing = referralCode(cookieHeader);
-      const keep = existing && (await referrals.liveAffiliate(existing));
-      const [normalised] = await db
-        .select({ code: schema.affiliates.code })
-        .from(schema.affiliates)
-        .where(eq(schema.affiliates.id, affiliate.id))
-        .limit(1);
+      return visit(code, parseCampaignTag(via), cookieHeader);
+    },
+    // A short link, /r/<key>: where to send the visitor, and the cookie to
+    // set. A link that doesn't resolve goes to the home page. Crawlers are
+    // sent on without counting or a cookie.
+    async shortLink(
+      key: string,
+      cookieHeader: string | undefined,
+      userAgent: string | undefined,
+    ) {
+      const target = await links.resolve(key);
+      const home = {
+        location: `${env.APP_ORIGIN}/`,
+        cookie: null,
+        cookieDays: terms.cookieDays,
+      };
+      if (!target) return home;
+      const location = `${env.APP_ORIGIN}${target.destination}`;
+      if (isBot(userAgent))
+        return { location, cookie: null, cookieDays: terms.cookieDays };
+      const result = await visit(target.code, target.tag, cookieHeader);
+      return { location, cookie: result.cookie, cookieDays: result.cookieDays };
+    },
+    // The program as someone about to apply sees it: the default group's
+    // terms, or a join link's or an invite's group.
+    async program(query: {
+      group?: string;
+      invite?: string;
+    }): Promise<PublicProgram> {
+      const publicGroup = (row: GroupRow) => ({
+        slug: row.slug,
+        name: row.name,
+        description: row.description,
+        applications: groups.dto(row, 0).applications,
+      });
+      if (query.invite) {
+        const found = await invites.lookup(query.invite);
+        if (!found)
+          throw new HTTPException(404, {
+            message: "That invite doesn't exist",
+          });
+        return {
+          terms: groups.termsFor(found.group),
+          group: publicGroup(found.group),
+          invite: {
+            status: found.status,
+            expiresAt: found.invite.expiresAt.toISOString(),
+          },
+        };
+      }
+      const row = query.group
+        ? await groups.bySlug(query.group)
+        : await groups.ensureDefault();
+      if (!row || row.archivedAt)
+        throw new HTTPException(404, { message: "That group doesn't exist" });
       return {
-        accepted: true,
-        cookie:
-          keep || !normalised?.code
-            ? null
-            : referralCookieValue({ code: normalised.code, tag }),
+        terms: groups.termsFor(row),
+        group: publicGroup(row),
+        invite: null,
       };
     },
     async overview(userId: string): Promise<AffiliateOverview> {
       await approveDue();
       const affiliate = await ownAffiliate(userId);
       if (!affiliate)
-        return { terms, affiliate: null, stats: null, commissions: [] };
-      const stats = await statsFor([affiliate.id]);
+        return {
+          terms: groups.termsFor(await groups.ensureDefault()),
+          affiliate: null,
+          stats: null,
+          commissions: [],
+        };
+      const group = await groupOf(affiliate);
+      const [stats, rate, commissions] = await Promise.all([
+        statsFor([affiliate.id]),
+        rateFor(affiliate.id, group),
+        commissionQuery()
+          .where(eq(schema.affiliateCommissions.affiliateId, affiliate.id))
+          .orderBy(desc(schema.affiliateCommissions.earnedAt))
+          .limit(50),
+      ]);
       const entry = stats.get(affiliate.id);
-      const commissions = await commissionQuery()
-        .where(eq(schema.affiliateCommissions.affiliateId, affiliate.id))
-        .orderBy(desc(schema.affiliateCommissions.earnedAt))
-        .limit(50);
       return {
-        terms,
-        affiliate: ownDto(affiliate),
+        terms: groups.termsFor(group, {
+          commissionPercent: rate.rate.commissionPercent,
+          commissionMonths: rate.rate.commissionMonths,
+        }),
+        affiliate: ownDto(affiliate, group),
         stats: entry ? statsDto(entry) : null,
         commissions: commissions.map(commissionDto),
       };
     },
+    // Applies to the program: to the default group, a join link's group, or
+    // an invite's. An invite, or a group that approves automatically, makes
+    // the person an affiliate at once; otherwise the admins are told.
     async apply(userId: string, input: AffiliateApplication) {
+      const [person] = await db
+        .select({ name: schema.user.name, email: schema.user.email })
+        .from(schema.user)
+        .where(eq(schema.user.id, userId))
+        .limit(1);
+      if (!person) throw new HTTPException(401, { message: "Sign in first" });
+      let group: GroupRow;
+      let invite: { id: string } | null = null;
+      if (input.invite) {
+        const found = await invites.lookup(input.invite);
+        if (!found)
+          throw new HTTPException(404, {
+            message: "That invite doesn't exist",
+          });
+        if (found.status !== "pending")
+          throw conflict(
+            found.status === "accepted"
+              ? "That invite was already used"
+              : found.status === "expired"
+                ? "That invite has expired. Ask for a new one."
+                : "That invite was withdrawn",
+          );
+        if (found.invite.email !== person.email.toLowerCase())
+          throw new HTTPException(403, {
+            message:
+              "That invite was sent to another email address. Sign in with that address to use it.",
+          });
+        if (found.group.archivedAt)
+          throw conflict("The group in that invite is closed");
+        group = found.group;
+        invite = found.invite;
+      } else if (input.group) {
+        const found = await groups.bySlug(input.group);
+        if (!found || found.archivedAt)
+          throw new HTTPException(404, { message: "That group doesn't exist" });
+        group = found;
+      } else group = await groups.ensureDefault();
+      if (!invite && group.applications === "invite")
+        throw new HTTPException(403, {
+          message: "Joining is by invitation only",
+        });
       const values = {
         website: input.website || null,
         pitch: input.pitch,
@@ -782,45 +1062,54 @@ export function createAffiliates(
         payoutDetails: input.payoutDetails,
       };
       const existing = await ownAffiliate(userId);
-      if (existing && existing.status !== "rejected")
-        throw conflict("You have already applied");
-      const written = existing
-        ? await db
-            .update(schema.affiliates)
-            .set({
-              ...values,
-              status: "applied",
-              appliedAt: now(),
-              decidedAt: null,
-              decidedBy: null,
-            })
-            .where(
-              and(
-                eq(schema.affiliates.id, existing.id),
-                eq(schema.affiliates.status, "rejected"),
-              ),
-            )
-            .returning({ id: schema.affiliates.id })
-        : await db
-            .insert(schema.affiliates)
-            .values({
-              id: randomUUID(),
-              userId,
-              status: "applied",
-              ...values,
-            })
-            .onConflictDoNothing({ target: schema.affiliates.userId })
-            .returning({ id: schema.affiliates.id });
+      // An invite also lifts an application that is still waiting.
+      const again =
+        existing &&
+        (existing.status === "rejected" ||
+          (invite !== null && existing.status === "applied"));
+      if (existing && !again) throw conflict("You have already applied");
+      const written = await db.transaction(async (tx) => {
+        const rows = existing
+          ? await tx
+              .update(schema.affiliates)
+              .set({
+                ...values,
+                status: "applied",
+                appliedAt: now(),
+                decidedAt: null,
+                decidedBy: null,
+              })
+              .where(
+                and(
+                  eq(schema.affiliates.id, existing.id),
+                  eq(schema.affiliates.status, existing.status),
+                ),
+              )
+              .returning({ id: schema.affiliates.id })
+          : await tx
+              .insert(schema.affiliates)
+              .values({
+                id: randomUUID(),
+                userId,
+                status: "applied",
+                ...values,
+              })
+              .onConflictDoNothing({ target: schema.affiliates.userId })
+              .returning({ id: schema.affiliates.id });
+        const [row] = rows;
+        if (!row) return null;
+        await groups.move(tx, row.id, group.id, null);
+        if (invite && !(await invites.accept(tx, invite.id, row.id)))
+          throw conflict("That invite was already used");
+        return row.id;
+      });
       // Only an application this call wrote is news; a double submit isn't.
-      if (written.length > 0)
-        background(async () => {
-          const [applicant] = await db
-            .select({ name: schema.user.name })
-            .from(schema.user)
-            .where(eq(schema.user.id, userId))
-            .limit(1);
-          await notifier.newApplication(applicant?.name ?? "Someone");
-        });
+      if (written) {
+        if (invite || group.applications === "auto")
+          await decide(written, "approve", null);
+        else
+          background(() => notifier.newApplication(person.name || "Someone"));
+      }
       return this.overview(userId);
     },
     async updatePayout(
@@ -839,72 +1128,18 @@ export function createAffiliates(
         .where(eq(schema.affiliates.id, existing.id));
       return this.overview(userId);
     },
-    async affiliates() {
+    async affiliates(filter: { groupId?: string } = {}) {
       await approveDue();
-      return listAffiliates(ne(schema.affiliates.status, "applied"));
+      return listAffiliates(
+        and(ne(schema.affiliates.status, "applied"), await inGroup(filter)),
+      );
     },
-    async applications() {
-      return listAffiliates(eq(schema.affiliates.status, "applied"));
+    async applications(filter: { groupId?: string } = {}) {
+      return listAffiliates(
+        and(eq(schema.affiliates.status, "applied"), await inGroup(filter)),
+      );
     },
-    async decide(
-      affiliateId: string,
-      decision: AffiliateDecision,
-      adminId: string,
-    ) {
-      const rule = transitions[decision];
-      const [row] = await db
-        .select()
-        .from(schema.affiliates)
-        .leftJoin(schema.user, eq(schema.user.id, schema.affiliates.userId))
-        .where(eq(schema.affiliates.id, affiliateId))
-        .limit(1);
-      if (!row) throw notFound();
-      if (!rule.from.includes(row.affiliates.status))
-        throw conflict(
-          `An affiliate who is ${row.affiliates.status} can't be given that decision`,
-        );
-      for (let attempt = 0; ; attempt++) {
-        const code =
-          rule.to === "approved" && !row.affiliates.code
-            ? newCode(row.user?.name ?? "")
-            : row.affiliates.code;
-        try {
-          const [updated] = await db
-            .update(schema.affiliates)
-            .set({
-              status: rule.to,
-              code,
-              decidedAt: now(),
-              decidedBy: adminId,
-            })
-            .where(
-              and(
-                eq(schema.affiliates.id, affiliateId),
-                eq(schema.affiliates.status, row.affiliates.status),
-              ),
-            )
-            .returning({ id: schema.affiliates.id });
-          if (!updated) throw conflict("Someone else decided first; reload");
-          break;
-        } catch (error) {
-          const unique =
-            typeof error === "object" &&
-            error !== null &&
-            "cause" in error &&
-            typeof error.cause === "object" &&
-            error.cause !== null &&
-            "code" in error.cause &&
-            error.cause.code === "23505";
-          if (!unique || attempt >= 4) throw error;
-        }
-      }
-      // An application's outcome is emailed; pausing and reinstating aren't.
-      if (decision === "approve" || decision === "reject")
-        notify(affiliateId, {
-          kind: decision === "approve" ? "approved" : "rejected",
-        });
-      return adminAffiliate(affiliateId);
-    },
+    decide,
     async payoutDetails(affiliateId: string) {
       const [row] = await db
         .select({
@@ -1078,12 +1313,13 @@ export function createAffiliates(
       if (!affiliate)
         throw new HTTPException(404, { message: "Apply to the program first" });
       const days = dayWindow(now(), growthDays);
+      const group = await groupOf(affiliate);
       const [daily, balances, tags, pages, rate] = await Promise.all([
         growth.daily(days, affiliate.id),
         statsFor([affiliate.id]),
         growth.tags(affiliate.id),
         growth.landingPages(),
-        rateFor(affiliate.id),
+        rateFor(affiliate.id, group),
       ]);
       const entry = balances.get(affiliate.id);
       return {
@@ -1106,6 +1342,9 @@ export function createAffiliates(
           commissions: affiliate.notifyCommissions,
           payouts: affiliate.notifyPayouts,
         },
+        group: groups.ref(group),
+        links: await links.list(affiliate.id, tags),
+        maxLinks: group.maxLinks,
       };
     },
     async updateNotifications(userId: string, input: NotificationSettings) {
@@ -1157,8 +1396,9 @@ export function createAffiliates(
     async affiliateDetail(affiliateId: string): Promise<AdminAffiliateDetail> {
       await approveDue();
       const affiliate = await adminAffiliate(affiliateId);
+      const group = await groupOf(await affiliateRow(affiliateId));
       const [rate, raised, tags] = await Promise.all([
-        rateFor(affiliateId),
+        rateFor(affiliateId, group),
         flags.list({ affiliateId }),
         growth.tags(affiliateId),
       ]);
@@ -1168,6 +1408,7 @@ export function createAffiliates(
         rateHistory: rate.history,
         flags: raised,
         tags,
+        links: await links.list(affiliateId, tags),
       };
     },
     // Sets an affiliate's own rate, or goes back to the terms with null. It
@@ -1192,6 +1433,120 @@ export function createAffiliates(
       });
       return this.affiliateDetail(affiliateId);
     },
+    // Groups.
+    groups: () => groups.list(),
+    async groupDetail(groupId: string) {
+      const group = await groups.get(groupId);
+      const row = await groups.byId(groupId);
+      if (!row) throw notFound();
+      const [rateHistory, members] = await Promise.all([
+        groups.rateHistory(groupId),
+        listAffiliates(
+          and(
+            groups.memberFilter(row),
+            notInArray(schema.affiliates.status, ["closed"]),
+          ),
+        ),
+      ]);
+      return { group, rateHistory, members };
+    },
+    async createGroup(input: CreateGroup, adminId: string) {
+      const group = await groups.create(input, adminId);
+      return this.groupDetail(group.id);
+    },
+    async updateGroup(groupId: string, input: UpdateGroup, adminId: string) {
+      await groups.update(groupId, input, adminId);
+      return this.groupDetail(groupId);
+    },
+    async makeDefaultGroup(groupId: string) {
+      await groups.makeDefault(groupId);
+      return this.groupDetail(groupId);
+    },
+    async archiveGroup(groupId: string, archived: boolean) {
+      await groups.archive(groupId, archived);
+      return this.groupDetail(groupId);
+    },
+    // Moves an affiliate to another group, from now on.
+    async setGroup(affiliateId: string, groupId: string, adminId: string) {
+      const target = await groups.open(groupId);
+      const affiliate = await affiliateRow(affiliateId);
+      if (affiliate.status === "closed")
+        throw conflict("That affiliate closed their account");
+      if ((await groupOf(affiliate)).id !== target.id)
+        await db.transaction((tx) =>
+          groups.move(tx, affiliateId, target.id, adminId),
+        );
+      return this.affiliateDetail(affiliateId);
+    },
+
+    // Short links, the affiliate's own.
+    async ownLinks(userId: string) {
+      const affiliate = await ownAffiliate(userId);
+      if (!affiliate)
+        throw new HTTPException(404, { message: "Apply to the program first" });
+      return linkList(affiliate);
+    },
+    async createOwnLink(userId: string, input: CreateLink) {
+      const affiliate = await linkOwner(userId);
+      const group = await groupOf(affiliate);
+      await links.create(affiliate.id, input, {
+        userId,
+        max: group.maxLinks,
+      });
+      return linkList(affiliate);
+    },
+    async updateOwnLink(userId: string, linkId: string, destination: string) {
+      const affiliate = await linkOwner(userId);
+      await links.update(affiliate.id, linkId, destination);
+      return linkList(affiliate);
+    },
+    async deleteOwnLink(userId: string, linkId: string) {
+      const affiliate = await linkOwner(userId);
+      await links.remove(affiliate.id, linkId, now());
+      return linkList(affiliate);
+    },
+    // Short links an admin manages for an affiliate. No limit applies.
+    async adminLinks(affiliateId: string) {
+      return linkList(await affiliateRow(affiliateId));
+    },
+    async createAdminLink(
+      affiliateId: string,
+      input: CreateLink,
+      adminId: string,
+    ) {
+      const affiliate = await affiliateRow(affiliateId);
+      if (affiliate.status === "closed")
+        throw conflict("That affiliate closed their account");
+      await links.create(affiliateId, input, { userId: adminId, max: null });
+      return linkList(affiliate);
+    },
+    async updateAdminLink(
+      affiliateId: string,
+      linkId: string,
+      destination: string,
+    ) {
+      const affiliate = await affiliateRow(affiliateId);
+      await links.update(affiliateId, linkId, destination);
+      return linkList(affiliate);
+    },
+    async deleteAdminLink(affiliateId: string, linkId: string) {
+      const affiliate = await affiliateRow(affiliateId);
+      await links.remove(affiliateId, linkId, now());
+      return linkList(affiliate);
+    },
+
+    // Invites.
+    invites: () => invites.list(),
+    async invite(email: string, groupId: string | undefined, adminId: string) {
+      const group = groupId
+        ? await groups.open(groupId)
+        : await groups.ensureDefault();
+      const invite = await invites.create(email, group.id, adminId);
+      background(() => notifier.invite(invite.email, group.name, invite.link));
+      return invite;
+    },
+    revokeInvite: (inviteId: string) => invites.revoke(inviteId),
+
     flags: (filter: { status?: string; affiliateId?: string }) =>
       flags.list(filter),
     resolveFlag: (flagId: string, action: FlagAction, adminId: string) =>

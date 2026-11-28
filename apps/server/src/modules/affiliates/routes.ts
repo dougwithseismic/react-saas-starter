@@ -9,13 +9,21 @@ import {
   affiliateDashboardSchema,
   affiliateDecisionSchema,
   affiliateFlagSchema,
+  affiliateInviteSchema,
   affiliateOverviewSchema,
   applicationListSchema,
   commissionQuerySchema,
+  createGroupSchema,
+  createInviteSchema,
+  createLinkSchema,
   errorResponseSchema,
   flagActionSchema,
   flagListSchema,
   flagQuerySchema,
+  groupDetailSchema,
+  groupListSchema,
+  inviteListSchema,
+  linkListSchema,
   monthSchema,
   notificationSettingsSchema,
   payoutDetailsSchema,
@@ -24,12 +32,18 @@ import {
   payoutSchema,
   payoutSettingsSchema,
   programOverviewSchema,
+  programQuerySchema,
+  publicProgramSchema,
   recordPayoutSchema,
   referralVisitResultSchema,
   referralVisitSchema,
+  setGroupSchema,
   setRateSchema,
   statementSchema,
+  updateGroupSchema,
+  updateLinkSchema,
 } from "@repo/contracts";
+import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
@@ -56,6 +70,12 @@ const adminOrToken: Security = [
 const affiliateParams = z.object({ affiliateId: z.string().min(1).max(200) });
 const monthParams = z.object({ month: monthSchema });
 const flagParams = z.object({ flagId: z.string().min(1).max(200) });
+const groupParams = z.object({ groupId: z.string().min(1).max(200) });
+const inviteParams = z.object({ inviteId: z.string().min(1).max(200) });
+const linkParams = z.object({ linkId: z.string().min(1).max(200) });
+const affiliateLinkParams = affiliateParams.merge(linkParams);
+const groupFilter = z.object({ group: z.string().min(1).max(200).optional() });
+const archiveSchema = z.object({ archived: z.boolean() });
 
 // Answers a request that fails validation with the first problem found.
 function invalid<E extends { Variables: { requestId: string } }>(): Hook<
@@ -83,6 +103,54 @@ function adminId(actor: AdminActor) {
   // Write routes refuse the token before the handler runs.
   if (actor.kind !== "admin") throw new Error("An admin is required");
   return actor.userId;
+}
+
+// Sets the referral cookie: first-party, HttpOnly, for the group's days.
+function setReferral(c: Context, value: string, days: number, secure: boolean) {
+  setCookie(c, referralCookie, value, {
+    path: "/",
+    httpOnly: true,
+    sameSite: "Lax",
+    secure,
+    maxAge: days * 86_400,
+  });
+}
+
+// Short links at /r/<key>, outside /api so they read well when shared. The
+// visit is counted and the cookie set here, so a link works without
+// JavaScript and lands with attribution already in place.
+export function shortLinkRoutes(affiliates: Affiliates, env: Environment) {
+  return new OpenAPIHono<AppEnv>().openapi(
+    createRoute({
+      method: "get",
+      path: "/r/{key}",
+      tags: ["Affiliates"],
+      request: { params: z.object({ key: z.string().max(200) }) },
+      responses: {
+        302: {
+          description:
+            "Sent on to the link's page (or the affiliate's group landing page for /r/<code>), with the referral cookie set when none is. An unknown link goes to the home page.",
+        },
+      },
+    }),
+    async (c) => {
+      const result = await affiliates.shortLink(
+        c.req.valid("param").key,
+        c.req.header("cookie"),
+        c.req.header("user-agent"),
+      );
+      if (result.cookie)
+        setReferral(
+          c,
+          result.cookie,
+          result.cookieDays,
+          env.NODE_ENV === "production",
+        );
+      c.header("cache-control", "no-store");
+      c.header("referrer-policy", "no-referrer-when-downgrade");
+      return c.redirect(result.location, 302);
+    },
+  );
 }
 
 export function affiliateRoutes(
@@ -130,15 +198,33 @@ export function affiliateRoutes(
           c.req.header("cookie"),
         );
         if (result.cookie)
-          setCookie(c, referralCookie, result.cookie, {
-            path: "/",
-            httpOnly: true,
-            sameSite: "Lax",
-            secure: env.NODE_ENV === "production",
-            maxAge: affiliates.terms.cookieDays * 86_400,
-          });
+          setReferral(
+            c,
+            result.cookie,
+            result.cookieDays,
+            env.NODE_ENV === "production",
+          );
         return c.json({ accepted: result.accepted }, 200);
       },
+    )
+    // What the application page shows: the terms, and the group from a join
+    // link or an invite. Public.
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/affiliates/program",
+        tags: ["Affiliates"],
+        request: { query: programQuerySchema },
+        responses: {
+          200: {
+            description:
+              "The terms and group for the default group, a join link's group (?group=<slug>) or an invite (?invite=<token>)",
+            content: json(publicProgramSchema),
+          },
+          404: error("No such group or invite"),
+        },
+      }),
+      async (c) => c.json(await affiliates.program(c.req.valid("query")), 200),
     )
     .openapi(
       createRoute({
@@ -257,6 +343,111 @@ export function affiliateRoutes(
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/affiliates/me/links",
+        tags: ["Affiliates"],
+        security: signedIn,
+        responses: {
+          200: {
+            description: "The affiliate's short links with their numbers",
+            content: json(linkListSchema),
+          },
+          401: error("Authentication required"),
+          404: error("Not applied yet"),
+        },
+      }),
+      async (c) =>
+        c.json(await affiliates.ownLinks(c.get("session").user.id), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/affiliates/me/links",
+        tags: ["Affiliates"],
+        security: signedIn,
+        request: { body: { content: json(createLinkSchema), required: true } },
+        responses: {
+          201: {
+            description:
+              "Made a short link at /r/<key>, landing on the destination path",
+            content: json(linkListSchema),
+          },
+          400: error("Not a link name or a path on this site"),
+          401: error("Authentication required"),
+          403: error("Not an approved affiliate"),
+          404: error("Not applied yet"),
+          409: error("The name is taken, or the group's link limit is reached"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.createOwnLink(
+            c.get("session").user.id,
+            c.req.valid("json"),
+          ),
+          201,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/affiliates/me/links/{linkId}",
+        tags: ["Affiliates"],
+        security: signedIn,
+        request: {
+          params: linkParams,
+          body: { content: json(updateLinkSchema), required: true },
+        },
+        responses: {
+          200: {
+            description: "Changed where the link lands",
+            content: json(linkListSchema),
+          },
+          400: error("Not a path on this site"),
+          401: error("Authentication required"),
+          403: error("Not an approved affiliate"),
+          404: error("No such link"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.updateOwnLink(
+            c.get("session").user.id,
+            c.req.valid("param").linkId,
+            c.req.valid("json").destination,
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/affiliates/me/links/{linkId}",
+        tags: ["Affiliates"],
+        security: signedIn,
+        request: { params: linkParams },
+        responses: {
+          200: {
+            description:
+              "Deleted: the link stops working and its name stays used",
+            content: json(linkListSchema),
+          },
+          401: error("Authentication required"),
+          403: error("Not an approved affiliate"),
+          404: error("No such link"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.deleteOwnLink(
+            c.get("session").user.id,
+            c.req.valid("param").linkId,
+          ),
+          200,
+        ),
     );
 
   const adminRoutes = new OpenAPIHono<AdminEnv>({
@@ -269,16 +460,26 @@ export function affiliateRoutes(
         tags: ["Affiliate admin"],
         security: adminOrToken,
         middleware: [reader] as const,
+        request: { query: groupFilter },
         responses: {
           200: {
             description:
-              "Affiliates who have been decided on, with their numbers",
+              "Affiliates who have been decided on, with their numbers; ?group=<id> keeps one group's",
             content: json(adminAffiliateListSchema),
           },
           ...adminErrors,
+          404: error("No such group"),
         },
       }),
-      async (c) => c.json({ affiliates: await affiliates.affiliates() }, 200),
+      async (c) =>
+        c.json(
+          {
+            affiliates: await affiliates.affiliates({
+              groupId: c.req.valid("query").group,
+            }),
+          },
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -357,16 +558,250 @@ export function affiliateRoutes(
         tags: ["Affiliate admin"],
         security: adminOrToken,
         middleware: [reader] as const,
+        request: { query: groupFilter },
         responses: {
           200: {
-            description: "Applications waiting for a decision, newest first",
+            description:
+              "Applications waiting for a decision, newest first; ?group=<id> keeps one group's",
             content: json(applicationListSchema),
+          },
+          ...adminErrors,
+          404: error("No such group"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          {
+            applications: await affiliates.applications({
+              groupId: c.req.valid("query").group,
+            }),
+          },
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/groups",
+        tags: ["Affiliate admin"],
+        security: adminOrToken,
+        middleware: [reader] as const,
+        responses: {
+          200: {
+            description:
+              "Affiliate groups: rate, cookie, how people join, landing page, link limit and members. The default first, archived last.",
+            content: json(groupListSchema),
           },
           ...adminErrors,
         },
       }),
+      async (c) => c.json({ groups: await affiliates.groups() }, 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/affiliates/groups",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { body: { content: json(createGroupSchema), required: true } },
+        responses: {
+          201: {
+            description: "Made a group",
+            content: json(groupDetailSchema),
+          },
+          400: error("The group is incomplete"),
+          ...adminErrors,
+          409: error("Another group uses that slug"),
+        },
+      }),
       async (c) =>
-        c.json({ applications: await affiliates.applications() }, 200),
+        c.json(
+          await affiliates.createGroup(
+            c.req.valid("json"),
+            adminId(c.get("actor")),
+          ),
+          201,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/groups/{groupId}",
+        tags: ["Affiliate admin"],
+        security: adminOrToken,
+        middleware: [reader] as const,
+        request: { params: groupParams },
+        responses: {
+          200: {
+            description: "One group with its rate history and members",
+            content: json(groupDetailSchema),
+          },
+          ...adminErrors,
+          404: error("No such group"),
+        },
+      }),
+      async (c) =>
+        c.json(await affiliates.groupDetail(c.req.valid("param").groupId), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/admin/affiliates/groups/{groupId}",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: groupParams,
+          body: { content: json(updateGroupSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Saved. A new rate applies to invoices paid from now on and is kept in the history.",
+            content: json(groupDetailSchema),
+          },
+          400: error("Not valid settings"),
+          ...adminErrors,
+          404: error("No such group"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.updateGroup(
+            c.req.valid("param").groupId,
+            c.req.valid("json"),
+            adminId(c.get("actor")),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/affiliates/groups/{groupId}/default",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { params: groupParams },
+        responses: {
+          200: {
+            description:
+              "The group people join without a group link or an invite. Members of the old default stay where they are.",
+            content: json(groupDetailSchema),
+          },
+          ...adminErrors,
+          404: error("No such group"),
+          409: error("The group is archived"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.makeDefaultGroup(c.req.valid("param").groupId),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/affiliates/groups/{groupId}/archive",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: groupParams,
+          body: { content: json(archiveSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Archived (nobody joins or is moved in) or restored. Only an empty group that isn't the default can be archived.",
+            content: json(groupDetailSchema),
+          },
+          ...adminErrors,
+          404: error("No such group"),
+          409: error("The group has members or is the default"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.archiveGroup(
+            c.req.valid("param").groupId,
+            c.req.valid("json").archived,
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/invites",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        responses: {
+          200: {
+            description: "The latest 200 invites, newest first",
+            content: json(inviteListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json({ invites: await affiliates.invites() }, 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/affiliates/invites",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          body: { content: json(createInviteSchema), required: true },
+        },
+        responses: {
+          201: {
+            description:
+              "Invited: the address is emailed a join link that approves them into the group. An earlier unused invite to the address is revoked.",
+            content: json(affiliateInviteSchema),
+          },
+          400: error("Not an email address"),
+          ...adminErrors,
+          404: error("No such group"),
+          409: error("Already an affiliate, or the group is archived"),
+        },
+      }),
+      async (c) => {
+        const { email, groupId } = c.req.valid("json");
+        return c.json(
+          await affiliates.invite(email, groupId, adminId(c.get("actor"))),
+          201,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/admin/affiliates/invites/{inviteId}",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { params: inviteParams },
+        responses: {
+          200: {
+            description: "Revoked: the link no longer works",
+            content: json(affiliateInviteSchema),
+          },
+          ...adminErrors,
+          404: error("No such invite"),
+          409: error("Already used or revoked"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.revokeInvite(c.req.valid("param").inviteId),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -523,6 +958,7 @@ export function affiliateRoutes(
             c.req.valid("param").affiliateId,
             c.req.valid("json").decision,
             adminId(c.get("actor")),
+            c.req.valid("json").groupId,
           ),
           200,
         ),
@@ -583,6 +1019,152 @@ export function affiliateRoutes(
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/affiliates/{affiliateId}/group",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: affiliateParams,
+          body: { content: json(setGroupSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Moved to the group. Its rate applies to invoices paid from now on, unless they have their own.",
+            content: json(adminAffiliateDetailSchema),
+          },
+          ...adminErrors,
+          404: error("No such affiliate or group"),
+          409: error("The group is archived, or the affiliate closed"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.setGroup(
+            c.req.valid("param").affiliateId,
+            c.req.valid("json").groupId,
+            adminId(c.get("actor")),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/{affiliateId}/links",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { params: affiliateParams },
+        responses: {
+          200: {
+            description: "The affiliate's short links with their numbers",
+            content: json(linkListSchema),
+          },
+          ...adminErrors,
+          404: error("No such affiliate"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.adminLinks(c.req.valid("param").affiliateId),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/affiliates/{affiliateId}/links",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: affiliateParams,
+          body: { content: json(createLinkSchema), required: true },
+        },
+        responses: {
+          201: {
+            description:
+              "Made a short link for the affiliate; the group's limit doesn't apply",
+            content: json(linkListSchema),
+          },
+          400: error("Not a link name or a path on this site"),
+          ...adminErrors,
+          404: error("No such affiliate"),
+          409: error("The name is taken, or the affiliate closed"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.createAdminLink(
+            c.req.valid("param").affiliateId,
+            c.req.valid("json"),
+            adminId(c.get("actor")),
+          ),
+          201,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/admin/affiliates/{affiliateId}/links/{linkId}",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: affiliateLinkParams,
+          body: { content: json(updateLinkSchema), required: true },
+        },
+        responses: {
+          200: {
+            description: "Changed where the link lands",
+            content: json(linkListSchema),
+          },
+          400: error("Not a path on this site"),
+          ...adminErrors,
+          404: error("No such affiliate or link"),
+        },
+      }),
+      async (c) => {
+        const { affiliateId, linkId } = c.req.valid("param");
+        return c.json(
+          await affiliates.updateAdminLink(
+            affiliateId,
+            linkId,
+            c.req.valid("json").destination,
+          ),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/admin/affiliates/{affiliateId}/links/{linkId}",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { params: affiliateLinkParams },
+        responses: {
+          200: {
+            description: "Deleted: the link stops working",
+            content: json(linkListSchema),
+          },
+          ...adminErrors,
+          404: error("No such affiliate or link"),
+        },
+      }),
+      async (c) => {
+        const { affiliateId, linkId } = c.req.valid("param");
+        return c.json(
+          await affiliates.deleteAdminLink(affiliateId, linkId),
+          200,
+        );
+      },
     )
     // Last, so the fixed paths above aren't read as an affiliate id.
     .openapi(

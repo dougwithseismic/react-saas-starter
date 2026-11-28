@@ -6,12 +6,15 @@
 import {
   type AdminAffiliateDetail,
   type AffiliateFlag,
+  type AffiliateGroup,
   adminAffiliateDetailSchema,
   affiliateFlagSchema,
   type CommissionRate,
+  type CreateLink,
   commissionRateSchema,
   type FlagAction,
   type FlagKind,
+  linkListSchema,
   type ProgramOverview,
 } from "@repo/contracts";
 import { Button, Feedback, Panel } from "@repo/ui";
@@ -19,13 +22,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post } from "../../lib/api";
+import { post, removeReturning } from "../../lib/api";
 import { formatDate, formatMoney, statusLabels } from "../affiliates/copy";
 import { TagTable, TrendTiles } from "../affiliates/dashboard";
+import { type LinkHandlers, LinksPanel } from "../affiliates/links";
 import {
   adminKey,
   adminPath,
   affiliateDetailOptions,
+  affiliateLinksPath,
+  groupsOptions,
   programOverviewOptions,
 } from "../affiliates/queries";
 
@@ -256,7 +262,7 @@ export function RateEditor({
     <Panel title="Commission rate">
       <p>
         <b>{rateCopy(rate)}</b>
-        {rate.custom ? " (custom)" : " (the program's terms)"}
+        {rateSourceCopy[rate.source]}
       </p>
       {rate.changedAt && (
         <p className="helper">
@@ -317,14 +323,84 @@ export function RateEditor({
               disabled={busy}
               onClick={() => onSave(null)}
             >
-              Use the program's terms
+              Drop their own rate
             </Button>
           )}
         </div>
       </form>
       <p className="helper">
         A new rate applies to commission earned from now on. Commission already
-        earned keeps its rate.
+        earned keeps its rate. Without their own rate they earn their group's,
+        or the program's terms if the group has none.
+      </p>
+    </Panel>
+  );
+}
+
+const rateSourceCopy = {
+  affiliate: " (their own)",
+  group: " (their group's)",
+  program: " (the program's terms)",
+} as const;
+
+// Which group an affiliate is in, and moving them to another. Moving
+// changes the rate for commission earned from then on.
+export function GroupPanel({
+  detail,
+  groups,
+  busy,
+  onMove,
+}: {
+  detail: AdminAffiliateDetail;
+  groups: AffiliateGroup[];
+  busy: boolean;
+  onMove: (groupId: string) => void;
+}) {
+  const current = detail.affiliate.group;
+  const [chosen, setChosen] = useState(current.id);
+  const options = groups.filter(
+    (group) => !group.archivedAt || group.id === current.id,
+  );
+  return (
+    <Panel title="Group">
+      <p>
+        <Link
+          to="/admin/affiliates"
+          search={{ tab: "groups", group: current.id }}
+        >
+          <b>{current.name}</b>
+        </Link>
+      </p>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (chosen !== current.id) onMove(chosen);
+        }}
+      >
+        <label>
+          Move to
+          <select
+            value={chosen}
+            onChange={(event) => setChosen(event.target.value)}
+          >
+            {options.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name} — {rateCopy(group.effective)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          type="submit"
+          variant="secondary"
+          disabled={busy || chosen === current.id}
+        >
+          Move
+        </Button>
+      </form>
+      <p className="helper">
+        The new group's rate applies to commission earned from now on, unless
+        they have their own rate.
       </p>
     </Panel>
   );
@@ -334,12 +410,20 @@ export function AffiliateDetailView({
   detail,
   busy = false,
   onSaveRate,
+  groups,
+  onMove,
+  links,
 }: {
   detail: AdminAffiliateDetail;
   busy?: boolean;
   onSaveRate: (rate: CommissionRate | null) => void;
+  // The groups to move them to; the panel shows once these arrive.
+  groups?: AffiliateGroup[];
+  onMove?: (groupId: string) => void;
+  links?: LinkHandlers;
 }) {
   const { affiliate } = detail;
+  const origin = affiliate.link ? new URL(affiliate.link).origin : "";
   return (
     <div className="card-grid">
       <section className="wide">
@@ -349,6 +433,7 @@ export function AffiliateDetailView({
               affiliate.email,
               statusLabels[affiliate.status],
               affiliate.code && `code ${affiliate.code}`,
+              affiliate.group.name,
               `applied ${formatDate(affiliate.appliedAt)}`,
             ]
               .filter(Boolean)
@@ -361,6 +446,15 @@ export function AffiliateDetailView({
           </p>
         </Panel>
       </section>
+      {groups && onMove && (
+        <GroupPanel
+          key={affiliate.group.id}
+          detail={detail}
+          groups={groups}
+          busy={busy}
+          onMove={onMove}
+        />
+      )}
       <RateEditor detail={detail} busy={busy} onSave={onSaveRate} />
       <Panel title="Rate history">
         {detail.rateHistory.length === 0 ? (
@@ -390,6 +484,16 @@ export function AffiliateDetailView({
           <Flags flags={detail.flags} showAffiliate={false} />
         </Panel>
       </section>
+      {links && affiliate.status === "approved" && (
+        <LinksPanel
+          links={detail.links}
+          maxLinks={null}
+          pages={[]}
+          origin={origin}
+          busy={busy}
+          {...links}
+        />
+      )}
       <section className="wide">
         <Panel title="Campaign tags">
           <TagTable tags={detail.tags} />
@@ -402,21 +506,54 @@ export function AffiliateDetailView({
 export function AffiliateDetailTab({ affiliateId }: { affiliateId: string }) {
   const client = useQueryClient();
   const detail = useQuery(affiliateDetailOptions(affiliateId));
+  const groups = useQuery(groupsOptions);
   const [notice, setNotice] = useState("");
+  const path = `${adminPath}/${encodeURIComponent(affiliateId)}`;
+  const saved = (message: string) => (data: AdminAffiliateDetail) => {
+    client.setQueryData(affiliateDetailOptions(affiliateId).queryKey, data);
+    void client.invalidateQueries({ queryKey: adminKey });
+    setNotice(message);
+  };
   const saveRate = useMutation({
     mutationFn: (rate: CommissionRate | null) =>
-      post(
-        `${adminPath}/${encodeURIComponent(affiliateId)}/rate`,
-        adminAffiliateDetailSchema,
-        { rate },
-        "PUT",
-      ),
-    onSuccess: (data) => {
-      client.setQueryData(affiliateDetailOptions(affiliateId).queryKey, data);
-      void client.invalidateQueries({ queryKey: adminKey });
-      setNotice("Rate saved.");
-    },
+      post(`${path}/rate`, adminAffiliateDetailSchema, { rate }, "PUT"),
+    onSuccess: saved("Rate saved."),
   });
+  const move = useMutation({
+    mutationFn: (groupId: string) =>
+      post(`${path}/group`, adminAffiliateDetailSchema, { groupId }, "PUT"),
+    onSuccess: saved("Moved to the new group."),
+  });
+  // Link changes answer with the links; the detail is fetched again for
+  // everything else.
+  const linkDone = (message: string) => () => {
+    void client.invalidateQueries({ queryKey: adminKey });
+    setNotice(message);
+  };
+  const createLink = useMutation({
+    mutationFn: (input: CreateLink) =>
+      post(affiliateLinksPath(affiliateId), linkListSchema, input),
+    onSuccess: linkDone("Link made."),
+  });
+  const updateLink = useMutation({
+    mutationFn: ({ id, destination }: { id: string; destination: string }) =>
+      post(
+        `${affiliateLinksPath(affiliateId)}/${encodeURIComponent(id)}`,
+        linkListSchema,
+        { destination },
+        "PATCH",
+      ),
+    onSuccess: linkDone("Link saved."),
+  });
+  const deleteLink = useMutation({
+    mutationFn: (id: string) =>
+      removeReturning(
+        `${affiliateLinksPath(affiliateId)}/${encodeURIComponent(id)}`,
+        linkListSchema,
+      ),
+    onSuccess: linkDone("Link deleted."),
+  });
+  const mutations = [saveRate, move, createLink, updateLink, deleteLink];
   if (detail.isPending) return <Loading />;
   if (detail.error)
     return (
@@ -424,13 +561,35 @@ export function AffiliateDetailTab({ affiliateId }: { affiliateId: string }) {
     );
   return (
     <>
-      <Feedback error={saveRate.error?.message} notice={notice} />
+      <Feedback
+        error={mutations.find((item) => item.error)?.error?.message}
+        notice={notice}
+      />
       <AffiliateDetailView
         detail={detail.data}
-        busy={saveRate.isPending}
+        busy={mutations.some((item) => item.isPending)}
         onSaveRate={(rate) => {
           setNotice("");
           saveRate.mutate(rate);
+        }}
+        groups={groups.data}
+        onMove={(groupId) => {
+          setNotice("");
+          move.mutate(groupId);
+        }}
+        links={{
+          onCreate: (input) => {
+            setNotice("");
+            createLink.mutate(input);
+          },
+          onUpdate: (id, destination) => {
+            setNotice("");
+            updateLink.mutate({ id, destination });
+          },
+          onDelete: (id) => {
+            setNotice("");
+            deleteLink.mutate(id);
+          },
         }}
       />
     </>

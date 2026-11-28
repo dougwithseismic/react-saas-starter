@@ -43,6 +43,7 @@ const dashboard = (
     commissionPercent: 30,
     commissionMonths: null,
     custom: true,
+    source: "affiliate",
     changedAt: "2026-11-01T00:00:00.000Z",
     changedBy: { id: "admin", name: "Grace" },
   },
@@ -61,6 +62,9 @@ const dashboard = (
     { path: "/pricing", title: "Pricing" },
   ],
   notifications: { decisions: true, commissions: true, payouts: false },
+  group: { id: "default", slug: "default", name: "Everyone" },
+  links: [],
+  maxLinks: 10,
   ...overrides,
 });
 const overview: AffiliateOverview = {
@@ -76,6 +80,8 @@ const overview: AffiliateOverview = {
     payoutDetails: "ada@example.com",
     appliedAt: "2026-09-01T00:00:00.000Z",
     decidedAt: "2026-09-02T00:00:00.000Z",
+    group: { id: "default", slug: "default", name: "Everyone" },
+    shortLink: "http://localhost:4300/r/ada-1f2e3d",
   },
   stats: null,
   commissions: [],
@@ -153,7 +159,9 @@ describe("the affiliate dashboard", () => {
     );
     await user.type(screen.getByLabelText(/Campaign tag/), " x");
     expect(screen.getByRole("alert")).toHaveTextContent("lowercase letters");
-    expect(screen.getByRole("button", { name: "Copy link" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Copy this link" }),
+    ).toBeDisabled();
   });
 
   it("turns an email off", async () => {
@@ -251,6 +259,7 @@ describe("an affiliate's custom rate", () => {
       payoutMethod: "wise",
       appliedAt: "2026-09-01T00:00:00.000Z",
       decidedAt: "2026-09-02T00:00:00.000Z",
+      group: { id: "default", slug: "default", name: "Everyone" },
       stats: {
         visits: 0,
         signups: 0,
@@ -266,12 +275,14 @@ describe("an affiliate's custom rate", () => {
       commissionPercent: 20,
       commissionMonths: 12,
       custom: false,
+      source: "program",
       changedAt: null,
       changedBy: null,
     },
     rateHistory: [],
     flags: [],
     tags: [],
+    links: [],
   };
 
   it("is saved from the form, with blank months meaning for life", async () => {
@@ -302,6 +313,7 @@ describe("an affiliate's custom rate", () => {
             commissionPercent: 35,
             commissionMonths: null,
             custom: true,
+            source: "affiliate",
             changedAt: "2026-11-10T00:00:00.000Z",
             changedBy: { id: "admin", name: "Grace" },
           },
@@ -320,7 +332,7 @@ describe("an affiliate's custom rate", () => {
     expect(screen.getAllByText(/by Grace/).length).toBeGreaterThan(0);
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Use the program's terms" }));
+      .click(screen.getByRole("button", { name: "Drop their own rate" }));
     expect(onSaveRate).toHaveBeenCalledWith(null);
   });
 });

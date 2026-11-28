@@ -5,17 +5,20 @@ export const adminTabs = [
   "overview",
   "applications",
   "affiliates",
+  "groups",
+  "invites",
   "commissions",
   "statement",
   "payouts",
 ] as const;
 export type AdminTab = (typeof adminTabs)[number];
-// The affiliate admin page keeps its tab, statement month and the affiliate
-// it shows in the URL.
+// The affiliate admin page keeps its tab, statement month, the affiliate it
+// shows and the group it shows (or filters by) in the URL.
 export const affiliateAdminSearch = z.object({
   tab: z.enum(adminTabs).optional().catch(undefined),
   month: monthSchema.optional().catch(undefined),
   selected: z.string().max(200).optional().catch(undefined),
+  group: z.string().max(200).optional().catch(undefined),
 });
 
 // Admin lists keep the search, the page and the selected row in the URL.

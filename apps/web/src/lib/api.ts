@@ -45,3 +45,10 @@ export function post<T extends z.ZodType>(
 export async function remove(path: string): Promise<void> {
   await request(path, z.null(), { method: "DELETE" });
 }
+// A DELETE that answers with what's left, such as the remaining list.
+export function removeReturning<T extends z.ZodType>(
+  path: string,
+  schema: T,
+): Promise<z.infer<T>> {
+  return request(path, schema, { method: "DELETE" });
+}

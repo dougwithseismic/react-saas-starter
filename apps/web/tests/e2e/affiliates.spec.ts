@@ -23,6 +23,22 @@ const application = {
   payoutMethod: "wise",
   payoutDetails: "ada@example.com",
 };
+const everyone = { id: "default", slug: "default", name: "Everyone" };
+const groupRow = (overrides: Record<string, unknown> = {}) => ({
+  ...everyone,
+  description: "",
+  rate: null,
+  cookieDays: null,
+  applications: "review",
+  landingPath: "/",
+  maxLinks: 10,
+  isDefault: true,
+  archivedAt: null,
+  members: 1,
+  joinLink: "http://127.0.0.1:4300/affiliates?group=default",
+  effective: { commissionPercent: 20, commissionMonths: 12, cookieDays: 60 },
+  ...overrides,
+});
 const ada = {
   id: "affiliate_ada",
   userId: "user_ada",
@@ -36,6 +52,7 @@ const ada = {
   payoutMethod: "wise",
   appliedAt: "2026-10-01T00:00:00.000Z",
   decidedAt: null,
+  group: everyone,
   stats,
   commissionPercent: 20,
   customRate: false,
@@ -177,6 +194,8 @@ test("a signed-in user reads the terms, applies and sees where they stand", asyn
             payoutDetails: application.payoutDetails,
             appliedAt: ada.appliedAt,
             decidedAt: null,
+            group: everyone,
+            shortLink: null,
           },
           stats,
           commissions: [],
@@ -216,6 +235,9 @@ test("an admin approves an application, opens the month and records a payout", a
   // The admin panel's side bar counts things; this run doesn't need them.
   await page.route("**/api/admin/overview", (route) =>
     route.fulfill({ status: 503, json: { message: "Not stubbed" } }),
+  );
+  await page.route("**/api/admin/affiliates/groups", (route) =>
+    route.fulfill({ json: { groups: [groupRow()] } }),
   );
   let decided = false;
   await page.route("**/api/admin/affiliates/applications", (route) =>
@@ -364,6 +386,8 @@ test("an approved affiliate reads their dashboard, builds a tagged link and turn
     payoutDetails: application.payoutDetails,
     appliedAt: ada.appliedAt,
     decidedAt: "2026-10-02T00:00:00.000Z",
+    group: everyone,
+    shortLink: "http://127.0.0.1:4300/r/ada-1f2e3d",
   };
   await page.route("**/api/affiliates/me", (route) =>
     route.fulfill({
@@ -390,6 +414,7 @@ test("an approved affiliate reads their dashboard, builds a tagged link and turn
           commissionPercent: 20,
           commissionMonths: 12,
           custom: false,
+          source: "program",
           changedAt: null,
           changedBy: null,
         },
@@ -408,6 +433,9 @@ test("an approved affiliate reads their dashboard, builds a tagged link and turn
           { path: "/pricing", title: "Pricing" },
         ],
         notifications: { decisions: true, commissions: true, payouts: true },
+        group: everyone,
+        links: [],
+        maxLinks: 10,
       },
     }),
   );
@@ -444,6 +472,9 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
   await signedIn(page, "admin");
   await page.route("**/api/admin/overview", (route) =>
     route.fulfill({ status: 503, json: { message: "Not stubbed" } }),
+  );
+  await page.route("**/api/admin/affiliates/groups", (route) =>
+    route.fulfill({ json: { groups: [groupRow()] } }),
   );
   const flag = {
     id: "flag_1",
@@ -502,6 +533,7 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
     commissionPercent: 20,
     commissionMonths: 12 as number | null,
     custom: false,
+    source: "program",
     changedAt: null as string | null,
     changedBy: null as { id: string; name: string } | null,
   };
@@ -524,6 +556,7 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
       : [],
     flags: [],
     tags: [],
+    links: [],
   });
   await page.route(`**/api/admin/affiliates/${ada.id}`, (route) => {
     expect(route.request().method()).toBe("GET");
@@ -538,6 +571,7 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
       commissionPercent: 30,
       commissionMonths: null,
       custom: true,
+      source: "affiliate",
       changedAt: "2026-11-28T10:00:00.000Z",
       changedBy: { id: "user_e2e", name: "Grace" },
     };
@@ -563,6 +597,149 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
   await page.getByLabel(/Months per customer/).fill("");
   await page.getByRole("button", { name: "Save rate" }).click();
   await expect(page.getByText("Rate saved.")).toBeVisible();
-  await expect(page.getByText("(custom)")).toBeVisible();
+  await expect(page.getByText("(their own)")).toBeVisible();
   await expect(page.getByText(/by Grace/).first()).toBeVisible();
+});
+
+test("a join link shows the group's terms and applies to that group", async ({
+  page,
+}) => {
+  await signedIn(page, "user");
+  await page.route("**/api/affiliates/program?group=creators", (route) =>
+    route.fulfill({
+      json: {
+        terms: { ...terms, commissionPercent: 30 },
+        group: {
+          slug: "creators",
+          name: "Creators",
+          description: "For people with an audience.",
+          applications: "auto",
+        },
+        invite: null,
+      },
+    }),
+  );
+  await page.route("**/api/affiliates/me", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({
+        ...application,
+        group: "creators",
+      });
+      return route.fulfill({
+        status: 201,
+        json: {
+          terms: { ...terms, commissionPercent: 30 },
+          affiliate: {
+            id: ada.id,
+            status: "approved",
+            code: "ada-1f2e3d",
+            link: "http://127.0.0.1:4300/?ref=ada-1f2e3d",
+            website: null,
+            pitch: application.pitch,
+            payoutMethod: "wise",
+            payoutDetails: application.payoutDetails,
+            appliedAt: ada.appliedAt,
+            decidedAt: ada.appliedAt,
+            group: { id: "g_creators", slug: "creators", name: "Creators" },
+            shortLink: "http://127.0.0.1:4300/r/ada-1f2e3d",
+          },
+          stats,
+          commissions: [],
+        },
+      });
+    }
+    return route.fulfill({
+      json: { terms, affiliate: null, stats: null, commissions: [] },
+    });
+  });
+  await page.route("**/api/affiliates/me/dashboard", (route) =>
+    route.fulfill({ status: 503, json: { message: "Not stubbed" } }),
+  );
+  await page.goto("/affiliates?group=creators");
+  await expect(
+    page.getByRole("heading", { name: "Join Creators" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "You're joining Creators. You're approved as soon as you apply.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText("30% of what each customer you refer pays, after tax."),
+  ).toBeVisible();
+  await page.getByLabel("How will you share it?").fill(application.pitch);
+  await page.getByLabel("Payout method").selectOption("wise");
+  await page.getByLabel("Payout details").fill(application.payoutDetails);
+  await page.getByRole("button", { name: "Apply to the program" }).click();
+  await expect(page.getByText("You're in.")).toBeVisible();
+  await expect(page).toHaveURL(/\/affiliates$/);
+  await expect(page.getByText("Group: Creators")).toBeVisible();
+});
+
+test("an admin makes a group and lands on its own address", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ status: 503, json: { message: "Not stubbed" } }),
+  );
+  const creators = groupRow({
+    id: "g_creators",
+    slug: "creators",
+    name: "Creators",
+    isDefault: false,
+    members: 0,
+    rate: { commissionPercent: 30, commissionMonths: null },
+    applications: "auto",
+    joinLink: "http://127.0.0.1:4300/affiliates?group=creators",
+    effective: {
+      commissionPercent: 30,
+      commissionMonths: null,
+      cookieDays: 60,
+    },
+  });
+  let made = false;
+  await page.route("**/api/admin/affiliates/groups", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({
+        name: "Creators",
+        slug: "creators",
+        description: "",
+        rate: { commissionPercent: 30, commissionMonths: null },
+        cookieDays: null,
+        applications: "auto",
+        landingPath: "/",
+        maxLinks: 10,
+      });
+      made = true;
+      return route.fulfill({
+        status: 201,
+        json: { group: creators, rateHistory: [], members: [] },
+      });
+    }
+    return route.fulfill({
+      json: { groups: made ? [groupRow(), creators] : [groupRow()] },
+    });
+  });
+  await page.route("**/api/admin/affiliates/groups/g_creators", (route) =>
+    route.fulfill({ json: { group: creators, rateHistory: [], members: [] } }),
+  );
+  await page.goto("/admin/affiliates?tab=groups");
+  await expect(page.getByRole("link", { name: "Groups" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("link", { name: "Everyone" })).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill("Creators");
+  await page.getByLabel(/Slug/).fill("creators");
+  await page.getByLabel(/Its own rate/).check();
+  await page.getByLabel("Percent of each payment").fill("30");
+  await page.getByLabel(/Months per customer/).fill("");
+  await page.getByLabel("How people join").selectOption("auto");
+  await page.getByRole("button", { name: "Make group" }).click();
+  await expect(page).toHaveURL(/tab=groups&group=g_creators/);
+  await expect(page.getByRole("heading", { name: "Creators" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Copy join link" }),
+  ).toBeVisible();
 });
