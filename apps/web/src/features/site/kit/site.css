@@ -365,17 +365,17 @@
     display: inline-block;
     white-space: pre;
   }
+  .site .site-chars > span {
+    transition:
+      opacity 0.9s var(--ease-out-soft) calc(var(--i) * 12ms),
+      transform 0.9s var(--ease-out-soft) calc(var(--i) * 12ms);
+  }
   .site[data-motion="on"]
     [data-reveal-chars]:not([data-shown])
     .site-chars
     > span {
     opacity: 0.001;
     transform: translateY(20px);
-  }
-  .site .site-chars > span {
-    transition:
-      opacity 0.9s var(--ease-out-soft) calc(var(--i) * 12ms),
-      transform 0.9s var(--ease-out-soft) calc(var(--i) * 12ms);
   }
 
   /* Endless tickers, 87px a second, duplicated content. */
