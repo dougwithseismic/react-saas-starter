@@ -1,8 +1,10 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
+import { impersonationMinutes } from "@repo/contracts";
 import { asc, type Database, eq, schema } from "@repo/db";
 import { betterAuth } from "better-auth";
 import {
+  admin,
   haveIBeenPwned,
   lastLoginMethod,
   magicLink,
@@ -21,6 +23,7 @@ import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
+import { adminAccessControl, adminRoles } from "./admin-access.js";
 import { createEmailSender, emailConfigured } from "./email.js";
 import { pwnedPasswordCheck, socialProviderCredentials } from "./methods.js";
 export function createAuth(
@@ -81,15 +84,10 @@ export function createAuth(
         }),
     },
     user: {
+      // `role`, `banned`, `banReason` and `banExpires` come from the admin
+      // plugin below, all with input: false, so no sign-up or profile update
+      // can set them.
       additionalFields: {
-        // "admin" runs the affiliate program. input: false means no sign-up
-        // or profile update can set it; grant it in the database.
-        role: {
-          type: "string",
-          required: false,
-          defaultValue: "user",
-          input: false,
-        },
         // Set by the web app when the user finishes onboarding.
         onboardedAt: {
           type: "date",
@@ -101,6 +99,17 @@ export function createAuth(
       deleteUser: {
         enabled: true,
         beforeDelete: guardAccountDeletion(db),
+      },
+    },
+    session: {
+      additionalFields: {
+        // Set when a passkey opens the session. Admin changes need it to be
+        // recent (`requirePasskeyStepUp` in middleware/admin-security.ts).
+        passkeyVerifiedAt: {
+          type: "date",
+          required: false,
+          input: false,
+        },
       },
     },
     databaseHooks: {
@@ -125,29 +134,37 @@ export function createAuth(
       session: {
         delete: {
           after: async (session) => {
+            if (session.impersonatedBy) return;
             analytics.capture("session.deleted", session.userId);
           },
         },
         create: {
           // A new session opens on the user's earliest organisation, so the
-          // app lands somewhere useful without a set-active round trip.
-          before: async (session) => {
-            if (session.activeOrganizationId) return;
-            const [membership] = await db
-              .select({ organizationId: schema.member.organizationId })
-              .from(schema.member)
-              .where(eq(schema.member.userId, session.userId))
-              .orderBy(asc(schema.member.createdAt), asc(schema.member.id))
-              .limit(1);
-            if (!membership) return;
-            return {
-              data: {
-                ...session,
-                activeOrganizationId: membership.organizationId,
-              },
-            };
+          // app lands somewhere useful without a set-active round trip. A
+          // passkey sign-in marks the session, which is how an admin
+          // confirms it's them before an admin change.
+          before: async (session, context) => {
+            const data: Partial<typeof session> & {
+              passkeyVerifiedAt?: Date;
+            } = {};
+            if (context?.path === "/passkey/verify-authentication")
+              data.passkeyVerifiedAt = new Date();
+            if (!session.activeOrganizationId) {
+              const [membership] = await db
+                .select({ organizationId: schema.member.organizationId })
+                .from(schema.member)
+                .where(eq(schema.member.userId, session.userId))
+                .orderBy(asc(schema.member.createdAt), asc(schema.member.id))
+                .limit(1);
+              if (membership)
+                data.activeOrganizationId = membership.organizationId;
+            }
+            if (Object.keys(data).length === 0) return;
+            return { data: { ...session, ...data } };
           },
           after: async (session) => {
+            // An admin acting as someone isn't that person signing in.
+            if (session.impersonatedBy) return;
             analytics.capture("session.created", session.userId);
           },
         },
@@ -187,6 +204,18 @@ export function createAuth(
       // Several accounts signed in on one device, switched without a password.
       multiSession({ maximumSessions: 5 }),
       haveIBeenPwned({ enabled: pwnedPasswordCheck(env) }),
+      // Roles, bans, session revocation and impersonation. What each role
+      // may do is in admin-access.ts; role changes go through
+      // PATCH /api/admin/users/{userId}.
+      admin({
+        ac: adminAccessControl,
+        roles: adminRoles,
+        adminRoles: ["admin"],
+        defaultRole: "user",
+        impersonationSessionDuration: impersonationMinutes * 60,
+        bannedUserMessage:
+          "This account is suspended. Contact support if you think this is a mistake.",
+      }),
       openAPI({ disableDefaultReference: true }),
     ],
     rateLimit: { enabled: true, storage: "database" },

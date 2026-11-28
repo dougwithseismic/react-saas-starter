@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { ApiError } from "./auth-client";
+import { stepUpFetch } from "./step-up";
 
 async function request<T extends z.ZodType>(
   path: string,
   schema: T,
   init: RequestInit,
 ): Promise<z.infer<T>> {
-  const response = await fetch(path, {
+  const response = await stepUpFetch(path, {
     ...init,
     credentials: "include",
     headers: { Accept: "application/json", ...init.headers },

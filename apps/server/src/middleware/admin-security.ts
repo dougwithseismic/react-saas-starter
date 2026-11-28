@@ -1,0 +1,118 @@
+import {
+  adminSecurityCodes,
+  adminSecurityMessages,
+  adminStepUpMinutes,
+} from "@repo/contracts";
+import { count, type Database, eq, schema } from "@repo/db";
+import type { Context } from "hono";
+import { createMiddleware } from "hono/factory";
+import type { Environment } from "../config/env.js";
+import type { AppEnv, Session } from "../lib/context.js";
+import { requestSession } from "../lib/request-session.js";
+import type { Auth } from "../modules/auth/auth.js";
+
+const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Admin writes that need a recent passkey sign-in. The conversion query only
+// reads; stopping an impersonation must always work; has-permission reads.
+const adminWrite = /^\/api\/(auth\/)?admin\//;
+const notAdminChanges = [
+  /^\/api\/admin\/analytics\/conversion$/,
+  /^\/api\/auth\/admin\/stop-impersonating$/,
+  /^\/api\/auth\/admin\/has-permission$/,
+];
+// Passkey management an admin needs a recent passkey for, so a stolen session
+// can't swap in its own passkey. An admin's first passkey is the exception:
+// Better Auth already asks for a fresh session to register one.
+const passkeyChanges =
+  /^\/api\/auth\/passkey\/(verify-registration|delete-passkey)$/;
+
+/** True when an admin change at this path needs the passkey step-up. */
+export function needsStepUp(method: string, path: string): boolean {
+  if (safeMethods.has(method)) return false;
+  if (passkeyChanges.test(path)) return true;
+  return adminWrite.test(path) && !notAdminChanges.some((p) => p.test(path));
+}
+
+/** Whether the session was opened by a passkey within the step-up window. */
+export function steppedUp(session: Session, now = Date.now()): boolean {
+  const at = session.session.passkeyVerifiedAt;
+  if (!at) return false;
+  return now - new Date(at).getTime() < adminStepUpMinutes * 60_000;
+}
+
+// Better Auth's client reads `code` and `message` from the top level; the
+// app's own routes answer the usual error envelope.
+function refuse(
+  c: Context<AppEnv>,
+  key: keyof typeof adminSecurityCodes,
+): Response {
+  const code = adminSecurityCodes[key];
+  const message = adminSecurityMessages[key];
+  if (c.req.path.startsWith("/api/auth/"))
+    return c.json({ code, message }, 403);
+  return c.json(
+    { error: { code, message, requestId: c.get("requestId") } },
+    403,
+  );
+}
+
+/**
+ * Refuses an admin's change unless a passkey opened their session in the last
+ * `adminStepUpMinutes`. The web app catches the code, asks for the passkey
+ * and retries. Signed-out requests and non-admins pass through to the
+ * route's own 401 or 403.
+ */
+export function requirePasskeyStepUp(
+  auth: Auth,
+  db: Database,
+  env: Pick<Environment, "ADMIN_PASSKEY_STEP_UP">,
+) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    if (env.ADMIN_PASSKEY_STEP_UP === "off") return next();
+    if (!needsStepUp(c.req.method, c.req.path)) return next();
+    const session = await requestSession(c, auth);
+    if (session?.user.role !== "admin") return next();
+    if (steppedUp(session)) return next();
+    const [row] = await db
+      .select({ n: count() })
+      .from(schema.passkey)
+      .where(eq(schema.passkey.userId, session.user.id));
+    const passkeys = row?.n ?? 0;
+    if (passkeys > 0) return refuse(c, "passkeyRequired");
+    // Registering the first passkey is how an admin gets one.
+    if (passkeyChanges.test(c.req.path)) return next();
+    return refuse(c, "passkeySetupRequired");
+  });
+}
+
+// What an admin acting as someone may not do: change how the person signs in,
+// delete their account or organisations, or touch billing and payouts.
+const blockedWhileImpersonating = [
+  /^\/api\/auth\/change-(password|email)$/,
+  /^\/api\/auth\/set-password$/,
+  /^\/api\/auth\/delete-user$/,
+  /^\/api\/auth\/two-factor\/(enable|disable|generate-backup-codes)$/,
+  /^\/api\/auth\/passkey\/(verify-registration|delete-passkey|update-passkey)$/,
+  /^\/api\/auth\/(link-social|unlink-account)$/,
+  /^\/api\/auth\/revoke-(session|sessions|other-sessions)$/,
+  /^\/api\/auth\/organization\/delete$/,
+  /^\/api\/organizations\/[^/]+\/billing\//,
+  /^\/api\/affiliates\/me\/payout$/,
+];
+
+/** True when an impersonation session may not make this write. */
+export function blockedForImpersonation(method: string, path: string) {
+  if (safeMethods.has(method)) return false;
+  return blockedWhileImpersonating.some((pattern) => pattern.test(path));
+}
+
+/** Refuses sign-in, billing and deletion changes from an impersonation. */
+export function impersonationGuard(auth: Auth) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    if (!blockedForImpersonation(c.req.method, c.req.path)) return next();
+    const session = await requestSession(c, auth);
+    if (!session?.session.impersonatedBy) return next();
+    return refuse(c, "impersonating");
+  });
+}

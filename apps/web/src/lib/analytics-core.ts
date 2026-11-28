@@ -30,7 +30,9 @@ export function createClientAnalytics<Event extends string = string>(
   plugins: ClientAnalyticsPlugin[] = [],
 ) {
   let identity: string | null = null;
+  let paused = false;
   function each(callback: (plugin: ClientAnalyticsPlugin) => void) {
+    if (paused) return;
     for (const plugin of plugins) {
       try {
         callback(plugin);
@@ -61,6 +63,10 @@ export function createClientAnalytics<Event extends string = string>(
     reset() {
       identity = null;
       each((plugin) => plugin.reset?.());
+    },
+    /** Sends nothing while true: an admin acting as someone isn't them. */
+    pause(value: boolean) {
+      paused = value;
     },
   };
 }

@@ -19,6 +19,9 @@ import {
   createEventStore,
   type EventStore,
 } from "../modules/analytics/store.js";
+import { auditAgentToolWrites } from "../modules/audit/agent-tools.js";
+import { auditRoutes } from "../modules/audit/routes.js";
+import { type Audit, createAudit } from "../modules/audit/service.js";
 import type { Auth } from "../modules/auth/auth.js";
 import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
@@ -45,7 +48,13 @@ export function apiRoutes(
     pages = createPages(db),
     handbook,
     events = createEventStore(db),
-  }: { pages?: Pages; handbook?: Handbook; events?: EventStore } = {},
+    audit = createAudit(db),
+  }: {
+    pages?: Pages;
+    handbook?: Handbook;
+    events?: EventStore;
+    audit?: Audit;
+  } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
@@ -56,6 +65,7 @@ export function apiRoutes(
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
+    .route("/api", auditRoutes(auth, audit))
     .route("/api", pageRoutes(auth, pages))
     .route("/api", experimentRoutes(auth, experiments, env))
     .route("/api", analyticsRoutes(auth, events, createMetrics(db), env))
@@ -74,7 +84,11 @@ export function apiRoutes(
             pages,
             handbook,
           },
-          { logger: createLogger(env), mcpUrl: env.MCP_URL },
+          {
+            logger: createLogger(env),
+            mcpUrl: env.MCP_URL,
+            onWrite: auditAgentToolWrites(audit),
+          },
         ),
         env,
       ),

@@ -214,6 +214,10 @@ and passkey prompts show (default "React SaaS Starter"). In production, new pass
 checked against Have I Been Pwned, which needs outbound HTTPS from `server`; set
 `PWNED_PASSWORD_CHECK=off` to skip it.
 
+Admin changes need a passkey sign-in from the last 15 minutes, so your first admin adds a
+passkey the first time they change something (the app asks). Set `ADMIN_PASSKEY_STEP_UP=off`
+only where admins can't use passkeys; see [Admin panel](admin-panel).
+
 ## If something goes wrong
 
 | What you see | What to do |

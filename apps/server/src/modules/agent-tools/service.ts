@@ -25,6 +25,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import {
   type AgentCaller,
@@ -49,6 +50,15 @@ export type AgentToolsOptions = {
   tools?: AgentTool[];
   // The MCP endpoint's public address, when it has a host of its own.
   mcpUrl?: string;
+  // Told about every successful call of a tool that writes, for the audit
+  // log. Its failure never fails the call.
+  onWrite?: (call: {
+    tool: string;
+    session: Session;
+    input: unknown;
+    source: AgentToolSource;
+    headers: Headers;
+  }) => Promise<void>;
 };
 export type AgentTools = ReturnType<typeof createAgentTools>;
 export type AgentToolSource = "api" | "mcp";
@@ -311,6 +321,16 @@ export function createAgentTools(
           session: caller.session as never,
           headers: caller.headers,
         });
+        if (!tool.annotations.readOnlyHint && caller.session)
+          await options
+            .onWrite?.({
+              tool: tool.name,
+              session: caller.session,
+              input: parsed.data,
+              source,
+              headers: caller.headers,
+            })
+            .catch(() => {});
         return finish({ ok: true, result: result ?? null });
       } catch (error) {
         return finish(outcomeOf(error, tool.name));

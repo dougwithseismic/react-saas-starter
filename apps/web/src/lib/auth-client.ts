@@ -1,5 +1,6 @@
 import { passkeyClient } from "@better-auth/passkey/client";
 import {
+  adminClient,
   inferAdditionalFields,
   lastLoginMethodClient,
   magicLinkClient,
@@ -8,6 +9,7 @@ import {
   twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import { stepUpFetch } from "./step-up";
 
 // Set by the router, so a password sign-in that needs a second factor moves
 // to /two-factor without a full page load.
@@ -18,6 +20,8 @@ export function onTwoFactorRequired(handler: () => void) {
 
 export const authClient = createAuthClient({
   baseURL: window.location.origin,
+  // Admin changes refused for want of a recent passkey ask for it and retry.
+  fetchOptions: { customFetchImpl: stepUpFetch },
   plugins: [
     organizationClient(),
     twoFactorClient({
@@ -30,6 +34,9 @@ export const authClient = createAuthClient({
     magicLinkClient(),
     multiSessionClient(),
     lastLoginMethodClient(),
+    // Impersonation, bans and session revocation. Adds the user's ban fields
+    // and the session's impersonatedBy.
+    adminClient(),
     // The server's app-wide role. It only decides what the menu shows; the
     // server checks it on every admin request. onboardedAt is set when the
     // user finishes the first-run flow.

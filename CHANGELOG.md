@@ -2,6 +2,18 @@
 
 ## 2026-11-28
 
+### Act as a user, ban accounts, and an audit log of every admin change · New
+- Admins can act as a user to see what they see. They give a reason, a banner shows who they're
+  acting as and the time left, and one click takes them back. Password, sign-in, billing and
+  deletion stay off limits while they do.
+- Ban an account for a day, a week, a month or until lifted, with a reason; it's signed out
+  everywhere at once. End a single session or all of them.
+- Every admin change needs a passkey sign-in from the last 15 minutes. The app asks for it, or
+  helps add one, and carries on with the change.
+- Admin → Audit lists every admin change: who, what, to which record, from where, and anything
+  changed while acting as someone. Entries can't be edited or deleted.
+- Try it: Admin → Users → pick someone → Impersonate, then open Admin → Audit.
+
 ### Sign in your way, a guided first run and a design system · New
 - Sign in with a password, an emailed link, a passkey or Google and GitHub when configured. The
   page remembers how you signed in last. Two-factor codes and backup codes protect an account,

@@ -4,6 +4,7 @@ import {
   adminSubscriptionListSchema,
   adminUserDetailSchema,
   adminUserListSchema,
+  auditListSchema,
   handbookListSchema,
   handbookPageSchema,
   handbookSearchSchema,
@@ -12,6 +13,7 @@ import {
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import type { AuditSearch } from "./search";
 
 export const adminKey = ["admin"] as const;
 const pageSize = 50;
@@ -46,6 +48,18 @@ export const userOptions = (id: string) =>
         adminUserDetailSchema,
         signal,
       ),
+  });
+
+export const auditOptions = (search: Omit<AuditSearch, "selected">) =>
+  queryOptions({
+    queryKey: [...adminKey, "audit", search],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ pageSize: String(pageSize) });
+      for (const [key, value] of Object.entries(search))
+        if (value !== undefined) params.set(key, String(value));
+      return api(`/api/admin/audit?${params}`, auditListSchema, signal);
+    },
+    placeholderData: (previous) => previous,
   });
 
 export const organisationsOptions = (search: { q?: string; page?: number }) =>

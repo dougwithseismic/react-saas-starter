@@ -2,6 +2,7 @@ import { isReadOnly, readOnlyMessage } from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../lib/context.js";
+import { requestSession } from "../lib/request-session.js";
 import type { Auth } from "../modules/auth/auth.js";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -25,6 +26,7 @@ const allowed = [
   /^\/api\/auth\/two-factor\/verify-(totp|backup-code|otp)$/,
   /^\/api\/auth\/multi-session\/(set-active|revoke)$/,
   /^\/api\/auth\/organization\/set-active$/,
+  /^\/api\/auth\/admin\/stop-impersonating$/,
   /^\/api\/experiments\/(assign|convert)$/,
   /^\/api\/events$/,
   /^\/api\/admin\/analytics\/conversion$/,
@@ -38,7 +40,7 @@ export function readOnlyAccounts(auth: Auth) {
     if (safeMethods.has(c.req.method) || !c.req.header("cookie")) return next();
     const path = c.req.path;
     if (allowed.some((pattern) => pattern.test(path))) return next();
-    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    const session = await requestSession(c, auth);
     if (!isReadOnly(session?.user.role)) return next();
     // Better Auth's client reads `message` from the top level.
     if (path.startsWith("/api/auth/"))

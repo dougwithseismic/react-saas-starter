@@ -2,6 +2,7 @@ import { opensAdmin, readOnlyMessage } from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../lib/context.js";
+import { requestSession } from "../lib/request-session.js";
 import type { Auth } from "../modules/auth/auth.js";
 
 // Admin routes need a signed-in user whose role is "admin", or "viewer" for
@@ -11,7 +12,7 @@ const readMethods = new Set(["GET", "HEAD"]);
 
 export function requireAdmin(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    const session = await requestSession(c, auth);
     if (!session)
       throw new HTTPException(401, { message: "Sign in to continue" });
     if (!opensAdmin(session.user.role))

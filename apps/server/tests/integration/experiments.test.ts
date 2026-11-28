@@ -245,6 +245,11 @@ test("experiments assign visitors, count goals, report and apply winners", {
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, admin.id));
+    // Admin changes need a passkey sign-in in the last 15 minutes.
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, admin.id));
 
     // Members and signed-out requests open nothing admin.
     const landing = await newPage("Landing");

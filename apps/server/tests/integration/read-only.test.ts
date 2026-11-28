@@ -69,6 +69,11 @@ test("viewers see the admin panel but can't change anything", {
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, admin.id));
+    // Admin changes need a passkey sign-in in the last 15 minutes.
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, admin.id));
 
     // An admin can make someone a viewer.
     const promoted = await status(

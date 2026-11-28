@@ -92,6 +92,7 @@ test("an admin searches users and changes a role", async ({ page }) => {
     email: "ada@example.com",
     emailVerified: true,
     role: "user",
+    banned: false,
     createdAt: now,
     organisations: 1,
   };
@@ -122,6 +123,11 @@ test("an admin searches users and changes a role", async ({ page }) => {
         ],
         activeSessions: 1,
         lastSeenAt: now,
+        banReason: null,
+        banExpires: null,
+        twoFactorEnabled: false,
+        passkeys: 0,
+        sessions: [],
       },
     });
   });

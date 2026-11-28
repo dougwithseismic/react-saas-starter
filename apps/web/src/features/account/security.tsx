@@ -1,3 +1,4 @@
+import { adminSecurityCodes } from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -33,6 +34,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { authClient, type Session, unwrap } from "../../lib/auth-client";
+import { requestStepUp } from "../../lib/step-up";
 import {
   authMethodsOptions,
   linkedAccountsOptions,
@@ -317,7 +319,16 @@ function PasskeysCard() {
   );
   const add = useAccountAction(
     async () => {
-      const result = await authClient.passkey.addPasskey({});
+      let result = await authClient.passkey.addPasskey({});
+      // An admin adding another passkey confirms with one they have first;
+      // the ceremony then starts again, since its challenge is spent.
+      if (
+        result?.error &&
+        "code" in result.error &&
+        result.error.code === adminSecurityCodes.passkeyRequired &&
+        (await requestStepUp(adminSecurityCodes.passkeyRequired))
+      )
+        result = await authClient.passkey.addPasskey({});
       // The browser prompt closed: not an error worth a red toast.
       if (
         result?.error &&

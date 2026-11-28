@@ -1,4 +1,6 @@
 import {
+  auditActionSchema,
+  auditTargetTypeSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
   monthSchema,
@@ -33,6 +35,16 @@ export const adminListSearch = z.object({
   selected: z.string().max(200).optional().catch(undefined),
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
+
+// Admin → Audit filters by action, by what was changed and by who changed
+// it, so a user's inspector can link straight to their history.
+export const auditSearch = adminListSearch.extend({
+  action: auditActionSchema.optional().catch(undefined),
+  targetType: auditTargetTypeSchema.optional().catch(undefined),
+  targetId: z.string().max(200).optional().catch(undefined),
+  actorId: z.string().max(200).optional().catch(undefined),
+});
+export type AuditSearch = z.infer<typeof auditSearch>;
 
 export const experimentSortKeys = [
   "name",

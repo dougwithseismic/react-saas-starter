@@ -20,6 +20,37 @@ export function isReadOnly(role: string | null | undefined): boolean {
 export const readOnlyMessage =
   "This account is read-only, so it can look around but not change anything";
 
+/**
+ * Admin changes need a passkey sign-in this recent. Better Auth marks the
+ * session a passkey opens (`session.passkeyVerifiedAt`); the server refuses
+ * admin writes from an older one.
+ */
+export const adminStepUpMinutes = 15;
+export const adminSecurityCodes = {
+  // The admin has a passkey but hasn't used it in the last few minutes.
+  passkeyRequired: "PASSKEY_REQUIRED",
+  // The admin has no passkey yet, so they add one first.
+  passkeySetupRequired: "PASSKEY_SETUP_REQUIRED",
+  // The session is an impersonation and the write would change the user's
+  // sign-in, billing, or delete something.
+  impersonating: "IMPERSONATING",
+} as const;
+export const adminSecurityMessages = {
+  passkeyRequired: "Confirm it's you with your passkey to make admin changes",
+  passkeySetupRequired: "Add a passkey to your account to make admin changes",
+  impersonating:
+    "Stop impersonating to change this account's sign-in, billing or organisations",
+} as const;
+
+/** An impersonation lasts an hour, then the session expires. */
+export const impersonationMinutes = 60;
+export const impersonationReasonMax = 500;
+export const impersonationInputSchema = z.object({
+  userId: z.string().min(1).max(200),
+  // Why the admin is acting as this user, kept in the audit log.
+  reason: z.string().trim().max(impersonationReasonMax).optional(),
+});
+
 export const adminListQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -53,6 +84,7 @@ export const adminUserSchema = z.object({
   email: z.string(),
   emailVerified: z.boolean(),
   role: userRoleSchema,
+  banned: z.boolean(),
   organisations: z.number().int(),
   createdAt: z.string(),
 });
@@ -74,6 +106,25 @@ export const adminUserDetailSchema = adminUserSchema.extend({
   ),
   activeSessions: z.number().int(),
   lastSeenAt: z.string().nullable(),
+  banReason: z.string().nullable(),
+  // Null with `banned` means the ban never ends.
+  banExpires: z.string().nullable(),
+  twoFactorEnabled: z.boolean(),
+  passkeys: z.number().int(),
+  // Unexpired sessions, newest first. Never the token. Address and browser
+  // are null for read-only accounts.
+  sessions: z.array(
+    z.object({
+      id: z.string(),
+      createdAt: z.string(),
+      updatedAt: z.string(),
+      expiresAt: z.string(),
+      ipAddress: z.string().nullable(),
+      userAgent: z.string().nullable(),
+      // The admin acting as this user in that session.
+      impersonatedBy: z.string().nullable(),
+    }),
+  ),
 });
 export type AdminUserDetail = z.infer<typeof adminUserDetailSchema>;
 

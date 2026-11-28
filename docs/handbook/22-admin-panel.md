@@ -1,6 +1,6 @@
 ---
 title: Admin panel
-summary: The /admin screens for users, organisations, subscriptions, pages, experiments and affiliates, and how the server decides who is an admin.
+summary: The /admin screens for users, organisations, subscriptions, pages, experiments, affiliates and the audit log, how the server decides who is an admin, and the passkey step-up, impersonation and bans.
 area: Product
 order: 22
 ---
@@ -13,6 +13,9 @@ place an admin can:
 - see counts across the product (users, organisations, paying subscriptions, affiliates, pages,
   experiments);
 - search users, see their organisations and sessions, and make another user an admin;
+- act as a user to see what they see (impersonation), ban and unban them, and end one or all of
+  their sessions;
+- read the audit log of every admin change (Admin → Audit);
 - search organisations and see each one's members and plan;
 - read subscriptions as Stripe last reported them;
 - create, edit, publish and delete site pages (see [Site editor and pages](site-editor));
@@ -24,6 +27,9 @@ place an admin can:
 Only accounts whose `role` is `admin` or `viewer` can use it. A viewer sees everything an admin
 sees and can't change anything, which suits a shared demo account. Everyone else is told
 "Admins only".
+
+Every admin change needs a passkey sign-in from the last 15 minutes, so a stolen password or
+session cookie can't make one.
 
 ## How it works
 
@@ -79,6 +85,84 @@ stores the session on the context
 All of these are mounted under `/api`: most in `apps/server/src/routes/index.ts`, the handbook
 in `apps/server/src/app.ts`.
 
+**Passkey step-up.** `requirePasskeyStepUp(auth)` in `apps/server/src/middleware/admin-security.ts`
+runs on `/api/*` after the read-only and impersonation checks. When the session's role is
+`admin` and `needsStepUp(method, path)` says the request is an admin change, it refuses unless
+`session.passkey_verified_at` is under `adminStepUpMinutes` (15, in
+`packages/contracts/src/admin.ts`) old. An admin change is any write to `/api/admin/*` or
+`/api/auth/admin/*` except the conversion query, `stop-impersonating` and `has-permission`, plus
+adding or deleting a passkey. The refusal is 403 with `PASSKEY_REQUIRED` when the admin has a
+passkey and `PASSKEY_SETUP_REQUIRED` when they don't (Better Auth paths get `{ code, message }`,
+the app's own the usual error envelope). Only a passkey sign-in sets `passkey_verified_at`: the
+`session.create.before` hook in `modules/auth/auth.ts` stamps sessions opened by
+`/passkey/verify-authentication`. An admin's first passkey needs no step-up, only the fresh
+session Better Auth asks for (signed in within the last day).
+
+In the browser, `stepUpFetch` in `apps/web/src/lib/step-up.ts` is the fetch for `api()` and the
+Better Auth client. On a step-up code it asks `StepUpDialog`
+(`apps/web/src/features/auth/step-up-dialog.tsx`, rendered at the root) to add a passkey if
+needed and sign in with it, then sends the request once more; cancelling returns the refusal.
+Refusals that arrive together share one prompt. The passkey sign-in opens a new session, so the
+dialog puts the active organisation back. Passkey ceremonies themselves aren't retried (their
+challenge is spent): the account page starts the whole ceremony again instead. Set
+`ADMIN_PASSKEY_STEP_UP=off` on the server to switch the step-up off where admins can't use
+passkeys.
+
+**Impersonation.** Better Auth's `admin` plugin (`modules/auth/auth.ts`, permissions in
+`modules/auth/admin-access.ts`) does the work. The Impersonate button in Admin → Users asks for
+a reason (up to `impersonationReasonMax`, 500 characters), posts
+`/api/auth/admin/impersonate-user`, and reloads the app at `/dashboard` as that user. The
+session lasts `impersonationMinutes` (60) and carries `impersonated_by`. Admins and banned users
+can't be impersonated. While it lasts:
+
+- `ImpersonationBanner` (`features/admin/impersonation-banner.tsx`) shows who, the minutes left
+  and "Stop impersonating", which posts `/api/auth/admin/stop-impersonating` (allowed even for
+  viewers and without a step-up), restores the admin's own session and reloads at
+  `/admin/users?selected=<id>`. If the hour runs out first, the admin is signed out.
+- The admin panel answers 403: `requireAdmin` sees the impersonated user's role.
+- `impersonationGuard(auth)` refuses, with 403 `IMPERSONATING`, writes that change how the
+  person signs in (password, email, two-factor, passkeys, linked accounts, sessions), delete
+  their account or an organisation, or touch billing and payouts (`blockedWhileImpersonating`).
+- Analytics stop: the web app pauses `analytics` and `POST /api/events` drops events from an
+  impersonation session.
+- Every other write is recorded in the audit log as `impersonation.write` under the admin's
+  name.
+
+**Bans and sessions.** Ban… in the user inspector calls Better Auth's `ban-user` with an
+optional reason and a length (1, 7 or 30 days, or until lifted). Banning ends the user's
+sessions; a banned user's sign-in is refused with "This account is suspended." until
+`ban_expires` passes or an admin lifts the ban (`unban-user`). "Sign out everywhere" calls
+`revoke-user-sessions`. Ending one session is the app's own
+`DELETE /api/admin/users/{userId}/sessions/{sessionId}`, so the session token never reaches
+the browser. The inspector offers none of these on your own account, and viewers get
+sessions and audit entries without IP addresses or browsers.
+
+**Audit log.** `auditChanges(auth, audit)` in `apps/server/src/modules/audit/middleware.ts` runs
+last on `/api/*`. After a successful write (status under 400) it records a row in `audit_log`
+(`packages/db/src/schema/audit.ts`, migration `0014_admin-security.sql`) when:
+
+- an admin's request matches a rule in `auditRules` (`modules/audit/actions.ts`): the rule
+  names the action and where the target's id comes from (a path parameter, the body, the
+  response, a fixed id or the admin themself);
+- an admin writes to an `/api/admin/*` path with no rule: recorded as `admin.request`;
+- the session is an impersonation: `impersonation.write`, or `user.impersonation_stopped` with
+  when it started.
+
+Each row holds the actor and their email, the impersonated user, the action, target type, id and
+label, details (a role change's `from` and `to`, a ban's reason and expiry, an impersonation's
+reason, otherwise the request body with secrets removed and long values shortened by
+`summarizeBody`), IP address, browser and request id. Writes in `notChanges` (signing in and out,
+switching session or organisation, analytics, experiment bookkeeping) aren't recorded. Agent
+write tools are recorded by `auditAgentToolWrites` in `modules/audit/agent-tools.ts` through the
+agent tools service's `onWrite` hook. A database trigger refuses any `UPDATE` or `DELETE` on
+`audit_log`; trimming old rows means an operator disabling it in a migration. The labels for
+each action are `auditActions` in `packages/contracts/src/audit.ts`.
+
+Admin → Audit (`features/admin/audit.tsx`) lists entries newest first. Search matches the
+admin's email, the target and the action; the action menu, target and admin filters live in the
+URL (`auditSearch`). The inspector shows the details and request, with links to everything done
+to the same record or by the same admin. The user inspector links to "Changes to this user".
+
 **The web check.** `AdminGate` in `apps/web/src/features/admin/shell.tsx` shows `AdminRefusal`
 unless `opensAdmin(session.user.role)`. For a viewer the top bar's badge reads "Read-only" and a
 line under it says changes won't save; the page editor opens, but saving is refused. The admin routes in `apps/web/src/app/router.tsx` also
@@ -93,8 +177,15 @@ is shown. The server refuses every admin call from anyone else.
 | `GET /api/admin/users` | `adminUserListSchema`, newest first, `q` matches name or email |
 | `GET /api/admin/users/{userId}` | `adminUserDetailSchema`: memberships, active sessions, last seen |
 | `PATCH /api/admin/users/{userId}` | body `{ role }`; 409 for your own role |
+| `DELETE /api/admin/users/{userId}/sessions/{sessionId}` | ends one session; 404 when it's already gone |
 | `GET /api/admin/organisations` | `adminOrganisationListSchema`, `q` matches name or slug; plan from the entitling subscription, else the latest |
 | `GET /api/admin/subscriptions` | `adminSubscriptionListSchema`, `q` matches organisation name, status or plan. Read only |
+| `GET /api/admin/audit` (`modules/audit`) | `auditListSchema`, newest first; `auditListQuerySchema` adds `action`, `targetType`, `targetId` and `actorId` |
+
+Better Auth's admin plugin adds, under `/api/auth/admin/`: `impersonate-user` (body
+`{ userId, reason }`), `stop-impersonating`, `ban-user`, `unban-user`, `revoke-user-session` and
+`revoke-user-sessions`. `admin-access.ts` grants the `admin` role only those; roles change only
+through `PATCH /api/admin/users/{userId}`.
 
 Lists take `adminListQuerySchema`: `q` (up to 200 characters), `page` (1 to 10,000, default 1)
 and `pageSize` (1 to 100, default 50). Search uses `ilike` with LIKE wildcards escaped
@@ -104,7 +195,8 @@ Drizzle renders unqualified columns in single-table selects.
 **The shell.** `AdminShell` draws a Framer-style top bar, a left panel of sections, and the
 current page in an `<Outlet />`. The sections come from `adminSections` in `shell.tsx`. Each
 has `to`, `label`, a Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or
-`null`). ⌥ plus the section's position (⌥1 Overview, ⌥2 Users, and so on) switches section. The
+`null`). ⌥ plus the section's position (⌥1 Overview, ⌥2 Users, and so on) switches to the
+first nine sections; Audit is last. The
 mode menu at the top left also switches section and sets the theme (stored in the Zustand
 `ui-store`). The left panel hides below 810px.
 
@@ -136,6 +228,18 @@ wrapped in `AdminGate`.
 ## Where it lives
 
 - `apps/server/src/middleware/admin.ts`: `requireAdmin`, the one role check.
+- `apps/server/src/middleware/admin-security.ts`: `requirePasskeyStepUp`, `needsStepUp`,
+  `impersonationGuard`.
+- `apps/server/src/modules/auth/admin-access.ts`: what the admin plugin lets each role do.
+- `apps/server/src/modules/audit/`: `actions.ts` (rules, `notChanges`, `summarizeBody`),
+  `middleware.ts` (`auditChanges`), `service.ts` (`createAudit`: record and list), `routes.ts`
+  (`GET /api/admin/audit`), `agent-tools.ts`.
+- `packages/contracts/src/audit.ts`: `auditActions` and the audit DTOs.
+- `packages/db/src/schema/audit.ts` and `packages/db/drizzle/0014_admin-security.sql`: the
+  `audit_log` table, the append-only trigger, and the ban, impersonation and step-up columns.
+- `apps/web/src/lib/step-up.ts` and `apps/web/src/features/auth/step-up-dialog.tsx`: the
+  step-up in the browser.
+- `apps/web/src/features/admin/impersonation-banner.tsx`: the banner while acting as someone.
 - `apps/server/src/modules/admin/routes.ts`: admin routes, OpenAPI definitions, guarded paths.
 - `apps/server/src/modules/admin/service.ts`: `createAdmin(db)`: overview, lists, user detail, `setRole`.
 - `apps/server/src/routes/index.ts`: mounts every module under `/api`.
@@ -147,7 +251,7 @@ wrapped in `AdminGate`.
 - `apps/web/src/features/admin/list.tsx`: toolbar, pager, rows, inspector.
 - `apps/web/src/features/admin/search.ts`: URL search schemas.
 - `apps/web/src/features/admin/queries.ts`: TanStack Query options and `adminKey`.
-- `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`: the screens.
+- `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`: the screens.
 - `packages/ui`: the primitives and Framer chrome (`TopBar`, `SidePanel`, `PanelSection`, `PanelRow`, `Table`).
 
 ## Change it
@@ -173,8 +277,24 @@ wrapped in `AdminGate`.
    and add it to `adminRoute.addChildren([...])`.
 7. Add an entry to `adminSections` in `apps/web/src/features/admin/shell.tsx`. Set `count` to a
    key of `AdminOverview`, or `null`. The ⌥ shortcuts follow the array order.
-8. Add 401 and 403 checks for the new route to `apps/server/tests/integration/admin.test.ts`,
-   and an e2e test with the API stubbed in `apps/web/tests/e2e/admin.spec.ts`.
+8. If the page adds writes, give each an audit rule (below).
+9. Add 401 and 403 checks for the new route to `apps/server/tests/integration/admin.test.ts`,
+   and an e2e test with the API stubbed in `apps/web/tests/e2e/admin.spec.ts`. Admins in
+   integration tests need `passkey_verified_at` set on their session before they write.
+
+### Record a new admin change
+
+1. Add the action and its label to `auditActions` in `packages/contracts/src/audit.ts`, and a
+   target type to `auditTargetTypes` if it's a new kind of record.
+2. Add a rule to `auditRules` in `apps/server/src/modules/audit/actions.ts` with the method, the
+   OpenAPI-style path and where the target id comes from.
+3. For details beyond the summarized body, add a case in `auditChanges`
+   (`modules/audit/middleware.ts`), and a label lookup in `modules/audit/service.ts` if the
+   target needs one.
+4. A write outside `/api/admin/*` that should need the step-up goes in `needsStepUp`
+   (`middleware/admin-security.ts`).
+5. Run `tests/unit/audit.test.ts`: it fails while any admin write in the OpenAPI document has no
+   rule or no step-up, or a rule names a route that doesn't exist.
 
 ### Add a column to a list
 
@@ -206,6 +326,11 @@ wrapped in `AdminGate`.
 - Never take `role` from a request. It is granted in the database or by another admin through
   `PATCH /api/admin/users/{userId}`.
 - An admin can't change their own role.
+- Every admin write needs the passkey step-up and an audit rule. Don't add paths to
+  `notAdminChanges` or `notChanges` for writes that change something.
+- The audit log is append-only. Never update or delete its rows from the app.
+- An impersonation never changes how the person signs in, deletes their account or
+  organisations, or touches billing. Admins can't be impersonated.
 - Subscriptions are read only. Stripe's webhook is the only writer of subscription state.
 - Better Auth owns authentication. Don't read cookies or sessions by hand.
 - Keep routes in `apps/server/src/modules`, DTOs in `packages/contracts`, schema and migrations
@@ -225,6 +350,13 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 - `apps/server/tests/integration/admin.test.ts` needs `TEST_DATABASE_URL` and is skipped
   without it. It covers 401 and 403 on admin routes, overview, search and paging limits, role
   changes (your own refused), organisation plan and members, and the page lifecycle.
+- `apps/server/tests/integration/admin-security.test.ts` signs in with a software passkey
+  (`tests/fixtures/passkey.ts`) and covers the step-up codes, the first-passkey bootstrap,
+  impersonation (start, blocked writes, audited writes, stop, admins refused), bans, session
+  revokes, the audit routes and masking, the append-only trigger and `ADMIN_PASSKEY_STEP_UP=off`.
+- `apps/server/tests/unit/audit.test.ts` needs no database: every admin write in the OpenAPI
+  document has an audit rule and needs the step-up, and rule matching, the step-up window and
+  `summarizeBody` behave.
 - `apps/web/tests/e2e/admin.spec.ts` runs against a stubbed API on desktop and mobile. Stub
   `**/api/auth/get-session*` with a user whose `role` is `admin`. Admin pages that list pages
   (Pages, Experiments, the editors and on-page editing) need `/api/admin/pages` stubbed. The
@@ -232,4 +364,5 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 - The suite fails on any console error or page error, so stub every call the page makes.
 - `WEB_PORT=<port>` runs the e2e suite against a dev server on another port.
 - By hand: sign in as an admin, open `/admin`, search users, select one and check the URL holds
-  `selected=<id>`.
+  `selected=<id>`. Change their role: the passkey prompt appears, and after it the change shows
+  in Admin → Audit. Impersonate a user, check the banner, stop, and check both entries.

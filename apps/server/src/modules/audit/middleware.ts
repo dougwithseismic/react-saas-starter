@@ -1,0 +1,176 @@
+import type { AuditAction, AuditTargetType } from "@repo/contracts";
+import { createMiddleware } from "hono/factory";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { AppEnv } from "../../lib/context.js";
+import { requestSession } from "../../lib/request-session.js";
+import type { Auth } from "../auth/auth.js";
+import {
+  type AuditRule,
+  matchRule,
+  notChanges,
+  summarizeBody,
+} from "./actions.js";
+import type { Audit, Snapshot } from "./service.js";
+
+const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+const adminPath = /^\/api\/(auth\/)?admin\//;
+const stopImpersonating = "/api/auth/admin/stop-impersonating";
+const maxUserAgent = 500;
+
+async function readJson(request: Request): Promise<unknown> {
+  if (!request.headers.get("content-type")?.includes("application/json"))
+    return null;
+  try {
+    // A clone, so the route still reads the body itself.
+    return await request.clone().json();
+  } catch {
+    return null;
+  }
+}
+
+function pick(source: unknown, key: string): string | null {
+  if (!source || typeof source !== "object") return null;
+  const value = (source as Record<string, unknown>)[key];
+  return typeof value === "string" || typeof value === "number"
+    ? String(value)
+    : null;
+}
+
+type Plan = {
+  action: AuditAction;
+  rule: AuditRule | null;
+  params: Record<string, string>;
+  actorId: string;
+  impersonatedUserId: string | null;
+  targetType: AuditTargetType | null;
+  targetId: string | null;
+};
+
+/**
+ * Records every successful admin change in the audit log, and every change an
+ * admin makes while impersonating someone. Runs around the route: the
+ * target is described before the change (so a deletion keeps its label) and
+ * the entry is written only when the route answers below 400.
+ */
+export function auditChanges(auth: Auth, audit: Audit) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const { method, path } = c.req;
+    if (safeMethods.has(method) || !c.req.header("cookie")) return next();
+    if (notChanges.some((pattern) => pattern.test(path))) return next();
+    const session = await requestSession(c, auth);
+    if (!session) return next();
+
+    const impersonator = session.session.impersonatedBy ?? null;
+    const matched = matchRule(method, path);
+    let plan: Plan;
+    if (impersonator) {
+      // The admin is acting as session.user. Stopping ends it; anything
+      // else is a change made in that person's name.
+      plan = {
+        action:
+          path === stopImpersonating
+            ? "user.impersonation_stopped"
+            : "impersonation.write",
+        rule: null,
+        params: {},
+        actorId: impersonator,
+        impersonatedUserId: session.user.id,
+        targetType: "user",
+        targetId: session.user.id,
+      };
+    } else if (session.user.role === "admin" && matched) {
+      plan = {
+        action: matched.rule.action,
+        rule: matched.rule,
+        params: matched.params,
+        actorId: session.user.id,
+        impersonatedUserId: null,
+        targetType: matched.rule.target?.type ?? null,
+        targetId: null,
+      };
+    } else if (session.user.role === "admin" && adminPath.test(path)) {
+      plan = {
+        action: "admin.request",
+        rule: null,
+        params: {},
+        actorId: session.user.id,
+        impersonatedUserId: null,
+        targetType: "request",
+        targetId: null,
+      };
+    } else return next();
+
+    const body = await readJson(c.req.raw);
+    const target = plan.rule?.target;
+    if (target && "param" in target)
+      plan.targetId = plan.params[target.param] ?? null;
+    else if (target && "body" in target)
+      plan.targetId = pick(body, target.body);
+    else if (target && "fixed" in target) plan.targetId = target.fixed;
+    else if (target && "actor" in target) plan.targetId = session.user.id;
+
+    const before: Snapshot | null =
+      plan.targetType && plan.targetId
+        ? await audit.snapshot(plan.targetType, plan.targetId)
+        : null;
+    // The impersonation's start, for how long it ran.
+    const startedAt = impersonator ? session.session.createdAt : null;
+
+    await next();
+    if (c.res.status >= 400) return;
+
+    if (target && "response" in target) {
+      const created = await c.res
+        .clone()
+        .json()
+        .catch(() => null);
+      plan.targetId = pick(created, target.response);
+    }
+    const after =
+      !before && plan.targetType && plan.targetId
+        ? await audit.snapshot(plan.targetType, plan.targetId)
+        : null;
+
+    let details: Record<string, unknown> = summarizeBody(body);
+    if (plan.action === "user.role_changed")
+      details = { from: before?.state.role ?? null, to: pick(body, "role") };
+    // The WebAuthn response is the browser's, not something to keep.
+    else if (plan.action === "user.passkey_added")
+      details = { name: pick(body, "name") };
+    else if (plan.action === "user.passkey_removed")
+      details = { passkeyId: pick(body, "id") };
+    else if (plan.action === "experiment.variant_rebased")
+      details = { variantId: plan.params.variantId, ...details };
+    else if (plan.action === "experiment.duplicated")
+      details = { from: plan.params.experimentId };
+    else if (plan.action === "user.impersonation_stopped")
+      details = {
+        startedAt: startedAt ? new Date(startedAt).toISOString() : null,
+      };
+    else if (
+      plan.action === "impersonation.write" ||
+      plan.action === "admin.request"
+    )
+      details = { method, path, ...details };
+    delete details.userId;
+
+    const actor =
+      plan.actorId === session.user.id
+        ? { email: session.user.email }
+        : { email: (await audit.snapshot("user", plan.actorId))?.label ?? "" };
+    const userAgent = c.req.header("user-agent") ?? null;
+    await audit.record({
+      actorId: plan.actorId,
+      actorEmail: actor.email,
+      impersonatedUserId: plan.impersonatedUserId,
+      action: plan.action,
+      targetType: plan.targetType,
+      targetId: plan.targetId,
+      targetLabel: (before ?? after)?.label ?? null,
+      details,
+      ipAddress: c.req.header(CLIENT_IP_HEADER) ?? null,
+      userAgent: userAgent?.slice(0, maxUserAgent) ?? null,
+      requestId: c.get("requestId") ?? null,
+    });
+  });
+}

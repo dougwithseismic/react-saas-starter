@@ -1,6 +1,6 @@
 ---
 title: Auth and organisations
-summary: How people sign up, sign in (password, emailed link, passkey, Google, GitHub, two-factor), manage their account, join organisations and become app admins, all through Better Auth.
+summary: How people sign up, sign in (password, emailed link, passkey, Google, GitHub, two-factor), manage their account, join organisations and become app admins, all through Better Auth, including the admin plugin's impersonation and bans.
 area: Platform
 order: 11
 ---
@@ -117,8 +117,10 @@ user's affiliate row before the user row goes; if that fails, the account stays.
   refuses to remove or demote an organisation's final owner.
 
 **App admins.** The user table has a `role` column (`user` by default, migration
-`0003_admin-role.sql`). Better Auth knows it as an additional field with `input: false`, so no
-sign-up or profile update can set it. Grant the first admin in the database:
+`0003_admin-role.sql`). Better Auth's `admin` plugin owns it, with `banned`, `ban_reason` and
+`ban_expires` beside it (migration `0014_admin-security.sql`); the plugin declares all four with
+`input: false`, so no sign-up or profile update can set them. Grant the first admin in the
+database:
 
 ```sql
 UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';
@@ -132,15 +134,36 @@ Viewers are read-only everywhere, their own account included; see [Admin panel](
 `readOnlyAccounts` in `middleware/read-only.ts` refuses a viewer's writes with 403 `READ_ONLY`
 except sign-in by any method (`sign-in/*`, a provider's form-post `callback/*`,
 `passkey/verify-authentication`, `two-factor/verify-totp`, `verify-backup-code` and
-`verify-otp`), sign-out, switching accounts (`multi-session/set-active` and `revoke`) and
-`organization/set-active`. Turning on two-factor, adding a passkey, linking an account and
+`verify-otp`), sign-out, switching accounts (`multi-session/set-active` and `revoke`),
+`organization/set-active` and `admin/stop-impersonating` (an admin acting as a viewer must be
+able to stop). Turning on two-factor, adding a passkey, linking an account and
 setting `onboardedAt` stay refused: on the shared demo login, a visitor turning on two-factor
 would lock every other visitor out. A viewer whose `onboardedAt` is still null can't set it,
 so the web app shouldn't send viewers to onboarding.
 The web app's `AdminGate` only hides the panel; the server is the check.
 
+**The admin plugin.** `admin()` in `modules/auth/auth.ts` runs with the access control in
+`modules/auth/admin-access.ts`: the `admin` role may ban, impersonate and revoke sessions, and
+nothing else, so roles still change only through `PATCH /api/admin/users/{userId}` and users are
+never created, deleted or given a password by an admin. Viewers and users get no permissions.
+Banned users can't sign in (Better Auth answers 403 with `bannedUserMessage`) and banning ends
+their sessions. Impersonation sessions last `impersonationMinutes` (60) and carry
+`session.impersonated_by`; admins can't impersonate other admins. Session analytics events are
+skipped for impersonation sessions.
+
+**Passkey step-up.** A `session.create.before` hook sets `session.passkey_verified_at` when the
+session is opened by `/passkey/verify-authentication`. `requirePasskeyStepUp` in
+`middleware/admin-security.ts` refuses an admin's write to `/api/admin/*` or
+`/api/auth/admin/*` unless that is under `adminStepUpMinutes` (15) old: 403
+`PASSKEY_REQUIRED` when the admin has a passkey, `PASSKEY_SETUP_REQUIRED` when they don't. An
+admin's first passkey registers on their password session (Better Auth still wants it signed in
+within the last day); adding or removing more needs the step-up too, so a stolen session can't
+swap in its own. The details, and what the web app does with the codes, are in
+[Admin panel](admin-panel).
+
 **Web.** `apps/web/src/lib/auth-client.ts` creates the Better Auth client with
-`organizationClient()` and the `role` field. The sign-in methods need their client plugins
+`organizationClient()`, `adminClient()` (role, ban fields, `impersonatedBy` and the admin
+methods) and `customFetchImpl: stepUpFetch`, which answers the step-up codes. The sign-in methods need their client plugins
 there too: `twoFactorClient`, `magicLinkClient`, `multiSessionClient` and
 `lastLoginMethodClient` from `better-auth/client/plugins`, and `passkeyClient` from
 `@better-auth/passkey/client`, plus `onboardedAt` (type `date`) in `inferAdditionalFields`.
@@ -218,8 +241,14 @@ the form shows.
 - `apps/server/src/modules/account/policy.ts`: `guardAccountDeletion`.
 - `apps/server/src/middleware/authenticated.ts`: `authenticated(auth)`, 401 without a session.
 - `apps/server/src/middleware/admin.ts`: `requireAdmin(auth)`, 401 or 403.
-- `packages/db/src/schema/auth.ts`: `user` (with `role`, `two_factor_enabled`, `onboarded_at`),
-  `session`, `account`, `verification`, `rate_limit`, `two_factor`, `passkey`.
+- `apps/server/src/modules/auth/admin-access.ts`: what the admin plugin lets each role do.
+- `apps/server/src/middleware/admin-security.ts`: the passkey step-up and what an
+  impersonation may not do.
+- `apps/server/src/lib/request-session.ts`: one session lookup per request, shared by the
+  middleware.
+- `packages/db/src/schema/auth.ts`: `user` (with `role`, `banned`, `ban_reason`, `ban_expires`,
+  `two_factor_enabled`, `onboarded_at`), `session` (with `impersonated_by` and
+  `passkey_verified_at`), `account`, `verification`, `rate_limit`, `two_factor`, `passkey`.
 - `packages/db/src/schema/organizations.ts`: `organization`, `member`, `invitation`.
 - `apps/web/src/lib/auth-client.ts`: `authClient`, `unwrap`, `ApiError`.
 - `apps/web/src/features/auth/`: `forms.tsx` (sign-in, sign-up, forgot and reset),
@@ -289,6 +318,8 @@ the form shows.
 - Schema changes go in `packages/db` with a generated migration.
 - Keep two-factor setup, passkey registration and account linking refused for viewers. The
   allow-list in `middleware/read-only.ts` is for signing in and switching sessions only.
+- Don't widen the admin role in `admin-access.ts` without the step-up and audit covering the new
+  endpoints (`tests/unit/audit.test.ts` checks both).
 - Never send a provider's client id or secret to the browser; `/api/auth-methods` says which
   providers are on.
 - Keep the breach check off in tests (`PWNED_PASSWORD_CHECK` unset outside production) so the
@@ -302,7 +333,10 @@ the form shows.
   concurrent final-owner removal), `tests/integration/admin.test.ts` (admin access and roles),
   `tests/integration/auth-features.test.ts` (two-factor with TOTP and a backup code, magic
   links, multi-session switching, the last-used cookie, onboarding and the active
-  organisation) and `tests/integration/read-only.test.ts` (what viewers may write).
+  organisation), `tests/integration/read-only.test.ts` (what viewers may write) and
+  `tests/integration/admin-security.test.ts` (a real passkey sign-in through the software
+  authenticator in `tests/fixtures/passkey.ts`, the step-up, impersonation, bans and the audit
+  log).
 - `pnpm --filter @repo/server exec tsx --test tests/unit/auth-methods.test.ts`: the
   `/api/auth-methods` answer with and without email and providers, and the breach-check
   default.

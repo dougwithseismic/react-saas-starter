@@ -36,6 +36,7 @@ const NewExperimentPage = lazy(
 );
 const AdminAgentsPage = lazy(() => import("../features/admin/agents"));
 const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
+const AdminAuditPage = lazy(() => import("../features/admin/audit"));
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -58,9 +59,11 @@ const DashboardPage = lazy(() => import("../features/dashboard/page"));
 const DesignSystemPage = lazy(() => import("../features/design-system/page"));
 
 import { PageLoading } from "../components/query-state";
+import { ImpersonationBanner } from "../features/admin/impersonation-banner";
 import {
   adminListSearch,
   affiliateAdminSearch,
+  auditSearch,
   compareSearch,
   docsSearch,
   experimentListSearch,
@@ -81,6 +84,7 @@ import {
   onboardingSearch,
   redirectSearch,
 } from "../features/auth/search";
+import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
 import { loadSite } from "../features/site/queries";
 
@@ -114,6 +118,9 @@ function Root() {
   });
   const lastPage = useRef<string | null>(null);
   const session = useQuery(sessionOptions);
+  // An admin acting as someone isn't them: nothing is tracked meanwhile.
+  const impersonating = Boolean(session.data?.session.impersonatedBy);
+  useEffect(() => analytics.pause(impersonating), [impersonating]);
   useEffect(() => {
     if (session.isSuccess) analytics.identify(session.data?.user.id ?? null);
   }, [session.isSuccess, session.data?.user.id]);
@@ -148,8 +155,10 @@ function Root() {
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
+      <ImpersonationBanner />
       <Outlet />
       <Toaster theme={theme} />
+      <StepUpDialog />
       <AgentTools />
     </>
   );
@@ -416,6 +425,12 @@ const adminAgents = createRoute({
   component: AdminAgentsPage,
   validateSearch: (search) => adminListSearch.parse(search),
 });
+const adminAudit = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "audit",
+  component: AdminAuditPage,
+  validateSearch: (search) => auditSearch.parse(search),
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -520,6 +535,7 @@ export const router = createRouter({
       adminDocs,
       adminDocsPage,
       adminAgents,
+      adminAudit,
     ]),
     pageEditor,
     variantEditor,

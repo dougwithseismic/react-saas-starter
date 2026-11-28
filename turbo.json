@@ -38,6 +38,7 @@
         "LOOPS_MAGIC_LINK_TEMPLATE_ID",
         "APP_NAME",
         "PWNED_PASSWORD_CHECK",
+        "ADMIN_PASSKEY_STEP_UP",
         "GOOGLE_CLIENT_ID",
         "GOOGLE_CLIENT_SECRET",
         "GITHUB_CLIENT_ID",

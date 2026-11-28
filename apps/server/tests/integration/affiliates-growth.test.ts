@@ -245,6 +245,11 @@ test("affiliate growth: tags, dashboards, rates, flags and emails", {
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, grace.id));
+    // Admin changes need a passkey sign-in in the last 15 minutes.
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, grace.id));
     // A published page to link to, beside the template's.
     await db.insert(schema.pages).values({
       id: crypto.randomUUID(),

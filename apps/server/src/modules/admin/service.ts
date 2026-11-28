@@ -44,35 +44,56 @@ export function createAdmin(db: Database) {
     return row?.n ?? 0;
   }
 
-  async function userDetail(id: string) {
+  // `reveal` is false for read-only accounts, which don't see the address
+  // and browser each session signed in from.
+  async function userDetail(id: string, { reveal = true } = {}) {
     const [row] = await db.select().from(user).where(eq(user.id, id));
     if (!row)
       throw new HTTPException(404, { message: "That user doesn't exist" });
-    const [memberships, [sessions]] = await Promise.all([
-      db
-        .select({
-          organisationId: organization.id,
-          name: organization.name,
-          slug: organization.slug,
-          role: member.role,
-        })
-        .from(member)
-        .innerJoin(organization, eq(member.organizationId, organization.id))
-        .where(eq(member.userId, id))
-        .orderBy(organization.name),
-      db
-        .select({
-          active: count(),
-          lastSeenAt: sql<Date | null>`max(${schema.session.updatedAt})`,
-        })
-        .from(schema.session)
-        .where(
-          and(
-            eq(schema.session.userId, id),
-            gt(schema.session.expiresAt, new Date()),
-          ),
-        ),
-    ]);
+    const live = and(
+      eq(schema.session.userId, id),
+      gt(schema.session.expiresAt, new Date()),
+    );
+    const [memberships, [sessions], sessionRows, [passkeys]] =
+      await Promise.all([
+        db
+          .select({
+            organisationId: organization.id,
+            name: organization.name,
+            slug: organization.slug,
+            role: member.role,
+          })
+          .from(member)
+          .innerJoin(organization, eq(member.organizationId, organization.id))
+          .where(eq(member.userId, id))
+          .orderBy(organization.name),
+        db
+          .select({
+            active: count(),
+            lastSeenAt: sql<Date | null>`max(${schema.session.updatedAt})`,
+          })
+          .from(schema.session)
+          .where(live),
+        // Never the token: revoking goes through revokeSession by id.
+        db
+          .select({
+            id: schema.session.id,
+            createdAt: schema.session.createdAt,
+            updatedAt: schema.session.updatedAt,
+            expiresAt: schema.session.expiresAt,
+            ipAddress: schema.session.ipAddress,
+            userAgent: schema.session.userAgent,
+            impersonatedBy: schema.session.impersonatedBy,
+          })
+          .from(schema.session)
+          .where(live)
+          .orderBy(desc(schema.session.updatedAt), schema.session.id)
+          .limit(50),
+        db
+          .select({ n: count() })
+          .from(schema.passkey)
+          .where(eq(schema.passkey.userId, id)),
+      ]);
     const lastSeen = sessions?.lastSeenAt;
     return {
       id: row.id,
@@ -80,11 +101,25 @@ export function createAdmin(db: Database) {
       email: row.email,
       emailVerified: row.emailVerified,
       role: userRoleSchema.catch("user").parse(row.role),
+      banned: row.banned,
+      banReason: row.banned ? row.banReason : null,
+      banExpires: row.banned ? iso(row.banExpires) : null,
+      twoFactorEnabled: row.twoFactorEnabled,
+      passkeys: passkeys?.n ?? 0,
       createdAt: row.createdAt.toISOString(),
       organisations: memberships.length,
       memberships,
       activeSessions: sessions?.active ?? 0,
       lastSeenAt: lastSeen ? new Date(lastSeen).toISOString() : null,
+      sessions: sessionRows.map((session) => ({
+        id: session.id,
+        createdAt: session.createdAt.toISOString(),
+        updatedAt: session.updatedAt.toISOString(),
+        expiresAt: session.expiresAt.toISOString(),
+        ipAddress: reveal ? session.ipAddress || null : null,
+        userAgent: reveal ? session.userAgent || null : null,
+        impersonatedBy: session.impersonatedBy,
+      })),
     };
   }
 
@@ -146,6 +181,7 @@ export function createAdmin(db: Database) {
             email: user.email,
             emailVerified: user.emailVerified,
             role: user.role,
+            banned: user.banned,
             createdAt: user.createdAt,
             organisations,
           })
@@ -187,6 +223,24 @@ export function createAdmin(db: Database) {
       if (!row)
         throw new HTTPException(404, { message: "That user doesn't exist" });
       return userDetail(id);
+    },
+
+    /**
+     * The token of one of a user's sessions, so Better Auth can revoke it
+     * without the token ever reaching the browser. Null when the session
+     * isn't that user's.
+     */
+    async sessionToken(userId: string, sessionId: string) {
+      const [row] = await db
+        .select({ token: schema.session.token })
+        .from(schema.session)
+        .where(
+          and(
+            eq(schema.session.id, sessionId),
+            eq(schema.session.userId, userId),
+          ),
+        );
+      return row?.token ?? null;
     },
 
     async organisations(query: AdminListQuery) {
