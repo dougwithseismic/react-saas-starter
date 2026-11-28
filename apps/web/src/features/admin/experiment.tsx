@@ -2,9 +2,11 @@ import {
   type Experiment,
   type ExperimentAction,
   type ExperimentResults,
-  experimentApplySchema,
+  type ExperimentVariant,
+  type ExperimentVariantInput,
   experimentLimits,
   experimentSchema,
+  type Page,
   pagePath,
   toEventGoal,
 } from "@repo/contracts";
@@ -13,12 +15,13 @@ import {
   Button,
   ChanceMeter,
   ChartLegend,
-  ConfirmAction,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
+  Checklist,
+  type ChecklistItem,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Feedback,
   Input,
   Metric,
@@ -42,17 +45,39 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Columns2,
+  Copy,
   Download,
   ExternalLink,
+  MoreHorizontal,
   Pause,
   Pencil,
   Play,
+  Plus,
+  RefreshCw,
+  Trash2,
   Trophy,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post, remove } from "../../lib/api";
+import { post } from "../../lib/api";
+import {
+  CompleteDialog,
+  DeleteExperimentDialog,
+  StartAnywayDialog,
+  StartOverDialog,
+  staleVariants,
+  startNeedsCheck,
+  unchangedVariants,
+  useExperimentMutations,
+  useRebase,
+} from "../experiments/actions";
+import {
+  ChangeSummary,
+  changeCountCopy,
+  VariantChanges,
+} from "../experiments/changes";
 import {
   dayRange,
   downloadText,
@@ -140,6 +165,8 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
   const short = data.variants.filter(
     (variant) => variant.visitors < experimentLimits.minVisitors,
   ).length;
+  // Each page variant's edits, shown under its name.
+  const byId = new Map(experiment.variants.map((v) => [v.id, v]));
   return (
     <div className="grid gap-5">
       <div className="grid grid-cols-4 gap-2.5 max-lg:grid-cols-2">
@@ -264,7 +291,18 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
       </section>
 
       <section className="grid gap-3">
-        <h2 className="font-[550] text-foreground">Variants</h2>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="mr-auto font-[550] text-foreground">Variants</h2>
+          <Button asChild variant="secondary">
+            <Link
+              to="/admin/experiments/$experimentId/compare"
+              params={{ experimentId: experiment.id }}
+            >
+              <Columns2 />
+              Compare
+            </Link>
+          </Button>
+        </div>
         <div className="overflow-x-auto rounded-(--fr-radius) border border-border">
           <Table>
             <TableHeader>
@@ -284,7 +322,7 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             <TableBody>
               {data.variants.map((variant, index) => (
                 <TableRow key={variant.variantId}>
-                  <TableCell>
+                  <TableCell className="max-w-52">
                     <span className="flex items-center gap-2">
                       <SeriesSwatch index={index} />
                       {variant.name}
@@ -298,6 +336,14 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
                         <Badge variant="component">Chosen</Badge>
                       )}
                     </span>
+                    {byId.get(variant.variantId) && (
+                      <ChangeSummary
+                        variant={
+                          byId.get(variant.variantId) as ExperimentVariant
+                        }
+                        className="mt-0.5 pl-4"
+                      />
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums max-xl:hidden">
                     {percent(variant.share, 0)}
@@ -383,6 +429,13 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
   );
 }
 
+const previewHref = (experiment: Experiment, key: string) =>
+  `${pagePath(experiment.pageSlug)}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
+
+const listFormat = new Intl.ListFormat("en-GB", { type: "conjunction" });
+const nameList = (list: { name: string }[]) =>
+  listFormat.format(list.map((variant) => variant.name));
+
 function evenWeights(n: number) {
   const base = Math.floor(100 / n);
   return Array.from({ length: n }, (_, i) =>
@@ -390,22 +443,57 @@ function evenWeights(n: number) {
   );
 }
 
-function VariantsSection({ experiment }: { experiment: Experiment }) {
+const relabel = (list: ExperimentVariantInput[]) => {
+  const weights = evenWeights(list.length);
+  return list.map((variant, i) => ({
+    ...variant,
+    key: keys[i] ?? "h",
+    weight: weights[i] ?? 0,
+  }));
+};
+
+function draftProblem(
+  list: ExperimentVariantInput[],
+  allocation: Experiment["allocation"],
+) {
+  if (list.some((variant) => !variant.name.trim()))
+    return "Give every variant a name.";
+  const total = list.reduce((sum, variant) => sum + variant.weight, 0);
+  if (allocation === "split" && total !== 100)
+    return `Traffic adds up to ${total}%. Make it 100%.`;
+  return null;
+}
+
+/**
+ * A draft's variant names and weights, edited in place. Each valid change
+ * saves after a short pause (or at once on blur, add and remove), and the
+ * server's copy replaces the local one only while nothing is waiting to save.
+ */
+function useVariantDraft(experiment: Experiment) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const locked = experiment.status !== "draft";
-  const [draft, setDraft] = useState(() => variantInputs(experiment.variants));
-  useEffect(
-    () => setDraft(variantInputs(experiment.variants)),
-    [experiment.variants],
+  const serverJson = JSON.stringify(variantInputs(experiment.variants));
+  const [draft, setDraft] = useState<ExperimentVariantInput[]>(() =>
+    JSON.parse(serverJson),
   );
-  const total = draft.reduce((sum, variant) => sum + variant.weight, 0);
-  const dirty =
-    JSON.stringify(draft) !==
-    JSON.stringify(variantInputs(experiment.variants));
+  const latest = useRef(draft);
+  const pending = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const server = useRef(serverJson);
+  server.current = serverJson;
+  useEffect(() => {
+    if (!pending.current) {
+      const next = JSON.parse(serverJson);
+      latest.current = next;
+      setDraft(next);
+    }
+  }, [serverJson]);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const save = useMutation({
-    mutationFn: () => saveVariants(experiment, draft),
-    onSuccess: (saved) => {
+    mutationFn: (list: ExperimentVariantInput[]) =>
+      saveVariants(experiment, list),
+    onSuccess: (saved, list) => {
+      if (JSON.stringify(list) === JSON.stringify(latest.current))
+        pending.current = false;
       queryClient.setQueryData(
         experimentOptions(experiment.id).queryKey,
         saved,
@@ -413,192 +501,500 @@ function VariantsSection({ experiment }: { experiment: Experiment }) {
       void queryClient.invalidateQueries({ queryKey: experimentsKey });
     },
   });
-  const update = (index: number, change: Partial<(typeof draft)[number]>) =>
-    setDraft((list) =>
-      list.map((variant, i) =>
-        i === index ? { ...variant, ...change } : variant,
+  const { mutate } = save;
+  const allocation = experiment.allocation;
+  const commit = useCallback(() => {
+    clearTimeout(timer.current);
+    const list = latest.current;
+    if (!pending.current || draftProblem(list, allocation)) return;
+    if (JSON.stringify(list) === server.current) {
+      pending.current = false;
+      return;
+    }
+    mutate(list);
+  }, [allocation, mutate]);
+  const change = (list: ExperimentVariantInput[], now = false) => {
+    pending.current = true;
+    latest.current = list;
+    setDraft(list);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(commit, now ? 0 : 700);
+  };
+  return {
+    draft,
+    change,
+    commit,
+    problem: draftProblem(draft, allocation),
+    error: save.error?.message,
+  };
+}
+
+/**
+ * A draft has no results yet, so the main column shows how to get it ready:
+ * build each variant, publish the page, start. Variants are named, weighted,
+ * added and removed here.
+ */
+function DraftPanel({
+  experiment,
+  page,
+}: {
+  experiment: Experiment;
+  page: Page | undefined;
+}) {
+  const isPage = experiment.kind === "page";
+  const unchanged = unchangedVariants(experiment);
+  const stale = staleVariants(experiment);
+  const splitFound = !!page && hasSplitTest(page.content, experiment.id);
+  const published = page?.status === "published";
+  // A block test's arms are read from the published page, so the draft
+  // holding the block has to be published too.
+  const publishDone = published && (isPage || !page?.hasUnpublishedChanges);
+  const { draft, change, commit, problem, error } = useVariantDraft(experiment);
+  const rebase = useRebase(experiment.id);
+  const [rebased, setRebased] = useState<{
+    variantId: string;
+    conflicts: number;
+    keepChanges: boolean;
+  } | null>(null);
+  const [startingOver, setStartingOver] = useState<string | null>(null);
+  const runRebase = (variantId: string, keepChanges: boolean) =>
+    rebase.mutate(
+      { variantId, keepChanges },
+      {
+        onSuccess: ({ conflicts }) =>
+          setRebased({ variantId, conflicts, keepChanges }),
+      },
+    );
+  const saved = new Map(experiment.variants.map((v) => [v.id, v]));
+  const total = draft.reduce((sum, variant) => sum + variant.weight, 0);
+  const even = evenWeights(draft.length);
+  const isEven = draft.every((variant, i) => variant.weight === even[i]);
+  const update = (index: number, patch: Partial<ExperimentVariantInput>) =>
+    change(
+      draft.map((variant, i) =>
+        i === index ? { ...variant, ...patch } : variant,
       ),
     );
-  const relabel = (list: typeof draft) =>
-    list.map((variant, i) => ({ ...variant, key: keys[i] ?? "h" }));
-  const preview = (key: string) =>
-    `${pagePath(experiment.pageSlug)}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
+  const openPage = (
+    <Button asChild variant="secondary">
+      <Link
+        to="/admin/pages/$pageId/edit"
+        params={{ pageId: experiment.pageId }}
+      >
+        Open the page
+      </Link>
+    </Button>
+  );
+  const variantsDescription =
+    unchanged.length > 0
+      ? `${nameList(unchanged)} ${unchanged.length === 1 ? "is" : "are"} still a copy of the page. Use Edit page below.`
+      : stale.length > 0
+        ? `The page has changed since ${nameList(stale)} ${stale.length === 1 ? "was" : "were"} copied. Update ${stale.length === 1 ? "it" : "them"} below.`
+        : "Use Edit page below.";
+  const items: ChecklistItem[] = [
+    isPage
+      ? {
+          id: "variants",
+          title: "Make the change in each variant",
+          description: variantsDescription,
+          done: unchanged.length === 0 && stale.length === 0,
+        }
+      : {
+          id: "variants",
+          title: "Build the arms in a Split test block",
+          description:
+            "In the page editor, insert a Split test block (Insert → Testing), choose this experiment in its settings, and build one arm per variant.",
+          done: splitFound,
+          action: !splitFound && openPage,
+        },
+    {
+      id: "publish",
+      title: "Publish the page",
+      description: isPage
+        ? "The control is the published page, and previews need it too."
+        : "Publish the page with the Split test block on it.",
+      done: publishDone,
+      action: !publishDone && (isPage || splitFound) && openPage,
+    },
+    {
+      id: "start",
+      title: "Start the test",
+      description:
+        "Use Start test at the top. Variants, goal and traffic lock once it starts.",
+      done: false,
+    },
+  ];
+  const startingOverVariant = startingOver
+    ? saved.get(startingOver)
+    : undefined;
   return (
-    <PanelSection
-      title="Variants"
-      onAction={
-        locked || draft.length >= experimentLimits.variants
-          ? undefined
-          : () =>
-              setDraft((list) => {
-                const next = relabel([
-                  ...list,
-                  {
-                    key: "h",
-                    name: `Variant ${keys[list.length]?.toUpperCase()}`,
-                    weight: 0,
-                  },
-                ]);
-                const weights = evenWeights(next.length);
-                return next.map((variant, i) => ({
-                  ...variant,
-                  weight: weights[i] ?? 0,
-                }));
-              })
-      }
-      actionLabel="Add variant"
-    >
-      <div className="grid gap-1.5 px-2.5">
-        {draft.map(({ id: savedId, ...variant }, index) => (
-          <div
-            key={savedId ?? `new-${variant.key}`}
-            className="flex items-center gap-1.5"
+    <div className="grid gap-5">
+      <Checklist
+        title="Get the test ready"
+        description={
+          isPage
+            ? "Each variant is its own copy of the page. Change what you're testing in it, and keep everything else the same."
+            : "This test changes one section. Its arms are built on the page itself."
+        }
+        items={items}
+      />
+      <section aria-labelledby="draft-variants" className="grid gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2
+            id="draft-variants"
+            className="mr-auto font-[550] text-foreground"
           >
-            <SeriesSwatch index={index} />
-            <Input
-              aria-label={`Name of variant ${variant.key.toUpperCase()}`}
-              value={variant.name}
-              disabled={locked}
-              onChange={(event) => update(index, { name: event.target.value })}
-              className="flex-1"
-            />
-            {experiment.allocation === "split" && (
-              <div className="relative w-14 shrink-0">
-                <Input
-                  aria-label={`Traffic for ${variant.name}`}
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={variant.weight}
-                  disabled={locked}
-                  onChange={(event) =>
-                    update(index, {
-                      weight: Math.max(
-                        0,
-                        Math.min(100, Math.round(Number(event.target.value))),
-                      ),
-                    })
-                  }
-                  className="pr-4 text-right tabular-nums"
-                />
-                <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-(--fr-text-muted)">
-                  %
-                </span>
-              </div>
-            )}
-            {experiment.kind === "page" && index > 0 && savedId && !locked && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Edit ${variant.name}`}
-                title="Edit in the editor"
-                disabled={dirty}
-                onClick={() =>
-                  void navigate({
-                    to: "/admin/experiments/$experimentId/variants/$variantId/edit",
-                    params: {
-                      experimentId: experiment.id,
-                      variantId: savedId,
+            Variants
+          </h2>
+          {published ? (
+            <Button asChild variant="secondary">
+              <Link
+                to="/admin/experiments/$experimentId/compare"
+                params={{ experimentId: experiment.id }}
+              >
+                <Columns2 />
+                Compare
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              disabled
+              title="Publish the page to compare variants"
+            >
+              <Columns2 />
+              Compare
+            </Button>
+          )}
+          {draft.length < experimentLimits.variants && (
+            <Button
+              variant="secondary"
+              onClick={() =>
+                change(
+                  relabel([
+                    ...draft,
+                    {
+                      key: "h",
+                      name: `Variant ${keys[draft.length]?.toUpperCase()}`,
+                      weight: 0,
                     },
-                  })
-                }
+                  ]),
+                  true,
+                )
+              }
+            >
+              <Plus />
+              Add variant
+            </Button>
+          )}
+        </div>
+        <ul className="divide-y divide-border rounded-(--fr-radius) border border-border">
+          {draft.map((input, index) => {
+            const variant = input.id ? saved.get(input.id) : undefined;
+            const control = index === 0;
+            const notice =
+              rebased && variant && rebased.variantId === variant.id
+                ? rebased
+                : null;
+            return (
+              <li
+                key={input.id ?? `new-${input.key}`}
+                className="grid gap-2 px-3 py-2.5"
               >
-                <Pencil />
-              </Button>
-            )}
-            {(locked || experiment.kind === "block") && (
-              <Button
-                asChild
-                variant="ghost"
-                size="icon"
-                aria-label={`Preview ${variant.name}`}
-                title="Preview on the site"
-              >
-                <a href={preview(variant.key)} target="_blank" rel="noreferrer">
-                  <ExternalLink />
-                </a>
-              </Button>
-            )}
-            {!locked && index > 0 && draft.length > 2 && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove ${variant.name}`}
-                onClick={() =>
-                  setDraft((list) => {
-                    const next = relabel(list.filter((_, i) => i !== index));
-                    const weights = evenWeights(next.length);
-                    return next.map((item, i) => ({
-                      ...item,
-                      weight: weights[i] ?? 0,
-                    }));
-                  })
-                }
-              >
-                <X />
-              </Button>
-            )}
-          </div>
-        ))}
-        {!locked && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <SeriesSwatch index={index} />
+                  <Input
+                    aria-label={`Name of variant ${input.key.toUpperCase()}`}
+                    value={input.name}
+                    maxLength={60}
+                    onChange={(event) =>
+                      update(index, { name: event.target.value })
+                    }
+                    onBlur={commit}
+                    onKeyDown={(event) =>
+                      event.key === "Enter" && event.currentTarget.blur()
+                    }
+                    className="w-44 min-w-0 bg-transparent font-[550] text-foreground hover:bg-(--fr-input) focus:bg-(--fr-input) max-sm:min-w-40 max-sm:flex-1"
+                  />
+                  {control && input.name !== "Control" && (
+                    <Badge variant="label">Control</Badge>
+                  )}
+                  {variant?.changed === false && (
+                    <Badge variant="warning">Not changed yet</Badge>
+                  )}
+                  {variant?.changed === true && (
+                    <Badge variant="tint">
+                      {variant.changeCount
+                        ? changeCountCopy(variant)
+                        : "Changed"}
+                    </Badge>
+                  )}
+                  {variant?.stale && (
+                    <Badge variant="warning">Page changed</Badge>
+                  )}
+                  {/* The controls wrap as one group, kept to the right. */}
+                  <div className="ml-auto flex shrink-0 items-center gap-2">
+                    {experiment.allocation === "split" && (
+                      <div className="relative w-16 shrink-0">
+                        <Input
+                          aria-label={`Traffic for ${input.name || `variant ${input.key.toUpperCase()}`}`}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={100}
+                          value={input.weight}
+                          onChange={(event) =>
+                            update(index, {
+                              weight: Math.max(
+                                0,
+                                Math.min(
+                                  100,
+                                  Math.round(Number(event.target.value) || 0),
+                                ),
+                              ),
+                            })
+                          }
+                          onBlur={commit}
+                          className="pr-5 text-right tabular-nums"
+                        />
+                        <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-(--fr-text-muted)">
+                          %
+                        </span>
+                      </div>
+                    )}
+                    {isPage && !control && (
+                      <Button
+                        asChild={!!variant}
+                        variant={
+                          variant?.changed === false ? "primary" : "secondary"
+                        }
+                        disabled={!variant}
+                        title={variant ? undefined : "Saving the new variant…"}
+                      >
+                        {variant ? (
+                          <Link
+                            to="/admin/experiments/$experimentId/variants/$variantId/edit"
+                            params={{
+                              experimentId: experiment.id,
+                              variantId: variant.id,
+                            }}
+                            aria-label={`Edit ${variant.name}'s page`}
+                          >
+                            <Pencil />
+                            Edit page
+                          </Link>
+                        ) : (
+                          <>
+                            <Pencil />
+                            Edit page
+                          </>
+                        )}
+                      </Button>
+                    )}
+                    {!isPage && control && (
+                      <Button asChild variant="secondary">
+                        <Link
+                          to="/admin/pages/$pageId/edit"
+                          params={{ pageId: experiment.pageId }}
+                        >
+                          <Pencil />
+                          Open the page editor
+                        </Link>
+                      </Button>
+                    )}
+                    {published && variant ? (
+                      <Button
+                        asChild
+                        variant="ghost"
+                        size="icon"
+                        title="Preview on the site"
+                      >
+                        <a
+                          href={previewHref(experiment, variant.key)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Preview ${variant.name}`}
+                        >
+                          <ExternalLink />
+                        </a>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled
+                        aria-label={`Preview ${input.name}`}
+                        title={
+                          published
+                            ? "Saving the new variant…"
+                            : "Publish the page to preview it"
+                        }
+                      >
+                        <ExternalLink />
+                      </Button>
+                    )}
+                    {!control && draft.length > 2 && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${input.name || `variant ${input.key.toUpperCase()}`}`}
+                        title="Remove variant"
+                        onClick={() =>
+                          change(
+                            relabel(draft.filter((_, i) => i !== index)),
+                            true,
+                          )
+                        }
+                      >
+                        <X />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid gap-2 pl-5">
+                  {control || !isPage ? (
+                    <span className="text-(--fr-text-muted)">
+                      {control && isPage
+                        ? "The page as visitors see it now."
+                        : `Arm ${input.key.toUpperCase()} of the Split test block.`}
+                    </span>
+                  ) : variant?.changed === false && !variant.stale ? (
+                    <span className="text-(--fr-text-muted)">
+                      A copy of the page. Open it and make your change.
+                    </span>
+                  ) : variant ? (
+                    <VariantChanges variant={variant} />
+                  ) : (
+                    <span className="text-(--fr-text-muted)">
+                      A new copy of the page.
+                    </span>
+                  )}
+                  {variant?.stale && (
+                    <div className="grid gap-2 rounded-(--fr-radius) bg-(--fr-warning-dimmed,var(--fr-input)) p-2.5 leading-[1.6]">
+                      <span>
+                        The page has changed since {variant.name} was copied
+                        from it, so it still shows the old page around{" "}
+                        {variant.changed ? "its edits" : "it"}.{" "}
+                        {variant.changed
+                          ? "Update it to bring in the page's changes and keep its edits."
+                          : "Update it to the page as it is now."}
+                      </span>
+                      <span className="flex flex-wrap gap-2">
+                        <Button
+                          disabled={rebase.isPending}
+                          onClick={() => runRebase(variant.id, true)}
+                        >
+                          <RefreshCw />
+                          Update to the current page
+                        </Button>
+                        {variant.changed && (
+                          <Button
+                            variant="ghost"
+                            disabled={rebase.isPending}
+                            onClick={() => setStartingOver(variant.id)}
+                          >
+                            Start over from the page…
+                          </Button>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {notice && (
+                    <Feedback
+                      notice={
+                        !notice.keepChanges
+                          ? `${variant?.name} is a fresh copy of the page.`
+                          : notice.conflicts > 0
+                            ? `${variant?.name} now has the page's changes. ${notice.conflicts} of its edits clashed with them, and its own version was kept for ${notice.conflicts === 1 ? "that one" : "those"}. Check it in the editor.`
+                            : `${variant?.name} now has the page's changes, with its edits on top.`
+                      }
+                    />
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {(experiment.allocation === "split" || problem || error) && (
+          <div className="flex flex-wrap items-center gap-2.5">
             {experiment.allocation === "split" && (
               <span
                 className={
                   total === 100 ? "text-(--fr-text-muted)" : "text-destructive"
                 }
               >
-                {total}% of 100%
+                Traffic{" "}
+                {draft.map((variant) => `${variant.weight}%`).join(" / ")}
               </span>
             )}
-            <span className="flex-1" />
-            {experiment.allocation === "split" && (
+            {experiment.allocation === "split" && !isEven && (
               <Button
-                variant="secondary"
-                onClick={() => {
-                  const weights = evenWeights(draft.length);
-                  setDraft((list) =>
-                    list.map((variant, i) => ({
+                variant="ghost"
+                onClick={() =>
+                  change(
+                    draft.map((variant, i) => ({
                       ...variant,
-                      weight: weights[i] ?? 0,
+                      weight: even[i] ?? 0,
                     })),
-                  );
-                }}
+                    true,
+                  )
+                }
               >
                 Even split
               </Button>
             )}
-            <Button
-              disabled={!dirty || save.isPending || total !== 100}
-              onClick={() => save.mutate()}
-            >
-              Save variants
-            </Button>
           </div>
         )}
-        {dirty && experiment.kind === "page" && (
-          <span className="text-(--fr-text-muted)">
-            Save before editing a variant's page.
-          </span>
-        )}
-        <Feedback error={save.error?.message} />
-        {locked ? (
-          <p className="text-(--fr-text-muted) leading-[1.6]">
-            Variants are locked once a test starts, so every visitor in the
-            results saw the same versions.
-          </p>
-        ) : experiment.kind === "page" ? (
-          <p className="text-(--fr-text-muted) leading-[1.6]">
-            The control is the page as published. Edit each variant's copy of
-            the page in the editor.
-          </p>
-        ) : (
-          <p className="text-(--fr-text-muted) leading-[1.6]">
-            In the page editor, insert a Split test block, choose this
-            experiment in its settings and build each arm. Publish the page
-            before you start.
-          </p>
-        )}
+        <Feedback error={problem ?? error ?? rebase.error?.message} />
+      </section>
+      <StartOverDialog
+        name={startingOverVariant?.name ?? ""}
+        open={!!startingOverVariant}
+        onOpenChange={(open) => !open && setStartingOver(null)}
+        onConfirm={() => {
+          if (startingOver) runRebase(startingOver, false);
+          setStartingOver(null);
+        }}
+      />
+    </div>
+  );
+}
+
+/** A started test's variants, locked, with a preview of each. */
+function VariantsSection({ experiment }: { experiment: Experiment }) {
+  return (
+    <PanelSection title="Variants">
+      <div className="grid gap-1.5 px-2.5">
+        {experiment.variants.map((variant, index) => (
+          <div key={variant.id} className="flex min-h-7 items-center gap-1.5">
+            <SeriesSwatch index={index} />
+            <span className="min-w-0 flex-1 truncate">{variant.name}</span>
+            {experiment.allocation === "split" && (
+              <span className="text-muted-foreground tabular-nums">
+                {variant.weight}%
+              </span>
+            )}
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              aria-label={`Preview ${variant.name}`}
+              title="Preview on the site"
+            >
+              <a
+                href={previewHref(experiment, variant.key)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink />
+              </a>
+            </Button>
+          </div>
+        ))}
+        <p className="text-(--fr-text-muted) leading-[1.6]">
+          Variants are locked once a test starts, so every visitor in the
+          results saw the same versions.
+        </p>
       </div>
     </PanelSection>
   );
@@ -718,77 +1114,14 @@ function SetupPanel({ experiment }: { experiment: Experiment }) {
           </Segmented>
           <span className="text-(--fr-text-muted) leading-[1.6]">
             {experiment.allocation === "split"
-              ? "Visitors are shared by the weights below for the whole test. Best for a clean read."
+              ? "Visitors are shared by each variant's traffic for the whole test. Best for a clean read."
               : `Every variant gets its share of the first ${experimentLimits.minVisitors} visitors, then more traffic goes to the variants that convert, so fewer visitors see a loser.`}
           </span>
         </div>
       </PanelSection>
-      <VariantsSection experiment={experiment} />
+      {started && <VariantsSection experiment={experiment} />}
       <Feedback error={update.error?.message} />
     </SidePanel>
-  );
-}
-
-function CompleteDialog({
-  experiment,
-  suggested,
-  open,
-  onOpenChange,
-  onComplete,
-  pending,
-}: {
-  experiment: Experiment;
-  suggested: string | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onComplete: (winnerVariantId: string | null) => void;
-  pending: boolean;
-}) {
-  const [winner, setWinner] = useState<string | null>(suggested);
-  useEffect(() => setWinner(suggested), [suggested]);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[400px]">
-        <div className="grid gap-1">
-          <DialogTitle>Complete the test</DialogTitle>
-          <DialogDescription>
-            Visitors stop being counted. Everyone sees the variant you choose
-            until you apply it to the page.
-          </DialogDescription>
-        </div>
-        <div role="radiogroup" aria-label="Winner" className="grid gap-1">
-          {[
-            ...experiment.variants.map((v) => ({ id: v.id, name: v.name })),
-            { id: null, name: "No winner (keep the control)" },
-          ].map((option, index) => (
-            <label
-              key={option.id ?? "none"}
-              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-(--fr-input)"
-            >
-              <input
-                type="radio"
-                name="winner"
-                checked={winner === option.id}
-                onChange={() => setWinner(option.id)}
-              />
-              {option.id && <SeriesSwatch index={index} />}
-              {option.name}
-              {option.id === suggested && (
-                <Badge variant="tint">Suggested</Badge>
-              )}
-            </label>
-          ))}
-        </div>
-        <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button disabled={pending} onClick={() => onComplete(winner)}>
-            Complete test
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -812,7 +1145,6 @@ export default function ExperimentPage() {
   const { experimentId } = useParams({
     from: "/admin/experiments/$experimentId",
   });
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const query = useQuery(experimentOptions(experimentId));
   const experiment = query.data;
@@ -825,31 +1157,21 @@ export default function ExperimentPage() {
     enabled: !!experiment,
   });
   const [completing, setCompleting] = useState(false);
-  const refresh = (saved: Experiment) => {
-    queryClient.setQueryData(experimentOptions(experimentId).queryKey, saved);
-    void queryClient.invalidateQueries({ queryKey: experimentsKey });
-  };
-  const act = useMutation({
-    mutationFn: (action: ExperimentAction) =>
-      post(`${experimentPath(experimentId)}/action`, experimentSchema, action),
-    onSuccess: (saved) => {
-      refresh(saved);
-      setCompleting(false);
-    },
+  const [confirmingStart, setConfirmingStart] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const { act, apply, duplicate, destroy, error } = useExperimentMutations({
+    onDuplicated: (copy) =>
+      void navigate({
+        to: "/admin/experiments/$experimentId",
+        params: { experimentId: copy.id },
+      }),
+    onDeleted: () => void navigate({ to: "/admin/experiments" }),
   });
-  const apply = useMutation({
-    mutationFn: () =>
-      post(`${experimentPath(experimentId)}/apply`, experimentApplySchema),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: ["admin", "pages"] }),
-  });
-  const destroy = useMutation({
-    mutationFn: () => remove(experimentPath(experimentId)),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: experimentsKey });
-      void navigate({ to: "/admin/experiments" });
-    },
-  });
+  const run = (action: ExperimentAction) =>
+    act.mutate(
+      { id: experimentId, action },
+      { onSuccess: () => setCompleting(false) },
+    );
   if (query.isPending) return <Loading />;
   if (query.isError || !experiment)
     return (
@@ -867,6 +1189,10 @@ export default function ExperimentPage() {
     : blockMissing
       ? "Add a Split test block for this experiment to the page and publish it."
       : null;
+  const start = () =>
+    startNeedsCheck(experiment)
+      ? setConfirmingStart(true)
+      : run({ action: "start" });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 max-[1099px]:flex-col max-[1099px]:overflow-y-auto">
       <div className="flex min-w-0 flex-1 flex-col min-[1100px]:min-h-0">
@@ -890,7 +1216,7 @@ export default function ExperimentPage() {
             <Button
               disabled={act.isPending || !!startBlocked}
               title={startBlocked ?? undefined}
-              onClick={() => act.mutate({ action: "start" })}
+              onClick={start}
             >
               <Play />
               Start test
@@ -900,7 +1226,7 @@ export default function ExperimentPage() {
             <Button
               variant="secondary"
               disabled={act.isPending}
-              onClick={() => act.mutate({ action: "pause" })}
+              onClick={() => run({ action: "pause" })}
             >
               <Pause />
               Pause
@@ -910,7 +1236,7 @@ export default function ExperimentPage() {
             <Button
               variant="secondary"
               disabled={act.isPending}
-              onClick={() => act.mutate({ action: "resume" })}
+              onClick={() => run({ action: "resume" })}
             >
               <Play />
               Resume
@@ -929,44 +1255,65 @@ export default function ExperimentPage() {
           {experiment.status === "completed" && experiment.winnerVariantId && (
             <Button
               disabled={apply.isPending || apply.isSuccess}
-              onClick={() => apply.mutate()}
+              onClick={() => apply.mutate(experimentId)}
             >
               {apply.isSuccess
                 ? "Applied to the draft"
                 : "Apply winner to page"}
             </Button>
           )}
-          {(experiment.status === "draft" ||
-            experiment.status === "completed") && (
-            <ConfirmAction
-              title={`Delete "${experiment.name}"?`}
-              description="The experiment and its results are removed. The page stays as it is."
-              confirmLabel="Delete experiment"
-              disabled={destroy.isPending}
-              onConfirm={() => destroy.mutate()}
-            >
-              Delete
-            </ConfirmAction>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="More actions">
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={duplicate.isPending}
+                onSelect={() => duplicate.mutate(experimentId)}
+              >
+                <Copy />
+                Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a
+                  href={pagePath(experiment.pageSlug)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <ExternalLink />
+                  View page
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild disabled={!pageReady}>
+                <Link
+                  to="/admin/experiments/$experimentId/compare"
+                  params={{ experimentId }}
+                >
+                  <Columns2 />
+                  Compare variants
+                </Link>
+              </DropdownMenuItem>
+              {(experiment.status === "draft" ||
+                experiment.status === "completed") && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={destroy.isPending}
+                    onSelect={() => setDeleting(true)}
+                  >
+                    <Trash2 />
+                    Delete…
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <div className="min-h-0 flex-1 p-5 min-[1100px]:overflow-y-auto">
           <div className="mx-auto grid max-w-[960px] gap-5">
-            {startBlocked && experiment.status === "draft" && (
-              <div
-                role="status"
-                className="flex flex-wrap items-center gap-2.5 rounded-(--fr-radius) bg-(--fr-warning)/10 p-3 text-(--fr-warning)"
-              >
-                {startBlocked}
-                <Button asChild variant="secondary" className="ml-auto">
-                  <Link
-                    to="/admin/pages/$pageId/edit"
-                    params={{ pageId: experiment.pageId }}
-                  >
-                    Open the page
-                  </Link>
-                </Button>
-              </div>
-            )}
             {apply.isSuccess && (
               <div
                 role="status"
@@ -985,14 +1332,12 @@ export default function ExperimentPage() {
                 </Button>
               </div>
             )}
-            <Feedback
-              error={
-                act.error?.message ??
-                apply.error?.message ??
-                destroy.error?.message
-              }
-            />
-            <ResultsPanel experiment={experiment} />
+            <Feedback error={error} />
+            {experiment.status === "draft" ? (
+              <DraftPanel experiment={experiment} page={page.data} />
+            ) : (
+              <ResultsPanel experiment={experiment} />
+            )}
           </div>
         </div>
       </div>
@@ -1004,8 +1349,20 @@ export default function ExperimentPage() {
         onOpenChange={setCompleting}
         pending={act.isPending}
         onComplete={(winnerVariantId) =>
-          act.mutate({ action: "complete", winnerVariantId })
+          run({ action: "complete", winnerVariantId })
         }
+      />
+      <StartAnywayDialog
+        experiment={experiment}
+        open={confirmingStart}
+        onOpenChange={setConfirmingStart}
+        onStart={() => run({ action: "start" })}
+      />
+      <DeleteExperimentDialog
+        name={experiment.name}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onDelete={() => destroy.mutate(experimentId)}
       />
     </div>
   );

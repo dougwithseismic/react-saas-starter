@@ -103,7 +103,15 @@ export function DashboardMetrics({ data }: { data: ExperimentDashboard }) {
   );
 }
 
-const flagOrder: ExperimentFlag[] = ["srm", "winner", "stale", "idle"];
+/** Flags by urgency: a broken split first, idle drafts last. */
+export const flagOrder: ExperimentFlag[] = ["srm", "winner", "stale", "idle"];
+
+export const flagTitle: Record<ExperimentFlag, string> = {
+  srm: "Traffic split is off",
+  winner: "Ready to call",
+  stale: "No clear winner",
+  idle: "Idle draft",
+};
 
 function flagCopy(flag: ExperimentFlag, test: ExperimentInsight) {
   switch (flag) {
@@ -111,7 +119,7 @@ function flagCopy(flag: ExperimentFlag, test: ExperimentInsight) {
       const leader = test.leader;
       return {
         icon: Trophy,
-        title: "Ready to call",
+        title: flagTitle.winner,
         detail: leader
           ? `${leader.name} is ${percent(leader.best, 0)} likely to be best${
               leader.uplift === null
@@ -124,7 +132,7 @@ function flagCopy(flag: ExperimentFlag, test: ExperimentInsight) {
     case "srm":
       return {
         icon: Scale,
-        title: "Traffic split is off",
+        title: flagTitle.srm,
         detail: `Visitors don't match the weights (p ${
           (test.srmPValue ?? 0) < 0.0001
             ? "< 0.0001"
@@ -134,13 +142,13 @@ function flagCopy(flag: ExperimentFlag, test: ExperimentInsight) {
     case "stale":
       return {
         icon: Hourglass,
-        title: "No clear winner",
+        title: flagTitle.stale,
         detail: `Running for ${daysSince(test.startedAt)} days without a winner. The difference may be too small to detect; consider ending it and testing something bolder.`,
       };
     case "idle":
       return {
         icon: PencilLine,
-        title: "Idle draft",
+        title: flagTitle.idle,
         detail: `Untouched for ${daysSince(test.updatedAt)} days. Finish and start it, or delete it.`,
       };
   }

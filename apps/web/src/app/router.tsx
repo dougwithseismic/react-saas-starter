@@ -39,6 +39,7 @@ const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
+const CompareVariants = lazy(() => import("../features/experiments/compare"));
 const PageEditor = lazy(() => import("../features/editor/editor"));
 const SiteView = lazy(() => import("../features/site/page"));
 const BillingPage = lazy(() => import("../features/billing/page"));
@@ -60,6 +61,7 @@ import { PageLoading } from "../components/query-state";
 import {
   adminListSearch,
   affiliateAdminSearch,
+  compareSearch,
   docsSearch,
   experimentListSearch,
   newExperimentSearch,
@@ -449,6 +451,20 @@ const variantEditor = createRoute({
     await requireSession(location);
   },
 });
+// Two variants side by side, full window like the editor.
+const compareVariants = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/experiments/$experimentId/compare",
+  component: () => (
+    <AdminGate>
+      <CompareVariants />
+    </AdminGate>
+  ),
+  validateSearch: (search) => compareSearch.parse(search),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // Pages used to live under /p/; old links go to the page's own address.
 const legacyPage = createRoute({
   getParentRoute: () => root,
@@ -507,6 +523,7 @@ export const router = createRouter({
     ]),
     pageEditor,
     variantEditor,
+    compareVariants,
   ]),
   defaultPreload: "intent",
   defaultPendingComponent: PageLoading,

@@ -22,6 +22,7 @@ import {
   experimentTemplates,
   type PageContent,
   stepMatches,
+  variantChangesShown,
 } from "@repo/contracts";
 import {
   and,
@@ -51,9 +52,13 @@ import {
 } from "./stats.js";
 import {
   applySplitWinner,
+  MergeError,
+  mergeTrees,
   SplitTestError,
+  sameTree,
   splitTestArmKeys,
   splitTestExperimentIds,
+  treeChanges,
 } from "./tree.js";
 
 type ExperimentRow = typeof schema.experiments.$inferSelect;
@@ -93,20 +98,46 @@ const dayOf = (
   column: typeof assignments.assignedAt | typeof assignments.convertedAt,
 ) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
 
-function variantDto(row: VariantRow): ExperimentVariant {
-  return {
-    id: row.id,
-    key: row.key,
-    name: row.name,
-    weight: row.weight,
-    content: (row.content as PageContent | null) ?? null,
-  };
-}
-
 // The tree a new page variant starts from: what visitors see, or the draft
 // before the page is first published.
 const baseContent = (page: PageRow) =>
   (page.published?.content ?? page.content) as PageContent;
+
+// `current` is the page visitors see now, for a page test's variants. A
+// variant's edits are what it changed from the page it was copied from (or
+// from the current page, for a variant that never recorded one); a draft's
+// variant is stale once the current page is no longer that page.
+function variantDto(
+  row: VariantRow,
+  current?: PageContent,
+  draft = false,
+): ExperimentVariant {
+  const content = (row.content as PageContent | null) ?? null;
+  const dto: ExperimentVariant = {
+    id: row.id,
+    key: row.key,
+    name: row.name,
+    weight: row.weight,
+    content,
+  };
+  if (!current || !content || row.key === controlKey) return dto;
+  const recorded = (row.base as PageContent | null) ?? null;
+  const base = recorded ?? current;
+  const changes = treeChanges(base, content);
+  return {
+    ...dto,
+    changed: !sameTree(content, base),
+    changes: changes.slice(0, variantChangesShown),
+    changeCount: changes.length,
+    ...(draft ? { stale: !!recorded && !sameTree(recorded, current) } : {}),
+  };
+}
+
+// "Hero test (copy)", kept within the name limit.
+export function copyName(name: string) {
+  const suffix = " (copy)";
+  return `${name.slice(0, experimentLimits.name - suffix.length).trimEnd()}${suffix}`;
+}
 
 // Started and not completed. A paused test still shows returning visitors
 // their variant; it only stops assigning new ones.
@@ -255,11 +286,61 @@ export function createExperiments(
     const { experiment, page } = await findRow(id);
     const list = (await variantsOf([id])).get(id) ?? [];
     const total = (await totals([id])).get(id);
+    const current = experiment.kind === "page" ? baseContent(page) : undefined;
+    const draft = experiment.status === "draft";
     return {
       ...summary(experiment, page, list.length, total),
       hypothesis: experiment.hypothesis,
-      variants: list.map(variantDto),
+      variants: list.map((row) => variantDto(row, current, draft)),
     };
+  }
+
+  // A page variant after the control, in a test that is still a draft.
+  async function draftPageVariant(id: string, variantId: string) {
+    const { experiment, page } = await findRow(id);
+    const [variant] = await db
+      .select()
+      .from(variants)
+      .where(and(eq(variants.experimentId, id), eq(variants.id, variantId)));
+    if (!variant)
+      throw new HTTPException(404, {
+        message: "That variant doesn't exist",
+      });
+    if (experiment.kind !== "page")
+      throw new HTTPException(400, {
+        message:
+          "A block test's variants are edited in the Split test on the page",
+      });
+    if (variant.key === controlKey)
+      throw new HTTPException(400, {
+        message: "The control is the published page; edit the page instead",
+      });
+    if (experiment.status !== "draft")
+      throw conflict("Variants are locked once the test has started");
+    return { experiment, page, variant };
+  }
+
+  // Writes a variant only while its test is still a draft: a start in the
+  // meantime locks the variants.
+  async function writeVariant(
+    id: string,
+    variantId: string,
+    change: { content: PageContent; base?: PageContent },
+  ) {
+    const at = now();
+    await db.transaction(async (tx) => {
+      const [still] = await tx
+        .update(experiments)
+        .set({ updatedAt: at })
+        .where(and(eq(experiments.id, id), eq(experiments.status, "draft")))
+        .returning({ id: experiments.id });
+      if (!still)
+        throw conflict("Variants are locked once the test has started");
+      await tx
+        .update(variants)
+        .set({ ...change, updatedAt: at })
+        .where(eq(variants.id, variantId));
+    });
   }
 
   // Writes content as a normal draft save does, so the page shows unpublished
@@ -758,6 +839,8 @@ export function createExperiments(
       let goal = input.goal;
       let variantContent: PageContent | null =
         kind === "page" ? baseContent(page) : null;
+      // What Variant B was copied from, to tell its own edits apart.
+      const copiedFrom = baseContent(page);
       if (input.template) {
         const applied = applyExperimentTemplate(
           baseContent(page),
@@ -809,6 +892,7 @@ export function createExperiments(
             name: "Control",
             weight: 50,
             content: null,
+            base: null,
             position: 0,
             createdAt: at,
             updatedAt: at,
@@ -820,6 +904,7 @@ export function createExperiments(
             name: "Variant B",
             weight: 50,
             content: variantContent,
+            base: variantContent ? copiedFrom : null,
             position: 1,
             createdAt: at,
             updatedAt: at,
@@ -875,12 +960,19 @@ export function createExperiments(
         await tx.insert(variants).values(
           input.variants.map((variant, position) => {
             const previous = variant.id ? byId.get(variant.id) : undefined;
-            const content =
-              experiment.kind !== "page" || variant.key === controlKey
-                ? null
-                : (variant.content ??
-                  (previous?.content as PageContent | null | undefined) ??
-                  baseContent(page));
+            const pageVariant =
+              experiment.kind === "page" && variant.key !== controlKey;
+            const content = pageVariant
+              ? (variant.content ??
+                (previous?.content as PageContent | null | undefined) ??
+                baseContent(page))
+              : null;
+            // A variant keeps the page it was first copied from.
+            const base = pageVariant
+              ? ((previous?.content
+                  ? (previous.base as PageContent | null)
+                  : null) ?? baseContent(page))
+              : null;
             return {
               id: previous?.id ?? randomUUID(),
               experimentId: id,
@@ -888,6 +980,7 @@ export function createExperiments(
               name: variant.name,
               weight: variant.weight,
               content,
+              base,
               position,
               createdAt: previous?.createdAt ?? at,
               updatedAt: at,
@@ -896,6 +989,49 @@ export function createExperiments(
         );
       });
       return get(id);
+    },
+
+    /**
+     * A new draft with the same page, goal, allocation and variants (names,
+     * weights and page trees). Nothing is counted yet. A block test's copy
+     * needs its own Split test block on the page.
+     */
+    async duplicate(actorId: string, id: string) {
+      const { experiment } = await findRow(id);
+      const list = (await variantsOf([id])).get(id) ?? [];
+      const at = now();
+      const copyId = randomUUID();
+      await db.transaction(async (tx) => {
+        await tx.insert(experiments).values({
+          id: copyId,
+          name: copyName(experiment.name),
+          hypothesis: experiment.hypothesis,
+          kind: experiment.kind,
+          status: "draft",
+          allocation: experiment.allocation,
+          goal: experiment.goal,
+          pageId: experiment.pageId,
+          createdBy: actorId,
+          createdAt: at,
+          updatedAt: at,
+        });
+        if (list.length)
+          await tx.insert(variants).values(
+            list.map((variant) => ({
+              id: randomUUID(),
+              experimentId: copyId,
+              key: variant.key,
+              name: variant.name,
+              weight: variant.weight,
+              content: variant.content,
+              base: variant.base,
+              position: variant.position,
+              createdAt: at,
+              updatedAt: at,
+            })),
+          );
+      });
+      return get(copyId);
     },
 
     async remove(id: string) {
@@ -1189,42 +1325,35 @@ export function createExperiments(
       variantId: string,
       content: PageContent,
     ) {
-      const { experiment } = await findRow(id);
-      const [variant] = await db
-        .select()
-        .from(variants)
-        .where(and(eq(variants.experimentId, id), eq(variants.id, variantId)));
-      if (!variant)
-        throw new HTTPException(404, {
-          message: "That variant doesn't exist",
-        });
-      if (experiment.kind !== "page")
-        throw new HTTPException(400, {
-          message:
-            "A block test's variants are edited in the Split test on the page",
-        });
-      if (variant.key === controlKey)
-        throw new HTTPException(400, {
-          message: "The control is the published page; edit the page instead",
-        });
-      if (experiment.status !== "draft")
-        throw conflict("Variants are locked once the test has started");
-      const at = now();
-      await db.transaction(async (tx) => {
-        // Still a draft: a start in the meantime locks the variants.
-        const [still] = await tx
-          .update(experiments)
-          .set({ updatedAt: at })
-          .where(and(eq(experiments.id, id), eq(experiments.status, "draft")))
-          .returning({ id: experiments.id });
-        if (!still)
-          throw conflict("Variants are locked once the test has started");
-        await tx
-          .update(variants)
-          .set({ content, updatedAt: at })
-          .where(eq(variants.id, variantId));
-      });
+      await draftPageVariant(id, variantId);
+      await writeVariant(id, variantId, { content });
       return get(id);
+    },
+
+    /**
+     * Moves a draft page variant onto the page visitors see now: its own
+     * edits replayed on top (keepChanges), or a fresh copy of the page.
+     */
+    async rebase(id: string, variantId: string, keepChanges: boolean) {
+      const { page, variant } = await draftPageVariant(id, variantId);
+      const current = baseContent(page);
+      const content = (variant.content as PageContent | null) ?? current;
+      const base = (variant.base as PageContent | null) ?? current;
+      let next = { content: current, conflicts: 0 };
+      if (keepChanges)
+        try {
+          next = mergeTrees(base, content, current);
+        } catch (error) {
+          if (!(error instanceof MergeError)) throw error;
+          throw conflict(
+            "Your edits couldn't be replayed on the page as it is now. Start over from the page instead.",
+          );
+        }
+      await writeVariant(id, variantId, {
+        content: next.content,
+        base: current,
+      });
+      return { experiment: await get(id), conflicts: next.conflicts };
     },
 
     /** A browser-reported goal: counted once, for an assigned visitor. */

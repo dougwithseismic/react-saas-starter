@@ -24,6 +24,11 @@ visitors the test needs, and how many days that takes, starting from the page's 
 for that goal as measured over the last 28 days. Help on "What changes", the goal and both
 traffic options explains each choice.
 
+A draft's variants are named, weighted and opened in the editor from one list, and each says
+what it changes from the page in words ("Text › Text: “Pricing” → “Pricing, simply”"). If the
+page is edited after a variant was copied from it, the variant says so and can catch up while
+keeping its edits. Compare shows two variants side by side, at desktop or phone width.
+
 Admin → Experiments opens on a dashboard: tests running, visitors and conversions over 30 days,
 how many finished tests shipped a variant, and a "Needs a decision" list.
 
@@ -123,14 +128,87 @@ winning arm's children (`applySplitWinner` in `tree.ts`). Publish the page after
 offers "Apply winner to page" on a completed test with a winner. The API also applies a running
 test's suggested winner.
 
+**Unchanged variants.** For a page test, each variant after the control carries `changed`:
+whether its tree differs from the page visitors see now (`baseContent`: the published page, or
+the draft if it was never published). `sameTree` in `tree.ts` compares them as JSON, ignoring key
+order and keys set to undefined. A new blank test's Variant B is a copy of the page, so it
+starts `changed: false`. The control and block tests leave `changed` out. Starting a test with
+an unchanged variant isn't refused, since it is a fair way to check the traffic split, but the
+UI asks first ("Variant B is the same as the control", `StartAnywayDialog`).
+
+**A variant's base** (`experiment_variants.base`, migration `0013_variant-base.sql`, which fills
+it in for existing page variants from today's page). Each page variant keeps the page tree it
+was copied from, set when the variant is created or added and carried by `duplicate`. From it:
+
+- `changed` compares the variant with its base (or the page now, for a variant with no base).
+- `changes` (the first `variantChangesShown`, 40) and `changeCount` are its own edits in words,
+  from `treeChanges(base, content)` in `tree.ts`: blocks added, removed, moved (reading order,
+  outermost block only), hidden or shown, and fields edited, grouped by top-level prop
+  (`fieldLabel`: `["items", 1, "answer"]` reads "Items 2 › Answer"). A single changed value
+  carries `from` and `to` as plain text, at most 80 characters.
+- `stale` (drafts only): the page visitors see now differs from the base, so the variant still
+  shows the old page around its edits. Starting asks first ("Variant B shows an old copy of the
+  page"), as it does for an unchanged variant.
+
+`POST /api/admin/experiments/{id}/variants/{variantId}/rebase` with `{ keepChanges }` catches a
+draft variant up. `keepChanges: true` replays its edits on the page as it is now with
+`mergeTrees(base, variant, page)`: a three-way merge by node and prop where the page's changes
+come in and, where both changed the same thing, the variant's version wins and is counted in
+`conflicts`. Lists of children keep the variant's removals, additions and order. The result is
+tidied from ROOT and validated; one that can't be is a 409 asking to start over. `keepChanges:
+false` makes the variant a fresh copy of the page. Either way its base becomes the page now.
+It is 400 for the control or a block test, 404 for an unknown variant and 409 once started.
+
+**Duplicating** (`duplicate`, `POST /api/admin/experiments/{id}/duplicate`). Makes a new draft
+named "… (copy)" (`copyName`, trimmed to `experimentLimits.name`) with the same page, kind,
+hypothesis, goal, allocation and variants (names, weights and page trees), in one transaction.
+Nothing counted is copied. A block test's copy needs its own Split test block on the page,
+since a block names one experiment.
+
 **Admin screens.** `/admin/experiments` (`features/admin/experiments.tsx`) shows the dashboard
-(`features/experiments/dashboard.tsx`), then the list with status tabs (`?status=` in the URL,
-`experimentListSearch`) and a New experiment link to `/admin/experiments/new`
-(`features/admin/experiment-new.tsx`, `?template=` and `?pageId=` preselect, `newExperimentSearch`). `/admin/experiments/$experimentId`
-(`features/admin/experiment.tsx`) shows results (metrics, a cumulative chart, the variants
-table), variants with weights and preview links, setup (name, hypothesis, goal in the
-`GoalBuilder` from `features/experiments/goal-builder.tsx`, allocation), and
-Start, Pause, Resume, Complete, Apply and Delete. Results refetch every 30 seconds while running.
+(`features/experiments/dashboard.tsx`), then the list with status tabs and a New experiment link
+to `/admin/experiments/new` (`features/admin/experiment-new.tsx`, `?template=` and `?pageId=`
+preselect, `newExperimentSearch`). The list keeps its tab, sort column and direction in the URL
+(`?status=`, `?sort=`, `?dir=`, `experimentListSearch`). Every column but Actions sorts
+(`sortExperiments`): text columns start A–Z, numbers and dates highest first, empty values always
+last, ties by most recently changed. No `sort` means most recently changed first, and that
+default isn't written to the URL. Each row's Actions menu (`RowActions`) offers what the test can
+do from its status: edit each page variant (marked "Not changed" while it still matches the page,
+"Page changed" while it is stale; the variants load when the menu opens), start, pause, resume,
+complete, apply the winner, view the page, compare variants, duplicate, and delete when it isn't
+running or paused. A row names its most urgent flag ("Traffic split is off", "Ready to call",
+"No clear winner", "Idle draft", by `flagOrder` from `dashboard.tsx`), and a started test short
+of its sample shows a bar under its visitors (`progress` toward `minVisitors` in every
+variant). Below the `md` breakpoint the table becomes cards (`TestCard`) with a "Sort by" menu
+and a direction button, writing the same `?sort=` and `?dir=`.
+
+`/admin/experiments/$experimentId` (`features/admin/experiment.tsx`) shows a draft's
+"Get the test ready" checklist (`DraftPanel`): make the change in each variant, publish the page,
+start. Below it, Variants is where a draft's variants are edited: each row has its name and
+traffic in place, a badge ("Not changed yet", "N changes", "Page changed"), an **Edit page**
+button to the variant editor, a preview link once the page is published, and remove; under it
+the variant's changes (`VariantChanges` in `features/experiments/changes.tsx`, the first three
+with "Show all"). A stale variant offers "Update to the current page" and "Start over from the
+page…". Names and weights save on their own (`useVariantDraft`): 700 ms after typing stops, or
+at once on leaving the field, Enter, add and remove, and only while every variant has a name
+and a split adds up to 100 (otherwise the problem is shown and nothing is sent). "Even split"
+appears when the weights aren't even. A block test's checklist points to the page editor
+instead. Once started, the main column shows results (metrics, a cumulative chart, the variants
+table with each variant's `ChangeSummary`), and the side panel lists the variants read-only
+with preview links, then setup (name, hypothesis, goal in the `GoalBuilder` from
+`features/experiments/goal-builder.tsx`, allocation). The header has Start, Pause, Resume,
+Complete and Apply, and a ⋯ menu with Duplicate, View page, Compare variants and Delete. The
+list and detail page share these mutations and dialogs (`features/experiments/actions.tsx`).
+Results refetch every 30 seconds while running.
+
+**Compare** (`/admin/experiments/$experimentId/compare`, `features/experiments/compare.tsx`,
+`compareSearch`). Two variants side by side as live previews of the published page
+(`?experiment=<id>&variant=<key>`), laid out at 1280 px or 390 px (`?device=mobile`) and scaled to
+fit. `?left=` and `?right=` pick the variants; choosing the other side's variant swaps them.
+"Scroll together" keeps both frames at the same scroll position. Below `md` the panes stack. It
+needs the page published, like any preview; admins are never assigned or counted, so comparing
+records nothing. A variant preview (`?experiment=&variant=`) leaves out the admin editing
+toolbar, which would edit the page rather than the variant.
 **Download CSV**, beside the chart, saves the daily numbers (`resultsCsv` in
 `features/experiments/export.ts`): one row per variant per UTC day, days without visitors as
 zeros, daily and cumulative visitors, conversions and rates as fractions. Text a spreadsheet would
@@ -162,11 +240,11 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `packages/contracts/src/experiment-templates.ts`: templates, finders, `applyExperimentTemplate`, `sampleSizePerVariant`.
 - `packages/contracts/src/experiments.ts`: `experimentLimits`, `dashboardLimits`, goal, variant, action, results, assignment and dashboard schemas.
 - `packages/db/src/schema/experiments.ts`: `experiments`, `experiment_variants`, `experiment_assignments` and their indexes.
-- `packages/db/drizzle/0006_experiments.sql`: the migration.
-- `apps/server/src/modules/experiments/service.ts`: CRUD, `act`, `results`, `dashboard`, `apply`, `assign`, `convert`, `recordSignup`, the `invoicePaid` hook.
+- `packages/db/drizzle/0006_experiments.sql`: the migration; `0013_variant-base.sql` adds and fills `experiment_variants.base`.
+- `apps/server/src/modules/experiments/service.ts`: CRUD, `duplicate`, `act`, `results`, `dashboard`, `apply`, `assign`, `convert`, `recordSignup`, the `invoicePaid` hook.
 - `apps/server/src/modules/experiments/stats.ts`: Wilson, uplift, Beta sampling, `chances`, `chooseArm`, `armResults`, `sampleRatioPValue`.
 - `apps/server/src/modules/experiments/visitor.ts`: the `exp_vid` cookie and `isBot`.
-- `apps/server/src/modules/experiments/tree.ts`: finding `SplitTest` blocks and applying a block winner.
+- `apps/server/src/modules/experiments/tree.ts`: finding `SplitTest` blocks, applying a block winner, `sameTree` for unchanged variants, `treeChanges` and `fieldLabel` for a variant's edits, and `mergeTrees` for catching a variant up.
 - `apps/server/src/modules/experiments/plugin.ts`: the Better Auth plugin for sign-up goals and visitor linking.
 - `apps/server/src/modules/experiments/routes.ts`: public assign and convert, admin routes, rate limits.
 - `apps/web/src/features/experiments/export.ts`: `dayRange`, `resultsCsv`, `resultsCsvName`, `downloadText`.
@@ -175,7 +253,11 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/experiments/variant-editor.tsx`: the full editor over one page variant.
 - `apps/web/src/features/experiments/dashboard.tsx`: tiles, "Needs a decision", live cards.
 - `apps/web/src/features/experiments/queries.ts`: query options, `goalCopy`, formatting helpers.
-- `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the list and detail screens.
+- `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the list (sorting, row actions, flags, cards) and detail screens (draft checklist and variants, results).
+- `apps/web/src/features/experiments/actions.tsx`: `useExperimentMutations`, `useRebase`, `unchangedVariants`, `staleVariants`, `startNeedsCheck`, and the start-anyway, start-over, delete and complete dialogs.
+- `apps/web/src/features/experiments/changes.tsx`: `changeCopy`, `ChangeSummary`, `VariantChanges`.
+- `apps/web/src/features/experiments/compare.tsx`: the compare view.
+- `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline.
 - `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
 - `apps/web/src/features/experiments/goal-builder.tsx`: `GoalBuilder` and `goalProblem`.
@@ -191,14 +273,20 @@ needs fewer visitors than the estimate, a test with more variants needs more.
    to test ("The whole page" or "One section", blank tests only), the goal events, and the
    allocation ("Fixed split" or "Multi-armed bandit"). Check "How long it takes", which starts
    from the page's measured rate, before you commit to a lift.
-3. Page test: on the detail page, edit Variant B's page in the editor. Section test: open the
+3. Page test: on the detail page, click **Edit page** beside Variant B (or Edit Variant B in the
+   list's Actions menu). It opens the full editor on that variant's copy of the page; make the
+   change and save. The badge turns from "Not changed yet" to "Changed". Section test: open the
    page in the editor, insert a Split test block (Insert → Testing), choose the experiment in
    its settings, build each arm, and publish the page.
-4. Use "Add variant" or change weights if needed, then "Save variants". Check each variant with
-   its preview link.
-5. Click Start test. Variants, goal and allocation are now locked.
-6. Watch the results. When it says a winner is suggested, click Complete and pick the winner.
-7. Click Apply winner to page, then publish the page.
+4. Use "Add variant" if needed. Rename variants and change their traffic in place under
+   Variants; they save on their own. Check what each changed in the list under it, and open
+   **Compare** to see two variants side by side.
+5. If the page was edited and published since, a variant says "Page changed". Click "Update to
+   the current page" to keep its edits on the new page, or "Start over from the page…".
+6. Click Start test. If a variant is still the same as the page, or shows an old copy of it, it
+   asks first. Variants, goal and allocation are now locked.
+7. Watch the results. When it says a winner is suggested, click Complete and pick the winner.
+8. Click Apply winner to page, then publish the page.
 
 ### Add a template
 
@@ -259,19 +347,30 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 
 - Unit tests cover Wilson values, uplift, the samplers, chances, split and bandit allocation,
   the winner thresholds, weight-0 arms, variant input, block winners, bots and the cookie, the
-  rate limit, the subscribe listener, chi-square values and SRM, older goals as events and
-  `linkGoal`.
+  rate limit, the subscribe listener, chi-square values and SRM, older goals as events,
+  `linkGoal`, `sameTree`, `copyName`, `treeChanges` and `fieldLabel` (a variant's edits in
+  words, outermost blocks only), and `mergeTrees` (page changes come in, the variant wins a
+  clash and it is counted, removals and moves are kept).
 - `experiment-events.test.ts` covers event goals: `any` on a link address, events before
   assignment ignored, `all` across a browser page view and a server sign-up, completed tests
   ignored, and an account linked after its events.
 - The e2e test builds a two-event goal on the New experiment page, checks the measured baseline
-  fills the estimate, and checks what is sent.
+  fills the estimate, checks what is sent, and lands on the draft checklist with Variant B's
+  Edit page link. Others check that starting a draft with an unchanged variant asks first; that
+  a rename and weights save on their own, and not while the split is off; that a stale variant
+  asks before starting and catches up both ways; that compare shows each variant, swaps sides
+  and switches to phone width; that the list sorts by any column (URL and `aria-sort`, or the
+  Sort by menu on phones), names each test's flag, shows sample progress, and pauses, hides
+  Delete for, links Compare and duplicates a test from its Actions menu. Every test runs at
+  desktop and phone sizes.
 - The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
   previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the
-  dashboard, and 401 and 403. It never calls Stripe.
+  dashboard, `changed` before and after a variant edit, a variant's `changes`, `stale` after
+  the page is republished, rebase merging, clashing and starting over (with 400, 404, 409, 401
+  and 403), duplicate, and 401 and 403. It never calls Stripe.
 - `apps/web/tests/e2e/experiments.spec.ts` stubs the API. Admin screens need
   `/api/admin/overview`, `/api/admin/pages`, `/api/admin/experiments`,
-  `/api/admin/experiments/dashboard`, and the experiment and its `/results`. Site tests stub
-  `/api/pages`, `/api/experiments/assign` and `/api/experiments/convert`.
+  `/api/admin/experiments/dashboard`, and the experiment and its `/results`. Site tests and the
+  compare previews stub `/api/pages`, `/api/experiments/assign` and `/api/experiments/convert`.
 - By hand: start a test, open the page in a private window, reload and check the variant stays
   the same. Then preview another arm as an admin with `?experiment=<id>&variant=b`.

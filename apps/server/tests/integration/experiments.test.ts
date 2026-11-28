@@ -218,6 +218,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
         name: string;
         weight: number;
         content: PageContent | null;
+        changed?: boolean;
       }[];
     }>(
       await call("POST", "/api/admin/experiments", {
@@ -265,6 +266,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
       ["POST", "/api/admin/experiments/missing/action", { action: "start" }],
       ["GET", "/api/admin/experiments/missing/results"],
       ["POST", "/api/admin/experiments/missing/apply"],
+      ["POST", "/api/admin/experiments/missing/duplicate"],
       ["GET", "/api/admin/experiments/dashboard"],
     ];
     for (const [method, path, body] of checks) {
@@ -308,6 +310,10 @@ test("experiments assign visitors, count goals, report and apply winners", {
     );
     assert.equal(headline.variants[0]?.content, null);
     assert.deepEqual(headline.variants[1]?.content, published.content);
+    // B is still the page, so there is nothing to test yet; the control
+    // isn't compared.
+    assert.equal(headline.variants[1]?.changed, false);
+    assert.equal(headline.variants[0]?.changed, undefined);
 
     // An unpublished page's variant starts from its draft, and can't start.
     const drafty = await newPage("Drafty", false);
@@ -326,7 +332,9 @@ test("experiments assign visitors, count goals, report and apply winners", {
       text: "Ship it today",
       level: 1,
     };
-    const edited = await ok<{ variants: { id: string; content: unknown }[] }>(
+    const edited = await ok<{
+      variants: { id: string; content: unknown; changed?: boolean }[];
+    }>(
       await call("PATCH", `/api/admin/experiments/${headline.id}`, {
         cookie: admin.cookie,
         body: {
@@ -339,6 +347,60 @@ test("experiments assign visitors, count goals, report and apply winners", {
     );
     assert.equal(edited.variants[0]?.id, headline.variants[0]?.id);
     assert.deepEqual(edited.variants[1]?.content, variantContent);
+    assert.equal(edited.variants[1]?.changed, true);
+
+    // A duplicate is a new draft with the same page, goal and variants.
+    const copy = await ok<{
+      id: string;
+      name: string;
+      status: string;
+      pageId: string;
+      goal: unknown;
+      hypothesis: string;
+      visitors: number;
+      variants: {
+        id: string;
+        key: string;
+        name: string;
+        weight: number;
+        content: unknown;
+        changed?: boolean;
+      }[];
+    }>(
+      await call("POST", `/api/admin/experiments/${headline.id}/duplicate`, {
+        cookie: admin.cookie,
+      }),
+      201,
+    );
+    assert.notEqual(copy.id, headline.id);
+    assert.equal(copy.name, "Headline (copy)");
+    assert.equal(copy.status, "draft");
+    assert.equal(copy.pageId, landing.id);
+    assert.equal(copy.hypothesis, "A sharper headline gets more clicks");
+    assert.deepEqual(copy.goal, { type: "click", value: "/sign-up" });
+    assert.equal(copy.visitors, 0);
+    assert.deepEqual(
+      copy.variants.map((v) => [v.key, v.name, v.weight, v.changed]),
+      [
+        ["a", "Control", 50, undefined],
+        ["b", "Variant B", 50, true],
+      ],
+    );
+    assert.deepEqual(copy.variants[1]?.content, variantContent);
+    assert.ok(
+      copy.variants.every(
+        (v) => !edited.variants.some((original) => original.id === v.id),
+      ),
+      "the copy's variants are new rows",
+    );
+    assert.equal(
+      (
+        await call("DELETE", `/api/admin/experiments/${copy.id}`, {
+          cookie: admin.cookie,
+        })
+      ).status,
+      204,
+    );
     assert.equal(
       (
         await call("PATCH", `/api/admin/experiments/${headline.id}`, {
@@ -438,6 +500,171 @@ test("experiments assign visitors, count goals, report and apply winners", {
         403,
       );
     }
+
+    // A variant remembers the page it was copied from: its own edits read
+    // as words, and a page changed since is flagged until it catches up.
+    type Tracked = {
+      variants: {
+        id: string;
+        content: PageContent | null;
+        changed?: boolean;
+        stale?: boolean;
+        changeCount?: number;
+        changes?: Record<string, string>[];
+      }[];
+    };
+    const tracked = await newPage("Tracked");
+    const trackedTest = await newExperiment({
+      name: "Catch up",
+      kind: "page",
+      pageId: tracked.id,
+      goal: { type: "signup" },
+    });
+    const trackedB = trackedTest.variants[1]?.id;
+    const readTracked = async () =>
+      (
+        await ok<Tracked>(
+          await call("GET", `/api/admin/experiments/${trackedTest.id}`, {
+            cookie: admin.cookie,
+          }),
+        )
+      ).variants[1];
+    const fresh = await readTracked();
+    assert.equal(fresh?.changed, false);
+    assert.equal(fresh?.stale, false);
+    assert.deepEqual(fresh?.changes, []);
+    const withText = (
+      content: PageContent,
+      node: "heading" | "intro",
+      text: string,
+    ) => {
+      const next = structuredClone(content);
+      const target = next[node] as { props: Record<string, unknown> };
+      target.props = { ...target.props, text };
+      return next;
+    };
+    const ownEdit = withText(
+      fresh?.content as PageContent,
+      "heading",
+      "Ship it today",
+    );
+    await ok(
+      await call("PUT", variantUrl(trackedTest.id, trackedB), {
+        cookie: admin.cookie,
+        body: { content: ownEdit },
+      }),
+    );
+    const edited1 = await readTracked();
+    assert.equal(edited1?.changed, true);
+    assert.equal(edited1?.changeCount, 1);
+    assert.deepEqual(edited1?.changes, [
+      {
+        kind: "edited",
+        block: "Text",
+        field: "Text",
+        from: "Tracked",
+        to: "Ship it today",
+      },
+    ]);
+    // The page moves on: B is behind, though its own edits haven't changed.
+    const publishTracked = async (content: PageContent) => {
+      await ok(
+        await call("PATCH", `/api/admin/pages/${tracked.id}`, {
+          cookie: admin.cookie,
+          body: { content },
+        }),
+      );
+      await ok(
+        await call("POST", `/api/admin/pages/${tracked.id}/publish`, {
+          cookie: admin.cookie,
+        }),
+      );
+    };
+    const pageNow = withText(
+      fresh?.content as PageContent,
+      "intro",
+      "For teams who ship weekly.",
+    );
+    await publishTracked(pageNow);
+    const behind = await readTracked();
+    assert.equal(behind?.stale, true);
+    assert.equal(behind?.changeCount, 1);
+    const rebaseUrl = (variantId?: string, experimentId = trackedTest.id) =>
+      `/api/admin/experiments/${experimentId}/variants/${variantId}/rebase`;
+    // Catching up brings in the page's change and keeps B's own.
+    type Rebased = { experiment: Tracked; conflicts: number };
+    const merged = await ok<Rebased>(
+      await call("POST", rebaseUrl(trackedB), {
+        cookie: admin.cookie,
+        body: { keepChanges: true },
+      }),
+    );
+    assert.equal(merged.conflicts, 0);
+    const caughtUp = merged.experiment.variants[1];
+    assert.equal(caughtUp?.stale, false);
+    assert.equal(caughtUp?.changeCount, 1);
+    assert.deepEqual(
+      caughtUp?.content,
+      withText(pageNow, "heading", "Ship it today"),
+    );
+    // A clash keeps B's version and is counted.
+    const clashing = withText(pageNow, "heading", "Tracked, rewritten");
+    await publishTracked(clashing);
+    const clashed = await ok<Rebased>(
+      await call("POST", rebaseUrl(trackedB), {
+        cookie: admin.cookie,
+        body: { keepChanges: true },
+      }),
+    );
+    assert.equal(clashed.conflicts, 1);
+    assert.deepEqual(
+      clashed.experiment.variants[1]?.content,
+      withText(clashing, "heading", "Ship it today"),
+    );
+    // Starting over makes B the page as it is now.
+    await publishTracked(withText(clashing, "intro", "Again."));
+    const reset = await ok<Rebased>(
+      await call("POST", rebaseUrl(trackedB), {
+        cookie: admin.cookie,
+        body: { keepChanges: false },
+      }),
+    );
+    assert.equal(reset.conflicts, 0);
+    assert.deepEqual(
+      reset.experiment.variants[1]?.content,
+      withText(clashing, "intro", "Again."),
+    );
+    assert.equal(reset.experiment.variants[1]?.changed, false);
+    assert.equal(reset.experiment.variants[1]?.stale, false);
+    for (const [url, status] of [
+      [rebaseUrl(trackedTest.variants[0]?.id), 400],
+      [rebaseUrl("missing"), 404],
+      [rebaseUrl(headline.variants[1]?.id, headline.id), 409],
+    ] as const)
+      assert.equal(
+        (
+          await call("POST", url, {
+            cookie: admin.cookie,
+            body: { keepChanges: true },
+          })
+        ).status,
+        status,
+        url,
+      );
+    assert.equal(
+      (
+        await call("POST", rebaseUrl(trackedB), {
+          cookie: member.cookie,
+          body: { keepChanges: true },
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await call("POST", rebaseUrl(trackedB), { body: { keepChanges: true } }))
+        .status,
+      401,
+    );
 
     // Running: variants, goal and allocation are locked; the name isn't.
     for (const body of [
