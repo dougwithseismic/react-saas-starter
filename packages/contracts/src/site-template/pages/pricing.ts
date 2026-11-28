@@ -80,6 +80,7 @@ export const pricingPage: TemplatePage = {
         period: "Monthly",
         pill: "Paid plans",
         chip: `${facts.trialDays}-day free trial`,
+        featuredLabel: "Most popular",
         plans: [
           planCard(plans.free),
           planCard(plans.pro),

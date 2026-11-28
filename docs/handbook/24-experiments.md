@@ -14,6 +14,12 @@ conversions, conversion rate, uplift against the control and each variant's chan
 day by day. It suggests a winner once the evidence is strong. Applying the winner writes it into
 the page's draft, ready to publish.
 
+The New experiment dialog can start from a template, the three tests worth running first: a new
+hero headline, a new label on the main button, or the pricing page's middle plan highlighted
+("Most popular"). The template writes Variant B, so the test is ready to start. The dialog also
+estimates how many visitors the test needs, and how many days that takes, from the page's
+conversion rate and the smallest lift worth finding.
+
 Admin → Experiments opens on a dashboard: tests running, visitors and conversions over 30 days,
 how many finished tests shipped a variant, and a "Needs a decision" list.
 
@@ -117,8 +123,25 @@ table), variants with weights and preview links, setup (name, hypothesis, goal, 
 Start, Pause, Resume, Complete, Apply and Delete. Results refetch every 30 seconds while running.
 The dashboard refetches every 60 seconds.
 
+**Templates.** `packages/contracts/src/experiment-templates.ts` holds the three templates
+(`experimentTemplates`), their finders and `applyExperimentTemplate`. A finder walks the tree in
+reading order from ROOT (children, then linked canvases), skipping hidden nodes: `findHeadline`
+takes the first `*Hero` block's `title` or the first `Text` with tag `h1`; `findPrimaryCta` the
+first block with a `primary` or `cta` link, or the first `Button` with a label and address;
+`findPricing` the first `PricingPlans`. `create` accepts an optional `template: {id, text}`: it
+forces a page test, applies the template to the published page for Variant B, and answers 422
+with a sentence when the page has nothing to change. The call-to-action template sets the goal
+to clicks on that button's address, whatever goal was sent. The pricing template sets the
+block's `featured` (the middle plan, counted from 1) and `featuredLabel`.
+
+**Estimate.** `sampleSizePerVariant(baseline, lift)` in the same file is the standard
+two-proportion formula, two-sided at 95% confidence with 80% power. `SampleSizeEstimate` in
+`features/admin/experiment-estimate.tsx` shows it in the dialog; nothing is saved. A bandit
+usually needs fewer visitors than the estimate, a test with more variants needs more.
+
 ## Where it lives
 
+- `packages/contracts/src/experiment-templates.ts`: templates, finders, `applyExperimentTemplate`, `sampleSizePerVariant`.
 - `packages/contracts/src/experiments.ts`: `experimentLimits`, `dashboardLimits`, goal, variant, action, results, assignment and dashboard schemas.
 - `packages/db/src/schema/experiments.ts`: `experiments`, `experiment_variants`, `experiment_assignments` and their indexes.
 - `packages/db/drizzle/0006_experiments.sql`: the migration.
@@ -134,6 +157,7 @@ The dashboard refetches every 60 seconds.
 - `apps/web/src/features/experiments/dashboard.tsx`: tiles, "Needs a decision", live cards.
 - `apps/web/src/features/experiments/queries.ts`: query options, `goalCopy`, formatting helpers.
 - `apps/web/src/features/admin/experiments.tsx`, `experiment.tsx`: the list and detail screens.
+- `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate in the dialog.
 - `packages/ui/src/components/chart.tsx`: `TrendChart`, `Sparkline`, `ChanceMeter`, `ShareBar`.
 
 ## Change it
@@ -141,8 +165,10 @@ The dashboard refetches every 60 seconds.
 ### Run a test
 
 1. Publish the page you want to test (see [Site editor and pages](site-editor)).
-2. Admin → Experiments → New experiment. Choose a name, what to test ("The whole page" or "One
-   section"), the page, the goal, and the allocation ("Fixed split" or "Multi-armed bandit").
+2. Admin → Experiments → New experiment. Start from a template (then write the new headline,
+   button label or highlight label) or a blank test. Choose a name, what to test ("The whole
+   page" or "One section", blank tests only), the page, the goal, and the allocation ("Fixed
+   split" or "Multi-armed bandit"). Check "How long it takes" before you commit to a lift.
 3. Page test: on the detail page, edit Variant B's page in the editor. Section test: open the
    page in the editor, insert a Split test block (Insert → Testing), choose the experiment in
    its settings, build each arm, and publish the page.
@@ -151,6 +177,19 @@ The dashboard refetches every 60 seconds.
 5. Click Start test. Variants, goal and allocation are now locked.
 6. Watch the results. When it says a winner is suggested, click Complete and pick the winner.
 7. Click Apply winner to page, then publish the page.
+
+### Add a template
+
+1. Add an id to `experimentTemplateIdSchema` and an entry to `experimentTemplates` in
+   `packages/contracts/src/experiment-templates.ts`.
+2. Write its finder with `find()` and add it to `finders`, then its change in
+   `applyExperimentTemplate`. Keep it a pure function of the tree; never mutate the input.
+3. If it needs a prop a block doesn't have yet, add the prop and its field to the block (as
+   `featured` was added to `PricingPlans`), defaulting to what the page shows today.
+4. If it fixes the goal, set it in `create` in `service.ts` and hide the goal fields for it in
+   `NewExperimentDialog`.
+5. Cover it in `apps/server/tests/unit/experiment-templates.test.ts` against the site template's
+   pages.
 
 ### Change thresholds
 
@@ -191,12 +230,15 @@ The dashboard refetches every 60 seconds.
 - Experiments must never fail a Stripe webhook or a sign-up. Billing state is written only by
   Stripe's webhook; the experiments hook only reads members and marks conversions.
 - Every `/api/admin/experiments` route goes through `requireAdmin`.
+- Templates find their target on the server, against the published page, never from the
+  browser's copy. A page without the target is refused, not given an unchanged Variant B.
 
 ## Check it
 
 ```sh
 pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/experiment-templates.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```

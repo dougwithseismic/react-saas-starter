@@ -2,6 +2,16 @@
 
 ## 2026-11-28
 
+### Start an A/B test in one step, and know how long it will take (PRD 25) · New
+- Three ready-made tests: a new hero headline, a new label on the main button, or the pricing
+  page's middle plan highlighted as "Most popular". Write the new wording and Variant B is
+  built for you, ready to start.
+- The button test counts clicks on that button, so there's no goal to set up.
+- Before you start, see how many visitors the test needs to find the lift you care about, and
+  how many days that takes at your traffic.
+- Pricing plans can highlight one plan with a label in the editor, test or no test.
+- Try it: Admin → Experiments → New experiment → Start from.
+
 ### Pages no longer show the header twice · Fixed
 - The editor's Sections list offered the site header and footer, so either could be dropped into
   a page and appear twice. They're no longer offered, and a page that already holds one shows

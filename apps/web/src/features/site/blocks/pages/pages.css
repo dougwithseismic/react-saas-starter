@@ -29,10 +29,16 @@
   .pages-price-card .site-btn-arrow {
     transition: transform 0.4s var(--ease-tween);
   }
+  /* The highlighted plan: outlined, its button lime without a hover. */
+  .pages-price-card[data-featured] {
+    box-shadow: inset 0 0 0 2px var(--ink-2);
+  }
+  .pages-price-card[data-featured] .site-btn,
   .pages-price-card:hover .site-btn {
     background: var(--lime);
     color: var(--ink-2);
   }
+  .pages-price-card[data-featured] .site-btn::after,
   .pages-price-card:hover .site-btn::after {
     border-color: var(--lime);
   }

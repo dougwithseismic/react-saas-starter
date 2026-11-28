@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { createHmac, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { PageContent } from "@repo/contracts";
+import {
+  type PageContent,
+  siteTemplate,
+  templateContent,
+} from "@repo/contracts";
 import { and, count, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -1019,6 +1023,78 @@ test("experiments assign visitors, count goals, report and apply winners", {
       ).experiments,
       [],
     );
+
+    // Templates: a page test whose Variant B already carries the change,
+    // built from the published page. A button test counts its clicks.
+    const hero = await newPage("Templated", false);
+    const homeTemplate = siteTemplate.find((item) => item.slug === "home");
+    assert.ok(homeTemplate);
+    await ok(
+      await call("PATCH", `/api/admin/pages/${hero.id}`, {
+        cookie: admin.cookie,
+        body: { content: templateContent(homeTemplate) },
+      }),
+    );
+    await ok(
+      await call("POST", `/api/admin/pages/${hero.id}/publish`, {
+        cookie: admin.cookie,
+      }),
+    );
+    const titleOf = (content: PageContent | null | undefined) =>
+      Object.values(content ?? {}).find((node) =>
+        /Hero$/.test(node.type.resolvedName),
+      )?.props as { title?: string; primary?: { label?: string } } | undefined;
+    const sharper = await newExperiment({
+      name: "Sharper headline",
+      kind: "block",
+      pageId: hero.id,
+      goal: { type: "signup" },
+      template: { id: "headline", text: "Ship it this week" },
+    });
+    const [, sharperB] = sharper.variants;
+    assert.equal(sharper.variants[0]?.content, null);
+    assert.equal(titleOf(sharperB?.content)?.title, "Ship it this week");
+    const button = await newExperiment({
+      name: "Button label",
+      kind: "page",
+      pageId: hero.id,
+      goal: { type: "signup" },
+      template: { id: "cta", text: "Try it free" },
+    });
+    assert.equal(
+      titleOf(button.variants[1]?.content)?.primary?.label,
+      "Try it free",
+    );
+    const buttonDetail = await ok<{ kind: string; goal: unknown }>(
+      await call("GET", `/api/admin/experiments/${button.id}`, {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.equal(buttonDetail.kind, "page");
+    assert.deepEqual(buttonDetail.goal, { type: "click", value: "/sign-up" });
+    // The home page has no pricing plans, so that template is refused.
+    const refusedTemplate = await call("POST", "/api/admin/experiments", {
+      cookie: admin.cookie,
+      body: {
+        name: "Pricing",
+        kind: "page",
+        pageId: hero.id,
+        goal: { type: "signup" },
+        template: { id: "pricing", text: "Most popular" },
+      },
+    });
+    assert.equal(refusedTemplate.status, 422);
+    assert.match(
+      (await refusedTemplate.json()).error.message,
+      /no pricing plans section/,
+    );
+    for (const id of [sharper.id, button.id])
+      await ok(
+        await call("DELETE", `/api/admin/experiments/${id}`, {
+          cookie: admin.cookie,
+        }),
+        204,
+      );
 
     // Assign and convert are limited per client address.
     const fromAddress = (ip: string) =>

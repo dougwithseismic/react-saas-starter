@@ -215,11 +215,12 @@ export function experimentRoutes(
         responses: {
           201: {
             description:
-              "A draft experiment with a control and Variant B at 50/50. A page variant starts as a copy of the published page.",
+              "A draft experiment with a control and Variant B at 50/50. A page variant starts as a copy of the published page; with a template, Variant B already carries the change (a new headline, a new button label counted by its clicks, or a highlighted pricing plan).",
             content: json(experimentSchema),
           },
           400: errorResponse("The experiment is not valid"),
           404: errorResponse("No such page"),
+          422: errorResponse("The page has nothing the template can change"),
           ...adminErrors,
         },
       }),

@@ -4,7 +4,9 @@
  * (their button turns lime and its arrow turns as the card is hovered) and a
  * closing line with two buttons. The reference's pills switch monthly and
  * yearly prices; plans here are billed monthly only, so the pills state the
- * billing period and the trial instead of switching anything.
+ * billing period and the trial instead of switching anything. One plan can
+ * be highlighted with a label ("Most popular"): its card is outlined and its
+ * button stays lime. The pricing-layout experiment template turns it on.
  */
 import { ELink, EText, Line, Reveal } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
@@ -26,12 +28,15 @@ export type PricingPlansProps = {
     cta?: Link;
     features?: { text?: string }[];
   }[];
+  /** The highlighted plan, counted from 1; 0 or unset highlights none. */
+  featured?: number;
+  featuredLabel?: string;
   text?: string;
   primary?: Link;
   secondary?: Link;
 };
 
-function PricingPlansView({ plans = [] }: PricingPlansProps) {
+function PricingPlansView({ plans = [], featured = 0 }: PricingPlansProps) {
   const odd = plans.length % 2 === 1;
   return (
     <Section className={cx("bg-white", PAD_Y)}>
@@ -64,13 +69,21 @@ function PricingPlansView({ plans = [] }: PricingPlansProps) {
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: plans have no ids
                   key={i}
+                  data-featured={featured === i + 1 || undefined}
                   className={cx(
-                    "pages-price-card flex min-h-[594px] flex-col rounded-[2px] bg-white p-8 @max-[1280px]/page:min-h-[574px] @max-[810px]/page:min-h-[552px]",
+                    "pages-price-card relative flex min-h-[594px] flex-col rounded-[2px] bg-white p-8 @max-[1280px]/page:min-h-[574px] @max-[810px]/page:min-h-[552px]",
                     odd &&
                       i === plans.length - 1 &&
                       "@max-[1280px]/page:col-span-2 @max-[810px]/page:col-span-1",
                   )}
                 >
+                  {featured === i + 1 && (
+                    <EText
+                      path="featuredLabel"
+                      className="t-tag absolute top-8 right-8 rounded-[85px] px-2 py-1.5"
+                      style={{ background: "var(--lime)", color: "var(--ink)" }}
+                    />
+                  )}
                   <EText path={`plans.${i}.name`} as="h3" className="t-h4" />
                   <EText
                     path={`plans.${i}.text`}
@@ -195,6 +208,14 @@ const fields: Field[] = [
     }),
     max: 4,
   },
+  {
+    type: "number",
+    key: "featured",
+    label: "Highlighted plan (0 for none)",
+    min: 0,
+    max: 4,
+  },
+  { type: "text", key: "featuredLabel", label: "Highlight label" },
   { type: "text", key: "text", label: "Text below", multiline: true },
   { type: "link", key: "primary", label: "Main button" },
   { type: "link", key: "secondary", label: "Second button" },

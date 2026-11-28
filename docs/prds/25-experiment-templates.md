@@ -41,4 +41,30 @@ needs, so nobody calls a winner on forty visits.
 
 ## Implementation Notes
 
-To be filled in after shipping.
+Shipped 2026-11-28.
+
+- Contracts: `packages/contracts/src/experiment-templates.ts` holds `experimentTemplateIdSchema`,
+  `experimentTemplateInputSchema`, `experimentTemplates` (label, description, text label,
+  placeholder, what's missing), the finders (`findHeadline`, `findPrimaryCta`, `findPricing`),
+  `applyExperimentTemplate` and `sampleSizePerVariant`. Finders walk visible nodes in reading
+  order from ROOT; a hidden node hides its subtree. `experimentCreateSchema` gained an optional
+  `template`.
+- Server: `create` applies the template to the published page for Variant B, forces a page test,
+  sets a click goal on the button's address for `cta`, and answers 422 ("This page has no pricing
+  plans section to test…") when there's no target. The route documents the 422.
+- PricingPlans: `featured` (1-based, 0 for none) and `featuredLabel` props with fields. The
+  highlighted card is outlined, its button stays lime and a lime badge carries the label. The
+  template's pricing page sets `featuredLabel: "Most popular"` and highlights nothing, so
+  production looks the same until a test or an editor turns it on.
+- Dialog: "Start from" (a blank test or a template), the template's text field with its
+  description, a prefilled name, the page preselected (pricing for the pricing template, home
+  otherwise), "What changes" hidden for templates, the goal replaced by a sentence for `cta`,
+  and "How long it takes" (rate, lift, optional visitors a day). The dialog scrolls when it's
+  taller than the screen.
+- Tests: `tests/unit/experiment-templates.test.ts` (finders and transforms on the real template
+  pages, a Button/h1 fallback with a hidden node, the schema, sample sizes against the textbook
+  figures: 3% with a 20% lift is 13,914 per variant), the integration test (headline and cta
+  templates create, cta's goal is forced, pricing on a page without plans is a 422), and the
+  estimate copy in `apps/web/tests/ui.test.tsx`.
+- Note for checks: headless Chrome counts as a bot, and bots always get the control, even with an
+  admin preview link. Use a normal browser user agent when checking variants with Playwright.

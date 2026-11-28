@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { experimentTemplateInputSchema } from "./experiment-templates.js";
 import { pageContentSchema } from "./pages.js";
 
 // A/B and multi-armed tests on site pages (PRD 22).
@@ -131,6 +132,8 @@ export const experimentCreateSchema = z.object({
   pageId: z.string().min(1).max(200),
   goal: experimentGoalSchema,
   allocation: experimentAllocationSchema.default("split"),
+  /** Start from a template: a page test whose Variant B is already changed. */
+  template: experimentTemplateInputSchema.optional(),
 });
 export type ExperimentCreate = z.input<typeof experimentCreateSchema>;
 

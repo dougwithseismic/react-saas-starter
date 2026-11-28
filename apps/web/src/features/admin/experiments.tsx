@@ -4,9 +4,12 @@ import {
   type ExperimentKind,
   type ExperimentStatus,
   type ExperimentSummary,
+  type ExperimentTemplateId,
   experimentCreateSchema,
   experimentLimits,
   experimentSchema,
+  experimentTemplates,
+  homeSlug,
   notFoundSlug,
   pagePath,
   sitePartSlugs,
@@ -55,6 +58,7 @@ import {
   signedPercent,
   statusCopy,
 } from "../experiments/queries";
+import { SampleSizeEstimate } from "./experiment-estimate";
 import { EmptyRow, ListToolbar, SelectableRow } from "./list";
 import { pagesOptions } from "./queries";
 
@@ -147,12 +151,23 @@ function NewExperimentDialog() {
     value: "/sign-up",
   });
   const [allocation, setAllocation] = useState<"split" | "bandit">("split");
+  const [templateId, setTemplateId] = useState<ExperimentTemplateId | "">("");
+  const [templateText, setTemplateText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const template = templateId ? experimentTemplates[templateId] : null;
   const testable =
     pages.data?.pages.filter(
       (page) =>
         !sitePartSlugs.includes(page.slug) && page.slug !== notFoundSlug,
     ) ?? [];
+  // Each template has a page it's usually run on.
+  const pick = (id: ExperimentTemplateId | "") => {
+    setTemplateId(id);
+    setTemplateText(id === "pricing" ? "Most popular" : "");
+    const slug = id === "pricing" ? "pricing" : id ? homeSlug : null;
+    const page = testable.find((item) => item.slug === slug);
+    if (page) setPageId(page.id);
+  };
   const create = useMutation({
     mutationFn: (input: unknown) =>
       post("/api/admin/experiments", experimentSchema, input),
@@ -172,6 +187,8 @@ function NewExperimentDialog() {
         setOpen(next);
         if (!next) {
           setName("");
+          setTemplateId("");
+          setTemplateText("");
           setError(null);
           create.reset();
         }
@@ -183,17 +200,20 @@ function NewExperimentDialog() {
           New experiment
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-[440px]">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[480px] overflow-y-auto">
         <form
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             const parsed = experimentCreateSchema.safeParse({
-              name,
-              kind,
+              name: name.trim() || (template ? `${template.label} test` : ""),
+              kind: template ? "page" : kind,
               pageId: pageId || testable[0]?.id,
               goal,
               allocation,
+              ...(templateId
+                ? { template: { id: templateId, text: templateText } }
+                : {}),
             });
             if (!parsed.success) {
               setError(
@@ -212,10 +232,38 @@ function NewExperimentDialog() {
               changes for visitors until you start it.
             </DialogDescription>
           </div>
+          <Field label="Start from">
+            <select
+              className={selectClass}
+              value={templateId}
+              onChange={(event) =>
+                pick(event.target.value as ExperimentTemplateId | "")
+              }
+            >
+              <option value="">A blank test</option>
+              {Object.entries(experimentTemplates).map(([id, item]) => (
+                <option key={id} value={id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {template && (
+            <Field label={template.textLabel} hint={template.description}>
+              <Input
+                placeholder={template.placeholder}
+                value={templateText}
+                maxLength={200}
+                onChange={(event) => setTemplateText(event.target.value)}
+              />
+            </Field>
+          )}
           <Field label="Name">
             <Input
               autoFocus
-              placeholder="Shorter hero headline"
+              placeholder={
+                template ? `${template.label} test` : "Shorter hero headline"
+              }
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
@@ -233,28 +281,36 @@ function NewExperimentDialog() {
               ))}
             </select>
           </Field>
-          <div className="grid gap-2.5">
-            <span className="text-foreground">What changes</span>
-            <Segmented
-              type="single"
-              aria-label="What changes"
-              value={kind}
-              onValueChange={(value) =>
-                value && setKind(value as ExperimentKind)
-              }
-            >
-              <SegmentedItem value="page">The whole page</SegmentedItem>
-              <SegmentedItem value="block">One section</SegmentedItem>
-            </Segmented>
-            <span className="text-muted-foreground leading-[1.6]">
-              {kind === "page"
-                ? "Each variant is a full copy of the page you edit in the editor."
-                : "Wrap a section in a Split test block on the page; each variant is an arm of it."}
-            </span>
-          </div>
+          {!template && (
+            <div className="grid gap-2.5">
+              <span className="text-foreground">What changes</span>
+              <Segmented
+                type="single"
+                aria-label="What changes"
+                value={kind}
+                onValueChange={(value) =>
+                  value && setKind(value as ExperimentKind)
+                }
+              >
+                <SegmentedItem value="page">The whole page</SegmentedItem>
+                <SegmentedItem value="block">One section</SegmentedItem>
+              </Segmented>
+              <span className="text-muted-foreground leading-[1.6]">
+                {kind === "page"
+                  ? "Each variant is a full copy of the page you edit in the editor."
+                  : "Wrap a section in a Split test block on the page; each variant is an arm of it."}
+              </span>
+            </div>
+          )}
           <div className="grid gap-2.5">
             <span className="text-foreground">Goal</span>
-            <GoalFields goal={goal} onChange={setGoal} />
+            {templateId === "cta" ? (
+              <span className="text-muted-foreground leading-[1.6]">
+                Clicks on the button being tested.
+              </span>
+            ) : (
+              <GoalFields goal={goal} onChange={setGoal} />
+            )}
           </div>
           <div className="grid gap-2.5">
             <span className="text-foreground">Traffic</span>
@@ -270,6 +326,7 @@ function NewExperimentDialog() {
               <SegmentedItem value="bandit">Multi-armed bandit</SegmentedItem>
             </Segmented>
           </div>
+          <SampleSizeEstimate />
           <Feedback error={error ?? create.error?.message} />
           <DialogFooter>
             <Button variant="secondary" onClick={() => setOpen(false)}>

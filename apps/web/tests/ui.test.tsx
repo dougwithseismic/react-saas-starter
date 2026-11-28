@@ -2,6 +2,7 @@ import { Button, ConfirmAction } from "@repo/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { estimateText } from "../src/features/admin/experiment-estimate";
 import { isChangelogNews } from "../src/features/changelog/queries";
 import { useUiStore } from "../src/stores/ui-store";
 
@@ -70,5 +71,20 @@ describe("the changelog's New marker", () => {
     expect(isChangelogNews("2026-11-28", "2026-11-28", today)).toBe(false);
     expect(isChangelogNews("2026-10-01", null, today)).toBe(false);
     expect(isChangelogNews(null, null, today)).toBe(false);
+  });
+});
+
+describe("experiment sample-size estimate", () => {
+  it("says visitors per variant, in all, and days at a daily rate", () => {
+    const text = estimateText(3, 20, 2, 1000);
+    expect(text).toMatch(
+      /^About 13,9\d\d visitors per variant, 27,8\d\d in all\./,
+    );
+    expect(text).toMatch(/At 1,000 a day, that's about 28 days\.$/);
+    expect(estimateText(3, 20, 2, null)).not.toMatch(/a day/);
+  });
+  it("asks for usable numbers", () => {
+    expect(estimateText(0, 20, 2, null)).toMatch(/^Enter a rate/);
+    expect(estimateText(90, 20, 2, null)).toMatch(/^Enter a rate/);
   });
 });

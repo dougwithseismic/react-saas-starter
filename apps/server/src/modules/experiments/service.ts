@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  applyExperimentTemplate,
   controlKey,
   dashboardLimits,
   type Experiment,
@@ -17,6 +18,7 @@ import {
   type ExperimentVariant,
   type experimentCreateSchema,
   experimentLimits,
+  experimentTemplates,
   type PageContent,
 } from "@repo/contracts";
 import {
@@ -627,6 +629,27 @@ export function createExperiments(
         .where(eq(schema.pages.id, input.pageId));
       if (!page)
         throw new HTTPException(404, { message: "That page doesn't exist" });
+      // A template is a page test with Variant B already changed, built
+      // from what visitors see now: the published version.
+      let kind = input.kind;
+      let goal = input.goal;
+      let variantContent: PageContent | null =
+        kind === "page" ? baseContent(page) : null;
+      if (input.template) {
+        const applied = applyExperimentTemplate(
+          baseContent(page),
+          input.template,
+        );
+        if (!applied)
+          throw new HTTPException(422, {
+            message: `This page has no ${experimentTemplates[input.template.id].missing} to test. Pick another page or start from a blank test.`,
+          });
+        kind = "page";
+        variantContent = applied.content;
+        // A button test counts clicks on that button, wherever it goes.
+        if (input.template.id === "cta" && applied.target.href)
+          goal = { type: "click", value: applied.target.href.slice(0, 300) };
+      }
       const at = now();
       const id = randomUUID();
       await db.transaction(async (tx) => {
@@ -634,10 +657,10 @@ export function createExperiments(
           id,
           name: input.name,
           hypothesis: input.hypothesis,
-          kind: input.kind,
+          kind,
           status: "draft",
           allocation: input.allocation,
-          goal: input.goal,
+          goal,
           pageId: page.id,
           createdBy: actorId,
           createdAt: at,
@@ -661,7 +684,7 @@ export function createExperiments(
             key: "b",
             name: "Variant B",
             weight: 50,
-            content: input.kind === "page" ? baseContent(page) : null,
+            content: variantContent,
             position: 1,
             createdAt: at,
             updatedAt: at,
