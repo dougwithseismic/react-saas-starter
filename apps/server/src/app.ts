@@ -207,6 +207,7 @@ export function createApp(
       sources: [pagesSource(published)],
       identity: pagesIdentity(published),
       renderer,
+      logger,
     }),
   );
   app.notFound((c) =>

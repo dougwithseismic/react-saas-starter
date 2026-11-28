@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+### Every page shares with its own card (PRD 33) · New
+- Paste a link to any page into Slack, LinkedIn, X or iMessage and it shows a card with the page's
+  title and description in the site's own colours and type.
+- Cards follow your edits: change a page's title or description and its card changes with it.
+- Try it: open /og/pricing.png, or paste a page's link into a chat.
+
 ### Search engines and AI assistants can read every page (PRD 33) · New
 - Every public page now arrives as finished HTML, so Google, ChatGPT, Claude and Perplexity read
   its words without running any JavaScript, and visitors see the page before the app loads.

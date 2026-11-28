@@ -98,6 +98,14 @@ export function headFor(input: HeadInput): Head {
     { property: "og:url", content: url },
     { property: "og:site_name", content: siteName },
     { property: "og:image", content: image },
+    // The server's own share cards are always 1200×630.
+    ...(input.image
+      ? []
+      : [
+          { property: "og:image:width", content: "1200" },
+          { property: "og:image:height", content: "630" },
+        ]),
+    { property: "og:image:alt", content: input.title },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: input.title },
     { name: "twitter:description", content: input.description },

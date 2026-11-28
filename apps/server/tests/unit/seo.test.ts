@@ -10,6 +10,13 @@ import {
   sitemapXml,
 } from "../../src/modules/seo/files.js";
 import {
+  type Card,
+  cardPath,
+  clip,
+  createShareCards,
+  drawCard,
+} from "../../src/modules/seo/og.js";
+import {
   composePage,
   composeShell,
   createRenderer,
@@ -331,4 +338,80 @@ test("rendered pages link the app's and the site page's styles, not lazy screens
     ["index.html", "src/features/site/page.tsx"],
   );
   assert.deepEqual(css, ["/assets/index.css", "/assets/resolver.css"]);
+});
+
+test("card addresses name page paths, and long words are clipped at a word", () => {
+  assert.equal(cardPath("/og/home.png"), "/");
+  assert.equal(cardPath("/og/pricing.png"), "/pricing");
+  assert.equal(cardPath("/og/answers/what-is-x.png"), "/answers/what-is-x");
+  assert.equal(cardPath("/og/pricing.jpg"), null);
+  assert.equal(cardPath("/og/.png"), null);
+  assert.equal(clip("Short", 10), "Short");
+  assert.equal(clip("one two three four", 12), "one two…");
+});
+
+test("a share card is a 1200×630 PNG", async () => {
+  const png = await drawCard({
+    title: "Łódź pricing & plans",
+    description: "Start free.",
+    siteName: "Acme",
+    address: "example.com/pricing",
+  });
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+});
+
+function cards(drawn: Card[]) {
+  return createShareCards({
+    origin: `${origin}/`,
+    entries: async () => entries,
+    identity: async () => identity,
+    draw: async (card) => {
+      drawn.push(card);
+      return Buffer.from(card.title);
+    },
+  });
+}
+
+test("cards use the page's words, fall back to the site's, and draw once per wording", async () => {
+  const drawn: Card[] = [];
+  const share = cards(drawn);
+  const pricing = await share.card("/pricing");
+  assert.equal((await pricing.png).toString(), "Pricing & plans");
+  assert.equal(drawn[0]?.address, "example.com/pricing");
+  await share.card("/pricing");
+  assert.equal(drawn.length, 1);
+  const missing = await share.card("/gone");
+  assert.equal((await missing.png).toString(), "Acme");
+  assert.equal(drawn[1]?.description, "Tools for teams.");
+  assert.equal(drawn[1]?.address, "example.com");
+});
+
+test("the card route answers a marked PNG with an ETag, and 304 when it matches", async () => {
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [],
+      renderer: createRenderer({
+        origin,
+        fetchApi: async () => new Response(),
+      }),
+      cards: cards([]),
+    }),
+  );
+  const response = await root.request("/og/pricing.png");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Type"), "image/png");
+  assert.equal(response.headers.get("X-Render"), "on");
+  const etag = response.headers.get("ETag") ?? "";
+  assert.ok(etag);
+  const again = await root.request("/og/pricing.png", {
+    headers: { "If-None-Match": etag },
+  });
+  assert.equal(again.status, 304);
+  const bad = await root.request("/og/pricing.svg");
+  assert.equal(bad.status, 404);
 });
