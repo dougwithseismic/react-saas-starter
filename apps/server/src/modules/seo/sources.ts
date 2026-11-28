@@ -4,6 +4,10 @@ import {
   pagePath,
   pageText,
   siteDefaults,
+  toolPagePath,
+  toolPages,
+  toolsIndex,
+  toolsUpdatedAt,
 } from "@repo/contracts";
 import type { Pages } from "../pages/service.js";
 import type { SeoSource, SiteIdentity } from "./files.js";
@@ -70,6 +74,28 @@ export function pagesSource(published: Published): SeoSource {
         description: page.description,
         lastmod: page.updatedAt,
         text: pageText(page.content),
+      }));
+    },
+  };
+}
+
+/** The free tools at /tools (PRD 36): code pages, the same for everyone. */
+export function toolsSource(): SeoSource {
+  return {
+    name: "tools",
+    async entries() {
+      return [
+        toolsIndex,
+        ...toolPages.map((tool) => ({
+          ...tool,
+          path: toolPagePath(tool.slug),
+        })),
+      ].map(({ path, title, description }) => ({
+        path,
+        title,
+        description,
+        lastmod: toolsUpdatedAt,
+        text: description,
       }));
     },
   };

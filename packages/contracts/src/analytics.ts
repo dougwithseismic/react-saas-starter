@@ -203,6 +203,26 @@ export const analyticsEvents = {
     goal: true,
     properties: [],
   },
+  tool_used: {
+    label: "Used a free tool",
+    description:
+      "A visitor changed an input on a free tool at /tools. Sent once per tool page view, with the tool's slug.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["slug"],
+  },
+  booking_opened: {
+    label: "Opened the booking calendar",
+    description:
+      "A visitor opened a Book a call section's calendar, or its contact fallback when no calendar is set. The slug is the tool's when it was on a tool page.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["slug"],
+  },
 
   // Server: facts the server is sure of.
   "account.created": {

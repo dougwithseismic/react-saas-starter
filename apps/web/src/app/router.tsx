@@ -64,6 +64,10 @@ const TwoFactorPage = lazy(() =>
 const OnboardingPage = lazy(() => import("../features/onboarding/page"));
 const DashboardPage = lazy(() => import("../features/dashboard/page"));
 const DesignSystemPage = lazy(() => import("../features/design-system/page"));
+const ToolsIndex = lazyRouteComponent(
+  () => import("../features/tools/index-page"),
+);
+const ToolView = lazyRouteComponent(() => import("../features/tools/page"));
 
 import { PageLoading } from "../components/query-state";
 import { ImpersonationBanner } from "../features/admin/impersonation-banner";
@@ -95,6 +99,14 @@ import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
 import { siteHead } from "../features/site/head";
 import { loadSite } from "../features/site/queries";
+import { presentSearch } from "../features/tools/params";
+import { tools } from "../features/tools/registry";
+import {
+  loadTool,
+  loadToolSite,
+  toolHead,
+  toolsIndexHead,
+} from "../features/tools/routes";
 
 const InvitationPage = lazy(
   () => import("../features/organisations/invitation"),
@@ -264,6 +276,26 @@ const sitePage = createRoute({
     loadSite(location.pathname, location.searchStr, preload),
   head: ({ loaderData, match }) => siteHead(loaderData, match.pathname),
 });
+// Free tools: public, inputs in the search params, nothing stored.
+const toolsIndex = createRoute({
+  getParentRoute: () => root,
+  path: "/tools",
+  component: ToolsIndex,
+  head: ({ loaderData }) => toolsIndexHead(loaderData),
+  loader: loadToolSite,
+});
+const toolRoutes = tools.map((tool) =>
+  createRoute({
+    getParentRoute: () => root,
+    path: `/tools/${tool.slug}`,
+    component: ToolView,
+    validateSearch: (search) => presentSearch(tool.search, search),
+    head: ({ loaderData }) => toolHead(tool, loaderData),
+    loader: () => loadTool(tool),
+    // Typing changes the search; the header and footer don't need reloading.
+    staleTime: Number.POSITIVE_INFINITY,
+  }),
+);
 const authRoutes = (
   ["sign-in", "sign-up", "forgot-password", "reset-password"] as const
 ).map((mode) =>
@@ -546,6 +578,8 @@ const routeTree = root.addChildren([
   designSystem,
   siteHome,
   sitePage,
+  toolsIndex,
+  ...toolRoutes,
   legacyPage,
   protectedRoute.addChildren([
     dashboard,

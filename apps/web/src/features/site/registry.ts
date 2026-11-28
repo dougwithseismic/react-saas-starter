@@ -9,6 +9,7 @@ import {
   type SiteBlockName,
   siteTemplate,
 } from "@repo/contracts";
+import { BookCall } from "./blocks/book-call";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
 import { pageBlocks } from "./blocks/pages";
@@ -21,6 +22,7 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   SiteFooter: SiteFooter as UserComponent<never>,
   ...homeBlocks,
   ...pageBlocks,
+  BookCall: BookCall as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {

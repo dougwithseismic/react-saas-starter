@@ -59,6 +59,20 @@ export const contactPage: TemplatePage = {
       },
     },
     {
+      // Tool pages show this section too, with the tool's result as notes.
+      block: "BookCall",
+      props: {
+        kicker: "Book a call",
+        title: "Rather talk it through?",
+        text: "Pick a time for a 30-minute call. We'll look at your numbers with you and point you at the parts of the starter that move them.",
+        // A Cal.com booking link, such as https://cal.com/your-team/30min.
+        href: "",
+        button: "Pick a time",
+        fallback: { label: "Write to us", href: `mailto:${email}` },
+        note: "Free, 30 minutes, no slides.",
+      },
+    },
+    {
       block: "FaqList",
       props: { ...homeProps("FaqList"), anchor: "faqs", joined: true },
     },

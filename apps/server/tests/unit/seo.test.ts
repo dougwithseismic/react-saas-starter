@@ -30,7 +30,7 @@ import {
   stylesFor,
 } from "../../src/modules/seo/renderer.js";
 import { seoRoutes } from "../../src/modules/seo/routes.js";
-import { siteInfo } from "../../src/modules/seo/sources.js";
+import { siteInfo, toolsSource } from "../../src/modules/seo/sources.js";
 
 const origin = "https://example.com";
 const identity = { name: "Acme", summary: "Tools for teams." };
@@ -537,5 +537,21 @@ test("the head carries the verification tag and makes a path share image absolut
   assert.equal(
     (meta("google-site-verification") as { content: string }).content,
     "tok",
+  );
+});
+
+test("the free tools join the sitemap and llms files", async () => {
+  const tools = await toolsSource().entries();
+  assert.deepEqual(
+    tools.map((entry) => entry.path),
+    ["/tools", "/tools/ab-test-sample-size", "/tools/saas-revenue-calculator"],
+  );
+  for (const entry of tools) {
+    assert.ok(entry.title && entry.description && entry.text);
+    assert.match(entry.lastmod, /^\d{4}-\d{2}-\d{2}T/);
+  }
+  assert.match(
+    sitemapXml(origin, tools),
+    /<loc>https:\/\/example\.com\/tools\/saas-revenue-calculator<\/loc>/,
   );
 });

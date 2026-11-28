@@ -28,7 +28,7 @@ import { resolver } from "./resolver";
 // Editing tools load only for admins; visitors never download them.
 const LiveSite = lazy(() => import("./live-editor"));
 
-function Content({ content }: { content: PageContent }) {
+export function Content({ content }: { content: PageContent }) {
   return (
     <Editor resolver={resolver} enabled={false}>
       <Frame data={JSON.stringify(upgradeContent(content))} />
