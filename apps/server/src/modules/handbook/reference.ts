@@ -1,12 +1,13 @@
 /*
  * The handbook's reference page, generated from the code on each request so
  * it can't drift: the API routes from the OpenAPI document, the server's
- * environment variables from its schema, and the blocks the page editor
- * offers from the contracts.
+ * environment variables from its schema, the blocks the page editor offers
+ * from the contracts, and the agent tools from their registry.
  */
 import {
   basicBlockNames,
   experimentBlockNames,
+  layoutBlockNames,
   siteBlockNames,
 } from "@repo/contracts";
 import type { z } from "zod";
@@ -79,7 +80,7 @@ export function blocksMarkdown() {
   const list = (names: readonly string[]) =>
     names.map((name) => `\`${name}\``).join(", ");
   return [
-    `- **Basic blocks** (any page): ${list(basicBlockNames)}.`,
+    `- **Layout primitives** (any page, nestable, styled per breakpoint): ${list([...basicBlockNames, ...layoutBlockNames])}.`,
     `- **Site sections** (the marketing template): ${list(siteBlockNames)}.`,
     `- **Experiments**: ${list(experimentBlockNames)}. A \`SplitTest\` holds one \`SplitArm\` per variant.`,
     "",
@@ -87,9 +88,29 @@ export function blocksMarkdown() {
   ].join("\n");
 }
 
+/** What the reference shows of an agent tool. */
+export type ReferenceTool = {
+  name: string;
+  title: string;
+  audience: string;
+  description: string;
+  annotations: { readOnlyHint?: boolean };
+};
+
+export function agentToolsMarkdown(tools: ReferenceTool[]) {
+  if (tools.length === 0) return "No agent tools are registered.";
+  const cell = (text: string) => text.replace(/\|/g, "\\|");
+  const rows = tools.map(
+    (tool) =>
+      `| \`${tool.name}\` | ${tool.audience} | ${tool.annotations.readOnlyHint ? "reads" : "writes"} | ${cell(tool.description)} |`,
+  );
+  return `| Tool | Who | Kind | What it does |\n| --- | --- | --- | --- |\n${rows.join("\n")}`;
+}
+
 export function referenceMarkdown(input: {
   document: OpenApiLike;
   environment: z.ZodObject;
+  tools?: ReferenceTool[];
 }) {
   return `Generated from the running code each time it's opened, so it always matches this build.
 
@@ -108,5 +129,11 @@ ${environmentMarkdown(input.environment)}
 ## Page editor blocks
 
 ${blocksMarkdown()}
+
+## Agent tools
+
+Browser agents get these through WebMCP on the site, and other agents through MCP at \`POST /api/mcp\`; each caller sees only the tools for who they are. Tools that write are off until an admin turns them on at Admin → Agents, where descriptions can be reworded too. See [Agent tools](agent-tools).
+
+${agentToolsMarkdown(input.tools ?? [])}
 `;
 }

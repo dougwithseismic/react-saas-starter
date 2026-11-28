@@ -13,6 +13,11 @@ import {
   type Affiliates,
   createAffiliates,
 } from "./modules/affiliates/service.js";
+import { createRegistry } from "./modules/agent-tools/registry.js";
+import {
+  type AgentToolServices,
+  startingTools,
+} from "./modules/agent-tools/tools.js";
 import type { Auth } from "./modules/auth/auth.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
@@ -77,10 +82,6 @@ export function createApp(
     }),
   );
   app.onError(errorHandler(logger));
-  const routes = app.route(
-    "/",
-    apiRoutes(db, auth, env, billing, affiliates, experiments),
-  );
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -99,10 +100,15 @@ export function createApp(
           referenceMarkdown({
             document: await openApiDocument(app, auth),
             environment: environmentSchema,
+            tools: createRegistry(startingTools({} as AgentToolServices)).all,
           }),
       },
     ],
   });
+  const routes = app.route(
+    "/",
+    apiRoutes(db, auth, env, billing, affiliates, experiments, { handbook }),
+  );
   app.route("/api", handbookRoutes(auth, handbook));
   app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
     type: "apiKey",

@@ -19,7 +19,7 @@ export const agentToolLimits = {
 } as const;
 
 // MCP tool annotations. WebMCP has readOnlyHint and consequentialHint; the
-// browser maps destructiveHint to consequentialHint.
+// browser marks every tool that isn't read-only as consequential.
 export const agentToolAnnotationsSchema = z.object({
   readOnlyHint: z.boolean(),
   destructiveHint: z.boolean(),

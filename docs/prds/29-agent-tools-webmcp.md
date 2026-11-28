@@ -121,7 +121,7 @@ Built on `claude/agent-tools-57bccf`, alongside PRD 27 (affiliate growth, migrat
 - `apps/server/src/modules/agent-tools`:
   - `registry.ts`: `defineTool`, the audience ranking, and `z.toJSONSchema` (draft 2020-12, input
     side). The registry refuses names that aren't `snake_case`, duplicates and non-object inputs.
-  - `tools.ts`: the twelve starting tools, each calling the existing service (pages, billing,
+  - `tools.ts`: the twelve starting tools (fifteen with the handbook tools added after merge), each calling the existing service (pages, billing,
     affiliates, experiments, admin). `get_my_subscription` relies on billing's own membership
     check. The handbook tools wait for PRD 28.
   - `service.ts`: list and call, the settings, the call log, stats and pruning. A call checks,
@@ -142,7 +142,7 @@ Built on `claude/agent-tools-57bccf`, alongside PRD 27 (affiliate growth, migrat
     stats) behind `requireAdmin`. List, call and MCP also sit behind the address rate limit
     (240 a minute). POSTs with an `Origin` other than `APP_ORIGIN` are refused, which also guards
     MCP against DNS rebinding. The session is looked up only when a cookie is sent.
-- Mounted in `apps/server/src/routes/index.ts` next to the other modules (`app.ts` is unchanged).
+- Mounted in `apps/server/src/routes/index.ts` next to the other modules (`app.ts` now only creates the handbook first and passes it in).
 
 ### Web
 - `features/agent-tools/model-context.ts` finds `document.modelContext`, then
@@ -168,3 +168,14 @@ Built on `claude/agent-tools-57bccf`, alongside PRD 27 (affiliate growth, migrat
   and server errors hidden from agents.
 - E2E: the admin page with the API stubbed, and a fake `document.modelContext` checking the tools
   register, re-register when an admin enables one, and that executing one calls the API.
+
+### After merge (lead session, 2026-11-28)
+- Rebased onto PRD 27; `0008_agent-tools` was regenerated after `0007_affiliates-growth` (the
+  SQL is unchanged).
+- Added the admin, read-only handbook tools `list_handbook_pages`, `read_handbook_page` and
+  `search_handbook`. They answer `TOOL_ERROR` (503) on a server without the handbook. The
+  generated handbook reference lists every tool, and `docs/handbook/32-agent-tools.md`
+  explains the feature.
+- Checked against the dev server: signed out, three public tools, and admin tools refuse with
+  401. Signed in as an admin, 13 tools, with the two writers hidden until enabled. The handbook
+  tools answer over REST and MCP.

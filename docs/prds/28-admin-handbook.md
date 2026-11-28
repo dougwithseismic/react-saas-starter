@@ -124,7 +124,10 @@ Built on 2026-11-28 in the lead session.
 
 ### Open
 
-- The agent tools page and the handbook tools for agents come with PRD 29.
+- Done after PRD 29 merged: `32-agent-tools.md`; the admin tools `list_handbook_pages`,
+  `read_handbook_page` and `search_handbook` (`modules/agent-tools/tools.ts`, fed the handbook
+  through `apiRoutes`' options); and an "Agent tools" table on the generated reference, built
+  from the registry. The reference's block list now names the layout primitives (PRD 23).
 - The page writers found places where the code is thinner than the brief assumed. The pages
   state what the code actually does:
   - email isn't logged in development: without Loops the sender refuses;

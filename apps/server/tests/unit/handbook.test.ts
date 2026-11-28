@@ -5,7 +5,13 @@ import { join } from "node:path";
 import test from "node:test";
 import { headingId } from "@repo/contracts";
 import { z } from "zod";
+import { AgentToolFailure } from "../../src/modules/agent-tools/registry.js";
 import {
+  type AgentToolServices,
+  startingTools,
+} from "../../src/modules/agent-tools/tools.js";
+import {
+  agentToolsMarkdown,
   environmentMarkdown,
   routesMarkdown,
 } from "../../src/modules/handbook/reference.js";
@@ -144,4 +150,78 @@ test("the reference lists routes by tag and variables without values", () => {
   assert.match(env, /`NEEDED` \| required/);
   assert.match(env, /`MAYBE` \| optional/);
   assert.match(env, /`PORT` \| has a default/);
+});
+
+test("agents list, read and search the handbook through its tools", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "handbook-tools-"));
+  await writeFile(
+    join(dir, "20-billing.md"),
+    "---\ntitle: Billing\nsummary: Plans.\narea: Product\norder: 20\n---\n## Rules\n\nThe webhook writes subscriptions.",
+  );
+  const handbook = createHandbook({ dir });
+  const tools = startingTools({ handbook } as AgentToolServices);
+  const tool = (name: string) => {
+    const found = tools.find((item) => item.name === name);
+    assert.ok(found, name);
+    assert.equal(found.audience, "admin");
+    assert.equal(found.annotations.readOnlyHint, true);
+    return (input: object) => found.handler(input, {} as never);
+  };
+  assert.deepEqual(await tool("list_handbook_pages")({}), {
+    pages: [
+      { slug: "billing", title: "Billing", summary: "Plans.", area: "Product" },
+    ],
+  });
+  const page = (await tool("read_handbook_page")({ slug: "billing" })) as {
+    markdown: string;
+    source: string;
+  };
+  assert.match(page.markdown, /The webhook writes subscriptions/);
+  assert.equal(page.source, "docs/handbook/20-billing.md");
+  await assert.rejects(
+    tool("read_handbook_page")({ slug: "nope" }),
+    (error: unknown) =>
+      error instanceof AgentToolFailure && error.status === 404,
+  );
+  const found = (await tool("search_handbook")({ q: "webhook" })) as {
+    results: { slug: string }[];
+  };
+  assert.deepEqual(
+    found.results.map((result) => result.slug),
+    ["billing"],
+  );
+  // A server without the handbook says so instead of crashing.
+  const bare = startingTools({} as AgentToolServices).find(
+    (item) => item.name === "list_handbook_pages",
+  );
+  await assert.rejects(
+    bare?.handler({}, {} as never) ?? Promise.resolve(),
+    (error: unknown) =>
+      error instanceof AgentToolFailure && error.status === 503,
+  );
+});
+
+test("the reference lists the agent tools with who can use them", () => {
+  const table = agentToolsMarkdown([
+    {
+      name: "get_pricing",
+      title: "Get pricing",
+      audience: "public",
+      description: "Plans | prices.",
+      annotations: { readOnlyHint: true },
+    },
+    {
+      name: "set_experiment_status",
+      title: "Set experiment status",
+      audience: "admin",
+      description: "Starts tests.",
+      annotations: { readOnlyHint: false },
+    },
+  ]);
+  assert.match(
+    table,
+    /\| `get_pricing` \| public \| reads \| Plans \\\| prices\. \|/,
+  );
+  assert.match(table, /\| `set_experiment_status` \| admin \| writes \|/);
+  assert.equal(agentToolsMarkdown([]), "No agent tools are registered.");
 });

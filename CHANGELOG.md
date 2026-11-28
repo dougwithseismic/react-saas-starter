@@ -6,8 +6,9 @@
 - Browsers with WebMCP now see tools on every page: an agent can look up pricing, the affiliate
   terms and the site's pages for anyone, and a signed-in user's account, subscription and
   affiliate earnings for them, without scraping the screen.
-- Admins get admin tools too: the overview, the experiments dashboard and results, and the
-  affiliate applications.
+- Admins get admin tools too: the overview, the experiments dashboard and results, the
+  affiliate applications, and the handbook, so an agent can list, read and search how every
+  part of the product works before helping you change it.
 - Remote agents connect over MCP at `/api/mcp` and act as the signed-in session they send.
 - An agent can only do what the person could already do in the app. Tools that change things
   (deciding an affiliate application, starting or stopping a test) are off until you turn

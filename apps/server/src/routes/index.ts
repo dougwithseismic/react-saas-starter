@@ -19,6 +19,7 @@ import {
   createExperiments,
   type Experiments,
 } from "../modules/experiments/service.js";
+import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
@@ -29,7 +30,10 @@ export function apiRoutes(
   billing: Billing,
   affiliates: Affiliates,
   experiments: Experiments = createExperiments(db),
-  pages: Pages = createPages(db),
+  {
+    pages = createPages(db),
+    handbook,
+  }: { pages?: Pages; handbook?: Handbook } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
@@ -52,6 +56,7 @@ export function apiRoutes(
             billing,
             experiments,
             pages,
+            handbook,
           },
           { logger: createLogger(env) },
         ),

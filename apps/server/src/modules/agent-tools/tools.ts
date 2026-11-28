@@ -1,6 +1,8 @@
 import {
   affiliateDecisions,
   type ExperimentAction,
+  handbookSearchQuerySchema,
+  handbookSlugSchema,
   notFoundSlug,
   pagePath,
   planIds,
@@ -13,8 +15,14 @@ import type { Affiliates } from "../affiliates/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Billing } from "../billing/service.js";
 import type { Experiments } from "../experiments/service.js";
+import type { Handbook } from "../handbook/service.js";
 import type { Pages } from "../pages/service.js";
-import { type AgentTool, defineTool, noInput } from "./registry.js";
+import {
+  type AgentTool,
+  AgentToolFailure,
+  defineTool,
+  noInput,
+} from "./registry.js";
 
 /** The services tools call, so authorization and rules stay in their modules. */
 export type AgentToolServices = {
@@ -24,6 +32,8 @@ export type AgentToolServices = {
   billing: Billing;
   experiments: Experiments;
   pages: Pages;
+  // The handbook in `docs/handbook`; its tools answer 503 without one.
+  handbook?: Handbook;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -41,6 +51,15 @@ const id = (what: string) =>
  */
 export function startingTools(services: AgentToolServices): AgentTool[] {
   const { auth, admin, affiliates, billing, experiments, pages } = services;
+  const handbook = () => {
+    if (!services.handbook)
+      throw new AgentToolFailure(
+        "TOOL_ERROR",
+        "The handbook isn't loaded on this server",
+        503,
+      );
+    return services.handbook;
+  };
   return [
     // Public.
     defineTool({
@@ -254,6 +273,68 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
               }
             : { action: input.action };
         return experiments.act(input.experimentId, action);
+      },
+    }),
+
+    // The handbook: how every part of the product works and how to change it.
+    defineTool({
+      name: "list_handbook_pages",
+      title: "List handbook pages",
+      description:
+        "Lists the handbook's pages: how each part of this product works, where it lives in the code, how to change it and the rules not to break. Read a page with read_handbook_page.",
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        const pages = await handbook().list();
+        return {
+          pages: pages.map(({ slug, title, summary, area }) => ({
+            slug,
+            title,
+            summary,
+            area,
+          })),
+        };
+      },
+    }),
+    defineTool({
+      name: "read_handbook_page",
+      title: "Read a handbook page",
+      description:
+        "Returns one handbook page as Markdown, by its slug from list_handbook_pages. The page 'reference' lists every API route, environment variable and page block.",
+      audience: "admin",
+      input: z
+        .object({
+          slug: handbookSlugSchema.describe("The page's slug, e.g. billing"),
+        })
+        .strict(),
+      annotations: readOnly,
+      async handler(input) {
+        const page = await handbook().page(input.slug);
+        if (!page)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            `There's no handbook page called ${input.slug}`,
+            404,
+          );
+        return {
+          slug: page.slug,
+          title: page.title,
+          source: page.source,
+          markdown: page.markdown,
+        };
+      },
+    }),
+    defineTool({
+      name: "search_handbook",
+      title: "Search the handbook",
+      description:
+        "Finds handbook pages that mention a word or phrase, with the nearest heading and the matching line.",
+      audience: "admin",
+      input: handbookSearchQuerySchema.strict(),
+      annotations: readOnly,
+      async handler(input) {
+        return { results: await handbook().search(input.q) };
       },
     }),
   ];
