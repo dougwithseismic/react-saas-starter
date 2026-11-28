@@ -12,9 +12,11 @@ import {
 import { AnswerCards } from "../answers/block";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
+import { Alternatives, Comparison } from "./blocks/compare";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
 import { pageBlocks } from "./blocks/pages";
+import { CustomerStory } from "./blocks/story";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/rethink-sans";
 import "./kit/site.css";
@@ -29,6 +31,10 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   AnswerCards: AnswerCards as UserComponent<never>,
   EmailSignup: EmailSignup as UserComponent<never>,
   GatedDownload: GatedDownload as UserComponent<never>,
+  // Comparisons and case studies (PRD 37)
+  Comparison: Comparison as UserComponent<never>,
+  Alternatives: Alternatives as UserComponent<never>,
+  CustomerStory: CustomerStory as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
@@ -44,7 +50,11 @@ function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
 export function templateProps(name: SiteBlockName): Record<string, unknown> {
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);
-    if (spec) return structuredClone(spec.props ?? {});
+    if (!spec) continue;
+    const props = structuredClone(spec.props ?? {});
+    // The template's story is approved; a new one waits for its client.
+    if (name === "CustomerStory") props.approved = false;
+    return props;
   }
   return {};
 }

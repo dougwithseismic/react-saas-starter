@@ -5,6 +5,11 @@ import { aboutPage } from "./pages/about.js";
 import { blogPage, postPages } from "./pages/blog.js";
 import { changelogPage } from "./pages/changelog.js";
 import {
+  alternativesPage,
+  comparisonPage,
+  storyPage,
+} from "./pages/compare.js";
+import {
   contactPage,
   notFoundPage,
   privacyPage,
@@ -25,6 +30,9 @@ export const innerPages: TemplatePage[] = [
   blogPage,
   ...postPages,
   partnersPage,
+  comparisonPage,
+  alternativesPage,
+  storyPage,
   changelogPage,
   contactPage,
   termsPage,

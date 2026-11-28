@@ -51,8 +51,29 @@ export const siteBlockNames = [
   // Audience (PRD 35)
   "EmailSignup",
   "GatedDownload",
+  // Comparisons and case studies (PRD 37)
+  "Comparison",
+  "Alternatives",
+  "CustomerStory",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
+
+/**
+ * How many case studies (CustomerStory blocks) on a page still wait for the
+ * client's approval. A page with any can't be published (PRD 37).
+ */
+export function storiesAwaitingApproval(
+  content: Record<
+    string,
+    { type: { resolvedName: string }; props?: Record<string, unknown> }
+  >,
+) {
+  return Object.values(content).filter(
+    (node) =>
+      node.type.resolvedName === "CustomerStory" &&
+      node.props?.approved !== true,
+  ).length;
+}
 
 /** The page at "/" uses this address. */
 export const homeSlug = "home";

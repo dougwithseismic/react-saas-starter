@@ -54,6 +54,7 @@ Product
 - [Experiments](experiments): split and bandit tests on site pages, goals and results.
 - [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
 - [Free tools](free-tools): calculators at `/tools` whose inputs live in the URL, and the Book a call block.
+- [Comparisons and case studies](comparisons-and-case-studies): "X vs Y" and alternatives pages, and case studies that wait for the client's approval.
 - [Answers library](answers): buyer questions answered on their own pages, by topic and author, with search, RSS and structured data.
 - [Audience](audience): email signups with double opt-in, the contact form's enquiries and gated downloads.
 

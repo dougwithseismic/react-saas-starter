@@ -224,6 +224,9 @@ export function pageRoutes(
             content: json(pageSchema),
           },
           404: errorResponse("No such page"),
+          409: errorResponse(
+            "A case study on the page isn't approved by its client yet",
+          ),
           ...adminErrors,
         },
       }),

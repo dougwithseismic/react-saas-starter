@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-29
+
+### Comparison pages and case studies (PRD 37) · New
+- Three new site blocks: a comparison matrix with an honest verdict for each side on every row,
+  an alternatives list with what each option is best for, and a case study with the result in
+  big figures, the story in chapters and the client's own words.
+- Visitors can narrow a comparison to the rows where the two sides differ, and the matrix
+  stacks neatly on a phone.
+- A case study can't be published until **Client approved** is on, so nothing goes public
+  before the client agrees.
+- The template adds three pages: the starter vs building it yourself, alternatives to building
+  from scratch, and a case study of this site, linked from the footer.
+- Try it: open /compare/starter-vs-building-it-yourself, or insert a Comparison block in the
+  page editor.
+
 ## 2026-11-28
 
 ### Grow an audience: email signups, a contact form and gated downloads (PRD 35) · New
