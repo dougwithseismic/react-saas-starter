@@ -103,9 +103,31 @@ function experiment(status: "draft" | "running" | "completed") {
         name: "Variant B",
         weight: 50,
         content: starterPageContent("Pricing, simply"),
+        changed: true as boolean,
+        stale: false as boolean,
+        changeCount: 1,
+        changes: [
+          {
+            kind: "edited",
+            block: "Heading",
+            field: "Text",
+            from: "Pricing",
+            to: "Pricing, simply",
+          },
+        ],
       },
     ],
   };
+}
+
+/** The list of tests: table rows on wide screens, cards on phones. */
+function testEntries(page: BrowserPage, isMobile: boolean) {
+  const region = page.getByRole("region", { name: "All tests" });
+  return isMobile
+    ? region.getByRole("list", { name: "Tests" }).getByRole("listitem")
+    : region
+        .getByRole("row")
+        .filter({ hasNot: page.getByRole("columnheader") });
 }
 
 const results = {
@@ -273,7 +295,9 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
   const actions = await adminApi(page, "draft");
   await page.goto("/admin/experiments");
   await expect(
-    page.getByRole("cell", { name: "Shorter headline" }),
+    page
+      .getByRole("region", { name: "All tests" })
+      .getByRole("link", { name: "Shorter headline", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "New experiment" }).click();
   await expect(page).toHaveURL(/\/admin\/experiments\/new$/);
@@ -295,9 +319,12 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
   await page.getByRole("radio", { name: "Multi-armed bandit" }).click();
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
+  // A draft shows how to get it ready, with each variant's editor a click
+  // away.
+  await expect(page.getByText("Get the test ready")).toBeVisible();
   await expect(
-    page.getByText("Results appear here once the test is running."),
-  ).toBeVisible();
+    page.getByRole("link", { name: "Edit Variant B's page" }),
+  ).toHaveAttribute("href", "/admin/experiments/exp_1/variants/var_b/edit");
   await expect(page.getByLabel("Name of variant B")).toHaveValue("Variant B");
   await page.getByRole("button", { name: "Start test" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
@@ -323,8 +350,377 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
   ]);
 });
 
+test("a draft whose variant is still the page asks before starting", async ({
+  page,
+}) => {
+  const actions = await adminApi(page, "draft");
+  const unchanged = experiment("draft");
+  unchanged.variants = unchanged.variants.map((variant) =>
+    variant.key === "b" ? { ...variant, changed: false } : variant,
+  ) as typeof unchanged.variants;
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: unchanged }),
+  );
+  await page.goto("/admin/experiments/exp_1");
+  await expect(page.getByText("Not changed yet")).toBeVisible();
+  await expect(
+    page.getByText("Variant B is still a copy of the page."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Start test" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Variant B is the same as the control");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(actions).toEqual([]);
+  await page.getByRole("button", { name: "Start test" }).click();
+  await page.getByRole("button", { name: "Start anyway" }).click();
+  await expect.poll(() => actions).toEqual([{ action: "start" }]);
+});
+
+test("a draft's variants are named and weighted where they're listed", async ({
+  page,
+}) => {
+  await adminApi(page, "draft");
+  let current = experiment("draft");
+  const saves: { variants: { name: string; weight: number }[] }[] = [];
+  await page.route("**/api/admin/experiments/exp_1", (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON() as (typeof saves)[number];
+      saves.push(body);
+      current = {
+        ...current,
+        variants: current.variants.map((variant, i) => ({
+          ...variant,
+          name: body.variants[i]?.name ?? variant.name,
+          weight: body.variants[i]?.weight ?? variant.weight,
+        })),
+      };
+    }
+    return route.fulfill({ json: current });
+  });
+  const saved = () =>
+    saves.map((save) =>
+      save.variants.map((variant) => `${variant.name} ${variant.weight}`),
+    );
+  await page.goto("/admin/experiments/exp_1");
+  // Each variant lists what it changed.
+  await expect(page.getByText("1 change", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Variant B's changes" }),
+  ).toContainText("Heading › Text: “Pricing” → “Pricing, simply”");
+  await expect(
+    page.getByRole("link", { name: "Compare", exact: true }),
+  ).toHaveAttribute("href", "/admin/experiments/exp_1/compare");
+
+  // A rename saves on its own once the field is left.
+  await page.getByLabel("Name of variant B").fill("Short headline");
+  await page.getByLabel("Name of variant B").press("Enter");
+  await expect.poll(saved).toEqual([["Control 50", "Short headline 50"]]);
+
+  // Traffic that doesn't add up isn't saved until it does.
+  await page.getByLabel("Traffic for Control").fill("30");
+  await expect(
+    page.getByText("Traffic adds up to 80%. Make it 100%."),
+  ).toBeVisible();
+  await page.getByLabel("Traffic for Short headline").fill("70");
+  await expect.poll(saved).toEqual([
+    ["Control 50", "Short headline 50"],
+    ["Control 30", "Short headline 70"],
+  ]);
+  await expect(page.getByText("Traffic 30% / 70%")).toBeVisible();
+  await page.getByRole("button", { name: "Even split" }).click();
+  await expect
+    .poll(() => saved().at(-1))
+    .toEqual(["Control 50", "Short headline 50"]);
+  await expect(page.getByRole("button", { name: "Even split" })).toHaveCount(0);
+});
+
+test("a variant copied from an older page offers to catch up", async ({
+  page,
+}) => {
+  const actions = await adminApi(page, "draft");
+  const behind = experiment("draft");
+  behind.variants = behind.variants.map((variant) =>
+    variant.key === "b" ? { ...variant, stale: true } : variant,
+  ) as typeof behind.variants;
+  let current = behind;
+  const rebases: unknown[] = [];
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: current }),
+  );
+  await page.route(
+    "**/api/admin/experiments/exp_1/variants/var_b/rebase",
+    (route) => {
+      const body = route.request().postDataJSON() as { keepChanges: boolean };
+      rebases.push(body);
+      // Merging keeps it flagged here so both ways can be tried.
+      if (!body.keepChanges) current = experiment("draft");
+      return route.fulfill({
+        json: { experiment: current, conflicts: body.keepChanges ? 1 : 0 },
+      });
+    },
+  );
+  await page.goto("/admin/experiments/exp_1");
+  await expect(page.getByText("Page changed", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("The page has changed since Variant B was copied."),
+  ).toBeVisible();
+
+  // Starting asks first: visitors would see an old copy of the page.
+  await page.getByRole("button", { name: "Start test" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Variant B shows an old copy of the page");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(actions).toEqual([]);
+
+  await page
+    .getByRole("button", { name: "Update to the current page" })
+    .click();
+  await expect(
+    page.getByText(
+      "Variant B now has the page's changes. 1 of its edits clashed with them, and its own version was kept for that one.",
+      { exact: false },
+    ),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Start over from the page…" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Start Variant B over from the page?");
+  await confirm
+    .getByRole("button", { name: "Discard edits and start over" })
+    .click();
+  await expect(
+    page.getByText("Variant B is a fresh copy of the page."),
+  ).toBeVisible();
+  await expect(page.getByText("Page changed", { exact: true })).toHaveCount(0);
+  expect(rebases).toEqual([{ keepChanges: true }, { keepChanges: false }]);
+});
+
+test("compare shows two variants side by side", async ({ page }) => {
+  await adminApi(page, "running");
+  // The previews are the live page, asked to show a given variant.
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: {
+            slug: "pricing",
+            title: "Pricing",
+            description: "",
+            content: starterPageContent("Pricing"),
+            publishedAt: now,
+          },
+          header: null,
+          footer: null,
+          experiments: ["exp_1"],
+        },
+      }),
+  );
+  await page.route("**/api/experiments/assign", (route) => {
+    const { preview } = route.request().postDataJSON() as {
+      preview?: Record<string, string>;
+    };
+    const key = preview?.exp_1 ?? "a";
+    return route.fulfill({
+      json: {
+        assignments: [
+          {
+            experimentId: "exp_1",
+            kind: "page",
+            variantId: `var_${key}`,
+            key,
+            content: key === "b" ? starterPageContent("Pricing, simply") : null,
+            goal: null,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/admin/experiments/exp_1/compare");
+  await expect(
+    page.getByRole("heading", { name: "Compare · Shorter headline" }),
+  ).toBeVisible();
+  const left = page.getByRole("region", { name: "Control preview" });
+  const right = page.getByRole("region", { name: "Variant B preview" });
+  await expect(
+    left.frameLocator("iframe").getByRole("heading", { level: 1 }),
+  ).toHaveText("Pricing");
+  await expect(
+    right.frameLocator("iframe").getByRole("heading", { level: 1 }),
+  ).toHaveText("Pricing, simply");
+  await expect(right).toContainText("Heading › Text");
+  await expect(
+    page.getByRole("switch", { name: "Scroll together" }),
+  ).toBeChecked();
+
+  // Picking the other side's variant swaps the two.
+  await page.getByLabel("Left variant").selectOption({ label: "Variant B" });
+  await expect(page).toHaveURL(/left=b&right=a|right=a&left=b/);
+  await expect(page.getByLabel("Left variant")).toHaveValue("b");
+  await expect(page.getByLabel("Right variant")).toHaveValue("a");
+
+  await page.getByRole("radio", { name: "Mobile" }).click();
+  await expect(page).toHaveURL(/device=mobile/);
+  await expect(
+    page.getByRole("region", { name: "Variant B preview" }).locator("iframe"),
+  ).toHaveCSS("width", "390px");
+
+  await page.getByRole("link", { name: "Back to the experiment" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
+});
+
+test("the list sorts by any column and acts on a test from its menu", async ({
+  page,
+  isMobile,
+}) => {
+  await signedIn(page, "admin");
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  const tests = [
+    insight({
+      ...experiment("running"),
+      id: "exp_b",
+      name: "Banner copy",
+      visitors: 900,
+      updatedAt: "2026-11-19T10:00:00.000Z",
+    }),
+    insight({
+      ...experiment("draft"),
+      id: "exp_a",
+      name: "Annual toggle",
+      updatedAt: "2026-11-20T10:00:00.000Z",
+    }),
+    insight({
+      ...experiment("completed"),
+      id: "exp_c",
+      name: "Checkout button",
+      visitors: 300,
+      winnerVariantId: "var_b" as never,
+      updatedAt: "2026-11-18T10:00:00.000Z",
+    }),
+  ];
+  await page.route("**/api/admin/experiments/dashboard", (route) =>
+    route.fulfill({ json: dashboard(tests) }),
+  );
+  const calls: unknown[] = [];
+  await page.route("**/api/admin/experiments/*/action", (route) => {
+    calls.push({
+      url: new URL(route.request().url()).pathname,
+      body: route.request().postDataJSON(),
+    });
+    return route.fulfill({ json: { ...experiment("running"), id: "exp_b" } });
+  });
+  await page.route("**/api/admin/experiments/exp_b/duplicate", (route) => {
+    calls.push({ duplicate: "exp_b" });
+    return route.fulfill({
+      status: 201,
+      json: {
+        ...experiment("draft"),
+        id: "exp_copy",
+        name: "Banner copy (copy)",
+      },
+    });
+  });
+  await page.route("**/api/admin/experiments/exp_copy", (route) =>
+    route.fulfill({
+      json: {
+        ...experiment("draft"),
+        id: "exp_copy",
+        name: "Banner copy (copy)",
+      },
+    }),
+  );
+  await page.route("**/api/admin/experiments/exp_copy/results", (route) =>
+    route.fulfill({
+      json: { ...results, experimentId: "exp_copy", daily: [] },
+    }),
+  );
+  await page.route("**/api/admin/pages/page_pricing", (route) =>
+    route.fulfill({
+      json: {
+        ...pricing,
+        description: "",
+        content: starterPageContent("Pricing"),
+      },
+    }),
+  );
+
+  await page.goto("/admin/experiments");
+  const table = page.getByRole("region", { name: "All tests" });
+  const names = () => testEntries(page, isMobile);
+  // Phones get cards and a sort menu instead of column headers.
+  const sortBy = async (label: string) => {
+    if (!isMobile)
+      return table.getByRole("button", { name: label, exact: true }).click();
+    const select = table.getByLabel("Sort by");
+    const current = await select.evaluate(
+      (element: HTMLSelectElement) => element.selectedOptions[0]?.text,
+    );
+    if (current === label)
+      return table.getByRole("button", { name: /; sort / }).click();
+    return select.selectOption({ label });
+  };
+  // Most recently changed first by default.
+  await expect(names().nth(0)).toContainText("Annual toggle");
+  await expect(names().nth(2)).toContainText("Checkout button");
+
+  await sortBy("Name");
+  await expect(page).toHaveURL(/sort=name/);
+  if (isMobile)
+    await expect(
+      table.getByRole("button", { name: "Ascending; sort descending" }),
+    ).toBeVisible();
+  else
+    await expect(
+      table.getByRole("columnheader", { name: "Name" }),
+    ).toHaveAttribute("aria-sort", "ascending");
+  await expect(names().nth(0)).toContainText("Annual toggle");
+  await expect(names().nth(1)).toContainText("Banner copy");
+  await sortBy("Name");
+  await expect(page).toHaveURL(/dir=desc/);
+  await expect(names().nth(0)).toContainText("Checkout button");
+
+  // Numbers sort biggest first; a draft with no visitors goes last.
+  await sortBy("Visitors");
+  await expect(names().nth(0)).toContainText("Banner copy");
+  await expect(names().nth(1)).toContainText("Checkout button");
+  await page.reload();
+  await expect(names().nth(0)).toContainText("Banner copy");
+
+  // The row menu acts without opening the test.
+  await page.getByRole("button", { name: "Actions for Banner copy" }).click();
+  await page.getByRole("menuitem", { name: "Pause" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\?/);
+  await expect
+    .poll(() => calls)
+    .toEqual([
+      { url: "/api/admin/experiments/exp_b/action", body: { action: "pause" } },
+    ]);
+  // A completed test offers apply and delete; a running one doesn't delete.
+  await page
+    .getByRole("button", { name: "Actions for Checkout button" })
+    .click();
+  await expect(
+    page.getByRole("menuitem", { name: "Apply winner to page" }),
+  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Delete…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Actions for Banner copy" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete…" })).toHaveCount(0);
+  await expect(
+    page.getByRole("menuitem", { name: "Compare variants" }),
+  ).toHaveAttribute("href", "/admin/experiments/exp_b/compare");
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\/exp_copy$/);
+  await expect(
+    page.getByRole("heading", { name: "Banner copy (copy)" }),
+  ).toBeVisible();
+});
+
 test("the dashboard shows what needs a decision and filters by status", async ({
   page,
+  isMobile,
 }) => {
   await signedIn(page, "admin");
   const winning = insight(
@@ -418,12 +814,26 @@ test("the dashboard shows what needs a decision and filters by status", async ({
   await expect(live).toContainText("Variant B leads");
   await expect(live).toContainText("Enough to call");
   await expect(page.getByText("1 of 1")).toBeVisible();
+  // In the list, each test says what it needs in words, and a running test
+  // short of its sample shows how far it has got.
+  const entries = testEntries(page, isMobile);
+  const skewedEntry = entries.filter({ hasText: "Social proof strip" });
+  await expect(skewedEntry).toContainText("Traffic split is off");
+  await expect(
+    skewedEntry.getByRole("meter", {
+      name: "Sample collected for Social proof strip",
+    }),
+  ).toHaveAttribute("aria-valuenow", "40");
+  await expect(
+    entries.filter({ hasText: "Shorter headline" }).getByRole("meter", {
+      name: /Sample collected/,
+    }),
+  ).toHaveCount(0);
 
   await page.getByRole("radio", { name: /Completed/ }).click();
   await expect(page).toHaveURL(/status=completed/);
-  const rows = page.getByRole("region", { name: "All tests" }).getByRole("row");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText("Green button");
+  await expect(entries).toHaveCount(1);
+  await expect(entries.nth(0)).toContainText("Green button");
   await page.reload();
   await expect(page.getByRole("radio", { name: /Completed/ })).toHaveAttribute(
     "aria-checked",
@@ -452,7 +862,17 @@ test("a running test shows results over time and suggests the winner", async ({
     page.getByRole("img", { name: /conversion rate by day/i }),
   ).toBeVisible();
   await expect(page.getByRole("cell", { name: "+105.0%" })).toBeVisible();
-  await expect(page.getByLabel("Name of variant B")).toBeDisabled();
+  // Each result says what its variant changed.
+  await expect(
+    page.getByRole("cell", {
+      name: /Heading › Text: “Pricing” → “Pricing, simply”/,
+    }),
+  ).toBeVisible();
+  // Variants lock once the test starts.
+  await expect(page.getByLabel("Name of variant B")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Compare" }).first(),
+  ).toHaveAttribute("href", "/admin/experiments/exp_1/compare");
   await page.getByRole("radio", { name: "Visitors" }).click();
   await expect(page.getByRole("img", { name: /new visitors/i })).toBeVisible();
   await page.getByRole("button", { name: "Complete" }).click();

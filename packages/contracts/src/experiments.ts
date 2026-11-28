@@ -85,6 +85,23 @@ export function toEventGoal(goal: ExperimentGoal): EventExperimentGoal {
 export const variantKeySchema = z.string().regex(/^[a-h]$/);
 export const controlKey = "a";
 
+// One edit a page variant makes to the page it was copied from, in words.
+export const variantChangeSchema = z.object({
+  kind: z.enum(["edited", "added", "removed", "moved", "hidden", "shown"]),
+  // The block as the editor names it, e.g. "FAQ list".
+  block: z.string(),
+  // edited only: the setting, e.g. "Title" or "Items 2 › Answer".
+  field: z.string().optional(),
+  // edited only, when the setting is text, a number or a switch: before and
+  // after, shortened. Left out when there was nothing before or after.
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+export type VariantChange = z.infer<typeof variantChangeSchema>;
+
+// Changes listed per variant; changeCount says how many there are in all.
+export const variantChangesShown = 40;
+
 export const experimentVariantSchema = z.object({
   id: z.string(),
   key: variantKeySchema,
@@ -92,6 +109,17 @@ export const experimentVariantSchema = z.object({
   weight: z.number().int().min(0).max(100),
   // Page experiments only, and never for the control (the published page).
   content: pageContentSchema.nullable(),
+  // The rest are for page experiments' variants after the control, and left
+  // out otherwise.
+  // Whether the variant has edits of its own: a new variant starts as a copy
+  // of the page, so false means there is nothing to test yet.
+  changed: z.boolean().optional(),
+  // Those edits, in reading order, at most variantChangesShown.
+  changes: z.array(variantChangeSchema).optional(),
+  changeCount: z.number().int().optional(),
+  // Drafts only: the page visitors see has changed since this variant was
+  // copied from it, so the variant still shows the old page around its edits.
+  stale: z.boolean().optional(),
 });
 export type ExperimentVariant = z.infer<typeof experimentVariantSchema>;
 
@@ -188,6 +216,24 @@ export const experimentVariantContentSchema = z.object({
 });
 export type ExperimentVariantContent = z.infer<
   typeof experimentVariantContentSchema
+>;
+
+// Copies a draft page variant onto the page visitors see now. keepChanges
+// replays the variant's own edits on top; false starts it over as a plain
+// copy of the page.
+export const experimentRebaseSchema = z.object({
+  keepChanges: z.boolean(),
+});
+export type ExperimentRebase = z.infer<typeof experimentRebaseSchema>;
+
+export const experimentRebaseResponseSchema = z.object({
+  experiment: experimentSchema,
+  // Edits the page and the variant both made differently; the variant's
+  // version was kept for each.
+  conflicts: z.number().int(),
+});
+export type ExperimentRebaseResponse = z.infer<
+  typeof experimentRebaseResponseSchema
 >;
 
 export const experimentActionSchema = z.discriminatedUnion("action", [

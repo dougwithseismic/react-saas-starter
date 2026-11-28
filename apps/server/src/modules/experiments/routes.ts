@@ -9,6 +9,8 @@ import {
   experimentCreateSchema,
   experimentDashboardSchema,
   experimentListSchema,
+  experimentRebaseResponseSchema,
+  experimentRebaseSchema,
   experimentResultsSchema,
   experimentSchema,
   experimentUpdateSchema,
@@ -301,6 +303,42 @@ export function experimentRoutes(
     )
     .openapi(
       createRoute({
+        method: "post",
+        path: "/admin/experiments/{experimentId}/variants/{variantId}/rebase",
+        tags,
+        security: signedIn,
+        request: {
+          params: variantParams,
+          body: { required: true, content: json(experimentRebaseSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Copies a draft page variant onto the page visitors see now. With keepChanges, the variant's own edits are replayed on top, keeping the variant's version wherever both changed the same thing (counted in conflicts); without, the variant starts over as a plain copy.",
+            content: json(experimentRebaseResponseSchema),
+          },
+          400: errorResponse("The variant is the control or in a block test"),
+          404: errorResponse("No such experiment or variant"),
+          409: errorResponse(
+            "The test has started, or the edits can't be replayed on the page",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { experimentId, variantId } = c.req.valid("param");
+        return c.json(
+          await experiments.rebase(
+            experimentId,
+            variantId,
+            c.req.valid("json").keepChanges,
+          ),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
         method: "delete",
         path: "/admin/experiments/{experimentId}",
         tags,
@@ -317,6 +355,32 @@ export function experimentRoutes(
         await experiments.remove(c.req.valid("param").experimentId);
         return c.body(null, 204);
       },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/experiments/{experimentId}/duplicate",
+        tags,
+        security: signedIn,
+        request: { params: experimentParams },
+        responses: {
+          201: {
+            description:
+              'A new draft with the same page, goal, allocation and variants, named "… (copy)". Nothing is counted yet; a block test\'s copy needs its own Split test block on the page.',
+            content: json(experimentSchema),
+          },
+          404: errorResponse("No such experiment"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await experiments.duplicate(
+            actor(c),
+            c.req.valid("param").experimentId,
+          ),
+          201,
+        ),
     )
     .openapi(
       createRoute({

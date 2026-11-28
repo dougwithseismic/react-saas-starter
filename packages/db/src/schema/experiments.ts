@@ -65,6 +65,10 @@ export const experimentVariants = pgTable(
     name: text("name").notNull(),
     weight: integer("weight").notNull(),
     content: jsonb("content").$type<Record<string, unknown>>(),
+    // The page tree `content` was copied from. The variant's own edits are
+    // the difference between the two, and a page changed since is told by
+    // comparing it with what visitors see now.
+    base: jsonb("base").$type<Record<string, unknown>>(),
     position: integer("position").notNull(),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),

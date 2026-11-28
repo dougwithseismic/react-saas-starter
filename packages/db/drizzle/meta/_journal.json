@@ -92,6 +92,13 @@
       "when": 1795882709173,
       "tag": "0012_auth-features",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795887510699,
+      "tag": "0013_variant-base",
+      "breakpoints": true
     }
   ]
 }

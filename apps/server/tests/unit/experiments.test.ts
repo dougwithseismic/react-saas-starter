@@ -18,6 +18,7 @@ import type {
   InvoicePaid,
 } from "../../src/modules/billing/hooks.js";
 import {
+  copyName,
   createExperiments,
   linkGoal,
 } from "../../src/modules/experiments/service.js";
@@ -37,9 +38,13 @@ import {
 } from "../../src/modules/experiments/stats.js";
 import {
   applySplitWinner,
+  fieldLabel,
+  mergeTrees,
   SplitTestError,
+  sameTree,
   splitTestArmKeys,
   splitTestExperimentIds,
+  treeChanges,
 } from "../../src/modules/experiments/tree.js";
 import { isBot, visitorId } from "../../src/modules/experiments/visitor.js";
 
@@ -567,4 +572,182 @@ test("event goals: older goals map to registered events, and button links to sto
   assert.equal(linkGoal(`${site}/sign-up?x=1`, site), "/sign-up");
   assert.equal(linkGoal("pricing", site), "/pricing");
   assert.equal(linkGoal("#plans", site), "/");
+});
+
+test("a variant is unchanged only when its tree matches the page, in any key order", () => {
+  const page = {
+    ROOT: {
+      type: { resolvedName: "Container" },
+      props: { padding: 20, tag: "main" },
+      nodes: ["a", "b"],
+      linkedNodes: {},
+    },
+    a: { type: { resolvedName: "Text" }, props: { text: "Hello" }, nodes: [] },
+  };
+  const reordered = {
+    a: { nodes: [], props: { text: "Hello" }, type: { resolvedName: "Text" } },
+    ROOT: {
+      linkedNodes: {},
+      nodes: ["a", "b"],
+      props: { tag: "main", padding: 20, hidden: undefined },
+      type: { resolvedName: "Container" },
+    },
+  };
+  assert.equal(sameTree(page, reordered), true);
+  assert.equal(sameTree(page, structuredClone(page)), true);
+  const edited = structuredClone(page);
+  edited.a.props.text = "Hi";
+  assert.equal(sameTree(page, edited), false);
+  const moved = structuredClone(page);
+  moved.ROOT.nodes = ["b", "a"];
+  assert.equal(sameTree(page, moved), false, "array order counts");
+  assert.equal(sameTree({ a: [] }, { a: {} }), false);
+  assert.equal(sameTree({ a: null }, { a: {} }), false);
+  assert.equal(sameTree({ a: 1 }, { a: 1, b: 2 }), false);
+});
+
+test("a copy's name says it is a copy and stays within the limit", () => {
+  assert.equal(copyName("Shorter headline"), "Shorter headline (copy)");
+  const long = copyName("x".repeat(experimentLimits.name));
+  assert.equal(long.length, experimentLimits.name);
+  assert.ok(long.endsWith(" (copy)"));
+});
+
+// A page with a hero (heading and button) and an FAQ, for diffs and merges.
+function landing(): PageContent {
+  return pageContentSchema.parse({
+    ROOT: node("Page", null, ["hero", "faq"]),
+    hero: node("Section", "ROOT", ["heading", "button"], {
+      displayName: "Hero",
+    }),
+    heading: node("Heading", "hero", [], {
+      props: { text: "<b>Ship</b> faster", level: 1 },
+    }),
+    button: node("Button", "hero", [], {
+      props: { label: "Start", href: "/sign-up" },
+    }),
+    faq: node("Section", "ROOT", ["q1"], {
+      displayName: "FAQ list",
+      props: {
+        items: [
+          { question: "Cost?", answer: "Free" },
+          { question: "Stripe?", answer: "Optional" },
+        ],
+      },
+    }),
+    q1: node("Text", "faq", [], { props: { text: "Questions" } }),
+  });
+}
+
+test("a variant's edits read as words, outermost blocks only", () => {
+  const base = landing();
+  assert.deepEqual(treeChanges(base, structuredClone(base)), []);
+  const next = structuredClone(base);
+  (next.heading as PageContent[string]).props.text = "Launch in a weekend";
+  (next.faq as PageContent[string]).props.items = [
+    { question: "Cost?", answer: "Free" },
+    { question: "Stripe?", answer: "Not needed" },
+  ];
+  (next.button as PageContent[string]).hidden = true;
+  next.ROOT = { ...(next.ROOT as PageContent[string]), nodes: ["faq", "hero"] };
+  // A new block with a child: one change, not two.
+  next.extra = node("Stack", "hero", ["inner"]) as PageContent[string];
+  next.inner = node("Text", "extra", [], {
+    props: { text: "x" },
+  }) as PageContent[string];
+  (next.hero as PageContent[string]).nodes = ["heading", "button", "extra"];
+  delete next.q1;
+  (next.faq as PageContent[string]).nodes = [];
+  // Swapping two blocks reads as one of them moving.
+  assert.deepEqual(treeChanges(base, next), [
+    {
+      kind: "edited",
+      block: "FAQ list",
+      field: "Items 2 › Answer",
+      from: "Optional",
+      to: "Not needed",
+    },
+    { kind: "moved", block: "Hero" },
+    {
+      kind: "edited",
+      block: "Heading",
+      field: "Text",
+      from: "Ship faster",
+      to: "Launch in a weekend",
+    },
+    { kind: "hidden", block: "Button" },
+    { kind: "added", block: "Stack" },
+    { kind: "removed", block: "Text" },
+  ]);
+  assert.equal(fieldLabel(["cta", "href"]), "Button › Link");
+  assert.equal(fieldLabel(["featuredLabel"]), "Featured label");
+});
+
+test("a variant's edits replay on a newer page, keeping its own on a clash", () => {
+  const base = landing();
+  // The variant: a new headline and a block added after the button.
+  const ours = structuredClone(base);
+  (ours.heading as PageContent[string]).props.text = "Launch in a weekend";
+  (ours.button as PageContent[string]).props.label = "Try it";
+  ours.note = node("Text", "hero", [], {
+    props: { text: "No card needed" },
+  }) as PageContent[string];
+  (ours.hero as PageContent[string]).nodes = ["heading", "button", "note"];
+  // The page since: a new FAQ answer, a new link on the button, the same
+  // button label changed differently, and a block added at the top.
+  const theirs = structuredClone(base);
+  (theirs.faq as PageContent[string]).props.items = [
+    { question: "Cost?", answer: "From $0" },
+    { question: "Stripe?", answer: "Optional" },
+  ];
+  (theirs.button as PageContent[string]).props.href = "/start";
+  (theirs.button as PageContent[string]).props.label = "Get going";
+  theirs.banner = node("Text", "hero", [], {
+    props: { text: "New!" },
+  }) as PageContent[string];
+  (theirs.hero as PageContent[string]).nodes = ["banner", "heading", "button"];
+
+  const { content, conflicts } = mergeTrees(base, ours, theirs);
+  assert.equal(conflicts, 1, "the button label changed on both sides");
+  assert.equal(content.heading?.props.text, "Launch in a weekend");
+  assert.deepEqual(content.button?.props, { label: "Try it", href: "/start" });
+  assert.deepEqual(
+    (content.faq?.props.items as { answer: string }[] | undefined)?.map(
+      (i) => i.answer,
+    ),
+    ["From $0", "Optional"],
+  );
+  assert.deepEqual(content.hero?.nodes, [
+    "banner",
+    "heading",
+    "button",
+    "note",
+  ]);
+  assert.equal(content.note?.parent, "hero");
+
+  // Nothing of ours: the newer page as it is.
+  assert.ok(sameTree(mergeTrees(base, base, theirs).content, theirs));
+  // Ours removed a block the page since edited: it stays removed, and
+  // nothing points at it.
+  const removed = structuredClone(base);
+  delete removed.q1;
+  (removed.faq as PageContent[string]).nodes = [];
+  const edited = structuredClone(base);
+  (edited.q1 as PageContent[string]).props.text = "Ask us";
+  const merged = mergeTrees(base, removed, edited);
+  assert.equal(merged.content.q1, undefined);
+  assert.deepEqual(merged.content.faq?.nodes, []);
+  assert.equal(merged.conflicts, 1);
+  // Ours moved the FAQ above the hero while the page only added a block:
+  // the move survives.
+  const moved = structuredClone(base);
+  (moved.ROOT as PageContent[string]).nodes = ["faq", "hero"];
+  const added = structuredClone(base);
+  added.tail = node("Section", "ROOT") as PageContent[string];
+  (added.ROOT as PageContent[string]).nodes = ["hero", "faq", "tail"];
+  assert.deepEqual(mergeTrees(base, moved, added).content.ROOT?.nodes, [
+    "faq",
+    "hero",
+    "tail",
+  ]);
 });

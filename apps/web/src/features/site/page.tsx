@@ -132,7 +132,9 @@ export default function SiteView(): ReactNode {
       )}
     </ExperimentContext.Provider>
   );
-  if (!admin) return site;
+  // A variant preview shows the page as that variant's visitors see it;
+  // the editing tools would edit the page itself, not the variant.
+  if (!admin || previewFromSearch(search)) return site;
   return (
     <Suspense fallback={site}>
       <LiveSite key={pathname} data={data} nav={nav}>

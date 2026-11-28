@@ -2,6 +2,7 @@ import {
   experimentStatusSchema,
   experimentTemplateIdSchema,
   monthSchema,
+  variantKeySchema,
 } from "@repo/contracts";
 import { z } from "zod";
 
@@ -33,9 +34,24 @@ export const adminListSearch = z.object({
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
 
-// The experiments page also keeps its status tab in the URL.
+export const experimentSortKeys = [
+  "name",
+  "page",
+  "status",
+  "best",
+  "visitors",
+  "rate",
+  "duration",
+  "updated",
+] as const;
+export type ExperimentSortKey = (typeof experimentSortKeys)[number];
+
+// The experiments page also keeps its status tab and sort in the URL. No
+// sort means the most recently changed first.
 export const experimentListSearch = adminListSearch.extend({
   status: experimentStatusSchema.optional().catch(undefined),
+  sort: z.enum(experimentSortKeys).optional().catch(undefined),
+  dir: z.enum(["asc", "desc"]).optional().catch(undefined),
 });
 
 // Admin → Docs keeps its search in the URL, like the lists.
@@ -48,4 +64,13 @@ export const docsSearch = z.object({
 export const newExperimentSearch = z.object({
   template: experimentTemplateIdSchema.optional().catch(undefined),
   pageId: z.string().max(200).optional().catch(undefined),
+});
+
+// Compare variants: the variant on each side and the width they're shown at.
+// Left out, the control is on the left, the next variant on the right, at a
+// desktop width.
+export const compareSearch = z.object({
+  left: variantKeySchema.optional().catch(undefined),
+  right: variantKeySchema.optional().catch(undefined),
+  device: z.enum(["mobile"]).optional().catch(undefined),
 });
