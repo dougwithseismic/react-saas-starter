@@ -3,7 +3,7 @@
  * ("site-header", "site-footer") so it is edited once, in the same editor.
  * The header and its mega menu are in nav.tsx.
  */
-import { type FormEvent, useState } from "react";
+import { EmailForm } from "../../audience/email-form";
 import {
   ELink,
   EText,
@@ -12,10 +12,11 @@ import {
   useEditing,
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
-import { Glyph } from "../kit/glyph";
 import { Ticker } from "../kit/motion";
 import { SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
+
+import { signup } from "./audience";
 
 export { SiteNav } from "./nav";
 
@@ -27,7 +28,9 @@ const linkItem: Field[] = [
 type FooterProps = {
   newsletterTitle?: string;
   newsletterNote?: string;
-  newsletterEmail?: string;
+  newsletterButton?: string;
+  /** Tags the footer's signups in Admin → Audience. */
+  newsletterSource?: string;
   socials?: (LinkValue & { icon?: string })[];
   columns?: { title?: string; links?: LinkValue[] }[];
   ticker?: string;
@@ -35,50 +38,15 @@ type FooterProps = {
   credit?: string;
 };
 
-function Newsletter({ to }: { to?: string }) {
-  const editing = useEditing();
-  const [email, setEmail] = useState("");
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (editing || !to) return;
-    // No mailing list backend: open the visitor's mail app addressed to you.
-    const body = encodeURIComponent(`Please send release notes to ${email}`);
-    window.location.href = `mailto:${to}?subject=Release%20notes&body=${body}`;
-  }
-  return (
-    <form
-      onSubmit={submit}
-      className="mt-9 flex items-center gap-3 border-(--line-soft) border-b pb-3"
-    >
-      <label htmlFor="footer-email" className="sr-only">
-        Email
-      </label>
-      <input
-        id="footer-email"
-        type="email"
-        required
-        placeholder="Email"
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-        className="t-body min-w-0 flex-1 bg-transparent text-white outline-none placeholder:text-[#ffffff4d]"
-      />
-      <button
-        type="submit"
-        aria-label="Subscribe"
-        className="grid size-8 shrink-0 place-items-center rounded-full bg-(--lime) text-(--ink-2) transition-transform duration-300 hover:scale-110"
-      >
-        <Glyph name="arrowUpRight" size={16} />
-      </button>
-    </form>
-  );
-}
-
 function SiteFooterView({
-  newsletterEmail,
+  newsletterNote = "",
+  newsletterButton = "Subscribe",
+  newsletterSource = "footer",
   socials = [],
   columns = [],
   ticker = "",
 }: FooterProps) {
+  const editing = useEditing();
   const cell = "border-(--line-soft) p-[34px] @max-[810px]/page:p-5";
   return (
     <Block
@@ -96,11 +64,21 @@ function SiteFooterView({
                 as="h2"
                 className="t-lg text-(--lime)"
               />
-              <Newsletter to={newsletterEmail} />
-              <EText
-                path="newsletterNote"
-                as="p"
-                className="t-sm mt-8 text-[#ffffffb3]"
+              <EmailForm
+                tone="dark"
+                layout="underline"
+                editing={editing}
+                placeholder="Email"
+                buttonText={newsletterButton}
+                send={signup(newsletterSource, newsletterNote)}
+                className="mt-9"
+                note={
+                  <EText
+                    path="newsletterNote"
+                    as="p"
+                    className="t-sm mt-8 text-[#ffffffb3]"
+                  />
+                }
               />
               <ul className="mt-auto flex gap-6 pt-14 @max-[1280px]/page:pt-8">
                 {socials.map((social, index) => (
@@ -168,8 +146,17 @@ export const SiteFooter = defineBlock(SiteFooterView, {
   label: "Footer",
   fields: [
     { type: "text", key: "newsletterTitle", label: "Signup title" },
-    { type: "text", key: "newsletterEmail", label: "Send signups to" },
-    { type: "text", key: "newsletterNote", label: "Signup note" },
+    {
+      type: "text",
+      key: "newsletterNote",
+      label: "Signup note (the consent line)",
+    },
+    {
+      type: "text",
+      key: "newsletterButton",
+      label: "Signup button (for screen readers)",
+    },
+    { type: "text", key: "newsletterSource", label: "Signup source tag" },
     { type: "text", key: "ticker", label: "Ticker" },
     { type: "text", key: "copyright", label: "Copyright" },
     { type: "text", key: "credit", label: "Credit" },

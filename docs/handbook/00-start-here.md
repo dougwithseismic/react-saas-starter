@@ -42,7 +42,7 @@ Platform
 
 - [Architecture and conventions](architecture): apps, packages, the request path and where new code goes.
 - [Auth and organisations](auth-and-organisations): Better Auth sessions, organisations, members, invitations and the app-wide `role`.
-- [Email](email): Loops transactional templates for reset, verification, sign-in links and invitations.
+- [Email](email): Loops transactional templates for reset, verification, sign-in links, invitations and audience emails.
 - [Analytics](analytics): PostHog in the browser and on the server.
 
 Product
@@ -55,6 +55,7 @@ Product
 - [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
 - [Free tools](free-tools): calculators at `/tools` whose inputs live in the URL, and the Book a call block.
 - [Answers library](answers): buyer questions answered on their own pages, by topic and author, with search, RSS and structured data.
+- [Audience](audience): email signups with double opt-in, the contact form's enquiries and gated downloads.
 
 Operate
 

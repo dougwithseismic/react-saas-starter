@@ -22,6 +22,8 @@ import {
 import { answerRoutes } from "../modules/answers/routes.js";
 import { answersFeedRoutes } from "../modules/answers/rss.js";
 import { type Answers, createAnswers } from "../modules/answers/service.js";
+import { audienceRoutes } from "../modules/audience/routes.js";
+import { type Audience, createAudience } from "../modules/audience/service.js";
 import { auditAgentToolWrites } from "../modules/audit/agent-tools.js";
 import { auditRoutes } from "../modules/audit/routes.js";
 import { type Audit, createAudit } from "../modules/audit/service.js";
@@ -67,6 +69,7 @@ export function apiRoutes(
     site = siteInfo(publishedPages(pages), siteSettings),
     redirects = publishedRedirects(pages),
     answers = createAnswers(db),
+    audience = createAudience(db, env, { logger: createLogger(env) }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -76,6 +79,7 @@ export function apiRoutes(
     site?: SiteInfo;
     redirects?: (path: string) => Promise<string | null>;
     answers?: Answers;
+    audience?: Audience;
   } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
@@ -106,6 +110,7 @@ export function apiRoutes(
     )
     .route("/api", experimentRoutes(auth, experiments, env))
     .route("/api", analyticsRoutes(auth, events, createMetrics(db), env))
+    .route("/api", audienceRoutes(auth, audience))
     .route(
       "/api",
       agentToolRoutes(

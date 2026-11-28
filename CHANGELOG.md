@@ -2,6 +2,17 @@
 
 ## 2026-11-28
 
+### Grow an audience: email signups, a contact form and gated downloads (PRD 35) · New
+- Visitors sign up from the footer or an Email signup block. They confirm from an email before
+  anything else is sent, and every email has a one-click unsubscribe that needs no sign-in.
+- The contact form stores each enquiry and emails it to you; it checks fields as you go and
+  keeps what was typed if sending fails.
+- A Gated download block emails a link to a guide or file, with an optional box to subscribe too.
+- Admin → Audience lists subscribers, enquiries and downloads with 30-day trends, filters, a side
+  panel, mark-handled and CSV export.
+- Signups, confirmations, enquiries and download requests can be experiment goals.
+- Try it: sign up in the site footer, then open Admin → Audience.
+
 ### Answer the questions buyers ask, one page each (PRD 34) · New
 - `/answers` is a library of buyer questions, each answered on its own page: the direct answer
   in the first lines, the full answer with an "On this page" outline, a named author, related

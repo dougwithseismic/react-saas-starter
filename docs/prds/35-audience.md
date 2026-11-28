@@ -13,7 +13,7 @@ enquiries with where each came from, and exports CSV.
 
 ## Locked decisions
 
-- **Tables (migration 0016)**: `subscribers` (email unique, status `pending`/`confirmed`/
+- **Tables (migration 0017)**: `subscribers` (email unique, status `pending`/`confirmed`/
   `unsubscribed`, consent text and time, source block, first page, referrer and UTM fields, confirm
   and unsubscribe tokens hashed, `confirmed_at`, `unsubscribed_at`), `enquiries` (name, email,
   company, message, page, status `new`/`handled`, created), `downloads` (slug, title, description,
@@ -63,4 +63,21 @@ enquiries with where each came from, and exports CSV.
 
 ## Implementation Notes
 
-_Filled in after shipping._
+- Tables `subscribers`, `enquiries`, `downloads`, `download_requests` in migration
+  `0017_audience`. The module is `apps/server/src/modules/audience`; the handbook page is
+  [Audience](../handbook/27-audience.md).
+- Confirm and unsubscribe tokens are an HMAC of the subscriber id with `BETTER_AUTH_SECRET`, so
+  every email keeps working; only hashes are stored. Rotating the secret breaks old links.
+- The email-link pages (`/email/confirm`, `/email/unsubscribe`, `/email/download`) post the
+  token instead of acting on a GET, so link scanners can't confirm or unsubscribe anyone.
+- One-click unsubscribe: `POST /api/audience/unsubscribe/one-click?token=` implements RFC 8058,
+  but Loops' transactional API can't set `List-Unsubscribe` headers. Templates get
+  `unsubscribeUrl` for their footer instead.
+- Over the per-IP limit (20 posts in 10 minutes across the three forms), the API answers 429
+  and the form says so, rather than pretending to succeed: the limit is shared by real people
+  behind one address, and silently dropping their signup would be worse. Honeypot and fill-time
+  rejections do look successful.
+- The template's guides page uses the `launch-checklist` download, which installing pages
+  doesn't create; Admin → Audience → Downloads offers to add it.
+- The landing pages' routes set their title and `noindex`; `email` is in `appPaths`, so the
+  server serves them as the noindex shell and robots.txt disallows them.

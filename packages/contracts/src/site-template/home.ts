@@ -590,7 +590,6 @@ const sections: BlockSpec[] = [
         { icon: "device", label: "Read the guides", href: sitemap.guides },
         { icon: "document", label: "Help & FAQs", href: sitemap.faqs },
       ],
-      email: "hello@example.com",
       formTitle: "Ask about the starter",
       nameLabel: "Full name*",
       namePlaceholder: "ex. Sam Taylor",
@@ -613,6 +612,7 @@ const sections: BlockSpec[] = [
       consent: "I accept the terms and conditions",
       termsHref: sitemap.terms,
       submit: "Send message",
+      successText: "We read every message and reply within a working day.",
     },
   },
   {

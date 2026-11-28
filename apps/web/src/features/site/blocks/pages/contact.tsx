@@ -1,49 +1,34 @@
 /*
  * The contact section, measured from the reference's "Free Consultation" on
  * its contact page: a card on the left (image, heading, a line of text and
- * contact links) and the form on the right in the grey frame. There is no
- * backend for the form: sending opens an email to the configured address
- * with the answers filled in.
+ * contact links) and the form on the right in the grey frame. The form posts
+ * to the server, which stores the enquiry and emails the owner
+ * (features/audience/contact-form.tsx).
  */
-import { ChevronDown } from "lucide-react";
-import { type FormEvent, useId } from "react";
+import {
+  ContactForm,
+  type ContactFormProps,
+  contactSuccessFields,
+} from "../../../audience/contact-form";
 import {
   EImage,
   EText,
   Reveal,
   SiteLink,
-  useBlockProp,
   useEditing,
 } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
-import { ButtonArrow, Glyph, type GlyphName } from "../../kit/glyph";
+import { Glyph, type GlyphName } from "../../kit/glyph";
 import { defineBlock } from "../../kit/ui";
 import { cx, Frame, imageField, linkFields, Section, WRAP } from "./shared";
 
 type Image = { src?: string; alt?: string };
-export type ContactIntroProps = {
+export type ContactIntroProps = ContactFormProps & {
   image?: Image;
   title?: string;
   text?: string;
   contacts?: { icon?: string; label?: string; href?: string }[];
-  /** Where the form's email goes. */
-  email?: string;
   formTitle?: string;
-  nameLabel?: string;
-  namePlaceholder?: string;
-  emailLabel?: string;
-  emailPlaceholder?: string;
-  companyLabel?: string;
-  companyPlaceholder?: string;
-  projectLabel?: string;
-  projectPlaceholder?: string;
-  topicLabel?: string;
-  topics?: { text?: string }[];
-  messageLabel?: string;
-  messagePlaceholder?: string;
-  consent?: string;
-  termsHref?: string;
-  submit?: string;
 };
 
 const contactIcons: GlyphName[] = [
@@ -53,56 +38,9 @@ const contactIcons: GlyphName[] = [
   "document",
   "device",
 ];
-const LABEL = "t-sm block";
-const LABEL_COLOR = { color: "rgba(77, 96, 100, 0.6)" };
-const INPUT =
-  "t-body h-[50px] w-full border-0 border-b bg-transparent py-4 pr-4 pl-0 outline-none placeholder:text-[color:rgba(77,96,100,0.6)] focus:border-[color:var(--ink-2)]";
-
-type TextKey =
-  | "nameLabel"
-  | "emailLabel"
-  | "companyLabel"
-  | "projectLabel"
-  | "namePlaceholder"
-  | "emailPlaceholder"
-  | "companyPlaceholder"
-  | "projectPlaceholder";
-const inputs: [string, TextKey, TextKey, string, boolean][] = [
-  ["name", "nameLabel", "namePlaceholder", "text", true],
-  ["email", "emailLabel", "emailPlaceholder", "email", true],
-  ["company", "companyLabel", "companyPlaceholder", "text", false],
-  ["project", "projectLabel", "projectPlaceholder", "text", false],
-];
-
 function ContactIntroView(props: ContactIntroProps) {
-  const { contacts = [], topics = [] } = props;
+  const { contacts = [] } = props;
   const editing = useEditing();
-  const id = useId();
-  const [email] = useBlockProp<string>("email");
-
-  function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (editing || !email) return;
-    const data = new FormData(event.currentTarget);
-    const value = (key: string) => String(data.get(key) ?? "").trim();
-    const label = (text: string | undefined, fallback: string) =>
-      (text || fallback).replace(/\*$/, "");
-    const lines = [
-      `${label(props.nameLabel, "Name")}: ${value("name")}`,
-      `${label(props.emailLabel, "Email")}: ${value("email")}`,
-    ];
-    if (value("company"))
-      lines.push(
-        `${label(props.companyLabel, "Company")}: ${value("company")}`,
-      );
-    if (value("project"))
-      lines.push(
-        `${label(props.projectLabel, "Website")}: ${value("project")}`,
-      );
-    lines.push("", value("message"));
-    const subject = value("topic") || props.formTitle || "Hello";
-    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
-  }
 
   return (
     <Section className="bg-white">
@@ -163,112 +101,7 @@ function ContactIntroView(props: ContactIntroProps) {
               className="flex flex-col gap-8 rounded-[2px] bg-white p-12 @max-[1280px]/page:gap-6 @max-[1280px]/page:p-7 @max-[810px]/page:gap-5 @max-[810px]/page:p-6"
               style={{ color: "var(--ink)" }}
             >
-              <EText path="formTitle" as="h2" className="t-h4" />
-              <form
-                onSubmit={send}
-                className="flex flex-col gap-5 @max-[810px]/page:gap-4"
-              >
-                <div className="grid grid-cols-2 gap-x-8 gap-y-5 @max-[1280px]/page:gap-x-6 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-4">
-                  {inputs.map(([name, label, placeholder, type, required]) => (
-                    <label
-                      key={name}
-                      htmlFor={`${id}-${name}`}
-                      className="flex flex-col"
-                    >
-                      <EText
-                        path={label}
-                        className={LABEL}
-                        style={LABEL_COLOR}
-                      />
-                      <input
-                        id={`${id}-${name}`}
-                        name={name}
-                        type={type}
-                        required={required && !editing}
-                        disabled={editing}
-                        placeholder={props[placeholder] ?? ""}
-                        className={INPUT}
-                        style={{ borderColor: "var(--line)" }}
-                      />
-                    </label>
-                  ))}
-                </div>
-                {topics.length > 0 && (
-                  <div className="relative">
-                    <select
-                      name="topic"
-                      aria-label={props.topicLabel || "Topic"}
-                      disabled={editing}
-                      defaultValue=""
-                      className={`${INPUT} cursor-pointer appearance-none`}
-                      style={{ borderColor: "var(--line)" }}
-                    >
-                      <option value="" disabled>
-                        {props.topicLabel}
-                      </option>
-                      {topics.map((topic, i) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: topics have no ids
-                        <option key={i} value={topic.text}>
-                          {topic.text}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2">
-                      <ChevronDown aria-hidden="true" size={18} />
-                    </span>
-                  </div>
-                )}
-                <label htmlFor={`${id}-message`} className="flex flex-col">
-                  <EText
-                    path="messageLabel"
-                    className={LABEL}
-                    style={LABEL_COLOR}
-                  />
-                  <textarea
-                    id={`${id}-message`}
-                    name="message"
-                    required={!editing}
-                    disabled={editing}
-                    placeholder={props.messagePlaceholder ?? ""}
-                    className={`${INPUT} h-[124px] resize-none`}
-                    style={{ borderColor: "var(--line)" }}
-                  />
-                </label>
-                <div className="flex flex-col gap-6 @max-[810px]/page:gap-4">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      required={!editing}
-                      disabled={editing}
-                      className="size-4 flex-none rounded-[2px] accent-[color:var(--ink-2)]"
-                      style={{ width: 16, height: 16 }}
-                    />
-                    <EText
-                      path="consent"
-                      className="t-sm"
-                      style={{ color: "var(--muted)" }}
-                    />
-                    {props.termsHref && (
-                      <SiteLink
-                        href={props.termsHref}
-                        aria-label="Read the terms"
-                        className="inline-flex"
-                        style={{ color: "var(--muted)" }}
-                      >
-                        <Glyph name="arrowUpRight" size={12} />
-                      </SiteLink>
-                    )}
-                  </label>
-                  <button
-                    type="submit"
-                    className="site-btn t-btn w-full justify-center rounded-[32px]"
-                    data-variant="dark"
-                  >
-                    <EText path="submit" placeholder="Send" />
-                    <ButtonArrow />
-                  </button>
-                </div>
-              </form>
+              <ContactForm editing={editing} {...props} />
             </div>
           </Frame>
         </Reveal>
@@ -304,7 +137,6 @@ const fields: Field[] = [
     make: () => ({ icon: "mail", label: "hello@example.com", href: "" }),
     max: 4,
   },
-  { type: "text", key: "email", label: "Send the form to (email)" },
   { type: "text", key: "formTitle", label: "Form heading" },
   { type: "text", key: "nameLabel", label: "Name label" },
   { type: "text", key: "namePlaceholder", label: "Name placeholder" },
@@ -329,6 +161,7 @@ const fields: Field[] = [
   { type: "text", key: "consent", label: "Consent" },
   { type: "href", key: "termsHref", label: "Terms page" },
   { type: "text", key: "submit", label: "Button" },
+  ...contactSuccessFields,
 ];
 
 export const ContactIntro = defineBlock(ContactIntroView, {

@@ -31,30 +31,7 @@ import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { overviewOptions } from "../analytics/queries";
 import { count, percent, shortDay } from "../experiments/queries";
-import { EmptyRow, ListToolbar } from "./list";
-
-function Tile({
-  label,
-  value,
-  hint,
-  children,
-}: {
-  label: string;
-  value: ReactNode;
-  hint?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="grid min-w-0 content-start gap-1 rounded-(--fr-radius) bg-(--fr-input) px-3 pt-2.5 pb-3">
-      <span className="text-(--fr-text-muted)">{label}</span>
-      <span className="truncate font-[550] text-[18px] text-foreground tabular-nums leading-6">
-        {value}
-      </span>
-      {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
-      {children && <div className="pt-2">{children}</div>}
-    </div>
-  );
-}
+import { EmptyRow, ListToolbar, Tile } from "./list";
 
 function Section({
   title,

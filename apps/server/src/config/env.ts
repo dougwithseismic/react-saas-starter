@@ -52,6 +52,32 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // The audience (PRD 35): the double opt-in confirmation, the gated
+  // download link and the contact form's notice to the owner. Unset, the
+  // link is logged in development and Admin → Audience warns.
+  LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LOOPS_DOWNLOAD_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LOOPS_ENQUIRY_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  // Where contact form enquiries are emailed. Unset, every admin gets them.
+  CONTACT_EMAIL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.email().optional(),
+  ),
+  // Copy confirmed subscribers to the Loops audience (with their signup
+  // source as `source`), and unsubscribe them there when they leave.
+  LOOPS_AUDIENCE_SYNC: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["true", "false"]).default("false"),
+  ),
   // The product's name, shown in authenticator apps (2FA) and passkey prompts.
   APP_NAME: z.preprocess(
     (value) => (value === "" ? undefined : value),

@@ -6,11 +6,10 @@ import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
 import { email, img } from "./common.js";
 
-/** The form's labels, topics and address, as the home page's form has them. */
+/** The form's labels, topics and messages, as the home page's form has them. */
 function formProps() {
   const consult = homeProps("ConsultForm");
   const keys = [
-    "email",
     "formTitle",
     "nameLabel",
     "namePlaceholder",
@@ -27,6 +26,8 @@ function formProps() {
     "consent",
     "termsHref",
     "submit",
+    "successTitle",
+    "successText",
   ];
   return Object.fromEntries(
     keys.filter((key) => key in consult).map((key) => [key, consult[key]]),
@@ -55,7 +56,6 @@ export const contactPage: TemplatePage = {
           { icon: "document", label: "Read the guides", href: sitemap.guides },
         ],
         ...formProps(),
-        email,
       },
     },
     {

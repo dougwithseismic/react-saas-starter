@@ -1,0 +1,30 @@
+/* The audience forms' few moving parts (PRD 35). */
+@layer components {
+  /* A state that replaces another (sent, already, error) settles in. */
+  .aud-in {
+    animation: aud-in 0.45s var(--ease-tween, ease-out) both;
+  }
+  @keyframes aud-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  /* The honeypot: present for bots, absent for people and screen readers. */
+  .aud-trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  /* The email in "we sent a link to …" may be long: let it wrap anywhere. */
+  .aud-address {
+    overflow-wrap: anywhere;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aud-in {
+      animation: none;
+    }
+  }
+}

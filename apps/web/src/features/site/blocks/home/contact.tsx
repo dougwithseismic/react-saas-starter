@@ -2,14 +2,17 @@
  * ConsultForm (the reference's "Free Consultation"), PostCards ("Blog") and
  * LetsTalk ("Footer CTA"). ConsultForm: a darkened image behind a heading,
  * buttons and contact links, beside a white form in the grey frame; the form
- * has no backend, so sending opens an email to the configured address with
- * the answers filled in. PostCards: a 64px heading and three post cards (a
+ * posts to the server, which stores the enquiry and emails the owner
+ * (features/audience/contact-form.tsx). PostCards: a 64px heading and three post cards (a
  * fourth shows only in the two-column tablet grid).
  * LetsTalk: 144px type that settles from twice its size over an image.
  */
 
-import { ChevronDown } from "lucide-react";
-import { type FormEvent, useId } from "react";
+import {
+  ContactForm,
+  type ContactFormProps,
+  contactSuccessFields,
+} from "../../../audience/contact-form";
 import {
   EImage,
   ELink,
@@ -17,10 +20,9 @@ import {
   Line,
   Reveal,
   SiteLink,
-  useBlockProp,
   useEditing,
 } from "../../kit/editable";
-import { ButtonArrow, Glyph, type GlyphName } from "../../kit/glyph";
+import { Glyph, type GlyphName } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
 import { HomeKicker, PAD_Y, textField, titleField, WRAP } from "./shared";
 
@@ -30,7 +32,7 @@ type Image = { src?: string; alt?: string };
 /* ------------------------------------------------------------------ */
 
 export type ConsultContact = { icon?: string; label?: string; href?: string };
-export type ConsultFormProps = {
+export type ConsultFormProps = ContactFormProps & {
   image?: Image;
   kicker?: string;
   title?: string;
@@ -38,24 +40,7 @@ export type ConsultFormProps = {
   primary?: Link;
   secondary?: Link;
   contacts?: ConsultContact[];
-  /** Where the form's email goes. */
-  email?: string;
   formTitle?: string;
-  nameLabel?: string;
-  namePlaceholder?: string;
-  emailLabel?: string;
-  emailPlaceholder?: string;
-  companyLabel?: string;
-  companyPlaceholder?: string;
-  projectLabel?: string;
-  projectPlaceholder?: string;
-  topicLabel?: string;
-  topics?: { text?: string }[];
-  messageLabel?: string;
-  messagePlaceholder?: string;
-  consent?: string;
-  termsHref?: string;
-  submit?: string;
 };
 
 const contactIcons: GlyphName[] = [
@@ -65,10 +50,6 @@ const contactIcons: GlyphName[] = [
   "document",
   "device",
 ];
-const LABEL = "t-sm block";
-const LABEL_COLOR = { color: "rgba(77, 96, 100, 0.6)" };
-const INPUT =
-  "t-body h-[50px] w-full border-0 border-b bg-transparent py-4 pr-4 pl-0 outline-none placeholder:text-[color:rgba(77,96,100,0.6)] focus:border-[color:var(--ink-2)]";
 
 function ContactLink({ i, item }: { i: number; item: ConsultContact }) {
   const icon = contactIcons.includes(item.icon as GlyphName)
@@ -86,34 +67,8 @@ function ContactLink({ i, item }: { i: number; item: ConsultContact }) {
 }
 
 function ConsultFormView(props: ConsultFormProps) {
-  const { contacts = [], topics = [] } = props;
+  const { contacts = [] } = props;
   const editing = useEditing();
-  const id = useId();
-  const [email] = useBlockProp<string>("email");
-
-  function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (editing || !email) return;
-    const data = new FormData(event.currentTarget);
-    const value = (key: string) => String(data.get(key) ?? "").trim();
-    const label = (text: string | undefined, fallback: string) =>
-      (text || fallback).replace(/\*$/, "");
-    const lines = [
-      `${label(props.nameLabel, "Name")}: ${value("name")}`,
-      `${label(props.emailLabel, "Email")}: ${value("email")}`,
-    ];
-    if (value("company"))
-      lines.push(
-        `${label(props.companyLabel, "Company")}: ${value("company")}`,
-      );
-    if (value("project"))
-      lines.push(
-        `${label(props.projectLabel, "Website")}: ${value("project")}`,
-      );
-    lines.push("", value("message"));
-    const subject = value("topic") || props.formTitle || "Hello";
-    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
-  }
 
   const [first, second, ...rest] = contacts;
   return (
@@ -215,142 +170,7 @@ function ConsultFormView(props: ConsultFormProps) {
               className="flex flex-col gap-8 rounded-[2px] bg-white p-12 @max-[1280px]/page:gap-6 @max-[1280px]/page:p-7 @max-[810px]/page:gap-5 @max-[810px]/page:p-6"
               style={{ color: "var(--ink)" }}
             >
-              <EText path="formTitle" as="h2" className="t-h4" />
-              <form
-                onSubmit={send}
-                className="flex flex-col gap-5 @max-[810px]/page:gap-4"
-              >
-                <div className="grid grid-cols-2 gap-x-8 gap-y-5 @max-[1280px]/page:gap-x-6 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-4">
-                  {(
-                    [
-                      ["name", "nameLabel", "namePlaceholder", "text", true],
-                      [
-                        "email",
-                        "emailLabel",
-                        "emailPlaceholder",
-                        "email",
-                        true,
-                      ],
-                      [
-                        "company",
-                        "companyLabel",
-                        "companyPlaceholder",
-                        "text",
-                        false,
-                      ],
-                      [
-                        "project",
-                        "projectLabel",
-                        "projectPlaceholder",
-                        "text",
-                        false,
-                      ],
-                    ] as const
-                  ).map(([name, label, placeholder, type, required]) => (
-                    <label
-                      key={name}
-                      htmlFor={`${id}-${name}`}
-                      className="flex flex-col gap-0"
-                    >
-                      <EText
-                        path={label}
-                        className={LABEL}
-                        style={LABEL_COLOR}
-                      />
-                      <input
-                        id={`${id}-${name}`}
-                        name={name}
-                        type={type}
-                        required={required && !editing}
-                        disabled={editing}
-                        placeholder={props[placeholder] ?? ""}
-                        className={INPUT}
-                        style={{ borderColor: "var(--line)" }}
-                      />
-                    </label>
-                  ))}
-                </div>
-                {topics.length > 0 && (
-                  <div className="relative">
-                    <select
-                      name="topic"
-                      aria-label={props.topicLabel || "Topic"}
-                      disabled={editing}
-                      defaultValue=""
-                      className={`${INPUT} cursor-pointer appearance-none`}
-                      style={{ borderColor: "var(--line)" }}
-                    >
-                      <option value="" disabled>
-                        {props.topicLabel}
-                      </option>
-                      {topics.map((topic, i) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: topics have no ids
-                        <option key={i} value={topic.text}>
-                          {topic.text}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={18}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2"
-                      style={{ color: "var(--ink)" }}
-                    />
-                  </div>
-                )}
-                <label
-                  htmlFor={`${id}-message`}
-                  className="flex flex-col gap-0"
-                >
-                  <EText
-                    path="messageLabel"
-                    className={LABEL}
-                    style={LABEL_COLOR}
-                  />
-                  <textarea
-                    id={`${id}-message`}
-                    name="message"
-                    required={!editing}
-                    disabled={editing}
-                    placeholder={props.messagePlaceholder ?? ""}
-                    className={`${INPUT} h-[124px] resize-none`}
-                    style={{ borderColor: "var(--line)" }}
-                  />
-                </label>
-                <div className="flex flex-col gap-6">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      required={!editing}
-                      disabled={editing}
-                      className="size-4 rounded-[2px] accent-[color:var(--ink-2)]"
-                    />
-                    <EText
-                      path="consent"
-                      className="t-sm"
-                      style={{ color: "var(--muted)" }}
-                    />
-                    {props.termsHref && (
-                      <SiteLink
-                        href={props.termsHref}
-                        aria-label="Read the terms"
-                        className="inline-flex"
-                        style={{ color: "var(--muted)" }}
-                      >
-                        <Glyph name="arrowUpRight" size={12} />
-                      </SiteLink>
-                    )}
-                  </label>
-                  <button
-                    type="submit"
-                    className="site-btn t-btn w-full justify-center rounded-[32px]"
-                    data-variant="dark"
-                  >
-                    <EText path="submit" placeholder="Send" />
-                    <ButtonArrow />
-                  </button>
-                </div>
-              </form>
+              <ContactForm editing={editing} {...props} />
             </div>
           </Reveal>
         </div>
@@ -392,7 +212,6 @@ export const ConsultForm = defineBlock(ConsultFormView, {
       make: () => ({ icon: "mail", label: "New contact", href: "/contact" }),
       max: 4,
     },
-    { type: "text", key: "email", label: "Send the form to" },
     { type: "text", key: "formTitle", label: "Form heading" },
     { type: "text", key: "nameLabel", label: "Name label" },
     { type: "text", key: "namePlaceholder", label: "Name hint" },
@@ -417,6 +236,7 @@ export const ConsultForm = defineBlock(ConsultFormView, {
     { type: "text", key: "consent", label: "Consent" },
     { type: "href", key: "termsHref", label: "Terms page" },
     { type: "text", key: "submit", label: "Send button" },
+    ...contactSuccessFields,
   ],
 });
 

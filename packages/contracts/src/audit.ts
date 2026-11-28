@@ -63,6 +63,11 @@ export const auditActions = {
   "topic.deleted": "Deleted a topic",
   "agent_tool.updated": "Changed an agent tool",
   "agent_tool.called": "Ran a write tool",
+  "enquiry.status_changed": "Changed an enquiry's status",
+  "subscriber.deleted": "Deleted a subscriber",
+  "download.created": "Created a download",
+  "download.updated": "Edited a download",
+  "download.deleted": "Deleted a download",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -88,6 +93,9 @@ export const auditTargetTypes = [
   "answer",
   "author",
   "topic",
+  "subscriber",
+  "enquiry",
+  "download",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

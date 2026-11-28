@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The launch checklist</title>
+    <style>
+      :root {
+        --ink: #0b2427;
+        --ink-2: #0d272c;
+        --muted: #4d6064;
+        --line: #dbdfdf;
+        --lime: #cef79e;
+        --paper: #f7f7f5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 16px/1.6 "DM Sans", ui-sans-serif, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 72px 24px 96px;
+      }
+      .kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .kicker::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-radius: 1px;
+        background: var(--lime);
+        outline: 1px solid var(--ink-2);
+      }
+      h1 {
+        margin: 16px 0 12px;
+        color: var(--ink-2);
+        font-size: clamp(36px, 7vw, 56px);
+        font-weight: 500;
+        letter-spacing: -0.03em;
+        line-height: 1.05;
+      }
+      .lede {
+        max-width: 560px;
+        margin: 0;
+        color: var(--muted);
+        font-size: 18px;
+      }
+      .print {
+        margin-top: 28px;
+        padding: 12px 22px;
+        border: 0;
+        border-radius: 32px;
+        background: var(--ink-2);
+        color: #fff;
+        font: inherit;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      section {
+        margin-top: 48px;
+        padding: 2px 2px 12px;
+        border-radius: 4px;
+        background: var(--line);
+        break-inside: avoid;
+      }
+      .card {
+        padding: 28px 32px 20px;
+        border-radius: 2px;
+        background: #fff;
+      }
+      h2 {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        margin: 0 0 8px;
+        color: var(--ink-2);
+        font-size: 22px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+      }
+      h2 span {
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 400;
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: grid;
+        grid-template-columns: 20px 1fr;
+        gap: 14px;
+        padding: 12px 0;
+        border-top: 1px solid var(--line);
+      }
+      li:first-child {
+        border-top: 0;
+      }
+      li::before {
+        content: "";
+        width: 18px;
+        height: 18px;
+        margin-top: 3px;
+        border: 1.5px solid var(--ink-2);
+        border-radius: 3px;
+      }
+      li strong {
+        display: block;
+        color: var(--ink-2);
+        font-weight: 500;
+      }
+      li small {
+        display: block;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      code {
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: var(--paper);
+        font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      footer {
+        margin-top: 48px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      @media print {
+        body {
+          background: #fff;
+        }
+        main {
+          padding: 0;
+        }
+        .print {
+          display: none;
+        }
+        section {
+          margin-top: 24px;
+          background: none;
+          padding: 0;
+        }
+        .card {
+          padding: 0;
+        }
+      }
+      @media (max-width: 600px) {
+        .card {
+          padding: 22px 20px 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">Free checklist</p>
+      <h1>The launch checklist</h1>
+      <p class="lede">
+        The checks we run before a product built on the starter goes live. Go
+        through it once on staging and once on production; each line takes
+        minutes, and each one has caught a real launch-day problem.
+      </p>
+      <button class="print" type="button" onclick="window.print()">
+        Print or save as PDF
+      </button>
+
+      <section>
+        <div class="card">
+          <h2>Auth <span>01</span></h2>
+          <ul>
+            <li>
+              <div>
+                <strong>Sign up, verify, sign out and sign back in</strong>
+                <small>With a real inbox, on a phone as well as a laptop.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Set a long, unique <code>BETTER_AUTH_SECRET</code></strong>
+                <small>Rotating it later signs everyone out and breaks emailed links.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong><code>BETTER_AUTH_URL</code> and <code>APP_ORIGIN</code> match the real domain</strong>
+                <small>A mismatch shows up as cookies that never stick.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Give yourself the admin role, and register a passkey</strong>
+                <small>Admin changes ask for it once step-up is on.</small>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="card">
+          <h2>Billing <span>02</span></h2>
+          <ul>
+            <li>
+              <div>
+                <strong>Live Stripe keys and prices are set</strong>
+                <small>And the test keys are gone from production.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>The webhook points at production and its secret matches</strong>
+                <small>Stripe's webhook is the only thing that writes subscription state.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Buy, upgrade, cancel and resume with a real card</strong>
+                <small>Then refund yourself from the Stripe dashboard.</small>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="card">
+          <h2>Email <span>03</span></h2>
+          <ul>
+            <li>
+              <div>
+                <strong><code>LOOPS_API_KEY</code> and every template id are set</strong>
+                <small>Admin → Audience warns about any that are missing.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>The sending domain has SPF, DKIM and DMARC</strong>
+                <small>Without them, confirmation emails land in spam.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Subscribe, confirm and unsubscribe once yourself</strong>
+                <small>And send a message through the contact form to <code>CONTACT_EMAIL</code>.</small>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="card">
+          <h2>Analytics <span>04</span></h2>
+          <ul>
+            <li>
+              <div>
+                <strong>Page views and events arrive from production</strong>
+                <small>Open the site in a private window and watch Admin → Analytics.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Your goals are set</strong>
+                <small>Sign-ups, purchases, subscriptions and enquiries.</small>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="card">
+          <h2>The site <span>05</span></h2>
+          <ul>
+            <li>
+              <div>
+                <strong>Every page is published, and the drafts you don't want are gone</strong>
+                <small>Check the header, footer and 404 page too.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Titles, descriptions and share images on every page</strong>
+                <small>Paste a few links into a chat app and look at the previews.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Terms and privacy say what you actually do</strong>
+                <small>Including the email you send and the analytics you keep.</small>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="card">
+          <h2>The deploy <span>06</span></h2>
+          <ul>
+            <li>
+              <div>
+                <strong><code>pnpm verify</code> is green on the commit you ship</strong>
+                <small>Lint, types, tests and the build.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Migrations ran, and the database is backed up</strong>
+                <small>Restore a backup once, so you know it works.</small>
+              </div>
+            </li>
+            <li>
+              <div>
+                <strong>Health check, error alerts and HTTPS are on</strong>
+                <small>And someone will see the alert at 3am.</small>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <footer>
+        Made with the React SaaS Starter. Replace this file with your own
+        download in Admin → Audience → Downloads.
+      </footer>
+    </main>
+  </body>
+</html>

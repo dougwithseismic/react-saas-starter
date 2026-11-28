@@ -10,6 +10,7 @@ import {
   siteTemplate,
 } from "@repo/contracts";
 import { AnswerCards } from "../answers/block";
+import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
@@ -26,6 +27,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   BookCall: BookCall as UserComponent<never>,
   // Answers library (PRD 34)
   AnswerCards: AnswerCards as UserComponent<never>,
+  EmailSignup: EmailSignup as UserComponent<never>,
+  GatedDownload: GatedDownload as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {

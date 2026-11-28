@@ -168,8 +168,10 @@ export const navProps = {
 
 export const footerProps = {
   newsletterTitle: "Get the release notes",
-  newsletterNote: "One email when a new version ships. Nothing else.",
-  newsletterEmail: "hello@example.com",
+  newsletterNote:
+    "One email when a new version ships. Nothing else, and you can unsubscribe in one click.",
+  newsletterButton: "Subscribe",
+  newsletterSource: "footer",
   socials: [
     { label: "GitHub", href: "https://github.com", icon: "github" },
     { label: "X", href: "https://x.com", icon: "x" },
