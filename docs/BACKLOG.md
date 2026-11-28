@@ -20,7 +20,8 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] A/B and multi-armed tests on site pages (PRD 22)
 - [x] Public changelog page reading from `CHANGELOG.md` (PRD 24)
 - [x] Deployed demo at https://starter.withseismic.com (API at api.starter, MCP at mcp.starter)
-- [ ] Docs: a getting-started guide that takes a stranger from clone to deployed in one sitting
+- [~] Docs: a getting-started guide that takes a stranger from clone to deployed in one sitting
+  (building since 2026-11-28, lead)
 
 ## Queue
 
@@ -44,8 +45,9 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 
 ## UX
 
-- [ ] Editor: an empty-state hint for every empty container, not only Split test arms
-- [ ] Results: export a test's daily numbers as CSV
+- [~] Editor: an empty-state hint for every empty container, not only Split test arms (building
+  since 2026-11-28, lead)
+- [~] Results: export a test's daily numbers as CSV (building since 2026-11-28, lead)
 
 ## Parking lot
 
