@@ -6,17 +6,20 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
 
 - **Status:** Running (since 2026-11-28).
 - **Ship rights:** on 2026-11-28 the user said "push it all brother", and `main` was pushed to
-  GitHub. Standing rights to push, merge and deploy without asking aren't confirmed: commit in
-  the worktree, merge into `main` locally, and ask before the next push or any deploy.
+  GitHub; later that day they asked for the starter.withseismic.com domains to be "all sorted"
+  and the push that deploys them went out. Standing rights aren't confirmed: commit in the
+  worktree, merge into `main` locally, and ask before the next push or any deploy.
   "Confirm ship rights" is under Needs you in `docs/BACKLOG.md`.
 - **Base branch:** `main`. Claims are made in `docs/BACKLOG.md` on the base branch.
 - **Deploy targets:** Railway project `react-saas-starter` (5e10994d-94a2-407d-b5b7-fba9ca0ad710),
   environment `production` (1ef231c6-3448-4b89-80f3-68bfd6a6d413), services `web`, `server` and
   `Postgres`. Pushes to `main` deploy `web` and `server` from GitHub; the result shows as commit
-  statuses. The web URL is https://web-production-77fc9.up.railway.app. On 2026-11-28 `server`
-  deploys had failed since 2026-11-01 with `ENOTFOUND postgres.railway.internal`, because the
-  `Postgres` service had no running deployment (its volume is intact). Restarting it needs the
-  user's OK. `README` documents the one-click Railway template.
+  statuses. The demo is at https://starter.withseismic.com, with https://api.starter.withseismic.com
+  (API and Scalar) and https://mcp.starter.withseismic.com (MCP), all custom domains on `web`
+  (port 8080). DNS is on Cloudflare (withseismic.com), CNAMEs and `_railway-verify` TXT records,
+  DNS only. `web` sets `API_HOST` and `MCP_HOST`; `server` sets `MCP_URL`, and `APP_ORIGIN` and
+  `BETTER_AUTH_URL` to https://starter.withseismic.com. On 2026-11-28 the `Postgres` service,
+  which had no deployment since 2026-11-01, was redeployed with its volume intact. `README` documents the one-click Railway template.
 - **The real surface:** the web app on :4300 and the API on :4301 locally (configs in
   `.claude/launch.json`), against Docker Postgres `saas-starter-pages-test` on 127.0.0.1:5499
   (`starter_dev`, `starter_test`). Check pages in the browser pane as text; hit the API with curl.
