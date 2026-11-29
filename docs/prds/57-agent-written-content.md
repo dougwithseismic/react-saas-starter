@@ -83,3 +83,11 @@ way (`get_page_text`, `save_page_translation`).
   Approval and the stale editor save refused; `setup.test.ts` for "Connect an agent"), web unit
   (`section-tests.test.ts`) and e2e (`experiments.spec.ts`, the panel and a mocked draft landing;
   `admin.spec.ts`, the changed-elsewhere notice and Reload).
+
+### In production (2026-11-29)
+
+- Live as e95bac7 (PR #36, rebase-merged with the trailing-slash fix f841e24).
+- `get_page_text` on `/` returns the home page's sections.
+- Admin → Agents lists `propose_section_test` and `save_page_translation` as off, and `write_variants` is gone.
+- Setup shows "Connect an agent" and doesn't mention Anthropic.
+- `/pricing/` 301s to `/pricing` (query kept), and `//evil.example/` 301s to `/evil.example`.
