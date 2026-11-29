@@ -75,7 +75,7 @@ export function Avatar({
 }
 
 /** The words of the search marked in a line of text. */
-function Marked({ text, words }: { text: string; words: string[] }) {
+export function Marked({ text, words }: { text: string; words: string[] }) {
   if (words.length === 0) return <>{text}</>;
   const pattern = new RegExp(
     `(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,

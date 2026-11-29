@@ -130,6 +130,26 @@ and no blank frame. Hydrating instead of replacing is in the backlog's parking l
 
 Development is unchanged: Vite serves the SPA and the browser renders everything.
 
+## Public docs
+
+Buyers read how the product works at `/docs` without signing in. Each doc is a Markdown file in
+`docs/public/NN-slug.md` with `title`, `summary`, `section` and an optional `updated` date in its
+frontmatter; the number orders it, the section groups it. The docs ship and version with the
+code, so a change goes live with the next server deploy (the image copies `docs/public`). The
+handbook stays internal.
+
+- `/docs` lists every doc by section, with a search. The search lives in the address (`?q=`), so
+  a shared search renders on the server too (with `noindex`); each result links to the heading
+  above its first match and shows the matching line.
+- `/docs/<slug>` shows the doc with every doc in a sidebar (with its own search; `/` focuses it),
+  "On this page" from 1280px, and the docs before and after it. On phones the sidebar and the
+  contents fold above the text.
+- The body renders with the answers' Markdown renderer, so raw HTML is never shown.
+- The index and each doc are in the sitemap, `llms.txt` and `llms-full.txt` (`docsSource`), with
+  share cards like any page.
+- The interactive API reference (Scalar) moved to `/docs/api`; the slugs `api` and `search` are
+  reserved.
+
 ## Where it lives
 
 - `packages/contracts/src/seo.ts`: `headFor`, `sitePageStructuredData`, `pageText`,
@@ -146,6 +166,9 @@ Development is unchanged: Vite serves the SPA and the browser renders everything
   `pageRedirectSchema`, `publicSiteSchema` (what `/api/pages` sends the site as `site`).
 - `apps/web/src/features/admin/site-settings.tsx`: the admin screen.
 - `deploy/Caddyfile`, `deploy/server.Dockerfile` (builds and copies `apps/web/dist-ssr`).
+- Public docs: `docs/public/`, `packages/contracts/src/docs.ts`,
+  `apps/server/src/modules/docs/service.ts` and `public-routes.ts` (`/api/docs`, the SEO
+  source), `apps/web/src/features/docs/`.
 - `apps/server/tests/unit/seo.test.ts`, `apps/server/tests/integration/site-settings.test.ts`,
   `apps/web/tests/e2e/site-settings.spec.ts`.
 
@@ -224,6 +247,14 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
 
 ```bash
 pnpm --filter @repo/server exec tsx --test tests/unit/seo.test.ts
+```
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/public-docs.test.ts
+```
+
+```bash
+cd apps/web && npx vitest run tests/public-docs.test.tsx && npx playwright test tests/e2e/public-docs.spec.ts
 ```
 
 In production, without JavaScript:

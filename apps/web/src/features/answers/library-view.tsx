@@ -22,7 +22,7 @@ import {
   TopicChips,
 } from "./ui";
 
-function SearchBox({
+export function SearchBox({
   q,
   onSearch,
   label,

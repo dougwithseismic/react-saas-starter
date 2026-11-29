@@ -14,7 +14,7 @@
 #
 # Optional hosts of their own, both pointed at this service:
 # - API_HOST (api.example.com): every path goes to the API, and / opens its
-#   reference at /docs.
+#   reference at /docs/api.
 # - MCP_HOST (mcp.example.com): the MCP endpoint at /, so agents connect to
 #   https://mcp.example.com. Set MCP_URL on the server to match.
 # Unset, they match nothing.
@@ -45,11 +45,11 @@
 
 	@api host {$API_HOST:api.invalid}
 	handle @api {
-		redir / /docs
+		redir / /docs/api
 		import api
 	}
 
-	@backend path /api /api/* /r/* /docs /docs/* /openapi.json /health /health/* /answers/rss.xml /changelog/rss.xml
+	@backend path /api /api/* /r/* /docs/api /openapi.json /health /health/* /answers/rss.xml /changelog/rss.xml
 	handle @backend {
 		import api
 	}

@@ -34,7 +34,7 @@ others.
    through `api`, `post` and `remove` in `apps/web/src/lib/api.ts`, which send cookies and parse
    the response with a Zod schema from `@repo/contracts`. Auth calls go through `authClient` in
    `apps/web/src/lib/auth-client.ts`.
-2. In development, Vite (`apps/web/vite.config.ts`) proxies `/api`, `/docs`, `/openapi.json` and
+2. In development, Vite (`apps/web/vite.config.ts`) proxies `/api`, `/docs/api`, `/openapi.json` and
    `/health` to `API_URL` (default `http://localhost:4301`). In production, Caddy
    (`deploy/Caddyfile`) does the same, so the app and the API share one origin.
 3. `apps/server/src/index.ts` reads the env, builds the services and serves `createApp` from
@@ -55,7 +55,7 @@ Errors come back as `{ error: { code, message, requestId } }` (`errorResponseSch
 
 Routes are declared with `createRoute` from `@hono/zod-openapi`, using schemas from
 `@repo/contracts`. `apps/server/src/modules/docs/routes.ts` serves `/openapi.json` (the app's
-routes merged with Better Auth's) and a Scalar reference at `/docs`. The web app does not use a
+routes merged with Better Auth's) and a Scalar reference at `/docs/api`. The web app does not use a
 generated client; it parses responses with the same contract schemas.
 
 ### State
@@ -169,5 +169,5 @@ for it in `design-system/components.tsx`.
 ## Check it
 
 - `pnpm verify`: lint, types, tests, builds.
-- `pnpm dev`, then open `http://localhost:4300/docs` to see every route in the OpenAPI document.
+- `pnpm dev`, then open `http://localhost:4300/docs/api` to see every route in the OpenAPI document.
 - `curl http://localhost:4301/health/ready` returns `{"status":"ready"}` once Postgres answers.

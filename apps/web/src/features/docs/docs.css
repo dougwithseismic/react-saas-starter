@@ -1,0 +1,152 @@
+/*
+ * The public docs (PRD 40) on the site template's tokens, beside the answers
+ * styles they share (rows, search, "On this page", the folds).
+ */
+@layer components {
+  /* The sidebar's search: a 44px pill with "/" to focus it. */
+  .site .docs-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    padding: 0 10px 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 100px;
+    background: #fff;
+    color: var(--muted);
+    transition: border-color 0.2s var(--ease-tween);
+  }
+  .site .docs-search:focus-within {
+    border-color: var(--ink);
+  }
+  .site .docs-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+  }
+  .site .docs-search input::placeholder {
+    color: var(--muted);
+    opacity: 0.8;
+  }
+  .site .docs-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .site .docs-search .docs-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 12px;
+    transition: opacity 0.2s var(--ease-tween);
+  }
+  .site .docs-search:focus-within .docs-key {
+    opacity: 0;
+  }
+
+  /* Every doc by section, on the same rail as "On this page". */
+  .site .docs-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .site .docs-nav ul {
+    margin-top: 10px;
+  }
+  .site .docs-nav a {
+    display: block;
+    padding: 6px 0 6px 14px;
+    border-left: 1px solid var(--line);
+    color: var(--muted);
+    transition:
+      color 0.2s var(--ease-tween),
+      border-color 0.2s var(--ease-tween);
+  }
+  .site .docs-nav a:hover {
+    color: var(--ink);
+  }
+  .site .docs-nav a[aria-current="page"] {
+    border-left: 2px solid var(--ink);
+    padding-left: 13px;
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  /* The index: sections in two columns of linked rows. */
+  .site .docs-section-number {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .site .docs-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 6px 24px;
+    padding: 18px 0;
+    border-top: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .site li:last-child > .docs-row {
+    border-bottom: 1px solid var(--line);
+  }
+  .site .docs-row .docs-title {
+    transition: color 0.2s var(--ease-tween);
+  }
+  .site .docs-row:hover .docs-title {
+    color: var(--deep-2);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+
+  /* Cards that lead on: previous and next, the API reference, a question. */
+  .site .docs-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+    padding: 20px 24px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink);
+    transition: border-color 0.2s var(--ease-tween);
+  }
+  .site .docs-card:hover {
+    border-color: var(--ink);
+  }
+  /* Previous on the left, next on the right, each aligned to its side. */
+  .site .docs-pager .docs-card:not([data-back]) {
+    align-items: flex-end;
+    text-align: right;
+  }
+  .site .docs-arrow {
+    flex: none;
+    transition: transform 0.25s var(--ease-tween);
+  }
+  .site :is(.docs-card, .docs-row):hover .docs-arrow {
+    transform: translateX(3px);
+  }
+  .site .docs-card[data-back]:hover .docs-arrow {
+    transform: translateX(-3px);
+  }
+
+  /* Two folds above a doc on phones share one rule between them. */
+  .site .article-fold + .article-fold {
+    border-top: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site .docs-arrow {
+      transition: none;
+    }
+  }
+}

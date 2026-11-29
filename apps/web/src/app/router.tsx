@@ -88,6 +88,15 @@ const AnswersTopicPage = lazyRouteComponent(
 const AnswersAuthorPage = lazyRouteComponent(
   () => import("../features/answers/author"),
 );
+// Public docs (PRD 40), rendered on the server like the answers.
+const DocsIndexPage = lazyRouteComponent(
+  () => import("../features/docs/index-page"),
+);
+const DocPage = lazyRouteComponent(() => import("../features/docs/doc-page"));
+const DocsNotFound = lazyRouteComponent(
+  () => import("../features/docs/not-found"),
+  "DocsNotFound",
+);
 const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
 const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
 
@@ -133,6 +142,8 @@ import {
 } from "../features/auth/search";
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
+import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
+import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { siteHead } from "../features/site/head";
 import { loadSite } from "../features/site/queries";
 import { presentSearch } from "../features/tools/params";
@@ -372,6 +383,28 @@ const answersAuthor = createRoute({
   component: AnswersAuthorPage,
   loader: ({ params }) => loadAuthor(params.slug),
   head: ({ loaderData }) => authorHead(loaderData),
+});
+// Public docs (PRD 40): the index with its search, and a doc.
+const docsCommon = {
+  getParentRoute: () => root,
+  pendingMs: 60_000,
+  notFoundComponent: DocsNotFound,
+} as const;
+const docsIndex = createRoute({
+  ...docsCommon,
+  path: "/docs",
+  component: DocsIndexPage,
+  validateSearch: (search) => publicDocsSearch.parse(search),
+  loaderDeps: ({ search }) => ({ q: search.q }),
+  loader: ({ deps }) => loadDocs(deps),
+  head: ({ loaderData }) => docsHead(loaderData),
+});
+const docRoute = createRoute({
+  ...docsCommon,
+  path: "/docs/$slug",
+  component: DocPage,
+  loader: ({ params }) => loadDoc(params.slug),
+  head: ({ loaderData }) => docHead(loaderData),
 });
 const authRoutes = (
   ["sign-in", "sign-up", "forgot-password", "reset-password"] as const
@@ -727,6 +760,8 @@ const routeTree = root.addChildren([
   answerRoute,
   answersTopic,
   answersAuthor,
+  docsIndex,
+  docRoute,
   emailConfirm,
   emailUnsubscribe,
   emailDownload,

@@ -136,7 +136,7 @@ Variables:
 | --- | --- | --- |
 | `RAILWAY_DOCKERFILE_PATH` | `deploy/web.Dockerfile` | Dockerfile for the web image. |
 | `PORT` | `8080` | Caddy serves plain HTTP here; Railway terminates TLS. |
-| `API_UPSTREAM` | `${{server.RAILWAY_PRIVATE_DOMAIN}}:${{server.PORT}}` | Where Caddy proxies `/api`, `/docs`, `/openapi.json` and `/health`. |
+| `API_UPSTREAM` | `${{server.RAILWAY_PRIVATE_DOMAIN}}:${{server.PORT}}` | Where Caddy proxies `/api`, `/docs/api`, `/openapi.json` and `/health`. |
 | `TRUSTED_PROXIES` | `0.0.0.0/0 ::/0` | Lets Caddy take the client address from Railway's `X-Real-IP`. See Client addresses. |
 
 Do not set `SITE_ADDRESS` on Railway. When it is unset, Caddy serves plain HTTP on `PORT` for any host name. The Compose deploy sets it to the public host so Caddy obtains certificates.
@@ -212,7 +212,7 @@ Optional hosts for the API and the MCP endpoint, added to `web` the same way:
 
 | Service | Variable | Value | Description |
 | --- | --- | --- | --- |
-| `web` | `API_HOST` | `api.<domain>` | Every path goes to the API; `/` redirects to `/docs`. |
+| `web` | `API_HOST` | `api.<domain>` | Every path goes to the API; `/` redirects to `/docs/api`. |
 | `web` | `MCP_HOST` | `mcp.<domain>` | `/` and `/mcp` reach `/api/mcp`, so agents connect to `https://mcp.<domain>`. |
 | `server` | `MCP_URL` | `https://mcp.<domain>` | The address Admin → Agents shows for the MCP endpoint. |
 

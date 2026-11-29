@@ -22,6 +22,8 @@ COPY --from=build --chown=node:node /workspace/apps/server/dist ./apps/server/di
 COPY --from=build --chown=node:node /workspace/packages/db/drizzle ./packages/db/drizzle
 # Admin → Docs reads the handbook's Markdown at run time.
 COPY --from=build --chown=node:node /workspace/docs/handbook ./docs/handbook
+# The public docs at /docs read docs/public the same way.
+COPY --from=build --chown=node:node /workspace/docs/public ./docs/public
 # The public changelog page reads CHANGELOG.md at run time.
 COPY --from=build --chown=node:node /workspace/CHANGELOG.md ./CHANGELOG.md
 COPY --from=build --chown=node:node /workspace/apps/web/dist-ssr ./apps/web/dist-ssr

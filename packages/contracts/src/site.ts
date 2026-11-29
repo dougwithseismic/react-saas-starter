@@ -112,6 +112,8 @@ export const reservedPaths = [
   "answers",
   "authors",
   "topics",
+  // Public docs (PRD 40)
+  "docs",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

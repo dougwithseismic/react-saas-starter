@@ -32,7 +32,7 @@ analytics and billing stay off until their variables are set.
 
 ### Caddy
 
-`deploy/Caddyfile` proxies `/api`, `/docs`, `/openapi.json` and `/health` to `API_UPSTREAM`
+`deploy/Caddyfile` proxies `/api`, `/docs/api`, `/openapi.json` and `/health` to `API_UPSTREAM`
 (default `server:4301`) and replaces `X-Forwarded-For` with the one client address it resolved.
 Files that exist in `/srv` are served from there. Every other path goes to the server with
 `X-Render-Request: 1`, which renders public pages and answers the shell for the app's paths. The
@@ -45,7 +45,7 @@ With `SITE_ADDRESS` set, Caddy obtains certificates for that host. Unset, it ser
 Two optional hosts get their own routes, matched before the rest:
 
 - `API_HOST` (for example `api.example.com`) sends every path to the API and redirects `/` to the
-  API reference at `/docs`.
+  API reference at `/docs/api`.
 - `MCP_HOST` (for example `mcp.example.com`) rewrites `/` and `/mcp` to `/api/mcp`, so agents
   connect to `https://mcp.example.com`. Set `MCP_URL` on the server to the same address and Admin
   → Agents shows it.

@@ -93,6 +93,12 @@ export const navProps = {
           href: sitemap.guide.deploy,
         },
         {
+          label: "Docs",
+          text: "How every part works, readable without signing in.",
+          icon: "layers",
+          href: sitemap.docs,
+        },
+        {
           label: "Blog",
           text: "Notes and updates from building the starter.",
           icon: "book",
@@ -204,6 +210,7 @@ export const footerProps = {
     {
       title: "Resources",
       links: [
+        { label: "Docs", href: sitemap.docs },
         { label: "Answers", href: sitemap.answers },
         { label: "Alternatives", href: sitemap.compare.alternatives },
         { label: "Blog", href: sitemap.blog },
