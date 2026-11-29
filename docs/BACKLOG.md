@@ -40,7 +40,8 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 24 — Public changelog page and "what's new" marker
 - [x] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
   action and the pricing layout, plus a sample-size estimate on the create dialog
-- [~] PRD 26 — Experiments dashboard (pushed 2026-11-28; flags aren't emailed yet)
+- [~] PRD 26 — Experiments dashboard (pushed 2026-11-28; flags aren't emailed yet: part B, a daily
+  flag email to admins, building since 2026-11-29, lead, migration 0020, ports 5420/5421)
 - [x] PRD 27 — Affiliate program, fleshed out: dashboards over time, campaign tags, link builder,
   per-affiliate rates, fraud flags, emails, an editable program page
 - [x] PRD 28 — Handbook for builders and their agents at Admin → Docs, with the agent tools page
