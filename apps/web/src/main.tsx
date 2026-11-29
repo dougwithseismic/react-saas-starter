@@ -43,6 +43,9 @@ if (element.hasAttribute("data-ssr")) {
   // As TanStack's own hydration does: the server drew the root route without
   // its Suspense wrappers, so the client must too.
   if (!held) router.ssr = { manifest: undefined };
+  // No view transition for the first load: the page is already on screen,
+  // and a cross-fade over it reads as a flash. Navigations keep theirs.
+  router.shouldViewTransition = false;
   void router.load().finally(() => {
     if (held) createRoot(element).render(app);
     else hydrateRoot(element, app);

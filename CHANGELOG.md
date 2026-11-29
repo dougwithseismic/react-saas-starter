@@ -2,6 +2,10 @@
 
 ## 2026-11-29
 
+### Pages open without flashing · Fixed
+- Signed-in admins saw the site redraw itself several times as it opened, replaying every entrance. It now draws once, and the Edit page toolbar appears beside it.
+- Opening the site no longer fades the whole page out and back in. Moving between pages keeps its cross-fade.
+
 ### Bring your existing site over with an agent (PRD 66) · New
 - Moving from Framer, Webflow or WordPress? Your agent, like Claude Code, reads your current
   site and rebuilds each page here from the site's blocks. No AI model runs on our side.

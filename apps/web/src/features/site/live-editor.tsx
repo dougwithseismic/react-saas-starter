@@ -86,16 +86,19 @@ type Handle = {
 export default function LiveSite({
   data,
   nav,
-  children,
+  page: visitorPage,
+  editing,
+  onEditing,
 }: {
   data: NonNullable<SiteResult>;
   nav: NavMode;
-  /** The page as visitors see it, shown whenever we aren't editing. */
-  children: ReactNode;
+  /** The page as visitors see it, kept up while an edit's drafts load. */
+  page: ReactNode;
+  editing: boolean;
+  onEditing: (editing: boolean) => void;
 }) {
   // A 401 or 403 here means the server doesn't see an admin: no tools.
   const pages = useQuery({ ...pagesOptions, retry: false });
-  const [editing, setEditing] = useState(false);
   const regions = useMemo(() => {
     if (!pages.data) return [];
     const idFor = (slug: string | undefined) =>
@@ -112,15 +115,17 @@ export default function LiveSite({
   }, [pages.data, data]);
   const page = pages.data?.pages.find((item) => item.slug === data.page.slug);
 
-  if (!pages.isSuccess || !page) return children;
+  // The visitor's page is drawn beside this, by the site, so these branches
+  // only add or swap the tools and never draw the page again.
+  if (!pages.isSuccess || !page) return null;
   if (editing)
     return (
       <TooltipProvider delayDuration={400}>
         <EditSession
-          fallback={children}
+          fallback={visitorPage}
           regions={regions}
           nav={nav}
-          onDone={() => setEditing(false)}
+          onDone={() => onEditing(false)}
         />
       </TooltipProvider>
     );
@@ -131,13 +136,12 @@ export default function LiveSite({
   );
   return (
     <TooltipProvider delayDuration={400}>
-      {children}
       <div
         role="toolbar"
         aria-label="Admin"
         className="fixed bottom-5 left-1/2 z-[60] flex w-max -translate-x-1/2 items-center gap-1.25 rounded-[calc(var(--fr-radius)+5px)] bg-panel p-1.25 text-foreground text-xs shadow-toolbar"
       >
-        <Button onClick={() => setEditing(true)}>
+        <Button onClick={() => onEditing(true)}>
           <Pencil />
           Edit {data.missing ? "not-found page" : "page"}
         </Button>

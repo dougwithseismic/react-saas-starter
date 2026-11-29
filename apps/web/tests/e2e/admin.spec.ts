@@ -531,7 +531,27 @@ test("an admin edits the live page in place and publishes it", async ({
     return route.fulfill({ json: draft });
   });
 
+  // The page is drawn once: the admin tools arriving must not draw it again
+  // (each redraw replayed the entrances, which read as flashes).
+  await page.addInitScript(() => {
+    const counts = { removed: 0 };
+    Object.assign(window, { __mainRemoved: counts });
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.removedNodes)
+          if (node instanceof HTMLElement && node.id === "main-content")
+            counts.removed += 1;
+    }).observe(document, { subtree: true, childList: true });
+  });
   await page.goto("/pricing");
+  await expect(page.getByRole("toolbar", { name: "Admin" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __mainRemoved: { removed: number } })
+          .__mainRemoved.removed,
+    ),
+  ).toBe(0);
   await page.getByRole("button", { name: "Edit page" }).click();
   const editing = page.getByRole("toolbar", { name: "Editing" });
   await expect(editing.getByRole("status")).toHaveText("Published");
