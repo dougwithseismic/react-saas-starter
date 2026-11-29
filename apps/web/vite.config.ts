@@ -33,8 +33,8 @@ export default defineConfig(({ mode }) => {
     // server image needs none of the web app's packages installed.
     ssr: { noExternal: true, target: "node" },
     build: {
-      // The client build writes a manifest so the server can link the CSS of
-      // the route chunks a page uses.
+      // The client build writes a manifest so the server can link its
+      // stylesheets on server-rendered pages.
       manifest: true,
     },
   };

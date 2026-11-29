@@ -2,6 +2,10 @@
 
 ## 2026-11-29
 
+### Site pages open styled, without a flash · Fixed
+- Every site page (home, pricing, answers, tools, docs, contact) first showed unstyled for a moment, then snapped to its look and replayed its entrance. Pages now arrive with their styles and play their entrance once.
+- Try it: open the home page in a new tab.
+
 ### The pricing page always shows today's prices · Fixed
 - The pricing page showed Team at $49 a month with 25 seats after Team moved to $10 a seat a
   month for up to 100 seats. Its plan cards now take their price, seats, projects and trial

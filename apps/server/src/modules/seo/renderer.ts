@@ -82,22 +82,19 @@ function json(value: unknown) {
 }
 
 type Manifest = Record<string, { css?: string[]; imports?: string[] }>;
-// The chunks a server-rendered page uses: the app and the site page. Lazy
-// chunks (the editor, admin screens) keep their styles until they load.
-const renderedChunks = ["index.html", "src/features/site/page.tsx"];
 
-/** Stylesheets of the given chunks and everything they import. */
-export function stylesFor(manifest: Manifest, keys: string[]) {
+/**
+ * Every stylesheet the web build made, the app's own first. A server-rendered
+ * page links them all, so it never paints before the site's styles arrive.
+ * They're small and scoped to the site; picking a page's own by chunk broke
+ * once the bundler merged the site page into a shared chunk, and the page
+ * painted unstyled, then snapped to its styles when its script loaded.
+ */
+export function stylesFor(manifest: Manifest) {
   const css = new Set<string>();
-  const seen = new Set<string>();
-  const visit = (key: string) => {
-    const chunk = manifest[key];
-    if (!chunk || seen.has(key)) return;
-    seen.add(key);
+  for (const file of manifest["index.html"]?.css ?? []) css.add(`/${file}`);
+  for (const chunk of Object.values(manifest))
     for (const file of chunk.css ?? []) css.add(`/${file}`);
-    for (const next of chunk.imports ?? []) visit(next);
-  };
-  for (const key of keys) visit(key);
   return [...css];
 }
 
@@ -179,7 +176,7 @@ export function createRenderer(options: Options) {
       const manifest = manifestResponse?.ok
         ? ((await manifestResponse.json()) as Manifest)
         : {};
-      const css = stylesFor(manifest, renderedChunks);
+      const css = stylesFor(manifest);
       template = { value: { html, css }, at: now() };
     } catch (error) {
       options.logger?.warn(
