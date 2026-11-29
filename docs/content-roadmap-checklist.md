@@ -32,7 +32,7 @@ rendering. Most of foundations 2 and 3 depend on this.
 - [x] A comparison page template ("X vs Y", "alternatives to Y")
 - [x] A library page: every answer page grouped by topic, with search
 - [x] FAQ: the `FaqList` block exists; it needs FAQPage structured data (below)
-- [ ] Public product docs (the handbook is admin-only and `/docs` is the API reference)
+- [x] Public product docs (the handbook is admin-only and `/docs` is the API reference; PRD 40)
   → Not started. Planned as PRD 40.
 - [x] Public changelog from `CHANGELOG.md`
 

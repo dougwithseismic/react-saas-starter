@@ -127,8 +127,8 @@ Built by the lead, one at a time, in this order.
   0025)
 - [x] PRD 49 — Show a variant to a segment without testing (live 2026-11-29, ac5440d, migration
   0026; device and source only)
-- [~] PRD 50 — Hydrate the server-rendered site instead of replacing it (building since
-  2026-11-29, lead, no migration)
+- [x] PRD 50 — Hydrate the server-rendered site instead of replacing it (live 2026-11-29, 9294cc3,
+  no migration; held pages still replaced)
 
 ## UX
 
