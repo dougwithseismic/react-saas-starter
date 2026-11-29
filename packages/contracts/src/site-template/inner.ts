@@ -2,6 +2,7 @@
 // pricing, guides, the blog, contact, legal and the not-found page.
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
+import { articleGuidePages } from "./pages/articles.js";
 import { blogPage, postPages } from "./pages/blog.js";
 import { changelogPage } from "./pages/changelog.js";
 import {
@@ -27,6 +28,7 @@ export const innerPages: TemplatePage[] = [
   pricingPage,
   guidesPage,
   ...guidePages,
+  ...articleGuidePages,
   blogPage,
   ...postPages,
   partnersPage,

@@ -5,8 +5,16 @@
  * reordered and trimmed.
  */
 import { useNode } from "@craftjs/core";
-import { isSafeUrl } from "@repo/contracts";
 import {
+  answerOutline,
+  countWords,
+  isSafeUrl,
+  markdownText,
+  pageLimits,
+  readingMinutes,
+} from "@repo/contracts";
+import {
+  Field as FormField,
   Input,
   PanelSection,
   PropertyRow,
@@ -20,12 +28,14 @@ import {
   Textarea,
 } from "@repo/ui";
 import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
-import { getPath, setPath } from "./editable";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { getPath, markdownFieldId, setPath } from "./editable";
 import { featureIconOptions } from "./glyph";
 
 export type Field =
   | { type: "text"; key: string; label: string; multiline?: boolean }
+  /** A Markdown body, in its own panel section; the canvas renders it live. */
+  | { type: "markdown"; key: string; label: string }
   /** { label, href } */
   | { type: "link"; key: string; label: string }
   /** A plain address string. */
@@ -161,6 +171,72 @@ function TextField({
         onCommit={(next) => setValue(next, 0)}
       />
     </PropertyRow>
+  );
+}
+
+function markdownSummary(markdown: string) {
+  const words = countWords(markdownText(markdown));
+  if (words === 0)
+    return "## for a section, ### under it, - for a list, > for a quote, [text](/pricing) for a link, ![alt](address) for an image. HTML isn't shown.";
+  const sections = answerOutline(markdown).length;
+  return [
+    `${words.toLocaleString("en-GB")} words`,
+    `${readingMinutes("", markdown)} min read`,
+    sections > 0 && `${sections} ${sections === 1 ? "section" : "sections"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * Markdown typed here shows on the canvas as it's typed: the box keeps a
+ * draft and commits it a beat after each pause (and on blur), so every pause
+ * is one undo step and autosave sees each commit. While it has focus the box
+ * keeps its draft, so the cursor never jumps; undo from elsewhere refreshes it.
+ */
+function MarkdownField({ path, label }: { path: string; label: string }) {
+  const { id: node } = useNode();
+  const [value, setValue] = usePath<string>(path);
+  const [draft, setDraft] = useState(value ?? "");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saved = useRef(value ?? "");
+  saved.current = value ?? "";
+  useEffect(() => {
+    if (document.activeElement !== box.current) setDraft(value ?? "");
+  }, [value]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const commit = (text: string) => {
+    clearTimeout(timer.current);
+    if (text !== saved.current) setValue(text, 0);
+  };
+  const id = markdownFieldId(node, path);
+  return (
+    <PanelSection title={label}>
+      <FormField
+        className="pl-1.25"
+        label="Markdown"
+        htmlFor={id}
+        hint={markdownSummary(draft)}
+      >
+        <Textarea
+          ref={box}
+          id={id}
+          rows={18}
+          value={draft}
+          maxLength={pageLimits.markdown}
+          spellCheck
+          onChange={(event) => {
+            const text = event.target.value;
+            setDraft(text);
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => commit(text), 250);
+          }}
+          onBlur={(event) => commit(event.target.value)}
+          className="min-h-80 font-mono text-[12px] leading-[1.6]"
+        />
+      </FormField>
+    </PanelSection>
   );
 }
 
@@ -478,6 +554,8 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 multiline={field.multiline}
               />
             );
+          case "markdown":
+            return <MarkdownField key={path} path={path} label={field.label} />;
           case "link":
             return (
               <div key={path}>
@@ -544,7 +622,7 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
   );
 }
 
-/** The panel: plain fields under "Content", then a section per list. */
+/** The panel: plain fields under "Content", then a section per list or Markdown body. */
 export function SchemaSettings({
   title,
   fields,
@@ -552,8 +630,10 @@ export function SchemaSettings({
   title: string;
   fields: Field[];
 }) {
-  const plain = fields.filter((field) => field.type !== "list");
-  const lists = fields.filter((field) => field.type === "list");
+  const own = (field: Field) =>
+    field.type === "list" || field.type === "markdown";
+  const plain = fields.filter((field) => !own(field));
+  const lists = fields.filter(own);
   return (
     <>
       {plain.length > 0 && (

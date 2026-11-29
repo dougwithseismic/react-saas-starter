@@ -17,6 +17,8 @@ export const sitemap = {
     addAPlan: "/guides/add-a-plan",
     addABlock: "/guides/add-a-page-block",
     deploy: "/guides/deploy-to-railway",
+    writeArticle: "/guides/write-an-article",
+    getFound: "/guides/get-found",
   },
   blog: "/blog",
   post: {

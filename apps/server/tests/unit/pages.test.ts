@@ -246,6 +246,22 @@ test("styles take whitelisted properties and plain values only", () => {
     assert.ok(!valid(withNode({ style })), JSON.stringify(style).slice(0, 80));
 });
 
+test("an Article's Markdown may run to a whole post, and no further", () => {
+  const content = starterPageContent("Hello");
+  const article = (props: Record<string, unknown>) => ({
+    ...content,
+    hero: { ...content.hero, type: { resolvedName: "Article" }, props },
+  });
+  const long = "x".repeat(pageLimits.string + 1);
+  assert.ok(pageContentSchema.safeParse(article({ markdown: long })).success);
+  assert.ok(!pageContentSchema.safeParse(article({ lead: long })).success);
+  assert.ok(
+    !pageContentSchema.safeParse(
+      article({ markdown: "x".repeat(pageLimits.markdown + 1) }),
+    ).success,
+  );
+});
+
 test("links and long text are checked inside primitives at any depth", () => {
   assert.ok(!valid(withNode({ href: "javascript:alert(1)" })));
   assert.ok(!valid(withNode({ image: { src: "data:image/png;base64,x" } })));

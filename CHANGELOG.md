@@ -2,6 +2,14 @@
 
 ## 2026-11-29
 
+### Write long posts in the page editor (PRD 39) · New
+- A new Article section takes Markdown: headings, lists, tables, quotes, links, images and code.
+  The page shows it formatted as you type, and the panel counts the words and minutes to read.
+- Articles with two or more sections get an "On this page" list beside the text, folded above it
+  on phones, with the section being read marked.
+- Two new guides use it: writing a long post, and getting found by search engines and assistants.
+- Try it: Admin → Pages, open a page, Insert → Article. Or read `/guides/write-an-article`.
+
 ### Old answer links keep working, and a changelog feed (PRD 41) · Improved
 - Renaming a published answer, a topic or an author sends anyone with the old link to the new
   address.

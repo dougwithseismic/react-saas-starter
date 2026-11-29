@@ -7,6 +7,7 @@ import { pageLimits } from "../../pages.js";
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
+import { articleGuideCards } from "./articles.js";
 import { ctaCard, facts, img } from "./common.js";
 
 type Card = {
@@ -255,7 +256,7 @@ export const guidesPage: TemplatePage = {
   slug: "guides",
   title: "Guides",
   description:
-    "Step-by-step guides to changing the starter: plans, page blocks and deploys.",
+    "Step-by-step guides to changing and running the starter: plans, page blocks, deploys, writing and getting found.",
   nav: "transparent",
   sections: [
     {
@@ -267,7 +268,7 @@ export const guidesPage: TemplatePage = {
         title: "Guides",
       },
     },
-    { block: "CaseGrid", props: { cards } },
+    { block: "CaseGrid", props: { cards: [...cards, ...articleGuideCards] } },
     {
       block: "GatedDownload",
       props: {

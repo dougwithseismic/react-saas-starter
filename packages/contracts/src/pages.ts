@@ -26,7 +26,13 @@ export const pageComponentNames = [
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
-export const pageLimits = { nodes: 1500, string: 10_000, title: 200 } as const;
+/** `markdown` props (the Article block's body) hold a whole post. */
+export const pageLimits = {
+  nodes: 1500,
+  string: 10_000,
+  markdown: 60_000,
+  title: 200,
+} as const;
 
 // Links and images may point at the web, an address on this site, an email
 // address or an anchor. Anything else (javascript:, data:) is refused, and so
@@ -46,7 +52,8 @@ function propIssues(value: unknown, key: string, depth = 0): Issue[] {
   if (depth > 8) return value === undefined || value === null ? [] : ["unsafe"];
   if (typeof value === "string") {
     const issues: Issue[] = [];
-    if (value.length > pageLimits.string) issues.push("long");
+    const max = key === "markdown" ? pageLimits.markdown : pageLimits.string;
+    if (value.length > max) issues.push("long");
     if (urlProps.has(key) && !isSafeUrl(value)) issues.push("unsafe");
     return issues;
   }

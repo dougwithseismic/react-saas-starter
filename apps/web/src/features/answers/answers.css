@@ -250,6 +250,42 @@
     padding-left: 27px;
   }
 
+  /* The Article block's "On this page", folded above the text below 1280px. */
+  .site .article-fold {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .site .article-fold > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+  }
+  .site .article-fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .site .article-fold > summary::after {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: 4px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform 0.2s var(--ease-tween);
+  }
+  .site .article-fold[open] > summary::after {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .site .article-fold .answers-toc {
+    padding-bottom: 16px;
+  }
+
   @container page (max-width: 809.98px) {
     .site .answer-body {
       font-size: 16px;

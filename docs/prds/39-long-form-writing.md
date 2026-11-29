@@ -24,4 +24,22 @@ composed blocks. Today Markdown with a preview exists only in the answer editor.
 
 ## Implementation Notes
 
-Filled in after shipping.
+Built 2026-11-29 by the lead.
+
+- Block: `Article` (`apps/web/src/features/site/blocks/article.tsx`), in `siteBlockNames` and
+  `siteResolver`. Props `kicker`, `title` (h1), `lead`, `markdown`, `contents`, `readingTime`.
+  Renders with `AnswerMarkdown` (`skipHtml`), so it is server-rendered with the page; "On this
+  page" (`features/answers/outline.tsx`, moved out of the answer view) beside the text from 1280px,
+  a `<details>` fold above it below that.
+- Editor: a `markdown` field type (`MarkdownField` in `kit/fields.tsx`) in its own panel section,
+  committing 250 ms after each pause and on blur (a throttled `setProp` would re-render the
+  Markdown on every keystroke), with words, minutes and sections under it. Double-clicking the
+  body on the canvas focuses the box; links in the body don't navigate inside the editor.
+- Limit: `markdown` props may hold `pageLimits.markdown` (60,000) characters; other strings keep
+  10,000.
+- Template: `guides/write-an-article` and `guides/get-found` (`site-template/pages/articles.ts`),
+  added to the guides index (six cards). Blog posts and the three CaseStudy guides stay as they
+  are: their cover images, steps and figures read better in their own blocks.
+- Tests: `apps/web/tests/article.test.tsx` (server render: h1, heading ids, contents links, table,
+  no script), `e2e/article.spec.ts` (contents beside or folded, raw HTML ignored, typing shows on
+  the canvas and autosaves), `apps/server/tests/unit/pages.test.ts` (the Markdown limit).

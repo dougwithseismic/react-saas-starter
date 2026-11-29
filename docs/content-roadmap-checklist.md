@@ -23,9 +23,10 @@ rendering. Most of foundations 2 and 3 depend on this.
 - [x] An answer page type: one buyer question per page, the direct answer at the top, body, author,
   published and updated dates, tags and draft or published status (today `guides` and `blog` are
   seeded template pages in `packages/contracts/src/site-template/pages/`)
-- [~] Long-form writing a non-developer can do: markdown or rich text inside the editor, not
+- [x] Long-form writing a non-developer can do: markdown or rich text inside the editor, not
   only composed blocks
-  → Markdown lives only in the answer editor; pages have no long-form block. Planned as PRD 39.
+  → The Article block (PRD 39): Markdown in the page editor, shown as it's typed, with "On this
+  page" from its headings.
 - [x] A case study type: client, the problem, what was done, the result with numbers, and a
   permission flag that keeps it unpublished until the client agrees
 - [x] A comparison page template ("X vs Y", "alternatives to Y")
