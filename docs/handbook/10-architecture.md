@@ -146,6 +146,8 @@ for it in `design-system/components.tsx`.
 ### Add a web route
 
 1. Add the screen under `apps/web/src/features/<area>/` and import it with `lazy` in `router.tsx`.
+   A tab still on the previous build can't load the new file after a deploy; `main.tsx` catches
+   Vite's `vite:preloadError` and reloads the tab once (at most every 10 seconds) onto the new build.
 2. Create the route with `createRoute` under `publicRoute`, `protectedRoute` (requires a session
    and finished onboarding, and renders inside the app shell) or `adminRoute`, and add it to
    `routeTree`. Add it to the sidebar in `features/shell/app-shell.tsx` if people should find it there.

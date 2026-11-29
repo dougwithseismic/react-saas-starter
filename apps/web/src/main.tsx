@@ -6,6 +6,19 @@ import { router } from "./app/router";
 import { queryClient } from "./lib/query-client";
 import "./app/styles.css";
 
+// A tab opened before a deploy still runs the old build, whose code-split
+// files the new build has replaced: the next page it lazy-loads 404s and
+// draws nothing. Reload once instead, onto the new build. The timestamp
+// keeps a file that is really missing from reloading in a loop.
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "stale-build-reload";
+  const last = Number(sessionStorage.getItem(key) ?? 0);
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 const element = document.getElementById("root");
 if (!element) throw new Error("Root element is missing");
 

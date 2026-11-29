@@ -2,6 +2,10 @@
 
 ## 2026-11-29
 
+### Tabs left open through an update keep working · Fixed
+- A tab opened before we shipped an update used to show an empty page on its next click. It
+  now reloads onto the new version by itself.
+
 ### Send sign-ups, payments and more to Zapier, Make or your server (PRD 67) · New
 - Add a webhook address and pick what to send: new sign-ups, a customer's first payment,
   finished tests, contact-form enquiries and approved affiliates. Each one is posted as it
