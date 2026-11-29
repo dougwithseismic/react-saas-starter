@@ -266,6 +266,19 @@ export const auditRules: AuditRule[] = [
     action: "affiliate.link_deleted",
     target: { type: "affiliate", param: "affiliateId" },
   },
+  // Coupon codes (PRD 45).
+  {
+    method: "POST",
+    path: "/api/admin/affiliates/{affiliateId}/coupons",
+    action: "affiliate.coupon_created",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/affiliates/{affiliateId}/coupons/{couponId}",
+    action: "affiliate.coupon_updated",
+    target: { type: "affiliate", param: "affiliateId" },
+  },
   // Answers library (PRD 34).
   {
     method: "POST",

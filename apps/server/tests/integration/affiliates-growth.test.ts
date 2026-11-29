@@ -83,6 +83,9 @@ test("affiliate growth: tags, dashboards, rates, flags and emails", {
     async findInvoiceForPayment(paymentIntentId) {
       return paymentInvoices.get(paymentIntentId) ?? null;
     },
+    async invoicePromotionCodes() {
+      return [];
+    },
   };
   const affiliates = createAffiliates(db, env, {
     terms: { ...affiliateTerms, payoutMinimums: {} },

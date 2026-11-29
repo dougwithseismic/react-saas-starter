@@ -72,6 +72,14 @@ type Options = {
     tx: BillingTransaction,
     affiliateId: string,
   ) => Promise<void>;
+  // Credits the organisation to the affiliate whose coupon code the invoice
+  // used, before the commission is worked out (PRD 45). May return a check
+  // to run once the webhook commits.
+  attributeCoupon?: (
+    tx: BillingTransaction,
+    organizationId: string,
+    promotionCodes: string[],
+  ) => Promise<(() => void) | undefined>;
 };
 
 // The rate an affiliate earned at, at a moment: the latest rate an admin set
@@ -170,6 +178,7 @@ export function commissionHooks({
   logger,
   onEarned,
   checkRefundRate,
+  attributeCoupon,
 }: Options): BillingHooks {
   function isolated<T extends { eventId: string; invoiceId: string }>(
     step: string,
@@ -210,6 +219,16 @@ export function commissionHooks({
     tx: BillingTransaction,
     context: BillingHookContext,
   ) {
+    // A code is credited even on an invoice with nothing to pay (a trial, or
+    // a 100% discount), which may be the only one that carries it.
+    if (attributeCoupon && event.promotionCodes?.length) {
+      const check = await attributeCoupon(
+        tx,
+        event.organizationId,
+        event.promotionCodes,
+      );
+      if (check) context.afterCommit(check);
+    }
     if (event.amountPaid <= 0) return; // A trial or fully credited invoice.
     await lockInvoice(tx, event.invoiceId);
     const [referral] = await tx

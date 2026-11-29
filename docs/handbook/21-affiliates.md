@@ -1,6 +1,6 @@
 ---
 title: Affiliates
-summary: The affiliate program, from application and referral link through groups with their own rates, invites, short links, campaign tags, attribution, commissions on paid invoices, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
+summary: The affiliate program, from application and referral link through groups with their own rates, invites, short links, coupon codes, campaign tags, attribution, commissions on paid invoices, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
 area: Product
 order: 21
 ---
@@ -19,7 +19,10 @@ Affiliates belong to **groups**, each a plan with its own rate, cookie length, w
 (review, automatic approval or invite only), landing page and short-link allowance. Each group
 has a join link (`/affiliates?group=<slug>`), and admins can invite people by email straight
 into a group. Affiliates get a short main link (`/r/<code>`) and can make named short links
-(`/r/<key>`) to any page, deep links included.
+(`/r/<key>`) to any page, deep links included. Where links don't work (podcasts, video), a
+group can offer **coupon codes**: an affiliate makes a code like `ADA20`, a customer types it at
+checkout for the group's discount, and the organisation is credited to the affiliate, cookie or
+not.
 
 Affiliates get a dashboard with 30-day trends, conversion, balances, a link builder, their
 short links and per-tag numbers, and emails when their application is decided, they earn and
@@ -52,6 +55,7 @@ writes it with a membership row). Migration `0009` seeds the default group with 
 | `applications` | `review` (an admin decides), `auto` (approved on applying) or `invite` (only invitees join; anyone else gets 403) |
 | `landingPath` | where the main short link `/r/<code>` lands |
 | `maxLinks` | how many short links a member may make themselves (0 to 100); admins aren't limited |
+| `couponDiscount` | what a member's coupon code gives the customer: `percentOff` (1 to 100) and `months` (1 to 36, or null for every payment), or null for no codes |
 
 Exactly one group is the default (a partial unique index on `is_default`). Making another the
 default only changes where new affiliates land: everyone in the old default stays there, on its
@@ -115,6 +119,43 @@ letters, digits and `-` (`linkKeySchema`), unique across links and affiliate cod
 link stops it working and keeps its key used, so an address already shared never starts
 counting for someone else. Known crawlers and link previewers (`isBot`) are redirected without
 a visit or a cookie; an unknown key or a paused affiliate's link goes to the home page.
+**Coupon codes** (PRD 45, `coupons.ts`, table `affiliate_coupons`). A code is a Stripe
+promotion code on a Stripe coupon for the group's `couponDiscount`. The coupon is made with the
+group's first code and its id kept in `affiliate_groups.stripe_coupon_id`; changing the discount
+clears it, so the next code makes a new coupon and codes made before keep their discount (each
+row stores its own). Codes are 3 to 20 letters and digits, stored upper case
+(`couponCodeSchema`), unique across everyone, at most `couponLimit` (5) per affiliate, and only
+an approved affiliate can have one. Stripe calls go through `PromotionGateway`
+(`billing/stripe.ts`), with idempotency keys built from everything sent, so a retried request
+doesn't make a second coupon or code; Stripe saying a code exists is a 409, anything else a
+502. Promotion codes are restricted to first-time customers (`first_time_transaction`), so a
+code can't be used on an existing customer's renewal. The group's coupon id is only saved while
+the group still has the discount it was made for, and a coupon deleted in Stripe is forgotten
+and made again. If saving a code fails after Stripe made it, the code is turned off in Stripe. Without
+`STRIPE_SECRET_KEY` codes can be listed but not made (`available: false`, 503 on create).
+Affiliates use `GET/POST /api/affiliates/me/coupons` and `PATCH .../{couponId}` (`{ active }`);
+admins use the same under `/api/admin/affiliates/{affiliateId}/coupons` (audited).
+
+Billing reads the promotion codes off each paid invoice, including invoices with nothing to
+pay (a trial or a 100% discount), which may be the only one carrying the code (`InvoicePaid.promotionCodes`; when
+Stripe sends a discount as a bare id the invoice is fetched once with its discounts expanded,
+before the webhook transaction). The commission listener calls `coupons.attribute` after
+locking the invoice: a code of an approved affiliate credits the organisation to them with
+`source: "coupon"` and `coupon_id`, replacing a cookie or sign-up attribution, but only until
+the organisation's first payment. An attribution that has earned stays, nobody is credited
+through their own organisation's invoice, and a referral an admin reversed stays reversed when
+the same affiliate's code comes along. A referral a code makes for a new affiliate gets the
+same self-referral check as a sign-up through a link, after the webhook commits. The campaign tag is kept only when the code's
+affiliate is the one already credited. A code's customer count is the organisations credited
+through it.
+
+Codes stop when their affiliate does: `coupons.sweep` turns off in Stripe every active code
+whose affiliate isn't approved (suspended, closed, or with a deleted account). It runs in the
+background after every decision, at boot and every 5 minutes, so a call Stripe refused is tried
+again. A reinstated affiliate's codes stay off until they or an admin turn them back on.
+Setting a group's discount to none stops new codes only: codes already said on a podcast keep
+working, so turn those off one by one if they must stop.
+
 Affiliates manage theirs at `/api/affiliates/me/links` (approved only); admins manage anyone's
 at `/api/admin/affiliates/{affiliateId}/links`.
 
@@ -252,7 +293,9 @@ shows the dashboard (`features/affiliates/dashboard.tsx`): trend tiles, conversi
 and next payout, their rate and where it comes from, the main short link and link builder
 (approved only: pick a published page, add a tag, copy), the short links panel
 (`features/affiliates/links.tsx`: make, copy, repoint and delete links, each with its numbers,
-up to the group's limit), the campaign tag table and email switches.
+up to the group's limit), the coupon codes panel (`features/affiliates/coupons.tsx`: a first
+code suggested from their name and the discount, each code with its discount, customers and an
+on/off switch), the campaign tag table and email switches.
 
 Admins use `/admin/affiliates` (`features/admin/affiliates.tsx`) with tabs `overview` (the
 default), `applications`, `affiliates`, `groups`, `invites`, `commissions`, `statement` and
@@ -263,7 +306,7 @@ default), `applications`, `affiliates`, `groups`, `invites`, `commissions`, `sta
 | `?tab=groups` | every group with its terms, members and join link, and the new-group form |
 | `?tab=groups&group=<id>` | one group: settings, make default, archive or restore, members, rate history |
 | `?tab=affiliates&group=<id>`, `?tab=applications&group=<id>` | the list narrowed to one group |
-| `?tab=affiliates&selected=<id>` | one affiliate: group, rate editor, rate history, flags, short links, tags |
+| `?tab=affiliates&selected=<id>` | one affiliate: group, rate editor, rate history, flags, short links, coupon codes, tags |
 | `?tab=invites` | the invite form and every invite with its state, link and withdraw button |
 
 Applications can be approved into another group from the row. The groups and invites tabs live
@@ -288,6 +331,7 @@ from Admin → Pages → Install site template.
 - `apps/server/src/modules/affiliates/commissions.ts`: `commissionHooks`, `rateAt`, `approveDueCommissions`, refund maths, referred payments.
 - `apps/server/src/modules/affiliates/groups.ts`: groups, the default group, effective terms, moves, rate history.
 - `apps/server/src/modules/affiliates/links.ts`: short links, `isBot`, resolving `/r/<key>`.
+- `apps/server/src/modules/affiliates/coupons.ts`: coupon codes in Stripe, the sweep, and crediting an organisation from a paid invoice's code.
 - `apps/server/src/modules/affiliates/invites.ts`: invites, their states and acceptance.
 - `apps/server/src/modules/affiliates/referrals.ts`: the `affiliate_ref` cookie and its tag, visits, sign-up and organisation attribution, account closing.
 - `apps/server/src/modules/affiliates/flags.ts`: email and address signals, the refund-rate check, dismiss and reverse.
@@ -330,7 +374,8 @@ from Admin → Pages → Install site template.
 
 1. Open Admin → Affiliates → Groups and fill in the new-group form: name, slug, description,
    own rate and cookie (unticked means the terms), how people join, where the main link lands
-   and how many short links each member gets.
+   how many short links each member gets, and whether members can make coupon codes and for
+   what discount.
 2. You land on the group's page. Copy its join link and share it, or send invites from the
    Invites tab.
 3. Change the settings there later; a new rate applies to invoices paid from then on. To make
@@ -395,6 +440,10 @@ from Admin → Pages → Install site template.
   after commit and never fail the work.
 - Flags are for an admin to judge. Don't reject or reverse automatically.
 - Never reassign an organisation's attribution once written; voiding it is the only change.
+  The one exception: before the organisation's first payment, a paid invoice with an approved
+  affiliate's coupon code credits that affiliate (PRD 45). Once it has paid, it stays.
+- Coupon codes live in Stripe. Turn one off through `PromotionGateway`, never only in the
+  database, and let the sweep catch affiliates who stop being approved.
 - A campaign tag that doesn't parse is dropped, never a reason to refuse the visit.
 - A short link only ever points at a path on this site. Never let a destination be a full URL:
   `/r/` would become an open redirect.
@@ -417,12 +466,16 @@ from Admin → Pages → Install site template.
   route. `tests/integration/affiliate-groups.test.ts` covers groups, rate precedence across
   group changes, moves and own rates, auto and invite-only joining, invites end to end, short
   links (limits, validation, the `/r/` redirect, its cookie and bots) and archiving and the
-  default switch. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
+  default switch. `tests/integration/affiliate-coupons.test.ts` covers coupon codes with Stripe
+  faked: one coupon per discount, taken codes, a code beating a cookie, a paid organisation not
+  switching, expanded and bare discounts, an affiliate's own organisation, the switch, and
+  suspension turning codes off. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
   commissions across the shared database.
 - `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx tests/affiliates-groups.test.tsx`
   and `pnpm --filter @repo/web exec playwright test tests/e2e/affiliates.spec.ts` (tagged
   visit, application, admin payout, the affiliate dashboard and link builder, the admin
-  overview, flag dismissal and rate change, applying through a join link, and making a group).
+  overview, flag dismissal and rate change, applying through a join link, making a group with
+  coupon codes, and making and turning off a coupon code).
 - By hand: make yourself an admin (`UPDATE "user" SET role = 'admin' WHERE email = '...';`),
   apply at `/affiliates` with a second account, approve it at `/admin/affiliates`, build a link
   with a tag on its dashboard, then open the link in a private window and sign up. The

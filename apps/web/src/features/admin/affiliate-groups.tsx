@@ -10,6 +10,7 @@ import {
   type CreateGroup,
   createGroupSchema,
   createInviteSchema,
+  describeDiscount,
   type GroupApplicationMode,
   type GroupDetail,
   groupApplicationModes,
@@ -51,6 +52,9 @@ function groupSummary(group: AffiliateGroup) {
     applicationModeLabels[group.applications],
     `lands on ${group.landingPath}`,
     `${plural(group.maxLinks, "short link")} each`,
+    group.couponDiscount
+      ? `codes give ${describeDiscount(group.couponDiscount)}`
+      : "no coupon codes",
   ].join(" · ");
 }
 
@@ -69,12 +73,14 @@ function GroupForm({
 }) {
   const [ownRate, setOwnRate] = useState(Boolean(group?.rate));
   const [ownCookie, setOwnCookie] = useState(group?.cookieDays != null);
+  const [codes, setCodes] = useState(Boolean(group?.couponDiscount));
   const [error, setError] = useState("");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (key: string) => String(form.get(key) ?? "");
     const months = text("commissionMonths").trim();
+    const couponMonths = text("couponMonths").trim();
     const input = {
       name: text("name"),
       ...(group ? {} : { slug: text("slug") }),
@@ -89,6 +95,12 @@ function GroupForm({
       applications: text("applications") as GroupApplicationMode,
       landingPath: text("landingPath"),
       maxLinks: Number(text("maxLinks")),
+      couponDiscount: codes
+        ? {
+            percentOff: Number(text("couponPercent")),
+            months: couponMonths === "" ? null : Number(couponMonths),
+          }
+        : null,
     };
     const parsed = (group ? updateGroupSchema : createGroupSchema).safeParse(
       input,
@@ -200,6 +212,45 @@ function GroupForm({
           </label>
         )}
       </fieldset>
+      <fieldset className="grid gap-2">
+        <legend>Coupon codes</legend>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 flex-none"
+            checked={codes}
+            onChange={(event) => setCodes(event.target.checked)}
+          />
+          Members can make coupon codes for podcasts and video
+        </label>
+        {codes && (
+          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+            <label>
+              Percent off for the customer
+              <input
+                name="couponPercent"
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                defaultValue={group?.couponDiscount?.percentOff ?? 10}
+                required
+              />
+            </label>
+            <label>
+              Months it lasts (blank for every payment)
+              <input
+                name="couponMonths"
+                type="number"
+                min={1}
+                max={36}
+                step={1}
+                defaultValue={group?.couponDiscount?.months ?? ""}
+              />
+            </label>
+          </div>
+        )}
+      </fieldset>
       <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
         <label>
           How people join
@@ -246,7 +297,8 @@ function GroupForm({
       </Button>
       <p className="helper">
         A new rate applies to commission earned from now on. Commission already
-        earned keeps its rate. An affiliate's own rate beats the group's.
+        earned keeps its rate. An affiliate's own rate beats the group's. A new
+        discount applies to codes made from now on; existing codes keep theirs.
       </p>
     </form>
   );

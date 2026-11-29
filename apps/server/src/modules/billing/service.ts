@@ -22,6 +22,7 @@ import {
   type BillingGateway,
   createStripeClient,
   createStripeGateway,
+  promotionCodesOf,
 } from "./stripe.js";
 import { applyStripeEvent } from "./webhook.js";
 
@@ -173,6 +174,20 @@ export function createBilling(
       return paymentInvoice(stripeGateway, event.data.object);
     return null;
   }
+  // A paid invoice's promotion codes, for coupon attribution (PRD 45). Only
+  // an invoice with a discount Stripe sent as a bare id costs a call.
+  async function paidPromotionCodes(
+    stripeGateway: BillingGateway,
+    event: Stripe.Event,
+  ) {
+    if (event.type !== "invoice.paid") return [];
+    const invoice = event.data.object;
+    const known = promotionCodesOf(invoice.discounts);
+    if (known) return known;
+    const id = invoice.id;
+    if (!id) return [];
+    return stripeCall(() => stripeGateway.invoicePromotionCodes(id));
+  }
   async function customerId(organizationId: string) {
     const [row] = await db
       .select({ id: schema.billingCustomers.stripeCustomerId })
@@ -310,11 +325,13 @@ export function createBilling(
       }
       try {
         const refundedInvoiceId = await refundedInvoice(gateway, event);
+        const promotionCodes = await paidPromotionCodes(gateway, event);
         const result = await applyStripeEvent(db, event, {
           prices,
           hooks,
           logger,
           refundedInvoiceId,
+          promotionCodes,
         });
         for (const capture of result.captures)
           analytics.capture(capture.event, capture.userId, capture.properties);

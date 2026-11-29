@@ -84,6 +84,9 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
     async findInvoiceForPayment() {
       return null;
     },
+    async invoicePromotionCodes() {
+      return [];
+    },
   };
   const paid: InvoicePaid[] = [];
   let failNextInvoice = false;
@@ -339,6 +342,7 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       currency: "usd",
       billingReason: "subscription_create",
       paidAt: new Date(1793520001000),
+      promotionCodes: [],
     });
 
     // A second checkout is refused while the subscription is live.

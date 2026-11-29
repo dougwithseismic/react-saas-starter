@@ -58,8 +58,15 @@ import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { createEmailSender } from "../auth/email.js";
+import { missingBillingSettings } from "../billing/config.js";
 import type { BillingHooks } from "../billing/hooks.js";
+import {
+  createStripeClient,
+  createStripePromotions,
+  type PromotionGateway,
+} from "../billing/stripe.js";
 import { approveDueCommissions, commissionHooks } from "./commissions.js";
+import { createCoupons } from "./coupons.js";
 import { createFlags } from "./flags.js";
 import { createGroups, type GroupRow, groupNotFound } from "./groups.js";
 import { createInvites } from "./invites.js";
@@ -83,6 +90,9 @@ export type AffiliatesOptions = {
   now?: () => Date;
   // Delivers the program's emails; the auth module's Loops sender by default.
   sendEmail?: SendEmail;
+  // Stripe promotion codes for coupon codes (PRD 45). By default the Stripe
+  // client when billing is configured; null turns codes off.
+  promotions?: PromotionGateway | null;
 };
 export type Affiliates = ReturnType<typeof createAffiliates>;
 
@@ -171,6 +181,20 @@ export function createAffiliates(
     now,
     checkReferral: flags.checkReferral,
   });
+  const coupons = createCoupons(db, {
+    promotions:
+      options.promotions !== undefined
+        ? options.promotions
+        : missingBillingSettings(env).length === 0 && env.STRIPE_SECRET_KEY
+          ? createStripePromotions(createStripeClient(env.STRIPE_SECRET_KEY))
+          : null,
+    logger,
+    now,
+    checkReferral: (affiliateId, organizationId, referredUserId) =>
+      background(() =>
+        flags.checkReferral(affiliateId, organizationId, referredUserId),
+      ),
+  });
   const hooks: BillingHooks = commissionHooks({
     terms,
     analytics,
@@ -178,6 +202,7 @@ export function createAffiliates(
     onEarned: (affiliateId, amount, currency) =>
       notify(affiliateId, { kind: "commission", amount, currency }),
     checkRefundRate: flags.checkRefundRate,
+    attributeCoupon: coupons.attribute,
   });
   const linkFor = (code: string | null) =>
     code ? `${env.APP_ORIGIN}/?ref=${encodeURIComponent(code)}` : null;
@@ -854,6 +879,8 @@ export function createAffiliates(
         if (!isUniqueViolation(error) || attempt >= 4) throw error;
       }
     }
+    // A suspended affiliate's coupon codes stop working.
+    if (rule.to !== "approved") background(() => coupons.sweep());
     // An application's outcome is emailed; pausing and reinstating aren't.
     if (decision === "approve" || decision === "reject")
       notify(affiliateId, {
@@ -1491,6 +1518,50 @@ export function createAffiliates(
       await links.remove(affiliate.id, linkId, now());
       return linkList(affiliate);
     },
+    // Coupon codes (PRD 45), the affiliate's own. Each change answers with
+    // the whole list.
+    async ownCoupons(userId: string) {
+      const affiliate = await ownAffiliate(userId);
+      if (!affiliate)
+        throw new HTTPException(404, { message: "Apply to the program first" });
+      return coupons.list(affiliate.id);
+    },
+    async createOwnCoupon(userId: string, code: string) {
+      const affiliate = await linkOwner(userId);
+      await coupons.create(affiliate.id, code, userId);
+      return coupons.list(affiliate.id);
+    },
+    async updateOwnCoupon(userId: string, couponId: string, active: boolean) {
+      const affiliate = await linkOwner(userId);
+      await coupons.setActive(affiliate.id, couponId, active);
+      return coupons.list(affiliate.id);
+    },
+    // Coupon codes an admin manages for an affiliate.
+    async adminCoupons(affiliateId: string) {
+      await affiliateRow(affiliateId);
+      return coupons.list(affiliateId);
+    },
+    async createAdminCoupon(
+      affiliateId: string,
+      code: string,
+      adminId: string,
+    ) {
+      await affiliateRow(affiliateId);
+      await coupons.create(affiliateId, code, adminId);
+      return coupons.list(affiliateId);
+    },
+    async updateAdminCoupon(
+      affiliateId: string,
+      couponId: string,
+      active: boolean,
+    ) {
+      await affiliateRow(affiliateId);
+      await coupons.setActive(affiliateId, couponId, active);
+      return coupons.list(affiliateId);
+    },
+    // Turns off codes of affiliates no longer approved; run on a timer.
+    sweepCoupons: coupons.sweep,
+
     // Short links an admin manages for an affiliate. No limit applies.
     async adminLinks(affiliateId: string) {
       return linkList(await affiliateRow(affiliateId));

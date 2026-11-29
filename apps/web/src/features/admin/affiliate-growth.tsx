@@ -28,6 +28,7 @@ import {
   rateCopy,
   statusLabels,
 } from "../affiliates/copy";
+import { CouponsPanel } from "../affiliates/coupons";
 import { TagTable, TrendTiles } from "../affiliates/dashboard";
 import {
   type LinkHandlers,
@@ -37,6 +38,7 @@ import {
 import {
   adminKey,
   adminPath,
+  affiliateCouponsPath,
   affiliateDetailOptions,
   affiliateLinksPath,
   groupsOptions,
@@ -484,6 +486,12 @@ export function AffiliateDetailView({
           {...links}
         />
       )}
+      <CouponsPanel
+        basePath={affiliateCouponsPath(affiliate.id)}
+        code={affiliate.code}
+        admin
+        frozen={affiliate.status !== "approved"}
+      />
       <section className="wide">
         <Panel title="Campaign tags">
           <TagTable tags={detail.tags} />

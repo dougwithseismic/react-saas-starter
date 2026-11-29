@@ -129,6 +129,7 @@ export const programOptions = (query: { group?: string; invite?: string }) => {
   });
 };
 export const ownLinksPath = "/api/affiliates/me/links";
+export const ownCouponsPath = "/api/affiliates/me/coupons";
 
 export const groupsOptions = queryOptions({
   queryKey: [...adminKey, "groups"],
@@ -149,3 +150,5 @@ export const invitesOptions = queryOptions({
 });
 export const affiliateLinksPath = (affiliateId: string) =>
   `${adminPath}/${encodeURIComponent(affiliateId)}/links`;
+export const affiliateCouponsPath = (affiliateId: string) =>
+  `${adminPath}/${encodeURIComponent(affiliateId)}/coupons`;
