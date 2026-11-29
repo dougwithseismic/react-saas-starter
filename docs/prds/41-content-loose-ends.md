@@ -44,3 +44,8 @@ Built 2026-11-29 by the lead.
   DNS, the monthly assistant check), plus notes in 13, 25 and 26.
 - Tests: `tests/integration/answers.test.ts` (301s and no loop), `tests/unit/changelog.test.ts`
   (feed), `tests/integration/measuring-content.test.ts` (falling), `e2e/content-report.spec.ts`.
+- Production (2026-11-29, 3d36b17): 20 migrations applied, `answer_redirects` present (empty: no
+  renames yet). `/changelog/rss.xml` answers 200 `application/rss+xml` with 33 items, newest first;
+  the changelog page's server-rendered head carries the `rel="alternate"` link;
+  `/answers/rss.xml` still 200; `/api/admin/analytics/content` 401 signed out.
+- Open: a real answer rename in production is covered only by the integration test.
