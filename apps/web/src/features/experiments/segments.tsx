@@ -2,7 +2,9 @@
  * Results by audience (PRD 44): the same per-variant numbers, split by
  * device or by where visitors first came from. A test that wins on desktop
  * and loses on phones looks flat overall; this is where it shows. The server
- * computes every number; the browser only compares leaders.
+ * computes every number; the browser only compares leaders. A bandit that
+ * learns per audience (PRD 53) also says which variant each audience is
+ * being steered to.
  */
 import {
   type Experiment,
@@ -20,12 +22,84 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Split, Users } from "lucide-react";
+import { Compass, Split, Users } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
+import { formatMoney } from "../billing/copy";
 import { ShowToAudience } from "./audience-rules";
 import { count, percent, segmentsOptions, signedPercent } from "./queries";
 
 const label = (value: string) => experimentSegmentLabel[value] ?? value;
+
+// "Best for phones", "Best for visitors from search".
+const audienceName: Record<string, string> = {
+  desktop: "desktop",
+  phone: "phones",
+  tablet: "tablets",
+  search: "visitors from search",
+  social: "visitors from social",
+  direct: "direct visitors",
+  other: "visitors from other sites",
+};
+
+/**
+ * The variant a contextual bandit steers each audience to (PRD 53): the
+ * group's leader once every variant has enough visitors in it; until then
+ * the group splits its traffic by weight.
+ */
+export function AudienceLeaders({ experiment }: { experiment: Experiment }) {
+  const segment = experiment.context;
+  const query = useQuery({
+    ...segmentsOptions(experiment.id, segment ?? "device", experiment.status),
+    enabled: !!segment,
+  });
+  const groups = (query.data?.groups ?? []).filter(
+    (group) => group.value !== "unknown",
+  );
+  if (!segment || groups.length === 0) return null;
+  return (
+    <section
+      aria-label="Best per audience"
+      className="flex items-start gap-2.5 rounded-(--fr-radius) bg-(--fr-input) p-3 leading-[1.6]"
+    >
+      <Compass
+        aria-hidden
+        className="mt-0.5 size-3.5 shrink-0 text-(--fr-text-muted)"
+      />
+      <div className="grid gap-1">
+        <h2 className="font-[550] text-foreground">Learning per {segment}</h2>
+        <ul className="grid gap-0.5">
+          {groups.map((group) => {
+            const leader = group.variants.find(
+              (variant) => variant.variantId === group.leaderId,
+            );
+            const who = audienceName[group.value] ?? label(group.value);
+            return (
+              <li key={group.value}>
+                {leader ? (
+                  <>
+                    Best for {who}:{" "}
+                    <strong className="font-[550]">{leader.name}</strong>{" "}
+                    <span className="text-(--fr-text-muted)">
+                      ({percent(leader.best, 0)} likely)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {label(group.value)}:{" "}
+                    <span className="text-(--fr-text-muted)">
+                      splitting traffic until each variant has{" "}
+                      {experimentLimits.minVisitors} visitors here
+                    </span>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
 
 /**
  * How likely an arm must be to be best before it counts as a group's leader.
@@ -33,10 +107,11 @@ const label = (value: string) => experimentSegmentLabel[value] ?? value;
  */
 const clearLead = 0.8;
 
-/** The arm clearly ahead in a group, once the group can be read. */
+/** The server's leader for a group, when it is clearly ahead. */
 function leaderOf(group: ExperimentSegmentGroup) {
-  if (!group.readable) return null;
-  const top = [...group.variants].sort((a, b) => b.best - a.best)[0];
+  const top = group.variants.find(
+    (variant) => variant.variantId === group.leaderId,
+  );
   return top && top.best >= clearLead ? top : null;
 }
 
@@ -100,13 +175,20 @@ function GroupCard({
   segment,
   group,
   total,
+  currency,
 }: {
   experiment: Experiment;
   segment: ExperimentSegment;
   group: ExperimentSegmentGroup;
   total: number;
+  currency: string | null;
 }) {
   const leader = leaderOf(group);
+  const perVisitor =
+    experiment.reward === "revenue" && currency
+      ? (variant: { revenuePerVisitor?: number }) =>
+          `${formatMoney(variant.revenuePerVisitor ?? 0, currency, true)} a visitor`
+      : null;
   return (
     <section
       aria-label={label(group.value)}
@@ -139,6 +221,9 @@ function GroupCard({
                 {variant.visitors ? percent(variant.rate) : "—"}
               </span>{" "}
               of {count(variant.visitors)}
+              {perVisitor &&
+                variant.visitors > 0 &&
+                ` · ${perVisitor(variant)}`}
               {variant.uplift !== null &&
                 variant.visitors > 0 &&
                 ` · ${signedPercent(variant.uplift)}`}
@@ -180,7 +265,8 @@ function GroupCard({
 export function SegmentResults({ experiment }: { experiment: Experiment }) {
   const search = useSearch({ from: "/admin/experiments/$experimentId" });
   const navigate = useNavigate({ from: "/admin/experiments/$experimentId" });
-  const segment: ExperimentSegment = search.segment ?? "device";
+  const segment: ExperimentSegment =
+    search.segment ?? experiment.context ?? "device";
   const query = useQuery(
     segmentsOptions(experiment.id, segment, experiment.status),
   );
@@ -236,6 +322,7 @@ export function SegmentResults({ experiment }: { experiment: Experiment }) {
                 segment={segment}
                 group={group}
                 total={total}
+                currency={query.data?.currency ?? null}
               />
             ))}
           </div>

@@ -82,7 +82,13 @@ test("results split by device and source", {
     for (let i = 0; i < 240; i++)
       desktop.push(await assign("desktop", "www.google.com"));
     for (let i = 0; i < 30; i++) await assign("phone", "t.co");
-    for (let i = 0; i < 6; i++) await assign(null);
+    const old: string[] = [];
+    for (let i = 0; i < 6; i++) old.push(await assign(null));
+    // Assignments from before PRD 53 have no stored source either.
+    await db
+      .update(schema.experimentAssignments)
+      .set({ source: null })
+      .where(inArray(schema.experimentAssignments.visitorId, old));
     // A third of desktop visitors convert.
     await db
       .update(schema.experimentAssignments)

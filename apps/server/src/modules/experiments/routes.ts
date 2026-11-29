@@ -117,6 +117,7 @@ export function experimentRoutes(
           bot: who.bot || !who.id,
           admin: who.admin,
           device: deviceClass(c.req.header("user-agent")),
+          referrer: body.referrer,
         });
         c.header("Cache-Control", "no-store");
         return c.json({ assignments }, 200);
@@ -248,7 +249,7 @@ export function experimentRoutes(
         responses: {
           200: {
             description:
-              "The experiment after the change. Variants, goal and allocation change only while it is a draft.",
+              "The experiment after the change. Variants, goal, allocation, reward and context change only while it is a draft; reward and context are for bandits.",
             content: json(experimentSchema),
           },
           400: errorResponse("The change is not valid"),

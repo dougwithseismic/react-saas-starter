@@ -357,6 +357,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           pageId: page.id,
           goal: toEventGoal({ type: input.goal }),
           allocation: "split",
+          reward: "conversions",
+          context: null,
           template: { id: input.change, text: input.text },
         });
       },

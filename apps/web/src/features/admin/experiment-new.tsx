@@ -8,7 +8,9 @@ import {
   analyticsLimits,
   type EventExperimentGoal,
   type ExperimentAllocation,
+  type ExperimentContext,
   type ExperimentKind,
+  type ExperimentReward,
   type ExperimentTemplateId,
   experimentCreateSchema,
   experimentSchema,
@@ -36,6 +38,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { conversionOptions } from "../analytics/queries";
+import { BanditSettings } from "../experiments/bandit-settings";
 import { GoalBuilder, goalProblem } from "../experiments/goal-builder";
 import { count, experimentsKey, percent } from "../experiments/queries";
 import { type Schedule, ScheduleFields } from "../experiments/schedule";
@@ -165,6 +168,8 @@ export default function NewExperimentPage() {
   const [kind, setKind] = useState<ExperimentKind>("page");
   const [goal, setGoal] = useState<EventExperimentGoal>(defaultGoal);
   const [allocation, setAllocation] = useState<ExperimentAllocation>("split");
+  const [reward, setReward] = useState<ExperimentReward>("conversions");
+  const [context, setContext] = useState<ExperimentContext>(null);
   const [schedule, setSchedule] = useState<Schedule>({
     startsAt: null,
     endsAt: null,
@@ -262,6 +267,13 @@ export default function NewExperimentPage() {
                 pageId,
                 goal,
                 allocation,
+                // Bandit settings; a fixed split keeps the defaults.
+                ...(allocation === "bandit"
+                  ? {
+                      reward,
+                      context,
+                    }
+                  : {}),
                 ...schedule,
                 ...(templateId
                   ? { template: { id: templateId, text: templateText } }
@@ -448,6 +460,15 @@ export default function NewExperimentPage() {
                   conversions, slower certainty.
                 </Choice>
               </div>
+              {allocation === "bandit" && (
+                <BanditSettings
+                  className="grid gap-3 sm:grid-cols-2"
+                  reward={reward}
+                  context={context}
+                  onReward={setReward}
+                  onContext={setContext}
+                />
+              )}
             </Section>
 
             <section

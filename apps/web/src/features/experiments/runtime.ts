@@ -30,6 +30,19 @@ export function experimentIdsFor(listed: string[], search: string) {
   return [...new Set([...listed, ...previewed])];
 }
 
+/**
+ * Where this visit came from, when it's another site: personalisation (PRD
+ * 49) and tests that learn per source (PRD 53) use it on a first visit.
+ */
+export function referrerHost() {
+  try {
+    const host = document.referrer ? new URL(document.referrer).hostname : "";
+    return host && host !== window.location.hostname ? host : null;
+  } catch {
+    return null;
+  }
+}
+
 export const assignOptions = (
   experimentIds: string[],
   preview?: Record<string, string>,
@@ -45,7 +58,7 @@ export const assignOptions = (
       const { assignments } = await post(
         "/api/experiments/assign",
         experimentAssignResponseSchema,
-        { experimentIds, preview },
+        { experimentIds, preview, referrer: referrerHost() },
       );
       rememberGoals(assignments);
       return assignments;

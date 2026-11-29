@@ -65,6 +65,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
+import { formatMoney } from "../billing/copy";
 import {
   CompleteDialog,
   DeleteExperimentDialog,
@@ -76,6 +77,7 @@ import {
   useExperimentMutations,
   useRebase,
 } from "../experiments/actions";
+import { BanditSettings } from "../experiments/bandit-settings";
 import {
   ChangeSummary,
   changeCountCopy,
@@ -105,7 +107,7 @@ import {
   variantInputs,
 } from "../experiments/queries";
 import { ScheduleFields } from "../experiments/schedule";
-import { SegmentResults } from "../experiments/segments";
+import { AudienceLeaders, SegmentResults } from "../experiments/segments";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 
@@ -172,15 +174,29 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
   ).length;
   // Each page variant's edits, shown under its name.
   const byId = new Map(experiment.variants.map((v) => [v.id, v]));
+  // Revenue bandits (PRD 53): money in the currency most payers used.
+  const revenueTest = experiment.reward === "revenue";
+  const currency = data.currency ?? null;
+  const money = (minor: number, precise = false) =>
+    currency ? formatMoney(minor, currency, precise) : "—";
+  const revenue = data.variants.reduce((sum, v) => sum + (v.revenue ?? 0), 0);
   return (
     <div className="grid gap-5">
-      <div className="grid grid-cols-4 gap-2.5 max-lg:grid-cols-2">
+      <div
+        className={`grid gap-2.5 max-lg:grid-cols-2 ${revenueTest ? "grid-cols-5" : "grid-cols-4"}`}
+      >
         <Metric label="Visitors" value={count(visitors)} />
         <Metric label="Conversions" value={count(conversions)} />
         <Metric
           label="Conversion rate"
           value={visitors ? percent(conversions / visitors) : "—"}
         />
+        {revenueTest && (
+          <Metric
+            label="Revenue per visitor"
+            value={visitors && currency ? money(revenue / visitors) : "—"}
+          />
+        )}
         <Metric
           label={
             experiment.status === "draft"
@@ -202,6 +218,7 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
           <span>
             <strong className="font-[550]">{suggested.name}</strong> is{" "}
             {percent(suggested.best, 0)} likely to be the best variant
+            {revenueTest && " for revenue per visitor"}
             {suggested.uplift !== null &&
               `, ${signedPercent(suggested.uplift)} against the control`}
             . You can complete the test and apply it.
@@ -319,6 +336,12 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
                 <TableHead className="text-right">Visitors</TableHead>
                 <TableHead className="text-right">Conversions</TableHead>
                 <TableHead className="text-right">Rate</TableHead>
+                {revenueTest && (
+                  <>
+                    <TableHead className="text-right">Revenue</TableHead>
+                    <TableHead className="text-right">Per visitor</TableHead>
+                  </>
+                )}
                 <TableHead className="text-right">Uplift</TableHead>
                 <TableHead className="min-w-28">Beats control</TableHead>
                 <TableHead className="min-w-28">Best</TableHead>
@@ -370,6 +393,18 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
                       </span>
                     )}
                   </TableCell>
+                  {revenueTest && (
+                    <>
+                      <TableCell className="text-right tabular-nums">
+                        {money(variant.revenue ?? 0)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {variant.visitors
+                          ? money(variant.revenuePerVisitor ?? 0, true)
+                          : "—"}
+                      </TableCell>
+                    </>
+                  )}
                   <TableCell className="text-right tabular-nums">
                     {variant.uplift === null
                       ? "—"
@@ -415,9 +450,11 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
         </div>
         <div className="grid gap-1.5">
           <span className="text-(--fr-text-muted)">
-            {experiment.allocation === "bandit"
-              ? "Share of new visitors now (the bandit moves it toward the variants that are winning)"
-              : "Share of new visitors"}
+            {experiment.allocation !== "bandit"
+              ? "Share of new visitors"
+              : experiment.context
+                ? `Share of new visitors now, across everyone (each ${experiment.context === "device" ? "device" : "source"} gets its own once it has enough visitors)`
+                : "Share of new visitors now (the bandit moves it toward the variants that are winning)"}
           </span>
           <ShareBar
             aria-label="Share of new visitors by variant"
@@ -429,8 +466,19 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             }))}
           />
         </div>
+        {revenueTest && (
+          <p className="text-(--fr-text-muted) leading-[1.6]">
+            Revenue is each new customer's first payment after tax
+            {currency ? `, in ${currency.toUpperCase()}` : ""}. Payments in
+            another currency count as conversions but not as revenue. Uplift and
+            the chances compare revenue per visitor.
+          </p>
+        )}
       </section>
 
+      {measured && experiment.context && (
+        <AudienceLeaders experiment={experiment} />
+      )}
       {measured && <SegmentResults experiment={experiment} />}
     </div>
   );
@@ -1116,8 +1164,18 @@ function SetupPanel({ experiment }: { experiment: Experiment }) {
           <span className="text-(--fr-text-muted) leading-[1.6]">
             {experiment.allocation === "split"
               ? "Visitors are shared by each variant's traffic for the whole test. Best for a clean read."
-              : `Every variant gets its share of the first ${experimentLimits.minVisitors} visitors, then more traffic goes to the variants that convert, so fewer visitors see a loser.`}
+              : `Every variant gets its share of the first ${experimentLimits.minVisitors} visitors, then more traffic goes to the variants that ${experiment.reward === "revenue" ? "earn the most" : "convert"}, so fewer visitors see a loser.`}
           </span>
+          {experiment.allocation === "bandit" && (
+            <BanditSettings
+              className="grid gap-2.5"
+              reward={experiment.reward}
+              context={experiment.context}
+              disabled={started}
+              onReward={(reward) => update.mutate({ reward })}
+              onContext={(context) => update.mutate({ context })}
+            />
+          )}
         </div>
       </PanelSection>
       <PanelSection title="Schedule">

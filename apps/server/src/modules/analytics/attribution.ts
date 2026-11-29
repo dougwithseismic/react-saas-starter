@@ -1,4 +1,9 @@
-import { type FirstTouch, utmKeys } from "@repo/contracts";
+import {
+  type FirstTouch,
+  referrerHostOf,
+  referrerSource,
+  utmKeys,
+} from "@repo/contracts";
 import { and, type Database, eq, isNull, schema, sql } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
 import type { BillingHooks } from "../billing/hooks.js";
@@ -10,6 +15,29 @@ import type { StoredEvent } from "./store.js";
 // payment. Attribution never fails the request, sign-up or webhook it rides on.
 
 const { firstTouches } = schema;
+
+/**
+ * Where a visitor came from, as a referrer source ("google", "direct", ...):
+ * its first touch, or on a first visit (the first touch is stored after the
+ * page renders) the referrer the browser sent. Personalisation (PRD 49) and
+ * contextual bandits (PRD 53) both decide by it, so they always agree.
+ */
+export async function visitorSource(
+  db: Database,
+  visitorId: string | null | undefined,
+  referrer: string | null | undefined,
+) {
+  const [touch] = visitorId
+    ? await db
+        .select({ referrer: firstTouches.referrer })
+        .from(firstTouches)
+        .where(eq(firstTouches.visitorId, visitorId))
+        .limit(1)
+    : [];
+  return referrerSource(
+    referrerHostOf(touch ? touch.referrer : (referrer ?? null)),
+  );
+}
 
 // Visitors already given a row by this process, so a page view from a known
 // visitor doesn't reach the database. Cleared when it grows large.

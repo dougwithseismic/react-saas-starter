@@ -89,7 +89,9 @@ inside the webhook transaction with a `tx` and a `context.afterCommit(task)` for
 A listener that throws rolls the whole event back. `combineHooks` joins several modules' sets;
 `apps/server/src/index.ts` passes `combineHooks(affiliates.hooks, experiments.hooks)` to
 `createBilling`. Both of those wrap their work in a savepoint and never throw, so billing still
-commits if they fail. When Stripe sends an invoice's discounts as bare ids, the service fetches
+commits if they fail. The experiments listener marks the subscribe goal and, for revenue bandits
+(PRD 53), copies the first paid invoice's `amountPaid − tax` and currency onto the members'
+test assignments; it never writes billing state. When Stripe sends an invoice's discounts as bare ids, the service fetches
 the invoice once with discounts expanded (`BillingGateway.invoicePromotionCodes`) before opening
 the transaction; affiliate coupon codes use it (see the affiliates page).
 
