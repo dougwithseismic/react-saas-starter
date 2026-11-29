@@ -109,9 +109,9 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 
 ### Wave: run the product without watching it (planned 2026-11-29)
 
-- [~] PRD 43 — Scheduled start and stop for experiments, on the hourly job runner (building since
-  2026-11-29, lead, migration 0021)
-- [ ] PRD 44 — Experiment results by device and referrer
+- [x] PRD 43 — Scheduled start and stop for experiments (live 2026-11-29, b37ccb9, migration 0021)
+- [~] PRD 44 — Experiment results by device and referrer (building since 2026-11-29, lead,
+  migration 0022, PR #25)
 - [ ] PRD 45 — Affiliate coupon codes (Stripe promotion codes, credited from the invoice)
 - [ ] PRD 46 — Personal access tokens for the MCP endpoint (Better Auth API keys)
 

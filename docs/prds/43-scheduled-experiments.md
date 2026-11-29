@@ -27,4 +27,21 @@ planned length without someone watching the clock, and results aren't skewed by 
 
 ## Implementation Notes
 
-Filled in after shipping.
+Live 2026-11-29 (b37ccb9, PR #24). Migration 0021 adds `experiments.starts_at` and `ends_at`;
+production has 22 migrations and both columns.
+
+- The schedule runs in the API process, not the hourly job runner: `runSchedule()` at boot and
+  every 5 minutes (`apps/server/src/index.ts`), so a start lands within 5 minutes, not the hour.
+  It calls `act()` with start or pause, so a start that fails a check (no published page, a
+  variant without changes) is left waiting and shows as `late`.
+- Times are validated on save: 400 for a time in the past or a stop before the start, 409 for
+  changing the start of a test that has started or the stop of a completed one. Resuming a test
+  clears a stop already passed.
+- Flags: `late` is a draft more than 15 minutes past its start; `ended` is a test paused by its
+  stop (`ends_at <= updated_at`, so a test paused by hand earlier isn't flagged); `idle` no
+  longer fires for a draft with a start set.
+- UI: "When it starts" / "When it stops" on the create dialog and the Setup panel, with 7/14/28
+  day chips and a suggested length from the sample-size estimate when it's under 180 days. The
+  list, the cards and the page header show the schedule in the admin's time zone.
+- No experiments in production yet, so the job has nothing to run there. Covered by
+  `tests/integration/experiment-schedule.test.ts` (fake clock) and the e2e schedule test.
