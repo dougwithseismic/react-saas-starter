@@ -30,7 +30,7 @@ first, SAML if Better Auth's plugin supports it cleanly), without reimplementing
 - **One provider per organisation**, id `org-<organizationId>`, so the callback URL
   (`${BETTER_AUTH_URL}/api/auth/sso/callback/org-<id>`) is shown before anything is saved.
   Table `sso_provider` (the plugin's columns plus `require_sso`, a unique index on
-  `organization_id`), migration `0033_sso`.
+  `organization_id`), migration `0035_sso`.
 - **Owners only, secrets server-side.** The plugin's management endpoints allow organisation
   admins and return `oidcConfig` with the secret, so `ssoPolicyPlugin` refuses them over HTTP
   (`SSO_MANAGED_IN_SETTINGS`) and `/api/organizations/{id}/sso` (`modules/sso/service.ts`)
@@ -81,3 +81,10 @@ first, SAML if Better Auth's plugin supports it cleanly), without reimplementing
   Require SSO an app admin in the domain who isn't an organisation owner can't open a passkey
   step-up session; an owner of an organisation whose email was never verified keeps their
   password when SSO links (they proved the domain).
+- **In production** (2026-11-29, ecb11d1, PR #46): server and web deployed 15:49Z; 36 migrations
+  applied and `sso_provider` exists, with no providers yet. `/sign-in?method=sso` shows "Sign in
+  with SSO" with the work-email field. The demo admin belongs to no organisation, so the
+  settings page is covered by `sso.spec.ts`. Still open from review: a demoted owner keeps
+  their existing sessions until they expire; two organisations verifying a parent and child
+  domain at the same moment are serialised only by the partial unique index; refusals on the
+  provider callback come back as 403 JSON rather than the sign-in page's error state.
