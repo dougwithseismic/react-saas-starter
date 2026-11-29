@@ -125,9 +125,10 @@ Built by the lead, one at a time, in this order.
 - [x] PRD 47 — Setup checklist in the admin panel (live 2026-11-29, d27ed62, no migration)
 - [x] PRD 48 — Alerts to Slack when something needs an admin (live 2026-11-29, e134fb5, migration
   0025)
-- [~] PRD 49 — Show a variant to a segment without testing (building since 2026-11-29, lead,
-  migration 0026)
-- [ ] PRD 50 — Hydrate the server-rendered site instead of replacing it (no migration)
+- [x] PRD 49 — Show a variant to a segment without testing (live 2026-11-29, ac5440d, migration
+  0026; device and source only)
+- [~] PRD 50 — Hydrate the server-rendered site instead of replacing it (building since
+  2026-11-29, lead, no migration)
 
 ## UX
 
