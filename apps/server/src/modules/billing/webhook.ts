@@ -1,4 +1,4 @@
-import { entitlementsFor, resolvePlan } from "@repo/contracts";
+import { entitlementsFor, isPerSeat, resolvePlan } from "@repo/contracts";
 import { and, type Database, eq, isNull, lt, lte, or, schema } from "@repo/db";
 import type Stripe from "stripe";
 import type { Logger } from "../../lib/logger.js";
@@ -13,7 +13,7 @@ import type {
   BillingTransaction,
   InvoiceRefunded,
 } from "./hooks.js";
-import { organizationSubscriptions } from "./queries.js";
+import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
 import { cancelInvitationsPastLimit } from "./seats.js";
 
 export type Capture = {
@@ -177,6 +177,12 @@ async function checkoutCompleted(
   });
 }
 
+// An organisation's plan, and its confirmed seats on a per-seat plan.
+function planState(current: SubscriptionRow | null) {
+  const plan = resolvePlan(current);
+  return { plan, seats: isPerSeat(plan) ? (current?.quantity ?? null) : null };
+}
+
 async function syncSubscription(
   context: Context,
   subscription: Stripe.Subscription,
@@ -190,12 +196,10 @@ async function syncSubscription(
   if (!organizationId || !customerId) return null;
   const item = planItem(context.prices, subscription.items?.data ?? []);
   const priceId = item?.price?.id ?? null;
-  // The seat limit before this event, to see whether it shrank.
-  const before = entitlementsFor(
-    resolvePlan(
-      (await organizationSubscriptions(context.tx, organizationId)).current,
-    ),
-  ).seats;
+  // The plan before this event, to see what changed.
+  const before = planState(
+    (await organizationSubscriptions(context.tx, organizationId)).current,
+  );
   const plan = planForPrice(context.prices, priceId);
   if (priceId && !plan)
     context.logger.warn(
@@ -244,13 +248,20 @@ async function syncSubscription(
   if (!row) return null; // A newer event already applied.
   // A smaller plan (a downgrade or a cancellation) cancels the open
   // invitations it has no seat for, newest first.
-  const after = entitlementsFor(
-    resolvePlan(
-      (await organizationSubscriptions(context.tx, organizationId)).current,
-    ),
-  ).seats;
-  if (after !== null && (before === null || after < before))
-    await cancelInvitationsPastLimit(context.tx, organizationId, after);
+  const after = planState(
+    (await organizationSubscriptions(context.tx, organizationId)).current,
+  );
+  const limit = entitlementsFor(after.plan).seats;
+  const previousLimit = entitlementsFor(before.plan).seats;
+  if (limit !== null && (previousLimit === null || limit < previousLimit))
+    await cancelInvitationsPastLimit(context.tx, organizationId, limit);
+  if (before.plan !== after.plan || before.seats !== after.seats)
+    for (const listener of context.hooks.planChanged ?? [])
+      await listener(
+        { eventId: context.event.id, organizationId, from: before, to: after },
+        context.tx,
+        context.hookContext,
+      );
   return { organizationId, plan };
 }
 

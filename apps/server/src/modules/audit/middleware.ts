@@ -28,9 +28,17 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
+// A string or number field, where dots reach into nested objects.
 function pick(source: unknown, key: string): string | null {
-  if (!source || typeof source !== "object") return null;
-  const value = (source as Record<string, unknown>)[key];
+  const value = key
+    .split(".")
+    .reduce<unknown>(
+      (inner, part) =>
+        inner && typeof inner === "object"
+          ? (inner as Record<string, unknown>)[part]
+          : undefined,
+      source,
+    );
   return typeof value === "string" || typeof value === "number"
     ? String(value)
     : null;
@@ -47,10 +55,12 @@ type Plan = {
 };
 
 /**
- * Records every successful admin change in the audit log, and every change an
- * admin makes while impersonating someone. Runs around the route: the
- * target is described before the change (so a deletion keeps its label) and
- * the entry is written only when the route answers below 400.
+ * Records every successful admin change in the audit log, every change an
+ * admin makes while impersonating someone, and the organisation changes
+ * anyone makes (PRD 68), with the organisation's id for its own log. Runs
+ * around the route: the target is described before the change (so a
+ * deletion keeps its label) and the entry is written only when the route
+ * answers below 400.
  */
 export function auditChanges(auth: Auth, audit: Audit) {
   return createMiddleware<AppEnv>(async (c, next) => {
@@ -122,13 +132,25 @@ export function auditChanges(auth: Auth, audit: Audit) {
     await next();
     if (c.res.status >= 400) return;
 
-    if (target && "response" in target) {
-      const created = await c.res
+    let response: Promise<unknown> | undefined;
+    const readResponse = () =>
+      (response ??= c.res
         .clone()
         .json()
-        .catch(() => null);
-      plan.targetId = pick(created, target.response);
-    }
+        .catch(() => null));
+    if (target && "response" in target)
+      plan.targetId = pick(await readResponse(), target.response);
+    // The workspace whose own log shows the change (PRD 68).
+    const from = plan.rule?.organization;
+    let organizationId: string | null = null;
+    if (from)
+      organizationId =
+        ("body" in from
+          ? pick(body, from.body)
+          : pick(await readResponse(), from.response)) ??
+        session.session.activeOrganizationId ??
+        null;
+    else if (plan.targetType === "organization") organizationId = plan.targetId;
     const after =
       !before && plan.targetType && plan.targetId
         ? await audit.snapshot(plan.targetType, plan.targetId)
@@ -137,6 +159,14 @@ export function auditChanges(auth: Auth, audit: Audit) {
     let details: Record<string, unknown> = summarizeBody(body);
     if (plan.action === "user.role_changed")
       details = { from: before?.state.role ?? null, to: pick(body, "role") };
+    // Better Auth takes one role or several.
+    else if (plan.action === "organization.member_role_changed") {
+      const role = (body as { role?: unknown } | null)?.role;
+      details = {
+        from: before?.state.role ?? null,
+        to: Array.isArray(role) ? role.join(",") : pick(body, "role"),
+      };
+    }
     // The WebAuthn response is the browser's, not something to keep.
     else if (plan.action === "user.passkey_added")
       details = { name: pick(body, "name") };
@@ -144,10 +174,7 @@ export function auditChanges(auth: Auth, audit: Audit) {
       details = { passkeyId: pick(body, "id") };
     // The token itself is in the response and is never kept: only its id.
     else if (plan.action === "user.token_created") {
-      const created = await c.res
-        .clone()
-        .json()
-        .catch(() => null);
+      const created = await readResponse();
       details = {
         name: pick(body, "name"),
         expiresIn: pick(body, "expiresIn") ?? null,
@@ -178,6 +205,7 @@ export function auditChanges(auth: Auth, audit: Audit) {
     )
       details = { method, path, ...details };
     delete details.userId;
+    delete details.organizationId;
 
     const actor =
       plan.actorId === session.user.id
@@ -196,6 +224,7 @@ export function auditChanges(auth: Auth, audit: Audit) {
       ipAddress: c.req.header(CLIENT_IP_HEADER) ?? null,
       userAgent: userAgent?.slice(0, maxUserAgent) ?? null,
       requestId: c.get("requestId") ?? null,
+      organizationId,
     });
   });
 }

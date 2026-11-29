@@ -13,6 +13,8 @@ import { createAlerts } from "./modules/alerts/service.js";
 import { createAnalytics } from "./modules/analytics/analytics.js";
 import { createAttribution } from "./modules/analytics/attribution.js";
 import { createEventStore } from "./modules/analytics/store.js";
+import { auditBillingHooks } from "./modules/audit/billing.js";
+import { createAudit } from "./modules/audit/service.js";
 import { createAuth } from "./modules/auth/auth.js";
 import {
   createEmailSender,
@@ -72,6 +74,7 @@ const billing = createBilling(db, env, {
     attribution.hooks,
     alerts.hooks,
     webhooks.hooks,
+    auditBillingHooks(createAudit(db, { logger })),
   ),
 });
 const app = createApp(

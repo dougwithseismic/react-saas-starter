@@ -288,6 +288,13 @@
       "when": 1795970430328,
       "tag": "0040_payment-first-backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795974877666,
+      "tag": "0041_workspace-audit",
+      "breakpoints": true
     }
   ]
 }

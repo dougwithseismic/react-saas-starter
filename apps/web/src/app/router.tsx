@@ -170,11 +170,17 @@ const InvitationPage = lazy(
   () => import("../features/organisations/invitation"),
 );
 const OrganisationsPage = lazy(() => import("../features/organisations/page"));
+const OrganisationAuditPage = lazy(
+  () => import("../features/organisations/audit"),
+);
 
 import { analyticsSearch } from "../features/analytics/queries";
 import { pageEditorSearch } from "../features/editor/search";
 import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
-import { organisationSearch } from "../features/organisations/search";
+import {
+  organisationSearch,
+  workspaceAuditSearch,
+} from "../features/organisations/search";
 import { AppShell } from "../features/shell/app-shell";
 import { TourHost } from "../features/tour/host";
 import { tourSearch } from "../features/tour/steps";
@@ -559,6 +565,13 @@ const sso = createRoute({
   path: "/organisations/$organisationId/sso",
   component: SsoPage,
 });
+// An organisation's own audit log (PRD 68).
+const organisationAudit = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/organisations/$organisationId/audit",
+  component: OrganisationAuditPage,
+  validateSearch: (search) => workspaceAuditSearch.parse(search),
+});
 const affiliates = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/affiliates",
@@ -859,6 +872,7 @@ const routeTree = root.addChildren([
     organisations,
     billing,
     sso,
+    organisationAudit,
     affiliates,
     invitation,
   ]),

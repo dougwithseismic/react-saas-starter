@@ -1,3 +1,4 @@
+import type { PlanId } from "@repo/contracts";
 import type { Database } from "@repo/db";
 
 export type BillingTransaction = Parameters<
@@ -54,6 +55,16 @@ export type InvoicePaymentFailed = {
   currency: string;
 };
 
+// A subscription event that changed an organisation's plan or the seats
+// Stripe confirms on a per-seat plan (null on a flat one), from what it had
+// before the event (PRD 68).
+export type PlanChanged = {
+  eventId: string;
+  organizationId: string;
+  from: { plan: PlanId; seats: number | null };
+  to: { plan: PlanId; seats: number | null };
+};
+
 export type BillingHookContext = {
   // Runs the task after the webhook transaction commits, and only then; use
   // it for analytics and other side effects that must not happen twice.
@@ -75,6 +86,7 @@ export type BillingHooks = {
   invoicePaid?: Array<Listener<InvoicePaid>>;
   invoiceRefunded?: Array<Listener<InvoiceRefunded>>;
   invoicePaymentFailed?: Array<Listener<InvoicePaymentFailed>>;
+  planChanged?: Array<Listener<PlanChanged>>;
 };
 
 // Several modules' listeners as one set, run in the order given.
@@ -83,5 +95,6 @@ export function combineHooks(...sets: BillingHooks[]): BillingHooks {
     invoicePaid: sets.flatMap((set) => set.invoicePaid ?? []),
     invoiceRefunded: sets.flatMap((set) => set.invoiceRefunded ?? []),
     invoicePaymentFailed: sets.flatMap((set) => set.invoicePaymentFailed ?? []),
+    planChanged: sets.flatMap((set) => set.planChanged ?? []),
   };
 }
