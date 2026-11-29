@@ -49,3 +49,18 @@ contexts can differ by market.
   2026. Setup and the handbook say to proxy through Cloudflare and use `cf-ipcountry`.
 - **Demo.** The sample test's rows get deterministic countries, so a re-seeded demo shows the
   Country view; an already-seeded demo doesn't until it is re-seeded.
+
+**Live 2026-11-29** (d201623, PR #41; server and web deployed, migration 0032 ran pre-deploy).
+- Review before merge: no blocking bugs. Fixed: browser-set headers (cookie, user-agent,
+  accept-*, x-forwarded-*, sec-*, …) are refused as the country header; shares for the 2% cut
+  count only known-country visitors; no verdict for Other countries; the card and handbook say
+  to keep the `*.up.railway.app` origin private behind Cloudflare. The migration was regenerated
+  after PRD 59's 0031 (journal idx 32, snapshot chained to 0031). The `show_variant_to_audience`
+  description now mentions country.
+- Production check (demo, read-only): `GET /api/admin/site/country` → header empty, no known
+  host header on the request (Railway sends none); `PUT` → 403 for the demo viewer; Site
+  settings shows the Countries card with the host buttons; Setup lists Country targeting; the
+  sample test's Country breakdown returns one group, Not recorded (no header set).
+- Open: production has no country header (Railway). It needs Cloudflare in front plus the header
+  named in Site settings, which is the user's call. The demo sample gets countries only when it's re-seeded.
+
