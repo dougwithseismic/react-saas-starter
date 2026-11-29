@@ -44,6 +44,8 @@ are set.
 - **In production** (2026-11-29, fbcc921, PR #47): server 16:09Z, web 16:08Z; 37 migrations and
   `seat_changes` exist. There are no Stripe keys in production, so seat changes are recorded and
   nothing calls Stripe, as the criteria require.
-- **Open.** The public pricing page and the home FAQ are stored pages with plan prices copied in
-  when the template was installed, so production still shows Team at $49 with 25 seats. A fix
-  that binds plan cards and prices to `billing.ts` at render time is in progress.
+- **Plan prices on site pages** (8700aa3, PR #50, migration 0038_live-plan-prices). The pricing
+  page and the home FAQ had plan prices copied in when the template was installed, so production
+  showed Team at $49 with 25 seats. Plan cards and `{plan.<id>.price}` tokens now read
+  `billing.ts` at render time. Verified in production 2026-11-29: /pricing shows Team "$10
+  /seat/month", "Billed per seat, up to 100"; the home FAQ names $0, $19 and $10 a seat.
