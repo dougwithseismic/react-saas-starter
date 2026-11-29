@@ -54,7 +54,7 @@ export const auditActions = {
   "experiment.duplicated": "Duplicated an experiment",
   "experiment.deleted": "Deleted an experiment",
   "experiment.status_changed": "Changed an experiment's status",
-  "experiment.winner_applied": "Applied a winning variant",
+  "experiment.winner_applied": "Applied a variant to its page",
   "affiliate.flag_reviewed": "Reviewed a flag",
   "affiliate.decided": "Decided an application",
   "affiliate.rate_changed": "Changed a commission rate",

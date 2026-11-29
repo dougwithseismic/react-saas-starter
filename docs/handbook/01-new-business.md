@@ -155,6 +155,6 @@ against production. See [Deployment](deployment).
 3. For a whole-page test, build each variant with its edit button ("Edit in the editor"). For
    a one-section test, the page holds a `SplitTest` block with one arm per variant.
 4. Publish the page, then click "Start test".
-5. Read the results on the experiment's page. Once it is completed with a winner, "Apply winner
-   to page" copies the winner into the page's draft; publish the page to make it live. See
-   [Experiments](experiments).
+5. Read the results on the experiment's page. Once it is completed, "Promote…" makes a variant
+   the page: the winner is offered first, and any variant can be promoted. "Promote and
+   publish" makes it live in one step. See [Experiments](experiments).

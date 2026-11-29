@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   deviceClass,
   experimentActionSchema,
+  experimentApplyRequestSchema,
   experimentApplySchema,
   experimentAssignRequestSchema,
   experimentAssignResponseSchema,
@@ -53,6 +54,25 @@ const tags = ["Experiments"];
 // Assign and convert are public and write to the database: a visitor's
 // browser calls each once or twice per page view.
 export const publicLimit = { limit: 120, windowMs: 60_000 };
+
+/**
+ * The variant to promote, from an optional body: the editor's older "apply
+ * the winner" call sends none, so the body isn't validated by the route.
+ */
+async function applyVariant(c: Context) {
+  const raw = await c.req.text();
+  if (!raw.trim()) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new HTTPException(400, { message: "Send JSON" });
+  }
+  const parsed = experimentApplyRequestSchema.safeParse(value);
+  if (!parsed.success)
+    throw new HTTPException(400, { message: "variantId must be a variant id" });
+  return parsed.data.variantId;
+}
 
 export function experimentRoutes(
   auth: Auth,
@@ -510,23 +530,28 @@ export function experimentRoutes(
         path: "/admin/experiments/{experimentId}/apply",
         tags,
         security: signedIn,
+        // The optional { variantId } body is read by applyVariant.
         request: { params: experimentParams },
         responses: {
           200: {
             description:
-              "Writes the winner into the page's draft, ready to publish: the winning page tree, or the winning arm in place of the split test block. A running test applies its suggested winner.",
+              "Writes a variant into the page's draft, ready to publish: its page tree, or its arm in place of the split test block. Without a variantId it's the winner, and a running test applies its suggested winner. A variantId promotes that variant of a completed test, winner or not.",
             content: json(experimentApplySchema),
           },
-          404: errorResponse("No such experiment"),
+          404: errorResponse("No such experiment, or no such variant in it"),
           409: errorResponse(
-            "The test has no winner yet, or the page has no split test block for it",
+            "The test has no winner yet, isn't completed, or the page has no split test block for it",
           ),
           ...adminErrors,
         },
       }),
       async (c) =>
         c.json(
-          await experiments.apply(actor(c), c.req.valid("param").experimentId),
+          await experiments.apply(
+            actor(c),
+            c.req.valid("param").experimentId,
+            await applyVariant(c),
+          ),
           200,
         ),
     );

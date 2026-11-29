@@ -372,9 +372,21 @@ converts" only when it has items.
 
 **Applying a winner** (`apply`). A page test writes the winning variant's tree into the page's
 draft; a control winner changes nothing. A block test replaces the `SplitTest` block with the
-winning arm's children (`applySplitWinner` in `tree.ts`). Publish the page afterwards. The UI
-offers "Apply winner to page" on a completed test with a winner. The API also applies a running
-test's suggested winner.
+winning arm's children (`applySplitWinner` in `tree.ts`). Publish the page afterwards. The API
+also applies a running test's suggested winner.
+
+**Promoting a variant.** `apply` takes an optional `{ variantId }` body: that variant of a
+completed test is written into the draft the same way, whether it won or not (a running test is
+a 409, an unknown variant a 404). On a completed test the experiment page's "Promote…" button
+opens a dialog that offers the chosen winner first, then the suggested one, then the variant
+with the best chance. When the chosen variant's chance to be best is under 95% it says so before
+anything ships. A page test's control is the page itself, so it offers nothing to do. "Promote
+and publish" applies the variant and then publishes the page (the pages module's own publish,
+so its checks still run). It's offered only when the page has no other unpublished changes;
+otherwise "Put in the draft" leaves the variant in the draft to review and publish with them. A
+completed test no longer changes what visitors see (only running and paused tests are served),
+so the published page is what everyone gets. The list's "Apply winner to page" menu item still
+applies the chosen winner.
 
 **Unchanged variants.** For a page test, each variant after the control carries `changed`:
 whether its tree differs from the page visitors see now (`baseContent`: the published page, or
@@ -565,7 +577,9 @@ needs fewer visitors than the estimate, a test with more variants needs more.
    address): "Different leaders" means a variant wins one group and loses another. When it says
    a winner is suggested, click Complete and pick the winner. If a variant clearly won one
    group, "Show <variant> to <audience>" keeps showing it to that group after the test.
-8. Click Apply winner to page, then publish the page.
+8. Click Promote…, pick the variant (the winner is offered first) and click Promote and publish.
+   If the page has other unpublished changes, it goes into the draft for you to publish with
+   them.
 
 ### Add a template
 

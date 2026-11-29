@@ -1273,10 +1273,112 @@ test("a running test shows results over time and suggests the winner", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radio", { name: /Variant B/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Complete test" }).click();
-  await expect(
-    page.getByRole("button", { name: "Apply winner to page" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Promote…" })).toBeVisible();
   expect(actions).toEqual([{ action: "complete", winnerVariantId: "var_b" }]);
+});
+
+test("a finished test with no winner can still promote a variant and publish it", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({
+      json: { ...experiment("completed"), winnerVariantId: null },
+    }),
+  );
+  const weak = {
+    ...results,
+    suggestedWinnerId: null,
+    variants: results.variants.map((variant) =>
+      variant.variantId === "var_b"
+        ? { ...variant, best: 0.69 }
+        : { ...variant, best: 0.31 },
+    ),
+  };
+  await page.route("**/api/admin/experiments/exp_1/results", (route) =>
+    route.fulfill({ json: weak }),
+  );
+  const applied: unknown[] = [];
+  await page.route("**/api/admin/experiments/exp_1/apply", (route) => {
+    applied.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { pageId: pricing.id, pageSlug: pricing.slug },
+    });
+  });
+  const published: string[] = [];
+  await page.route(`**/api/admin/pages/${pricing.id}/publish`, (route) => {
+    published.push(route.request().method());
+    return route.fulfill({
+      json: {
+        ...pricing,
+        description: "",
+        content: starterPageContent("Pricing"),
+      },
+    });
+  });
+  await page.goto("/admin/experiments/exp_1");
+  await expect(
+    page.getByText("You can still promote any variant with Promote."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Promote…" }).click();
+  const dialog = page.getByRole("dialog");
+  // The leader is offered first, with its weak evidence named.
+  await expect(dialog.getByRole("radio", { name: /Variant B/ })).toBeChecked();
+  await expect(dialog.getByRole("note")).toContainText(
+    "Variant B has a 69% chance to be the best, below the 95%",
+  );
+  // The control of a page test is the page already.
+  await dialog.getByRole("radio", { name: /Control/ }).check();
+  await expect(dialog).toContainText("there's nothing to change");
+  await expect(
+    dialog.getByRole("button", { name: "Promote and publish" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("radio", { name: /Variant B/ }).check();
+  await dialog.getByRole("button", { name: "Promote and publish" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Variant B is live" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "View the page" }),
+  ).toHaveAttribute("href", "/pricing");
+  expect(applied).toEqual([{ variantId: "var_b" }]);
+  expect(published).toEqual(["POST"]);
+});
+
+test("promoting into a page with other unpublished changes stops at the draft", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: experiment("completed") }),
+  );
+  await page.route(`**/api/admin/pages/${pricing.id}`, (route) =>
+    route.fulfill({
+      json: {
+        ...pricing,
+        hasUnpublishedChanges: true,
+        description: "",
+        content: starterPageContent("Pricing"),
+      },
+    }),
+  );
+  await page.route("**/api/admin/experiments/exp_1/apply", (route) =>
+    route.fulfill({ json: { pageId: pricing.id, pageSlug: pricing.slug } }),
+  );
+  await page.goto("/admin/experiments/exp_1");
+  await page.getByRole("button", { name: "Promote…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("other unpublished changes");
+  await expect(
+    dialog.getByRole("button", { name: "Promote and publish" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Put in the draft" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "is now the page's draft" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Open the draft" }),
+  ).toBeVisible();
 });
 
 test("editing a variant in the editor saves only that variant's page", async ({

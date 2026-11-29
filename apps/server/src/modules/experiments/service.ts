@@ -111,8 +111,8 @@ const {
   firstTouches,
 } = schema;
 const iso = (value: Date | null) => value?.toISOString() ?? null;
-const notFound = () =>
-  new HTTPException(404, { message: "That experiment doesn't exist" });
+const notFound = (message = "That experiment doesn't exist") =>
+  new HTTPException(404, { message });
 const conflict = (message: string) => new HTTPException(409, { message });
 const invalid = (message: string) => new HTTPException(400, { message });
 
@@ -1837,17 +1837,21 @@ export function createExperiments(
     },
 
     /**
-     * Writes the winner into the page's draft: a page variant's tree, or the
-     * winning arm in place of the SplitTest block. A running test applies
-     * the suggested winner; it needs one.
+     * Writes a variant into the page's draft: a page variant's tree, or its
+     * arm in place of the SplitTest block. Without a variant it's the
+     * winner, and a running test applies the suggested winner; it needs
+     * one. Naming a variant promotes it, winner or not, once the test is
+     * completed.
      */
-    async apply(actorId: string, id: string) {
+    async apply(actorId: string, id: string, variantId?: string) {
       const { experiment, page } = await findRow(id);
       if (experiment.status !== "completed" && experiment.status !== "running")
         throw conflict(
           "Only a running or completed test has a winner to apply",
         );
-      let winnerId = experiment.winnerVariantId;
+      if (variantId && experiment.status !== "completed")
+        throw conflict("Complete the test before promoting a variant");
+      let winnerId = variantId ?? experiment.winnerVariantId;
       if (!winnerId && experiment.status === "running")
         winnerId = (await results(id)).suggestedWinnerId;
       if (!winnerId) throw conflict("Choose a winner before applying it");
@@ -1855,7 +1859,10 @@ export function createExperiments(
         .select()
         .from(variants)
         .where(and(eq(variants.experimentId, id), eq(variants.id, winnerId)));
-      if (!winner) throw conflict("The winning variant no longer exists");
+      if (!winner)
+        throw variantId
+          ? notFound("No such variant in this test")
+          : conflict("The winning variant no longer exists");
       if (experiment.kind === "page") {
         if (winner.key !== controlKey && winner.content)
           await saveDraft(actorId, page.id, winner.content as PageContent);
