@@ -130,6 +130,17 @@ Built by the lead, one at a time, in this order.
 - [x] PRD 50 — Hydrate the server-rendered site instead of replacing it (live 2026-11-29, 9294cc3,
   no migration; held pages still replaced)
 
+### Wave: meet the 2026 bar (planned 2026-11-29, from the MARKET.md refresh)
+
+Built by the lead, one at a time, in this order. Migrations from 0027.
+
+- [~] PRD 51 — Agents propose, admins approve (building since 2026-11-29, lead; migration 0027)
+- [ ] PRD 52 — Write test variants with AI in the editor (production needs an Anthropic key)
+- [ ] PRD 53 — Bandits that reward revenue, per audience
+- [ ] PRD 54 — Localised site pages
+- [ ] PRD 55 — Integration and use-case pages
+- [ ] PRD 56 — A self-serve product tour
+
 ## UX
 
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms

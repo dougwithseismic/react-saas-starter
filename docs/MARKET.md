@@ -1,24 +1,32 @@
 # Market
 
-A light scan written 2026-11-28 from what's known about these products; refresh it with live
-research at the next wave boundary.
+First written 2026-11-28; refreshed with live research 2026-11-29 (sources at the end).
 
 ## What buyers use today
 
 - **SaaS starter kits:** ShipFast, Supastarter, Makerkit, Bullet Train, SaaS Pegasus, Gravity,
   and open-source boilerplates (create-t3-app, Next.js SaaS templates). Most give auth, billing
   and a landing page; few give an admin panel, fewer an affiliate program, almost none an
-  in-place page editor.
+  in-place page editor. In the last four months Pegasus shipped its own MCP server with tools
+  shared between MCP and in-app agents, Makerkit shipped TanStack Start, Expo and Cloudflare
+  kits, and Supastarter localised its Stripe checkout.
 - **For the marketing site:** a separate Framer or Webflow site, or a headless CMS, with the
-  product on another origin. Edits need a designer or a deploy.
-- **For CRO testing:** VWO, Optimizely, AB Tasty, PostHog experiments, GrowthBook, Statsig.
-  Script-tag tools flash the control and slow the page; product-analytics tools need a
-  developer to wire each variant in code.
+  product on another origin. Framer's agent now builds funnels and A/B tests and adds
+  country-based triggers; Webflow added AI translation to every Localization plan.
+- **For CRO testing:** GrowthBook, PostHog, Statsig (now under Amplitude), Optimizely, and VWO
+  plus AB Tasty (merged as Wingify in September). Script-tag tools flash the control and slow the
+  page; product-analytics tools need a developer to wire each variant in code.
 
 ## Table stakes
 
 Auth with organisations, Stripe billing with webhooks, transactional email, a landing page,
-typed end to end, one-click deploy, docs.
+typed end to end, one-click deploy, docs. Newly expected in 2026:
+- an MCP server or agent that can run experiments and edit pages, with a human approval step
+  (GrowthBook 5.2, VWO's MCP, Framer's agent, Pegasus);
+- AI-written variants (GrowthBook's AI visual editor, VWO Copilot, Framer, Webflow);
+- localisation of the site and checkout, with AI translation;
+- contextual bandits and personalisation by device, source or country (GrowthBook 5.1, Webflow
+  Optimize, Framer).
 
 ## Our wedge
 
@@ -26,9 +34,36 @@ One codebase where the marketing site, the product and the growth tooling share 
 - pages edited in place in a Framer-style editor and published without a deploy;
 - A/B and bandit tests built in that same editor, assigned on the server before render (no
   flicker), counting real sign-ups and first payments, not just clicks;
-- an affiliate program paid from real invoices.
+- an affiliate program paid from real invoices;
+- one tool registry served to browser agents (WebMCP) and remote agents (MCP), so an agent can
+  run the growth loop that rivals sell as separate products.
+
+Rivals reward tests on events; we own the billing data, so tests and bandits can optimise for
+revenue. No starter covers the marketing site from its agent tools.
 
 ## What it takes to switch
 
 Clone, set a handful of environment variables, deploy (Railway template). The site template's
-24 pages are data, so a buyer replaces copy and images in the editor rather than in code.
+pages are data, so a buyer replaces copy and images in the editor rather than in code.
+
+## Gaps against the 2026 bar (planned as PRDs 51–56)
+
+1. Agent writes without a human approval step, and no agent tools to draft a test or a rule.
+2. No AI variant writing in the editor.
+3. Bandits reward conversions, not revenue, and pick one arm for everyone.
+4. One language only: no per-language paths, hreflang or checkout locale.
+5. No integration or use-case pages; no self-serve product tour.
+6. Seats exist only as plan limits (no Stripe seat quantity or meters); no SSO. Parked: B2B
+   buyers check for it, but it is a billing change that needs Stripe keys live first.
+
+## Sources (read 2026-11-29)
+
+- GrowthBook releases: https://www.growthbook.io/blog
+- PostHog changelog: https://posthog.com/changelog/2026
+- Statsig and Amplitude: https://statsig.com/blog/statsig-amplitude-phase-1
+- Wingify launch: https://www.cmswire.com/the-wire/ab-tasty-and-vwo-unite-under-wingify-launching-a-unified-platform-new-brand-identity-and-a-w/
+- Framer updates: https://www.framer.com/updates
+- Webflow AI translation: https://webflow.com/updates/ai-translation-that-handles-formatted-content-naturally
+- SaaS Pegasus release notes: https://docs.saaspegasus.com/release-notes
+- Makerkit blog: https://makerkit.dev/blog
+- Supastarter changelog: https://supastarter.dev/changelog
