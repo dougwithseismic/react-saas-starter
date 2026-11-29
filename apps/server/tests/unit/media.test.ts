@@ -454,6 +454,11 @@ test("the environment picks the store; production uploads wait for a bucket or M
   };
   const full = readEnvironment({ ...railway, S3_URL_STYLE: "virtual-hosted" });
   assert.equal(full.S3_URL_STYLE, "virtual");
+  // What `railway bucket credentials` prints.
+  assert.equal(
+    readEnvironment({ ...railway, S3_URL_STYLE: "virtual-host" }).S3_URL_STYLE,
+    "virtual",
+  );
   assert.equal(full.S3_REGION, "auto");
   assert.equal(full.S3_FORCE_PATH_STYLE, "false");
   assert.deepEqual(mediaStorageStatus(full), {

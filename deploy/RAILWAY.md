@@ -155,19 +155,19 @@ Optional, added after deploying. Both are compiled into the SPA, so redeploy `we
 
 The media library (Admin → Media, and Upload in the editor's image fields) needs a bucket on Railway: the container's disk is replaced on every deploy. Until one is set, the server starts and serves the site as usual, but uploads answer 503 "Media storage isn't set up", the Media page says storage needs setting up, and Admin → Setup lists "Media storage" as missing.
 
-Create a Railway Bucket in the project, read its credentials with `railway bucket credentials --bucket <name> --json`, and set them on `server`:
+Create a Railway Bucket in the project (`railway bucket create media --region ams`, next to the services) and point `server` at it with variable references, so no key is ever copied by hand:
 
-| Variable | From the credentials |
+| Variable on `server` | Value |
 | --- | --- |
-| `S3_BUCKET` | `bucketName` |
-| `S3_ENDPOINT` | `endpoint` (`https://storage.railway.app`) |
-| `S3_ACCESS_KEY_ID` | `accessKeyId` |
-| `S3_SECRET_ACCESS_KEY` | `secretAccessKey` |
-| `S3_REGION` | `region` (`auto` when unset) |
-| `S3_URL_STYLE` | `urlStyle` (`virtual-hosted` is read as `virtual`; or `path`) |
+| `S3_BUCKET` | `${{media.BUCKET}}` |
+| `S3_ENDPOINT` | `${{media.ENDPOINT}}` |
+| `S3_ACCESS_KEY_ID` | `${{media.ACCESS_KEY_ID}}` |
+| `S3_SECRET_ACCESS_KEY` | `${{media.SECRET_ACCESS_KEY}}` |
+| `S3_REGION` | `${{media.REGION}}` (`auto`) |
+| `S3_URL_STYLE` | Leave unset for a new bucket (virtual-hosted). `railway bucket credentials --bucket media --json` shows its `urlStyle`; set `path` only if it says so. `virtual-host` and `virtual-hosted` are both read as `virtual`. |
 | `S3_FORCE_PATH_STYLE` | Optional. `true` is the same as `S3_URL_STYLE=path`, for guides that name it so. |
 
-With virtual-hosted addressing (the default) the server reaches files at `https://<bucket>.storage.railway.app/<key>`; with path style, at `https://storage.railway.app/<bucket>/<key>`. Use whichever `urlStyle` the credentials give.
+With virtual-hosted addressing (the default) the server reaches files at `https://<bucket>.<endpoint host>/<key>`, for example `https://media-abc123.t3.storageapi.dev/<key>`; with path style, at `<endpoint>/<bucket>/<key>`.
 
 Railway Buckets are private, so files are served through the server at `/media/...`, cached by browsers for a year; leave `S3_PUBLIC_URL` unset. Any S3-compatible store works the same way (S3, R2, MinIO); set `S3_PUBLIC_URL` when it has a public address, and let it serve only `*.webp` files and video originals (SVGs, PDFs and raster originals always go through `/media`). A half-set bucket (`S3_BUCKET` without the endpoint or keys) no longer stops the server: uploads are refused with the missing names instead.
 

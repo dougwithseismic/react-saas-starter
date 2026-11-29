@@ -205,7 +205,8 @@ In production, set one of these on the server, then redeploy:
 - a bucket: `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, with
   `S3_REGION` (default `auto`) and `S3_URL_STYLE` (`virtual`, the default, or `path`;
   `S3_FORCE_PATH_STYLE=true` also means path). A Railway Bucket is private and S3-compatible: its
-  endpoint is `https://storage.railway.app`; take the values from `railway bucket credentials`.
+  endpoint comes from the bucket (`https://t3.storageapi.dev` today), and production reads every
+  value through `${{media.…}}` variable references.
   See `deploy/RAILWAY.md` (Uploads).
 - or `MEDIA_DIR`: a folder on a persistent volume.
 

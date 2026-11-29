@@ -249,7 +249,12 @@ export const environmentSchema = z.object({
   // (endpoint/bucket/key, for MinIO and some others).
   S3_URL_STYLE: z.preprocess(
     (value) =>
-      value === "" ? undefined : value === "virtual-hosted" ? "virtual" : value,
+      value === ""
+        ? undefined
+        : // Railway's credentials say `virtual-host`; some guides `virtual-hosted`.
+          value === "virtual-host" || value === "virtual-hosted"
+          ? "virtual"
+          : value,
     z.enum(["virtual", "path"]).default("virtual"),
   ),
   // The same as S3_URL_STYLE=path, as some providers' guides name it.
