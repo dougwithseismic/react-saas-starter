@@ -2,6 +2,12 @@
 
 ## 2026-11-29
 
+### Addresses ending in a slash go to the real page · Fixed
+- Opening a site address with a slash at the end, like /pricing/, now takes you to /pricing
+  instead of showing an empty page. Search engines see one address per page, and a missing page
+  with a slash gets a proper "not found".
+- The query is kept, and it works for other languages too: /fr/ opens /fr.
+
 ### Agents write your test variants (PRD 57) · Improved
 - Test variants now come from the agent you already use, like Claude Code, instead of a model key
   on your server. Select a section in the editor, say what to try ("lead with the price") and
