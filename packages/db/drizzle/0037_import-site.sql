@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "imported_from" text;

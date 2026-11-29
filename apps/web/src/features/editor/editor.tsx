@@ -68,6 +68,7 @@ import {
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
+import { ImportedBadge } from "../admin/import-site";
 import {
   adminKey,
   pageOptions,
@@ -91,6 +92,7 @@ import {
 } from "./autosave";
 import { insertables, insertGroups, siteInsertables } from "./blocks";
 import { iconFor } from "./icons";
+import { ImportedImages } from "./imported-images";
 import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
@@ -789,7 +791,12 @@ function EditorChrome({
             >
               {livePath}
             </Badge>
-            {!variant && page.draftedByAgent && <DraftedByAgent short />}
+            {!variant &&
+              (page.importedFrom ? (
+                <ImportedBadge from={page.importedFrom} />
+              ) : (
+                page.draftedByAgent && <DraftedByAgent short />
+              ))}
             {!variant && (
               <LanguageMenu
                 page={page}
@@ -890,7 +897,13 @@ function EditorChrome({
           aside={
             // Agents' copy edits are for the page's own draft.
             !preview && !variant && !language ? (
-              <PageEditsReview page={page} autosave={autosave} />
+              <>
+                <PageEditsReview page={page} autosave={autosave} />
+                {/* An imported page's images still on the old site (PRD 66). */}
+                {page.importedFrom && (
+                  <ImportedImages importedFrom={page.importedFrom} />
+                )}
+              </>
             ) : null
           }
         >

@@ -34,6 +34,7 @@ export const auditActions = {
   "page.published": "Published a page",
   "page.unpublished": "Unpublished a page",
   "page.deleted": "Deleted a page",
+  "page.import_redirected": "Redirected an imported page's old address",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
   // Localised pages (PRD 54).

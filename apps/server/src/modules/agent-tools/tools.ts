@@ -15,8 +15,14 @@ import {
   experimentTemplates,
   handbookSearchQuerySchema,
   handbookSlugSchema,
+  importBlockNames,
+  importBlocks,
+  importInstructions,
+  importNav,
+  importPageInputSchema,
   isTestableSection,
   notFoundSlug,
+  oldSiteImages,
   pageContentSchema,
   pageEditInputSchema,
   pageEditInstructions,
@@ -62,6 +68,7 @@ import {
   type AgentTool,
   AgentToolFailure,
   defineTool,
+  inputJsonSchema,
   noInput,
 } from "./registry.js";
 
@@ -777,6 +784,72 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           },
           editor: `/admin/pages/${encodeURIComponent(page.id)}/edit`,
           message: `Drafted "${page.title}" at ${pagePath(page.slug)}. It isn't published: a person reviews it in the page editor and publishes it.`,
+        };
+      },
+    }),
+    // Importing an existing site (PRD 66): the agent reads the old pages
+    // itself; the server never fetches them.
+    defineTool({
+      name: "list_blocks",
+      title: "List blocks",
+      description:
+        "Returns the section blocks a page can be imported into: each block's name, what it's for, its props as JSON Schema and a short example. Map each section of the old page to the closest block, then save the page with import_page.",
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        return {
+          blocks: importBlockNames.map((name) => ({
+            name,
+            about: importBlocks[name].about,
+            props: inputJsonSchema(importBlocks[name].props),
+            example: importBlocks[name].example,
+          })),
+          instructions: importInstructions,
+        };
+      },
+    }),
+    defineTool({
+      name: "import_page",
+      title: "Import a page",
+      description:
+        "Recreates a page of the buyer's old site (one you've read yourself) as a new unpublished page: its title, address, description and sections, each a block from list_blocks with its props. Every section is checked against its block; one that doesn't fit is refused with the field to fix. Links and images stay as given (an image path on the old site becomes its full address there), so images keep loading from the old site until a person replaces them. The address must be free, with no page or redirect on it: nothing already on the site is changed. Never publishes: a person reviews it in the editor, publishes it and can redirect the old address to it.",
+      audience: "admin",
+      input: importPageInputSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        const content = pageContentSchema.safeParse(
+          buildContent(input.sections, { nav: importNav(input) }),
+        );
+        if (!content.success)
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            content.error.issues[0]?.message ??
+              "The sections don't fit on a page",
+            400,
+          );
+        const page = await pages.create(
+          session.user.id,
+          { title: input.title, slug: input.slug },
+          {
+            description: input.description,
+            content: content.data,
+            byAgent: true,
+            importedFrom: input.sourceUrl,
+          },
+        );
+        const images = oldSiteImages(content.data, [services.origin]).length;
+        return {
+          page: {
+            id: page.id,
+            title: page.title,
+            path: pagePath(page.slug),
+            status: page.status,
+            importedFrom: page.importedFrom,
+          },
+          editor: `/admin/pages/${encodeURIComponent(page.id)}/edit`,
+          imagesOnOldSite: images,
+          message: `Imported "${page.title}" at ${pagePath(page.slug)} as a draft${images ? ` with ${images} image${images === 1 ? "" : "s"} still on the old site` : ""}. It isn't published: a person reviews it in the page editor and publishes it.`,
         };
       },
     }),

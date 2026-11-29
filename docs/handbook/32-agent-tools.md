@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -27,7 +27,7 @@ reads or writes.
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
-`save_answer_translation`) are off until an admin
+`import_page`, `save_answer_translation`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -135,6 +135,44 @@ listed `sources`; anything else is a 400 `INVALID_INPUT` naming the links. Whate
 marked `agent_drafted_at` ("Drafted by an agent" in Admin → Answers and Admin → Pages, and in
 both editors) until a person edits or publishes it. Admin → Answers hands over the prompts: a
 refresh prompt on each stale answer and "Draft with an agent" for a new one.
+
+The import tools (PRD 66) move a buyer's existing marketing site (Framer, Webflow, WordPress)
+into this one. The server fetches nothing: the agent reads the old site itself. `list_blocks`
+(no input, reads only) returns the import catalogue, `importBlocks` in
+`packages/contracts/src/site-import.ts`: 14 site blocks (`PageHero`, `FeatureGrid`, `FaqList`,
+`Article`, `LetsTalk` and the rest), each with what it's for, its props as JSON Schema and an
+example that fits, plus short instructions. A list holds as many items as the editor's does
+(`blockListLimits` in `contracts/src/site.ts`, which the block definitions use too).
+`import_page` (`{ sourceUrl, title, slug, description?, nav?, sections: [{ block, props }] }`,
+1 to 40 sections) builds the page from those blocks with `buildContent`, the way the site
+template does, and saves it through `pages.create` as a new unpublished page with
+`imported_from` set to `sourceUrl` and the agent marker. Each section's props are checked
+against its block's strict schema, so a misfit is a 400 `INVALID_INPUT` naming the field
+(`sections.1.props.items.1.title: FeatureGrid: …`), and so is a prop the chosen `PageHero`
+variant wouldn't show, an unknown prop, a `javascript:` link, a link with whitespace or a control
+character, or an `http://` image. Images must load over https: an image path on the old site
+(`/wp-content/team.jpg`, in a `src` or a Markdown image) becomes its full address on
+`sourceUrl`'s host, and is refused when that host is `http://`. A slug already in use, by a page
+or by an old address that redirects, is a 409 `CONFLICT`; nothing on the site is changed (a
+person's new page still takes an address over from its redirect). Links are kept as given and
+images stay where they are; the result counts them as `imagesOnOldSite` (`oldSiteImages`:
+every absolute image whose origin isn't the site's own, so the old site's CDN, such as
+`cdn.prod.website-files.com`, `framerusercontent.com` or `i0.wp.com`, counts too). It never
+publishes. Admin → Pages marks the page "Imported" and the editor lists those images (see
+[Site editor](site-editor)). Admin → Pages also has "Import with an agent", which hands over the
+prompt, the tool's mode and the connect command.
+
+An imported page's old address can redirect to it in one step: `POST
+/api/admin/pages/{pageId}/import-redirect` (admin, audited as `page.import_redirected`) adds
+`importOldPath(imported_from)` (the old URL's path, trailing slash dropped, percent-escapes
+decoded the way the server's router reads paths, so `/über-uns` matches) to the same
+`page_redirects` table renamed pages use (see [Search engines](seo-and-crawlers)), so it answers
+301 once the page is published. It answers 400 for a page that wasn't imported, and 409 when the
+old path is the page's own address, `/`, a reserved path, one of the API's (`backendPath`:
+`/api`, `/r/*`, `/health`, `/openapi.json`, `/docs/api`, the RSS feeds), a language prefix, a
+file, another page's address, or already redirects to another page. Saving the same redirect
+again is fine, and an address that differs only in case (`/Pricing` for `pricing`) is the page's
+own.
 
 Answers translate the way pages do (PRD 60). `get_answer_text` (`{ answerId }` or `{ path }`, and
 `language`) returns the answer's question, short answer and Markdown body as `fields` (`key`,
@@ -349,6 +387,14 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - `apps/server/src/modules/experiments/opportunities.ts` and
   `packages/contracts/src/opportunities.ts`: `get_growth_opportunities`'s service and DTOs;
   `apps/web/src/features/experiments/opportunities.tsx`: the list and its prompts (PRD 65).
+- `packages/contracts/src/site-import.ts`: the import catalogue (`importBlocks`), `import_page`'s
+  input, `importNav`, `importOldPath`, `oldSiteImages` and the redirect DTO (PRD 66). The column
+  is `imported_from` in `packages/db/src/schema/pages.ts` (migration
+  `packages/db/drizzle/0035_import-site.sql`); the redirect is `redirectImport` in
+  `apps/server/src/modules/pages/service.ts`.
+- `apps/web/src/features/admin/import-site.tsx`: "Import with an agent", the "Imported" badge and
+  the details' redirect step; `apps/web/src/features/editor/imported-images.tsx`: the editor's
+  list of images on the old site.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
 
@@ -474,4 +520,10 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - `pnpm --filter @repo/server exec tsx --test tests/unit/opportunities.test.ts` and
   `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/opportunities.test.ts`:
   the ranking rules, and `get_growth_opportunities` returning the admin route's list (PRD 65).
+- `pnpm --filter @repo/server exec tsx --test tests/unit/site-import.test.ts` and
+  `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/site-import.test.ts`:
+  every block's example fits and builds, field-path refusals, `import_page`'s modes, viewers kept
+  out, the slug clash left alone, the imported draft, and the redirect with its refusals and
+  audit row (PRD 66). `pnpm --filter @repo/web exec playwright test tests/e2e/site-import.spec.ts`:
+  the marker, the handoff, the redirect step and the editor's image list.
 - `pnpm verify` from the repo root.

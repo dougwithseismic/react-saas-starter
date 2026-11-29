@@ -35,6 +35,7 @@ the page:
 | `published` | `{ title, description, content }` copied from the draft on publish. Visitors only ever get this. `null` means unpublished. |
 | `publishedAt`, `updatedAt` | `updatedAt` moves on draft edits only. `hasUnpublishedChanges` is true when `updatedAt` is later than `publishedAt`, or nothing is published. |
 | `agent_drafted_at` | Set when `draft_article` (PRD 59) made the page; cleared by a person's save or by publishing. The DTO's `draftedByAgent` puts "Drafted by an agent" in the pages list and the editor's top bar. |
+| `imported_from` | The old site's URL when `import_page` (PRD 66) made the page; kept for good. The DTO's `importedFrom` puts "Imported" in the pages list and the editor's top bar (in place of "Drafted by an agent"), a details section with the one-step redirect, and the editor's list of images on other sites (the old host or its CDN). |
 
 **Drafts and publishing** (`apps/server/src/modules/pages/service.ts`). `update` writes the
 draft. `publish` copies the draft into `published`. `unpublish` sets `published` to `null`.
@@ -92,7 +93,8 @@ Changelog item inside a menu, or on a top-level Changelog link.
   counting linked nodes; strings up to 10,000 characters, titles up to 200; props nested deeper
   than 8 levels are refused;
 - every `href` and `src` at any depth of a block's props must pass `isSafeUrl`: `http(s)://`,
-  `mailto:`, a site path starting with a single `/`, or `#`;
+  `mailto:`, a site path starting with a single `/`, or `#`, with no whitespace or control
+  characters (browsers drop tabs and newlines, so `/\t/evil.com` would leave the site);
 - every primitive passes `layoutIssues` (`packages/contracts/src/layout.ts`): its tag is in
   `primitiveTags`, its type preset, button variant, motion and text effect are known, its style
   buckets and properties are in the whitelist (`styleKeys`), and every style value passes

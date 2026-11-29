@@ -37,8 +37,11 @@ export const pageLimits = {
 
 // Links and images may point at the web, an address on this site, an email
 // address or an anchor. Anything else (javascript:, data:) is refused, and so
-// is "//" or "/\", which browsers read as another host.
+// is "//" or "/\", which browsers read as another host, and any whitespace or
+// control character: browsers drop tabs and newlines, so "/\t/evil.com"
+// would open evil.com.
 export function isSafeUrl(value: string) {
+  if (/[\s\p{Cc}]/u.test(value)) return false;
   return value === "" || /^(https?:\/\/|mailto:|\/(?![/\\])|#)/i.test(value);
 }
 const urlProps = new Set(["href", "src"]);
@@ -294,6 +297,9 @@ export const pageSummarySchema = z.object({
   // An agent drafted the page (an article, PRD 59) and no person has edited
   // or published it since.
   draftedByAgent: z.boolean().default(false),
+  // The old site's address an agent imported the page from (PRD 66), kept
+  // so the editor can flag its images and a person can redirect it.
+  importedFrom: z.string().nullable().default(null),
 });
 export type PageSummary = z.infer<typeof pageSummarySchema>;
 
