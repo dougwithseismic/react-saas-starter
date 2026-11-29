@@ -75,6 +75,17 @@ pages are data, so a buyer replaces copy and images in the editor rather than in
    our blocks as drafts.
 4. No outbound webhooks for Zapier, Make or the buyer's own systems (growth tools all have them).
 
+## Next gaps (planned as PRDs 68–72, 2026-11-29)
+
+1. The Team plan lists an audit log, but only platform admins have one; B2B buyers check for a
+   workspace audit log.
+2. "No flicker" has no real-user numbers behind it; rivals (Optimizely, VWO) report speed impact
+   per variant. Core Web Vitals per page and variant back the claim and catch regressions.
+3. Usage-based pricing (Stripe meters) is how AI and API products bill; starters leave it to the
+   buyer.
+4. Data export (GDPR portability, "can we leave?") and a public status page are trust checks
+   buyers make before signing.
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog

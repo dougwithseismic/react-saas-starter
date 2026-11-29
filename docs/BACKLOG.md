@@ -170,6 +170,21 @@ touches auth only; 67 touches a new integrations module.
 - [x] PRD 66 — Agents import your existing marketing site (live 2026-11-29, 3ccb63e, PR #48, migration 0037_import-site)
 - [~] PRD 67 — Outbound webhooks (building since 2026-11-29, builder agent in its own worktree; migration regenerated at merge; test DB starter_hooks_test, WEB_PORT 6802)
 
+### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
+
+The Team plan sells an audit log customers can't see; the no-flicker claim has no real-user
+numbers behind it (and the site painted unstyled unnoticed on 2026-11-29); usage billing and data
+export are 2026 table stakes; buyers look for a status page. Migrations from 0041.
+Lanes: 68 owns `modules/audit` and workspace settings; 69 owns analytics and the site beacon; 70
+owns billing; 71 owns account/workspace export; 72 owns a new status module. 71 exports 68's log,
+so it follows 68.
+
+- [~] PRD 68 — Workspace audit log for Team (building since 2026-11-29, lead; migration 0041 at merge; test DB starter_orgaudit, WEB_PORT 6812)
+- [ ] PRD 69 — Real-user speed per page and per variant, and a stylesheet guard
+- [ ] PRD 70 — Usage-based billing (Stripe meters, test fixtures only)
+- [ ] PRD 71 — Export your data (account and workspace), after 68
+- [ ] PRD 72 — Public status page with incidents
+
 ## UX
 
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
