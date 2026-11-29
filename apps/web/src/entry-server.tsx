@@ -98,7 +98,8 @@ export async function render(input: RenderInput): Promise<RenderResult> {
       head: headOf(router),
       css: [...context.styles.values()].join(""),
       state: dehydrate(queryClient),
-      holdMain: (site?.experiments?.length ?? 0) > 0,
+      holdMain:
+        (site?.experiments?.length ?? 0) > 0 || Boolean(site?.personalised),
     };
   });
 }

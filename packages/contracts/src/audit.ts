@@ -33,6 +33,8 @@ export const auditActions = {
   "alerts.settings_updated": "Changed the admin alerts",
   "alerts.test_sent": "Sent a test alert",
   "alerts.delivery_retried": "Retried an alert",
+  "page_rule.created": "Showed a variant to an audience",
+  "page_rule.removed": "Stopped showing a variant to an audience",
   "experiment.created": "Created an experiment",
   "experiment.updated": "Edited an experiment",
   "experiment.variant_updated": "Edited a variant",

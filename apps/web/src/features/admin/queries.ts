@@ -11,6 +11,7 @@ import {
   handbookSearchSchema,
   pageListSchema,
   pageRedirectListSchema,
+  pageRuleListSchema,
   pageSchema,
   setupChecklistSchema,
   siteSettingsSchema,
@@ -66,6 +67,18 @@ export const alertsOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/alerts", alertSettingsSchema, signal),
 });
+
+/** Audiences shown a variant instead of a page (PRD 49). */
+export const pageRulesOptions = (pageId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "page-rules", pageId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/page-rules?pageId=${encodeURIComponent(pageId)}`,
+        pageRuleListSchema,
+        signal,
+      ),
+  });
 
 export const auditOptions = (search: Omit<AuditSearch, "selected">) =>
   queryOptions({

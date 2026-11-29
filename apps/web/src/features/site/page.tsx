@@ -22,7 +22,7 @@ import {
 import { ExperimentContext } from "../experiments/split-test";
 import { SiteContext } from "./kit/editable";
 import { upgradeContent } from "./primitives";
-import { siteOptions } from "./queries";
+import { personaliseOptions, siteOptions } from "./queries";
 import { resolver } from "./resolver";
 
 // Editing tools load only for admins; visitors never download them.
@@ -67,6 +67,15 @@ export default function SiteView(): ReactNode {
   const pageVariant = assignments.find(
     (assignment) => assignment.kind === "page" && assignment.content,
   );
+  // An audience's content (PRD 49), unless a test of the page decides it.
+  const personal = useQuery({
+    ...personaliseOptions(data?.page.slug ?? ""),
+    enabled: Boolean(data?.personalised) && !previewFromSearch(search),
+  });
+  // A test's control has no content of its own, so any page test's
+  // assignment, control included, keeps the audience's content off.
+  const testing = assignments.some((assignment) => assignment.kind === "page");
+  const audience = testing ? null : (personal.data ?? null);
   const variants = Object.fromEntries(
     assignments.map((assignment) => [assignment.experimentId, assignment.key]),
   );
@@ -88,9 +97,9 @@ export default function SiteView(): ReactNode {
       <SiteContext.Provider value={{ nav, part: false }}>
         <main id="main-content">
           <Content
-            key={`${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}`}
+            key={`${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
             content={withoutSitePartBlocks(
-              pageVariant?.content ?? data.page.content,
+              pageVariant?.content ?? audience?.content ?? data.page.content,
             )}
           />
         </main>

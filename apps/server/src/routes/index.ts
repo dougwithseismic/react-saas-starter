@@ -48,6 +48,8 @@ import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
+import { pageRuleRoutes } from "../modules/personalisation/routes.js";
+import { createPageRules } from "../modules/personalisation/service.js";
 import {
   createSiteSettings,
   type SiteSettingsStore,
@@ -106,6 +108,7 @@ export function apiRoutes(
     .route("/api", auditRoutes(auth, audit))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
+    .route("/api", pageRuleRoutes(auth, createPageRules(db), env))
     .route(
       "/api",
       pageRoutes(auth, pages, site, redirects, {
