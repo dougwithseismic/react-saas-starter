@@ -36,3 +36,21 @@ Add tools for the growth loop itself so an agent can draft a test and a page rul
 - WHEN a proposal is older than 7 days THEN it SHALL show as expired and can't be approved.
 - WHEN an agent calls `get_proposal` THEN it SHALL see pending, approved (with the result),
   declined or expired.
+
+## Implementation Notes
+
+Live 2026-11-29 as 84ceea6 (PR #32), migration 0027 (`agent_tool_proposals`).
+
+- Each tool that writes has a mode: Off, Approval or On, set on Admin → Agents. Approval stores
+  the call as a proposal and answers `pending` with its id; nothing else changes until an admin
+  approves, which runs the tool as that admin and stores the result. Declined proposals never run;
+  proposals older than 7 days show as expired.
+- `get_proposal` lets the calling agent read the outcome. New writing tools `create_experiment`
+  and `show_variant_to_audience` default to Off.
+- The `agent.proposed` alert and a sidebar count tell admins something is waiting; the overview
+  carries `pendingProposals`.
+- Production check (demo viewer): `/api/admin/agent-tools` lists modes (writing tools off),
+  `/api/admin/agent-tools/proposals` 200 with none pending and 401 signed out, the overview has
+  `pendingProposals`, the Agents page shows the Proposals section, `get_proposal` is listed.
+  28 migrations applied.
+- Open: nothing has been approved in production yet (admins need a passkey there).
