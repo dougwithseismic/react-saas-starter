@@ -259,6 +259,7 @@ is queued. Four events, each on until it's switched off (`muted` in `alert_setti
 | `experiment.ready` | the hourly `watchReadyTests` job, for tests the dashboard flags as a winner | test |
 | `experiment.stopped` | `runSchedule`, when a test reaches its end date | test and day |
 | `affiliate.applied` | `createAffiliates`' `onApplication`, after a new application | application |
+| `agent.proposed` | the agent tools' `onProposal`, when a call to a tool in approval mode is queued (PRD 51) | proposal |
 | `payment.failed` | billing's `invoicePaymentFailed` listener, after the webhook commits | invoice |
 
 `createAlerts` (`modules/alerts/service.ts`) queues each alert in `alert_deliveries` under a unique

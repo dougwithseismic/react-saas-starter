@@ -1,13 +1,18 @@
 import {
   affiliateDecisions,
   type ExperimentAction,
+  experimentTemplateIdSchema,
+  experimentTemplates,
   handbookSearchQuerySchema,
   handbookSlugSchema,
   notFoundSlug,
   pagePath,
+  pageRuleAudiences,
+  pageRuleCreateSchema,
   planIds,
   plans,
   sitePartSlugs,
+  toEventGoal,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { Admin } from "../admin/service.js";
@@ -17,6 +22,7 @@ import type { Billing } from "../billing/service.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Pages } from "../pages/service.js";
+import type { PageRules } from "../personalisation/service.js";
 import {
   type AgentTool,
   AgentToolFailure,
@@ -32,6 +38,7 @@ export type AgentToolServices = {
   billing: Billing;
   experiments: Experiments;
   pages: Pages;
+  pageRules: PageRules;
   // The handbook in `docs/handbook`; its tools answer 503 without one.
   handbook?: Handbook;
 };
@@ -50,7 +57,8 @@ const id = (what: string) =>
  * calls the module's service with the caller's session, never the database.
  */
 export function startingTools(services: AgentToolServices): AgentTool[] {
-  const { auth, admin, affiliates, billing, experiments, pages } = services;
+  const { auth, admin, affiliates, billing, experiments, pages, pageRules } =
+    services;
   const handbook = () => {
     if (!services.handbook)
       throw new AgentToolFailure(
@@ -243,6 +251,82 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           input.decision,
           session.user.id,
         );
+      },
+    }),
+    // The growth loop (PRD 51): draft a test, show a winner to an audience.
+    defineTool({
+      name: "create_experiment",
+      title: "Create experiment",
+      description: `Drafts an A/B test on a published site page from one change: ${Object.entries(
+        experimentTemplates,
+      )
+        .map(([key, template]) => `${key} (${template.label.toLowerCase()})`)
+        .join(
+          ", ",
+        )}. Variant B gets the text you give. The test stays a draft until someone starts it (set_experiment_status).`,
+      audience: "admin",
+      input: z
+        .object({
+          page: z
+            .string()
+            .min(1)
+            .max(200)
+            .describe(
+              'The page\'s address, e.g. "/pricing" (see list_site_pages)',
+            ),
+          name: z.string().trim().min(1).max(120),
+          hypothesis: z.string().trim().max(500).optional(),
+          change: experimentTemplateIdSchema.describe("What Variant B changes"),
+          text: z
+            .string()
+            .trim()
+            .min(1)
+            .max(200)
+            .describe(
+              "The new headline, the new button label or the pricing highlight",
+            ),
+          goal: z
+            .enum(["signup", "subscribe"])
+            .default("signup")
+            .describe(
+              "What counts as a conversion (a button test counts its clicks)",
+            ),
+        })
+        .strict(),
+      annotations: writes,
+      async handler(input, { session }) {
+        const page = (await pages.list()).find(
+          (entry) =>
+            entry.status === "published" &&
+            !sitePartSlugs.includes(entry.slug) &&
+            (pagePath(entry.slug) === input.page || entry.slug === input.page),
+        );
+        if (!page)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            "No published page at that address",
+            404,
+          );
+        return experiments.create(session.user.id, {
+          name: input.name,
+          hypothesis: input.hypothesis ?? "",
+          kind: "page",
+          pageId: page.id,
+          goal: toEventGoal({ type: input.goal }),
+          allocation: "split",
+          template: { id: input.change, text: input.text },
+        });
+      },
+    }),
+    defineTool({
+      name: "show_variant_to_audience",
+      title: "Show a variant to an audience",
+      description: `Shows a finished page test's variant to one audience from now on, without testing: a device (${pageRuleAudiences.device.join(", ")}) or a source (${pageRuleAudiences.source.join(", ")}). Replaces any rule for the same page and audience. Use get_experiment_results to pick the variant.`,
+      audience: "admin",
+      input: pageRuleCreateSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        return pageRules.create(input, session.user.id);
       },
     }),
     defineTool({

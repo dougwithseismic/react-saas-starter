@@ -17,17 +17,26 @@ Each caller sees only the tools for who they are:
 | Audience | Who | Starting tools |
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
-| `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `list_affiliate_applications`, `decide_affiliate_application`, `set_experiment_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
 reads or writes.
 
-Tools that read are on by default. Tools that write (today `decide_affiliate_application` and
-`set_experiment_status`) are off until an admin switches them on at Admin → Agents
-(`/admin/agents`). There an admin can also reword a tool's description, see each tool's calls and
-errors over 30 days, read the recent call log, and run a tool as themselves.
+Tools that read are on by default. Tools that write (`decide_affiliate_application`,
+`create_experiment`, `set_experiment_status`, `show_variant_to_audience`) are off until an admin
+changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
+**Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
+**On** (calls run straight away). There an admin also approves or declines proposals, rewords a
+tool's description, sees each tool's calls and errors over 30 days, reads the recent call log,
+and runs a tool as themselves.
+
+The growth tools (PRD 51) let an agent run the testing loop: `create_experiment` drafts a page
+test from one change (`headline`, `cta` or `pricing`, the experiment templates) with Variant B's
+text and a goal (`signup` or `subscribe`; a button test counts its clicks);
+`set_experiment_status` starts, pauses or completes it; `get_experiment_results` reads it; and
+`show_variant_to_audience` shows a finished test's variant to one device or source (PRD 49).
 
 ## How it works
 
@@ -60,9 +69,26 @@ Making, changing or revoking a token is refused while impersonating
 (`middleware/admin-security.ts`), and making and revoking one is audited for every user
 (`user.token_created`, `user.token_revoked`, with the token's name and id, never the token).
 
-**Settings.** A row in `agent_tool_settings` overrides a tool's default: `enabled` and an optional
-`description` (up to 1,000 characters; null or empty restores the one in code). Without a row a
-tool is enabled when `readOnlyHint` is true. Changes apply on the next listing everywhere.
+**Settings.** A row in `agent_tool_settings` overrides a tool's default: `enabled`,
+`requires_approval` and an optional `description` (up to 1,000 characters; null or empty restores
+the one in code). Without a row a tool is enabled when `readOnlyHint` is true. The mode is derived:
+off when not enabled, approval when enabled and `requires_approval` on a tool that writes, else
+on. `enabled: true` without a mode means on. Read-only tools can't be set to approval (400).
+Changes apply on the next listing everywhere.
+
+**Proposals (PRD 51).** A call to a tool in approval mode passes every check below (rate limits,
+enabled, audience, input) and is then stored in `agent_tool_proposals` with its input, the caller
+and the source, instead of running. The agent gets `{ ok: true, result: { status: "pending",
+proposalId, message } }`, and the tool's listed description ends with a note saying it needs
+approval. `onProposal` raises the `agent.proposed` admin alert (PRD 48). An admin approves at
+Admin → Agents: `approve` marks the row decided first (an `UPDATE … WHERE status = 'pending'`, so
+two admins can't run it twice), re-parses the stored input and runs the handler **as the
+approving admin**, not the agent's user, so it can never do more than the person who said yes.
+The result (or the error, leaving the row `failed`) is stored and the write is audited as usual.
+Declining stores an optional reason (up to 500 characters) and never runs the tool. A pending
+proposal older than 7 days reads as `expired` and can't be decided. `get_proposal` lets an agent
+read the outcome: admins see any proposal, others only their own (anything else is 404).
+Proposals are pruned after 30 days with the call log, since they hold inputs.
 
 **Listing** (`service.list`) returns the tools the caller's audience may use that are enabled,
 with any description override applied. Disabled tools are never listed.
@@ -95,7 +121,10 @@ minute (`requestLimit` in `routes.ts`). All counters live in memory, per server 
 | `GET /api/agent/tools` | anyone | `{ tools }` for this caller, `Cache-Control: private, no-store`, `Vary: Cookie` |
 | `POST /api/agent/tools/{name}` `{ input }` | per tool | `{ ok: true, result }` or `{ ok: false, error: { code, message, requestId } }` with the status above |
 | `GET /api/admin/agent-tools` | admin | every tool with its setting, `writes`, and calls and errors over 30 days |
-| `PATCH /api/admin/agent-tools/{name}` `{ enabled?, description? }` | admin | changes a setting |
+| `PATCH /api/admin/agent-tools/{name}` `{ mode?, enabled?, description? }` | admin | changes a setting; `mode` (`off`, `approval`, `on`) wins over `enabled` |
+| `GET /api/admin/agent-tools/proposals?status=&limit=` | admin | proposals newest first (`pending`, `decided` or both) and how many wait |
+| `POST /api/admin/agent-tools/proposals/{id}/approve` | admin | runs the tool as you; 409 when already decided or expired |
+| `POST /api/admin/agent-tools/proposals/{id}/decline` `{ reason? }` | admin | declines it; 409 when already decided or expired |
 | `GET /api/admin/agent-tools/calls?tool=&limit=` | admin | recent calls, newest first |
 | `GET /api/admin/agent-tools/stats` | admin | calls and errors per day over 30 days, with totals |
 
@@ -144,7 +173,10 @@ registered. Otherwise the provider:
 **Admin → Agents** (`apps/web/src/features/admin/agents.tsx`) shows totals with daily sparklines,
 a "Connect an agent" panel with the MCP endpoint to copy (`MCP_URL` when the endpoint has a
 host of its own, otherwise `/api/mcp` on the app's origin) and the tools WebMCP has registered in
-this browser, the tools table with enable switches, the recent calls, and an inspector with the
+this browser, the Proposals waiting for a decision (input shown as fields, Approve and run,
+Decline with an optional reason the agent sees) above the recently decided ones, the tools table
+with an Off / Approval / On control for tools that write and a switch for the rest, the recent
+calls, and an inspector with the
 description override and a "Run as you" runner seeded from the input schema. The runner calls the
 REST route, so its calls log as `api`, and it only runs enabled tools.
 
@@ -251,8 +283,11 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - Handlers call module services. Never import `@repo/db` or query the database in `tools.ts`.
 - `readOnlyHint` must be true only for tools that change nothing. It decides whether a tool is on
   by default and whether browsers ask the visitor before running it.
-- Never log or store tool inputs. The call log keeps the tool, user, outcome and timing only; keep
-  it that way, and don't put inputs in log lines from handlers.
+- Never log or store tool inputs, except a proposal's, which must be kept to run it later and is
+  shown only to admins and pruned after 30 days. The call log keeps the tool, user, outcome and
+  timing only; keep it that way, and don't put inputs in log lines from handlers.
+- An approved proposal runs as the approving admin. Don't change it to run as the agent's user:
+  their role may have changed since, and the approver is who is accountable.
 - Don't return internal details from a handler error. Throw `AgentToolFailure` with a message
   meant for an agent, or let the service's `HTTPException` be mapped.
 - Tokens come from Better Auth's API key plugin. Don't hand-roll keys or hashing, and don't

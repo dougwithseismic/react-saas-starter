@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 import {
   type AdminAgentToolList,
+  type AgentProposal,
+  type AgentProposalList,
   type AgentToolCallLogEntry,
   type AgentToolDescriptor,
   type AgentToolErrorCode,
+  type AgentToolMode,
   type AgentToolSettingUpdate,
   type AgentToolStats,
+  agentProposalLimits,
   agentToolAudienceSchema,
   agentToolLimits,
   agentToolSourceSchema,
@@ -13,6 +17,7 @@ import {
   readOnlyMessage,
 } from "@repo/contracts";
 import {
+  alias,
   and,
   count,
   type Database,
@@ -21,10 +26,12 @@ import {
   gte,
   lt,
   max,
+  type SQL,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import {
@@ -35,6 +42,7 @@ import {
   audienceOf,
   canUse,
   createRegistry,
+  defineTool,
   describe,
 } from "./registry.js";
 import { type AgentToolServices, startingTools } from "./tools.js";
@@ -58,6 +66,15 @@ export type AgentToolsOptions = {
     input: unknown;
     source: AgentToolSource;
     headers: Headers;
+  }) => Promise<void>;
+  // Told about each new proposal, to alert admins. Its failure never fails
+  // the call.
+  onProposal?: (proposal: {
+    id: string;
+    tool: string;
+    toolTitle: string;
+    session: Session | null;
+    source: AgentToolSource;
   }) => Promise<void>;
 };
 export type AgentTools = ReturnType<typeof createAgentTools>;
@@ -98,6 +115,9 @@ const httpCodes: Partial<Record<number, AgentToolErrorCode>> = {
   429: "RATE_LIMITED",
 };
 
+const approvalNote =
+  "Needs an admin's approval: a call is queued, nothing changes until it is approved, and get_proposal reports the outcome.";
+
 export type CallOutcome =
   | { ok: true; result: unknown }
   | {
@@ -116,9 +136,61 @@ export function createAgentTools(
   options: AgentToolsOptions = {},
 ) {
   const now = options.now ?? (() => new Date());
-  const registry: AgentToolRegistry = createRegistry(
-    options.tools ?? startingTools(services),
-  );
+  const { agentToolProposals: proposals } = schema;
+  // Agents read the outcome of a call that waited for approval (PRD 51).
+  const getProposalTool = defineTool({
+    name: "get_proposal",
+    title: "Get proposal",
+    description:
+      "Reports what happened to a call that waited for an admin's approval: pending, approved (with the tool's result), declined (with any reason) or expired.",
+    audience: "user",
+    input: z
+      .object({
+        proposalId: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe("The proposalId the queued call returned"),
+      })
+      .strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false },
+    async handler(input, { session }) {
+      const proposal = await readProposal(input.proposalId);
+      // Admins see every proposal; anyone else only their own.
+      if (
+        !proposal ||
+        (audienceOf(session) !== "admin" &&
+          proposal.user?.id !== session.user.id)
+      )
+        throw new AgentToolFailure("NOT_FOUND", "No such proposal", 404);
+      const {
+        id,
+        tool,
+        status,
+        result,
+        error,
+        reason,
+        decidedAt,
+        createdAt,
+        expiresAt,
+      } = proposal;
+      return {
+        id,
+        tool,
+        status,
+        result,
+        error,
+        reason,
+        decidedAt,
+        createdAt,
+        expiresAt,
+      };
+    },
+  });
+  const registry: AgentToolRegistry = createRegistry([
+    ...(options.tools ?? startingTools(services)),
+    getProposalTool,
+  ]);
   const userCounter = windowCounter(options.userLimit ?? defaultUserLimit, () =>
     now().getTime(),
   );
@@ -137,14 +209,29 @@ export function createAgentTools(
   type SettingRow = typeof settings.$inferSelect;
   const isEnabled = (tool: AgentTool, row: SettingRow | undefined) =>
     row ? row.enabled : enabledByDefault(tool);
+  // Only tools that write wait for approval.
+  const modeOf = (
+    tool: AgentTool,
+    row: SettingRow | undefined,
+  ): AgentToolMode =>
+    !isEnabled(tool, row)
+      ? "off"
+      : !tool.annotations.readOnlyHint && row?.requiresApproval
+        ? "approval"
+        : "on";
+  const listedDescription = (tool: AgentTool, row: SettingRow | undefined) => {
+    const text = row?.description || tool.description;
+    return modeOf(tool, row) === "approval" ? `${text} ${approvalNote}` : text;
+  };
 
   async function prune() {
     const at = now().getTime();
     if (at - lastPrune < pruneEveryMs) return;
     lastPrune = at;
-    await db
-      .delete(calls)
-      .where(lt(calls.createdAt, new Date(at - agentToolLimits.days * dayMs)));
+    const cutoff = new Date(at - agentToolLimits.days * dayMs);
+    await db.delete(calls).where(lt(calls.createdAt, cutoff));
+    // Proposals hold their input, so they go after the same 30 days.
+    await db.delete(proposals).where(lt(proposals.createdAt, cutoff));
   }
 
   // Never stores the input: it may hold personal data.
@@ -219,6 +306,148 @@ export function createAgentTools(
     return failure("INTERNAL_ERROR", "The tool could not complete", 500);
   }
 
+  /** Runs a tool's handler, auditing a successful write. */
+  async function run(
+    tool: AgentTool,
+    input: unknown,
+    caller: AgentCaller,
+    source: AgentToolSource,
+  ): Promise<CallOutcome> {
+    try {
+      const result = await tool.handler(input, {
+        session: caller.session as never,
+        headers: caller.headers,
+      });
+      if (!tool.annotations.readOnlyHint && caller.session)
+        await options
+          .onWrite?.({
+            tool: tool.name,
+            session: caller.session,
+            input,
+            source,
+            headers: caller.headers,
+          })
+          .catch(() => {});
+      return { ok: true, result: result ?? null };
+    } catch (error) {
+      return outcomeOf(error, tool.name);
+    }
+  }
+
+  /** Queues a call to a tool in approval mode. */
+  async function propose(
+    tool: AgentTool,
+    input: unknown,
+    session: Session | null,
+    source: AgentToolSource,
+  ) {
+    const id = randomUUID();
+    await db.insert(proposals).values({
+      id,
+      tool: tool.name,
+      input: input as Record<string, unknown>,
+      userId: session?.user.id ?? null,
+      source,
+      status: "pending",
+      createdAt: now(),
+    });
+    await options
+      .onProposal?.({
+        id,
+        tool: tool.name,
+        toolTitle: tool.title,
+        session,
+        source,
+      })
+      .catch(() => {});
+    return {
+      status: "pending" as const,
+      proposalId: id,
+      message:
+        "Queued for an admin's approval. Nothing has changed yet; check the outcome with get_proposal.",
+    };
+  }
+
+  const expiresAt = (created: Date) =>
+    new Date(created.getTime() + agentProposalLimits.days * dayMs);
+
+  async function proposalRows(where: SQL | undefined, limit: number) {
+    const decider = alias(schema.user, "decider");
+    const rows = await db
+      .select({ proposal: proposals, user: schema.user, decider })
+      .from(proposals)
+      .leftJoin(schema.user, eq(schema.user.id, proposals.userId))
+      .leftJoin(decider, eq(decider.id, proposals.decidedBy))
+      .where(where)
+      .orderBy(desc(proposals.createdAt), desc(proposals.id))
+      .limit(limit);
+    const person = (row: typeof schema.user.$inferSelect | null) =>
+      row ? { id: row.id, name: row.name, email: row.email } : null;
+    return rows.map(({ proposal, user, decider }): AgentProposal => {
+      const expires = expiresAt(proposal.createdAt);
+      const status =
+        proposal.status === "pending" && expires <= now()
+          ? "expired"
+          : (proposal.status as AgentProposal["status"]);
+      return {
+        id: proposal.id,
+        tool: proposal.tool,
+        toolTitle: registry.get(proposal.tool)?.title ?? proposal.tool,
+        input: proposal.input,
+        user: person(user),
+        source: agentToolSourceSchema.catch("api").parse(proposal.source),
+        status,
+        result: proposal.result ?? null,
+        error:
+          proposal.errorCode && proposal.errorMessage
+            ? { code: proposal.errorCode, message: proposal.errorMessage }
+            : null,
+        reason: proposal.reason,
+        decidedBy: person(decider),
+        decidedAt: proposal.decidedAt?.toISOString() ?? null,
+        createdAt: proposal.createdAt.toISOString(),
+        expiresAt: expires.toISOString(),
+      };
+    });
+  }
+  async function readProposal(id: string) {
+    const [proposal] = await proposalRows(eq(proposals.id, id), 1);
+    return proposal ?? null;
+  }
+  /** Marks a pending, unexpired proposal decided; null when it wasn't. */
+  async function claim(
+    id: string,
+    status: "approved" | "declined",
+    adminId: string,
+    reason: string | null,
+  ) {
+    const at = now();
+    const [row] = await db
+      .update(proposals)
+      .set({ status, decidedBy: adminId, decidedAt: at, reason })
+      .where(
+        and(
+          eq(proposals.id, id),
+          eq(proposals.status, "pending"),
+          gte(
+            proposals.createdAt,
+            new Date(at.getTime() - agentProposalLimits.days * dayMs),
+          ),
+        ),
+      )
+      .returning();
+    if (row) return row;
+    const proposal = await readProposal(id);
+    if (!proposal)
+      throw new HTTPException(404, { message: "No such proposal" });
+    throw new HTTPException(409, {
+      message:
+        proposal.status === "expired"
+          ? "This proposal has expired. Ask the agent to try again."
+          : `This proposal was already ${proposal.status}.`,
+    });
+  }
+
   const missing: CallOutcome = {
     ok: false,
     code: "NOT_FOUND",
@@ -245,7 +474,7 @@ export function createAgentTools(
             isEnabled(tool, rows.get(tool.name)),
         )
         .map((tool) =>
-          describe(tool, rows.get(tool.name)?.description ?? null),
+          describe(tool, listedDescription(tool, rows.get(tool.name))),
         );
     },
 
@@ -318,25 +547,12 @@ export function createAgentTools(
           ),
         );
       }
-      try {
-        const result = await tool.handler(parsed.data, {
-          session: caller.session as never,
-          headers: caller.headers,
+      if (modeOf(tool, row) === "approval")
+        return finish({
+          ok: true,
+          result: await propose(tool, parsed.data, caller.session, source),
         });
-        if (!tool.annotations.readOnlyHint && caller.session)
-          await options
-            .onWrite?.({
-              tool: tool.name,
-              session: caller.session,
-              input: parsed.data,
-              source,
-              headers: caller.headers,
-            })
-            .catch(() => {});
-        return finish({ ok: true, result: result ?? null });
-      } catch (error) {
-        return finish(outcomeOf(error, tool.name));
-      }
+      return finish(await run(tool, parsed.data, caller, source));
     },
 
     /** Every tool with its setting and its calls over the last 30 days. */
@@ -369,6 +585,7 @@ export function createAgentTools(
           return {
             ...describe(tool, row?.description ?? null),
             enabled: isEnabled(tool, row),
+            mode: modeOf(tool, row),
             writes: !tool.annotations.readOnlyHint,
             defaultDescription: tool.description,
             descriptionOverride: row?.description ?? null,
@@ -397,24 +614,106 @@ export function createAgentTools(
         change.description === undefined
           ? (row?.description ?? null)
           : change.description || null;
-      const enabled = change.enabled ?? isEnabled(tool, row);
+      const mode =
+        change.mode ??
+        (change.enabled === undefined
+          ? modeOf(tool, row)
+          : change.enabled
+            ? "on"
+            : "off");
+      if (mode === "approval" && tool.annotations.readOnlyHint)
+        throw new HTTPException(400, {
+          message: "Only tools that write can wait for approval",
+        });
+      const values = {
+        enabled: mode !== "off",
+        requiresApproval: mode === "approval",
+        description,
+        updatedBy: adminId,
+        updatedAt: now(),
+      };
       await db
         .insert(settings)
-        .values({
-          name,
-          enabled,
-          description,
-          updatedBy: adminId,
-          updatedAt: now(),
-        })
-        .onConflictDoUpdate({
-          target: settings.name,
-          set: { enabled, description, updatedBy: adminId, updatedAt: now() },
-        });
+        .values({ name, ...values })
+        .onConflictDoUpdate({ target: settings.name, set: values });
       const list = await this.adminList();
       const updated = list.tools.find((entry) => entry.name === name);
       if (!updated) throw new HTTPException(404, { message: "No such tool" });
       return updated;
+    },
+
+    /** Proposals, newest first, and how many wait for a decision. */
+    async proposals(query: {
+      status?: "pending" | "decided";
+      limit: number;
+    }): Promise<AgentProposalList> {
+      const fresh = gte(
+        proposals.createdAt,
+        new Date(now().getTime() - agentProposalLimits.days * dayMs),
+      );
+      const waiting = and(eq(proposals.status, "pending"), fresh);
+      const where =
+        query.status === "pending"
+          ? waiting
+          : query.status === "decided"
+            ? sql`not (${waiting})`
+            : undefined;
+      const [list, [pending]] = await Promise.all([
+        proposalRows(where, query.limit),
+        db.select({ count: count() }).from(proposals).where(waiting),
+      ]);
+      return { proposals: list, pending: pending?.count ?? 0 };
+    },
+
+    /**
+     * Runs a pending proposal's tool as the approving admin, with the input
+     * the agent sent, and stores the outcome.
+     */
+    async approve(id: string, caller: AgentCaller): Promise<AgentProposal> {
+      const session = caller.session;
+      if (!session) throw new HTTPException(401, { message: "Sign in" });
+      const row = await claim(id, "approved", session.user.id, null);
+      const tool = registry.get(row.tool);
+      const parsed = tool?.input.safeParse(row.input);
+      const started = performance.now();
+      const outcome: CallOutcome = !tool
+        ? failure("NOT_FOUND", "This tool no longer exists", 404)
+        : !parsed?.success
+          ? failure("INVALID_INPUT", "The input no longer fits the tool", 400)
+          : await run(tool, parsed.data, caller, "api");
+      if (tool)
+        await record({
+          tool: tool.name,
+          caller,
+          source: "api",
+          ok: outcome.ok,
+          durationMs: Math.round(performance.now() - started),
+          errorCode: outcome.ok ? null : outcome.code,
+        });
+      await db
+        .update(proposals)
+        .set(
+          outcome.ok
+            ? { result: outcome.result ?? null }
+            : {
+                status: "failed",
+                errorCode: outcome.code,
+                errorMessage: outcome.message,
+              },
+        )
+        .where(eq(proposals.id, id));
+      const proposal = await readProposal(id);
+      if (!proposal)
+        throw new HTTPException(404, { message: "No such proposal" });
+      return proposal;
+    },
+
+    async decline(id: string, adminId: string, reason: string | null) {
+      await claim(id, "declined", adminId, reason || null);
+      const proposal = await readProposal(id);
+      if (!proposal)
+        throw new HTTPException(404, { message: "No such proposal" });
+      return proposal;
     },
 
     /** The most recent calls, newest first. */

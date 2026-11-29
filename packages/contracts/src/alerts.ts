@@ -18,6 +18,10 @@ export const alertEvents = {
     label: "Someone applied to be an affiliate",
     description: "An application is waiting for your decision.",
   },
+  "agent.proposed": {
+    label: "An agent is waiting for approval",
+    description: "An agent asked to change something; approve or decline it.",
+  },
   "payment.failed": {
     label: "A customer's payment failed",
     description: "Stripe is retrying; the customer may need a nudge.",

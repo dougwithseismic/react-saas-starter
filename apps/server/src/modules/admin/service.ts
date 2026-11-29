@@ -3,6 +3,7 @@ import {
   type AdminOrganisation,
   type AdminSubscription,
   type AdminUser,
+  agentProposalLimits,
   entitledStatuses,
   type PlanId,
   type UserRole,
@@ -15,6 +16,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   ilike,
   inArray,
   isNotNull,
@@ -32,8 +34,15 @@ const contains = (term: string) =>
   `%${term.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
 
 export function createAdmin(db: Database) {
-  const { user, member, organization, subscriptions, affiliates, pages } =
-    schema;
+  const {
+    user,
+    member,
+    organization,
+    subscriptions,
+    affiliates,
+    pages,
+    agentToolProposals,
+  } = schema;
   const offset = (query: AdminListQuery) => (query.page - 1) * query.pageSize;
 
   async function countOf(
@@ -134,6 +143,7 @@ export function createAdmin(db: Database) {
         pastDueSubscriptions,
         affiliateCount,
         pendingApplications,
+        pendingProposals,
         pageCount,
         publishedPages,
       ] = await Promise.all([
@@ -148,6 +158,16 @@ export function createAdmin(db: Database) {
         countOf(subscriptions, eq(subscriptions.status, "past_due")),
         countOf(affiliates, eq(affiliates.status, "approved")),
         countOf(affiliates, eq(affiliates.status, "applied")),
+        countOf(
+          agentToolProposals,
+          and(
+            eq(agentToolProposals.status, "pending"),
+            gte(
+              agentToolProposals.createdAt,
+              new Date(Date.now() - agentProposalLimits.days * day),
+            ),
+          ),
+        ),
         countOf(pages),
         countOf(pages, isNotNull(pages.published)),
       ]);
@@ -160,6 +180,7 @@ export function createAdmin(db: Database) {
         pastDueSubscriptions,
         affiliates: affiliateCount,
         pendingApplications,
+        pendingProposals,
         pages: pageCount,
         publishedPages,
       };

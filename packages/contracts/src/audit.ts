@@ -73,6 +73,8 @@ export const auditActions = {
   "topic.deleted": "Deleted a topic",
   "agent_tool.updated": "Changed an agent tool",
   "agent_tool.called": "Ran a write tool",
+  "agent_proposal.approved": "Approved an agent's proposal",
+  "agent_proposal.declined": "Declined an agent's proposal",
   "enquiry.status_changed": "Changed an enquiry's status",
   "subscriber.deleted": "Deleted a subscriber",
   "download.created": "Created a download",
@@ -99,6 +101,7 @@ export const auditTargetTypes = [
   "affiliate_group",
   "affiliate_invite",
   "agent_tool",
+  "agent_proposal",
   // Answers library (PRD 34).
   "answer",
   "author",

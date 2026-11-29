@@ -111,9 +111,11 @@ test("the starting tools are valid, and only the writers are off by default", ()
   const writers = registry.all
     .filter((entry) => !entry.annotations.readOnlyHint)
     .map((entry) => entry.name);
-  assert.deepEqual(writers, [
+  assert.deepEqual(writers.sort(), [
+    "create_experiment",
     "decide_affiliate_application",
     "set_experiment_status",
+    "show_variant_to_audience",
   ]);
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");

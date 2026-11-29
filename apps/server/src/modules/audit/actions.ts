@@ -397,6 +397,18 @@ export const auditRules: AuditRule[] = [
     action: "agent_tool.updated",
     target: { type: "agent_tool", param: "name" },
   },
+  {
+    method: "POST",
+    path: "/api/admin/agent-tools/proposals/{proposalId}/approve",
+    action: "agent_proposal.approved",
+    target: { type: "agent_proposal", param: "proposalId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/agent-tools/proposals/{proposalId}/decline",
+    action: "agent_proposal.declined",
+    target: { type: "agent_proposal", param: "proposalId" },
+  },
   // Audience.
   {
     method: "PATCH",

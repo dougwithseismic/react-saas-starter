@@ -2,6 +2,7 @@
  * The checks that raise admin alerts from work that already runs (PRD 48).
  * Each alert's key makes it go out once, however often the check runs.
  */
+import type { Session } from "../../lib/context.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Alerts } from "./service.js";
 
@@ -40,4 +41,23 @@ export async function alertStoppedTests(
       body: "It's paused. Look at the results and call it.",
       url: `/admin/experiments/${test.id}`,
     });
+}
+
+/** An agent's call waits for an admin's approval (PRD 51). */
+export async function alertProposal(
+  alerts: Alerts,
+  proposal: {
+    id: string;
+    toolTitle: string;
+    session: Session | null;
+    source: "api" | "mcp";
+  },
+) {
+  const who = proposal.session?.user.email ?? "A signed-out visitor";
+  await alerts.enqueue("agent.proposed", {
+    key: `agent.proposed:${proposal.id}`,
+    title: `An agent wants to: ${proposal.toolTitle}`,
+    body: `${who} asked through ${proposal.source === "mcp" ? "MCP" : "the browser"}. Nothing happens until you approve it.`,
+    url: "/admin/agents",
+  });
 }

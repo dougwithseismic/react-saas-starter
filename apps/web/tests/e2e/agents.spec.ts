@@ -100,6 +100,7 @@ function adminTool(
   return {
     ...descriptor,
     enabled,
+    mode: enabled ? "on" : "off",
     writes: !descriptor.annotations.readOnlyHint,
     defaultDescription: descriptor.description,
     descriptionOverride: null,
@@ -140,9 +141,9 @@ async function agentApi(page: BrowserPage) {
   await page.route(
     "**/api/admin/agent-tools/decide_affiliate_application",
     (route) => {
-      const body = route.request().postDataJSON() as { enabled: boolean };
+      const body = route.request().postDataJSON() as { mode: string };
       patches.push(body);
-      writerOn = body.enabled;
+      writerOn = body.mode !== "off";
       return route.fulfill({ json: adminTool(decide, writerOn, 0) });
     },
   );
@@ -177,8 +178,19 @@ async function agentApi(page: BrowserPage) {
       },
     }),
   );
+  await page.route("**/api/admin/agent-tools/proposals*", (route) =>
+    route.fulfill({ json: { proposals: [], pending: 0 } }),
+  );
   return { patches, calls };
 }
+
+/** The writer's Off / Approval / On control. */
+const writerMode = (page: BrowserPage, mode: "Off" | "Approval" | "On") =>
+  page
+    .getByRole("radiogroup", {
+      name: "What decide_affiliate_application does when an agent calls it",
+    })
+    .getByRole("radio", { name: mode });
 
 // A stand-in for the browser's WebMCP, recording what the page registers.
 async function fakeModelContext(page: BrowserPage) {
@@ -235,13 +247,16 @@ test("an admin sees the tools, enables a writer and tries one", async ({
       .getByText(/^Not available/),
   ).toBeVisible();
 
-  const toggle = page.getByRole("switch", {
-    name: "Enable decide_affiliate_application",
-  });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
-  expect(patches).toEqual([{ enabled: true }]);
+  await expect(writerMode(page, "Off")).toBeChecked();
+  await writerMode(page, "On").click();
+  await expect(writerMode(page, "On")).toBeChecked();
+  expect(patches).toEqual([{ mode: "on" }]);
+  // Nothing proposed yet: the section explains Approval instead.
+  await expect(
+    page
+      .getByRole("region", { name: "Proposals" })
+      .getByText(/Nothing to approve/),
+  ).toBeVisible();
 
   await tools.getByText("get_pricing").click();
   await page.getByRole("button", { name: "Run as you" }).click();
@@ -284,9 +299,7 @@ test("the page registers its tools with WebMCP and executing one calls the API",
   expect(calls).toEqual([{ name: "get_pricing", body: { input: {} } }]);
 
   // An admin enabling a tool registers it on the next listing.
-  await page
-    .getByRole("switch", { name: "Enable decide_affiliate_application" })
-    .click();
+  await writerMode(page, "On").click();
   await expect
     .poll(() => registered(page))
     .toContain("decide_affiliate_application");
@@ -324,4 +337,90 @@ test("the page registers its tools with WebMCP and executing one calls the API",
     await tools.get("navigate")?.execute({ path: "/admin/users" }, {});
   });
   await expect(page).toHaveURL(/\/admin\/users$/);
+});
+
+test("an admin approves or declines what an agent proposed", async ({
+  page,
+}) => {
+  await agentApi(page);
+  const proposal = (id: string, status: string, extra = {}) => ({
+    id,
+    tool: "decide_affiliate_application",
+    toolTitle: "Decide an affiliate application",
+    input: { affiliateId: "aff_42", decision: "approve" },
+    user: { id: "user_bot", name: "Bot", email: "bot@example.com" },
+    source: "mcp",
+    status,
+    result: null,
+    error: null,
+    reason: null,
+    decidedBy: null,
+    decidedAt: null,
+    createdAt: now,
+    expiresAt: "2026-12-05T10:00:00.000Z",
+    ...extra,
+  });
+  const state: Record<string, Record<string, unknown>> = {
+    p1: proposal("p1", "pending"),
+    p2: proposal("p2", "pending", {
+      input: { affiliateId: "aff_7", decision: "reject" },
+    }),
+  };
+  const decisions: { path: string; body: unknown }[] = [];
+  await page.route("**/api/admin/agent-tools/proposals*", (route) => {
+    const proposals = Object.values(state);
+    return route.fulfill({
+      json: {
+        proposals,
+        pending: proposals.filter((entry) => entry.status === "pending").length,
+      },
+    });
+  });
+  await page.route("**/api/admin/agent-tools/proposals/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const [, id = "", decision] =
+      /proposals\/([^/]+)\/(approve|decline)$/.exec(path) ?? [];
+    const body = route.request().postDataJSON();
+    decisions.push({ path: `${id}/${decision}`, body });
+    const decided = {
+      ...state[id],
+      status: decision === "approve" ? "approved" : "declined",
+      result: decision === "approve" ? { status: "approved" } : null,
+      reason: (body as { reason?: string }).reason ?? null,
+      decidedBy: { id: "user_e2e", name: "Grace", email: "admin@example.com" },
+      decidedAt: now,
+    };
+    state[id] = decided;
+    return route.fulfill({ json: decided });
+  });
+  await page.goto("/admin/agents");
+  const section = page.getByRole("region", { name: "Proposals" });
+  await expect(section.getByText("2 waiting")).toBeVisible();
+  // The input reads as fields, not JSON.
+  await expect(section.getByText("aff_42")).toBeVisible();
+  await expect(
+    section.getByText("bot@example.com · MCP").first(),
+  ).toBeVisible();
+
+  await section
+    .getByRole("button", { name: "Approve and run" })
+    .first()
+    .click();
+  await expect(section.getByText("1 waiting")).toBeVisible();
+  const decided = section.getByRole("list", { name: "Decided" });
+  await expect(decided.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(decided.getByText(/approved by Grace/)).toBeVisible();
+
+  await section.getByRole("button", { name: "Decline" }).click();
+  await section
+    .getByRole("textbox", { name: "Why (optional, the agent sees it)" })
+    .fill("Too early");
+  await section.getByRole("button", { name: "Decline" }).click();
+  await expect(decided.getByText("Declined", { exact: true })).toBeVisible();
+  await expect(decided.getByText("Too early")).toBeVisible();
+  await expect(section.getByText("Nothing waiting for you.")).toBeVisible();
+  expect(decisions).toEqual([
+    { path: "p1/approve", body: {} },
+    { path: "p2/decline", body: { reason: "Too early" } },
+  ]);
 });

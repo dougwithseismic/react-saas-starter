@@ -73,6 +73,8 @@ export const adminOverviewSchema = z.object({
   pastDueSubscriptions: z.number().int(),
   affiliates: z.number().int(),
   pendingApplications: z.number().int(),
+  // Agents' calls waiting for an admin's approval (PRD 51).
+  pendingProposals: z.number().int().default(0),
   pages: z.number().int(),
   publishedPages: z.number().int(),
 });
