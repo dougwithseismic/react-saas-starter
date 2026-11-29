@@ -48,6 +48,7 @@ const page: AnswerPage = {
     ...card,
     body: "## Why\n\nBecause.",
     nextStep: { label: "See pricing", href: "/pricing", text: "" },
+    sources: [],
   },
   related: [],
 };

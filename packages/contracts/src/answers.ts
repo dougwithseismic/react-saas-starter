@@ -19,6 +19,7 @@ export const answerLimits = {
   topicsPerAnswer: 6,
   related: 4,
   search: 200,
+  sources: 20,
 } as const;
 
 /** The snippet reads best between these word counts. */
@@ -71,6 +72,24 @@ export const nextStepSchema = z.object({
   text: z.string().trim().max(300),
 });
 export type NextStep = z.infer<typeof nextStepSchema>;
+
+/**
+ * What an answer was researched from (PRD 59). An agent's draft may link
+ * only to these and to the site's own pages; the page lists them at the end.
+ */
+export const answerSourceSchema = z.object({
+  title: z.string().trim().min(1, "Name the source").max(200),
+  url: z
+    .string()
+    .trim()
+    .max(500)
+    .regex(/^https?:\/\/[^\s]+$/i, "Use a web address starting https://")
+    .refine((url) => URL.canParse(url), "Use a web address starting https://"),
+});
+export type AnswerSource = z.infer<typeof answerSourceSchema>;
+export const answerSourcesSchema = z
+  .array(answerSourceSchema)
+  .max(answerLimits.sources);
 
 export const answerStatusSchema = z.enum(["draft", "published"]);
 export type AnswerStatus = z.infer<typeof answerStatusSchema>;
@@ -202,6 +221,7 @@ export const answerPageSchema = z.object({
     author: authorSchema.nullable(),
     // Its own, or the site default: never a dead end.
     nextStep: nextStepSchema,
+    sources: z.array(answerSourceSchema).default([]),
   }),
   related: z.array(answerCardSchema),
 });
@@ -282,23 +302,54 @@ export const adminAnswerSummarySchema = z.object({
   words: z.number().int(),
   publishedAt: z.string().nullable(),
   updatedAt: z.string(),
+  // An agent wrote the draft and no person has edited or published it since,
+  // or an agent's revision of the live answer is waiting (PRD 59).
+  draftedByAgent: z.boolean().default(false),
+  revisionWaiting: z.boolean().default(false),
+  // A published answer not edited for contentLimits.staleAfterDays: the days
+  // since. Falling: its new visitors halved against the previous 28 days.
+  staleDays: z.number().int().nullable().default(null),
+  falling: z.boolean().default(false),
 });
 export type AdminAnswerSummary = z.infer<typeof adminAnswerSummarySchema>;
+
+/** The list's other views: agents' drafts, and answers that need a refresh. */
+export const answerViewSchema = z.enum(["agent", "stale"]);
+export type AnswerListView = z.infer<typeof answerViewSchema>;
 
 export const adminAnswerListQuerySchema = z.object({
   q: z.string().trim().max(answerLimits.search).optional(),
   status: answerStatusSchema.optional(),
+  show: answerViewSchema.optional(),
 });
 export const adminAnswerListSchema = z.object({
   answers: z.array(adminAnswerSummarySchema),
-  // Before the status filter and search: { all, draft, published }.
+  // Before the filters and search.
   counts: z.object({
     all: z.number().int(),
     draft: z.number().int(),
     published: z.number().int(),
+    agent: z.number().int(),
+    stale: z.number().int(),
   }),
 });
 export type AdminAnswerList = z.infer<typeof adminAnswerListSchema>;
+
+/** An agent's rewrite of a published answer (PRD 59), kept beside it. */
+export const answerRevisionSchema = z.object({
+  question: z.string(),
+  shortAnswer: z.string(),
+  body: z.string(),
+  topicIds: z.array(z.string()),
+  sources: z.array(answerSourceSchema),
+  // What the agent says it changed, for the reviewer.
+  note: z.string(),
+  // The answer's updatedAt the agent read; publishing it is refused once the
+  // live answer has changed since.
+  baseUpdatedAt: z.string(),
+  draftedAt: z.string(),
+});
+export type AnswerRevision = z.infer<typeof answerRevisionSchema>;
 
 export const adminAnswerSchema = z.object({
   id: z.string(),
@@ -310,9 +361,16 @@ export const adminAnswerSchema = z.object({
   authorId: z.string().nullable(),
   topicIds: z.array(z.string()),
   nextStep: nextStepSchema.nullable(),
+  // PRD 59's fields have defaults, so a response from before it still reads.
+  sources: z.array(answerSourceSchema).default([]),
   publishedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // When an agent wrote this draft; null once a person edits or publishes it.
+  agentDraftedAt: z.string().nullable().default(null),
+  // An agent's revision of the live answer, waiting for a person.
+  revision: answerRevisionSchema.nullable().default(null),
+  staleDays: z.number().int().nullable().default(null),
 });
 export type AdminAnswer = z.infer<typeof adminAnswerSchema>;
 
@@ -345,8 +403,15 @@ export const answerUpdateSchema = z
         "A topic is listed twice",
       ),
     nextStep: nextStepSchema.nullable(),
+    sources: answerSourcesSchema,
   })
-  .partial();
+  .partial()
+  .extend({
+    // The updatedAt the editor last loaded or saved. When the answer changed
+    // since (an agent redrafted it), the save is refused with CONFLICT
+    // instead of overwriting it. Left out, the save always goes.
+    baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
+  });
 export type AnswerUpdate = z.infer<typeof answerUpdateSchema>;
 
 /** What an answer needs before it can go live. */

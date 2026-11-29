@@ -3,8 +3,10 @@ import {
   type AdminAnswerSummary,
   type AnswerCard,
   type AnswerCreate,
+  type AnswerDraftInput,
   type AnswerLibrary,
   type AnswerLibraryQuery,
+  type AnswerListView,
   type AnswerPage,
   type AnswerStatus,
   type AnswerUpdate,
@@ -16,11 +18,13 @@ import {
   answersPath,
   authorInputSchema,
   authorPath,
+  contentLimits,
   countWords,
   defaultNextStep,
   markdownText,
   publishIssues,
   readingMinutes,
+  slugFrom,
   snippetOf,
   type TopicCount,
   type TopicInput,
@@ -38,6 +42,7 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
   ne,
   or,
   type SQL,
@@ -45,7 +50,10 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { fallingPaths } from "../analytics/metrics.js";
 import type { SeoEntry } from "../seo/files.js";
+
+const dayMs = 24 * 60 * 60 * 1000;
 
 const { answers, authors, topics, answerTopics, answerRedirects } = schema;
 
@@ -255,10 +263,84 @@ export function createAnswers(
       authorId: row.authorId,
       topicIds: links.map((link) => link.topicId),
       nextStep: row.nextStep ?? null,
+      sources: row.sources,
       publishedAt: row.publishedAt ? iso(row.publishedAt) : null,
       createdAt: iso(row.createdAt),
       updatedAt: iso(row.updatedAt),
+      agentDraftedAt: row.agentDraftedAt ? iso(row.agentDraftedAt) : null,
+      revision: row.agentRevision ?? null,
+      staleDays: staleDays(row),
     };
+  }
+
+  /**
+   * Days since a published answer last changed, when that's past
+   * contentLimits.staleAfterDays (the content report's rule, PRD 38).
+   */
+  function staleDays(row: AnswerRow) {
+    if (row.status !== "published") return null;
+    const changed = Math.max(
+      row.updatedAt.getTime(),
+      row.publishedAt?.getTime() ?? 0,
+    );
+    const age = Math.floor((now().getTime() - changed) / dayMs);
+    return age > contentLimits.staleAfterDays ? age : null;
+  }
+
+  /** Topic ids for names or slugs, the order kept, adding the new ones. */
+  async function topicIdsFor(tx: Transaction, names: string[]) {
+    const ids: string[] = [];
+    for (const name of names) {
+      const slug = slugFrom(name, 60);
+      if (!slug) continue;
+      const [found] = await tx
+        .select({ id: topics.id })
+        .from(topics)
+        .where(
+          or(
+            eq(topics.slug, slug),
+            sql`lower(${topics.name}) = lower(${name})`,
+          ),
+        );
+      const id =
+        found?.id ??
+        (
+          await tx
+            .insert(topics)
+            .values({ id: crypto.randomUUID(), slug, name, createdAt: now() })
+            .onConflictDoUpdate({ target: topics.slug, set: { slug } })
+            .returning({ id: topics.id })
+        )[0]?.id;
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
+  }
+
+  async function fileUnder(tx: Transaction, answerId: string, ids: string[]) {
+    await tx.delete(answerTopics).where(eq(answerTopics.answerId, answerId));
+    if (ids.length)
+      await tx
+        .insert(answerTopics)
+        .values(
+          ids.map((topicId, position) => ({ answerId, topicId, position })),
+        );
+  }
+
+  /** The answer's row, locked; refused when it changed since `base`. */
+  async function lockedSince(tx: Transaction, id: string, base: string) {
+    const [row] = await tx
+      .select()
+      .from(answers)
+      .where(eq(answers.id, id))
+      .for("update");
+    if (!row) throw notFound("answer");
+    if (new Date(base).getTime() !== row.updatedAt.getTime())
+      throw new HTTPException(409, {
+        message:
+          "This answer changed since it was read. Read it again (get_answer) and redraft from the new version.",
+        cause: { code: "CONFLICT" },
+      });
+    return row;
   }
 
   async function listAuthors(id?: string) {
@@ -393,6 +475,7 @@ export function createAnswers(
           body: row.body,
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
+          sources: row.sources,
         },
         related,
       };
@@ -553,40 +636,59 @@ export function createAnswers(
 
     /* Admin ---------------------------------------------------------- */
 
-    async list(query: { q?: string; status?: AnswerStatus }) {
-      const words = searchWords(query.q);
-      const filters: (SQL | undefined)[] = words.map((word) =>
-        or(
-          ilike(answers.question, contains(word)),
-          ilike(answers.slug, contains(word)),
-          ilike(answers.shortAnswer, contains(word)),
-        ),
+    /**
+     * Every answer for the admin, most recently edited first, with the
+     * agent-draft and staleness flags (PRD 59). Counts are before the
+     * filters and search.
+     */
+    async list(query: {
+      q?: string;
+      status?: AnswerStatus;
+      show?: AnswerListView;
+    }) {
+      const rows = await db
+        .select({ answer: answers, authorName: authors.name })
+        .from(answers)
+        .leftJoin(authors, eq(answers.authorId, authors.id))
+        .orderBy(desc(answers.updatedAt), asc(answers.id));
+      const falling = await fallingPaths(
+        db,
+        rows
+          .filter(({ answer }) => answer.status === "published")
+          .map(({ answer }) => answerPath(answer.slug)),
+        now(),
       );
-      if (query.status) filters.push(eq(answers.status, query.status));
-      const [rows, counts] = await Promise.all([
-        db
-          .select({
-            answer: answers,
-            authorName: authors.name,
-          })
-          .from(answers)
-          .leftJoin(authors, eq(answers.authorId, authors.id))
-          .where(and(...filters))
-          .orderBy(desc(answers.updatedAt), asc(answers.id)),
-        db
-          .select({
-            status: answers.status,
-            count: sql<number>`count(*)::int`,
-          })
-          .from(answers)
-          .groupBy(answers.status),
-      ]);
-      const cards = await cardsFor(rows.map((row) => row.answer));
-      const count = (status: string) =>
-        counts.find((row) => row.status === status)?.count ?? 0;
+      const flagged = rows.map((row) => {
+        const { answer } = row;
+        const stale = staleDays(answer);
+        const fell = falling.has(answerPath(answer.slug));
+        return {
+          ...row,
+          stale,
+          falling: fell,
+          needsRefresh: stale !== null || fell,
+          byAgent:
+            answer.agentDraftedAt !== null || answer.agentRevision !== null,
+        };
+      });
+      const words = searchWords(query.q);
+      const shown = flagged.filter(({ answer, byAgent, needsRefresh }) => {
+        if (query.status && answer.status !== query.status) return false;
+        if (query.show === "agent" && !byAgent) return false;
+        if (query.show === "stale" && !needsRefresh) return false;
+        const text =
+          `${answer.question} ${answer.slug} ${answer.shortAnswer}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+      });
+      const cards = await cardsFor(shown.map((row) => row.answer));
+      const count = (test: (row: (typeof flagged)[number]) => boolean) =>
+        flagged.filter(test).length;
       return {
-        answers: rows.map(
-          ({ answer, authorName }, index): AdminAnswerSummary => ({
+        answers: shown.map(
+          (
+            { answer, authorName, stale, falling: fell, byAgent },
+            index,
+          ): AdminAnswerSummary => ({
             id: answer.id,
             slug: answer.slug,
             question: answer.question,
@@ -598,14 +700,219 @@ export function createAnswers(
             ),
             publishedAt: answer.publishedAt ? iso(answer.publishedAt) : null,
             updatedAt: iso(answer.updatedAt),
+            draftedByAgent: byAgent,
+            revisionWaiting: answer.agentRevision !== null,
+            staleDays: stale,
+            falling: fell,
           }),
         ),
         counts: {
-          all: count("draft") + count("published"),
-          draft: count("draft"),
-          published: count("published"),
+          all: flagged.length,
+          draft: count((row) => row.answer.status === "draft"),
+          published: count((row) => row.answer.status === "published"),
+          agent: count((row) => row.byAgent),
+          stale: count((row) => row.needsRefresh),
         },
       };
+    },
+
+    /**
+     * An agent's draft (PRD 59): a new draft answer, a redraft of a draft,
+     * or, for a published answer, a revision kept beside it so the live page
+     * doesn't change. Never publishes. A redraft needs the updatedAt the
+     * agent read and is refused with CONFLICT when the answer moved since.
+     * Links are checked by the caller, which knows the site's addresses.
+     */
+    async draft(actorId: string, input: AnswerDraftInput) {
+      const at = now();
+      const { answerId, updatedAt } = input;
+      if (!answerId) {
+        const slug = input.slug ?? slugFrom(input.question);
+        if (!slug)
+          throw new HTTPException(400, {
+            message: "Give the answer an address (slug)",
+          });
+        const people = await db
+          .select({ id: authors.id, userId: authors.userId })
+          .from(authors)
+          .limit(50);
+        const authorId =
+          people.find((person) => person.userId === actorId)?.id ??
+          (people.length === 1 ? people[0]?.id : undefined) ??
+          null;
+        // An old address that still redirects keeps working: an agent's
+        // draft doesn't take it over before anyone publishes.
+        const [redirect] = await db
+          .select({ fromPath: answerRedirects.fromPath })
+          .from(answerRedirects)
+          .where(eq(answerRedirects.fromPath, answerPath(slug)))
+          .limit(1);
+        if (redirect)
+          throw new HTTPException(409, {
+            message: `${answerPath(slug)} is an old address that redirects to another answer. Pick another slug.`,
+            cause: { code: "CONFLICT" },
+          });
+        const id = crypto.randomUUID();
+        await guarded(() =>
+          db.transaction(async (tx) => {
+            await tx.insert(answers).values({
+              id,
+              slug,
+              question: input.question,
+              shortAnswer: input.shortAnswer,
+              body: input.body,
+              sources: input.sources,
+              authorId,
+              agentDraftedAt: at,
+              updatedBy: actorId,
+              createdAt: at,
+              updatedAt: at,
+            });
+            await fileUnder(tx, id, await topicIdsFor(tx, input.topics ?? []));
+          }),
+        );
+        return {
+          outcome: "created" as const,
+          answer: await adminAnswer(await findAnswer(id)),
+        };
+      }
+      if (!updatedAt)
+        throw new HTTPException(400, {
+          message:
+            "Send the updatedAt get_answer returned with answerId, so a newer edit isn't overwritten",
+        });
+      const outcome = await guarded(() =>
+        db.transaction(async (tx) => {
+          const row = await lockedSince(tx, answerId, updatedAt);
+          const current = await tx
+            .select({ topicId: answerTopics.topicId })
+            .from(answerTopics)
+            .where(eq(answerTopics.answerId, answerId))
+            .orderBy(asc(answerTopics.position));
+          const topicIds = input.topics
+            ? await topicIdsFor(tx, input.topics)
+            : current.map((link) => link.topicId);
+          if (row.status === "published") {
+            // The live answer stays; a person publishes or discards this.
+            if (row.agentRevision)
+              throw new HTTPException(409, {
+                message:
+                  "An agent revision is already waiting on this answer. A person publishes or discards it in Admin → Answers before another can be drafted.",
+                cause: { code: "CONFLICT" },
+              });
+            await tx
+              .update(answers)
+              .set({
+                agentRevision: {
+                  question: input.question,
+                  shortAnswer: input.shortAnswer,
+                  body: input.body,
+                  topicIds,
+                  sources: input.sources,
+                  note: input.note,
+                  baseUpdatedAt: iso(row.updatedAt),
+                  draftedAt: iso(at),
+                },
+              })
+              .where(eq(answers.id, answerId));
+            return "revised" as const;
+          }
+          await tx
+            .update(answers)
+            .set({
+              question: input.question,
+              shortAnswer: input.shortAnswer,
+              body: input.body,
+              sources: input.sources,
+              agentDraftedAt: at,
+              updatedBy: actorId,
+              updatedAt: at,
+            })
+            .where(eq(answers.id, answerId));
+          if (input.topics) await fileUnder(tx, answerId, topicIds);
+          return "redrafted" as const;
+        }),
+      );
+      return { outcome, answer: await adminAnswer(await findAnswer(answerId)) };
+    },
+
+    /** Puts an agent's waiting revision live, as a person's edit. */
+    async publishRevision(actorId: string, id: string) {
+      await db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(answers)
+          .where(eq(answers.id, id))
+          .for("update");
+        if (!row) throw notFound("answer");
+        const revision = row.agentRevision;
+        if (!revision)
+          throw new HTTPException(404, {
+            message: "There's no agent revision waiting on this answer",
+          });
+        if (row.status !== "published")
+          throw new HTTPException(409, {
+            message:
+              "This answer was unpublished after the agent drafted its revision. Discard the revision, or publish the answer first.",
+            cause: { code: "CONFLICT" },
+          });
+        if (
+          new Date(revision.baseUpdatedAt).getTime() !== row.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "The answer changed after the agent read it, so publishing the revision would undo that change. Discard it, or ask the agent to redraft.",
+            cause: { code: "CONFLICT" },
+          });
+        const issues = publishIssues(revision);
+        if (issues.length)
+          throw new HTTPException(400, { message: issues.join(". ") });
+        // Topics deleted since the agent drafted are left out.
+        const still = revision.topicIds.length
+          ? await tx
+              .select({ id: topics.id })
+              .from(topics)
+              .where(inArray(topics.id, revision.topicIds))
+          : [];
+        const kept = new Set(still.map((topic) => topic.id));
+        await tx
+          .update(answers)
+          .set({
+            question: revision.question,
+            shortAnswer: revision.shortAnswer,
+            body: revision.body,
+            sources: revision.sources,
+            agentRevision: null,
+            agentDraftedAt: null,
+            status: "published",
+            publishedAt: row.publishedAt ?? now(),
+            updatedBy: actorId,
+            updatedAt: now(),
+          })
+          .where(eq(answers.id, id));
+        await fileUnder(
+          tx,
+          id,
+          revision.topicIds.filter((topicId) => kept.has(topicId)),
+        );
+      });
+      return adminAnswer(await findAnswer(id));
+    },
+
+    /** Drops an agent's waiting revision; the live answer is unchanged. */
+    async discardRevision(id: string) {
+      const [row] = await db
+        .update(answers)
+        .set({ agentRevision: null })
+        .where(and(eq(answers.id, id), isNotNull(answers.agentRevision)))
+        .returning();
+      if (!row) {
+        await findAnswer(id);
+        throw new HTTPException(404, {
+          message: "There's no agent revision waiting on this answer",
+        });
+      }
+      return adminAnswer(row);
     },
 
     async get(id: string) {
@@ -645,8 +952,13 @@ export function createAnswers(
       return adminAnswer(row);
     },
 
+    /**
+     * A person's edit from the admin. It clears "Drafted by an agent"; with
+     * `baseUpdatedAt` it's refused with CONFLICT when the answer changed
+     * since (an agent redrafted it meanwhile).
+     */
     async update(actorId: string, id: string, input: AnswerUpdate) {
-      const { topicIds, ...fields } = input;
+      const { topicIds, baseUpdatedAt, ...fields } = input;
       const current = await findAnswer(id);
       // A live answer keeps what publishing required.
       if (current.status === "published") {
@@ -656,6 +968,22 @@ export function createAnswers(
       }
       await guarded(() =>
         db.transaction(async (tx) => {
+          if (baseUpdatedAt) {
+            const [locked] = await tx
+              .select({ updatedAt: answers.updatedAt })
+              .from(answers)
+              .where(eq(answers.id, id))
+              .for("update");
+            if (
+              locked &&
+              new Date(baseUpdatedAt).getTime() !== locked.updatedAt.getTime()
+            )
+              throw new HTTPException(409, {
+                message:
+                  "This answer changed elsewhere since you opened it. Reload to see it.",
+                cause: { code: "CONFLICT" },
+              });
+          }
           // Links to an answer that has been live keep working after a rename.
           if (fields.slug && fields.slug !== current.slug)
             await moveAddress(
@@ -667,7 +995,12 @@ export function createAnswers(
             );
           await tx
             .update(answers)
-            .set({ ...fields, updatedBy: actorId, updatedAt: now() })
+            .set({
+              ...fields,
+              agentDraftedAt: null,
+              updatedBy: actorId,
+              updatedAt: now(),
+            })
             .where(eq(answers.id, id));
           if (topicIds) {
             await tx.delete(answerTopics).where(eq(answerTopics.answerId, id));
@@ -685,30 +1018,56 @@ export function createAnswers(
       return adminAnswer(await findAnswer(id));
     },
 
-    async publish(actorId: string, id: string) {
-      const current = await findAnswer(id);
-      const issues = publishIssues(current);
-      if (issues.length)
-        throw new HTTPException(400, { message: issues.join(". ") });
-      const [row] = await db
-        .update(answers)
-        .set({
-          status: "published",
-          publishedAt: current.publishedAt ?? now(),
-          // Going live is a change: dates and sitemaps shouldn't predate it.
-          updatedAt: now(),
-          updatedBy: actorId,
-        })
-        .where(eq(answers.id, id))
-        .returning();
+    /**
+     * Puts the answer live. With `baseUpdatedAt` (the editor sends the
+     * version on screen) it's refused with CONFLICT when the answer changed
+     * since, so an agent's redraft can't go live unseen.
+     */
+    async publish(actorId: string, id: string, baseUpdatedAt?: string) {
+      const row = await db.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(answers)
+          .where(eq(answers.id, id))
+          .for("update");
+        if (!current) throw notFound("answer");
+        if (
+          baseUpdatedAt &&
+          new Date(baseUpdatedAt).getTime() !== current.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "This answer changed since you opened it. Reload to see the new version before publishing.",
+            cause: { code: "CONFLICT" },
+          });
+        const issues = publishIssues(current);
+        if (issues.length)
+          throw new HTTPException(400, { message: issues.join(". ") });
+        const [published] = await tx
+          .update(answers)
+          .set({
+            status: "published",
+            publishedAt: current.publishedAt ?? now(),
+            // Going live is a change: dates and sitemaps shouldn't predate it.
+            updatedAt: now(),
+            updatedBy: actorId,
+            // A person published it: no longer only an agent's draft.
+            agentDraftedAt: null,
+          })
+          .where(eq(answers.id, id))
+          .returning();
+        return published;
+      });
       if (!row) throw notFound("answer");
       return adminAnswer(row);
     },
 
     async unpublish(actorId: string, id: string) {
+      // A new version: an agent's revision or redraft based on the live
+      // answer no longer applies.
       const [row] = await db
         .update(answers)
-        .set({ status: "draft", updatedBy: actorId })
+        .set({ status: "draft", updatedBy: actorId, updatedAt: now() })
         .where(eq(answers.id, id))
         .returning();
       if (!row) throw notFound("answer");

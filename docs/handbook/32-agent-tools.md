@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -26,7 +26,7 @@ reads or writes.
 
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
-`save_page_translation`, `propose_section_test`, `propose_page_edit`) are off until an admin
+`save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -96,6 +96,28 @@ accept moves the edit's base on to the saved draft, so the rest stay acceptable.
 `status?`, `limit`) lists them with the current text of each waiting field and whether the edit is
 `stale`; Admin → Agents lists waiting ones beside the proposals, and the overview's
 `pendingProposals` counts them. The editor's "Edit copy with an agent" panel hands over the prompt.
+
+The content tools (PRD 59) let an agent research and write answers and articles; nothing they
+write is published. `list_answers` (`{ filter?: all|drafts|published|agent|stale, q?, limit? }`)
+lists the library with each answer's staleness and marker, every topic with its counts, and the
+gaps. `get_answer` (`{ answerId }` or `{ path }`) returns one answer with its sources, any
+waiting revision and the `updatedAt` to send back. `draft_answer` (`{ answerId?, updatedAt?,
+question, slug?, shortAnswer, body, topics?, sources, note }`) saves a new draft, replaces a
+draft's text, or, on a published answer, stores a revision that waits for review (see
+[Answers](answers)); a redraft needs `updatedAt` (400 without it, 409 `CONFLICT` when the answer
+changed since). Topics are matched by name or slug and a new name adds one. `draft_article`
+(`{ title, slug, description, preset: guide|post|plain, kicker?, lead, markdown, sources }`)
+makes a new unpublished page from the article presets in `site-template/pages/articles.ts`, the
+Article block first with the Markdown and its sources listed under it; a taken slug is 409.
+
+Both write tools check links before they save anything (`refusedLinks` in
+`contracts/src/agent-drafts.ts`). A Markdown link, image or next-step address must be one of the
+site's own published addresses (pages, tools, answers, docs, `/sign-up`, `/sign-in`, read fresh
+for each call through the `siteAddresses` service in `routes/index.ts`) or one of the draft's
+listed `sources`; anything else is a 400 `INVALID_INPUT` naming the links. Whatever they write is
+marked `agent_drafted_at` ("Drafted by an agent" in Admin → Answers and Admin → Pages, and in
+both editors) until a person edits or publishes it. Admin → Answers hands over the prompts: a
+refresh prompt on each stale answer and "Draft with an agent" for a new one.
 
 ## How it works
 
@@ -278,6 +300,9 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   `packages/db/drizzle/0030_page-edits.sql`).
 - `apps/server/src/modules/pages/edits.ts` and `edit-routes.ts`: proposing, listing, accepting
   and declining page edits.
+- `packages/contracts/src/agent-drafts.ts`: `draft_answer` and `draft_article` inputs and the
+  link guard, `refusedLinks` (PRD 59). The tools themselves are in `tools.ts`; answers' drafts and
+  revisions are in `apps/server/src/modules/answers/service.ts`.
 - `apps/web/src/features/editor/page-edits.tsx`: the review card over the canvas and the "Edit
   copy with an agent" panel.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
@@ -398,4 +423,8 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   rows.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/page-edits.spec.ts`: the review card
   with the API stubbed, on desktop and mobile.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/answer-drafts.test.ts` and
+  `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/answer-drafts.test.ts`:
+  the content tools' modes, viewers kept out, the link guard, markers, conflicts, revisions and
+  `draft_article`'s unpublished page (PRD 59).
 - `pnpm verify` from the repo root.

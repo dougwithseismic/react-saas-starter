@@ -2,9 +2,14 @@
  * The answer editor's save loop. A draft answer saves itself a moment after
  * each change, like the page editor; a published answer is live, so its
  * edits wait for Update (or ⌘S) and the page warns before leaving.
+ *
+ * Every save sends the updatedAt it last saw. When the answer changed
+ * elsewhere meanwhile (an agent redrafted it, PRD 59), the server answers
+ * CONFLICT and the editor stops saving until it's reloaded.
  */
 import {
   type AdminAnswer,
+  type AnswerSource,
   type AnswerUpdate,
   adminAnswerSchema,
   answerUpdateSchema,
@@ -13,6 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { post } from "../../../lib/api";
+import { ApiError } from "../../../lib/auth-client";
 import type { SaveState } from "../../editor/autosave";
 import { adminAnswerOptions, answersAdminKey } from "./queries";
 
@@ -24,6 +30,7 @@ export type AnswerDraft = {
   authorId: string | null;
   topicIds: string[];
   nextStep: NextStep | null;
+  sources: AnswerSource[];
 };
 
 export const draftOf = (answer: AdminAnswer): AnswerDraft => ({
@@ -34,16 +41,22 @@ export const draftOf = (answer: AdminAnswer): AnswerDraft => ({
   authorId: answer.authorId,
   topicIds: answer.topicIds,
   nextStep: answer.nextStep,
+  sources: answer.sources,
 });
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/** A source row left blank while it's being added isn't saved. */
+export const filledSources = (sources: AnswerSource[]) =>
+  sources.filter((source) => source.title.trim() || source.url.trim());
+
 /** Only the fields that changed, so a save never overwrites the rest. */
 function changes(draft: AnswerDraft, saved: AnswerDraft): AnswerUpdate {
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(draft) as (keyof AnswerDraft)[])
-    if (!same(draft[key], saved[key])) out[key] = draft[key];
+    if (!same(draft[key], saved[key]))
+      out[key] = key === "sources" ? filledSources(draft.sources) : draft[key];
   return out as AnswerUpdate;
 }
 
@@ -53,13 +66,23 @@ export function useAnswerDraft(answer: AdminAnswer) {
   const [saved, setSaved] = useState(() => draftOf(answer));
   const [state, setState] = useState<SaveState>("saved");
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
   const latest = useRef(draft);
   latest.current = draft;
   const savedRef = useRef(saved);
   savedRef.current = saved;
+  // The version this editor last saw: what it opened, saved or published.
+  const base = useRef(answer.updatedAt);
   const inflight = useRef<Promise<AdminAnswer | null> | null>(null);
   const dirty = !same(draft, saved);
   const live = answer.status === "published";
+
+  /** Take a result the editor caused (publish, unpublish) as the new base. */
+  const adopt = useCallback((result: AdminAnswer) => {
+    base.current = result.updatedAt;
+  }, []);
+  /** The version on screen, which publishing checks hasn't moved. */
+  const version = useCallback(() => base.current, []);
 
   const save = useCallback(async (): Promise<AdminAnswer | null> => {
     if (inflight.current) await inflight.current.catch(() => null);
@@ -69,7 +92,10 @@ export function useAnswerDraft(answer: AdminAnswer) {
       setState("saved");
       return null;
     }
-    const parsed = answerUpdateSchema.safeParse(patch);
+    const parsed = answerUpdateSchema.safeParse({
+      ...patch,
+      baseUpdatedAt: base.current,
+    });
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "Check the answer";
       setError(message);
@@ -85,6 +111,7 @@ export function useAnswerDraft(answer: AdminAnswer) {
       "PATCH",
     )
       .then((result) => {
+        base.current = result.updatedAt;
         queryClient.setQueryData(
           adminAnswerOptions(answer.id).queryKey,
           result,
@@ -100,6 +127,8 @@ export function useAnswerDraft(answer: AdminAnswer) {
         return result;
       })
       .catch((cause: Error) => {
+        if (cause instanceof ApiError && cause.status === 409)
+          setConflict(true);
         setError(cause.message);
         setState("error");
         throw cause;
@@ -119,10 +148,10 @@ export function useAnswerDraft(answer: AdminAnswer) {
       return;
     }
     if (state !== "error" && state !== "saving") setState("pending");
-    if (live) return;
+    if (live || conflict) return;
     const timer = setTimeout(() => void save().catch(() => undefined), 800);
     return () => clearTimeout(timer);
-  }, [draft, dirty, live, save]);
+  }, [draft, dirty, live, conflict, save]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -148,5 +177,16 @@ export function useAnswerDraft(answer: AdminAnswer) {
       setDraft((prev) => ({ ...prev, ...patch })),
     [],
   );
-  return { draft, update, dirty, live, state, error, save };
+  return {
+    draft,
+    update,
+    dirty,
+    live,
+    state,
+    error,
+    conflict,
+    save,
+    adopt,
+    version,
+  };
 }

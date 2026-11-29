@@ -28,6 +28,7 @@ import {
 } from "../modules/analytics/store.js";
 import { answerRoutes } from "../modules/answers/routes.js";
 import { answersFeedRoutes } from "../modules/answers/rss.js";
+import { answersSource } from "../modules/answers/seo.js";
 import { type Answers, createAnswers } from "../modules/answers/service.js";
 import { audienceRoutes } from "../modules/audience/routes.js";
 import { type Audience, createAudience } from "../modules/audience/service.js";
@@ -58,16 +59,19 @@ import {
   createPageRules,
   type PageRules,
 } from "../modules/personalisation/service.js";
+import { collect, type SeoSource } from "../modules/seo/files.js";
 import {
   createSiteSettings,
   type SiteSettingsStore,
 } from "../modules/seo/settings.js";
 import { siteSettingsRoutes } from "../modules/seo/settings-routes.js";
 import {
+  pagesSource,
   publishedPages,
   publishedRedirects,
   type SiteInfo,
   siteInfo,
+  toolsSource,
 } from "../modules/seo/sources.js";
 import { setupRoutes } from "../modules/setup/routes.js";
 import { createSetup } from "../modules/setup/service.js";
@@ -91,6 +95,7 @@ export function apiRoutes(
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
     pageRules = createPageRules(db),
+    seoSources = [],
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -104,8 +109,24 @@ export function apiRoutes(
     attribution?: Attribution;
     alerts?: Alerts;
     pageRules?: PageRules;
+    // Public content listed outside these routes (the docs), so agents'
+    // drafts may link to it.
+    seoSources?: SeoSource[];
   } = {},
 ) {
+  // Every published address, read fresh for each agent draft (PRD 59).
+  const addressSources = [
+    pagesSource(publishedPages(pages, 0)),
+    toolsSource(),
+    answersSource(answers),
+    ...seoSources,
+  ];
+  const siteAddresses = async () =>
+    new Set([
+      ...(await collect(addressSources)).map((entry) => entry.path),
+      "/sign-up",
+      "/sign-in",
+    ]);
   const translations = createPageTranslations(db, {
     languages: () => siteSettings.current(),
   });
@@ -170,6 +191,9 @@ export function apiRoutes(
             pageEdits,
             pageRules,
             handbook,
+            answers,
+            siteAddresses,
+            origin: env.APP_ORIGIN,
           },
           {
             logger: createLogger(env),

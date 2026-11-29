@@ -179,3 +179,69 @@ export const articleGuidePages: TemplatePage[] = guides.map((guide) => ({
     { block: "LetsTalk", props: homeProps("LetsTalk") },
   ],
 }));
+
+/**
+ * The layouts an agent's article starts from (PRD 59): the sections the
+ * template's guides and posts use, with the Article first.
+ */
+export const articlePresets = {
+  guide: {
+    label: "Guide",
+    kicker: "Guide",
+    about:
+      "the article, three related guides and the contact band, like the template's guides",
+  },
+  post: {
+    label: "Blog post",
+    kicker: "Blog",
+    about: "the article and the contact band",
+  },
+  plain: {
+    label: "Article only",
+    kicker: "",
+    about: "the article on its own",
+  },
+} as const;
+export type ArticlePreset = keyof typeof articlePresets;
+export const articlePresetIds = Object.keys(articlePresets) as [
+  ArticlePreset,
+  ...ArticlePreset[],
+];
+
+/**
+ * A new article page's sections from a preset. Related cards keep only
+ * guides published on this site (`paths`), and drop out when none are.
+ */
+export function articleSections(
+  preset: ArticlePreset,
+  article: { kicker?: string; title: string; lead: string; markdown: string },
+  paths?: ReadonlySet<string>,
+): TemplatePage["sections"] {
+  const sections: TemplatePage["sections"] = [
+    {
+      block: "Article",
+      props: {
+        kicker: article.kicker ?? articlePresets[preset].kicker,
+        title: article.title,
+        lead: article.lead,
+        markdown: article.markdown,
+      },
+    },
+  ];
+  const cards = [...articleGuideCards, ...homeCards]
+    .filter((card) => !paths || paths.has(card.link.href))
+    .slice(0, 3);
+  if (preset === "guide" && cards.length)
+    sections.push({
+      block: "RelatedCards",
+      props: {
+        variant: "guides",
+        title: "You might also like",
+        cards,
+        posts: [],
+      },
+    });
+  if (preset !== "plain")
+    sections.push({ block: "LetsTalk", props: homeProps("LetsTalk") });
+  return sections;
+}

@@ -19,12 +19,28 @@ Visitors browse `/answers`: it searches as they type, keeps the search in the ad
 to do when nothing matches. Each topic has a page at `/topics/<slug>` and each author a profile
 at `/authors/<slug>`. A feed at `/answers/rss.xml` lists the newest answers.
 
-Admins write answers at Admin → Answers. The list filters by status (all, draft, published)
-and searches. The editor is two panes: the fields on the left and, on the right, the public
-page as it will look, at desktop or phone width. A draft saves itself as you type; a published
-answer is live, so its edits wait for Update (or ⌘S) and the editor warns before you leave with
-changes unsaved. It counts the short answer's words against the 40 to 60 target and shows the
-answer as a search result. Publish and Unpublish are one click. Authors and topics are managed on their own tabs, inline.
+Admins write answers at Admin → Answers. The list filters by status (all, draft, published),
+by Agent drafts and by Stale, and searches; the filter is in the address (`?status=` or
+`?show=agent|stale`). The editor is two panes: the fields on the left and, on the right, the
+public page as it will look, at desktop or phone width. A draft saves itself as you type; a
+published answer is live, so its edits wait for Update (or ⌘S) and the editor warns before you
+leave with changes unsaved. It counts the short answer's words against the 40 to 60 target and
+shows the answer as a search result. An answer can list its sources (name and web address);
+the page shows them under the answer. Publish and Unpublish are one click. Authors and topics
+are managed on their own tabs, inline.
+
+**Agents draft answers (PRD 59).** A connected agent, such as Claude Code, can research and
+write answers through four agent tools (see [Agent tools](agent-tools)): `list_answers` and
+`get_answer` read the library, `draft_answer` saves a draft, and `draft_article` makes a long
+guide or post as an unpublished page. Nothing an agent writes is published. Its work carries a
+"Drafted by an agent" marker (an Agent badge in the list) until a person edits or publishes it.
+Answers that need a refresh show a Stale badge (with the days since the last edit) or Falling;
+selecting one shows "Refresh with an agent", a prompt to copy into the agent. Draft with an
+agent, beside New answer, is the same handoff for a new question.
+
+An agent's redraft of a draft answer replaces the draft. An agent's redraft of a published answer
+never touches what visitors read: it waits beside the answer as a revision. The editor shows it in
+a bar under the top bar, with Preview revision, Discard and Publish revision.
 
 The site template ships six answers by one author across four topics, written against this
 handbook. Installing the template adds them.
@@ -37,7 +53,7 @@ handbook. Installing the template adds them.
 | --- | --- |
 | `authors` | Slug, name, role, photo, bio, up to six links, and an optional `user_id` |
 | `topics` | Slug, name, description |
-| `answers` | Slug, question, short answer, Markdown body, `status` (`draft` or `published`), author, an optional next step (label, address, text), `published_at` |
+| `answers` | Slug, question, short answer, Markdown body, `status` (`draft` or `published`), author, an optional next step (label, address, text), `published_at`; from migration `0031_agent-drafts.sql`, `sources` (a JSON list of `{ title, url }`), `agent_drafted_at` and `agent_revision` |
 | `answer_topics` | Which topics an answer is filed under, in order |
 
 Deleting an author leaves their answers without a byline. Deleting a topic removes it from
@@ -68,6 +84,37 @@ Publishing needs a question and a short answer (`publishIssues`); otherwise it's
 names what's missing, and an edit that would leave a live answer without them is refused the
 same way. Publishing also sets `updated_at`, so a new answer's dates never predate it. A slug or
 topic slug that is taken is a 409.
+
+**Agent drafts and staleness (PRD 59).** `agent_drafted_at` is set when `draft_answer`
+writes an answer and cleared by any person's edit (`PATCH`) or by publishing; the list's
+`draftedByAgent` is true while it's set or while a revision waits. On a published answer,
+`draft_answer` stores `agent_revision` (question, short answer, body, topic ids, sources, the
+agent's note, the `updatedAt` it read and when) and leaves the row's `updated_at` alone, so the
+live answer and its dates don't move. Two admin routes act on it, each with an audit rule:
+
+| Route | Does |
+| --- | --- |
+| `POST /api/admin/answers/{id}/revision/publish` | Copies the revision live and clears both markers (`answer.revision_published`). A 409 `CONFLICT` when the answer changed after the agent read it, so a person's newer edit is never overwritten |
+| `DELETE /api/admin/answers/{id}/revision` | Drops it; the live answer is unchanged (`answer.revision_discarded`) |
+
+One revision waits at a time: a second `draft_answer` on the same live answer is a 409 until a
+person publishes or discards the first. Unpublishing moves `updated_at`, so a waiting revision
+(or an agent's read of the live answer) is out of date and Publish revision refuses it; it also
+refuses on an unpublished answer. `POST /api/admin/answers/{id}/publish` takes an optional
+`{ baseUpdatedAt }`, which the editor and the list's panel send, and answers 409 when the answer
+changed since, so an agent's redraft can't go live unseen. A new agent draft can't take an old
+address that still redirects (409). The link guard (`apps/server/src/modules/agent-tools/links.ts`)
+parses drafts with the same Markdown and GFM parser the site renders with, and checks every link,
+definition, autolink, bare address and image; site links can't carry a query string. The guide
+preset's related cards keep only guides published on the site.
+
+The editor sends `baseUpdatedAt` with every save; when the answer changed since it was opened
+(an agent redrafted it), the save is a 409 and the editor asks you to reload rather than write
+over it. An answer is stale when it's published and hasn't changed for
+`contentLimits.staleAfterDays` (180) days, and falling when its new visitors in the last 30 days
+are at most half those of the 30 before (from at least 10; `fallingPaths` in
+`analytics/metrics.ts`). `GET /api/admin/answers?show=agent|stale` filters by them, and the
+counts include both.
 
 Renaming keeps links working (PRD 41): when an answer that has been published, a topic or an
 author gets a new slug, its old address goes in `answer_redirects` (one of `answer_id`,
@@ -127,9 +174,11 @@ topics and answers whose slugs already exist are left alone.
 | `apps/server/src/modules/answers/rss.ts` | The feed |
 | `apps/server/src/modules/answers/seo.ts` | The sitemap and llms source |
 | `apps/web/src/features/answers/` | Public pages, the Markdown renderer, head tags, the `AnswerCards` block |
-| `apps/web/src/features/answers/admin/` | The admin list, editor, autosave and the authors and topics tabs |
+| `apps/web/src/features/answers/admin/` | The admin list, editor, autosave and the authors and topics tabs; `with-agent.tsx` (the refresh and draft prompts) and `revision.tsx` (the revision bar) |
+| `packages/contracts/src/agent-drafts.ts`, `apps/server/src/modules/agent-tools/links.ts` | The draft tools' inputs; the link guard (`refusedLinks`) |
 | `apps/server/tests/unit/answers.test.ts`, `apps/server/tests/integration/answers.test.ts` | Contract helpers, structured data, the feed, the seed; routes against a database |
 | `apps/web/tests/answers.test.tsx`, `apps/web/tests/e2e/answers.spec.ts` | Head tags and Markdown; the library, an answer page and the editor in a browser |
+| `apps/server/tests/unit/answer-drafts.test.ts`, `apps/server/tests/integration/answer-drafts.test.ts`, `apps/web/tests/e2e/answer-drafts.spec.ts` | The link guard and draft tools; modes, conflicts, revisions and markers against a database; the Agent drafts filter, stale prompt and revision bar in a browser |
 
 ## Change it
 
@@ -155,6 +204,13 @@ topics and answers whose slugs already exist are left alone.
 3. Run `pnpm --filter @repo/server exec tsx scripts/site-reset.ts` against a development
    database to see them.
 
+### Have an agent refresh a stale answer
+
+1. Turn on `draft_answer` in Admin → Agents (Approval if you want to see each call first).
+2. Admin → Answers → Stale, select the answer and copy the prompt under Refresh with an agent.
+3. Paste it into your connected agent. Its redraft waits as a revision; open the answer, preview
+   it, then Publish revision or Discard.
+
 ### Show answers on another page
 
 1. Open the page in the site editor and add an Answer cards block.
@@ -167,6 +223,8 @@ topics and answers whose slugs already exist are left alone.
 - Admin routes check `role` on the server, and every admin write needs an audit rule.
 - The editor preview and the public page use the same component; don't fork it.
 - Markdown never renders raw HTML.
+- Agents never publish. `draft_answer` writes drafts and revisions only, and its links must pass
+  `refusedLinks`; a person's edit or publish clears "Drafted by an agent".
 - Heading ids come from `headingId`, shared with `answerOutline`, so the outline and the
   anchors can't drift.
 - Public route loaders use `ensureQueryData` with `api()` and relative `/api` addresses, and

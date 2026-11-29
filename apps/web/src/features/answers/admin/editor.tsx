@@ -39,13 +39,21 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Monitor, Smartphone } from "lucide-react";
+import {
+  ArrowLeft,
+  ExternalLink,
+  Monitor,
+  Plus,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
 import { type MouseEvent, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
-import { SaveStatus } from "../../editor/autosave";
+import { DraftedByAgent } from "../../agent-tools/agent-handoff";
+import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { AnswerView } from "../answer-view";
-import { type AnswerDraft, useAnswerDraft } from "./draft";
+import { type AnswerDraft, filledSources, useAnswerDraft } from "./draft";
 import { AnswerStatus, SnippetPreview, TopicPicker, WordCount } from "./fields";
 import {
   adminAnswerOptions,
@@ -53,6 +61,8 @@ import {
   adminTopicsOptions,
   answersAdminKey,
 } from "./queries";
+import { AgentRevisionBar } from "./revision";
+import { RefreshWithAgent } from "./with-agent";
 
 const NO_AUTHOR = "none";
 
@@ -89,9 +99,93 @@ function previewPage(
       updatedAt: answer.publishedAt ? answer.updatedAt : now,
       readingMinutes: readingMinutes(draft.shortAnswer, draft.body),
       nextStep: draft.nextStep ?? defaultNextStep,
+      // Only rows that would save, so a half-typed address isn't a link.
+      sources: filledSources(draft.sources).filter((source) =>
+        /^https?:\/\/\S+$/i.test(source.url.trim()),
+      ),
     },
     related: [],
   };
+}
+
+/** The draft as it would read with the agent's revision published. */
+function withRevision(draft: AnswerDraft, answer: AdminAnswer): AnswerDraft {
+  const revision = answer.revision;
+  if (!revision) return draft;
+  return {
+    ...draft,
+    question: revision.question,
+    shortAnswer: revision.shortAnswer,
+    body: revision.body,
+    topicIds: revision.topicIds,
+    sources: revision.sources,
+  };
+}
+
+function Sources({
+  sources,
+  update,
+}: {
+  sources: AnswerDraft["sources"];
+  update: (sources: AnswerDraft["sources"]) => void;
+}) {
+  const change = (index: number, patch: Partial<AnswerDraft["sources"][0]>) =>
+    update(
+      sources.map((source, i) =>
+        i === index ? { ...source, ...patch } : source,
+      ),
+    );
+  return (
+    <div className="grid gap-2.5 pl-1.25">
+      <p className="text-muted-foreground leading-[1.5]">
+        Listed under the answer, so readers and assistants can check it. An
+        agent may only link to these and to this site's pages.
+      </p>
+      {sources.map((source, index) => (
+        <div
+          // Rows have no id; the position is the identity while editing.
+          // biome-ignore lint/suspicious/noArrayIndexKey: see above
+          key={index}
+          className="grid grid-cols-[1fr_auto] items-start gap-1.5"
+        >
+          <div className="grid gap-1.5">
+            <Input
+              aria-label={`Source ${index + 1} name`}
+              placeholder="Name, such as Stripe pricing"
+              value={source.title}
+              maxLength={200}
+              onChange={(event) => change(index, { title: event.target.value })}
+            />
+            <Input
+              aria-label={`Source ${index + 1} address`}
+              placeholder="https://"
+              value={source.url}
+              maxLength={500}
+              onChange={(event) => change(index, { url: event.target.value })}
+            />
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Remove source ${index + 1}`}
+            onClick={() => update(sources.filter((_, i) => i !== index))}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ))}
+      {sources.length < answerLimits.sources && (
+        <Button
+          variant="secondary"
+          className="justify-self-start"
+          onClick={() => update([...sources, { title: "", url: "" }])}
+        >
+          <Plus />
+          Add source
+        </Button>
+      )}
+    </div>
+  );
 }
 
 /** Links in the preview don't leave the editor; anchors still scroll. */
@@ -177,6 +271,12 @@ function Fields({
             className="min-h-80 font-mono text-[12px] leading-[1.6]"
           />
         </Field>
+      </PanelSection>
+      <PanelSection title="Sources">
+        <Sources
+          sources={draft.sources}
+          update={(sources) => update({ sources })}
+        />
       </PanelSection>
       <PanelSection title="Filing">
         <div className="grid gap-4 pl-1.25">
@@ -284,18 +384,33 @@ function Editor({
   answer,
   authors,
   topics,
+  reload,
 }: {
   answer: AdminAnswer;
   authors: AdminAuthor[];
   topics: AdminTopic[];
+  /** Fetch the answer again and start the editor over from it. */
+  reload: () => Promise<void>;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { draft, update, dirty, live, state, error, save } =
-    useAnswerDraft(answer);
+  const {
+    draft,
+    update,
+    dirty,
+    live,
+    state,
+    error,
+    conflict,
+    save,
+    adopt,
+    version,
+  } = useAnswerDraft(answer);
   const [width, setWidth] = useState<"desktop" | "phone">("desktop");
+  const [previewing, setPreviewing] = useState(false);
   const path = `/api/admin/answers/${encodeURIComponent(answer.id)}`;
   const refresh = (result: AdminAnswer) => {
+    adopt(result);
     queryClient.setQueryData(adminAnswerOptions(answer.id).queryKey, result);
     // The list's rows and the authors' answer counts; this answer is set above.
     for (const part of ["list", "authors"])
@@ -306,7 +421,12 @@ function Editor({
   const publish = useMutation({
     mutationFn: async (action: "publish" | "unpublish") => {
       await save();
-      return post(`${path}/${action}`, adminAnswerSchema);
+      // Publishing what's on screen: refused if an agent redrafted it since.
+      return post(
+        `${path}/${action}`,
+        adminAnswerSchema,
+        action === "publish" ? { baseUpdatedAt: version() } : {},
+      );
     },
     onSuccess: refresh,
   });
@@ -322,10 +442,22 @@ function Editor({
     },
   });
   const issues = publishIssues(draft);
+  const showRevision = previewing && answer.revision !== null;
   const page = useMemo(
-    () => previewPage(draft, answer, authors, topics),
-    [draft, answer, authors, topics],
+    () =>
+      previewPage(
+        showRevision ? withRevision(draft, answer) : draft,
+        answer,
+        authors,
+        topics,
+      ),
+    [draft, answer, authors, topics, showRevision],
   );
+  // The revision's text replaces the draft's: start the editor over from it.
+  const revisionDone = (result: AdminAnswer) => {
+    refresh(result);
+    void reload();
+  };
   const back = async () => {
     if (!live) await save().catch(() => undefined);
     await navigate({ to: "/admin/answers", search: { selected: answer.id } });
@@ -352,7 +484,14 @@ function Editor({
               </span>
             </>
           }
-          center={<AnswerStatus status={live ? "published" : "draft"} />}
+          center={
+            <span className="flex items-center gap-1.5">
+              <AnswerStatus status={live ? "published" : "draft"} />
+              {answer.agentDraftedAt && (
+                <DraftedByAgent className="max-sm:hidden" />
+              )}
+            </span>
+          }
           end={
             <>
               <SaveStatus
@@ -412,22 +551,48 @@ function Editor({
             </>
           }
         />
-        {(publish.error || destroy.error || update_.error) && (
-          <div className="border-border border-b bg-panel px-2.5 py-1.25">
-            <Feedback
-              error={
-                publish.error?.message ??
-                update_.error?.message ??
-                destroy.error?.message
-              }
+        {conflict ? (
+          <div className="border-border border-b bg-panel px-2.5 py-2">
+            <ChangedElsewhere
+              wrap
+              reload={reload}
+              message="This answer changed elsewhere since you opened it (an agent may have redrafted it). Reload to see it; edits you haven't saved are lost."
             />
           </div>
+        ) : (
+          (publish.error || destroy.error || update_.error) && (
+            <div className="border-border border-b bg-panel px-2.5 py-1.25">
+              <Feedback
+                error={
+                  publish.error?.message ??
+                  update_.error?.message ??
+                  destroy.error?.message
+                }
+              />
+            </div>
+          )
         )}
+        <AgentRevisionBar
+          answer={answer}
+          dirty={dirty}
+          previewing={showRevision}
+          setPreviewing={setPreviewing}
+          done={revisionDone}
+        />
         <div className="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
           <section
             aria-label="Answer"
             className="w-[480px] shrink-0 overflow-y-auto border-border border-r bg-panel max-lg:w-full max-lg:overflow-visible max-lg:border-r-0 max-lg:border-b"
           >
+            {live && answer.staleDays !== null && !answer.revision && (
+              <div className="px-2.5">
+                <PanelSection title="Refresh with an agent">
+                  <div className="pl-1.25">
+                    <RefreshWithAgent answer={{ ...answer, falling: false }} />
+                  </div>
+                </PanelSection>
+              </div>
+            )}
             <Fields
               draft={draft}
               update={update}
@@ -451,8 +616,10 @@ function Editor({
             className="flex min-w-0 flex-1 flex-col bg-(--fr-canvas,#f3f3f3) max-lg:min-h-[80dvh]"
           >
             <div className="flex h-10 shrink-0 items-center justify-between gap-2.5 border-border border-b bg-panel px-2.5">
-              <span className="pl-1.25 text-muted-foreground">
-                Preview{live && dirty ? " · not live until you update" : ""}
+              <span className="truncate pl-1.25 text-muted-foreground">
+                {showRevision
+                  ? "Preview · the agent's revision"
+                  : `Preview${live && dirty ? " · not live until you update" : ""}`}
               </span>
               <Segmented
                 type="single"
@@ -501,6 +668,8 @@ export default function AnswerEditorPage() {
   const answer = useQuery(adminAnswerOptions(answerId));
   const authors = useQuery(adminAuthorsOptions);
   const topics = useQuery(adminTopicsOptions);
+  // Bumped to start the editor over from the answer as the server has it.
+  const [version, setVersion] = useState(0);
   if (answer.isError)
     return (
       <div className="grid h-dvh place-items-center p-6">
@@ -510,10 +679,14 @@ export default function AnswerEditorPage() {
   if (!answer.data || !authors.data || !topics.data) return <Loading page />;
   return (
     <Editor
-      key={answer.data.id}
+      key={`${answer.data.id}:${version}`}
       answer={answer.data}
       authors={authors.data.authors}
       topics={topics.data.topics}
+      reload={async () => {
+        await Promise.all([answer.refetch(), topics.refetch()]);
+        setVersion((value) => value + 1);
+      }}
     />
   );
 }

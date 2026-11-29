@@ -14,6 +14,7 @@ export function ListToolbar({
   search,
   onSearch,
   searchLabel,
+  titleOnPhones = true,
   children,
 }: {
   title: string;
@@ -21,6 +22,9 @@ export function ListToolbar({
   search?: string;
   onSearch?: (value: string) => void;
   searchLabel?: string;
+  /** False when the toolbar's own controls need the room on a phone, where
+   * the section menu above already names the page. */
+  titleOnPhones?: boolean;
   children?: ReactNode;
 }) {
   const [value, setValue] = useState(search ?? "");
@@ -33,7 +37,14 @@ export function ListToolbar({
   }, [value, search, onSearch]);
   return (
     <div className="flex h-12.75 shrink-0 items-center gap-2.5 border-border border-b px-2.5">
-      <h1 className="pl-2.5 font-[550] text-[12px] text-foreground">{title}</h1>
+      <h1
+        className={cn(
+          "pl-2.5 font-[550] text-[12px] text-foreground",
+          !titleOnPhones && "max-sm:sr-only",
+        )}
+      >
+        {title}
+      </h1>
       {total !== undefined && <Badge variant="count">{total}</Badge>}
       <div className="flex-1" />
       {onSearch && (

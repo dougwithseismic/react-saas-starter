@@ -28,6 +28,9 @@ export const pages = pgTable("pages", {
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
+  // When an agent drafted this page (an article, PRD 59). Cleared once a
+  // person edits or publishes it.
+  agentDraftedAt: at("agent_drafted_at"),
   createdAt: at("created_at").defaultNow().notNull(),
   // Moves on draft edits only, so publishing does not look like a change.
   updatedAt: at("updated_at").defaultNow().notNull(),

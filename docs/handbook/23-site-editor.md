@@ -34,6 +34,7 @@ the page:
 | `content` | The draft: Craft.js's serialized node tree. Every save writes here. |
 | `published` | `{ title, description, content }` copied from the draft on publish. Visitors only ever get this. `null` means unpublished. |
 | `publishedAt`, `updatedAt` | `updatedAt` moves on draft edits only. `hasUnpublishedChanges` is true when `updatedAt` is later than `publishedAt`, or nothing is published. |
+| `agent_drafted_at` | Set when `draft_article` (PRD 59) made the page; cleared by a person's save or by publishing. The DTO's `draftedByAgent` puts "Drafted by an agent" in the pages list and the editor's top bar. |
 
 **Drafts and publishing** (`apps/server/src/modules/pages/service.ts`). `update` writes the
 draft. `publish` copies the draft into `published`. `unpublish` sets `published` to `null`.

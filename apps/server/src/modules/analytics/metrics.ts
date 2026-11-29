@@ -518,3 +518,40 @@ export async function contentReport(
     pages,
   };
 }
+
+/**
+ * Of these addresses, the ones whose new visitors fell to half the window
+ * before or less (the content report's "Falling", PRD 41), over the last
+ * `days`. The answers admin flags them beside stale answers (PRD 59).
+ */
+export async function fallingPaths(
+  db: Database,
+  paths: readonly string[],
+  now = new Date(),
+  days = 30,
+) {
+  if (paths.length === 0) return new Set<string>();
+  const since = new Date(now.getTime() - days * dayMs);
+  const earlier = new Date(since.getTime() - days * dayMs);
+  const { rows } = await db.execute<{
+    path: string;
+    recent: unknown;
+    before: unknown;
+  }>(sql`
+    select landing_path as path,
+      count(*) filter (where first_seen_at >= ${since}) as recent,
+      count(*) filter (where first_seen_at < ${since}) as before
+    from first_touches
+    where first_seen_at >= ${earlier} and first_seen_at <= ${now}
+      and landing_path in (${list(paths)})
+    group by landing_path`);
+  return new Set(
+    rows
+      .filter(
+        (row) =>
+          int(row.before) >= contentLimits.fallingFrom &&
+          int(row.recent) <= int(row.before) * contentLimits.fallingShare,
+      )
+      .map((row) => row.path),
+  );
+}

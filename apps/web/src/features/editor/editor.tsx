@@ -77,6 +77,7 @@ import {
   translationsOptions,
   translationsPath,
 } from "../admin/queries";
+import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { SiteContext } from "../site/kit/editable";
 import { primitives, upgradeContent } from "../site/primitives";
@@ -788,6 +789,7 @@ function EditorChrome({
             >
               {livePath}
             </Badge>
+            {!variant && page.draftedByAgent && <DraftedByAgent short />}
             {!variant && (
               <LanguageMenu
                 page={page}
