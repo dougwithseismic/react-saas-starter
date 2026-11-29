@@ -24,7 +24,11 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
-import type { Auth } from "../auth/auth.js";
+import {
+  type Auth,
+  personalTokenHeaders,
+  personalTokenPrefix,
+} from "../auth/auth.js";
 import { handleMcp, rpcErrors } from "./mcp.js";
 import type { AgentCaller } from "./registry.js";
 import type { AgentTools } from "./service.js";
@@ -73,6 +77,27 @@ export function agentToolRoutes(
       ip: headers.get(CLIENT_IP_HEADER) ?? "unknown",
     };
   }
+  // MCP also takes a personal access token (PRD 46): the caller is then the
+  // token's user, and tool calls run as them. null means a token was sent
+  // but doesn't work (wrong, expired, revoked, or its user is banned).
+  async function tokenCaller(
+    c: Context<AppEnv>,
+    token: string,
+  ): Promise<AgentCaller | null> {
+    const raw = c.req.raw.headers;
+    const headers = personalTokenHeaders(token, raw);
+    const session = await auth.api.getSession({ headers }).catch(() => null);
+    if (!session) return null;
+    // A ban with an end date stops counting once it has passed, as at sign-in.
+    const { banned, banExpires } = session.user;
+    if (banned && (!banExpires || new Date(banExpires).getTime() > Date.now()))
+      return null;
+    return { session, headers, ip: raw.get(CLIENT_IP_HEADER) ?? "unknown" };
+  }
+  const bearer = (c: Context<AppEnv>) => {
+    const match = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "");
+    return match?.[1] ?? null;
+  };
   // Browsers send Origin on cross-site POSTs; anything but the app is
   // refused, which also guards MCP against DNS rebinding.
   const foreignOrigin = (c: Context<AppEnv>) => {
@@ -105,7 +130,30 @@ export function agentToolRoutes(
         },
         403,
       );
-    const who = await caller(c);
+    const token = bearer(c);
+    const who = token
+      ? token.startsWith(personalTokenPrefix)
+        ? await tokenCaller(c, token)
+        : null
+      : await caller(c);
+    if (!who) {
+      c.header(
+        "WWW-Authenticate",
+        'Bearer error="invalid_token", error_description="Make a new access token in your account settings"',
+      );
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: rpcErrors.invalidRequest,
+            message:
+              "That access token doesn't work. It may be wrong, expired or revoked.",
+          },
+        },
+        401,
+      );
+    }
     const reply = await handleMcp(await c.req.text(), c.req.raw.headers, {
       signedIn: who.session !== null,
       list: () => agentTools.list(who),
@@ -133,7 +181,14 @@ export function agentToolRoutes(
       async (c) => {
         c.header("Cache-Control", "private, no-store");
         c.header("Vary", "Cookie");
-        return c.json({ tools: await agentTools.list(await caller(c)) }, 200);
+        return c.json(
+          {
+            tools: await agentTools.list(await caller(c)),
+            mcpPath: "/api/mcp",
+            mcpUrl: agentTools.mcpUrl,
+          },
+          200,
+        );
       },
     )
     .openapi(

@@ -30,7 +30,12 @@ export const onboardingSearch = redirectSearch.extend({
   step: z.enum(onboardingSteps).optional().catch(undefined),
 });
 
-export const accountTabs = ["profile", "security", "sessions"] as const;
+export const accountTabs = [
+  "profile",
+  "security",
+  "sessions",
+  "tokens",
+] as const;
 export type AccountTab = (typeof accountTabs)[number];
 export const accountSearch = z.object({
   tab: z.enum(accountTabs).optional().catch(undefined),

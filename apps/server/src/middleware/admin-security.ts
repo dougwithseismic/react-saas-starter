@@ -95,6 +95,8 @@ const blockedWhileImpersonating = [
   /^\/api\/auth\/two-factor\/(enable|disable|generate-backup-codes)$/,
   /^\/api\/auth\/passkey\/(verify-registration|delete-passkey|update-passkey)$/,
   /^\/api\/auth\/(link-social|unlink-account)$/,
+  // Access tokens sign in as the person and would outlive the impersonation.
+  /^\/api\/auth\/api-key\/(create|update|delete)$/,
   /^\/api\/auth\/revoke-(session|sessions|other-sessions)$/,
   /^\/api\/auth\/organization\/delete$/,
   /^\/api\/organizations\/[^/]+\/billing\//,

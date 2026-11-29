@@ -1,3 +1,5 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
 import { impersonationMinutes } from "@repo/contracts";
@@ -28,6 +30,37 @@ import { createOrganizationPlugin } from "../organizations/plugin.js";
 import { adminAccessControl, adminRoles } from "./admin-access.js";
 import { createEmailSender, emailConfigured } from "./email.js";
 import { pwnedPasswordCheck, socialProviderCredentials } from "./methods.js";
+// What every personal access token starts with, so a leaked one is easy to
+// recognise (and for secret scanners to match).
+export const personalTokenPrefix = "sst_";
+
+// A token stands in for its user only when the MCP endpoint asks: it sends
+// the token with this process's secret, which never leaves the process. A
+// token sent anywhere else is ignored, so it can't open the app or its API.
+const tokenHeader = "x-internal-personal-token";
+const tokenSecretHeader = "x-internal-personal-token-secret";
+const tokenSecret = randomBytes(32).toString("hex");
+
+/** Headers that let Better Auth treat `token` as its user's session. */
+export function personalTokenHeaders(token: string, from: Headers) {
+  const headers = new Headers();
+  for (const name of ["user-agent", CLIENT_IP_HEADER]) {
+    const value = from.get(name);
+    if (value) headers.set(name, value);
+  }
+  headers.set(tokenHeader, token);
+  headers.set(tokenSecretHeader, tokenSecret);
+  return headers;
+}
+
+function internalToken(headers: Headers | undefined) {
+  const secret = headers?.get(tokenSecretHeader);
+  if (!secret || secret.length !== tokenSecret.length) return null;
+  if (!timingSafeEqual(Buffer.from(secret), Buffer.from(tokenSecret)))
+    return null;
+  return headers?.get(tokenHeader) ?? null;
+}
+
 export function createAuth(
   db: Database,
   env: Environment,
@@ -180,6 +213,22 @@ export function createAuth(
         logger,
       ),
       attributionPlugin(createAttribution(db, { logger })),
+      // Personal access tokens for agents (PRD 46). They only work on the
+      // MCP endpoint, which passes them in with personalTokenHeaders; they
+      // never stand in for a session anywhere else. MCP has its own limits.
+      apiKey({
+        defaultPrefix: personalTokenPrefix,
+        requireName: true,
+        maximumNameLength: 60,
+        keyExpiration: {
+          defaultExpiresIn: null,
+          minExpiresIn: 1,
+          maxExpiresIn: 365,
+        },
+        rateLimit: { enabled: false },
+        enableSessionForAPIKeys: true,
+        customAPIKeyGetter: (ctx) => internalToken(ctx.headers),
+      }),
       // TOTP with backup codes. "Trust this device" skips it for 30 days.
       twoFactor({ issuer: env.APP_NAME }),
       passkey({

@@ -1,3 +1,4 @@
+import { apiKeyClient } from "@better-auth/api-key/client";
 import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
@@ -39,6 +40,8 @@ export const authClient = createAuthClient({
     // Impersonation, bans and session revocation. Adds the user's ban fields
     // and the session's impersonatedBy.
     adminClient(),
+    // Personal access tokens for the MCP endpoint (account → Access tokens).
+    apiKeyClient(),
     // The server's app-wide role. It only decides what the menu shows; the
     // server checks it on every admin request. onboardedAt is set when the
     // user finishes the first-run flow.

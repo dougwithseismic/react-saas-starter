@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+### Connect Claude Code or Cursor with an access token (PRD 46) · New
+- Make a token in your account and agents outside the browser can use the app's tools as you, no
+  copying cookies out of developer tools.
+- The token is shown once, with a ready-to-paste Claude Code command and a config block for
+  Cursor and VS Code.
+- Each token has a name, an optional expiry and a last-used time. Revoke one and anything using
+  it stops on its next call. Tokens only work for agents, never to sign in.
+- Try it: Account → Tokens.
+
 ### Creators can share a coupon code where links don't work (PRD 45) · New
 - Podcasters and video creators can make a code like ADA20. Listeners type it at checkout, get
   the group's discount, and the sale is credited to the creator, no link or cookie needed.

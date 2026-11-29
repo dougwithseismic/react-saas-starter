@@ -40,6 +40,10 @@ export const agentToolDescriptorSchema = z.object({
 export type AgentToolDescriptor = z.infer<typeof agentToolDescriptorSchema>;
 export const agentToolListSchema = z.object({
   tools: z.array(agentToolDescriptorSchema),
+  // Where agents outside the browser connect: the MCP host when one is set,
+  // else this path on the API.
+  mcpPath: z.string().optional(),
+  mcpUrl: z.string().nullable().optional(),
 });
 
 export const agentToolCallInputSchema = z.object({

@@ -1,7 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Laptop, ShieldCheck, UserRound } from "lucide-react";
+import { KeyRound, Laptop, ShieldCheck, UserRound } from "lucide-react";
 import { PageLoading } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
 import type { AccountTab } from "../auth/search";
@@ -9,11 +9,13 @@ import { AppPage } from "../shell/app-shell";
 import { ProfileTab } from "./profile";
 import { SecurityTab } from "./security";
 import { SessionsTab } from "./sessions";
+import { TokensTab } from "./tokens";
 
 const tabs: { id: AccountTab; label: string; icon: typeof UserRound }[] = [
   { id: "profile", label: "Profile", icon: UserRound },
   { id: "security", label: "Security", icon: ShieldCheck },
   { id: "sessions", label: "Sessions", icon: Laptop },
+  { id: "tokens", label: "Tokens", icon: KeyRound },
 ];
 
 /** Your details, how you sign in, and where you're signed in. */
@@ -27,7 +29,7 @@ export default function AccountPage() {
     <AppPage
       width="narrow"
       title="Account"
-      description="Your details, how you sign in, and the devices you're signed in on."
+      description="Your details, how you sign in, the devices you're signed in on, and tokens for agents."
     >
       <Tabs
         value={tab}
@@ -57,6 +59,9 @@ export default function AccountPage() {
         </TabsContent>
         <TabsContent value="sessions">
           <SessionsTab user={user} />
+        </TabsContent>
+        <TabsContent value="tokens">
+          <TokensTab userId={user.id} />
         </TabsContent>
       </Tabs>
     </AppPage>

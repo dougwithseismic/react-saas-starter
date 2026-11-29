@@ -19,6 +19,9 @@ export const auditActions = {
   // An admin's own passkeys: what admin changes are confirmed with.
   "user.passkey_added": "Added a passkey",
   "user.passkey_removed": "Removed a passkey",
+  // Anyone's personal access tokens for the MCP endpoint (PRD 46).
+  "user.token_created": "Made an access token",
+  "user.token_revoked": "Revoked an access token",
   "page.template_installed": "Installed the site template",
   "page.created": "Created a page",
   "page.updated": "Edited a page",
