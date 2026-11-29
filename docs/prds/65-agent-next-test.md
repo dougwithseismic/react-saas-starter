@@ -71,3 +71,9 @@ next and why, then draft it for approval. Rivals sell this loop as a separate pr
   text below" and opens the prompt selected.
 - Open: applying a winner has no agent tool, so ship_winner's prompt asks the agent to remind
   the admin; sections are suggested by the agent, not ranked per section on the server.
+
+**In production (2026-11-29).** Merged as 6f33024 (PR #45) and deployed. Signed in as the demo
+viewer, `GET /api/admin/experiments/opportunities` returns 200 with no items, and Admin →
+Experiments shows the Opportunities empty state ("Nothing to suggest yet") with the agent prompt
+and the `propose_section_test` mode (Off). Production pages don't yet reach the 100-visitors-in-30-
+days threshold, so the first real rows will appear with traffic.
