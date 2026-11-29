@@ -81,7 +81,11 @@ function json(value: unknown) {
     .replaceAll(" ", "\\u2029");
 }
 
-type Manifest = Record<string, { css?: string[]; imports?: string[] }>;
+/** Vite's build manifest: each chunk's stylesheets and the chunks it loads. */
+export type Manifest = Record<
+  string,
+  { css?: string[]; imports?: string[]; dynamicImports?: string[] }
+>;
 
 /**
  * Every stylesheet the web build made, the app's own first. A server-rendered

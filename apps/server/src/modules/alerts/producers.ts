@@ -2,7 +2,9 @@
  * The checks that raise admin alerts from work that already runs (PRD 48).
  * Each alert's key makes it go out once, however often the check runs.
  */
+import { formatVital, vitalThresholds } from "@repo/contracts";
 import type { Session } from "../../lib/context.js";
+import type { Speed } from "../analytics/speed.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Alerts } from "./service.js";
 
@@ -80,4 +82,28 @@ export async function alertProposal(
     body: `${who} asked through ${proposal.source === "mcp" ? "MCP" : "the browser"}. Nothing happens until you approve it.`,
     url: "/admin/agents",
   });
+}
+
+/**
+ * Pages whose p75 LCP or CLS was Poor on these UTC days (PRD 69), once per
+ * page and day; checked every hour, for yesterday and today so far.
+ */
+export async function alertSlowPages(
+  alerts: Alerts,
+  speed: Pick<Speed, "poorPages">,
+  days: string[],
+) {
+  for (const day of days)
+    for (const page of await speed.poorPages(day)) {
+      const figures = page.metrics.map(
+        (metric) =>
+          `p75 ${metric.metric} ${formatVital(metric.metric, metric.p75)} (Poor is over ${formatVital(metric.metric, vitalThresholds[metric.metric].poor)}; ${metric.samples} visits)`,
+      );
+      await alerts.enqueue("speed.poor", {
+        key: `speed.poor:${page.path}:${day}`,
+        title: `${page.path} is slow for visitors`,
+        body: `On ${day}: ${figures.join(", ")}. A deploy or a heavy variant may have caused it.`,
+        url: "/admin/analytics?view=speed&range=7",
+      });
+    }
 }

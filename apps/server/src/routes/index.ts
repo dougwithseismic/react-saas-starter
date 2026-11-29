@@ -22,6 +22,7 @@ import {
 } from "../modules/analytics/attribution.js";
 import { createMetrics } from "../modules/analytics/metrics.js";
 import { analyticsRoutes } from "../modules/analytics/routes.js";
+import { createSpeed } from "../modules/analytics/speed.js";
 import {
   createEventStore,
   type EventStore,
@@ -201,7 +202,14 @@ export function apiRoutes(
     )
     .route(
       "/api",
-      analyticsRoutes(auth, events, createMetrics(db), env, attribution),
+      analyticsRoutes(
+        auth,
+        events,
+        createMetrics(db),
+        env,
+        attribution,
+        createSpeed(db, { logger: createLogger(env) }),
+      ),
     )
     .route("/api", audienceRoutes(auth, audience))
     .route(

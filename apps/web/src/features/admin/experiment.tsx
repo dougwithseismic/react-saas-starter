@@ -115,6 +115,7 @@ import { ScheduleFields } from "../experiments/schedule";
 import { AudienceLeaders, SegmentResults } from "../experiments/segments";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
+import { VariantSpeed } from "./speed-report";
 
 type ChartMode = "rate" | "visitors" | "conversions";
 
@@ -503,6 +504,9 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
         )}
       </section>
 
+      {measured && !isSampleData(experiment.id) && (
+        <VariantSpeed experimentId={experiment.id} />
+      )}
       {measured && experiment.context && (
         <AudienceLeaders experiment={experiment} />
       )}

@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { router } from "./app/router";
 import { queryClient } from "./lib/query-client";
+import { watchVitals } from "./lib/web-vitals";
 import "./app/styles.css";
 
 // A tab opened before a deploy still runs the old build, whose code-split
@@ -18,6 +19,9 @@ window.addEventListener("vite:preloadError", (event) => {
   event.preventDefault();
   window.location.reload();
 });
+
+// A sample of visits to site pages report their Core Web Vitals (PRD 69).
+watchVitals();
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Root element is missing");

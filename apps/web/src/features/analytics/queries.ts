@@ -5,7 +5,13 @@ import {
   analyticsConversionSchema,
   analyticsOverviewSchema,
   analyticsWindowSchema,
+  experimentSpeedSchema,
   firstTouchResponseSchema,
+  type SpeedWindow,
+  speedSummarySchema,
+  speedWindows,
+  type VitalsDevice,
+  vitalsDevices,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
@@ -19,7 +25,15 @@ export type ContentSort = (typeof contentSorts)[number];
 export const analyticsSearch = z.object({
   days: analyticsWindowSchema.optional(),
   // Traffic is the default view.
-  view: z.enum(["content"]).optional().catch(undefined),
+  view: z.enum(["content", "speed"]).optional().catch(undefined),
+  // The speed view's own window (PRD 69): 7 or 28 days, 28 by default.
+  range: z.coerce
+    .number()
+    .refine((days) => (speedWindows as readonly number[]).includes(days))
+    .transform((days) => days as SpeedWindow)
+    .optional()
+    .catch(undefined),
+  device: z.enum(vitalsDevices).optional().catch(undefined),
   // The content view's funnel, narrowed to one landing page.
   page: z.string().startsWith("/").max(300).optional().catch(undefined),
   sort: z.enum(["new", "stale"]).optional().catch(undefined),
@@ -79,4 +93,36 @@ export const firstTouchOptions = (
         signal,
       ),
     staleTime: 5 * 60_000,
+  });
+
+/** Real-user speed (PRD 69) for the site, its pages and test variants. */
+export const speedOptions = (days: SpeedWindow, device?: VitalsDevice) =>
+  queryOptions({
+    queryKey: [...analyticsKey, "speed", days, device ?? null],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/analytics/speed?${new URLSearchParams({
+          days: String(days),
+          ...(device ? { device } : {}),
+        })}`,
+        speedSummarySchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+
+/** One test's speed per variant, over its whole run. */
+export const experimentSpeedOptions = (experimentId: string) =>
+  queryOptions({
+    queryKey: [...analyticsKey, "speed", "experiment", experimentId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/analytics/speed/experiments/${encodeURIComponent(experimentId)}`,
+        experimentSpeedSchema,
+        signal,
+      ),
+    staleTime: 5 * 60_000,
+    // The demo's sample tests aren't stored, so they have no speed: 404.
+    retry: false,
   });

@@ -11,6 +11,8 @@ import {
   analyticsCategories,
   analyticsEvents,
   analyticsWindows,
+  type SpeedWindow,
+  speedWindows,
 } from "@repo/contracts";
 import {
   Badge,
@@ -33,6 +35,7 @@ import { type ContentSort, overviewOptions } from "../analytics/queries";
 import { count, percent, shortDay } from "../experiments/queries";
 import { ContentView } from "./content-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
+import { SpeedView } from "./speed-report";
 
 function Section({
   title,
@@ -285,6 +288,7 @@ export default function AdminAnalyticsPage() {
   const navigate = useNavigate({ from: "/admin/analytics" });
   const days: AnalyticsWindow = search.days ?? 30;
   const view = search.view ?? "traffic";
+  const range: SpeedWindow = search.range ?? 28;
   const overview = useQuery({
     ...overviewOptions(days),
     enabled: view === "traffic",
@@ -293,34 +297,65 @@ export default function AdminAnalyticsPage() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar title="Analytics">
-        <Segmented
-          type="single"
-          aria-label="Window"
-          value={String(days)}
-          className="w-auto"
-          onValueChange={(value) =>
-            value &&
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                days:
-                  Number(value) === 30
-                    ? undefined
-                    : (Number(value) as AnalyticsWindow),
-              }),
-            })
-          }
-        >
-          {analyticsWindows.map((window) => (
-            <SegmentedItem
-              key={window}
-              value={String(window)}
-              className="px-2.5"
-            >
-              {window} days
-            </SegmentedItem>
-          ))}
-        </Segmented>
+        {view === "speed" ? (
+          <Segmented
+            type="single"
+            aria-label="Window"
+            value={String(range)}
+            className="w-auto"
+            onValueChange={(value) =>
+              value &&
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  range:
+                    Number(value) === 28
+                      ? undefined
+                      : (Number(value) as SpeedWindow),
+                }),
+              })
+            }
+          >
+            {speedWindows.map((window) => (
+              <SegmentedItem
+                key={window}
+                value={String(window)}
+                className="px-2.5"
+              >
+                {window} days
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        ) : (
+          <Segmented
+            type="single"
+            aria-label="Window"
+            value={String(days)}
+            className="w-auto"
+            onValueChange={(value) =>
+              value &&
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  days:
+                    Number(value) === 30
+                      ? undefined
+                      : (Number(value) as AnalyticsWindow),
+                }),
+              })
+            }
+          >
+            {analyticsWindows.map((window) => (
+              <SegmentedItem
+                key={window}
+                value={String(window)}
+                className="px-2.5"
+              >
+                {window} days
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        )}
       </ListToolbar>
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="px-5 pt-5">
@@ -334,7 +369,10 @@ export default function AdminAnalyticsPage() {
               void navigate({
                 search: (prev) => ({
                   days: prev.days,
-                  view: value === "content" ? "content" : undefined,
+                  view:
+                    value === "content" || value === "speed"
+                      ? value
+                      : undefined,
                 }),
               })
             }
@@ -345,9 +383,20 @@ export default function AdminAnalyticsPage() {
             <SegmentedItem value="content" className="px-2.5">
               Content
             </SegmentedItem>
+            <SegmentedItem value="speed" className="px-2.5">
+              Speed
+            </SegmentedItem>
           </Segmented>
         </div>
-        {view === "content" ? (
+        {view === "speed" ? (
+          <SpeedView
+            days={range}
+            device={search.device}
+            onDevice={(device) =>
+              void navigate({ search: (prev) => ({ ...prev, device }) })
+            }
+          />
+        ) : view === "content" ? (
           <ContentView
             days={days}
             page={search.page}

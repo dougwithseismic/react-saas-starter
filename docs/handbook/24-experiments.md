@@ -191,6 +191,13 @@ winner; when Admin → Alerts is set up, the hourly `watchReadyTests` job posts 
 dashboard flags as ready, and `runSchedule` posts when a test reaches its end date (see
 [the admin panel](22-admin-panel.md)). The complete dialog preselects the suggestion.
 
+**Speed per variant** (PRD 69). The results page says, for each variant, whether it loads
+meaningfully slower for real visitors than the control: p75 LCP at least 10% and 200 ms worse,
+with 50 samples on each side (`compareSpeed` in contracts), or "Not enough samples yet". The
+samples are the 25% of visits whose browser reports Core Web Vitals, tagged with the visitor's
+stored variant at ingest, over everything stored for the test (90 days); see
+[Analytics](analytics). Admin → Analytics → Speed shows p75 LCP and CLS for every variant.
+
 **Results by audience** (`segments()` in `service.ts`,
 `GET /api/admin/experiments/{id}/segments?segment=device|source|country`, PRD 44). The same
 per-variant numbers, split into groups. Device (`desktop`, `phone`, `tablet`) is stored on each

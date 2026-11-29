@@ -13,6 +13,7 @@ import {
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
 import {
@@ -81,6 +82,11 @@ export default function SiteView(): ReactNode {
   const variants = Object.fromEntries(
     assignments.map((assignment) => [assignment.experimentId, assignment.key]),
   );
+  // Speed samples from this page load count towards its tests' variants.
+  const assignedIds = Object.keys(variants).join(",");
+  useEffect(() => {
+    noteExperiments(pathname, assignedIds ? assignedIds.split(",") : []);
+  }, [pathname, assignedIds]);
   const session = useQuery(sessionOptions);
   const admin = opensAdmin(session.data?.user.role);
   // The address being edited in place, so leaving it ends the edit.
