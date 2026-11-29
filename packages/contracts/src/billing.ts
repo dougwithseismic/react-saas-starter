@@ -155,7 +155,12 @@ export const billingSummarySchema = z.object({
   // Paid plans with a configured Stripe price.
   purchasable: z.array(paidPlanIdSchema),
 });
-export const checkoutInputSchema = z.object({ plan: paidPlanIdSchema });
+export const checkoutInputSchema = z.object({
+  plan: paidPlanIdSchema,
+  // The language of the site page the visitor last read (PRD 54), so
+  // Stripe Checkout opens in it. Unknown codes leave Stripe to choose.
+  language: z.string().max(20).optional(),
+});
 export const billingRedirectSchema = z.object({ url: z.url() });
 export const invoiceSchema = z.object({
   id: z.string(),

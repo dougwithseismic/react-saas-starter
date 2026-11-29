@@ -20,6 +20,8 @@ export type RenderResult = {
   css: string;
   state: unknown;
   holdMain: boolean;
+  /** The page's language tag for `<html lang>` (PRD 54). */
+  lang?: string;
 };
 export type RenderFunction = (input: {
   url: string;
@@ -117,8 +119,24 @@ export function composePage(template: Template, result: RenderResult) {
     (result.css ? `<style data-layers-ssr>${result.css}</style>` : "") +
     (result.holdMain ? holdStyle : "");
   const root = `<div id="root" data-ssr${result.holdMain ? " data-ssr-hold" : ""}>${result.html}</div>`;
+  // The page's own language (PRD 54); tags are letters, digits and hyphens.
+  // The template's own stays in data-template-lang, for the app's pages
+  // after the visitor leaves the site.
+  const lang =
+    result.lang && /^[A-Za-z0-9-]{2,20}$/.test(result.lang)
+      ? result.lang
+      : null;
+  const html = lang
+    ? template.html.replace(/<html\b([^>]*)>/, (_, attributes: string) => {
+        const before = /\slang="([^"]*)"/.exec(attributes)?.[1];
+        const rest = attributes.replace(/\slang="[^"]*"/, "");
+        const kept =
+          before && before !== lang ? ` data-template-lang="${before}"` : "";
+        return `<html${rest} lang="${lang}"${kept}>`;
+      })
+    : template.html;
   // Replacer functions, so a "$" in page text is never read as a pattern.
-  return withoutDefaultHead(template.html)
+  return withoutDefaultHead(html)
     .replace("</head>", () => `${head}</head>`)
     .replace(/<div id="boot-loading"[^>]*><\/div>/, "")
     .replace('<div id="root"></div>', () => root)

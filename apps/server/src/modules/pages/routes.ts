@@ -8,6 +8,7 @@ import {
   pageUpdateSchema,
   sitePageSchema,
   slugFromPath,
+  splitLanguage,
   templateInstallSchema,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
@@ -69,13 +70,16 @@ export function pageRoutes(
         },
       }),
       async (c) => {
-        const slug = pageSlugSchema.safeParse(
-          slugFromPath(c.req.valid("query").path),
+        // `/fr/pricing` is the French pricing page (PRD 54).
+        const address = splitLanguage(
+          c.req.valid("query").path,
+          (await pages.languages()).languages,
         );
+        const slug = pageSlugSchema.safeParse(slugFromPath(address.path));
         if (!slug.success)
           throw new HTTPException(404, { message: "That page doesn't exist" });
         const [page, info] = await Promise.all([
-          pages.site(slug.data),
+          pages.site(slug.data, { language: address.language }),
           site?.publicSite(),
         ]);
         c.header("Cache-Control", "public, max-age=60");

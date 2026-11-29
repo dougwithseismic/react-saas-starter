@@ -1,0 +1,253 @@
+/*
+ * The words on a page, field by field. A field is one string prop of one
+ * block, addressed as "<node id>:<prop path>" ("hero:cards.0.title"), so
+ * text can be read out of a page's tree, rewritten or translated somewhere
+ * else, and put back without moving, adding or dropping a block, a link or
+ * an image. The variant writer (PRD 52) and translations (PRD 54) share it.
+ */
+
+export type TextTreeNode = {
+  type?: { resolvedName: string } | string;
+  props?: Record<string, unknown>;
+  displayName?: string;
+  nodes?: string[];
+  linkedNodes?: Record<string, string>;
+};
+export type TextTree = Record<string, TextTreeNode>;
+
+export type TextField = {
+  key: string;
+  nodeId: string;
+  path: (string | number)[];
+  /** What the field is, for people and models: "Home hero cards 1 title". */
+  label: string;
+  text: string;
+};
+
+export type TextFieldOptions = {
+  /** The nodes to read, in order; by default the page from ROOT down. */
+  ids?: string[];
+  /** Prop names to skip on top of `settingKeys`, with everything under them. */
+  skip?: Iterable<string>;
+  /** Whether a string is words; `isText` by default. */
+  isText?: (text: string, key: string | undefined) => boolean;
+};
+
+/**
+ * Props that hold settings, addresses, media sources or names rather than
+ * words. A key here skips everything under it.
+ */
+export const settingKeys: ReadonlySet<string> = new Set([
+  "href",
+  "src",
+  "icon",
+  "overlay",
+  "id",
+  "slug",
+  "tag",
+  "preset",
+  "style",
+  "styles",
+  "motion",
+  "effect",
+  "fill",
+  "imageMotion",
+  "variant",
+  "tone",
+  "theme",
+  "layout",
+  "align",
+  "size",
+  "color",
+  "background",
+  "kind",
+  "type",
+  "url",
+  "target",
+  "experimentId",
+  "arms",
+  "nav",
+  "name",
+  "company",
+  "anchor",
+  "date",
+  "price",
+  "prices",
+  "amount",
+  "email",
+  "phone",
+  "value",
+  "key",
+  "source",
+  "newsletterSource",
+  "download",
+  "topic",
+]);
+
+// Words even when they're one word ("Pricing", "monthly", "free").
+const textKeys = new Set([
+  "title",
+  "label",
+  "heading",
+  "kicker",
+  "eyebrow",
+  "text",
+  "lead",
+  "subtitle",
+  "question",
+  "answer",
+  "quote",
+  "body",
+  "description",
+  "caption",
+  "button",
+  "badge",
+  "period",
+  "placeholder",
+]);
+const textSuffix = /(Label|Title|Text|Heading|Button|Placeholder)$/;
+
+const looksLikeAddress = (text: string) =>
+  /^(\/|#|https?:|mailto:|tel:)/i.test(text) || /^[^\s@]+@[^\s@]+$/.test(text);
+
+/**
+ * Whether a string is words: it has a letter and isn't an address, and a
+ * single word counts only under a prop that holds words (a title, a label),
+ * so settings like "dark" or an icon's name stay as they are.
+ */
+export function isText(text: string, key: string | undefined) {
+  const trimmed = text.trim();
+  if (!trimmed || !/\p{L}/u.test(trimmed) || looksLikeAddress(trimmed))
+    return false;
+  if (/\s/.test(trimmed)) return true;
+  return !!key && (textKeys.has(key) || textSuffix.test(key));
+}
+
+const nameOf = (node: TextTreeNode) =>
+  typeof node.type === "string" ? node.type : (node.type?.resolvedName ?? "");
+
+const words = (key: string) =>
+  key
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .trim();
+
+function pathLabel(path: (string | number)[]) {
+  return path
+    .map((part) => (typeof part === "number" ? String(part + 1) : words(part)))
+    .join(" ");
+}
+
+/** The ids under a node, the node first, in reading order. */
+export function subtree(tree: TextTree, rootId: string): string[] {
+  const node = tree[rootId];
+  if (!node) return [];
+  return [
+    rootId,
+    ...(node.nodes ?? []).flatMap((id) => subtree(tree, id)),
+    ...Object.values(node.linkedNodes ?? {}).flatMap((id) => subtree(tree, id)),
+  ];
+}
+
+export function parseFieldKey(key: string) {
+  const split = key.indexOf(":");
+  if (split < 1) return null;
+  return { nodeId: key.slice(0, split), path: key.slice(split + 1).split(".") };
+}
+
+/** Every string of words in the tree, in reading order. */
+export function textFields(
+  tree: TextTree,
+  options: TextFieldOptions = {},
+): TextField[] {
+  const skip = new Set([...settingKeys, ...(options.skip ?? [])]);
+  const wordy = options.isText ?? isText;
+  const fields: TextField[] = [];
+  for (const id of options.ids ?? subtree(tree, "ROOT")) {
+    const node = tree[id];
+    // A split test's own props are its experiment; its arms are walked.
+    if (!node?.props || nameOf(node) === "SplitTest") continue;
+    const block = node.displayName || nameOf(node);
+    const walk = (value: unknown, path: (string | number)[], depth: number) => {
+      if (depth > 8) return;
+      // The nearest prop name: "title" for cards.0.title.
+      const key = path
+        .filter((part): part is string => typeof part === "string")
+        .at(-1);
+      if (key !== undefined && skip.has(key)) return;
+      if (typeof value === "string") {
+        if (wordy(value, key))
+          fields.push({
+            key: `${id}:${path.join(".")}`,
+            nodeId: id,
+            path,
+            // "Text" rather than "Text text".
+            label:
+              pathLabel(path) === words(block)
+                ? block
+                : `${block} ${pathLabel(path)}`.trim(),
+            text: value,
+          });
+      } else if (Array.isArray(value))
+        value.forEach((item, index) => {
+          walk(item, [...path, index], depth + 1);
+        });
+      else if (value && typeof value === "object")
+        for (const [name, item] of Object.entries(value))
+          walk(item, [...path, name], depth + 1);
+    };
+    for (const [name, value] of Object.entries(node.props))
+      walk(value, [name], 0);
+  }
+  return fields;
+}
+
+/**
+ * Puts text at a field's key in the tree, in place. Only replaces a string
+ * that's already there; returns whether it did.
+ */
+export function setTextAt(tree: TextTree, key: string, text: string) {
+  const field = parseFieldKey(key);
+  let cursor: unknown = field && tree[field.nodeId]?.props;
+  if (!field || !cursor) return false;
+  for (const part of field.path.slice(0, -1)) {
+    if (!cursor || typeof cursor !== "object") return false;
+    cursor = (cursor as Record<string, unknown>)[part];
+  }
+  const last = field.path.at(-1) as string;
+  if (
+    !cursor ||
+    typeof cursor !== "object" ||
+    typeof (cursor as Record<string, unknown>)[last] !== "string"
+  )
+    return false;
+  (cursor as Record<string, unknown>)[last] = text;
+  return true;
+}
+
+/**
+ * The link addresses in a piece of text: Markdown link and image targets
+ * and bare web addresses, sorted, for checking a rewrite kept them.
+ */
+export function linkTargets(text: string) {
+  const targets: string[] = [];
+  for (const match of text.matchAll(
+    /\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g,
+  ))
+    if (match[1]) targets.push(match[1]);
+  // Bare addresses outside a Markdown link.
+  const bare = text.replace(/\]\([^)]*\)/g, "](");
+  for (const match of bare.matchAll(/\bhttps?:\/\/[^\s<>()"'\]]+/g))
+    targets.push(match[0].replace(/[.,;:!?]+$/, ""));
+  return targets.sort();
+}
+
+/** Whether a rewrite kept every link of the original, and added none. */
+export function sameLinks(original: string, rewrite: string) {
+  const before = linkTargets(original);
+  const after = linkTargets(rewrite);
+  return (
+    before.length === after.length &&
+    before.every((target, index) => target === after[index])
+  );
+}

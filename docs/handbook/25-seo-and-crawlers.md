@@ -20,7 +20,7 @@ Around the pages, the server answers four files built from published content onl
 | File | What it holds |
 | --- | --- |
 | `/robots.txt` | Allows every crawler, names the search and assistant bots it welcomes, disallows the app paths, points at the sitemap. |
-| `/sitemap.xml` | Every published page with the day it was last published. |
+| `/sitemap.xml` | Every published page with the day it was last published, and each published translation at its `/<lang>/…` address, every language listing the others with `xhtml:link` hreflang alternates and `x-default`. |
 | `/llms.txt` | The site's name and summary (from site settings, else the home page's title and description), then each page as a linked line with its description ([llmstxt.org](https://llmstxt.org)). |
 | `/llms-full.txt` | Every published page's words in reading order, for assistants that read a site in one go. |
 
@@ -147,6 +147,21 @@ visitor's time zone, `window`, stored preferences) fails it: move that output be
 
 Development is unchanged: Vite serves the SPA and the browser renders everything.
 
+**Languages (PRD 54).** A page published in more than one language
+([Site editor](site-editor)) gets, in every language, a canonical to its own address,
+`<link rel="alternate" hreflang>` for each language (BCP 47 tags such as `fr`, `pt-BR`), one
+`x-default` pointing at the default language's address, and `og:locale` as `ll_CC` (`fr_FR`,
+`pt_BR`, from `ogLocale`). Alternates list the default language first, then the site's order; one
+builder (`pageAlternates`, then `hreflangLinks`) feeds both the head and the sitemap. `/api/pages`
+sends `language`, `path` and `alternates`; `siteHead` turns them into `headFor`'s `locale` and
+`alternates`, and `headHtml` writes `hrefLang` as `hreflang`. `render` returns the page's
+language tag as `lang`, and `composePage` sets it on `<html lang>` (anything that isn't a plain
+tag is ignored), keeping the template's own as `data-template-lang` for the client to restore.
+A language can't be added while an old address that redirects (a page's or an answer's) is
+`/<code>` or under it: the redirect would shadow the new language's pages (409). `pagesSource` reads each page's published translations from `publishedPages()`
+and lists those in the site's current languages as entries of their own (so llms files and share
+cards get them too), each with the same alternates, which `sitemapXml` writes as `xhtml:link`.
+
 ## Public docs
 
 Buyers read how the product works at `/docs` without signing in. Each doc is a Markdown file in
@@ -174,7 +189,9 @@ handbook stays internal.
 - `apps/web/src/entry-server.tsx`: the render.
 - `apps/web/src/lib/ssr.ts`, `lib/head.ts`, `lib/query-client.ts`, `lib/api.ts`: request
   context, head typing, the per-request client, the in-process fetch.
-- `apps/web/src/features/site/head.ts`: a site page's head.
+- `apps/web/src/features/site/head.ts`: a site page's head, with hreflang alternates.
+- `packages/contracts/src/languages.ts`: `languageTag`, `localisedPath`, `splitLanguage`,
+  `ogLocale`, `pageAlternates`, `hreflangLinks`.
 - `apps/server/src/modules/seo/`: renderer, routes, files, sources, share cards (`og.ts`).
 - `apps/server/src/modules/pages/service.ts`: `publishedPages()`, redirects recorded on rename
   (`update`), `redirects()`, `redirectMap()`, `removeRedirect()`.
@@ -252,7 +269,10 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
 - Code that runs during a render must not touch `window`, `document` or `localStorage` at import
   or during render. Guard browser-only work with `isBrowser` from `lib/ssr.ts` or put it in an
   effect.
-- Unpublished pages never appear in the files: sources return published content only.
+- Unpublished pages never appear in the files: sources return published content only. The same
+  goes for translations, and for languages the site no longer offers.
+- Every language of a page lists every language, itself included, plus one `x-default`; a page
+  in one language has no alternates.
 - Redirects point at a page id, never a path, so a later rename moves them along. Only published
   pages redirect. Answers, topics and authors keep theirs in `answer_redirects` the same way
   ([Answers library](answers)).
@@ -268,6 +288,10 @@ pnpm --filter @repo/server exec tsx --test tests/unit/seo.test.ts
 
 ```bash
 pnpm --filter @repo/server exec tsx --test tests/unit/public-docs.test.ts
+```
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts && cd apps/web && npx vitest run tests/ssr-languages.test.tsx
 ```
 
 ```bash
@@ -290,4 +314,8 @@ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://starter.withsei
 
 ```bash
 curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://starter.withseismic.com/<old-address>
+```
+
+```bash
+curl -s https://starter.withseismic.com/fr/pricing | grep -oE '<html[^>]*>|<link[^>]*hreflang[^>]*>'
 ```

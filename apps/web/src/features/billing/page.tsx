@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { analytics } from "../../lib/analytics";
 import { post } from "../../lib/api";
+import { useUiStore } from "../../stores/ui-store";
 import {
   entitlementLines,
   formatDate,
@@ -50,10 +51,13 @@ export default function BillingPage() {
     enabled: !!data?.enabled && data.canManage && data.hasBillingAccount,
   });
   const redirect = ({ url }: { url: string }) => window.location.assign(url);
+  const siteLanguage = useUiStore((state) => state.siteLanguage);
   const startCheckout = useMutation({
     mutationFn: (plan: PaidPlanId) =>
       post(`${billingPath(organisationId)}/checkout`, billingRedirectSchema, {
         plan,
+        // Checkout opens in the language of the site the visitor read.
+        ...(siteLanguage ? { language: siteLanguage } : {}),
       }),
     onSuccess: redirect,
   });

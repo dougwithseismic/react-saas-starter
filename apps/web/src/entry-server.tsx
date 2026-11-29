@@ -6,7 +6,12 @@
  * head, the layer styles and the query cache for the browser to pick up.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { type Head, type HeadMeta, notFoundSlug } from "@repo/contracts";
+import {
+  type Head,
+  type HeadMeta,
+  languageTag,
+  notFoundSlug,
+} from "@repo/contracts";
 import {
   dehydrate,
   QueryClient,
@@ -31,6 +36,8 @@ export type RenderResult = {
   state: unknown;
   /** The page runs an experiment, so its main content waits for the client. */
   holdMain: boolean;
+  /** The page's BCP 47 language tag for `<html lang>` (PRD 54). */
+  lang?: string;
 };
 
 type RenderInput = {
@@ -100,6 +107,7 @@ export async function render(input: RenderInput): Promise<RenderResult> {
       state: dehydrate(queryClient),
       holdMain:
         (site?.experiments?.length ?? 0) > 0 || Boolean(site?.personalised),
+      lang: site?.language ? languageTag(site.language) : undefined,
     };
   });
 }

@@ -1,9 +1,13 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   pageRedirectListSchema,
+  siteLanguage,
+  siteLanguagesInputSchema,
+  siteLanguagesSchema,
   siteSettingsInputSchema,
   siteSettingsSchema,
 } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -28,16 +32,33 @@ export function siteSettingsRoutes(
   auth: Auth,
   settings: SiteSettingsStore,
   site: Pick<SiteInfo, "defaults">,
-  pages: Pick<Pages, "redirects" | "removeRedirect">,
+  pages: Pick<Pages, "redirects" | "removeRedirect" | "pageUnder">,
+  // Old addresses that answer 301 (pages' and answers'), which a new
+  // language's prefix would otherwise hide.
+  redirectSources: Pick<Pages, "redirectMap">[] = [],
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/admin/site/*", requireAdmin(auth));
-  const answer = async ({ updatedAt, ...saved }: StoredSettings) => ({
+  const answer = async ({
+    updatedAt,
+    defaultLanguage: _default,
+    languages: _languages,
+    ...saved
+  }: StoredSettings) => ({
     ...saved,
     updatedAt: updatedAt?.toISOString() ?? null,
     defaults: await site.defaults(),
+  });
+  const languages = ({
+    defaultLanguage,
+    languages,
+    updatedAt,
+  }: StoredSettings) => ({
+    defaultLanguage,
+    languages,
+    updatedAt: updatedAt?.toISOString() ?? null,
   });
   return app
     .openapi(
@@ -83,6 +104,85 @@ export function siteSettingsRoutes(
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/site/languages",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The language the site's addresses are in, and its other languages, each served under its own prefix such as /fr",
+            content: json(siteLanguagesSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(languages(await settings.current()), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/site/languages",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(siteLanguagesInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Saves the site's languages. Published translations in a removed language stop being served and come back if it's added again.",
+            content: json(siteLanguagesSchema),
+          },
+          400: errorResponse("A language is not one the site can offer"),
+          409: errorResponse("A page's address already starts with that code"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const input = c.req.valid("json");
+        const before = await settings.current();
+        // A new prefix can't hide a page or a redirect whose address already
+        // starts with it.
+        const added = input.languages.filter(
+          (code) => !before.languages.includes(code),
+        );
+        const name = (code: string) => siteLanguage(code)?.name ?? code;
+        const [page, maps] = await Promise.all([
+          pages.pageUnder(added),
+          added.length === 0
+            ? []
+            : Promise.all(
+                redirectSources.map((source) => source.redirectMap()),
+              ),
+        ]);
+        if (page) {
+          const code = page.slug.split("/")[0] ?? page.slug;
+          throw new HTTPException(409, {
+            message: `"${page.title}" lives at /${page.slug}, so /${code} can't be the ${name(code)} pages' address. Change that page's address first.`,
+          });
+        }
+        for (const map of maps)
+          for (const from of map.keys()) {
+            const code = added.find(
+              (prefix) =>
+                from === `/${prefix}` || from.startsWith(`/${prefix}/`),
+            );
+            if (code)
+              throw new HTTPException(409, {
+                message: `The old address ${from} redirects to ${map.get(from)}, so /${code} can't be the ${name(code)} pages' address. Remove that redirect in Site settings first.`,
+              });
+          }
+        return c.json(
+          languages(
+            await settings.saveLanguages(c.get("session").user.id, input),
+          ),
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({

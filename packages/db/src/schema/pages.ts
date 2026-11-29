@@ -1,4 +1,10 @@
-import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -26,6 +32,35 @@ export const pages = pgTable("pages", {
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
+// A page's copy in one of the site's other languages (PRD 54), served at
+// `/<language>/<slug>`. It mirrors the page's own draft and published
+// columns; the address stays the page's, so a rename moves every language.
+export const pageTranslations = pgTable(
+  "page_translations",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    // A code from `siteLanguages`, like "fr" or "pt-br".
+    language: text("language").notNull(),
+    title: text("title").notNull(),
+    description: text("description").default("").notNull(),
+    content: jsonb("content").$type<Record<string, unknown>>().notNull(),
+    published: jsonb("published").$type<{
+      title: string;
+      description: string;
+      content: Record<string, unknown>;
+    }>(),
+    publishedAt: at("published_at"),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.pageId, table.language] })],
+);
+
 // Old addresses of published pages (PRD 33). Pointing at the page rather
 // than its new slug keeps a page renamed twice reachable from both old
 // addresses. `from_path` is the old address, e.g. "/old-pricing".
@@ -47,6 +82,10 @@ export const siteSettings = pgTable("site_settings", {
   shareImage: text("share_image").default("").notNull(),
   robots: text("robots").default("").notNull(),
   googleVerification: text("google_verification").default("").notNull(),
+  // Localised pages (PRD 54): the language today's addresses are in, and
+  // the other languages, each served under its own prefix.
+  defaultLanguage: text("default_language").default("en").notNull(),
+  languages: jsonb("languages").$type<string[]>().default([]).notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

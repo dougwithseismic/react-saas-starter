@@ -11,12 +11,19 @@ type UiState = {
   commandOpen: boolean;
   /** Getting-started checklists this browser has hidden, by user id. */
   checklistHidden: string[];
+  /**
+   * The language of the last site page this browser read when it was a
+   * translation (PRD 54), so checkout opens in it; null after a page in the
+   * default language, so Stripe picks from the browser.
+   */
+  siteLanguage: string | null;
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
   markChangelogSeen: (date: string) => void;
   setCommandOpen: (open: boolean) => void;
   hideChecklist: (userId: string) => void;
+  setSiteLanguage: (language: string | null) => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -26,6 +33,7 @@ export const useUiStore = create<UiState>()(
       changelogSeen: null,
       commandOpen: false,
       checklistHidden: [],
+      siteLanguage: null,
       setTheme: (theme) => set({ theme }),
       toggleNavigation: () =>
         set((state) => ({ navigationOpen: !state.navigationOpen })),
@@ -41,6 +49,10 @@ export const useUiStore = create<UiState>()(
         set((state) => ({
           checklistHidden: [...new Set([...state.checklistHidden, userId])],
         })),
+      setSiteLanguage: (language) =>
+        set((state) =>
+          state.siteLanguage === language ? state : { siteLanguage: language },
+        ),
     }),
     {
       name: "ui-preferences",
@@ -48,6 +60,7 @@ export const useUiStore = create<UiState>()(
         theme: state.theme,
         changelogSeen: state.changelogSeen,
         checklistHidden: state.checklistHidden,
+        siteLanguage: state.siteLanguage,
       }),
     },
   ),

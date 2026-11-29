@@ -3,7 +3,12 @@
  * image, extra robots lines and Search Console token, in one row. Empty
  * fields fall back to the defaults (see `siteInfo` in sources.ts).
  */
-import type { SiteSettingsInput } from "@repo/contracts";
+import {
+  defaultSiteLanguages,
+  type SiteLanguagesInput,
+  type SiteSettingsInput,
+  siteLanguage,
+} from "@repo/contracts";
 import { type Database, eq, schema } from "@repo/db";
 
 const rowId = "site";
@@ -15,20 +20,36 @@ const empty: SiteSettingsInput = {
   googleVerification: "",
 };
 
-export type StoredSettings = SiteSettingsInput & { updatedAt: Date | null };
+export type StoredSettings = SiteSettingsInput &
+  SiteLanguagesInput & { updatedAt: Date | null };
+
+// Codes saved before a language left the list are dropped, never served.
+function knownLanguages(row: { defaultLanguage: string; languages: string[] }) {
+  const defaultLanguage =
+    siteLanguage(row.defaultLanguage)?.code ??
+    defaultSiteLanguages.defaultLanguage;
+  const languages = (Array.isArray(row.languages) ? row.languages : [])
+    .map((code) => siteLanguage(code)?.code)
+    .filter(
+      (code): code is SiteLanguagesInput["languages"][number] =>
+        !!code && code !== defaultLanguage,
+    );
+  return { defaultLanguage, languages: [...new Set(languages)] };
+}
 
 export function createSiteSettings(db: Database, ttl = 10_000) {
   const table = schema.siteSettings;
   let last: { at: number; value: Promise<StoredSettings> } | null = null;
   async function load(): Promise<StoredSettings> {
     const [row] = await db.select().from(table).where(eq(table.id, rowId));
-    if (!row) return { ...empty, updatedAt: null };
+    if (!row) return { ...empty, ...defaultSiteLanguages, updatedAt: null };
     return {
       name: row.name,
       summary: row.summary,
       shareImage: row.shareImage,
       robots: row.robots,
       googleVerification: row.googleVerification,
+      ...knownLanguages(row),
       updatedAt: row.updatedAt,
     };
   }
@@ -44,6 +65,16 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       return current.value;
     },
     async save(actorId: string, input: SiteSettingsInput) {
+      const values = { ...input, updatedBy: actorId, updatedAt: new Date() };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** The site's languages (PRD 54); the other settings are left alone. */
+    async saveLanguages(actorId: string, input: SiteLanguagesInput) {
       const values = { ...input, updatedBy: actorId, updatedAt: new Date() };
       await db
         .insert(table)

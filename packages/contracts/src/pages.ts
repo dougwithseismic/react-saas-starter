@@ -32,6 +32,7 @@ export const pageLimits = {
   string: 10_000,
   markdown: 60_000,
   title: 200,
+  description: 300,
 } as const;
 
 // Links and images may point at the web, an address on this site, an email
@@ -311,7 +312,7 @@ export const pageUpdateSchema = z
   .object({
     title: pageTitleSchema,
     slug: pageSlugSchema,
-    description: z.string().trim().max(300),
+    description: z.string().trim().max(pageLimits.description),
     content: pageContentSchema,
   })
   .partial()
@@ -331,6 +332,15 @@ export type PublicPage = z.infer<typeof publicPageSchema>;
 /** A public page with the site's shared header and footer, when published. */
 /** Where a renamed page's old address now goes, or null. */
 export const pageMovedSchema = z.object({ to: z.string().nullable() });
+/** One language a public page is published in, for hreflang and the switcher (PRD 54). */
+export const pageAlternateSchema = z.object({
+  /** The language's code, as in `siteLanguages`. */
+  language: z.string(),
+  path: z.string(),
+  /** The site's default language: also the page's x-default. */
+  isDefault: z.boolean(),
+});
+export type PageAlternate = z.infer<typeof pageAlternateSchema>;
 export const sitePageSchema = z.object({
   page: publicPageSchema,
   header: publicPageSchema.nullable(),
@@ -342,6 +352,12 @@ export const sitePageSchema = z.object({
   personalised: z.boolean().optional(),
   // The site's name, share image and verification token for the head.
   site: publicSiteSchema.optional(),
+  // Localised pages (PRD 54): the page's language code, its address in that
+  // language, and every language it's published in when there's more than
+  // one.
+  language: z.string().optional(),
+  path: z.string().optional(),
+  alternates: z.array(pageAlternateSchema).optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

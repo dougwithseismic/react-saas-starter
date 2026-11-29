@@ -20,7 +20,9 @@ place an admin can:
 - read the audit log of every admin change (Admin → Audit);
 - search organisations and see each one's members and plan;
 - read subscriptions as Stripe last reported them;
-- create, edit, publish and delete site pages (see [Site editor and pages](site-editor));
+- create, edit, publish and delete site pages, and translate them into the site's other
+  languages (Admin → Site settings → Languages, then a page's Languages section in Admin → Pages;
+  see [Site editor and pages](site-editor));
 - write and publish answers, and manage their authors and topics (see [Answers library](answers));
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
 - run experiments (see [Experiments](experiments));

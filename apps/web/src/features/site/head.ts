@@ -8,6 +8,8 @@ import {
   absoluteUrl,
   changelogFeedPath,
   headFor,
+  hreflangLinks,
+  ogLocale,
   pagePath,
   sitePageStructuredData,
 } from "@repo/contracts";
@@ -19,9 +21,13 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   if (!data) return routeHead({ meta: [], links: [] });
   const origin = siteOrigin();
   const { page, site } = data;
+  // Every language the page is published in (PRD 54).
+  const alternates = data.missing ? [] : hreflangLinks(data.alternates ?? []);
   const head = headFor({
     origin,
-    path: data.missing ? pathname : pagePath(page.slug),
+    path: data.missing ? pathname : (data.path ?? pagePath(page.slug)),
+    locale: ogLocale(data.language),
+    alternates,
     title: page.title,
     description: page.description,
     noindex: data.missing,

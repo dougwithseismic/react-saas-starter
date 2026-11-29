@@ -30,6 +30,13 @@ export const auditActions = {
   "page.deleted": "Deleted a page",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
+  // Localised pages (PRD 54).
+  "site.languages_updated": "Changed the site's languages",
+  "page.translation_created": "Started a translation",
+  "page.translation_updated": "Edited a translation",
+  "page.translation_published": "Published a translation",
+  "page.translation_unpublished": "Unpublished a translation",
+  "page.translation_deleted": "Deleted a translation",
   "alerts.settings_updated": "Changed the admin alerts",
   "alerts.test_sent": "Sent a test alert",
   "alerts.delivery_retried": "Retried an alert",

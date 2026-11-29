@@ -6,7 +6,7 @@
  * text in place and links stop navigating.
  */
 import { useNode } from "@craftjs/core";
-import type { NavMode } from "@repo/contracts";
+import type { NavMode, PageAlternate } from "@repo/contracts";
 import { useRouter } from "@tanstack/react-router";
 import {
   type AnchorHTMLAttributes,
@@ -44,6 +44,13 @@ export const SiteContext = createContext<{
   nav: NavMode;
   part: boolean;
   live?: boolean;
+  /**
+   * The languages this page is published in, for the footer's switcher
+   * (PRD 54); only on the public site, and only with more than one.
+   */
+  languages?: PageAlternate[];
+  /** The language of the page on screen. */
+  language?: string;
 }>({
   nav: "light",
   part: false,

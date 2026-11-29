@@ -53,6 +53,8 @@ import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
+import { translationRoutes } from "../modules/pages/translation-routes.js";
+import { createPageTranslations } from "../modules/pages/translations.js";
 import { pageRuleRoutes } from "../modules/personalisation/routes.js";
 import {
   createPageRules,
@@ -79,11 +81,11 @@ export function apiRoutes(
   affiliates: Affiliates,
   experiments: Experiments = createExperiments(db),
   {
-    pages = createPages(db),
+    siteSettings = createSiteSettings(db),
+    pages = createPages(db, { languages: () => siteSettings.current() }),
     handbook,
     events = createEventStore(db),
     audit = createAudit(db),
-    siteSettings = createSiteSettings(db),
     site = siteInfo(publishedPages(pages), siteSettings),
     answers = createAnswers(db),
     redirects = publishedRedirects([pages, answers]),
@@ -113,6 +115,9 @@ export function apiRoutes(
     writer?: VariantWriter;
   } = {},
 ) {
+  const translations = createPageTranslations(db, {
+    languages: () => siteSettings.current(),
+  });
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
@@ -133,7 +138,11 @@ export function apiRoutes(
         onTemplateInstall: (actorId) => answers.installTemplate(actorId),
       }),
     )
-    .route("/api", siteSettingsRoutes(auth, siteSettings, site, pages))
+    .route("/api", translationRoutes(auth, translations))
+    .route(
+      "/api",
+      siteSettingsRoutes(auth, siteSettings, site, pages, [pages, answers]),
+    )
     .route("/api", answerRoutes(auth, answers))
     .route(
       "/",
@@ -161,6 +170,7 @@ export function apiRoutes(
             billing,
             experiments,
             pages,
+            translations,
             pageRules,
             handbook,
             writer,

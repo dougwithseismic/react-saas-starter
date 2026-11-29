@@ -8,6 +8,7 @@ import {
   paidPlanIds,
   plans,
   resolvePlan,
+  stripeLocale,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
@@ -238,6 +239,8 @@ export function createBilling(
       organizationId: string,
       user: { id: string; email: string },
       plan: PaidPlanId,
+      // The visitor's site language (PRD 54), for Checkout's own language.
+      language?: string,
     ) {
       const stripeGateway = live();
       const member = await manager(organizationId, user.id);
@@ -280,6 +283,7 @@ export function createBilling(
           trialDays: rows.length === 0 ? plans[plan].trialDays : 0,
           successUrl: `${billingUrl(organizationId)}?checkout=success`,
           cancelUrl: `${billingUrl(organizationId)}?checkout=cancelled`,
+          locale: stripeLocale(language),
         }),
       );
       analytics.capture("billing.checkout_started", user.id, {
