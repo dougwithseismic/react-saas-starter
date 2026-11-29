@@ -2,6 +2,12 @@
 
 ## 2026-11-29
 
+### Split test arms show in Layers (PRD 22) · Improved
+- In the page editor, Layers now lists each arm of a split test by its variant's name, with the
+  blocks inside it.
+- Picking an arm, or anything inside one, in Layers switches the canvas to that arm.
+- Try it: Admin → Pages → open a page with a split test → Layers.
+
 ### Search and calculator links open with their results (PRD 40) · Fixed
 - Opening a link to an answers or docs search now shows its results straight away, instead of the
   full list.

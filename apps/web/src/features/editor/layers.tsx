@@ -3,7 +3,7 @@
  * its content, collapsible, and reorderable by dragging a row above, below or
  * into another. Also the selection's breadcrumb, shared with the live editor.
  */
-import { ROOT_NODE, useEditor } from "@craftjs/core";
+import { type Nodes, ROOT_NODE, useEditor } from "@craftjs/core";
 import { cn, PanelRow, PanelSection } from "@repo/ui";
 import { ChevronRight } from "lucide-react";
 import { type DragEvent, Fragment, useCallback, useState } from "react";
@@ -25,6 +25,18 @@ const dropLine: Record<Drop["where"], string> = {
   inside: "shadow-[inset_0_0_0_1px_#0099ff] bg-[#0099ff14]",
 };
 
+/** A Split test arm is named after its variant ("Variant B"), not "Split arm". */
+function armLabel(nodes: Nodes, id: string): { hint?: string } {
+  const parent = nodes[id]?.data.parent;
+  const data = parent ? nodes[parent]?.data : undefined;
+  const slot = Object.entries(data?.linkedNodes ?? {}).find(
+    ([, node]) => node === id,
+  )?.[0];
+  const arms = data?.props.arms as { key: string; name: string }[] | undefined;
+  const arm = slot && arms?.find((each) => `arm-${each.key}` === slot);
+  return arm ? { hint: arm.name } : {};
+}
+
 function LayerRow({
   id,
   depth,
@@ -40,11 +52,14 @@ function LayerRow({
     return {
       node: data && {
         ...layerLabel(data),
+        ...armLabel(state.nodes, id),
         Icon: layerIcon(data),
         hidden: data.hidden,
         isCanvas: data.isCanvas,
         parent: data.parent,
-        nodes: data.nodes,
+        // Linked canvases (a Split test's arms) come first, then the children.
+        nodes: [...Object.values(data.linkedNodes ?? {}), ...data.nodes],
+        childCount: data.nodes.length,
       },
       selected: state.events.selected.has(id),
     };
@@ -137,7 +152,7 @@ function LayerRow({
           tree.setDragging(null);
           if (!next || !dragged) return;
           if (next.where === "inside") {
-            actions.move(dragged, id, node.nodes.length);
+            actions.move(dragged, id, node.childCount);
           } else if (node.parent) {
             // Craft counts the index before taking the layer out.
             const siblings = query.node(node.parent).get().data.nodes;

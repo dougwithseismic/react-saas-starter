@@ -964,6 +964,54 @@ function splitContent(): PageContent {
   } as PageContent;
 }
 
+test("Layers lists a split test's arms and picking one shows its tab", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The Layers panel needs a wide screen",
+  );
+  await signedIn(page, "admin");
+  const draft = {
+    id: "page_split",
+    slug: "home",
+    title: "Home",
+    description: "",
+    status: "draft",
+    hasUnpublishedChanges: true,
+    publishedAt: null,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: splitContent(),
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) =>
+    route.fulfill({ json: draft }),
+  );
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  const control = layers.getByRole("button", { name: /^Arm\s*Control/ });
+  const variant = layers.getByRole("button", {
+    name: /^Arm\s*Variant B/,
+  });
+  await expect(control).toBeVisible();
+  await expect(variant).toBeVisible();
+  // The arm's own blocks sit under it.
+  await expect(
+    layers.getByRole("button", { name: /Ship this week/ }),
+  ).toBeVisible();
+
+  const tab = page.getByRole("tab", { name: "Variant B" });
+  await expect(tab).toHaveAttribute("aria-selected", "false");
+  await variant.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.locator('[data-block="split-test"]').getByText("Ship this week"),
+  ).toBeVisible();
+});
+
 test("visitors see the variant they're assigned and a click goal counts once", async ({
   page,
 }) => {
