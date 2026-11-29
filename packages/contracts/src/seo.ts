@@ -4,7 +4,8 @@
 // sends and the head the browser keeps after navigating always agree.
 
 import { z } from "zod";
-import { plans } from "./billing.js";
+import { plans, priceParts } from "./billing.js";
+import { livePlanProps } from "./plan-facts.js";
 import { homeSlug, notFoundSlug, pagePath } from "./site.js";
 
 /** A head entry in TanStack Router's `head` format. */
@@ -243,8 +244,18 @@ type ContentNode = {
 };
 type Content = Record<string, ContentNode>;
 
-/** Nodes from ROOT in reading order, skipping hidden ones. */
+/**
+ * Nodes from ROOT in reading order, skipping hidden ones, with their props as
+ * visitors see them: plan tokens and pricing cards filled in from billing.ts.
+ */
 function walk(content: Content) {
+  return walkStored(content).map((node) => ({
+    ...node,
+    props: livePlanProps(node.type.resolvedName, node.props ?? {}),
+  }));
+}
+
+function walkStored(content: Content) {
   const order: ContentNode[] = [];
   const seen = new Set<string>();
   const visit = (id: string) => {
@@ -455,7 +466,7 @@ export function sitePageStructuredData(input: SitePageInput) {
       })),
     });
   if (
-    walk(input.content).some(
+    walkStored(input.content).some(
       (node) => node.type.resolvedName === "PricingPlans",
     )
   )
@@ -466,12 +477,20 @@ export function sitePageStructuredData(input: SitePageInput) {
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       url: absoluteUrl(origin, pagePath(input.slug)),
+      // Straight from billing.ts, like the cards: a per-seat plan's price
+      // is for each seat, every month.
       offers: Object.values(plans).map((plan) => ({
         "@type": "Offer",
         name: plan.name,
         description: plan.description,
         price: priceNumber(plan.price),
         priceCurrency: "USD",
+        priceSpecification: {
+          "@type": "UnitPriceSpecification",
+          price: priceNumber(plan.price),
+          priceCurrency: "USD",
+          unitText: priceParts(plan).unit.slice(1).replaceAll("/", " per "),
+        },
       })),
     });
   data.push(

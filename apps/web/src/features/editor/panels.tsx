@@ -20,8 +20,10 @@ for (const [name, component] of Object.entries(resolver) as [string, Block][]) {
   if (name === "Page") settings = PageSettingsPanel;
   else if (name in primitives) settings = () => <PrimitivePanel name={name} />;
   else if (component.schema) {
-    const { label, fields } = component.schema;
-    settings = () => <SchemaSettings title={label} fields={fields} />;
+    const { label, fields, bound } = component.schema;
+    settings = () => (
+      <SchemaSettings title={label} fields={fields} bound={bound} />
+    );
   } else continue;
   component.craft = { ...craft, related: { ...craft.related, settings } };
 }

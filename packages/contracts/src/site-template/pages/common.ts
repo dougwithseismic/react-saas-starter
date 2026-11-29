@@ -2,7 +2,6 @@
 // the code (billing.ts, affiliates.ts, pages.ts, the auth module), never
 // invented.
 import { affiliateTerms } from "../../affiliates.js";
-import { plans } from "../../billing.js";
 import { pageLimits } from "../../pages.js";
 import { sitemap } from "../sitemap.js";
 
@@ -16,13 +15,15 @@ export const facts = {
   commissionMonths: affiliateTerms.commissionMonths ?? 12,
   cookieDays: affiliateTerms.cookieDays,
   refundDays: affiliateTerms.refundWindowDays,
-  trialDays: plans.pro.trialDays,
+  // Plan facts are tokens, filled in from billing.ts when the page renders
+  // (plan-facts.ts), so stored pages follow a change to a plan.
+  trialDays: "{plan.pro.trialDays}",
   maxNodes: pageLimits.nodes,
   /** Better Auth's minPasswordLength in apps/server/src/modules/auth/auth.ts */
   minPassword: 12,
   /** The editor's autosave delay (PRD 20). */
   autosaveMs: 800,
-  plans: Object.keys(plans).length,
+  plans: "{plans.count}",
 };
 
 export const email = "hello@example.com";

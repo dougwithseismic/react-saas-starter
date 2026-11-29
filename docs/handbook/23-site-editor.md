@@ -275,6 +275,38 @@ so links point at real pages. Two ways to load it:
   reinstalls every template slug in the `DATABASE_URL` database. Edits to template pages are
   lost; other pages are kept. For development only.
 
+**Plan prices and limits (live from billing).** Installing copies the template into rows once,
+so a figure written into a page's props would stay as it was the day it was installed. Pages
+name plan facts instead, and `packages/contracts/src/plan-facts.ts` fills them in from `plans`
+in `billing.ts` every time a page renders: the public page, the server render, the editor
+canvas, structured data and the llms text. Change a plan's price, seats or trial in
+`billing.ts`, deploy, and every page says the new figure with no page edit.
+
+- **Tokens in text.** Any text prop (and an Article's Markdown) can hold
+  `{plan.<id>.<field>}`, with `name`, `price` (the label, "$10 a seat a month"), `amount`
+  ("$10"), `unit` ("/seat/month"), `seats` and `projects` (a number, or "unlimited") and
+  `trialDays`; `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in;
+  unknown tokens show as typed. `EText` shows them filled in, and as typed once you
+  double-click to edit; the Style panel shows the token with a note. The template uses them for
+  the home FAQ's prices, the trial-day stats and the plan counts. Translators keep them
+  (`translationInstructions` says so).
+- **Pricing cards.** A `PricingPlans` card has a `plan` prop (`free`, `pro`, `team`). The
+  card's price, unit, seat and project lines and trial line then come from billing
+  (`pricingBindings`): the stored values are ignored, and a trial line on a plan without a
+  trial isn't shown. A card with no `plan` is matched to the plan with the same name,
+  case-insensitively, so pages installed before plan ids follow billing too. Choose
+  "Not linked" (`plan: "none"`) to write a card by hand. Lines are recognised by the wording the
+  template writes ("25 seats", "Billed per seat, up to 100", "Up to 25 projects",
+  "14-day free trial"); a line reworded by an admin is theirs and stays. In the editor the bound
+  text has a dotted underline and doesn't edit in place, and the Style panel shows those fields
+  read-only with a lock and "From billing.ts" (`BlockSchema.bound`, read by `SchemaSettings`).
+  The card's name, description, button and other lines stay editable. The pricing JSON-LD
+  `Offer`s come from `plans` too, with a `UnitPriceSpecification` ("seat per month").
+- **Stored copy.** Migration `0037_live-plan-prices.sql` swapped the home FAQ's old answer
+  ("Team at $49 a month") for the token version, only where a stored string was exactly a
+  template wording, so an admin's own answer was left alone. Don't write a plan's price, limit
+  or trial into template text; use a token, so stored pages never need such a migration again.
+
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from
 `siteLanguages` (`packages/contracts/src/languages.ts`, every one a Stripe Checkout locale). They
@@ -333,6 +365,7 @@ translate like any page here.
 - `apps/server/src/modules/changelog/`: `GET /api/changelog` and `createChangelog`, which finds and reads `CHANGELOG.md`.
 - `apps/web/src/features/changelog/queries.ts`: `changelogOptions`, `useChangelogNews`, `useMarkChangelogSeen`.
 - `packages/contracts/src/site-template/`: the template pages, `build.ts` (`BlockSpec`, `Preset`, `expand`, `buildContent`), `sitemap`.
+- `packages/contracts/src/plan-facts.ts`: `resolvePlanTokens`, `hasPlanTokens`, `planLines`, `pricingCardPlan`, `pricingBindings`, `livePlanProps` (plan facts filled in from `billing.ts`).
 - `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `pages-kit.ts` (tree builders), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
 - `packages/db/src/schema/pages.ts`: the `pages` table.
 - `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public) and `/api/admin/pages/*` (admin).
@@ -549,6 +582,9 @@ handbook 32).
   `site-footer`. The Insert tab doesn't offer them, and public rendering drops any saved into a
   page body (`withoutSitePartBlocks`).
 - Installing the template never overwrites. `site:reset` does; never run it against production.
+- Plan prices, limits and trials on site pages come from `billing.ts` at render. Template text
+  names them with `{plan.…}` tokens and pricing cards with their `plan`; never write the figure
+  itself into a page.
 - Translations follow the page rules: visitors only get a translation's `published` copy, and
   only for languages the site currently offers. Translation routes go through `requireAdmin`
   and each write has an audit rule. Agents only ever write a translation's draft, at keys the page
@@ -576,8 +612,18 @@ pnpm --filter @repo/web exec vitest run tests/ssr-languages.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/languages.spec.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/section-tests.test.ts
 pnpm --filter @repo/web exec vitest run tests/section-tests.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/plan-facts.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-plan-prices.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/plan-prices.spec.ts
 pnpm --filter @repo/server site:reset
 ```
+
+- Plan prices: `apps/server/tests/unit/plan-facts.test.ts` (tokens, matching a card by name or
+  id, a stored pre-per-seat Team card, a dropped trial line, the template's plan ids and tokens),
+  `apps/web/tests/ssr-plan-prices.test.tsx` (the render bundle on `/pricing` and `/`, for the
+  template and for a page saved with "$49" and no plan ids, the `Offer` and `FAQPage` JSON-LD,
+  and no unfilled token on any template page) and `apps/web/tests/e2e/plan-prices.spec.ts` (the
+  same pages in the browser, and the editor's read-only billing fields; desktop and mobile).
 
 - Section tests: `apps/web/tests/section-tests.test.ts` (the fields a test may rewrite, the
   page's sections, the arms `wrapInSplitTest` builds), `apps/server/tests/unit/agent-tools.test.ts`

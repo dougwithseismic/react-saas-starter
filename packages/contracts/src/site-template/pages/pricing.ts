@@ -1,8 +1,11 @@
-// The pricing page. Plans, prices, limits and trials come from billing.ts, so
-// the page says what billing actually charges. Plans are billed monthly only,
-// so the reference's monthly/yearly toggle becomes two pills stating the
-// billing period and the trial on paid plans.
+// The pricing page. Each card names its plan, so its price, unit, seat and
+// project lines and trial line are filled in from billing.ts whenever the
+// page renders (see plan-facts.ts), and the page always says what billing
+// charges. Plans are billed monthly only, so the reference's monthly/yearly
+// toggle becomes two pills stating the billing period and the trial on paid
+// plans.
 import { type Plan, plans, priceParts } from "../../billing.js";
+import { planLines } from "../../plan-facts.js";
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
@@ -15,31 +18,10 @@ const more: Record<string, string> = {
   team: "A price that follows your team's size, no project limit, an audit log and priority support.",
 };
 
-const featureLabels = {
-  apiAccess: "API access",
-  prioritySupport: "Priority support",
-  auditLog: "Audit log",
-} as const;
-
 function planCard(plan: Plan) {
-  const { seats, projects, features } = plan.entitlements;
-  const perSeat = plan.pricing === "perSeat";
-  const lines = [
-    seats === null
-      ? perSeat
-        ? "Billed per seat"
-        : "Unlimited seats"
-      : perSeat
-        ? `Billed per seat, up to ${seats}`
-        : `${seats} ${seats === 1 ? "seat" : "seats"}`,
-    projects === null ? "Unlimited projects" : `Up to ${projects} projects`,
-    ...features.map((feature) => featureLabels[feature]),
-  ];
-  if (plan.trialDays > 0)
-    lines.push(
-      `${plan.trialDays}-day free trial`,
-      "Plan changes in Stripe's portal",
-    );
+  const { seats, projects, features, trial } = planLines(plan);
+  const lines = [seats, projects, ...features];
+  if (trial) lines.push(trial, "Plan changes in Stripe's portal");
   else
     lines.push(
       "Organisations and invitations",
@@ -47,8 +29,10 @@ function planCard(plan: Plan) {
       "No card needed",
     );
   return {
+    plan: plan.id,
     name: plan.name,
     text: `${plan.description} ${more[plan.id] ?? ""}`.trim(),
+    // Kept for a card unlinked from its plan; a linked one shows billing.ts's.
     price: priceParts(plan).amount,
     unit: priceParts(plan).unit,
     cta: {

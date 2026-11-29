@@ -3,7 +3,6 @@
 // billing.ts, affiliate terms in affiliates.ts, the server modules, the site
 // blocks and the README), not from invented proof.
 import { affiliateTerms } from "../affiliates.js";
-import { plans } from "../billing.js";
 import type { SiteBlockName } from "../site.js";
 import { siteBlockNames } from "../site.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
@@ -15,8 +14,8 @@ const commission = `${affiliateTerms.commissionPercent}%`;
 const months = affiliateTerms.commissionMonths ?? 12;
 const refundDays = affiliateTerms.refundWindowDays;
 const cookieDays = affiliateTerms.cookieDays;
-const price = (id: keyof typeof plans) =>
-  plans[id].price.replace(" a month", "");
+// Plan facts are tokens filled in from billing.ts when the page renders
+// (plan-facts.ts), so the stored page follows a change to a plan.
 // Counted in this repository.
 const serverModules = 10; // apps/server/src/modules
 const webhookEvents = 8; // the Stripe events the webhook handles (README)
@@ -104,11 +103,11 @@ const sections: BlockSpec[] = [
       ],
       stats: [
         {
-          value: String(plans.pro.trialDays),
+          value: "{plan.pro.trialDays}",
           text: "Days of free trial on the Pro and Team plans.",
         },
         {
-          value: String(Object.keys(plans).length),
+          value: "{plans.count}",
           text: "Plans, from Free to Team, defined in one file.",
         },
       ],
@@ -200,7 +199,7 @@ const sections: BlockSpec[] = [
         },
         {
           label: "Plans",
-          value: String(Object.keys(plans).length),
+          value: "{plans.count}",
           text: "Free, Pro and Team, defined once in the contracts package.",
           level: 48,
         },
@@ -445,7 +444,8 @@ const sections: BlockSpec[] = [
         },
         {
           question: "Which plans does billing come with?",
-          answer: `Free at ${price("free")}, Pro at ${price("pro")} a month and Team at ${price("team")} a month, as an example. You change their names, prices and limits in one file.`,
+          answer:
+            "Free at {plan.free.price}, Pro at {plan.pro.price} and Team at {plan.team.price}, as an example. You change their names, prices and limits in one file.",
         },
         {
           question: "Do I need Stripe to try it?",

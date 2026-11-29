@@ -267,6 +267,13 @@
       "when": 1795968847530,
       "tag": "0037_import-site",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795970188731,
+      "tag": "0038_live-plan-prices",
+      "breakpoints": true
     }
   ]
 }

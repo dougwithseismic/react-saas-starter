@@ -343,6 +343,7 @@ export const translationInstructions = [
   "Translate each field's text into the target language and send it back with the same key.",
   "Keep every key; leave out fields that need no change.",
   "Keep Markdown link and image addresses exactly as they are: translate the link text, never the URL.",
+  "Keep plan tokens such as {plan.team.price} exactly as they are: the page fills in the plan's price or limit from billing.",
   "Don't translate brand, product or people's names.",
   "Keep the tone and roughly the length; button labels stay short.",
   "Send baseUpdatedAt back unchanged. Saving writes the translation's draft; a person publishes it.",

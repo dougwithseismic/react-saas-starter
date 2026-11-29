@@ -52,8 +52,16 @@ export function Kicker({
   );
 }
 
-/** A section block's Style panel, as data; the editors render it (SchemaSettings). */
-export type BlockSchema = { label: string; fields: Field[] };
+/**
+ * A section block's Style panel, as data; the editors render it
+ * (SchemaSettings). `bound` names the prop paths the block fills in itself,
+ * with the text it shows, so the panel shows them read-only.
+ */
+export type BlockSchema = {
+  label: string;
+  fields: Field[];
+  bound?: (props: Record<string, unknown>) => Record<string, string>;
+};
 
 /**
  * Wires a section component into the editor: its name in the layers panel and

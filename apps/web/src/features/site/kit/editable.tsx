@@ -6,7 +6,11 @@
  * text in place and links stop navigating.
  */
 import { useNode } from "@craftjs/core";
-import type { NavMode, PageAlternate } from "@repo/contracts";
+import {
+  type NavMode,
+  type PageAlternate,
+  resolvePlanTokens,
+} from "@repo/contracts";
 import { useRouter } from "@tanstack/react-router";
 import {
   type AnchorHTMLAttributes,
@@ -118,6 +122,8 @@ type TextEffect = "fill" | "chars" | "count";
 /**
  * Text kept in a prop, edited in place: double-click, then Escape, Enter (one
  * line) or click away to stop. Empty text renders nothing on the published page.
+ * Plan tokens ("{plan.team.price}") show filled in from billing.ts, and as
+ * typed while editing.
  */
 export function EText({
   path,
@@ -130,6 +136,7 @@ export function EText({
   fill,
   rootRef,
   attributes,
+  bound,
 }: {
   path: string;
   as?: ElementType;
@@ -145,10 +152,16 @@ export function EText({
   rootRef?: (element: HTMLElement | null) => void;
   /** Extra attributes for the element, like data-reveal. */
   attributes?: Record<string, string | undefined>;
+  /**
+   * Text the block fills in itself instead of the prop (a pricing card's
+   * price, from billing.ts). It can't be edited on the canvas.
+   */
+  bound?: string;
 }) {
   const enabled = useEditing();
   const [value, setValue] = useBlockProp<string>(path);
-  const text = typeof value === "string" ? value : "";
+  const raw = bound ?? (typeof value === "string" ? value : "");
+  const text = resolvePlanTokens(raw);
   const { selected } = useNode((node) => ({ selected: node.events.selected }));
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLElement | null>(null);
@@ -231,9 +244,11 @@ export function EText({
       data-editing={editing || undefined}
       data-empty={!text && !editing ? true : undefined}
       data-placeholder={placeholder}
+      data-bound={bound !== undefined || undefined}
+      title={bound !== undefined ? "Set by billing.ts" : undefined}
       onDoubleClick={(event: MouseEvent) => {
         event.stopPropagation();
-        setEditing(true);
+        if (bound === undefined) setEditing(true);
       }}
       onBlur={() => editing && commit()}
       onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
@@ -245,7 +260,7 @@ export function EText({
         }
       }}
     >
-      {text}
+      {editing ? raw : text}
     </Tag>
   );
 }
