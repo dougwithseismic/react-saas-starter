@@ -139,7 +139,7 @@ Built by the lead, one at a time, in this order. Migrations from 0027.
 
 - [x] PRD 51 — Agents propose, admins approve (live 2026-11-29, 84ceea6, PR #32, migration 0027)
 - [x] PRD 52 — Write test variants with AI in the editor (live 2026-11-29, e4853d1, PR #33; turns on with ANTHROPIC_API_KEY, needs you)
-- [~] PRD 53 — Bandits that reward revenue, per audience (building since 2026-11-29, lead; migration 0028 reserved)
+- [x] PRD 53 — Bandits that reward revenue, per audience (live 2026-11-29, 411744f, PR #34, migration 0028)
 - [~] PRD 54 — Localised site pages (building since 2026-11-29, builder agent; migration 0029 reserved, test DB starter_l10n_test, WEB_PORT 5400)
 - [ ] PRD 55 — Integration and use-case pages
 - [ ] PRD 56 — A self-serve product tour

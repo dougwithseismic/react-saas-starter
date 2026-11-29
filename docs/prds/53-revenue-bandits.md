@@ -61,3 +61,7 @@ Built on `autopilot/53-revenue-bandits`, migration 0028 (`0028_revenue-bandits`)
 - Known limits: refunds and chargebacks don't remove booked revenue (the hook can't tell which
   booked payment a refund belongs to), and the counting currency is chosen afresh on each read,
   so if another currency's payers overtake it mid-test the count switches with them.
+- Production (2026-11-29, 411744f, PR #34): migration 0028 applied before the deploy (29
+  migrations; `experiments.reward`/`context` and `experiment_assignments.source`/`revenue`/
+  `currency` present). New experiment shows Reward and Learn per for a bandit, no page errors.
+  Production has no experiments yet, so revenue results haven't been seen with live data.
