@@ -77,3 +77,10 @@ the last one applied).
 read, sitemap, outdated, agent tools, audit), unit tests for docs translations and `linkChanges`,
 and e2e `answer-translations.spec.ts` (desktop and mobile). Run Playwright with `WEB_PORT=6002`:
 Chrome refuses port 6000 as unsafe.
+
+**In production (2026-11-29).** Merged as b5746cc (PR #43) and deployed; production has 35
+migrations and the `answer_translations` table. Answers and public docs render as before
+(`/answers/how-to-ab-test-a-landing-page`, `/docs/whats-in-the-starter`, both 200, `lang="en"`).
+Production has no second language enabled, so `/fr/answers/…` correctly 404s and the sitemap
+lists no translations yet; enabling a language in Site settings and translating an answer is the
+first real check.
