@@ -105,8 +105,10 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
 - [x] Results: export a test's daily numbers as CSV
-- [ ] The first link click after a cold load of a server-rendered page can leave the router
-  pending, so the title and canonical stay on the old page until the next click (PRD 33 notes)
+- [x] The first link click after a cold load of a server-rendered page can leave the router
+  pending, so the title and canonical stay on the old page until the next click (PRD 33 notes;
+  doesn't reproduce 2026-11-29 after pages render with their query: 7 cold-load first clicks across
+  home, pricing, answers, tools, changelog and docs all moved title, canonical and content)
 - [ ] Flaky e2e: `[mobile] experiments.spec.ts:498` "compare shows two variants side by side"
   failed once on CI (element not found) and passed on the rerun of the same commit (2026-11-29)
 
