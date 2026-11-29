@@ -49,7 +49,7 @@
 		import api
 	}
 
-	@backend path /api /api/* /r/* /docs/api /openapi.json /health /health/* /answers/rss.xml /changelog/rss.xml
+	@backend path /api /api/* /r/* /media/* /docs/api /openapi.json /health /health/* /answers/rss.xml /changelog/rss.xml
 	handle @backend {
 		import api
 	}

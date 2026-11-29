@@ -99,6 +99,8 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, they're written inside the container and lost on the next deploy; the server logs a warning. |
+| `S3_PUBLIC_URL` | Optional. The bucket's public address or a CDN in front of it; pages then load images from there instead of through the server. |
 
 ## web
 
@@ -137,7 +139,7 @@ Variables:
 | --- | --- | --- |
 | `RAILWAY_DOCKERFILE_PATH` | `deploy/web.Dockerfile` | Dockerfile for the web image. |
 | `PORT` | `8080` | Caddy serves plain HTTP here; Railway terminates TLS. |
-| `API_UPSTREAM` | `${{server.RAILWAY_PRIVATE_DOMAIN}}:${{server.PORT}}` | Where Caddy proxies `/api`, `/docs/api`, `/openapi.json` and `/health`. |
+| `API_UPSTREAM` | `${{server.RAILWAY_PRIVATE_DOMAIN}}:${{server.PORT}}` | Where Caddy proxies `/api`, `/media`, `/docs/api`, `/openapi.json` and `/health`. |
 | `TRUSTED_PROXIES` | `0.0.0.0/0 ::/0` | Lets Caddy take the client address from Railway's `X-Real-IP`. See Client addresses. |
 
 Do not set `SITE_ADDRESS` on Railway. When it is unset, Caddy serves plain HTTP on `PORT` for any host name. The Compose deploy sets it to the public host so Caddy obtains certificates.
@@ -148,6 +150,21 @@ Optional, added after deploying. Both are compiled into the SPA, so redeploy `we
 | --- | --- |
 | `VITE_POSTHOG_PROJECT_KEY` | Public PostHog project key for browser events. |
 | `VITE_POSTHOG_HOST` | PostHog ingestion host. Defaults to `https://us.i.posthog.com`. |
+
+## Uploads
+
+The media library (Admin → Media, and Upload in the editor's image fields) needs a bucket on Railway: the container's disk is replaced on every deploy. Create a Railway Bucket in the project, read its credentials with `railway bucket credentials --bucket <name> --json`, and set them on `server`:
+
+| Variable | From the credentials |
+| --- | --- |
+| `S3_BUCKET` | `bucketName` |
+| `S3_ENDPOINT` | `endpoint` |
+| `S3_ACCESS_KEY_ID` | `accessKeyId` |
+| `S3_SECRET_ACCESS_KEY` | `secretAccessKey` |
+| `S3_REGION` | `region` |
+| `S3_URL_STYLE` | `urlStyle` (`virtual-hosted` is read as `virtual`; or `path`) |
+
+Railway Buckets are private, so files are served through the server at `/media/...`, cached by browsers for a year. Any S3-compatible store works the same way (S3, R2, MinIO); set `S3_PUBLIC_URL` when it has a public address. A half-set bucket (S3_BUCKET without the endpoint or keys) stops the server at start with the missing names.
 
 ## Client addresses
 
