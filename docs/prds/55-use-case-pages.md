@@ -64,3 +64,11 @@ Built 2026-11-29 on `autopilot/55-use-case-pages`. No migration.
 - Production: like PRD 37, it needs a content patch: insert the ten pages (published) where the
   address is free, and replace the header and footer only if they still match a version nobody
   has edited. Otherwise add the Solutions menu and footer links in the editor.
+
+### In production (2026-11-29)
+
+- Live as 6c3b8b6 (PR #37).
+- The guarded content patch inserted all ten pages, published (every address was free), and replaced the header and footer, which still matched the unedited template.
+- Each page answers 200 and is server-rendered with breadcrumb and item-list structured data; the detail pages add FAQ and HowTo.
+- The sitemap lists all 10.
+- The Solutions menu shows on every page.
