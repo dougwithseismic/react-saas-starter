@@ -79,3 +79,18 @@ a test, see results, see an agent propose a change. Add a short guided tour to t
   and mobile), and `apps/server/tests/integration/demo-sample-data.test.ts` (dry run, idempotent
   apply, nothing else touched, the guards, remove, and the daily refresh: a no-op before the seed,
   once a day, decided proposals left alone).
+
+### Live
+
+Live 2026-11-29 as b837096 (PR #39), no migration.
+
+- Seeded production with the bundled seed (the image has no `scripts/`; bundled with esbuild,
+  uploaded in chunks over `railway ssh`): dry run, then `--apply` inserted 1 experiment, 2
+  variants, 2,297 assignments and 1 proposal. The daily job keeps the proposal from expiring.
+- Patched the live home page (draft and published) so only the hero's secondary button reads
+  "Take the tour" → `/sign-in?tour=edit`; the About split's "See features" stays.
+- Checked live on desktop and mobile: `/sign-in?tour=edit` shows "Start the tour", which signs in
+  and walks the five steps (editor, new test from the headline template, the sample test's results,
+  Admin → Agents with the sample proposal, done) with Back/Finish at the end. The home page's
+  server-rendered HTML links to the tour.
+

@@ -141,7 +141,7 @@ Built by the lead, one at a time, in this order. Migrations from 0027.
 - [x] PRD 57 — Agents write the variants: no model key anywhere; agents read sections and propose
   split tests through MCP tools (live 2026-11-29, e95bac7, PR #36, no migration)
 - [x] PRD 55 — Integration and use-case pages (live 2026-11-29, 6c3b8b6, PR #37, no migration; content patch applied)
-- [~] PRD 56 — A self-serve product tour (building since 2026-11-29, builder agent in its own worktree; migration 0030 if needed, test DB starter_tour_test, WEB_PORT 5600)
+- [x] PRD 56 — A self-serve product tour (live 2026-11-29, b837096, PR #39, no migration; sample data seeded in production)
 
 ### Wave: agents run the whole site (planned 2026-11-29)
 
