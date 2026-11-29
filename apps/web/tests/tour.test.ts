@@ -34,6 +34,7 @@ const page = (slug: string, extra: Partial<PageSummary> = {}): PageSummary => ({
   publishedAt: "2026-11-01T00:00:00.000Z",
   updatedAt: "2026-11-01T00:00:00.000Z",
   updatedBy: null,
+  draftedByAgent: false,
   ...extra,
 });
 

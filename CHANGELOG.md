@@ -2,6 +2,23 @@
 
 ## 2026-11-29
 
+### Agents draft answers and articles (PRD 59) · New
+- Ask your agent, like Claude Code, to research and write answers for your answers library, or a
+  long guide or blog post. It saves a draft for you to review; nothing is published until you
+  publish it.
+- When an agent rewrites an answer that's already live, visitors keep reading the live one. The
+  editor shows the new version in a bar at the top: preview it, publish it or discard it.
+- Answers can now list their sources, shown under the answer. An agent's links can only point
+  at your own pages or at the sources it lists.
+- Agents' work says "Drafted by an agent" in Admin → Answers and Admin → Pages until someone
+  edits or publishes it. The new Agent drafts filter lists it.
+- The Stale filter lists answers due a refresh: not edited for six months, or losing visitors.
+  Each has a ready prompt to copy into your agent.
+- If an answer changes while you have it open, the editor asks you to reload instead of saving
+  over the newer version.
+- Try it: turn on draft_answer in Admin → Agents, then use Draft with an agent in Admin →
+  Answers, or copy the prompt from a stale answer.
+
 ### A guided tour of the demo (PRD 56) · New
 - Open the demo from the sign-in page and a short tour offers to show you round: edit the home
   page in the editor, start a test from a template, read a finished test's results and see an

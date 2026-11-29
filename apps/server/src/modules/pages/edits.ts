@@ -406,10 +406,12 @@ export function createPageEdits(
       let saved: Awaited<ReturnType<Pages["update"]>>;
       try {
         // The editor's own check: refused if the draft moves meanwhile.
-        saved = await pages.update(adminId, row.pageId, {
-          content: content.data,
-          baseUpdatedAt: page.updatedAt,
-        });
+        saved = await pages.update(
+          adminId,
+          row.pageId,
+          { content: content.data, baseUpdatedAt: page.updatedAt },
+          { byPerson: true },
+        );
       } catch (error) {
         await db
           .update(pageEdits)

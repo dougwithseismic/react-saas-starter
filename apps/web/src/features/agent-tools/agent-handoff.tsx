@@ -1,5 +1,5 @@
 /*
- * Handing work to a connected agent (PRD 54, PRD 57, PRD 58). The server calls no
+ * Handing work to a connected agent (PRD 54, 57, 58, 59). The server calls no
  * model: an agent such as Claude Code connects over MCP with a personal
  * access token and calls the tools. These pieces show whether the tool that
  * saves the work is on, a prompt to paste, and the connect command.
@@ -7,7 +7,7 @@
 import { Badge } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { Bot, ChevronRight } from "lucide-react";
 import { CopyBlock, claudeCommand } from "../account/tokens";
 import { adminAgentToolsOptions } from "./queries";
 
@@ -74,6 +74,29 @@ export function AgentToolMode({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * "Drafted by an agent" (PRD 59): on an answer or page an agent wrote, until
+ * a person edits or publishes it. `short` for table rows.
+ */
+export function DraftedByAgent({
+  short = false,
+  className,
+}: {
+  short?: boolean;
+  className?: string;
+}) {
+  return (
+    <Badge
+      variant="component"
+      className={className}
+      title="Drafted by an agent. It stays marked until a person edits or publishes it."
+    >
+      <Bot className="mr-1 size-3" aria-hidden />
+      {short ? "Agent" : "Drafted by an agent"}
+    </Badge>
   );
 }
 

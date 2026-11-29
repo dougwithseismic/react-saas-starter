@@ -68,6 +68,28 @@ export const answers = pgTable(
     updatedBy: text("updated_by").references(() => user.id, {
       onDelete: "set null",
     }),
+    // What the answer was researched from: [{ title, url }]. Agents' drafts
+    // may link only to these and to the site's own pages (PRD 59).
+    sources: jsonb("sources")
+      .$type<{ title: string; url: string }[]>()
+      .default([])
+      .notNull(),
+    // When an agent last wrote this draft (PRD 59). Cleared once a person
+    // edits or publishes it, so "Drafted by an agent" shows until then.
+    agentDraftedAt: at("agent_drafted_at"),
+    // An agent's revision of a published answer, waiting for a person to
+    // publish or discard it; the live answer stays as it is meanwhile.
+    agentRevision: jsonb("agent_revision").$type<{
+      question: string;
+      shortAnswer: string;
+      body: string;
+      topicIds: string[];
+      sources: { title: string; url: string }[];
+      note: string;
+      // The answer's updatedAt the agent read.
+      baseUpdatedAt: string;
+      draftedAt: string;
+    }>(),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },

@@ -1,5 +1,12 @@
 import {
   affiliateDecisions,
+  answerDraftInputSchema,
+  answerDraftInstructions,
+  answerPath,
+  articleDraftInputSchema,
+  articleSections,
+  buildContent,
+  contentLimits,
   type ExperimentAction,
   experimentTemplateIdSchema,
   experimentTemplates,
@@ -18,6 +25,7 @@ import {
   pageTranslationSaveSchema,
   planIds,
   plans,
+  refusedLinksMessage,
   type SerializedTree,
   sameLinks,
   sectionFields,
@@ -27,6 +35,7 @@ import {
   siteLanguage,
   sitePartSlugs,
   slugFromPath,
+  sourcesMarkdown,
   splitLanguage,
   toEventGoal,
   translationInstructions,
@@ -35,6 +44,7 @@ import {
 import { z } from "zod";
 import type { Admin } from "../admin/service.js";
 import type { Affiliates } from "../affiliates/service.js";
+import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Billing } from "../billing/service.js";
 import type { Experiments } from "../experiments/service.js";
@@ -43,6 +53,7 @@ import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
 import type { PageRules } from "../personalisation/service.js";
+import { refusedLinks } from "./links.js";
 import {
   type AgentTool,
   AgentToolFailure,
@@ -65,6 +76,13 @@ export type AgentToolServices = {
   pageRules: PageRules;
   // The handbook in `docs/handbook`; its tools answer 503 without one.
   handbook?: Handbook;
+  // The answers library, which agents research and draft (PRD 59).
+  answers: Answers;
+  // Every published address on the site (pages, answers, docs, tools), for
+  // checking an agent draft's links.
+  siteAddresses: () => Promise<ReadonlySet<string>>;
+  // The site's origin, so a full address on it counts as a site link.
+  origin?: string;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -91,7 +109,24 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     translations,
     pageEdits,
     pageRules,
+    answers,
   } = services;
+  /** Refuses a draft whose links leave the site for pages it didn't cite. */
+  const checkLinks = async (texts: string[], sources: { url: string }[]) => {
+    const paths = await services.siteAddresses();
+    const refused = refusedLinks(texts, {
+      paths,
+      sources,
+      origin: services.origin,
+    });
+    if (refused.length)
+      throw new AgentToolFailure(
+        "INVALID_INPUT",
+        refusedLinksMessage(refused),
+        400,
+      );
+    return paths;
+  };
   const language = (code: string) => ({
     code,
     name: siteLanguage(code)?.name ?? code,
@@ -408,6 +443,244 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           },
           editor: `/admin/pages/${encodeURIComponent(edit.pageId)}/edit`,
           message: `Proposed ${count} change${count === 1 ? "" : "s"} in ${sections} section${sections === 1 ? "" : "s"} of "${edit.page.title}". Nothing changes until a person accepts them in the editor and publishes the page.`,
+        };
+      },
+    }),
+    // Agents research and draft answers and articles (PRD 59). Drafts never
+    // publish; a person reviews them in the admin.
+    defineTool({
+      name: "list_answers",
+      title: "List answers",
+      description: `Lists the answers library: each answer's id, question, address, status, topics, length, when it last changed, whether it's stale (published and not edited for ${contentLimits.staleAfterDays} days, or its new visitors halved) and whether an agent drafted it; every topic with its counts; and the gaps (topics without a published answer, thin answers). Read one with get_answer; write with draft_answer.`,
+      audience: "admin",
+      input: z
+        .object({
+          filter: z
+            .enum(["all", "drafts", "published", "agent", "stale"])
+            .default("all")
+            .describe(
+              "agent: drafted by an agent and not yet edited by a person; stale: needs a refresh",
+            ),
+          q: z.string().trim().max(200).optional().describe("Words to find"),
+        })
+        .strict(),
+      annotations: readOnly,
+      async handler(input) {
+        const [list, topics] = await Promise.all([
+          answers.list({
+            q: input.q,
+            status:
+              input.filter === "drafts"
+                ? "draft"
+                : input.filter === "published"
+                  ? "published"
+                  : undefined,
+            show:
+              input.filter === "agent" || input.filter === "stale"
+                ? input.filter
+                : undefined,
+          }),
+          answers.topics(),
+        ]);
+        const thin = list.answers.filter(
+          (answer) => answer.status === "published" && answer.words < 300,
+        );
+        return {
+          counts: list.counts,
+          staleAfterDays: contentLimits.staleAfterDays,
+          answers: list.answers.map((answer) => ({
+            id: answer.id,
+            question: answer.question,
+            path: answerPath(answer.slug),
+            status: answer.status,
+            topics: answer.topics.map((topic) => topic.name),
+            words: answer.words,
+            updatedAt: answer.updatedAt,
+            publishedAt: answer.publishedAt,
+            staleDays: answer.staleDays,
+            falling: answer.falling,
+            draftedByAgent: answer.draftedByAgent,
+            revisionWaiting: answer.revisionWaiting,
+          })),
+          topics: topics.map((topic) => ({
+            slug: topic.slug,
+            name: topic.name,
+            published: topic.published,
+            drafts: topic.answers - topic.published,
+          })),
+          gaps: {
+            topicsWithoutPublishedAnswers: topics
+              .filter((topic) => topic.published === 0)
+              .map((topic) => topic.name),
+            thinAnswers: thin.map(({ id, question, words }) => ({
+              id,
+              question,
+              words,
+            })),
+          },
+          instructions: answerDraftInstructions,
+        };
+      },
+    }),
+    defineTool({
+      name: "get_answer",
+      title: "Get an answer",
+      description:
+        "Returns one answer, draft or published, by id (from list_answers) or address: question, short answer, Markdown body, topics, author, sources, status, staleness, any agent revision waiting, and updatedAt to send back with draft_answer.",
+      audience: "admin",
+      input: z
+        .object({
+          answerId: id("answer").optional(),
+          path: z
+            .string()
+            .max(200)
+            .optional()
+            .describe('The answer\'s address, e.g. "/answers/how-much"'),
+        })
+        .strict(),
+      annotations: readOnly,
+      async handler(input) {
+        let answerId = input.answerId;
+        if (!answerId && input.path) {
+          const slug = input.path
+            .replace(/^\/?answers\//, "")
+            .replace(/\/$/, "");
+          answerId = (await answers.list({})).answers.find(
+            (answer) => answer.slug === slug,
+          )?.id;
+        }
+        if (!answerId)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            input.answerId || input.path
+              ? "There's no answer there"
+              : "Send an answerId or a path",
+            input.answerId || input.path ? 404 : 400,
+          );
+        const [answer, topics, authors] = await Promise.all([
+          answers.get(answerId),
+          answers.topics(),
+          answers.authors(),
+        ]);
+        const topicName = (topicId: string) =>
+          topics.find((topic) => topic.id === topicId)?.name ?? topicId;
+        return {
+          answer: {
+            id: answer.id,
+            path: answerPath(answer.slug),
+            question: answer.question,
+            shortAnswer: answer.shortAnswer,
+            body: answer.body,
+            status: answer.status,
+            topics: answer.topicIds.map(topicName),
+            author:
+              authors.find((author) => author.id === answer.authorId)?.name ??
+              null,
+            sources: answer.sources,
+            nextStep: answer.nextStep,
+            publishedAt: answer.publishedAt,
+            staleDays: answer.staleDays,
+            draftedByAgent: answer.agentDraftedAt !== null,
+            revision: answer.revision && {
+              question: answer.revision.question,
+              shortAnswer: answer.revision.shortAnswer,
+              body: answer.revision.body,
+              topics: answer.revision.topicIds.map(topicName),
+              sources: answer.revision.sources,
+              note: answer.revision.note,
+              draftedAt: answer.revision.draftedAt,
+            },
+          },
+          // Sent back with draft_answer.
+          updatedAt: answer.updatedAt,
+          instructions: answerDraftInstructions,
+        };
+      },
+    }),
+    defineTool({
+      name: "draft_answer",
+      title: "Draft an answer",
+      description:
+        "Writes an answer's draft: a new draft answer, or, with the answerId and updatedAt get_answer returned, a redraft. A published answer stays live as it is: the redraft waits beside it as a revision for a person to publish or discard. Never publishes. Links must point to published pages on this site (list_site_pages, list_answers) or to a URL in sources; others are refused. Refused with CONFLICT when the answer changed since get_answer (a person editing wins); read it again and redraft.",
+      audience: "admin",
+      input: answerDraftInputSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        await checkLinks([input.shortAnswer, input.body], input.sources);
+        const { outcome, answer } = await answers.draft(session.user.id, input);
+        const editor = `/admin/answers/${encodeURIComponent(answer.id)}/edit`;
+        return {
+          answer: {
+            id: answer.id,
+            path: answerPath(answer.slug),
+            status: answer.status,
+            updatedAt: answer.updatedAt,
+          },
+          editor,
+          message:
+            outcome === "created"
+              ? `Drafted "${answer.question}" as a new answer. Nothing is published until a person publishes it in Admin → Answers.`
+              : outcome === "redrafted"
+                ? `Redrafted "${answer.question}". It's still a draft until a person publishes it.`
+                : `Saved a revision of "${answer.question}" beside the live answer, which hasn't changed. A person publishes or discards it in the editor.`,
+        };
+      },
+    }),
+    defineTool({
+      name: "draft_article",
+      title: "Draft an article",
+      description:
+        "Creates a new unpublished site page holding an Article block with your Markdown, laid out from a preset (guide, post or plain), with its sources listed at the end. Never publishes: a person reviews it in the page editor and publishes it. The address must be free. Links must point to published pages on this site (list_site_pages, list_answers) or to a URL in sources; others are refused.",
+      audience: "admin",
+      input: articleDraftInputSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        const listed = sourcesMarkdown(input.sources);
+        const markdown = listed
+          ? `${input.markdown}\n\n${listed}`
+          : input.markdown;
+        // Checked as the page will show it, sources list included.
+        const paths = await checkLinks([input.lead, markdown], input.sources);
+        const content = pageContentSchema.safeParse(
+          buildContent(
+            articleSections(
+              input.preset,
+              {
+                kicker: input.kicker,
+                title: input.title,
+                lead: input.lead,
+                markdown,
+              },
+              paths,
+            ),
+            { nav: "light" },
+          ),
+        );
+        if (!content.success)
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            content.error.issues[0]?.message ??
+              "The article doesn't fit on a page",
+            400,
+          );
+        const page = await pages.create(
+          session.user.id,
+          { title: input.title, slug: input.slug },
+          {
+            description: input.description,
+            content: content.data,
+            byAgent: true,
+          },
+        );
+        return {
+          page: {
+            id: page.id,
+            title: page.title,
+            path: pagePath(page.slug),
+            status: page.status,
+          },
+          editor: `/admin/pages/${encodeURIComponent(page.id)}/edit`,
+          message: `Drafted "${page.title}" at ${pagePath(page.slug)}. It isn't published: a person reviews it in the page editor and publishes it.`,
         };
       },
     }),

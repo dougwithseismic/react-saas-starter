@@ -97,6 +97,7 @@ function summary(row: Row): PageSummary {
     publishedAt: row.publishedAt?.toISOString() ?? null,
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
+    draftedByAgent: row.agentDraftedAt !== null,
   };
 }
 
@@ -178,7 +179,19 @@ export function createPages(
     async get(id: string) {
       return detail(await find(id));
     },
-    async create(actorId: string, input: PageCreate) {
+    /**
+     * A new draft page: the starter hero, or the content given. An agent's
+     * draft (PRD 59) is marked until a person edits or publishes it.
+     */
+    async create(
+      actorId: string,
+      input: PageCreate,
+      draft: {
+        description?: string;
+        content?: PageContent;
+        byAgent?: boolean;
+      } = {},
+    ) {
       await checkLanguagePrefix(input.slug);
       const at = now();
       const [row] = await withSlugCheck(() =>
@@ -193,7 +206,9 @@ export function createPages(
               id: crypto.randomUUID(),
               slug: input.slug,
               title: input.title,
-              content: starterPageContent(input.title),
+              description: draft.description ?? "",
+              content: draft.content ?? starterPageContent(input.title),
+              agentDraftedAt: draft.byAgent ? at : null,
               updatedBy: actorId,
               createdAt: at,
               updatedAt: at,
@@ -204,10 +219,15 @@ export function createPages(
       if (!row) throw new Error("The page was not created");
       return detail(row);
     },
+    /**
+     * Saves the draft. `byPerson` marks an edit from the admin, which clears
+     * "Drafted by an agent"; agents' writes leave it.
+     */
     async update(
       actorId: string,
       id: string,
       { baseUpdatedAt, ...input }: PageUpdate,
+      { byPerson = false }: { byPerson?: boolean } = {},
     ) {
       await checkLanguagePrefix(input.slug);
       const [row] = await withSlugCheck(() =>
@@ -256,7 +276,12 @@ export function createPages(
           }
           return tx
             .update(pages)
-            .set({ ...input, updatedBy: actorId, updatedAt: now() })
+            .set({
+              ...input,
+              ...(byPerson ? { agentDraftedAt: null } : {}),
+              updatedBy: actorId,
+              updatedAt: now(),
+            })
             .where(eq(pages.id, id))
             .returning();
         }),
@@ -318,7 +343,11 @@ export function createPages(
       assertStoriesApproved(current.content);
       const [row] = await db
         .update(pages)
-        .set({ ...publishedCopy(current, now()), updatedBy: actorId })
+        .set({
+          ...publishedCopy(current, now()),
+          agentDraftedAt: null,
+          updatedBy: actorId,
+        })
         .where(eq(pages.id, id))
         .returning();
       if (!row) throw notFound();

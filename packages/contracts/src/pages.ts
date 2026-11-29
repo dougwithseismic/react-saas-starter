@@ -291,6 +291,9 @@ export const pageSummarySchema = z.object({
   publishedAt: z.string().nullable(),
   updatedAt: z.string(),
   updatedBy: z.string().nullable(),
+  // An agent drafted the page (an article, PRD 59) and no person has edited
+  // or published it since.
+  draftedByAgent: z.boolean().default(false),
 });
 export type PageSummary = z.infer<typeof pageSummarySchema>;
 

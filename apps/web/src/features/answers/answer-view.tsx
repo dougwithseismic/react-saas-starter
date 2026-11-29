@@ -103,6 +103,25 @@ export function AnswerView({
               <AnswerMarkdown body={answer.body} />
             </div>
           )}
+          {answer.sources.length > 0 && (
+            <section aria-label="Sources" className="t-sm mt-10">
+              <h2 className="t-h6">Sources</h2>
+              <ol className="mt-3 grid list-decimal gap-1.5 pl-5">
+                {answer.sources.map((source) => (
+                  <li key={source.url}>
+                    <a
+                      href={source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-2"
+                    >
+                      {source.title}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           {answer.topics.length > 0 && (
             <div className="t-sm mt-12 flex flex-wrap items-center gap-2">
               <span style={{ color: "var(--muted)" }}>Filed under</span>

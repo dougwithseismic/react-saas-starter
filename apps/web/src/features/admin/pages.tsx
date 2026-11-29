@@ -33,6 +33,7 @@ import { ExternalLink, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
+import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { formatDate } from "../billing/copy";
 import { PageAudiences } from "../experiments/audience-rules";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
@@ -50,11 +51,20 @@ export function slugify(title: string) {
 }
 
 export function PageStatus({ page }: { page: PageSummary }) {
-  if (page.status === "draft") return <Badge variant="neutral">Draft</Badge>;
+  // An agent's draft_article page, until a person edits or publishes it.
+  const agent = page.draftedByAgent && <DraftedByAgent short />;
+  if (page.status === "draft")
+    return (
+      <span className="flex items-center gap-2">
+        <Badge variant="neutral">Draft</Badge>
+        {agent}
+      </span>
+    );
   return (
     <span className="flex items-center gap-2">
       <Badge variant="tint">Published</Badge>
       {page.hasUnpublishedChanges && <Badge variant="label">Edited</Badge>}
+      {agent}
     </span>
   );
 }

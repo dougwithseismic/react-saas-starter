@@ -11,6 +11,7 @@ import {
   slugFrom,
 } from "@repo/contracts";
 import {
+  Badge,
   Button,
   ConfirmAction,
   Dialog,
@@ -46,11 +47,46 @@ import {
   ListToolbar,
   SelectableRow,
 } from "../../admin/list";
+import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { formatDay } from "../format";
 import { AnswerStatus } from "./fields";
 import { AuthorsTab, TopicsTab } from "./people";
 import { adminAnswersOptions, answersAdminKey } from "./queries";
 import { type AnswersAdminTab, answersAdminTabs } from "./search";
+import { DraftWithAgentDialog, RefreshWithAgent } from "./with-agent";
+
+const needsRefresh = (answer: AdminAnswerSummary) =>
+  answer.staleDays !== null || answer.falling;
+
+// The list's filters: a status, agents' drafts, or answers due a refresh.
+const filters = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Drafts" },
+  { value: "published", label: "Published" },
+  { value: "agent", label: "Agent drafts" },
+  { value: "stale", label: "Stale" },
+] as const;
+type Filter = (typeof filters)[number]["value"];
+
+/** Stale (with its age) or falling, for a row. */
+function RefreshBadge({ answer }: { answer: AdminAnswerSummary }) {
+  if (answer.staleDays !== null)
+    return (
+      <Badge
+        variant="warning"
+        title={`Not edited for ${answer.staleDays} days`}
+      >
+        Stale · {answer.staleDays}d
+      </Badge>
+    );
+  if (answer.falling)
+    return (
+      <Badge variant="warning" title="New visitors halved">
+        Falling
+      </Badge>
+    );
+  return null;
+}
 
 const tabNames: Record<AnswersAdminTab, string> = {
   answers: "Answers",
@@ -93,9 +129,10 @@ function NewAnswerDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <Button>
+        <Button className="shrink-0">
           <Plus />
-          New answer
+          {/* Phones fit both buttons beside the tabs as icons. */}
+          <span className="max-sm:sr-only">New answer</span>
         </Button>
       </DialogTrigger>
       <DialogContent>
@@ -167,7 +204,11 @@ function AnswerInspector({
     void queryClient.invalidateQueries({ queryKey: answersAdminKey });
   const publish = useMutation({
     mutationFn: (action: "publish" | "unpublish") =>
-      post(`${path}/${action}`, adminAnswerSchema),
+      post(
+        `${path}/${action}`,
+        adminAnswerSchema,
+        action === "publish" ? { baseUpdatedAt: answer.updatedAt } : {},
+      ),
     onSuccess: done,
   });
   const destroy = useMutation({
@@ -193,7 +234,25 @@ function AnswerInspector({
         <Fact label="Published">
           {answer.publishedAt ? formatDay(answer.publishedAt) : "—"}
         </Fact>
+        {answer.draftedByAgent && (
+          <Fact label="Written by">
+            <span className="flex flex-wrap items-center justify-end gap-1.5">
+              <DraftedByAgent short />
+              {answer.revisionWaiting && (
+                <Badge variant="warning">Revision to review</Badge>
+              )}
+            </span>
+          </Fact>
+        )}
       </PanelSection>
+      {/* Once a revision waits, the next step is reviewing it, not another. */}
+      {needsRefresh(answer) && !answer.revisionWaiting && (
+        <PanelSection title="Refresh with an agent">
+          <div className="pl-2.5">
+            <RefreshWithAgent answer={answer} />
+          </div>
+        </PanelSection>
+      )}
       <PanelSection title="Actions">
         <div className="grid gap-2.5 pl-2.5">
           <Button asChild>
@@ -254,41 +313,56 @@ function AnswersTab() {
   const search = useSearch({ from: "/admin/answers" });
   const navigate = useNavigate({ from: "/admin/answers" });
   const list = useQuery(
-    adminAnswersOptions({ q: search.q, status: search.status }),
+    adminAnswersOptions({
+      q: search.q,
+      status: search.status,
+      show: search.show,
+    }),
   );
   const answers = list.data?.answers ?? [];
   const counts = list.data?.counts;
   const selected = answers.find((answer) => answer.id === search.selected);
-  const filtered = Boolean(search.q || search.status);
+  const filter: Filter = search.show ?? search.status ?? "all";
+  const filtered = Boolean(search.q || filter !== "all");
+  const empty =
+    filter === "agent" && !search.q
+      ? "No agent drafts waiting. Draft with an agent to start one."
+      : filter === "stale" && !search.q
+        ? "Nothing is stale. Every published answer was edited recently."
+        : filtered
+          ? "No answers match."
+          : "No answers yet. Write the first question buyers ask you.";
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-2.5 border-border border-b px-2.5">
+        <div className="flex h-12 shrink-0 items-center gap-2.5 overflow-x-auto border-border border-b px-2.5">
           <Segmented
             type="single"
-            aria-label="Status"
-            value={search.status ?? "all"}
-            className="w-auto"
+            aria-label="Filter"
+            value={filter}
+            className="w-auto shrink-0"
             onValueChange={(value) =>
               value &&
               void navigate({
                 search: (prev) => ({
                   ...prev,
                   status:
-                    value === "all"
-                      ? undefined
-                      : (value as "draft" | "published"),
+                    value === "draft" || value === "published"
+                      ? value
+                      : undefined,
+                  show:
+                    value === "agent" || value === "stale" ? value : undefined,
                 }),
               })
             }
           >
-            {(["all", "draft", "published"] as const).map((value) => (
-              <SegmentedItem key={value} value={value} className="px-2.5">
-                {value === "all"
-                  ? "All"
-                  : value === "draft"
-                    ? "Drafts"
-                    : "Published"}
+            {filters.map(({ value, label }) => (
+              <SegmentedItem
+                key={value}
+                value={value}
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                {label}
                 <span className="text-(--fr-text-muted) tabular-nums">
                   {counts?.[value] ?? ""}
                 </span>
@@ -317,11 +391,7 @@ function AnswersTab() {
               </TableHeader>
               <TableBody>
                 {list.data && answers.length === 0 && (
-                  <EmptyRow columns={5}>
-                    {filtered
-                      ? "No answers match."
-                      : "No answers yet. Write the first question buyers ask you."}
-                  </EmptyRow>
+                  <EmptyRow columns={5}>{empty}</EmptyRow>
                 )}
                 {answers.map((answer) => (
                   <SelectableRow
@@ -343,7 +413,11 @@ function AnswersTab() {
                       {answer.question}
                     </TableCell>
                     <TableCell>
-                      <AnswerStatus status={answer.status} />
+                      <span className="flex items-center gap-1.5">
+                        <AnswerStatus status={answer.status} />
+                        {answer.draftedByAgent && <DraftedByAgent short />}
+                        <RefreshBadge answer={answer} />
+                      </span>
                     </TableCell>
                     <TableCell className="max-lg:hidden">
                       {answer.topics.map((topic) => topic.name).join(", ") ||
@@ -395,6 +469,7 @@ export default function AdminAnswersPage() {
             : undefined
         }
         searchLabel="Search answers"
+        titleOnPhones={false}
       >
         <nav aria-label="Answers library" className="flex items-center gap-0.5">
           {answersAdminTabs.map((item) => (
@@ -409,7 +484,12 @@ export default function AdminAnswersPage() {
             </Link>
           ))}
         </nav>
-        {tab === "answers" && <NewAnswerDialog />}
+        {tab === "answers" && (
+          <>
+            <DraftWithAgentDialog />
+            <NewAnswerDialog />
+          </>
+        )}
       </ListToolbar>
       {tab === "answers" && <AnswersTab />}
       {tab === "authors" && <AuthorsTab />}

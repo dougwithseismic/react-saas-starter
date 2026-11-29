@@ -213,6 +213,8 @@ export function pageRoutes(
             actor(c),
             c.req.valid("param").pageId,
             c.req.valid("json"),
+            // A person's edit: "Drafted by an agent" no longer applies.
+            { byPerson: true },
           ),
           200,
         ),

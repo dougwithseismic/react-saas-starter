@@ -1,4 +1,5 @@
 import {
+  type AnswerListView,
   type AnswerStatus,
   adminAnswerListSchema,
   adminAnswerSchema,
@@ -15,13 +16,21 @@ export const answersAdminKey = [...adminKey, "answers"] as const;
 export const adminAnswersOptions = (search: {
   q?: string;
   status?: AnswerStatus;
+  show?: AnswerListView;
 }) =>
   queryOptions({
-    queryKey: [...answersAdminKey, "list", search.q ?? "", search.status ?? ""],
+    queryKey: [
+      ...answersAdminKey,
+      "list",
+      search.q ?? "",
+      search.status ?? "",
+      search.show ?? "",
+    ],
     queryFn: ({ signal }) => {
       const params = new URLSearchParams();
       if (search.q) params.set("q", search.q);
       if (search.status) params.set("status", search.status);
+      if (search.show) params.set("show", search.show);
       const query = params.size ? `?${params}` : "";
       return api(`/api/admin/answers${query}`, adminAnswerListSchema, signal);
     },

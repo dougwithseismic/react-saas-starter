@@ -195,9 +195,15 @@ export function createApp(
       },
     ],
   });
+  // Public docs at /docs (PRD 40), from `docs/public`.
+  const publicDocs = createPublicDocs({
+    reload: env.NODE_ENV === "development",
+    logger,
+  });
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
+      seoSources: [docsSource(publicDocs)],
       handbook,
       events,
       audit,
@@ -217,11 +223,6 @@ export function createApp(
     logger,
   });
   app.route("/api", changelogRoutes(changelog));
-  // Public docs at /docs (PRD 40), from `docs/public`.
-  const publicDocs = createPublicDocs({
-    reload: env.NODE_ENV === "development",
-    logger,
-  });
   app.route("/api", publicDocsRoutes(publicDocs));
   app.route(
     "/",

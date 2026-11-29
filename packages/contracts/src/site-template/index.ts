@@ -6,7 +6,13 @@ import { innerPages } from "./inner.js";
 export { templateAnswers } from "./answers.js";
 export type { BlockSpec, NavMode, TemplatePage } from "./build.js";
 export { buildContent, expand, type Preset } from "./build.js";
-export { articleStarter } from "./pages/articles.js";
+export {
+  type ArticlePreset,
+  articlePresetIds,
+  articlePresets,
+  articleSections,
+  articleStarter,
+} from "./pages/articles.js";
 export { presets } from "./presets/index.js";
 export { sitemap } from "./sitemap.js";
 

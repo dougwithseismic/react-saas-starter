@@ -403,6 +403,19 @@ export const auditRules: AuditRule[] = [
     action: "answer.deleted",
     target: { type: "answer", param: "answerId" },
   },
+  // Agents' revisions of live answers (PRD 59).
+  {
+    method: "POST",
+    path: "/api/admin/answers/{answerId}/revision/publish",
+    action: "answer.revision_published",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/answers/{answerId}/revision",
+    action: "answer.revision_discarded",
+    target: { type: "answer", param: "answerId" },
+  },
   {
     method: "POST",
     path: "/api/admin/authors",

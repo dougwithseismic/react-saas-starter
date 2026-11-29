@@ -56,6 +56,29 @@ function slugOr404(slug: string, what: string) {
   return parsed.data;
 }
 
+// The editor sends the version it shows (`{ baseUpdatedAt }`) so publishing
+// is refused when an agent changed the answer since. The body is optional:
+// an empty or missing one publishes whatever is saved.
+const publishBody = z.object({
+  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
+});
+async function publishBase(c: Context) {
+  const raw = await c.req.text();
+  if (!raw.trim()) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new HTTPException(400, { message: "Send JSON" });
+  }
+  const parsed = publishBody.safeParse(value);
+  if (!parsed.success)
+    throw new HTTPException(400, {
+      message: "baseUpdatedAt must be an ISO date",
+    });
+  return parsed.data.baseUpdatedAt;
+}
+
 export function answerRoutes(auth: Auth, answers: Answers) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -264,12 +287,17 @@ export function answerRoutes(auth: Auth, answers: Answers) {
               "The answer needs a question and a short answer",
             ),
             404: errorResponse("No such answer"),
+            409: errorResponse("The answer changed since the editor loaded it"),
             ...adminErrors,
           },
         }),
         async (c) =>
           c.json(
-            await answers.publish(actor(c), c.req.valid("param").answerId),
+            await answers.publish(
+              actor(c),
+              c.req.valid("param").answerId,
+              await publishBase(c),
+            ),
             200,
           ),
       )
@@ -292,6 +320,62 @@ export function answerRoutes(auth: Auth, answers: Answers) {
         async (c) =>
           c.json(
             await answers.unpublish(actor(c), c.req.valid("param").answerId),
+            200,
+          ),
+      )
+      // An agent's revision of a live answer (PRD 59): a person publishes
+      // it or throws it away.
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/answers/{answerId}/revision/publish",
+          tags,
+          security: signedIn,
+          request: { params: answerParams },
+          responses: {
+            200: {
+              description:
+                "The agent's revision is live, and the answer no longer carries it",
+              content: json(adminAnswerSchema),
+            },
+            400: errorResponse(
+              "The revision needs a question and a short answer",
+            ),
+            404: errorResponse("No such answer, or no revision waiting"),
+            409: errorResponse(
+              "The answer changed after the agent read it (CONFLICT)",
+            ),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await answers.publishRevision(
+              actor(c),
+              c.req.valid("param").answerId,
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/answers/{answerId}/revision",
+          tags,
+          security: signedIn,
+          request: { params: answerParams },
+          responses: {
+            200: {
+              description: "The revision is gone; the live answer is unchanged",
+              content: json(adminAnswerSchema),
+            },
+            404: errorResponse("No such answer, or no revision waiting"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await answers.discardRevision(c.req.valid("param").answerId),
             200,
           ),
       )

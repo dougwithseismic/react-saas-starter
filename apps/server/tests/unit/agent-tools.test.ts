@@ -108,6 +108,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_handbook_pages",
     "read_handbook_page",
     "search_handbook",
+    "list_answers",
+    "get_answer",
+    "draft_answer",
+    "draft_article",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -116,6 +120,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
   assert.deepEqual(writers.sort(), [
     "create_experiment",
     "decide_affiliate_application",
+    "draft_answer",
+    "draft_article",
     "propose_page_edit",
     "propose_section_test",
     "save_page_translation",
