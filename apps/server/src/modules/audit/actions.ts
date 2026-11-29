@@ -17,6 +17,8 @@ export type AuditRule = {
   path: string;
   action: AuditAction;
   target?: TargetSource;
+  // Recorded for every user, not just admins (personal access tokens).
+  everyone?: true;
 };
 
 /**
@@ -82,6 +84,20 @@ export const auditRules: AuditRule[] = [
     path: "/api/auth/passkey/delete-passkey",
     action: "user.passkey_removed",
     target: { type: "user", actor: true },
+  },
+  {
+    method: "POST",
+    path: "/api/auth/api-key/create",
+    action: "user.token_created",
+    target: { type: "user", actor: true },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/api-key/delete",
+    action: "user.token_revoked",
+    target: { type: "user", actor: true },
+    everyone: true,
   },
   // Pages.
   {

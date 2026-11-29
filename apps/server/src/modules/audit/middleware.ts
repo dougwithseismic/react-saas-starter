@@ -78,7 +78,10 @@ export function auditChanges(auth: Auth, audit: Audit) {
         targetType: "user",
         targetId: session.user.id,
       };
-    } else if (session.user.role === "admin" && matched) {
+    } else if (
+      matched &&
+      (session.user.role === "admin" || matched.rule.everyone)
+    ) {
       plan = {
         action: matched.rule.action,
         rule: matched.rule,
@@ -139,6 +142,19 @@ export function auditChanges(auth: Auth, audit: Audit) {
       details = { name: pick(body, "name") };
     else if (plan.action === "user.passkey_removed")
       details = { passkeyId: pick(body, "id") };
+    // The token itself is in the response and is never kept: only its id.
+    else if (plan.action === "user.token_created") {
+      const created = await c.res
+        .clone()
+        .json()
+        .catch(() => null);
+      details = {
+        name: pick(body, "name"),
+        expiresIn: pick(body, "expiresIn") ?? null,
+        tokenId: pick(created, "id"),
+      };
+    } else if (plan.action === "user.token_revoked")
+      details = { tokenId: pick(body, "keyId") };
     else if (plan.action === "experiment.variant_rebased")
       details = { variantId: plan.params.variantId, ...details };
     else if (plan.action === "experiment.duplicated")

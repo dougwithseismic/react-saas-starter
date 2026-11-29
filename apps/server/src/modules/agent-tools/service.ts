@@ -229,6 +229,8 @@ export function createAgentTools(
 
   return {
     registry,
+    // Where agents outside the browser connect (MCP_URL), when it's set.
+    mcpUrl: options.mcpUrl ?? null,
 
     /** The tools this caller may use, with admins' description overrides. */
     async list(caller: AgentCaller): Promise<AgentToolDescriptor[]> {

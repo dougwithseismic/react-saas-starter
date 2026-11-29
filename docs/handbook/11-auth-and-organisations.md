@@ -48,6 +48,10 @@ password reset, email change and the organisation endpoints are Better Auth's ow
   anyone signs in with one (`/passkey/generate-authenticate-options`,
   `/passkey/verify-authentication`). Passkeys are bound to that host, so changing domain
   orphans them. Stored in `passkey`.
+- **Personal access tokens.** `apiKey` from `@better-auth/api-key` (prefix `sst_`, a name of up
+  to 60 characters, expiry 1–365 days or none, its own rate limit off). A token only stands in
+  for a session when the MCP endpoint passes it with this process's secret
+  (`personalTokenHeaders`); see [Agent tools](32-agent-tools.md).
 - **Two-factor.** `twoFactor` with TOTP and ten backup codes, issued as `APP_NAME`. A user
   turns it on with their password (`/two-factor/enable` returns the `otpauth://` URI and the
   backup codes) and confirms with a code (`/two-factor/verify-totp`), which sets
@@ -199,12 +203,14 @@ The screens, in `apps/web/src/features/`:
   user can hide (`checklistHidden` in the UI store, per user id), and team, plan and security
   cards. The banner, the verify step and the account page's "send verification email" only
   show when `/api/auth-methods` says the verification email can be sent.
-- **Account** (`account/`, `/account?tab=profile|security|sessions`). Profile: name, email
+- **Account** (`account/`, `/account?tab=profile|security|sessions|tokens`). Profile: name, email
   (verify, change) and deletion. Security: password (or "email me a link to set one" for
   accounts without one), two-factor (password, QR code and secret, confirm a code, then save
   the backup codes), passkeys (add, rename, remove) and connected Google or GitHub accounts.
   Sessions: accounts signed in on this browser (switch, sign out, add) and devices (revoke one
-  or all others).
+  or all others). Tokens (`tokens.tsx`): personal access tokens for the MCP endpoint through
+  `apiKeyClient` (make with a name and expiry, shown once with connect snippets, last used,
+  revoke). How the server accepts them is in [Agent tools](32-agent-tools.md).
 - **App shell** (`shell/`): sidebar with the organisation switcher (`org-switcher.tsx`), user
   menu with account switching and theme (`user-menu.tsx`), and a ⌘K command menu
   (`command-menu.tsx`).

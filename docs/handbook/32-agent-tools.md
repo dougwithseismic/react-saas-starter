@@ -1,6 +1,6 @@
 ---
 title: Agent tools (WebMCP and MCP)
-summary: One registry of server-side tools that browser agents call through WebMCP and other agents call through MCP at POST /api/mcp, scoped to the caller's session, with writes off until an admin turns them on.
+summary: One registry of server-side tools that browser agents call through WebMCP and other agents call through MCP at POST /api/mcp, scoped to the caller's session or personal access token, with writes off until an admin turns them on.
 area: Operate
 order: 32
 ---
@@ -43,8 +43,22 @@ a duplicate name or a non-object input. Inputs are served as JSON Schema draft 2
 (looked up only when a `Cookie` header is sent), the headers and the client address.
 `audienceOf` turns the session into an audience: no session is `public`, `admin` and `viewer`
 roles are `admin`, anyone else signed in is `user`. Viewers are read-only: listing leaves out
-tools that write, and calling one answers 403 `FORBIDDEN`. There is no separate token system; MCP clients
-authenticate with the same session cookie as the browser.
+tools that write, and calling one answers 403 `FORBIDDEN`.
+
+**Personal access tokens (PRD 46).** `POST /api/mcp` also takes `Authorization: Bearer sst_…`, a
+token the user makes in Account → Tokens. Better Auth's API key plugin (`@better-auth/api-key`,
+table `apikey`) stores them hashed. `tokenCaller` in `routes.ts` builds headers with
+`personalTokenHeaders(token)` from `modules/auth/auth.ts`: the token plus a per-process secret
+made at boot. The plugin's `customAPIKeyGetter` only reads a token when that secret is present,
+so a token becomes its user's session inside MCP tool calls (which pass `caller.headers` to
+Better Auth, as `listOrganizations` does) and nowhere else: sent to any other route, or as
+`x-api-key`, it is ignored. A token that is wrong, expired, revoked or whose user is banned gets
+401 with `WWW-Authenticate: Bearer error="invalid_token"`; a bearer value without the `sst_`
+prefix gets the same. Tools run with the user's role, so an admin's token reaches admin tools.
+The plugin's own rate limit is off (the MCP limits apply) and `lastRequest` records the last use.
+Making, changing or revoking a token is refused while impersonating
+(`middleware/admin-security.ts`), and making and revoking one is audited for every user
+(`user.token_created`, `user.token_revoked`, with the token's name and id, never the token).
 
 **Settings.** A row in `agent_tool_settings` overrides a tool's default: `enabled` and an optional
 `description` (up to 1,000 characters; null or empty restores the one in code). Without a row a
@@ -204,24 +218,24 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 
 ### Connect an MCP client
 
-1. Copy the endpoint from Admin → Agents ("Connect an agent"). It is `APP_ORIGIN` plus
-   `/api/mcp`, for example `http://localhost:4300/api/mcp` in development (Vite proxies `/api` to
-   the API on 4301).
-2. Sign in to the app in a browser as the user the agent should act as. Copy the session cookie
-   from the browser's developer tools: `better-auth.session_token` in development,
-   `__Secure-better-auth.session_token` in production.
-3. Add the server to the client as a Streamable HTTP server with a `Cookie` header. For Claude
-   Code: `claude mcp add --transport http my-app http://localhost:4300/api/mcp --header "Cookie: better-auth.session_token=<value>"`.
-   Without the cookie the client sees only the public tools.
-4. The client must not send an `Origin` other than `APP_ORIGIN`. The session lasts until it
-   expires or the user signs out; then copy a fresh cookie.
+1. Sign in as the user the agent should act as and open Account → Tokens. Make a token with a
+   name and an expiry (30 days, 90 days, a year or none).
+2. The token is shown once, with a ready-made Claude Code command and an `mcpServers` JSON block
+   for Cursor and VS Code. The endpoint is `MCP_URL` when set (production:
+   `https://mcp.starter.withseismic.com`), else `APP_ORIGIN` plus `/api/mcp`
+   (`http://localhost:4300/api/mcp` in development). For Claude Code:
+   `claude mcp add --transport http my-app <endpoint> --header "Authorization: Bearer sst_…"`.
+3. Without a token the client sees only the public tools. A session cookie still works too, for
+   a quick local test.
+4. The client must not send an `Origin` other than `APP_ORIGIN`. Revoke the token in Account →
+   Tokens when the agent no longer needs it; it stops working on the next call.
 
 ### Let a coding agent read the handbook
 
 1. An agent working in this repo reads `docs/handbook/*.md` directly. Point it at
    `docs/handbook/00-start-here.md` and `AGENTS.md`; no server is needed.
 2. An agent outside the repo (or one that should see the live reference) connects over MCP as an
-   admin, following "Connect an MCP client" with an admin's cookie. It then has
+   admin, following "Connect an MCP client" with an admin's token. It then has
    `list_handbook_pages`, `read_handbook_page` (`{ "slug": "billing" }`, or `reference` for the
    generated routes, variables, blocks and tools) and `search_handbook` (`{ "q": "webhook" }`).
 3. Without MCP, an admin session can fetch every page as one document from
@@ -241,7 +255,9 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   it that way, and don't put inputs in log lines from handlers.
 - Don't return internal details from a handler error. Throw `AgentToolFailure` with a message
   meant for an agent, or let the service's `HTTPException` be mapped.
-- Don't add API keys or a second token system for agents. Sessions come from Better Auth.
+- Tokens come from Better Auth's API key plugin. Don't hand-roll keys or hashing, and don't
+  accept tokens outside `POST /api/mcp`: `personalTokenHeaders` is the only way one becomes a
+  session.
 - Keep the Origin check on every POST route that runs a tool.
 
 ## Check it
@@ -255,6 +271,12 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   every route and its auth, enable and disable, description overrides on REST and MCP, logging
   without input, the call log and stats, rate limits per user and address, pruning, and hidden
   server errors.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/personal-tokens.test.ts`:
+  a token runs MCP tools as its user and records its last use; it is nobody on other routes; wrong,
+  expired, revoked and banned-user tokens get 401; making and revoking are audited; an
+  impersonating admin can't make one.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/access-tokens.spec.ts`: Account →
+  Tokens with the API stubbed: make, copy the command, revoke, and expiry labels.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/agents.spec.ts`: Admin → Agents with
   the API stubbed, and a fake `document.modelContext` that checks tools register, re-register
   when a writer is enabled, and call the API when executed.

@@ -169,6 +169,13 @@
       "when": 1795924043826,
       "tag": "0023_affiliate-coupons",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795925669642,
+      "tag": "0024_api-keys",
+      "breakpoints": true
     }
   ]
 }
