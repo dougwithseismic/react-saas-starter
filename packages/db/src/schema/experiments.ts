@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   index,
   integer,
   jsonb,
@@ -28,6 +29,12 @@ export const experiments = pgTable(
     status: text("status").notNull(),
     // split or bandit.
     allocation: text("allocation").notNull(),
+    // What a bandit rewards (PRD 53): conversions, or revenue from first
+    // paid invoices. Split tests are always conversions.
+    reward: text("reward").default("conversions").notNull(),
+    // A bandit that learns a best arm per audience (PRD 53): device or
+    // source; null learns one for everyone.
+    context: text("context"),
     // Validated by experimentGoalSchema.
     goal: jsonb("goal").$type<Record<string, unknown>>().notNull(),
     pageId: text("page_id")
@@ -100,6 +107,15 @@ export const experimentAssignments = pgTable(
     // desktop, phone or tablet, from the user agent at assignment (PRD 44);
     // null for visitors assigned before it was recorded.
     device: text("device"),
+    // search, social, direct or other: the visitor's first touch, or the
+    // browser's referrer on a first visit (PRD 53); null before it was
+    // recorded.
+    source: text("source"),
+    // The organisation's first paid invoice net of tax, in the currency's
+    // smallest unit, for revenue bandits (PRD 53). bigint, so a large
+    // invoice in a zero-decimal currency fits.
+    revenue: bigint("revenue", { mode: "number" }),
+    currency: text("currency"),
     assignedAt: at("assigned_at").defaultNow().notNull(),
     convertedAt: at("converted_at"),
   },

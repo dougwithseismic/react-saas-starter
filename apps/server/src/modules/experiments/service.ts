@@ -1,18 +1,21 @@
 import { randomUUID } from "node:crypto";
 import {
   applyExperimentTemplate,
+  banditOnlyProblem,
   controlKey,
   dashboardLimits,
   type EventExperimentGoal,
   type Experiment,
   type ExperimentAction,
   type ExperimentAssignment,
+  type ExperimentContext,
   type ExperimentDashboard,
   type ExperimentDay,
   type ExperimentFlag,
   type ExperimentGoal,
   type ExperimentInsight,
   type ExperimentResults,
+  type ExperimentReward,
   type ExperimentSegment,
   type ExperimentSegmentResults,
   type ExperimentStatus,
@@ -38,8 +41,10 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lte,
+  notInArray,
   or,
   type SQL,
   schema,
@@ -48,12 +53,14 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
+import { visitorSource } from "../analytics/attribution.js";
 import { stepCondition } from "../analytics/metrics.js";
 import { cleanHref, type StoredEvent } from "../analytics/store.js";
 import type { BillingHooks, BillingTransaction } from "../billing/hooks.js";
 import {
+  type Arm,
   armResults,
-  chooseArm,
+  chooseInContext,
   type Random,
   sampleRatioPValue,
 } from "./stats.js";
@@ -67,6 +74,11 @@ import {
   splitTestExperimentIds,
   treeChanges,
 } from "./tree.js";
+
+// Per-variant sums; payers and revenue only in the test's currency.
+type Sum = Required<
+  Pick<Arm, "visitors" | "conversions" | "payers" | "revenue">
+>;
 
 type ExperimentRow = typeof schema.experiments.$inferSelect;
 type VariantRow = typeof schema.experimentVariants.$inferSelect;
@@ -269,17 +281,130 @@ export function createExperiments(
     for (const row of rows) byExperiment.set(row.experimentId, row);
     return byExperiment;
   }
-  async function variantTotals(experimentId: string) {
+  // Visitors, conversions and (for revenue bandits, PRD 53) payers and
+  // revenue per variant, in one query. Revenue counts in one currency per
+  // test: the one most of its payers paid in (ties alphabetically). Payers
+  // in another currency still convert, but add no revenue. With `segment`,
+  // the same sums for that audience come back too, in the same query.
+  async function sumsOf(ids: string[], segment?: SQL) {
+    const byExperiment = new Map<
+      string,
+      {
+        currency: string | null;
+        all: Map<string, Sum>;
+        segment: Map<string, Sum>;
+      }
+    >();
+    if (!ids.length) return byExperiment;
+    const paid = isNotNull(assignments.revenue);
+    const where = (filter: SQL | undefined) =>
+      filter ? sql`filter (where ${filter})` : sql``;
+    const sums = (filter?: SQL) => ({
+      visitors: sql<number>`count(*) ${where(filter)}`.mapWith(Number),
+      conversions:
+        sql<number>`count(${assignments.convertedAt}) ${where(filter)}`.mapWith(
+          Number,
+        ),
+      payers: sql<number>`count(*) ${where(and(paid, filter))}`.mapWith(Number),
+      revenue:
+        sql<number>`coalesce(sum(${assignments.revenue}) ${where(filter)}, 0)`.mapWith(
+          Number,
+        ),
+    });
     const rows = await db
       .select({
+        experimentId: assignments.experimentId,
         variantId: assignments.variantId,
-        visitors: count(),
-        conversions: count(assignments.convertedAt),
+        currency: assignments.currency,
+        all: sums(),
+        segment: sums(segment ?? sql`false`),
       })
       .from(assignments)
-      .where(eq(assignments.experimentId, experimentId))
-      .groupBy(assignments.variantId);
-    return new Map(rows.map((row) => [row.variantId, row]));
+      .where(inArray(assignments.experimentId, ids))
+      .groupBy(
+        assignments.experimentId,
+        assignments.variantId,
+        assignments.currency,
+      );
+    const payersIn = new Map<string, Map<string, number>>();
+    for (const row of rows) {
+      if (!row.currency || !row.all.payers) continue;
+      const byCurrency = payersIn.get(row.experimentId) ?? new Map();
+      byCurrency.set(
+        row.currency,
+        (byCurrency.get(row.currency) ?? 0) + row.all.payers,
+      );
+      payersIn.set(row.experimentId, byCurrency);
+    }
+    for (const id of ids) {
+      const ranked = [...(payersIn.get(id) ?? [])].sort(
+        ([a, x], [b, y]) => y - x || a.localeCompare(b),
+      );
+      byExperiment.set(id, {
+        currency: ranked[0]?.[0] ?? null,
+        all: new Map(),
+        segment: new Map(),
+      });
+    }
+    const add = (
+      into: Map<string, Sum>,
+      row: (typeof rows)[number],
+      part: Sum,
+      counted: boolean,
+    ) => {
+      const sum = into.get(row.variantId) ?? {
+        visitors: 0,
+        conversions: 0,
+        payers: 0,
+        revenue: 0,
+      };
+      sum.visitors += part.visitors;
+      sum.conversions += part.conversions;
+      if (counted) {
+        sum.payers += part.payers;
+        sum.revenue += part.revenue;
+      }
+      into.set(row.variantId, sum);
+    };
+    for (const row of rows) {
+      const found = byExperiment.get(row.experimentId);
+      if (!found) continue;
+      const counted = row.currency !== null && row.currency === found.currency;
+      add(found.all, row, row.all, counted);
+      add(found.segment, row, row.segment, counted);
+    }
+    return byExperiment;
+  }
+  // The arms of a test, in variant order, with revenue for revenue tests.
+  function toArms(
+    list: VariantRow[],
+    sums: Map<string, Sum> | undefined,
+    reward: string,
+  ): Arm[] {
+    return list.map((variant) => {
+      const sum = sums?.get(variant.id);
+      return {
+        id: variant.id,
+        weight: variant.weight,
+        visitors: sum?.visitors ?? 0,
+        conversions: sum?.conversions ?? 0,
+        ...(reward === "revenue"
+          ? { payers: sum?.payers ?? 0, revenue: sum?.revenue ?? 0 }
+          : {}),
+      };
+    });
+  }
+  async function armsOf(
+    experiment: Pick<ExperimentRow, "id" | "reward">,
+    list: VariantRow[],
+    segment?: SQL,
+  ) {
+    const sums = (await sumsOf([experiment.id], segment)).get(experiment.id);
+    return {
+      currency: sums?.currency ?? null,
+      arms: toArms(list, sums?.all, experiment.reward),
+      segment: toArms(list, sums?.segment, experiment.reward),
+    };
   }
 
   function summary(
@@ -294,6 +419,8 @@ export function createExperiments(
       kind: row.kind as ExperimentSummary["kind"],
       status: row.status as ExperimentSummary["status"],
       allocation: row.allocation as ExperimentSummary["allocation"],
+      reward: row.reward as ExperimentReward,
+      context: row.context as ExperimentContext,
       goal: row.goal as ExperimentGoal,
       pageId: row.pageId,
       pageSlug: page.slug,
@@ -437,6 +564,9 @@ export function createExperiments(
         beatControl: arm.beatControl,
         best: arm.best,
         share: arm.share,
+        ...(arm.revenuePerVisitor === undefined
+          ? {}
+          : { revenue: arm.revenue, revenuePerVisitor: arm.revenuePerVisitor }),
       };
     });
   }
@@ -444,20 +574,13 @@ export function createExperiments(
   async function results(id: string): Promise<ExperimentResults> {
     const { experiment } = await findRow(id);
     const list = (await variantsOf([id])).get(id) ?? [];
-    const sums = await variantTotals(id);
-    const { arms, suggestedWinnerId } = armResults(
-      list.map((variant) => ({
-        id: variant.id,
-        weight: variant.weight,
-        visitors: sums.get(variant.id)?.visitors ?? 0,
-        conversions: sums.get(variant.id)?.conversions ?? 0,
-      })),
-      {
-        allocation: experiment.allocation as "split" | "bandit",
-        running: experiment.status === "running",
-        random,
-      },
-    );
+    const { arms: inputs, currency } = await armsOf(experiment, list);
+    const { arms, suggestedWinnerId } = armResults(inputs, {
+      allocation: experiment.allocation as "split" | "bandit",
+      running: experiment.status === "running",
+      random,
+      reward: experiment.reward as ExperimentReward,
+    });
     const visitorDays = await db
       .select({
         date: dayOf(assignments.assignedAt),
@@ -506,6 +629,7 @@ export function createExperiments(
       variants: variantResults(arms, list),
       daily,
       suggestedWinnerId,
+      ...(experiment.reward === "revenue" ? { currency } : {}),
     };
   }
 
@@ -515,11 +639,22 @@ export function createExperiments(
     id: string,
     segment: ExperimentSegment,
   ): Promise<ExperimentSegmentResults> {
-    await findRow(id); // 404 for an unknown test
+    const { experiment } = await findRow(id); // 404 for an unknown test
     const list = (await variantsOf([id])).get(id) ?? [];
+    const reward = experiment.reward as ExperimentReward;
+    const currency =
+      reward === "revenue"
+        ? ((await sumsOf([id])).get(id)?.currency ?? null)
+        : null;
+    const paid = sql`${assignments.revenue} is not null and ${assignments.currency} = ${currency ?? ""}`;
     const counts = {
       visitors: count(),
       conversions: count(assignments.convertedAt),
+      payers: sql<number>`count(*) filter (where ${paid})`.mapWith(Number),
+      revenue:
+        sql<number>`coalesce(sum(${assignments.revenue}) filter (where ${paid}), 0)`.mapWith(
+          Number,
+        ),
     };
     const rows =
       segment === "device"
@@ -534,10 +669,14 @@ export function createExperiments(
               .where(eq(assignments.experimentId, id))
               .groupBy(assignments.variantId, assignments.device)
           ).map((row) => ({ ...row, value: row.device ?? "unknown" }))
-        : (
+        : // The first touch (PRD 44), else the source stored at assignment
+          // from the browser's referrer (PRD 53). Both read the same
+          // referrer, so they agree once the first touch is stored.
+          (
             await db
               .select({
                 variantId: assignments.variantId,
+                source: assignments.source,
                 touched: sql<boolean>`${firstTouches.visitorId} is not null`,
                 referrer: firstTouches.referrer,
                 ...counts,
@@ -550,22 +689,29 @@ export function createExperiments(
               .where(eq(assignments.experimentId, id))
               .groupBy(
                 assignments.variantId,
+                assignments.source,
                 sql`${firstTouches.visitorId} is not null`,
                 firstTouches.referrer,
               )
           ).map((row) => ({
             ...row,
-            value: row.touched ? referrerSource(row.referrer) : "unknown",
+            value: row.touched
+              ? referrerSource(row.referrer)
+              : (row.source ?? "unknown"),
           }));
-    const totals = new Map<
-      string,
-      Map<string, { visitors: number; conversions: number }>
-    >();
+    const totals = new Map<string, Map<string, Sum>>();
     for (const row of rows) {
-      const group = totals.get(row.value) ?? new Map();
-      const sum = group.get(row.variantId) ?? { visitors: 0, conversions: 0 };
+      const group = totals.get(row.value) ?? new Map<string, Sum>();
+      const sum = group.get(row.variantId) ?? {
+        visitors: 0,
+        conversions: 0,
+        payers: 0,
+        revenue: 0,
+      };
       sum.visitors += row.visitors;
       sum.conversions += row.conversions;
+      sum.payers += row.payers;
+      sum.revenue += row.revenue;
       group.set(row.variantId, sum);
       totals.set(row.value, group);
     }
@@ -573,32 +719,53 @@ export function createExperiments(
     const groups = values.flatMap((value) => {
       const group = totals.get(value);
       if (!group) return [];
-      const inputs = list.map((variant) => ({
-        id: variant.id,
-        weight: variant.weight,
-        visitors: group.get(variant.id)?.visitors ?? 0,
-        conversions: group.get(variant.id)?.conversions ?? 0,
-      }));
+      const inputs = toArms(list, group, reward);
       // Shares are the whole test's business; a group only compares arms.
       const { arms } = armResults(inputs, {
         allocation: "split",
         running: false,
         random,
+        reward,
       });
       const live = inputs.filter((arm) => arm.weight > 0);
+      const readable = live.every(
+        (arm) => arm.visitors >= experimentLimits.minVisitors,
+      );
+      const leader = readable
+        ? arms.reduce<(typeof arms)[number] | undefined>(
+            (found, arm, index) =>
+              (inputs[index]?.weight ?? 0) > 0 &&
+              (!found || arm.best > found.best)
+                ? arm
+                : found,
+            undefined,
+          )
+        : undefined;
       return [
         {
           value,
           visitors: inputs.reduce((sum, arm) => sum + arm.visitors, 0),
           conversions: inputs.reduce((sum, arm) => sum + arm.conversions, 0),
-          readable: live.every(
-            (arm) => arm.visitors >= experimentLimits.minVisitors,
-          ),
+          readable,
           variants: variantResults(arms, list),
+          leaderId: leader?.id ?? null,
+          ...(reward === "revenue"
+            ? {
+                revenue: inputs.reduce(
+                  (sum, arm) => sum + (arm.revenue ?? 0),
+                  0,
+                ),
+              }
+            : {}),
         },
       ];
     });
-    return { experimentId: id, segment, groups };
+    return {
+      experimentId: id,
+      segment,
+      groups,
+      ...(reward === "revenue" ? { currency } : {}),
+    };
   }
 
   // Event goals (PRD 32). Running tests with an events goal, kept a few
@@ -773,6 +940,12 @@ export function createExperiments(
         .groupBy(dayOf(assignments.convertedAt)),
     ]);
     const arms = new Map(armRows.map((row) => [row.variantId, row]));
+    // Revenue bandits compare revenue per visitor (PRD 53).
+    const money = await sumsOf(
+      rows
+        .filter((row) => row.experiment.reward === "revenue")
+        .map((row) => row.experiment.id),
+    );
     const position = new Map(days.map((day, index) => [day, index]));
     const trends = new Map<string, number[]>();
     const activity = days.map((date) => ({
@@ -815,18 +988,23 @@ export function createExperiments(
         record.completed += 1;
         if (winnerKey && winnerKey !== controlKey) record.shipped += 1;
       }
-      const inputs = list.map((variant) => ({
-        id: variant.id,
-        weight: variant.weight,
-        visitors: arms.get(variant.id)?.visitors ?? 0,
-        conversions: arms.get(variant.id)?.conversions ?? 0,
-      }));
+      const reward = experiment.reward as ExperimentReward;
+      const inputs: Arm[] =
+        reward === "revenue"
+          ? toArms(list, money.get(experiment.id)?.all, reward)
+          : list.map((variant) => ({
+              id: variant.id,
+              weight: variant.weight,
+              visitors: arms.get(variant.id)?.visitors ?? 0,
+              conversions: arms.get(variant.id)?.conversions ?? 0,
+            }));
       const visitors = inputs.reduce((sum, arm) => sum + arm.visitors, 0);
       const conversions = inputs.reduce((sum, arm) => sum + arm.conversions, 0);
       const { arms: results, suggestedWinnerId } = armResults(inputs, {
         allocation: experiment.allocation as "split" | "bandit",
         running: status === "running",
         random,
+        reward,
       });
       const live = status === "running" || status === "paused";
       const taking = inputs.filter((arm) => arm.weight > 0);
@@ -914,12 +1092,70 @@ export function createExperiments(
     return { days, activity, counts, record, experiments: insights };
   }
 
+  // A new customer's first payment, booked on one assignment per running
+  // revenue test (PRD 53): the earliest of its members' assignments made
+  // before the organisation first subscribed, so a long-standing customer
+  // who sees a test and then renews adds nothing, and a team or a visitor on
+  // two devices is counted once. An organisation with no subscription
+  // stored yet (Stripe sends events in any order) is new.
+  async function creditRevenue(
+    executor: Executor,
+    event: { organizationId: string; currency: string },
+    userIds: string[],
+    net: number,
+  ) {
+    const { subscriptions } = schema;
+    const subscribedAt = sql`(select min(${subscriptions.createdAt}) from ${subscriptions} where ${subscriptions.organizationId} = ${event.organizationId})`;
+    const credited = executor
+      .select({ id: assignments.experimentId })
+      .from(assignments)
+      .where(
+        and(
+          inArray(assignments.userId, userIds),
+          isNotNull(assignments.revenue),
+        ),
+      );
+    const firsts = await executor
+      .selectDistinctOn([assignments.experimentId], { id: assignments.id })
+      .from(assignments)
+      .innerJoin(experiments, eq(experiments.id, assignments.experimentId))
+      .where(
+        and(
+          inArray(assignments.userId, userIds),
+          eq(experiments.status, "running"),
+          eq(experiments.reward, "revenue"),
+          sql`(${subscribedAt} is null or ${assignments.assignedAt} <= ${subscribedAt})`,
+          notInArray(assignments.experimentId, credited),
+        ),
+      )
+      .orderBy(
+        assignments.experimentId,
+        asc(assignments.assignedAt),
+        asc(assignments.id),
+      );
+    if (!firsts.length) return;
+    await executor
+      .update(assignments)
+      .set({ revenue: net, currency: event.currency.toLowerCase() })
+      .where(
+        and(
+          inArray(
+            assignments.id,
+            firsts.map((row) => row.id),
+          ),
+          isNull(assignments.revenue),
+        ),
+      );
+  }
+
   const hooks: BillingHooks = {
     invoicePaid: [
       // An organisation's first payment credits its members' assignments,
       // once each. A trial's first invoice is for nothing, so any paid
       // invoice counts, whatever its billing reason. It runs in a savepoint
       // and never throws: experiments must not fail a Stripe webhook.
+      // Revenue bandits (PRD 53) also book the payment net of tax, once per
+      // organisation and test (see creditRevenue).
       async (event, tx) => {
         if (event.amountPaid <= 0) return;
         try {
@@ -928,11 +1164,11 @@ export function createExperiments(
               .select({ userId: schema.member.userId })
               .from(schema.member)
               .where(eq(schema.member.organizationId, event.organizationId));
-            await convertUsers(
-              savepoint,
-              members.map((row) => row.userId),
-              "subscribe",
-            );
+            const userIds = members.map((row) => row.userId);
+            await convertUsers(savepoint, userIds, "subscribe");
+            const net = Math.max(0, event.amountPaid - event.tax);
+            if (userIds.length && net > 0)
+              await creditRevenue(savepoint, event, userIds, net);
           });
         } catch (error) {
           logger.warn(
@@ -1031,6 +1267,8 @@ export function createExperiments(
           kind,
           status: "draft",
           allocation: input.allocation,
+          reward: input.reward,
+          context: input.context,
           goal,
           pageId: page.id,
           ...schedule,
@@ -1063,10 +1301,31 @@ export function createExperiments(
       const draft = experiment.status === "draft";
       if (input.variants && !draft)
         throw conflict("Variants are locked once the test has started");
-      if ((input.goal || input.allocation) && !draft)
+      const banditSettings =
+        input.reward !== undefined || input.context !== undefined;
+      if ((input.goal || input.allocation || banditSettings) && !draft)
         throw conflict(
           "The goal and allocation are locked once the test has started",
         );
+      // Switching a draft to a fixed split drops its bandit settings; asking
+      // a split test to reward revenue or learn per audience is refused.
+      const allocation = input.allocation ?? experiment.allocation;
+      const bandit =
+        allocation === "bandit"
+          ? {
+              reward: input.reward ?? (experiment.reward as ExperimentReward),
+              context:
+                input.context === undefined
+                  ? (experiment.context as ExperimentContext)
+                  : input.context,
+            }
+          : { reward: "conversions" as const, context: null };
+      const problem = banditOnlyProblem({
+        allocation: allocation as "split" | "bandit",
+        reward: input.reward,
+        context: input.context,
+      });
+      if (problem) throw invalid(problem);
       if (input.startsAt !== undefined && !draft)
         throw conflict("The test has started, so its start is fixed");
       if (input.endsAt !== undefined && experiment.status === "completed")
@@ -1099,6 +1358,7 @@ export function createExperiments(
               : { hypothesis: input.hypothesis }),
             ...(input.goal ? { goal: input.goal } : {}),
             ...(input.allocation ? { allocation: input.allocation } : {}),
+            ...(input.allocation || banditSettings ? bandit : {}),
             ...(input.startsAt === undefined
               ? {}
               : { startsAt: schedule.startsAt }),
@@ -1106,7 +1366,8 @@ export function createExperiments(
             updatedAt: at,
           })
           .where(eq(experiments.id, id));
-        const locked = input.variants || input.goal || input.allocation;
+        const locked =
+          input.variants || input.goal || input.allocation || banditSettings;
         if (locked) {
           // Still a draft: a start in the meantime locks these.
           const [row] = await tx
@@ -1178,6 +1439,8 @@ export function createExperiments(
           kind: experiment.kind,
           status: "draft",
           allocation: experiment.allocation,
+          reward: experiment.reward,
+          context: experiment.context,
           goal: experiment.goal,
           pageId: experiment.pageId,
           createdBy: actorId,
@@ -1407,6 +1670,8 @@ export function createExperiments(
       admin: boolean;
       /** desktop, phone or tablet, from the user agent (PRD 44). */
       device?: string | null;
+      /** The browser's referrer, for a first visit with no first touch yet. */
+      referrer?: string | null;
     }): Promise<ExperimentAssignment[]> {
       const ids = [...new Set(input.experimentIds)];
       if (!ids.length) return [];
@@ -1433,6 +1698,13 @@ export function createExperiments(
                 ),
               )
           : [];
+      // Where the visitor came from (PRD 53), looked up once and only for a
+      // new assignment: the first touch, or on a first visit (the first
+      // touch is stored after this) the referrer the browser sent, as
+      // personalisation decides it.
+      let source: string | undefined;
+      const sourceOf = async () =>
+        (source ??= await visitorSource(db, input.visitorId, input.referrer));
       const result: ExperimentAssignment[] = [];
       for (const id of ids) {
         const experiment = rows.find((row) => row.id === id);
@@ -1492,19 +1764,40 @@ export function createExperiments(
           answer(byId(stored.variantId), goal);
           continue;
         }
-        const sums =
-          experiment.allocation === "bandit"
-            ? await variantTotals(id)
-            : new Map<string, { visitors: number; conversions: number }>();
-        const arm = chooseArm(
-          list.map((variant) => ({
-            id: variant.id,
-            weight: variant.weight,
-            visitors: sums.get(variant.id)?.visitors ?? 0,
-            conversions: sums.get(variant.id)?.conversions ?? 0,
-          })),
-          experiment.allocation as "split" | "bandit",
+        const visitorSource = await sourceOf();
+        const allocation = experiment.allocation as "split" | "bandit";
+        const bandit = allocation === "bandit";
+        // A contextual bandit learns from the visitor's own audience once it
+        // has enough data, and from everyone until then (PRD 53).
+        const context = bandit
+          ? (experiment.context as ExperimentContext)
+          : null;
+        const value =
+          context === "device"
+            ? (input.device ?? null)
+            : context === "source"
+              ? visitorSource
+              : null;
+        // One query for everyone and, when learning per audience, the
+        // visitor's own audience; a split test needs no numbers.
+        const audience =
+          context && value
+            ? eq(
+                context === "device" ? assignments.device : assignments.source,
+                value,
+              )
+            : undefined;
+        const sums = bandit
+          ? await armsOf(experiment, list, audience)
+          : { arms: toArms(list, undefined, "conversions"), segment: null };
+        const { arm } = chooseInContext(
+          sums.arms,
+          audience ? sums.segment : null,
+          allocation,
           random,
+          {
+            reward: experiment.reward as ExperimentReward,
+          },
         );
         const pick = byId(arm?.id) ?? control;
         await db
@@ -1516,6 +1809,7 @@ export function createExperiments(
             visitorId: input.visitorId,
             userId,
             device: input.device ?? null,
+            source: visitorSource,
             assignedAt: now(),
           })
           .onConflictDoNothing({

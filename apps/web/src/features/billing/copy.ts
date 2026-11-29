@@ -11,11 +11,18 @@ export const formatDate = (value: string) => dateFormat.format(new Date(value));
 // Stripe amounts are in the currency's smallest unit as Stripe counts it
 // (cents for USD, yen for JPY), which isn't always Intl's: 500 ISK from
 // Stripe is 5 krónur.
-export function formatMoney(amount: number, currency: string) {
+// precise keeps two more decimals below ten minor units, for small averages
+// such as revenue per visitor, which would otherwise round to the same
+// figure ("$0.00" for both 0.3¢ and 0.4¢).
+export function formatMoney(amount: number, currency: string, precise = false) {
+  const decimals = currencyDecimals(currency);
   return new Intl.NumberFormat(undefined, {
     style: "currency",
     currency: currency.toUpperCase(),
-  }).format(amount / 10 ** currencyDecimals(currency));
+    ...(precise && Math.abs(amount) < 10
+      ? { minimumFractionDigits: decimals, maximumFractionDigits: decimals + 2 }
+      : {}),
+  }).format(amount / 10 ** decimals);
 }
 
 const featureNames: Record<Feature, string> = {

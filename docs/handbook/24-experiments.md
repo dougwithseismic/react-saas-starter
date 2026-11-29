@@ -32,6 +32,14 @@ keeping its edits. Compare shows two variants side by side, at desktop or phone 
 Admin → Experiments opens on a dashboard: tests running, visitors and conversions over 30 days,
 how many finished tests shipped a variant, and a "Needs a decision" list.
 
+A multi-armed bandit has two more choices (PRD 53). **Reward**: Conversions (the goal) or
+Revenue, the money each new customer's first payment brings in after tax, read from billing. A
+revenue bandit sends more visitors to the variant that earns the most per visitor, and its
+results add revenue and revenue per visitor. **Learn per**: Everyone, Device or Source. A
+contextual bandit learns a best variant for each device (or each source) once that audience has
+enough visitors, and the results say "Best for phones: Variant B". Fixed splits always count
+conversions for everyone.
+
 ## How it works
 
 **Two kinds of test** (`experimentKindSchema`):
@@ -50,7 +58,8 @@ named arms make 25/25/25/25. Page tests and template tests refuse `arms` (400). 
 
 **Lifecycle.** `draft` → `running` → `paused` ↔ `running` → `completed`. Start needs the page
 published. A block test also needs a published `SplitTest` with an arm for every variant.
-Variants, goal and allocation can change only in `draft`; later changes are 409. Pausing keeps
+Variants, goal, allocation, reward and context can change only in `draft`; later changes are
+409. Pausing keeps
 showing returning visitors their variant and assigns nobody new. Completing records a winner, or
 none to keep the control. Each action is guarded by the current status in the `WHERE`, so two
 admins acting at once can't both succeed.
@@ -87,6 +96,11 @@ year, no personal data. It stores one row per experiment and visitor in
   cached page response still names it, assign answers with its winner (or the control).
 - Assign and convert are rate limited to 120 requests a minute per client address
   (`publicLimit` in `routes.ts`).
+- Each new assignment stores `device` (from the user agent) and `source` (PRD 53): the
+  visitor's first touch grouped by `referrerSource`, or on a first visit, before the first touch
+  is stored, the `referrer` host the browser sends with assign (`referrerHost` in
+  `runtime.ts`, `document.referrer` when it is another site). Personalisation decides source the
+  same way (`referrerHostOf` in contracts).
 
 **Allocation** (`chooseArm` in `stats.ts`):
 
@@ -94,6 +108,22 @@ year, no personal data. It stores one row per experiment and visitor in
 - `bandit`: by weight during a warm-up, until every arm taking traffic has
   `experimentLimits.minVisitors` (100). Then Thompson sampling: one draw from each arm's
   Beta(1 + conversions, 1 + visitors − conversions) posterior, highest wins.
+
+**Reward** (`experiments.reward`, `conversions` or `revenue`, PRD 53). A revenue bandit draws
+revenue per visitor instead (`sampleRevenuePerVisitor`): a payment rate p from Beta(1 + payers,
+1 + visitors − payers), times an expected order value 1/λ, where order values are taken as
+exponential with rate λ ~ Gamma(2 + payers, m + revenue). The prior Gamma(2, m), with m the
+order value pooled over the arms (`orderValuePrior`, 1 before anyone paid), expects the pooled
+mean and weighs about one order. Payers and revenue come from `experiment_assignments.revenue`
+and `currency`, in the test's currency: the one most of its payers paid in (ties
+alphabetically). Payers in another currency still convert but add no revenue, so their arm is
+judged as if they hadn't paid. With `conversions` nothing changes from before.
+
+**Context** (`experiments.context`, `device`, `source` or null, PRD 53;
+`chooseInContext`). Assign reads the totals of the visitor's own audience (assignments with the
+same `device`, or the same stored `source`) and samples from those once every arm taking
+traffic has `minVisitors` there. Until then, or when the audience isn't known, it chooses from
+the whole test (by weight while the whole test warms up). One dimension at a time.
 
 **Statistics** (`armResults` in `stats.ts`, computed on every results request):
 
@@ -103,6 +133,7 @@ year, no personal data. It stores one row per experiment and visitor in
 | Uplift | `(rate − controlRate) / controlRate`; null for the control or a zero control rate |
 | Chance to beat the control, chance to be best | Monte Carlo, 20,000 draws over the Beta posteriors (`chances`). Arms at weight 0 are left out |
 | Share | The weight; for a running bandit past warm-up, the arm's chance to be best |
+| Revenue, revenue per visitor | Revenue bandits only: first payments net of tax in the test's currency (minor units), and that over visitors. Uplift, the chances and the suggested winner then compare revenue per visitor; the rate and its interval stay the conversion rate. `results.currency` names the currency |
 | Sample ratio mismatch | Chi-square test of visitors against weights (`sampleRatioPValue`, `chiSquareTail`) |
 
 **How a winner is suggested.** `suggestedWinnerId` is set when every arm taking traffic has at
@@ -116,12 +147,18 @@ dashboard flags as ready, and `runSchedule` posts when a test reaches its end da
 `GET /api/admin/experiments/{id}/segments?segment=device|source`, PRD 44). The same
 per-variant numbers, split into groups. Device (`desktop`, `phone`, `tablet`) is stored on each
 assignment from the user agent (`deviceClass` in contracts); source is the visitor's first-touch
-referrer grouped as `search`, `social`, `direct` or `other` (`referrerSource`). Visitors assigned
-before PRD 44, or with no first visit recorded, are `unknown`. Each group runs `armResults` like
+referrer grouped as `search`, `social`, `direct` or `other` (`referrerSource`), or the source
+stored at assignment when no first touch was recorded. Visitors assigned before PRD 44 with
+neither are `unknown`. Each group runs `armResults` like
 the whole test (as a fixed split, since traffic shares belong to the whole test) and is
 `readable` only when every arm taking traffic has `minVisitors` (100) in it; the page hides the
 chance meters for a group that isn't. The page compares readable groups where one arm is at least
 80% likely to be best (`clearLead` in `segments.tsx`) and says when their leaders differ. No winner is suggested per group.
+Each readable group carries `leaderId`, its arm most likely to be best; for a contextual bandit
+that is the arm the group is steered to, and "Best per audience" (`AudienceLeaders`) lists it
+for each group of the test's dimension, or says the group is still splitting traffic. Verdict
+applies `clearLead` to the same `leaderId`, so the two never name different leaders. By audience
+opens on that dimension. Revenue tests add revenue per group and per visitor.
 
 **Showing a variant to an audience** (PRD 49, `modules/personalisation`). Once a page test is
 completed, each readable group whose leader isn't the control offers "Show <variant> to
@@ -316,6 +353,8 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/server/src/modules/personalisation/`: `createPageRules` (`list`, `create`, `remove`, `match`) and `pageRuleRoutes`; `packages/contracts/src/page-rules.ts` for the audiences and DTOs; `packages/db/src/schema/page-rules.ts` and `0026_page-rules.sql` for `page_rules`.
 - `apps/web/src/features/experiments/audience-rules.tsx`: `ShowToAudience` and `PageAudiences`; `personaliseOptions` in `features/site/queries.ts`.
 - `packages/db/drizzle/0022_assignment-device.sql`: `experiment_assignments.device`.
+- `packages/db/drizzle/0028_revenue-bandits.sql`: `experiments.reward` and `context`,
+  `experiment_assignments.source`, `revenue` (bigint, minor units) and `currency`.
 - `apps/web/src/features/experiments/schedule.tsx`: `ScheduleFields` (start and stop, length chips) and the datetime-local helpers.
 - `packages/db/drizzle/0021_scheduled-experiments.sql`: `experiments.starts_at` and `ends_at`.
 - `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
@@ -330,7 +369,8 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 2. Admin → Experiments → New experiment. Start from a template (then write the new headline,
    button label or highlight label) or a blank test. Choose a name, a hypothesis, the page, what
    to test ("The whole page" or "One section", blank tests only), the goal events, and the
-   allocation ("Fixed split" or "Multi-armed bandit"). Check "How long it takes", which starts
+   allocation ("Fixed split" or "Multi-armed bandit"). A bandit also takes a Reward
+   (Conversions or Revenue) and Learn per (Everyone, Device or Source). Check "How long it takes", which starts
    from the page's measured rate, before you commit to a lift.
 3. Page test: on the detail page, click **Edit page** beside Variant B (or Edit Variant B in the
    list's Actions menu). It opens the full editor on that variant's copy of the page; make the
@@ -385,8 +425,9 @@ code. The four older goal types are kept only for tests made before; don't add m
 
 ## Rules
 
-- Variants, goal and allocation never change after start. Editing a running test mixes two
-  versions into one result.
+- Variants, goal, allocation, reward and context never change after start. Editing a running
+  test mixes two versions into one result. Reward and context are bandit settings: a fixed split
+  asked for either is 400, and switching a draft to a fixed split resets them.
 - Bots and admins are never assigned or counted. Keep `isBot` and the `admin` check in
   `assign` and `convert`.
 - One conversion per visitor per test: `convert` and `convertUsers` only update rows where
@@ -397,7 +438,12 @@ code. The four older goal types are kept only for tests made before; don't add m
 - Bots and admins always get the published page from `POST /api/site/personalise`.
 - Statistics and flags are computed on the server. The browser only displays them.
 - Experiments must never fail a Stripe webhook or a sign-up. Billing state is written only by
-  Stripe's webhook; the experiments hook only reads members and marks conversions.
+  Stripe's webhook; the experiments hook only reads members, marks conversions and, for running
+  revenue tests, books a new customer's first payment net of tax (`amountPaid − tax`) and its
+  currency on one assignment per organisation and test (`creditRevenue`: the earliest made
+  before the organisation's first subscription), in the same savepoint. A later invoice, a
+  renewal of a customer who subscribed before seeing the test, or a second member or device
+  never adds to it.
 - Every `/api/admin/experiments` route goes through `requireAdmin`.
 - Templates find their target on the server, against the published page, never from the
   browser's copy. A page without the target is refused, not given an unchanged Variant B.
@@ -408,7 +454,8 @@ code. The four older goal types are kept only for tests made before; don't add m
 pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/experiment-templates.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/revenue-bandits.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
@@ -418,6 +465,16 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   `linkGoal`, `sameTree`, `copyName`, `treeChanges` and `fieldLabel` (a variant's edits in
   words, outermost blocks only), and `mergeTrees` (page changes come in, the variant wins a
   clash and it is counted, removals and moves are kept).
+- `revenue-bandits.test.ts` covers the order-value prior, the revenue posterior and its draws,
+  a revenue bandit following paid amounts where conversions point the other way, conversions
+  behaving exactly as before, steering per audience with the fallback to the whole test (and to
+  weights), revenue results, and reward and context refused for a fixed split.
+- `experiment-revenue.test.ts` (database) covers reward and context on create, update, the
+  split reset, duplicate and the 409 lock; the source stored from the sent referrer and from the
+  first touch; a contextual bandit steering visitors from social and from search to different
+  arms and a thin audience following the whole test; `leaderId` per group; and first-invoice
+  revenue net of tax through the signed `invoice.paid` fixture (a renewal changes nothing, a
+  payer in another currency adds no revenue).
 - `experiment-segments.test.ts` splits a running test by device and by source (desktop from
   search, phones from social, older visitors unknown), checks the totals, conversions and that
   each group's chances sum to one, a thin group isn't readable, and 404 for an unknown test.
@@ -438,7 +495,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   Delete for, links Compare and duplicates a test from its Actions menu; and that a test is
   scheduled on the New experiment page (the next whole hour, a 28-day stop), says when it
   starts, and drops its stop from the Setup panel; and that By audience names different leaders,
-  hides the chance for a thin group, and keeps Source in the address across a reload. Every test runs at
+  hides the chance for a thin group, and keeps Source in the address across a reload; that a bandit
+  sends Reward: Revenue and Learn per: Source from the New experiment page; and that a revenue
+  bandit shows revenue per visitor, "Best for phones: Variant B" and its settings read-only. Every test runs at
   desktop and phone sizes.
 - The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
   previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the

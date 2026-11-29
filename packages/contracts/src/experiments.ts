@@ -35,6 +35,36 @@ export type ExperimentStatus = z.infer<typeof experimentStatusSchema>;
 export const experimentAllocationSchema = z.enum(["split", "bandit"]);
 export type ExperimentAllocation = z.infer<typeof experimentAllocationSchema>;
 
+// Results split by who the visitors are (PRD 44). Device comes from the user
+// agent when the visitor is assigned; source from where they first arrived
+// (first-touch attribution). Visitors from before either was recorded show
+// as unknown.
+export const experimentSegmentSchema = z.enum(["device", "source"]);
+export type ExperimentSegment = z.infer<typeof experimentSegmentSchema>;
+
+// What a bandit rewards (PRD 53): conversions of the goal, or revenue from
+// the organisation's first paid invoice, net of tax. Split tests always
+// count conversions.
+export const experimentRewardSchema = z.enum(["conversions", "revenue"]);
+export type ExperimentReward = z.infer<typeof experimentRewardSchema>;
+// A bandit that learns a best arm per audience: one dimension at a time,
+// or null for one best arm for everyone (PRD 53).
+export const experimentContextSchema = experimentSegmentSchema.nullable();
+export type ExperimentContext = z.infer<typeof experimentContextSchema>;
+
+/** Reward and context are bandit settings; a split test keeps the defaults. */
+export function banditOnlyProblem(value: {
+  allocation: ExperimentAllocation;
+  reward?: ExperimentReward;
+  context?: ExperimentContext;
+}): string | null {
+  if (value.allocation === "bandit") return null;
+  if (value.reward && value.reward !== "conversions")
+    return "Only a multi-armed bandit can reward revenue";
+  if (value.context) return "Only a multi-armed bandit can learn per audience";
+  return null;
+}
+
 // click: a link whose address starts with value. visit: a page at the path.
 // signup and subscribe are recorded by the server. events: registered events.
 export const experimentGoalSchema = z.discriminatedUnion("type", [
@@ -167,6 +197,10 @@ export const experimentSummarySchema = z.object({
   kind: experimentKindSchema,
   status: experimentStatusSchema,
   allocation: experimentAllocationSchema,
+  // Bandit settings (PRD 53); a response from before them reads as the
+  // defaults.
+  reward: experimentRewardSchema.default("conversions"),
+  context: experimentContextSchema.default(null),
   goal: experimentGoalSchema,
   pageId: z.string(),
   pageSlug: z.string(),
@@ -200,28 +234,41 @@ export type ExperimentList = z.infer<typeof experimentListSchema>;
 // to clear it. The server runs the schedule every few minutes.
 const experimentScheduleTime = z.iso.datetime({ offset: true }).nullable();
 
-export const experimentCreateSchema = z.object({
-  name: z.string().trim().min(1).max(experimentLimits.name),
-  hypothesis: z.string().trim().max(experimentLimits.hypothesis).default(""),
-  kind: experimentKindSchema,
-  pageId: z.string().min(1).max(200),
-  goal: experimentGoalSchema,
-  allocation: experimentAllocationSchema.default("split"),
-  /** Start from a template: a page test whose Variant B is already changed. */
-  template: experimentTemplateInputSchema.optional(),
-  /**
-   * The arms after the control, by name (PRD 52: one per written variant);
-   * one-section tests only. Without it there is one, "Variant B". Traffic is
-   * split evenly.
-   */
-  arms: z
-    .array(z.string().trim().min(1).max(60))
-    .min(1)
-    .max(experimentLimits.variants - 1)
-    .optional(),
-  startsAt: experimentScheduleTime.optional(),
-  endsAt: experimentScheduleTime.optional(),
-});
+export const experimentCreateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(experimentLimits.name),
+    hypothesis: z.string().trim().max(experimentLimits.hypothesis).default(""),
+    kind: experimentKindSchema,
+    pageId: z.string().min(1).max(200),
+    goal: experimentGoalSchema,
+    allocation: experimentAllocationSchema.default("split"),
+    /** Bandits only (PRD 53). */
+    reward: experimentRewardSchema.default("conversions"),
+    context: experimentContextSchema.default(null),
+    /** Start from a template: a page test whose Variant B is already changed. */
+    template: experimentTemplateInputSchema.optional(),
+    /**
+     * The arms after the control, by name (PRD 52: one per written variant);
+     * one-section tests only. Without it there is one, "Variant B". Traffic is
+     * split evenly.
+     */
+    arms: z
+      .array(z.string().trim().min(1).max(60))
+      .min(1)
+      .max(experimentLimits.variants - 1)
+      .optional(),
+    startsAt: experimentScheduleTime.optional(),
+    endsAt: experimentScheduleTime.optional(),
+  })
+  .superRefine((value, ctx) => {
+    const problem = banditOnlyProblem(value);
+    if (problem)
+      ctx.addIssue({
+        code: "custom",
+        message: problem,
+        path: [value.context ? "context" : "reward"],
+      });
+  });
 export type ExperimentCreate = z.input<typeof experimentCreateSchema>;
 
 // Variants can change only while the experiment is a draft. The start can
@@ -232,6 +279,8 @@ export const experimentUpdateSchema = z
     hypothesis: z.string().trim().max(experimentLimits.hypothesis),
     goal: experimentGoalSchema,
     allocation: experimentAllocationSchema,
+    reward: experimentRewardSchema,
+    context: experimentContextSchema,
     variants: experimentVariantsInputSchema,
     startsAt: experimentScheduleTime,
     endsAt: experimentScheduleTime,
@@ -294,6 +343,11 @@ export const variantResultSchema = z.object({
   best: z.number(),
   // Share of new visitors this arm gets now (weights, or the bandit's).
   share: z.number(),
+  // Revenue bandits only (PRD 53): first payments net of tax in the test's
+  // currency, in its smallest unit, and that over visitors. best and
+  // beatControl are then about revenue per visitor.
+  revenue: z.number().int().optional(),
+  revenuePerVisitor: z.number().optional(),
 });
 export type VariantResult = z.infer<typeof variantResultSchema>;
 
@@ -311,15 +365,12 @@ export const experimentResultsSchema = z.object({
   daily: z.array(experimentDaySchema),
   // The variant to ship once past the thresholds; null until then.
   suggestedWinnerId: z.string().nullable(),
+  // Revenue bandits: the currency most payers paid in, which revenue is
+  // counted in (lowercase ISO code); null before anyone paid.
+  currency: z.string().nullable().optional(),
 });
 export type ExperimentResults = z.infer<typeof experimentResultsSchema>;
 
-// Results split by who the visitors are (PRD 44). Device comes from the user
-// agent when the visitor is assigned; source from where they first arrived
-// (first-touch attribution). Visitors from before either was recorded show
-// as unknown.
-export const experimentSegmentSchema = z.enum(["device", "source"]);
-export type ExperimentSegment = z.infer<typeof experimentSegmentSchema>;
 export const experimentSegmentValues = {
   device: ["desktop", "phone", "tablet", "unknown"],
   source: ["search", "social", "direct", "other", "unknown"],
@@ -351,6 +402,16 @@ const searchHosts =
 const socialHosts =
   /(^|\.)(t\.co|twitter\.com|x\.com|facebook\.com|fb\.com|instagram\.com|linkedin\.com|lnkd\.in|reddit\.com|youtube\.com|youtu\.be|tiktok\.com|threads\.net|bsky\.app|pinterest\.[a-z.]+|news\.ycombinator\.com|mastodon\.[a-z.]+)$/i;
 
+/** A host from a stored or sent referrer, which may be a whole address. */
+export function referrerHostOf(referrer: string | null | undefined) {
+  if (!referrer) return null;
+  try {
+    return referrer.includes("://") ? new URL(referrer).hostname : referrer;
+  } catch {
+    return null;
+  }
+}
+
 /** Where a first visit came from, by the referring host. */
 export function referrerSource(
   host: string | null | undefined,
@@ -368,6 +429,11 @@ export const experimentSegmentGroupSchema = z.object({
   // Every arm taking traffic has at least experimentLimits.minVisitors.
   readable: z.boolean(),
   variants: z.array(variantResultSchema),
+  // Revenue bandits: the group's revenue in the test's currency.
+  revenue: z.number().int().optional(),
+  // A readable group's arm most likely to be best: for a test that learns
+  // per this audience, the arm the bandit steers the group to (PRD 53).
+  leaderId: z.string().nullable().optional(),
 });
 export type ExperimentSegmentGroup = z.infer<
   typeof experimentSegmentGroupSchema
@@ -376,6 +442,7 @@ export const experimentSegmentResultsSchema = z.object({
   experimentId: z.string(),
   segment: experimentSegmentSchema,
   groups: z.array(experimentSegmentGroupSchema),
+  currency: z.string().nullable().optional(),
 });
 export type ExperimentSegmentResults = z.infer<
   typeof experimentSegmentResultsSchema
@@ -391,6 +458,9 @@ export const experimentAssignRequestSchema = z.object({
   experimentIds: z.array(z.string().max(100)).max(experimentLimits.perPage),
   // Admins only: show a variant without counting the visit.
   preview: z.record(z.string().max(100), variantKeySchema).optional(),
+  // document.referrer's host, for a first visit with no first touch yet:
+  // where the visitor came from, for tests that learn per source (PRD 53).
+  referrer: z.string().max(253).nullable().optional(),
 });
 export type ExperimentAssignRequest = z.infer<
   typeof experimentAssignRequestSchema

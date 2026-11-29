@@ -15,6 +15,7 @@ import {
   assignOptions,
   experimentIdsFor,
   previewFromSearch,
+  referrerHost,
 } from "../experiments/runtime";
 
 export type SiteResult = (SitePage & { missing: boolean }) | null;
@@ -57,16 +58,6 @@ export const siteOptions = (path: string) =>
     queryFn: ({ signal }) => fetchSite(path, signal),
     staleTime: 60_000,
   });
-
-/** Where this visit came from, when it's another site (PRD 49). */
-function referrerHost() {
-  try {
-    const host = document.referrer ? new URL(document.referrer).hostname : "";
-    return host && host !== window.location.hostname ? host : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * What this visitor's audience is shown on a page instead of the published

@@ -488,8 +488,18 @@ test("results split by device show where the leaders differ", async ({
       "segment",
     ) as keyof typeof groups;
     asked.push(segment);
+    // The server names each readable group's most likely best arm.
+    const withLeaders = groups[segment].map((group) => {
+      const top = [...group.variants].sort((x, y) => y.best - x.best)[0] as
+        | { variantId?: string }
+        | undefined;
+      return {
+        ...group,
+        leaderId: group.readable ? (top?.variantId ?? null) : null,
+      };
+    });
     return route.fulfill({
-      json: { experimentId: "exp_1", segment, groups: groups[segment] },
+      json: { experimentId: "exp_1", segment, groups: withLeaders },
     });
   });
   await page.goto("/admin/experiments/exp_1");
@@ -511,6 +521,165 @@ test("results split by device show where the leaders differ", async ({
   // The choice is in the address, so a reload keeps it.
   await page.reload();
   await expect(audience.getByRole("region", { name: "Search" })).toBeVisible();
+});
+
+test("a bandit can reward revenue and learn per source", async ({ page }) => {
+  const actions = await adminApi(page, "draft");
+  await page.goto("/admin/experiments/new");
+  await page.getByLabel("Name", { exact: true }).fill("Plans that pay");
+  const traffic = page.getByRole("region", { name: "Traffic" });
+  // Bandit settings appear only for a bandit.
+  await expect(traffic.getByRole("radiogroup", { name: "Reward" })).toHaveCount(
+    0,
+  );
+  await traffic.getByRole("radio", { name: "Multi-armed bandit" }).click();
+  await expect(
+    traffic.getByText(
+      "Favours the variant whose visitors reach the goal most often.",
+    ),
+  ).toBeVisible();
+  await expect(
+    traffic.getByText("Learns one best variant for all visitors."),
+  ).toBeVisible();
+  await traffic.getByRole("radio", { name: "Revenue" }).click();
+  await expect(
+    traffic.getByText(/the most money per visitor, from each new customer/),
+  ).toBeVisible();
+  await traffic.getByRole("radio", { name: "Source" }).click();
+  await expect(
+    traffic.getByText(/best variant for visitors from search, social/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
+  expect(actions).toEqual([
+    {
+      created: expect.objectContaining({
+        name: "Plans that pay",
+        allocation: "bandit",
+        reward: "revenue",
+        context: "source",
+      }),
+    },
+  ]);
+});
+
+test("a revenue bandit shows money per visitor and the best variant per device", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  const test = {
+    ...experiment("running"),
+    allocation: "bandit",
+    reward: "revenue",
+    context: "device",
+  };
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: test }),
+  );
+  const [control, variant] = results.variants;
+  await page.route("**/api/admin/experiments/exp_1/results", (route) =>
+    route.fulfill({
+      json: {
+        ...results,
+        currency: "usd",
+        variants: [
+          { ...control, revenue: 3000, revenuePerVisitor: 3000 / 320 },
+          {
+            ...variant,
+            revenue: 8000,
+            revenuePerVisitor: 8000 / 320,
+            uplift: 8000 / 3000 - 1,
+          },
+        ],
+      },
+    }),
+  );
+  const arm = (
+    variantId: string,
+    visitors: number,
+    best: number,
+    revenue: number,
+  ) => ({
+    ...results.variants.find((entry) => entry.variantId === variantId),
+    visitors,
+    best,
+    revenue,
+    revenuePerVisitor: revenue / visitors,
+  });
+  await page.route("**/api/admin/experiments/exp_1/segments*", (route) =>
+    route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        segment: "device",
+        currency: "usd",
+        groups: [
+          {
+            value: "desktop",
+            visitors: 400,
+            conversions: 30,
+            readable: true,
+            leaderId: "var_a",
+            revenue: 6000,
+            variants: [
+              arm("var_a", 200, 0.7, 4000),
+              arm("var_b", 200, 0.3, 2000),
+            ],
+          },
+          {
+            value: "phone",
+            visitors: 220,
+            conversions: 24,
+            readable: true,
+            leaderId: "var_b",
+            revenue: 4400,
+            variants: [
+              arm("var_a", 110, 0.04, 400),
+              arm("var_b", 110, 0.96, 4000),
+            ],
+          },
+          {
+            value: "tablet",
+            visitors: 20,
+            conversions: 2,
+            readable: false,
+            leaderId: null,
+            revenue: 0,
+            variants: [arm("var_a", 10, 0.5, 0), arm("var_b", 10, 0.5, 0)],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/admin/experiments/exp_1");
+  await expect(page.getByText("for revenue per visitor")).toBeVisible();
+  await expect(page.getByText("Revenue per visitor").first()).toBeVisible();
+  await expect(page.getByRole("cell", { name: "$80.00" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "$0.25" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "+166.7%" })).toBeVisible();
+  // Each device's own best variant, and a thin one still splitting traffic.
+  const leaders = page.getByRole("region", { name: "Best per audience" });
+  await expect(leaders).toContainText("Best for phones: Variant B");
+  await expect(leaders).toContainText("Best for desktop: Control");
+  await expect(leaders).toContainText(
+    "Tablet: splitting traffic until each variant has 100 visitors here",
+  );
+  // By audience opens on the dimension the bandit learns on, in money.
+  const audience = page.getByRole("region", { name: "By audience" });
+  await expect(
+    audience
+      .getByRole("region", { name: "Phone" })
+      .getByText(/\$0\.36 a visitor/),
+  ).toBeVisible();
+  // The settings are read-only once the test runs.
+  const setup = page.getByRole("complementary", { name: "Setup" });
+  const reward = setup.getByRole("radiogroup", { name: "Reward" });
+  await expect(reward.getByRole("radio", { name: "Revenue" })).toBeChecked();
+  await expect(reward.getByRole("radio", { name: "Revenue" })).toBeDisabled();
+  await expect(
+    setup
+      .getByRole("radiogroup", { name: "Learn per" })
+      .getByRole("radio", { name: "Device" }),
+  ).toBeChecked();
 });
 
 test("a draft whose variant is still the page asks before starting", async ({
@@ -1229,7 +1398,9 @@ test("visitors see the variant they're assigned and a click goal counts once", a
     page.getByRole("heading", { level: 1, name: "Ship this week" }),
   ).toBeVisible();
   await expect(page.getByText("Start your trial")).toHaveCount(0);
-  expect(assigns).toEqual([{ experimentIds: ["exp_block"] }]);
+  // A first visit says where it came from (nowhere, here), for tests that
+  // learn per source.
+  expect(assigns).toEqual([{ experimentIds: ["exp_block"], referrer: null }]);
   await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL(/\/sign-up/);
   await page.goBack();
@@ -1310,6 +1481,7 @@ test("a finished test's winner for one audience keeps showing to it", async ({
             visitors: 400,
             conversions: 40,
             readable: true,
+            leaderId: "var_b",
             variants: [arm("var_a", 200, 0.04), arm("var_b", 200, 0.96)],
           },
           {
@@ -1317,6 +1489,7 @@ test("a finished test's winner for one audience keeps showing to it", async ({
             visitors: 400,
             conversions: 40,
             readable: true,
+            leaderId: "var_a",
             variants: [arm("var_a", 200, 0.92), arm("var_b", 200, 0.08)],
           },
         ],

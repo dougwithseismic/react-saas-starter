@@ -2,6 +2,17 @@
 
 ## 2026-11-29
 
+### Bandits that chase revenue, and learn what works for each audience (PRD 53) · New
+- A multi-armed bandit can now reward revenue instead of conversions: it sends more visitors to
+  the variant that brings in the most money per visitor, counted from each new customer's first
+  payment after tax. Other testing tools only see events; this reads your own billing.
+- It can also learn per device or per source: phones can get one variant and visitors from search
+  another. Each audience splits its own traffic until every variant has enough visitors in it.
+- Results show revenue and revenue per visitor for each variant, and say which variant is best for
+  each audience ("Best for phones: Variant B").
+- Try it: Admin → Experiments → New experiment, choose Multi-armed bandit, then Reward: Revenue and
+  Learn per: Device.
+
 ### Write test variants with AI, right in the editor (PRD 52) · New
 - Select a section, say what to try ("shorter", "lead with the price") and get up to four
   rewrites of its text, each with a name and why it might win.

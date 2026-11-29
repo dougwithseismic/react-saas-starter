@@ -1,4 +1,8 @@
-import { type ExperimentAllocation, experimentLimits } from "@repo/contracts";
+import {
+  type ExperimentAllocation,
+  type ExperimentReward,
+  experimentLimits,
+} from "@repo/contracts";
 
 // The statistics behind experiment results and the bandit. Pure functions;
 // anything random takes the generator, so tests can fix the sequence.
@@ -10,7 +14,13 @@ export type Arm = {
   weight: number;
   visitors: number;
   conversions: number;
+  // Revenue bandits (PRD 53): visitors whose organisation paid in the
+  // test's currency, and the sum of those first payments (minor units).
+  payers?: number;
+  revenue?: number;
 };
+
+type Counts = Pick<Arm, "visitors" | "conversions" | "payers" | "revenue">;
 
 const z95 = 1.959963984540054;
 
@@ -87,25 +97,85 @@ const posterior = (arm: Pick<Arm, "visitors" | "conversions">) =>
   ] as const;
 
 /**
- * Monte Carlo over the arms' Beta posteriors: the chance each arm is best,
- * and the chance each beats the arm at controlIndex (null for the control).
+ * The prior on the rate λ of an exponential order value: Gamma(2, mean),
+ * where mean is the pooled order value over the arms given (1 before anyone
+ * paid). Its expected order value, mean / (2 − 1), is the pooled mean, and it
+ * weighs about as much as one order, so a few real payments outweigh it.
+ */
+export function orderValuePrior(arms: Counts[]) {
+  const payers = arms.reduce((sum, arm) => sum + (arm.payers ?? 0), 0);
+  const revenue = arms.reduce((sum, arm) => sum + (arm.revenue ?? 0), 0);
+  return { shape: 2, rate: payers > 0 && revenue > 0 ? revenue / payers : 1 };
+}
+export type OrderValuePrior = ReturnType<typeof orderValuePrior>;
+
+/**
+ * The posterior of an arm's revenue per visitor (PRD 53): its payment rate,
+ * Beta(1 + payers, 1 + visitors − payers), times its expected order value
+ * 1/λ, with λ ~ Gamma(shape + payers, rate + revenue). mean is the posterior
+ * mean of revenue per visitor.
+ */
+export function revenuePosterior(arm: Counts, prior: OrderValuePrior) {
+  const payers = arm.payers ?? 0;
+  const revenue = arm.revenue ?? 0;
+  const payment = [1 + payers, 1 + Math.max(0, arm.visitors - payers)] as const;
+  const order = [prior.shape + payers, prior.rate + revenue] as const;
+  return {
+    payment,
+    order,
+    mean:
+      (payment[0] / (payment[0] + payment[1])) * (order[1] / (order[0] - 1)),
+  };
+}
+
+/** One Thompson draw of an arm's revenue per visitor. */
+export function sampleRevenuePerVisitor(
+  arm: Counts,
+  prior: OrderValuePrior,
+  random: Random,
+) {
+  const { payment, order } = revenuePosterior(arm, prior);
+  const paying = sampleBeta(payment[0], payment[1], random);
+  // λ ~ Gamma(shape, rate) is Gamma(shape, 1) / rate; the mean order is 1/λ.
+  const lambda = sampleGamma(order[0], random) / order[1];
+  return paying / lambda;
+}
+
+/** A draw from each arm's posterior of the reward, by index. */
+function sampler(arms: Counts[], reward: ExperimentReward) {
+  if (reward === "revenue") {
+    const prior = orderValuePrior(arms);
+    return (index: number, random: Random) =>
+      sampleRevenuePerVisitor(arms[index] as Counts, prior, random);
+  }
+  const params = arms.map(posterior);
+  return (index: number, random: Random) => {
+    const [a, b] = params[index] as readonly [number, number];
+    return sampleBeta(a, b, random);
+  };
+}
+
+/**
+ * Monte Carlo over the arms' posteriors: the chance each arm is best, and
+ * the chance each beats the arm at controlIndex (null for the control). By
+ * conversion rate (Beta posteriors), or by revenue per visitor.
  */
 export function chances(
-  arms: Pick<Arm, "visitors" | "conversions">[],
+  arms: Counts[],
   random: Random,
   draws = 20_000,
   controlIndex = 0,
+  reward: ExperimentReward = "conversions",
 ) {
   const best = arms.map(() => 0);
   const beat = arms.map(() => 0);
   if (arms.length === 0) return { best, beatControl: [] as (number | null)[] };
-  const params = arms.map(posterior);
+  const draw1 = sampler(arms, reward);
   const sample = arms.map(() => 0);
   for (let draw = 0; draw < draws; draw++) {
     let top = 0;
     for (let index = 0; index < arms.length; index++) {
-      const [a, b] = params[index] as readonly [number, number];
-      sample[index] = sampleBeta(a, b, random);
+      sample[index] = draw1(index, random);
       if ((sample[index] as number) > (sample[top] as number)) top = index;
     }
     best[top] = (best[top] as number) + 1;
@@ -145,29 +215,61 @@ function byWeight(arms: Arm[], random: Random) {
 /**
  * The arm a new visitor gets. Split: by weight. Bandit: by weight until
  * every arm taking traffic has minVisitors, then Thompson sampling, one
- * draw from each arm's posterior, highest wins. Arms with weight 0 never
- * get new visitors.
+ * draw from each arm's posterior of the reward (conversion rate, or revenue
+ * per visitor), highest wins. Arms with weight 0 never get new visitors.
  */
 export function chooseArm(
   arms: Arm[],
   allocation: ExperimentAllocation,
   random: Random,
   minVisitors: number = experimentLimits.minVisitors,
+  reward: ExperimentReward = "conversions",
 ): Arm | undefined {
   if (allocation === "split" || warmingUp(arms, minVisitors))
     return byWeight(arms, random);
+  const draw1 = sampler(arms, reward);
   let chosen: Arm | undefined;
   let top = -1;
-  for (const arm of arms) {
-    if (arm.weight <= 0) continue;
-    const [a, b] = posterior(arm);
-    const draw = sampleBeta(a, b, random);
+  arms.forEach((arm, index) => {
+    if (arm.weight <= 0) return;
+    const draw = draw1(index, random);
     if (draw > top) {
       top = draw;
       chosen = arm;
     }
-  }
+  });
   return chosen ?? arms[0];
+}
+
+/**
+ * A contextual bandit's choice (PRD 53): the visitor's own audience decides,
+ * splitting by weight until every arm taking traffic has minVisitors in it
+ * and Thompson sampling after. Falling back to the whole test while an
+ * audience warms up would starve it: sampling sends most traffic to the
+ * overall leader, so the other arms would rarely reach minVisitors there.
+ * segment is null when the visitor's audience isn't known, and then the
+ * whole test decides. from says which was used.
+ */
+export function chooseInContext(
+  overall: Arm[],
+  segment: Arm[] | null,
+  allocation: ExperimentAllocation,
+  random: Random,
+  options: { minVisitors?: number; reward?: ExperimentReward } = {},
+): { arm: Arm | undefined; from: "segment" | "overall" } {
+  const minVisitors = options.minVisitors ?? experimentLimits.minVisitors;
+  const from =
+    allocation === "bandit" && segment?.length ? "segment" : "overall";
+  return {
+    arm: chooseArm(
+      from === "segment" ? (segment as Arm[]) : overall,
+      allocation,
+      random,
+      minVisitors,
+      options.reward,
+    ),
+    from,
+  };
 }
 
 export type ArmResult = {
@@ -181,6 +283,8 @@ export type ArmResult = {
   beatControl: number | null;
   best: number;
   share: number;
+  revenue?: number;
+  revenuePerVisitor?: number;
 };
 
 /**
@@ -199,15 +303,18 @@ export function armResults(
     draws?: number;
     minVisitors?: number;
     winnerChance?: number;
+    /** revenue: chances and uplift are on revenue per visitor (PRD 53). */
+    reward?: ExperimentReward;
   },
 ) {
+  const reward = options.reward ?? "conversions";
   const minVisitors = options.minVisitors ?? experimentLimits.minVisitors;
   const winnerChance = options.winnerChance ?? experimentLimits.winnerChance;
   // Only arms taking traffic compete: an arm at weight 0 gets no new
   // visitors, so it is never best, never compared and never suggested.
   const live = arms.filter((arm) => arm.weight > 0);
   const controlLive = (arms[0]?.weight ?? 0) > 0;
-  const liveChances = chances(live, options.random, options.draws);
+  const liveChances = chances(live, options.random, options.draws, 0, reward);
   const best = arms.map((arm) => {
     const index = live.indexOf(arm);
     return index < 0 ? 0 : (liveChances.best[index] as number);
@@ -223,21 +330,28 @@ export function armResults(
   const shares = arms.map((arm, index) =>
     bandit ? (best[index] as number) : Math.max(0, arm.weight) / 100,
   );
-  const controlRate = arms[0]?.visitors
-    ? (arms[0].conversions as number) / arms[0].visitors
-    : 0;
+  const rateOf = (arm: Arm | undefined) =>
+    arm?.visitors ? arm.conversions / arm.visitors : 0;
+  const perVisitor = (arm: Arm | undefined) =>
+    arm?.visitors ? (arm.revenue ?? 0) / arm.visitors : 0;
+  // What uplift compares: the conversion rate, or revenue per visitor.
+  const measure = reward === "revenue" ? perVisitor : rateOf;
+  const controlMeasure = measure(arms[0]);
   const results: ArmResult[] = arms.map((arm, index) => {
-    const rate = arm.visitors > 0 ? arm.conversions / arm.visitors : 0;
+    const rate = rateOf(arm);
     return {
       id: arm.id,
       visitors: arm.visitors,
       conversions: arm.conversions,
       rate,
       ...wilson(arm.conversions, arm.visitors),
-      uplift: index === 0 ? null : uplift(rate, controlRate),
+      uplift: index === 0 ? null : uplift(measure(arm), controlMeasure),
       beatControl: beatControl[index] ?? null,
       best: best[index] as number,
       share: shares[index] as number,
+      ...(reward === "revenue"
+        ? { revenue: arm.revenue ?? 0, revenuePerVisitor: perVisitor(arm) }
+        : {}),
     };
   });
   const enough =

@@ -13,23 +13,12 @@ import {
   type PageRule,
   type PageRuleCreate,
   type PageRuleSegment,
-  referrerSource,
 } from "@repo/contracts";
 import { and, type Database, desc, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { visitorSource } from "../analytics/attribution.js";
 
-const { pageRules, pages, experiments, experimentVariants, firstTouches } =
-  schema;
-
-/** A host from a stored or sent referrer, which may be a whole address. */
-function hostOf(referrer: string | null | undefined) {
-  if (!referrer) return null;
-  try {
-    return referrer.includes("://") ? new URL(referrer).hostname : referrer;
-  } catch {
-    return null;
-  }
-}
+const { pageRules, pages, experiments, experimentVariants } = schema;
 
 export function createPageRules(db: Database) {
   async function list(where: { pageId?: string; experimentId?: string }) {
@@ -174,23 +163,9 @@ export function createPageRules(db: Database) {
         .where(eq(pages.slug, input.slug))
         .orderBy(desc(pageRules.createdAt));
       if (!rules.length || !rules[0]?.published) return none;
-      let source: string | null = null;
-      const sourceOf = async () => {
-        if (source) return source;
-        const [touch] = input.visitorId
-          ? await db
-              .select({ referrer: firstTouches.referrer })
-              .from(firstTouches)
-              .where(eq(firstTouches.visitorId, input.visitorId))
-              .limit(1)
-          : [];
-        // A first visit has no first touch yet; the browser's referrer
-        // says where it came from.
-        source = referrerSource(
-          hostOf(touch ? touch.referrer : (input.referrer ?? null)),
-        );
-        return source;
-      };
+      let source: string | undefined;
+      const sourceOf = async () =>
+        (source ??= await visitorSource(db, input.visitorId, input.referrer));
       for (const rule of rules) {
         const value =
           rule.segment === "device" ? input.device : await sourceOf();

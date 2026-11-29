@@ -1,7 +1,9 @@
 import {
   describeGoal,
   type Experiment,
+  type ExperimentContext,
   type ExperimentGoal,
+  type ExperimentReward,
   type ExperimentSegment,
   type ExperimentStatus,
   type ExperimentVariant,
@@ -115,6 +117,42 @@ export function goalCopy(goal: ExperimentGoal) {
       return describeGoal(goal);
   }
 }
+
+// A bandit's reward and audience (PRD 53), in the words the pages use.
+export const rewardCopy: Record<
+  ExperimentReward,
+  { label: string; line: string }
+> = {
+  conversions: {
+    label: "Conversions",
+    line: "Favours the variant whose visitors reach the goal most often.",
+  },
+  revenue: {
+    label: "Revenue",
+    line: "Favours the variant that brings in the most money per visitor, from each new customer's first payment (after tax).",
+  },
+};
+export const contextOptions = ["everyone", "device", "source"] as const;
+export type ContextOption = (typeof contextOptions)[number];
+export const contextOption = (context: ExperimentContext): ContextOption =>
+  context ?? "everyone";
+export const contextCopy: Record<
+  ContextOption,
+  { label: string; line: string }
+> = {
+  everyone: {
+    label: "Everyone",
+    line: "Learns one best variant for all visitors.",
+  },
+  device: {
+    label: "Device",
+    line: "Learns a best variant for desktop, phone and tablet separately, each splitting its own visitors until every variant has enough of them.",
+  },
+  source: {
+    label: "Source",
+    line: "Learns a best variant for visitors from search, social, other sites and direct, each splitting its own visitors until every variant has enough of them.",
+  },
+};
 
 export const percent = (value: number, digits = 1) =>
   `${(value * 100).toFixed(digits)}%`;
