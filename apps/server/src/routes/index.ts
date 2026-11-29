@@ -127,6 +127,9 @@ export function apiRoutes(
       "/sign-up",
       "/sign-in",
     ]);
+  // Country targeting (PRD 61): the header named in Site settings.
+  const countryHeader = () =>
+    siteSettings.current().then((saved) => saved.countryHeader);
   const translations = createPageTranslations(db, {
     languages: () => siteSettings.current(),
   });
@@ -146,7 +149,10 @@ export function apiRoutes(
     .route("/api", auditRoutes(auth, audit))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
-    .route("/api", pageRuleRoutes(auth, pageRules, env))
+    .route(
+      "/api",
+      pageRuleRoutes(auth, pageRules, env, undefined, countryHeader),
+    )
     .route(
       "/api",
       pageRoutes(auth, pages, site, redirects, {
@@ -168,7 +174,10 @@ export function apiRoutes(
         siteName: env.APP_NAME,
       }),
     )
-    .route("/api", experimentRoutes(auth, experiments, env))
+    .route(
+      "/api",
+      experimentRoutes(auth, experiments, env, undefined, countryHeader),
+    )
     .route(
       "/api",
       analyticsRoutes(auth, events, createMetrics(db), env, attribution),

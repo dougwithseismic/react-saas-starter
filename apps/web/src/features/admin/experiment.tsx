@@ -464,7 +464,7 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             {experiment.allocation !== "bandit"
               ? "Share of new visitors"
               : experiment.context
-                ? `Share of new visitors now, across everyone (each ${experiment.context === "device" ? "device" : "source"} gets its own once it has enough visitors)`
+                ? `Share of new visitors now, across everyone (each ${experiment.context} gets its own once it has enough visitors)`
                 : "Share of new visitors now (the bandit moves it toward the variants that are winning)"}
           </span>
           <ShareBar

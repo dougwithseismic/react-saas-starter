@@ -1,6 +1,7 @@
 /*
  * Personalisation (PRD 49): a page shows a tested variant to one audience
- * (a device, or where visitors first came from) without running the test.
+ * (a device, where visitors first came from, or a country, PRD 61) without
+ * running the test.
  * Rules are made from a finished page test; the variant's content is copied
  * so the audience keeps seeing what won.
  */
@@ -152,6 +153,8 @@ export function createPageRules(db: Database) {
       admin: boolean;
       device: DeviceClass;
       referrer?: string | null;
+      /** From the proxy's country header (PRD 61); null without it. */
+      country?: string | null;
     }): Promise<PagePersonalise> {
       const none = { ruleId: null, content: null };
       if (input.bot || input.admin) return none;
@@ -173,7 +176,11 @@ export function createPageRules(db: Database) {
         (source ??= await visitorSource(db, input.visitorId, input.referrer));
       for (const rule of rules) {
         const value =
-          rule.segment === "device" ? input.device : await sourceOf();
+          rule.segment === "device"
+            ? input.device
+            : rule.segment === "country"
+              ? (input.country ?? null)
+              : await sourceOf();
         if (value === rule.value)
           return { ruleId: rule.id, content: rule.content as PageContent };
       }

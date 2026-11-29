@@ -32,8 +32,8 @@ export const experiments = pgTable(
     // What a bandit rewards (PRD 53): conversions, or revenue from first
     // paid invoices. Split tests are always conversions.
     reward: text("reward").default("conversions").notNull(),
-    // A bandit that learns a best arm per audience (PRD 53): device or
-    // source; null learns one for everyone.
+    // A bandit that learns a best arm per audience (PRD 53): device,
+    // source or country (PRD 61); null learns one for everyone.
     context: text("context"),
     // Validated by experimentGoalSchema.
     goal: jsonb("goal").$type<Record<string, unknown>>().notNull(),
@@ -111,6 +111,9 @@ export const experimentAssignments = pgTable(
     // browser's referrer on a first visit (PRD 53); null before it was
     // recorded.
     source: text("source"),
+    // ISO 3166-1 alpha-2, from the proxy's country header named in Site
+    // settings (PRD 61); null without the header or before it was recorded.
+    country: text("country"),
     // The organisation's first paid invoice net of tax, in the currency's
     // smallest unit, for revenue bandits (PRD 53). bigint, so a large
     // invoice in a zero-decimal currency fits.

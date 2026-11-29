@@ -1,6 +1,11 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  countryHeaderHosts,
+  normaliseCountry,
   pageRedirectListSchema,
+  type SiteCountry,
+  siteCountryInputSchema,
+  siteCountrySchema,
   siteLanguage,
   siteLanguagesInputSchema,
   siteLanguagesSchema,
@@ -45,6 +50,7 @@ export function siteSettingsRoutes(
     updatedAt,
     defaultLanguage: _default,
     languages: _languages,
+    countryHeader: _countryHeader,
     ...saved
   }: StoredSettings) => ({
     ...saved,
@@ -60,6 +66,27 @@ export function siteSettingsRoutes(
     languages,
     updatedAt: updatedAt?.toISOString() ?? null,
   });
+  // The header, and what the admin's own request carries, so the card can
+  // say whether it works before any visitor is counted.
+  const country = (saved: StoredSettings, headers: Headers): SiteCountry => {
+    const read = (name: string) => {
+      try {
+        return normaliseCountry(headers.get(name));
+      } catch {
+        return null;
+      }
+    };
+    return {
+      header: saved.countryHeader,
+      updatedAt: saved.updatedAt?.toISOString() ?? null,
+      yours: {
+        country: saved.countryHeader ? read(saved.countryHeader) : null,
+        present: countryHeaderHosts
+          .map((host) => host.header)
+          .filter((name) => headers.has(name)),
+      },
+    };
+  };
   return app
     .openapi(
       createRoute({
@@ -183,6 +210,55 @@ export function siteSettingsRoutes(
           200,
         );
       },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/site/country",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The request header the site's proxy puts the visitor's country in (empty is off), and what the admin's own request carries",
+            content: json(siteCountrySchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(country(await settings.current(), c.req.raw.headers), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/site/country",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(siteCountryInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Saves the country header. New assignments record the country from it, and tests and audience rules can use it; empty turns it off.",
+            content: json(siteCountrySchema),
+          },
+          400: errorResponse("Not a header name"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          country(
+            await settings.saveCountry(
+              c.get("session").user.id,
+              c.req.valid("json"),
+            ),
+            c.req.raw.headers,
+          ),
+          200,
+        ),
     )
     .openapi(
       createRoute({

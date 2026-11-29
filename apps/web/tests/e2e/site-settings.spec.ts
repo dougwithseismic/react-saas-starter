@@ -151,3 +151,77 @@ test("an admin names the site, previews its link, verifies Search Console and dr
   await expect(page.getByText(/No redirects yet/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("an admin names the country header for their host and sees it arrive", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedInAdmin(page);
+  // The page's other cards, untouched here.
+  await page.route("**/api/admin/site/settings", (route) =>
+    route.fulfill({
+      json: {
+        name: "Acme",
+        summary: "",
+        shareImage: "",
+        robots: "",
+        googleVerification: "",
+        updatedAt: now,
+        defaults: { name: "Acme", summary: "" },
+      },
+    }),
+  );
+  await page.route("**/api/admin/site/redirects*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/admin/site/languages", (route) =>
+    route.fulfill({
+      json: { defaultLanguage: "en", languages: [], updatedAt: null },
+    }),
+  );
+  let country = {
+    header: "",
+    updatedAt: null as string | null,
+    yours: { country: "DE" as string | null, present: ["cf-ipcountry"] },
+  };
+  const saves: unknown[] = [];
+  await page.route("**/api/admin/site/country", async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      saves.push(body);
+      country = { ...country, ...body, updatedAt: now };
+    }
+    await route.fulfill({ json: country });
+  });
+
+  await page.goto("/admin/site#countries");
+  const card = page.locator("#countries");
+  await expect(card.getByRole("heading", { name: "Countries" })).toBeVisible();
+  await expect(card).toContainText("Railway");
+  // The admin's own request carries Cloudflare's header: offered, not saved.
+  await expect(card).toContainText("Your request carries cf-ipcountry");
+  const save = card.getByRole("button", { name: "Save country header" });
+  await expect(save).toBeDisabled();
+
+  // A name that isn't a header is refused before saving.
+  const input = card.getByLabel("Country header");
+  await input.fill("cf ipcountry");
+  await expect(save).toBeDisabled();
+
+  const cloudflare = card.getByRole("button", { name: "Cloudflare" });
+  await cloudflare.click();
+  await expect(input).toHaveValue("cf-ipcountry");
+  await expect(cloudflare).toHaveAttribute("aria-pressed", "true");
+  await save.click();
+  await expect(
+    page.getByText("New visitors are counted by country from cf-ipcountry."),
+  ).toBeVisible();
+  expect(saves).toEqual([{ header: "cf-ipcountry" }]);
+  await expect(card).toContainText("Working: your own request says");
+  await expect(card).toContainText("Germany");
+  await expect(card).not.toContainText("Your request carries");
+  await card.scrollIntoViewIfNeeded();
+  await card.screenshot({ path: testInfo.outputPath("site-countries.png") });
+  expect(errors).toEqual([]);
+});

@@ -159,6 +159,39 @@ test("the overview points to what's left, and Setup says what to do next", async
   await expect.poll(stub.calls).toBeGreaterThan(before);
 });
 
+test("Setup says how to turn on country targeting for each host", async ({
+  page,
+}, testInfo) => {
+  const country = item({
+    id: "country",
+    group: "Site",
+    title: "Country targeting",
+    status: "optional",
+    detail: "Off: visitors' country isn't recorded",
+    unlocks:
+      "Results by country, variants shown to a country, and bandits that learn per country.",
+    step: "Name your host's country header in Admin → Site settings → Countries: cf-ipcountry on Cloudflare, x-vercel-ip-country on Vercel, cloudfront-viewer-country on CloudFront. Railway's edge sends none, so put Cloudflare's proxy in front of a Railway domain first.",
+    handbook: { slug: "experiments", heading: "turn-on-country-targeting" },
+  });
+  await admin(page, { items: [...items, country], done: 1, missing: 2 });
+  await page.goto("/admin/setup");
+  const row = page
+    .getByRole("list", { name: "Site" })
+    .getByRole("listitem", { name: "Country targeting" });
+  await expect(row).toContainText("Optional");
+  await expect(row).toContainText("cf-ipcountry on Cloudflare");
+  await expect(row).toContainText("x-vercel-ip-country on Vercel");
+  await expect(row).toContainText("Railway's edge sends none");
+  await expect(
+    row.getByRole("link", { name: "How to set it up" }),
+  ).toHaveAttribute(
+    "href",
+    "/admin/docs/experiments#turn-on-country-targeting",
+  );
+  await row.scrollIntoViewIfNeeded();
+  await row.screenshot({ path: testInfo.outputPath("setup-country.png") });
+});
+
 test("with nothing needed left, the overview stays quiet", async ({ page }) => {
   await admin(page, {
     items: items.map((entry) =>

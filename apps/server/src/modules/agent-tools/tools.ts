@@ -879,7 +879,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     defineTool({
       name: "show_variant_to_audience",
       title: "Show a variant to an audience",
-      description: `Shows a finished page test's variant to one audience from now on, without testing: a device (${pageRuleAudiences.device.join(", ")}) or a source (${pageRuleAudiences.source.join(", ")}). Replaces any rule for the same page and audience. Use get_experiment_results to pick the variant.`,
+      description: `Shows a finished page test's variant to one audience from now on, without testing: a device (${pageRuleAudiences.device.join(", ")}) a source (${pageRuleAudiences.source.join(", ")}) or a country (a two-letter ISO code such as DE; the site needs a country header in Site settings). Replaces any rule for the same page and audience. Use get_experiment_results to pick the variant.`,
       audience: "admin",
       input: pageRuleCreateSchema,
       annotations: writes,

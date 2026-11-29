@@ -51,6 +51,7 @@ export * from "./audit.js";
 export * from "./auth.js";
 export * from "./billing.js";
 export * from "./changelog.js";
+export * from "./countries.js";
 export * from "./docs.js";
 export * from "./experiment-templates.js";
 export * from "./experiments.js";

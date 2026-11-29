@@ -91,6 +91,7 @@ export function createSetup(db: Database, env: SetupEnv) {
         db
           .select({
             googleVerification: schema.siteSettings.googleVerification,
+            countryHeader: schema.siteSettings.countryHeader,
           })
           .from(schema.siteSettings)
           .where(eq(schema.siteSettings.id, "site"))
@@ -331,6 +332,23 @@ export function createSetup(db: Database, env: SetupEnv) {
           ? null
           : "Paste the verification tag in Admin → Site settings, or verify by DNS.",
         handbook: guide("1. Search Console", "content-roadmap"),
+      });
+      // Country targeting (PRD 61): done once a country header is named.
+      const countryHeader = settings[0]?.countryHeader ?? "";
+      add({
+        id: "country",
+        group: "Site",
+        title: "Country targeting",
+        status: countryHeader ? "done" : "optional",
+        detail: countryHeader
+          ? `Reading ${countryHeader}`
+          : "Off: visitors' country isn't recorded",
+        unlocks:
+          "Results by country, variants shown to a country, and bandits that learn per country.",
+        step: countryHeader
+          ? null
+          : "Name your host's country header in Admin → Site settings → Countries: cf-ipcountry on Cloudflare, x-vercel-ip-country on Vercel, cloudfront-viewer-country on CloudFront. Railway's edge sends none, so put Cloudflare's proxy in front of a Railway domain first.",
+        handbook: guide("Turn on country targeting", "experiments"),
       });
       add({
         id: "analytics",

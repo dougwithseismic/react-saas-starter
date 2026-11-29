@@ -297,7 +297,9 @@ environment and the database:
 | Marketing site | the home page isn't installed or published | `pages` (`slug = 'home'`) |
 
 Optional: audience emails, the magic link, Google and GitHub, the demo login, the Search Console
-tag (`site_settings`), PostHog, `MCP_URL` and "Connect an agent" (done once an admin has a
+tag (`site_settings`), country targeting (done once a country header is named in
+`site_settings.country_header`; its step names the header for Cloudflare, Vercel and CloudFront,
+and says Railway sends none, PRD 61), PostHog, `MCP_URL` and "Connect an agent" (done once an admin has a
 personal access token in `apikey`, or an agent has called a tool over MCP in `agent_tool_calls`).
 Keys and secrets are only ever reported as set or not, never their values, and nothing calls Stripe or Loops. Viewers can read it like the rest of
 the panel. To add an item, push one more `add({...})` in `checklist()` with a handbook slug and

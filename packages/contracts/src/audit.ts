@@ -32,6 +32,8 @@ export const auditActions = {
   "site.redirect_removed": "Stopped a redirect",
   // Localised pages (PRD 54).
   "site.languages_updated": "Changed the site's languages",
+  // Country targeting (PRD 61).
+  "site.country_updated": "Changed the country header",
   "page.translation_created": "Started a translation",
   "page.translation_updated": "Edited a translation",
   "page.translation_published": "Published a translation",

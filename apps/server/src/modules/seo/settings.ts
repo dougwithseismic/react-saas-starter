@@ -5,6 +5,7 @@
  */
 import {
   defaultSiteLanguages,
+  type SiteCountryInput,
   type SiteLanguagesInput,
   type SiteSettingsInput,
   siteLanguage,
@@ -21,7 +22,11 @@ const empty: SiteSettingsInput = {
 };
 
 export type StoredSettings = SiteSettingsInput &
-  SiteLanguagesInput & { updatedAt: Date | null };
+  SiteLanguagesInput & {
+    /** Country targeting (PRD 61): the proxy's country header, or empty. */
+    countryHeader: string;
+    updatedAt: Date | null;
+  };
 
 // Codes saved before a language left the list are dropped, never served.
 function knownLanguages(row: { defaultLanguage: string; languages: string[] }) {
@@ -42,7 +47,13 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
   let last: { at: number; value: Promise<StoredSettings> } | null = null;
   async function load(): Promise<StoredSettings> {
     const [row] = await db.select().from(table).where(eq(table.id, rowId));
-    if (!row) return { ...empty, ...defaultSiteLanguages, updatedAt: null };
+    if (!row)
+      return {
+        ...empty,
+        ...defaultSiteLanguages,
+        countryHeader: "",
+        updatedAt: null,
+      };
     return {
       name: row.name,
       summary: row.summary,
@@ -50,6 +61,7 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       robots: row.robots,
       googleVerification: row.googleVerification,
       ...knownLanguages(row),
+      countryHeader: row.countryHeader,
       updatedAt: row.updatedAt,
     };
   }
@@ -66,6 +78,20 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
     },
     async save(actorId: string, input: SiteSettingsInput) {
       const values = { ...input, updatedBy: actorId, updatedAt: new Date() };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** The country header (PRD 61); the other settings are left alone. */
+    async saveCountry(actorId: string, input: SiteCountryInput) {
+      const values = {
+        countryHeader: input.header,
+        updatedBy: actorId,
+        updatedAt: new Date(),
+      };
       await db
         .insert(table)
         .values({ id: rowId, ...values })

@@ -135,6 +135,9 @@ export const siteSettings = pgTable("site_settings", {
   // the other languages, each served under its own prefix.
   defaultLanguage: text("default_language").default("en").notNull(),
   languages: jsonb("languages").$type<string[]>().default([]).notNull(),
+  // Country targeting (PRD 61): the request header the site's proxy puts
+  // the visitor's country in, such as cf-ipcountry. Empty is off.
+  countryHeader: text("country_header").default("").notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

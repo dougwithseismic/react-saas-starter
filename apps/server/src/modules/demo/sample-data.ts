@@ -81,6 +81,31 @@ const utcDay = (date: Date) =>
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
   );
 
+// Where the sample's visitors are (PRD 61), as cumulative shares, so the
+// By audience table has big markets and a tail added up as Other.
+const sampleCountries = [
+  ["US", 0.36],
+  ["GB", 0.5],
+  ["DE", 0.61],
+  ["CA", 0.69],
+  ["FR", 0.76],
+  ["AU", 0.81],
+  ["NL", 0.85],
+  ["IN", 0.88],
+  ["SE", 0.9],
+  ["ES", 0.92],
+  ["BR", 0.94],
+  ["JP", 0.96],
+  ["IE", 0.98],
+  ["NZ", 1],
+] as const;
+// Spread evenly by visitor number, so the random sequence (and every other
+// number in the sample) stays as it was before countries were added.
+const sampleCountry = (n: number) => {
+  const share = (n * 0.618034) % 1;
+  return (sampleCountries.find(([, upTo]) => share < upTo) ?? ["US"])[0];
+};
+
 /**
  * Visitors and sign-ups per day for the control (a) and the new headline
  * (b), then one assignment row per visitor. Weekends are quieter.
@@ -123,6 +148,7 @@ export function sampleAssignments(firstDay: Date): AssignmentRow[] {
                 : where < 0.88
                   ? "social"
                   : "other",
+          country: sampleCountry(counters[key]),
           revenue: null,
           currency: null,
           assignedAt,

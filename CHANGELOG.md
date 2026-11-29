@@ -2,6 +2,22 @@
 
 ## 2026-11-29
 
+### Country targeting for tests and bandits (PRD 61) · New
+- Name your host's country header in Admin → Site settings → Countries, with one click for
+  Cloudflare, Vercel or Amazon CloudFront. The card checks your own request and says whether
+  the header is arriving.
+- A test's results now break down by country: flag, visitors, conversion rate and the leader
+  for each, with small countries added up as Other countries so the table stays short.
+- Once a page test is finished, show a variant to any country without a new test. Search the
+  picker by name or code, and stop it from the same list.
+- A bandit can learn per country, steering each one to its own best variant once it has
+  enough visitors.
+- Nothing changes without the header, and there's no IP lookup or third-party call. On
+  Railway, whose edge sends no country header, put Cloudflare's proxy in front first. Admin →
+  Setup lists it with the steps for each host.
+- Try it: open Admin → Site settings, pick your host under Countries and save, then open a
+  test's By audience and choose Country.
+
 ### Agents draft answers and articles (PRD 59) · New
 - Ask your agent, like Claude Code, to research and write answers for your answers library, or a
   long guide or blog post. It saves a draft for you to review; nothing is published until you
