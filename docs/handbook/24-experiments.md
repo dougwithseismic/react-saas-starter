@@ -113,10 +113,12 @@ The server decides them; the browser does no statistics.
 
 | Flag | Shown as | Rule (`dashboardLimits`) |
 | --- | --- | --- |
+| `late` | Scheduled start didn't happen | Draft whose `startsAt` passed more than 15 minutes ago (the page or a block arm isn't published, or another page test holds the page) |
+| `ended` | Stopped on schedule | Paused at or after its `endsAt` (not paused by hand before it) |
 | `srm` | Traffic split is off | `split` test, running or paused, at least `srmMinVisitors` (200) visitors, p below `srmPValue` (0.001). Never checked for bandits |
 | `winner` | Ready to call | Running or paused with a suggested winner |
 | `stale` | No clear winner | Running at least `staleDays` (28) days without a suggested winner |
-| `idle` | Idle draft | Draft unchanged for `idleDraftDays` (14) days |
+| `idle` | Idle draft | Unscheduled draft unchanged for `idleDraftDays` (14) days |
 
 **The daily flag email** (`digest.ts`, started from `index.ts`). Checked every hour; once a day,
 from 08:00 UTC, every user with the `admin` role gets one email listing the flagged tests, most
@@ -125,6 +127,17 @@ flags, no email. The day is claimed with a conditional upsert on `job_runs` (`ex
 so restarts and extra replicas send it once. It uses the `notice` email kind:
 `LOOPS_NOTICE_TEMPLATE_ID`, or the affiliate template when that's unset (both show `subject`,
 `body`, `url` and `name`); with neither, nothing is sent.
+
+**The schedule** (`runSchedule()` in `service.ts`, started from `index.ts` at boot and every
+5 minutes). A test can carry `startsAt` and `endsAt`, both optional, set on the New experiment
+page and in the test's Setup panel. A draft past `startsAt` starts through the same `act()` as
+the Start button, so a page that isn't ready keeps it a draft; it's retried each run and flagged
+`late` after 15 minutes. A running test past `endsAt` pauses, flagged `ended`, so calling a winner
+stays a person's decision. Rules: both times must be in the future when set, the stop after the
+start; the start is fixed once the test has started (409), the stop once it's completed (409);
+resuming a test past its stop clears the stop. Scheduled starts and stops are logged
+(`Experiment schedule ran`), not audited: the audit log records people. Several replicas are
+safe: `act()` refuses a second start or pause, which counts as waiting.
 
 The leader is the winner of a completed test. Otherwise it is the arm taking traffic with the
 highest chance to be best, shown only once every such arm has a visitor. Activity covers the
@@ -266,7 +279,9 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/experiments/changes.tsx`: `changeCopy`, `ChangeSummary`, `VariantChanges`.
 - `apps/web/src/features/experiments/compare.tsx`: the compare view.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
-- `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline.
+- `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.
+- `apps/web/src/features/experiments/schedule.tsx`: `ScheduleFields` (start and stop, length chips) and the datetime-local helpers.
+- `packages/db/drizzle/0021_scheduled-experiments.sql`: `experiments.starts_at` and `ends_at`.
 - `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
 - `apps/web/src/features/experiments/goal-builder.tsx`: `GoalBuilder` and `goalProblem`.
 - `packages/ui/src/components/chart.tsx`: `TrendChart`, `Sparkline`, `ChanceMeter`, `ShareBar`.
@@ -292,7 +307,10 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 5. If the page was edited and published since, a variant says "Page changed". Click "Update to
    the current page" to keep its edits on the new page, or "Start over from the page…".
 6. Click Start test. If a variant is still the same as the page, or shows an old copy of it, it
-   asks first. Variants, goal and allocation are now locked.
+   asks first. Variants, goal and allocation are now locked. Or schedule it: under Schedule,
+   set Start to "At a time" (it fills the next whole hour) and Stop to a time or a length
+   (7, 14 or 28 days, or the sample-size estimate's length when it's under 180 days). It starts
+   and pauses on its own, without the unchanged-variant check.
 7. Watch the results. When it says a winner is suggested, click Complete and pick the winner.
 8. Click Apply winner to page, then publish the page.
 
@@ -349,7 +367,7 @@ code. The four older goal types are kept only for tests made before; don't add m
 pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/experiment-templates.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
@@ -359,6 +377,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   `linkGoal`, `sameTree`, `copyName`, `treeChanges` and `fieldLabel` (a variant's edits in
   words, outermost blocks only), and `mergeTrees` (page changes come in, the variant wins a
   clash and it is counted, removals and moves are kept).
+- `experiment-schedule.test.ts` covers the schedule on a fake clock: past and backwards times
+  refused, a draft started on time, a fixed start once started, a draft that can't start
+  waiting and then flagged `late`, a stop that pauses and flags `ended`, resume clearing the
+  stop, and clearing a draft's start.
 - `experiment-events.test.ts` covers event goals: `any` on a link address, events before
   assignment ignored, `all` across a browser page view and a server sign-up, completed tests
   ignored, and an account linked after its events.
@@ -369,7 +391,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   asks before starting and catches up both ways; that compare shows each variant, swaps sides
   and switches to phone width; that the list sorts by any column (URL and `aria-sort`, or the
   Sort by menu on phones), names each test's flag, shows sample progress, and pauses, hides
-  Delete for, links Compare and duplicates a test from its Actions menu. Every test runs at
+  Delete for, links Compare and duplicates a test from its Actions menu; and that a test is
+  scheduled on the New experiment page (the next whole hour, a 28-day stop), says when it
+  starts, and drops its stop from the Setup panel. Every test runs at
   desktop and phone sizes.
 - The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
   previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the

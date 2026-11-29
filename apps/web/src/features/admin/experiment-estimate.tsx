@@ -6,9 +6,21 @@
  */
 import { sampleSizePerVariant } from "@repo/contracts";
 import { Input } from "@repo/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 const count = new Intl.NumberFormat("en-GB");
+
+/** Days until every variant has its sample, or null without a daily rate. */
+export function estimateDays(
+  ratePercent: number,
+  liftPercent: number,
+  variants: number,
+  perDay: number | null,
+) {
+  const perVariant = sampleSizePerVariant(ratePercent / 100, liftPercent / 100);
+  if (perVariant === null || !perDay || perDay <= 0) return null;
+  return Math.ceil((perVariant * variants) / perDay);
+}
 
 export function estimateText(
   ratePercent: number,
@@ -20,7 +32,7 @@ export function estimateText(
   if (perVariant === null)
     return "Enter a rate above 0% and a lift that keeps it under 100%.";
   const total = perVariant * variants;
-  const days = perDay && perDay > 0 ? Math.ceil(total / perDay) : null;
+  const days = estimateDays(ratePercent, liftPercent, variants, perDay);
   return `About ${count.format(perVariant)} visitors per variant, ${count.format(total)} in all.${
     days === null
       ? ""
@@ -63,8 +75,11 @@ export function SampleSizeEstimate({
   variants = 2,
   baseline,
   children,
+  onDays,
 }: {
   variants?: number;
+  /** Told how many days the sample takes, so a stop can be suggested. */
+  onDays?: (days: number | null) => void;
   /** Fills the rate and visitors a day until they're edited. */
   baseline?: Baseline | null;
   /** Said under the heading, such as where the baseline came from. */
@@ -76,6 +91,9 @@ export function SampleSizeEstimate({
   const rate = editedRate ?? (baseline ? asField(baseline.rate * 100, 2) : "3");
   const perDay = editedPerDay ?? (baseline ? asField(baseline.perDay, 0) : "");
   const day = Number(perDay);
+  const daily = perDay && Number.isFinite(day) ? day : null;
+  const days = estimateDays(Number(rate), Number(lift), variants, daily);
+  useEffect(() => onDays?.(days), [days, onDays]);
   return (
     <div className="grid gap-2.5">
       <span className="text-foreground">How long it takes</span>
@@ -94,12 +112,7 @@ export function SampleSizeEstimate({
         aria-live="polite"
         className="text-muted-foreground leading-[1.6]"
       >
-        {estimateText(
-          Number(rate),
-          Number(lift),
-          variants,
-          perDay && Number.isFinite(day) ? day : null,
-        )}
+        {estimateText(Number(rate), Number(lift), variants, daily)}
       </output>
     </div>
   );

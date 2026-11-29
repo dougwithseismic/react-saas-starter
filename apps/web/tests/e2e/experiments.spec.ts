@@ -92,6 +92,8 @@ function experiment(status: "draft" | "running" | "completed") {
     winnerVariantId: null,
     startedAt: status === "draft" ? null : "2026-11-14T10:00:00.000Z",
     endedAt: null,
+    startsAt: null as string | null,
+    endsAt: null as string | null,
     createdAt: now,
     updatedAt: now,
     hypothesis: "",
@@ -348,6 +350,65 @@ test("an admin creates a page experiment and starts it", async ({ page }) => {
     },
     { action: "start" },
   ]);
+});
+
+test("a test can start and stop on a schedule", async ({ page, isMobile }) => {
+  const actions = await adminApi(page, "draft");
+  const patches: unknown[] = [];
+  let created: { startsAt: string; endsAt: string } | null = null;
+  await page.route("**/api/admin/experiments", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    created = route.request().postDataJSON();
+    return route.fulfill({
+      status: 201,
+      json: { ...experiment("draft"), ...created },
+    });
+  });
+  await page.route("**/api/admin/experiments/exp_1", (route) => {
+    const base = { ...experiment("draft"), ...created };
+    if (route.request().method() !== "PATCH")
+      return route.fulfill({ json: base });
+    const change = route.request().postDataJSON();
+    patches.push(change);
+    created = { ...base, ...change };
+    return route.fulfill({ json: created });
+  });
+  await page.goto("/admin/experiments/new");
+  await page.getByLabel("Name", { exact: true }).fill("Launch week");
+  const schedule = page.getByRole("region", { name: "Schedule" });
+  await expect(
+    schedule.getByText("Start and stop it yourself, or pick times"),
+  ).toBeVisible();
+  // Picking a time fills the next whole hour; the stop offers set lengths.
+  await schedule
+    .getByRole("radiogroup", { name: "When it starts" })
+    .getByRole("radio", { name: "At a time" })
+    .click();
+  await expect(schedule.getByLabel("Start time")).not.toHaveValue("");
+  await schedule
+    .getByRole("radiogroup", { name: "When it stops" })
+    .getByRole("radio", { name: "At a time" })
+    .click();
+  await schedule.getByRole("button", { name: "28 days" }).click();
+  await expect(schedule.getByText(/after 28 days, and asks you/)).toBeVisible();
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
+  expect(actions).toEqual([]);
+  const sent = created as unknown as { startsAt: string; endsAt: string };
+  expect(new Date(sent.startsAt).getUTCMinutes()).toBe(0);
+  expect(Date.parse(sent.endsAt) - Date.parse(sent.startsAt)).toBe(28 * 864e5);
+  // The draft says when it starts, and its stop can be dropped.
+  // Phones keep the header to the essentials; the Setup panel has it.
+  if (!isMobile) await expect(page.getByText(/^Starts /)).toBeVisible();
+  const setup = page.getByRole("complementary", { name: "Setup" });
+  await setup
+    .getByRole("radiogroup", { name: "When it stops" })
+    .getByRole("radio", { name: "By hand" })
+    .click();
+  await expect.poll(() => patches).toEqual([{ endsAt: null }]);
+  await expect(
+    setup.getByText(/Runs until you stop it\. If the page/),
+  ).toBeVisible();
 });
 
 test("a draft whose variant is still the page asks before starting", async ({

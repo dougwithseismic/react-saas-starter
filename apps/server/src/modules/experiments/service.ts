@@ -33,6 +33,7 @@ import {
   eq,
   inArray,
   isNull,
+  lte,
   or,
   type SQL,
   schema,
@@ -85,6 +86,25 @@ const iso = (value: Date | null) => value?.toISOString() ?? null;
 const notFound = () =>
   new HTTPException(404, { message: "That experiment doesn't exist" });
 const conflict = (message: string) => new HTTPException(409, { message });
+const invalid = (message: string) => new HTTPException(400, { message });
+
+// The schedule runs every few minutes (PRD 43); a start this late is flagged.
+const lateStartMs = 15 * 60_000;
+const toDate = (value: string | null) => (value ? new Date(value) : null);
+
+/** A schedule must be ahead of the clock, with the stop after the start. */
+function checkSchedule(
+  next: { startsAt: Date | null; endsAt: Date | null },
+  changed: { start: boolean; end: boolean },
+  at: Date,
+) {
+  if (changed.start && next.startsAt && next.startsAt <= at)
+    throw invalid("Pick a start time in the future");
+  if (changed.end && next.endsAt && next.endsAt <= at)
+    throw invalid("Pick a stop time in the future");
+  if (next.startsAt && next.endsAt && next.endsAt <= next.startsAt)
+    throw invalid("The stop has to come after the start");
+}
 // Goals the browser reports; signup and subscribe are the server's.
 // A button's address exactly as link_clicked stores it (`cleanHref`): a path
 // on this site, an origin and path elsewhere, without query or hash.
@@ -277,6 +297,8 @@ export function createExperiments(
       winnerVariantId: row.winnerVariantId,
       startedAt: iso(row.startedAt),
       endedAt: iso(row.endedAt),
+      startsAt: iso(row.startsAt),
+      endsAt: iso(row.endsAt),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -741,8 +763,24 @@ export function createExperiments(
         elapsed(experiment.startedAt) >= dashboardLimits.staleDays
       )
         flags.push("stale");
+      const startsAt = experiment.startsAt?.getTime();
       if (
         status === "draft" &&
+        startsAt !== undefined &&
+        startsAt <= now().getTime() - lateStartMs
+      )
+        flags.push("late");
+      // Paused at or after its stop, not by hand before it.
+      if (
+        status === "paused" &&
+        experiment.endsAt &&
+        experiment.endsAt <= now() &&
+        experiment.endsAt <= experiment.updatedAt
+      )
+        flags.push("ended");
+      if (
+        status === "draft" &&
+        startsAt === undefined &&
         elapsed(experiment.updatedAt) >= dashboardLimits.idleDraftDays
       )
         flags.push("idle");
@@ -870,6 +908,11 @@ export function createExperiments(
       }
       const at = now();
       const id = randomUUID();
+      const schedule = {
+        startsAt: toDate(input.startsAt ?? null),
+        endsAt: toDate(input.endsAt ?? null),
+      };
+      checkSchedule(schedule, { start: true, end: true }, at);
       await db.transaction(async (tx) => {
         await tx.insert(experiments).values({
           id,
@@ -880,6 +923,7 @@ export function createExperiments(
           allocation: input.allocation,
           goal,
           pageId: page.id,
+          ...schedule,
           createdBy: actorId,
           createdAt: at,
           updatedAt: at,
@@ -923,7 +967,28 @@ export function createExperiments(
         throw conflict(
           "The goal and allocation are locked once the test has started",
         );
+      if (input.startsAt !== undefined && !draft)
+        throw conflict("The test has started, so its start is fixed");
+      if (input.endsAt !== undefined && experiment.status === "completed")
+        throw conflict("A completed test has nothing left to stop");
       const at = now();
+      const schedule = {
+        startsAt:
+          input.startsAt === undefined
+            ? experiment.startsAt
+            : toDate(input.startsAt),
+        endsAt:
+          input.endsAt === undefined ? experiment.endsAt : toDate(input.endsAt),
+      };
+      checkSchedule(
+        // Once started, only the stop counts.
+        draft ? schedule : { startsAt: null, endsAt: schedule.endsAt },
+        {
+          start: input.startsAt !== undefined,
+          end: input.endsAt !== undefined,
+        },
+        at,
+      );
       await db.transaction(async (tx) => {
         await tx
           .update(experiments)
@@ -934,6 +999,10 @@ export function createExperiments(
               : { hypothesis: input.hypothesis }),
             ...(input.goal ? { goal: input.goal } : {}),
             ...(input.allocation ? { allocation: input.allocation } : {}),
+            ...(input.startsAt === undefined
+              ? {}
+              : { startsAt: schedule.startsAt }),
+            ...(input.endsAt === undefined ? {} : { endsAt: schedule.endsAt }),
             updatedAt: at,
           })
           .where(eq(experiments.id, id));
@@ -1087,7 +1156,11 @@ export function createExperiments(
         case "resume":
           if (from !== "paused")
             throw conflict("Only a paused test can resume");
-          change = { status: "running" };
+          // Resuming past the scheduled stop runs on with no stop.
+          change =
+            experiment.endsAt && experiment.endsAt <= at
+              ? { status: "running", endsAt: null }
+              : { status: "running" };
           break;
         case "complete": {
           if (from !== "running" && from !== "paused")
@@ -1132,6 +1205,37 @@ export function createExperiments(
     },
 
     results,
+
+    /**
+     * Applies the schedule (PRD 43): drafts past their start begin, running
+     * tests past their stop pause. Each goes through `act`, so a start that
+     * can't happen yet (an unpublished page, another test on it) waits and
+     * shows as late on the dashboard; replicas racing each other are safe.
+     */
+    async runSchedule() {
+      const at = now();
+      const due = await db
+        .select({ id: experiments.id, status: experiments.status })
+        .from(experiments)
+        .where(
+          or(
+            and(eq(experiments.status, "draft"), lte(experiments.startsAt, at)),
+            and(eq(experiments.status, "running"), lte(experiments.endsAt, at)),
+          ),
+        );
+      const done = { started: 0, stopped: 0, waiting: 0 };
+      for (const row of due) {
+        const starting = row.status === "draft";
+        try {
+          await this.act(row.id, { action: starting ? "start" : "pause" });
+          done[starting ? "started" : "stopped"] += 1;
+        } catch (error) {
+          if (!(error instanceof HTTPException)) throw error;
+          done.waiting += 1;
+        }
+      }
+      return done;
+    },
 
     /**
      * Writes the winner into the page's draft: a page variant's tree, or the

@@ -2,6 +2,14 @@
 
 ## 2026-11-29
 
+### Schedule a test to start and stop by itself (PRD 43) · New
+- Set a test to start on launch morning and stop after 7, 14 or 28 days, or after as long as the
+  sample-size estimate says it needs. It runs the planned length with nobody watching the clock.
+- At the stop it pauses and asks you to pick a winner; it never picks one for you.
+- If the page isn't ready at the start time, the test starts as soon as it is, and Needs a
+  decision tells you it's late.
+- Try it: Admin → Experiments → New experiment → Schedule, or a draft's Setup panel.
+
 ### Email a tool's result to yourself (PRD 42) · New
 - Every free tool has "Email me this" beside Copy link: type your address and the link to your
   exact result is in your inbox, ready to pick up later.

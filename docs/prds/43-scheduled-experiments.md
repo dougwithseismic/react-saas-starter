@@ -12,8 +12,10 @@ planned length without someone watching the clock, and results aren't skewed by 
   applies them: a draft past `startsAt` starts, a running test past `endsAt` stops (paused, not
   completed: calling a winner stays a person's decision).
 - The sample-size estimate offers "End when the sample is reached" as a suggested `endsAt`.
-- Starting and stopping on schedule go in the audit log as the system, and the daily flag email
-  mentions a test that stopped on schedule.
+- Starting and stopping on schedule are logged, not audited (2026-11-29: the audit log records a
+  person for every row, and a schedule has none; the person who set the schedule is audited when
+  they save it). The daily flag email mentions a test that stopped on schedule (`ended`) and one
+  that couldn't start (`late`).
 
 ## Acceptance criteria
 

@@ -122,6 +122,29 @@ export function durationCopy(startedAt: string | null, endedAt: string | null) {
 /** The series position of a variant, from its key (a is 0). */
 export const keyIndex = (key: string) => "abcdefgh".indexOf(key);
 
+/** A scheduled start or stop in the admin's own time zone: "Mon 2 Dec, 09:00". */
+export const scheduleTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** What happens next on its own: "Starts Tue 3 Mar, 09:00" or "Stops …". */
+export function scheduleCopy(test: {
+  status: ExperimentStatus;
+  startsAt: string | null;
+  endsAt: string | null;
+}) {
+  if (test.status === "draft" && test.startsAt)
+    return `Starts ${scheduleTime(test.startsAt)}`;
+  if (test.status === "running" && test.endsAt)
+    return `Stops ${scheduleTime(test.endsAt)}`;
+  return null;
+}
+
 /** "28 Nov" from a YYYY-MM-DD day. */
 export const shortDay = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {

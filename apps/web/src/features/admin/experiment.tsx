@@ -45,6 +45,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  CalendarClock,
   Columns2,
   Copy,
   Download,
@@ -95,10 +96,13 @@ import {
   percent,
   resultsOptions,
   saveVariants,
+  scheduleCopy,
+  scheduleTime,
   shortDay,
   signedPercent,
   variantInputs,
 } from "../experiments/queries";
+import { ScheduleFields } from "../experiments/schedule";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 
@@ -618,9 +622,10 @@ function DraftPanel({
     },
     {
       id: "start",
-      title: "Start the test",
-      description:
-        "Use Start test at the top. Variants, goal and traffic lock once it starts.",
+      title: experiment.startsAt ? "It starts on schedule" : "Start the test",
+      description: experiment.startsAt
+        ? `It starts by itself ${scheduleTime(experiment.startsAt)}, once the steps above are done, or use Start test now. Variants, goal and traffic lock once it starts.`
+        : "Use Start test at the top. Variants, goal and traffic lock once it starts.",
       done: false,
     },
   ];
@@ -1119,6 +1124,17 @@ function SetupPanel({ experiment }: { experiment: Experiment }) {
           </span>
         </div>
       </PanelSection>
+      <PanelSection title="Schedule">
+        <div className="px-2.5">
+          <ScheduleFields
+            value={{ startsAt: experiment.startsAt, endsAt: experiment.endsAt }}
+            started={started}
+            startedAt={experiment.startedAt}
+            completed={experiment.status === "completed"}
+            onChange={(change) => update.mutate(change)}
+          />
+        </div>
+      </PanelSection>
       {started && <VariantsSection experiment={experiment} />}
       <Feedback error={update.error?.message} />
     </SidePanel>
@@ -1211,6 +1227,12 @@ export default function ExperimentPage() {
             {experiment.name}
           </h1>
           <ExperimentStatusBadge status={experiment.status} />
+          {scheduleCopy(experiment) && (
+            <span className="flex items-center gap-1 truncate text-(--fr-text-muted) max-sm:hidden">
+              <CalendarClock aria-hidden className="size-3.5 shrink-0" />
+              {scheduleCopy(experiment)}
+            </span>
+          )}
           <span className="flex-1" />
           {experiment.status === "draft" && (
             <Button

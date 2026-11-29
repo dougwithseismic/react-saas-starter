@@ -38,6 +38,7 @@ import { post } from "../../lib/api";
 import { conversionOptions } from "../analytics/queries";
 import { GoalBuilder, goalProblem } from "../experiments/goal-builder";
 import { count, experimentsKey, percent } from "../experiments/queries";
+import { type Schedule, ScheduleFields } from "../experiments/schedule";
 import { SampleSizeEstimate } from "./experiment-estimate";
 import { selectClass } from "./experiments";
 import { pagesOptions } from "./queries";
@@ -164,6 +165,11 @@ export default function NewExperimentPage() {
   const [kind, setKind] = useState<ExperimentKind>("page");
   const [goal, setGoal] = useState<EventExperimentGoal>(defaultGoal);
   const [allocation, setAllocation] = useState<ExperimentAllocation>("split");
+  const [schedule, setSchedule] = useState<Schedule>({
+    startsAt: null,
+    endsAt: null,
+  });
+  const [sampleDays, setSampleDays] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const template = templateId ? experimentTemplates[templateId] : null;
@@ -256,6 +262,7 @@ export default function NewExperimentPage() {
                 pageId,
                 goal,
                 allocation,
+                ...schedule,
                 ...(templateId
                   ? { template: { id: templateId, text: templateText } }
                   : {}),
@@ -270,7 +277,8 @@ export default function NewExperimentPage() {
           >
             <p className="pb-5 text-muted-foreground leading-[1.6]">
               It starts as a draft with a control and one variant. Nothing
-              changes for visitors until you start it.
+              changes for visitors until you start it, or until the start time
+              you schedule.
             </p>
 
             <Section
@@ -452,6 +460,7 @@ export default function NewExperimentPage() {
                     ? `${measured.rate}:${measured.visitors}`
                     : "default"
                 }
+                onDays={setSampleDays}
                 baseline={
                   usable && measured
                     ? { rate: measured.rate, perDay: measured.visitorsPerDay }
@@ -471,6 +480,26 @@ export default function NewExperimentPage() {
                 </span>
               </SampleSizeEstimate>
             </section>
+
+            <Section
+              title="Schedule"
+              help={
+                <>
+                  A scheduled test starts by itself at the start time, once the
+                  page (and, for one section, every variant) is published. At
+                  the stop time it pauses, so you can pick a winner; resume it
+                  to keep counting.
+                </>
+              }
+            >
+              <ScheduleFields
+                value={schedule}
+                sampleDays={sampleDays}
+                onChange={(change) =>
+                  setSchedule((current) => ({ ...current, ...change }))
+                }
+              />
+            </Section>
 
             <div className="grid gap-3 border-border border-t pt-5">
               <Feedback error={error ?? create.error?.message} />
