@@ -42,3 +42,9 @@ split test in one action. Assignment stays on the server, so there's still no fl
   client-side as one undo step.
 - Production needs `ANTHROPIC_API_KEY` on the server (Needs you); until then the panel links to
   Setup.
+- Production (2026-11-29, e4853d1, PR #33): `POST /api/agent/tools/write_variants` is 401
+  signed out and 403 for the read-only demo viewer, which no longer sees it in
+  `GET /api/agent/tools`; Setup lists "AI-written test variants" as Off with the
+  `ANTHROPIC_API_KEY` step. Not yet exercised against Anthropic in production (no key).
+- CI now retries a failed e2e test once (fd8220e) for the intermittent mobile access-tokens
+  flake, which had failed about half of main's runs since PRD 49.

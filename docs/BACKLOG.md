@@ -18,6 +18,9 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   the daily experiment email unless `LOOPS_NOTICE_TEMPLATE_ID` is set). For PRD 42's welcome
   sequence also set `LOOPS_AUDIENCE_SYNC=true` and build the loop in Loops (recipe in
   `27-audience.md`).
+- **Anthropic key (AI-written variants, PRD 52)**: set `ANTHROPIC_API_KEY` on Railway's server
+  service (optionally `ANTHROPIC_MODEL`; default `claude-opus-5-5`). Until then "Test with AI" in
+  the editor links to Setup. Each generation is a paid model call, capped at 30 per admin an hour.
 - **Railway watch paths**: add `/apps/web/**` and `/packages/ui/**` to the server service so a
   web-only change still rebuilds the server that serves the crawlable pages.
 
@@ -135,7 +138,7 @@ Built by the lead, one at a time, in this order.
 Built by the lead, one at a time, in this order. Migrations from 0027.
 
 - [x] PRD 51 — Agents propose, admins approve (live 2026-11-29, 84ceea6, PR #32, migration 0027)
-- [~] PRD 52 — Write test variants with AI in the editor (building since 2026-11-29, lead; no migration; production needs an Anthropic key)
+- [x] PRD 52 — Write test variants with AI in the editor (live 2026-11-29, e4853d1, PR #33; turns on with ANTHROPIC_API_KEY, needs you)
 - [~] PRD 53 — Bandits that reward revenue, per audience (building since 2026-11-29, lead; migration 0028 reserved)
 - [ ] PRD 54 — Localised site pages
 - [ ] PRD 55 — Integration and use-case pages
