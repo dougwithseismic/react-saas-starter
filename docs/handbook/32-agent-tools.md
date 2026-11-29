@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -26,7 +26,8 @@ reads or writes.
 
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
-`save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`) are off until an admin
+`save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
+`save_answer_translation`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -118,6 +119,27 @@ listed `sources`; anything else is a 400 `INVALID_INPUT` naming the links. Whate
 marked `agent_drafted_at` ("Drafted by an agent" in Admin → Answers and Admin → Pages, and in
 both editors) until a person edits or publishes it. Admin → Answers hands over the prompts: a
 refresh prompt on each stale answer and "Draft with an agent" for a new one.
+
+Answers translate the way pages do (PRD 60). `get_answer_text` (`{ answerId }` or `{ path }`, and
+`language`) returns the answer's question, short answer and Markdown body as `fields` (`key`,
+`label`, `text`, and `translated` where a translation differs), the translation's status and
+`outdated` fields (the original's edits since it was translated), short instructions and
+`baseUpdatedAt` (null before there's a translation). `save_answer_translation` (`{ answerId,
+language, fields: [{ key: question|shortAnswer|body, text }], baseUpdatedAt }`) writes the
+translation's draft, starting it when there's none, marks it "Drafted by an agent" and never
+publishes. A field whose links, images or bare web addresses differ from the original's is a
+400 `INVALID_INPUT` naming the addresses, so a translation can't point anywhere new, not even at
+`/fr/...`. They're compared as the page renders them, counted per use, in any order
+(`renderedTargets` and `linkChanges` in `apps/server/src/modules/agent-tools/links.ts`): each
+use of a reference link counts as its definition's address, an image reference as an image, and
+a definition nothing uses counts for nothing. In-page anchors aren't compared; each must point at
+a `##` or `###` heading of the translated body (save the body in the same call when its headings
+change). A stale `baseUpdatedAt` is a 409 `CONFLICT`. Publishing an agent's draft needs the
+`baseUpdatedAt` a person saw, so nobody publishes it unread. `draft_answer`'s guard is unchanged:
+it still checks every definition's address, used or not. The translation editor's "Translate
+with an agent" section hands over the prompt and the connect command (see [Answers](answers)).
+Public docs have no tool: an agent translates a doc by adding `docs/public/<code>/NN-slug.md` in
+the repo (see [Search engines](seo-and-crawlers)).
 
 ## How it works
 
@@ -303,6 +325,9 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - `packages/contracts/src/agent-drafts.ts`: `draft_answer` and `draft_article` inputs and the
   link guard, `refusedLinks` (PRD 59). The tools themselves are in `tools.ts`; answers' drafts and
   revisions are in `apps/server/src/modules/answers/service.ts`.
+- `packages/contracts/src/answer-translations.ts`: `get_answer_text` and
+  `save_answer_translation` inputs and their instructions (PRD 60); the service is
+  `apps/server/src/modules/answers/translations.ts`.
 - `apps/web/src/features/editor/page-edits.tsx`: the review card over the canvas and the "Edit
   copy with an agent" panel.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,

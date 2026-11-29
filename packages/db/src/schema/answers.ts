@@ -138,3 +138,41 @@ export const answerRedirects = pgTable(
     ),
   ],
 );
+
+/** The words of an answer that a translation carries (PRD 60). */
+export type AnswerWords = {
+  question: string;
+  shortAnswer: string;
+  body: string;
+};
+
+// An answer in one of the site's other languages (PRD 60), beside the
+// original: its own draft words and the copy visitors see once it's
+// published, at `/<language>/answers/<slug>`. `source` holds the original's
+// words it was translated from, so the admin can say when the original has
+// changed since. Topics, author, sources and the next step are the
+// original's.
+export const answerTranslations = pgTable(
+  "answer_translations",
+  {
+    answerId: text("answer_id")
+      .notNull()
+      .references(() => answers.id, { onDelete: "cascade" }),
+    // A code from `siteLanguages`, like "fr" or "pt-br".
+    language: text("language").notNull(),
+    question: text("question").notNull(),
+    shortAnswer: text("short_answer").default("").notNull(),
+    body: text("body").default("").notNull(),
+    published: jsonb("published").$type<AnswerWords>(),
+    publishedAt: at("published_at"),
+    source: jsonb("source").$type<AnswerWords>().notNull(),
+    // When an agent last wrote the draft; cleared once a person edits it.
+    agentDraftedAt: at("agent_drafted_at"),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.answerId, t.language] })],
+);

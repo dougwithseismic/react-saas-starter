@@ -10,6 +10,7 @@ import {
   type AnswerPage,
   type AnswerStatus,
   type AnswerUpdate,
+  type AnswerWords,
   type AuthorInput,
   type AuthorPage,
   type AuthorUpdate,
@@ -21,9 +22,14 @@ import {
   contentLimits,
   countWords,
   defaultNextStep,
+  defaultSiteLanguages,
+  hreflangLinks,
+  localisedAnswerPath,
   markdownText,
+  type PageAlternate,
   publishIssues,
   readingMinutes,
+  type SiteLanguagesInput,
   slugFrom,
   snippetOf,
   type TopicCount,
@@ -52,10 +58,18 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { fallingPaths } from "../analytics/metrics.js";
 import type { SeoEntry } from "../seo/files.js";
+import { createAnswerTranslations } from "./translations.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
 
-const { answers, authors, topics, answerTopics, answerRedirects } = schema;
+const {
+  answers,
+  authors,
+  topics,
+  answerTopics,
+  answerRedirects,
+  answerTranslations,
+} = schema;
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type RedirectTarget =
@@ -147,9 +161,64 @@ export type FeedItem = {
 
 export function createAnswers(
   db: Database,
-  { now = () => new Date() }: { now?: () => Date } = {},
+  {
+    now = () => new Date(),
+    languages = async () => defaultSiteLanguages,
+  }: {
+    now?: () => Date;
+    /** The site's languages (PRD 60), from Site settings. */
+    languages?: () => Promise<SiteLanguagesInput>;
+  } = {},
 ) {
   const published = eq(answers.status, "published");
+  // Translations into the site's other languages (PRD 60).
+  const translations = createAnswerTranslations(db, { languages, now });
+  const translationLive = isNotNull(answerTranslations.publishedAt);
+
+  /**
+   * Published translations of these answers into the languages the site
+   * offers, by answer, in the site's order.
+   */
+  async function liveTranslations(ids: string[]) {
+    const site = await languages();
+    const byAnswer = new Map<
+      string,
+      (typeof answerTranslations.$inferSelect)[]
+    >();
+    if (ids.length === 0 || site.languages.length === 0)
+      return { site, byAnswer };
+    const rows = await db
+      .select()
+      .from(answerTranslations)
+      .where(
+        and(
+          inArray(answerTranslations.answerId, ids),
+          inArray(answerTranslations.language, site.languages),
+          translationLive,
+        ),
+      );
+    const order = (code: string) => site.languages.indexOf(code as never);
+    rows.sort((a, b) => order(a.language) - order(b.language));
+    for (const row of rows)
+      byAnswer.set(row.answerId, [...(byAnswer.get(row.answerId) ?? []), row]);
+    return { site, byAnswer };
+  }
+  /** Every language an answer is published in, when there's more than one. */
+  function alternatesOf(
+    slug: string,
+    defaultLanguage: string,
+    codes: string[],
+  ): PageAlternate[] {
+    if (codes.length === 0) return [];
+    return [
+      { language: defaultLanguage, path: answerPath(slug), isDefault: true },
+      ...codes.map((language) => ({
+        language,
+        path: localisedAnswerPath(language, slug),
+        isDefault: false,
+      })),
+    ];
+  }
 
   /** Topics (in the writer's order) and authors for a set of answers. */
   async function cardsFor(rows: AnswerRow[]): Promise<AnswerCard[]> {
@@ -402,6 +471,9 @@ export function createAnswers(
   }
 
   return {
+    /** Translations into the site's other languages (PRD 60). */
+    translations,
+
     /* Public: published answers only ------------------------------- */
 
     async library(query: AnswerLibraryQuery): Promise<AnswerLibrary> {
@@ -439,26 +511,65 @@ export function createAnswers(
       };
     },
 
-    async answer(slug: string): Promise<AnswerPage> {
-      const [row] = await db
-        .select()
-        .from(answers)
-        .where(and(eq(answers.slug, slug), published));
+    /**
+     * A published answer. With a language (PRD 60), its published
+     * translation into it, related answers translated into it too; a 404
+     * when there's none or the site doesn't offer the language.
+     */
+    async answer(
+      slug: string,
+      { language = null }: { language?: string | null } = {},
+    ): Promise<AnswerPage> {
+      const [[row], site] = await Promise.all([
+        db
+          .select()
+          .from(answers)
+          .where(and(eq(answers.slug, slug), published)),
+        languages(),
+      ]);
       if (!row) throw notFound("answer");
+      if (language && !site.languages.includes(language as never))
+        throw notFound("answer");
+      const { byAnswer } = await liveTranslations([row.id]);
+      const live = byAnswer.get(row.id) ?? [];
+      const copy = language
+        ? live.find((item) => item.language === language)
+        : undefined;
+      const words = copy?.published;
+      if (language && (!copy || !words)) throw notFound("answer");
       // Related: most topics in common first, then the newest; topped up
-      // with the latest answers so the page never ends empty-handed.
+      // with the latest answers so the page never ends empty-handed. On a
+      // translation, only answers published in its language.
       const shared = sql<number>`(
         select count(*)::int from ${answerTopics} mine
         join ${answerTopics} theirs on theirs.topic_id = mine.topic_id
         where mine.answer_id = ${row.id} and theirs.answer_id = ${answers.id}
       )`;
+      const relatedQuery = language
+        ? db
+            .select({ answer: answers, words: answerTranslations.published })
+            .from(answers)
+            .innerJoin(
+              answerTranslations,
+              and(
+                eq(answerTranslations.answerId, answers.id),
+                eq(answerTranslations.language, language),
+                translationLive,
+              ),
+            )
+            .where(and(published, ne(answers.id, row.id)))
+            .orderBy(desc(shared), desc(answers.publishedAt), asc(answers.id))
+            .limit(answerLimits.related)
+        : db
+            .select({ answer: answers })
+            .from(answers)
+            .where(and(published, ne(answers.id, row.id)))
+            .orderBy(desc(shared), desc(answers.publishedAt), asc(answers.id))
+            .limit(answerLimits.related);
       const [relatedRows, author] = await Promise.all([
-        db
-          .select()
-          .from(answers)
-          .where(and(published, ne(answers.id, row.id)))
-          .orderBy(desc(shared), desc(answers.publishedAt), asc(answers.id))
-          .limit(answerLimits.related),
+        relatedQuery as Promise<
+          { answer: AnswerRow; words?: AnswerWords | null }[]
+        >,
         row.authorId
           ? db
               .select()
@@ -467,17 +578,37 @@ export function createAnswers(
               .then(([found]) => found)
           : Promise.resolve(undefined),
       ]);
-      const [card, ...related] = await cardsFor([row, ...relatedRows]);
+      // A translation's words over the original's.
+      const translated = (
+        source: AnswerRow,
+        over?: AnswerWords | null,
+      ): AnswerRow => (over ? { ...source, ...over } : source);
+      const [card, ...related] = await cardsFor([
+        translated(row, words),
+        ...relatedRows.map((item) => translated(item.answer, item.words)),
+      ]);
       if (!card) throw notFound("answer");
+      const alternates = alternatesOf(
+        slug,
+        site.defaultLanguage,
+        live.map((item) => item.language),
+      );
       return {
         answer: {
           ...card,
-          body: row.body,
+          // Dated by the translation's last publish when that's later.
+          ...(copy?.publishedAt && copy.publishedAt > row.updatedAt
+            ? { updatedAt: iso(copy.publishedAt) }
+            : {}),
+          body: words?.body ?? row.body,
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
           sources: row.sources,
         },
         related,
+        language: language ?? site.defaultLanguage,
+        path: localisedAnswerPath(language, slug),
+        ...(alternates.length > 1 ? { alternates } : {}),
       };
     },
 
@@ -589,14 +720,42 @@ export function createAnswers(
             .join("\n\n"),
         },
       ];
+      // Each published translation (PRD 60) is an entry of its own, every
+      // language listing the others for hreflang.
+      const { site, byAnswer } = await liveTranslations(
+        rows.map((row) => row.id),
+      );
+      const words = (row: AnswerWords) =>
+        `${row.question}\n\n${row.shortAnswer}\n\n${markdownText(row.body)}`;
       rows.forEach((row) => {
+        const live = byAnswer.get(row.id) ?? [];
+        const links = hreflangLinks(
+          alternatesOf(
+            row.slug,
+            site.defaultLanguage,
+            live.map((item) => item.language),
+          ),
+        );
+        const alternates = links.length > 0 ? links : undefined;
         entries.push({
           path: answerPath(row.slug),
           title: row.question,
           description: snippetOf(row.shortAnswer),
           lastmod: iso(row.updatedAt),
-          text: `${row.question}\n\n${row.shortAnswer}\n\n${markdownText(row.body)}`,
+          text: words(row),
+          alternates,
         });
+        for (const copy of live) {
+          if (!copy.published || !copy.publishedAt) continue;
+          entries.push({
+            path: localisedAnswerPath(copy.language, row.slug),
+            title: copy.published.question,
+            description: snippetOf(copy.published.shortAnswer),
+            lastmod: iso(copy.publishedAt),
+            text: words(copy.published),
+            alternates,
+          });
+        }
       });
       for (const topic of await topicCounts()) {
         const inIt = rows.filter((_, index) =>

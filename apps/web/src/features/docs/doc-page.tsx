@@ -5,13 +5,13 @@
  */
 import {
   answerOutline,
-  docPath,
   docsCopy,
   docsPath,
+  localisedDocPath,
   readingMinutes,
 } from "@repo/contracts";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { formatDay } from "../answers/format";
 import { AnswerMarkdown } from "../answers/markdown";
 import { OnThisPage } from "../answers/outline";
@@ -27,22 +27,29 @@ import {
   sectionId,
 } from "./ui";
 
-const route = getRouteApi("/docs/$slug");
-
+/** A doc at /docs/$slug, or its translation at /$lang/docs/$slug. */
 export default function DocPage() {
-  const { slug } = route.useParams();
-  const { doc, sections, previous, next } = useSuspenseQuery(
-    docOptions(slug),
+  const params = useParams({ strict: false });
+  const slug = params.slug ?? "";
+  const language = params.lang ?? null;
+  const { doc, sections, previous, next, alternates } = useSuspenseQuery(
+    docOptions(slug, language),
   ).data;
   const outline = answerOutline(doc.markdown);
+  // A translation's search would search the default language's docs.
+  const search = !language;
   return (
-    <AnswersFrame>
+    <AnswersFrame language={language} alternates={alternates}>
       <div className={cx(WRAP, TOP, BOTTOM)}>
         <div className="mx-auto grid max-w-[1240px] grid-cols-[208px_minmax(0,720px)_200px] justify-between gap-12 @max-[1280px]/page:grid-cols-[200px_minmax(0,1fr)] @max-[1280px]/page:gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-0">
           <aside className="@max-[810px]/page:hidden">
             <div className="sticky top-28 flex max-h-[calc(100dvh-8rem)] flex-col gap-7 overflow-y-auto pb-6">
-              <DocsSearchForm />
-              <DocsNav sections={sections} current={doc.slug} />
+              {search && <DocsSearchForm />}
+              <DocsNav
+                sections={sections}
+                current={doc.slug}
+                language={language}
+              />
             </div>
           </aside>
           <article className="min-w-0">
@@ -57,8 +64,12 @@ export default function DocPage() {
                 </span>
               </summary>
               <div className="flex flex-col gap-7 pt-2 pb-6">
-                <DocsSearchForm autoFocusKey={false} />
-                <DocsNav sections={sections} current={doc.slug} />
+                {search && <DocsSearchForm autoFocusKey={false} />}
+                <DocsNav
+                  sections={sections}
+                  current={doc.slug}
+                  language={language}
+                />
               </div>
             </details>
             <Breadcrumbs
@@ -121,7 +132,7 @@ export default function DocPage() {
                   <LeadCard
                     kicker="Previous"
                     title={previous.title}
-                    to={docPath(previous.slug)}
+                    to={localisedDocPath(language, previous.slug)}
                     back
                   />
                 ) : (
@@ -131,7 +142,7 @@ export default function DocPage() {
                   <LeadCard
                     kicker="Next"
                     title={next.title}
-                    to={docPath(next.slug)}
+                    to={localisedDocPath(language, next.slug)}
                   />
                 )}
               </nav>

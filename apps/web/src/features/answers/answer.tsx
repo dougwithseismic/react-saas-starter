@@ -1,17 +1,18 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { AnswerView } from "./answer-view";
 import { answerOptions } from "./queries";
 import { AnswersFrame } from "./site-frame";
 
-const route = getRouteApi("/answers/$slug");
-
+/** An answer at /answers/$slug, or its translation at /$lang/answers/$slug. */
 export default function AnswerPage() {
-  const { slug } = route.useParams();
-  const { data } = useSuspenseQuery(answerOptions(slug));
+  const params = useParams({ strict: false });
+  const slug = params.slug ?? "";
+  const language = params.lang ?? null;
+  const { data } = useSuspenseQuery(answerOptions(slug, language));
   return (
-    <AnswersFrame>
-      <AnswerView page={data} />
+    <AnswersFrame language={language} alternates={data.alternates}>
+      <AnswerView page={data} language={language} />
     </AnswersFrame>
   );
 }

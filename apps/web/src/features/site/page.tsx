@@ -5,7 +5,6 @@
  */
 import { Editor, Frame } from "@craftjs/core";
 import {
-  languageTag,
   type NavMode,
   opensAdmin,
   type PageContent,
@@ -22,6 +21,7 @@ import {
   previewFromSearch,
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
+import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
@@ -50,10 +50,6 @@ function NoSite() {
     </main>
   );
 }
-
-// `<html lang>` as the template has it, read once before a site page first
-// changes it (a server-rendered translation keeps it in data-template-lang).
-let templateLang: string | undefined;
 
 export default function SiteView(): ReactNode {
   const pathname: string = useRouterState({
@@ -100,16 +96,7 @@ export default function SiteView(): ReactNode {
     if (!data || data.missing) return;
     setSiteLanguage(translated && language ? language : null);
   }, [data, translated, language, setSiteLanguage]);
-  useEffect(() => {
-    if (!language) return;
-    const root = document.documentElement;
-    templateLang ??= root.dataset.templateLang ?? root.lang;
-    root.lang = languageTag(language);
-    return () => {
-      // The app's own pages go back to the template's language.
-      root.lang = templateLang ?? "";
-    };
-  }, [language]);
+  useDocumentLanguage(language);
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";

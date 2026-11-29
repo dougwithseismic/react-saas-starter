@@ -8,6 +8,8 @@ import {
   docsSearchQuerySchema,
   docsSearchSchema,
   handbookSlugSchema,
+  hreflangLinks,
+  localisedDocPath,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -72,19 +74,28 @@ export function publicDocsRoutes(docs: PublicDocs) {
         method: "get",
         path: "/docs/{slug}",
         tags,
-        request: { params: z.object({ slug: handbookSlugSchema }) },
+        request: {
+          params: z.object({ slug: handbookSlugSchema }),
+          query: z.object({
+            language: z.string().trim().toLowerCase().max(20).optional(),
+          }),
+        },
         responses: {
           200: {
             description:
-              "A doc as Markdown, with the sidebar and the docs either side",
+              "A doc as Markdown, with the sidebar and the docs either side, or with `language` its translation from `docs/public/<language>/` beside the other docs in that language (PRD 60)",
             content: json(docPageSchema),
           },
           400: errorResponse("Not a doc slug"),
-          404: errorResponse("No doc with that slug"),
+          404: errorResponse(
+            "No doc with that slug, or no translation into the language",
+          ),
         },
       }),
       async (c) => {
-        const page = await docs.page(c.req.valid("param").slug);
+        const page = await docs.page(c.req.valid("param").slug, {
+          language: c.req.valid("query").language ?? null,
+        });
         if (!page)
           throw new HTTPException(404, { message: "No doc with that slug" });
         cached(c);
@@ -93,17 +104,40 @@ export function publicDocsRoutes(docs: PublicDocs) {
     );
 }
 
-/** The docs index and every doc, for the sitemap and llms files. */
+/**
+ * The docs index and every doc, for the sitemap and llms files, with each
+ * doc's translations into the languages the site offers (PRD 60) as
+ * entries of their own, every language listing the others for hreflang.
+ */
 export function docsSource(docs: PublicDocs): SeoSource {
   return {
     name: "docs",
     async entries() {
-      const list = await docs.all();
+      const [list, translated] = await Promise.all([
+        docs.all(),
+        docs.translated(),
+      ]);
       if (!list.length) return [];
       const latest = list.reduce(
         (max, doc) => (doc.updatedAt > max ? doc.updatedAt : max),
         list[0]?.updatedAt ?? "",
       );
+      const alternatesOf = (slug: string) => {
+        const codes = translated.languagesOf(slug);
+        if (codes.length === 0) return undefined;
+        return hreflangLinks([
+          {
+            language: translated.defaultLanguage,
+            path: docPath(slug),
+            isDefault: true,
+          },
+          ...codes.map((language) => ({
+            language,
+            path: localisedDocPath(language, slug),
+            isDefault: false,
+          })),
+        ]);
+      };
       return [
         {
           path: docsPath,
@@ -118,7 +152,18 @@ export function docsSource(docs: PublicDocs): SeoSource {
           description: doc.summary,
           lastmod: doc.updatedAt,
           text: doc.markdown,
+          alternates: alternatesOf(doc.slug),
         })),
+        ...translated.languages.flatMap(({ code, docs: copies }) =>
+          copies.map((doc) => ({
+            path: localisedDocPath(code, doc.slug),
+            title: doc.title,
+            description: doc.summary,
+            lastmod: doc.updatedAt,
+            text: doc.markdown,
+            alternates: alternatesOf(doc.slug),
+          })),
+        ),
       ];
     },
   };

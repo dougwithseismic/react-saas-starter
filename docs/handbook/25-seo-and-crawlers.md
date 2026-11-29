@@ -190,6 +190,20 @@ handbook stays internal.
 - The interactive API reference (Scalar) moved to `/docs/api`; the slugs `api` and `search` are
   reserved.
 
+**Translated docs (PRD 60).** A doc's translation is a file with the same number and slug in a
+folder named for the language: `docs/public/fr/02-run-locally.md`, with its own frontmatter
+(translate `title`, `summary` and `section` too). An agent adds one with a repo edit, like any
+doc, and it goes live with the next deploy; there's no admin screen and no agent tool for docs.
+`/fr/docs/<slug>` serves it while French is on in Site settings; a doc without a French file,
+a file without an original of the same slug, or a folder that isn't an offered language is a
+404, with no fallback. The page's sidebar lists only the docs translated into that language and
+its previous and next links stay inside them; the search is hidden on translations, and
+`/fr/docs` (the index) isn't served. Only translated docs get hreflang: the original and each
+translation name every copy (`alternates` from `GET /api/docs/<slug>?language=`), and
+`docsSource` lists each translation in the sitemap and llms files with `xhtml:link` entries.
+Keep the translation's `##` headings in the same order as the original's so the two stay easy to
+compare; links stay the original's addresses.
+
 ## Where it lives
 
 - `packages/contracts/src/seo.ts`: `headFor`, `sitePageStructuredData`, `pageText`,

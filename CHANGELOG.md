@@ -2,6 +2,21 @@
 
 ## 2026-11-29
 
+### Translated answers and docs (PRD 60) · New
+- Answers now translate into your site's other languages. Open an answer and select Translate
+  under Languages: write the translation beside the original with a live preview, then publish
+  it. Visitors read it at its language's address, such as `/fr/answers/…`.
+- Or hand it to your agent, like Claude Code: copy the prompt from the translation's editor. It
+  saves a draft for you to review, keeps every link exactly as the original has it, and never
+  publishes.
+- When you edit an answer after translating it, its languages say "Original changed" until you
+  update the translation and mark it up to date.
+- Public docs can be translated too, as files beside the originals, served at `/fr/docs/…`.
+- Translated answers and docs tell search engines about each other, appear in the sitemap and
+  offer the language switcher in the footer. A language without a translation shows "not found"
+  rather than the original.
+- Comparison and alternatives pages already translate like any other page.
+
 ### Refunds take revenue back out of tests (PRD 62) · Improved
 - When a customer's first payment is refunded or lost to a chargeback, the revenue it brought
   a test comes back out, so a bandit that rewards revenue can't be steered by payments that

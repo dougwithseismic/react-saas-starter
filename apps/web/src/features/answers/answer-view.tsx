@@ -24,10 +24,13 @@ import {
 export function AnswerView({
   page,
   preview = false,
+  language = null,
 }: {
   page: AnswerPage;
   /** In the editor: no motion, links don't leave the editor */
   preview?: boolean;
+  /** A translation's language (PRD 60): related answers link to theirs. */
+  language?: string | null;
 }) {
   const { answer, related } = page;
   const outline = answerOutline(answer.body);
@@ -173,7 +176,7 @@ export function AnswerView({
               <h2 id="related" className="t-h4 mb-4">
                 Related answers
               </h2>
-              <AnswerList answers={related} />
+              <AnswerList answers={related} language={language} />
             </section>
           )}
         </div>

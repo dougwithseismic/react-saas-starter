@@ -17,11 +17,16 @@ export const docsIndexOptions = () =>
     staleTime,
   });
 
-export const docOptions = (slug: string) =>
+/** A doc, or with a language its translation (PRD 60). */
+export const docOptions = (slug: string, language?: string | null) =>
   queryOptions({
-    queryKey: [...docsKey, "doc", slug],
+    queryKey: [...docsKey, "doc", slug, language ?? ""],
     queryFn: ({ signal }) =>
-      api(`/api/docs/${encodeURIComponent(slug)}`, docPageSchema, signal),
+      api(
+        `/api/docs/${encodeURIComponent(slug)}${language ? `?language=${encodeURIComponent(language)}` : ""}`,
+        docPageSchema,
+        signal,
+      ),
     staleTime,
   });
 

@@ -107,19 +107,24 @@ export function AnswerRow({
   answer,
   words = [],
   showTopic = true,
+  language = null,
 }: {
   answer: AnswerCard;
   words?: string[];
   showTopic?: boolean;
+  /** On a translation (PRD 60): link to the answer in its language. */
+  language?: string | null;
 }) {
   const topic = answer.topics[0];
+  const link = language
+    ? ({
+        to: "/$lang/answers/$slug",
+        params: { lang: language, slug: answer.slug },
+      } as const)
+    : ({ to: "/answers/$slug", params: { slug: answer.slug } } as const);
   return (
     <li>
-      <Link
-        to="/answers/$slug"
-        params={{ slug: answer.slug }}
-        className="answers-row"
-      >
+      <Link {...link} className="answers-row">
         <span className="flex min-w-0 flex-col gap-2">
           <span className="answers-question t-h5">
             <Marked text={answer.question} words={words} />
@@ -255,10 +260,12 @@ export function AnswerList({
   answers,
   words,
   showTopic,
+  language,
 }: {
   answers: AnswerCard[];
   words?: string[];
   showTopic?: boolean;
+  language?: string | null;
 }) {
   return (
     <ul className="flex flex-col">
@@ -268,6 +275,7 @@ export function AnswerList({
           answer={answer}
           words={words}
           showTopic={showTopic}
+          language={language}
         />
       ))}
     </ul>

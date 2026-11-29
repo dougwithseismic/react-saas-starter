@@ -5,6 +5,8 @@ import {
   adminAnswerSchema,
   adminAuthorListSchema,
   adminTopicListSchema,
+  answerTranslationListSchema,
+  answerTranslationSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../../lib/api";
@@ -59,3 +61,32 @@ export const adminTopicsOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/topics", adminTopicListSchema, signal),
 });
+
+/* Translations (PRD 60) ------------------------------------------------ */
+
+export const answerTranslationsPath = (answerId: string) =>
+  `/api/admin/answers/${encodeURIComponent(answerId)}/translations`;
+export const answerTranslationPath = (answerId: string, language: string) =>
+  `${answerTranslationsPath(answerId)}/${encodeURIComponent(language)}`;
+
+export const answerTranslationsOptions = (answerId: string) =>
+  queryOptions({
+    queryKey: [...answersAdminKey, "translations", answerId],
+    queryFn: ({ signal }) =>
+      api(
+        answerTranslationsPath(answerId),
+        answerTranslationListSchema,
+        signal,
+      ),
+  });
+
+export const answerTranslationOptions = (answerId: string, language: string) =>
+  queryOptions({
+    queryKey: [...answersAdminKey, "translations", answerId, language],
+    queryFn: ({ signal }) =>
+      api(
+        answerTranslationPath(answerId, language),
+        answerTranslationSchema,
+        signal,
+      ),
+  });

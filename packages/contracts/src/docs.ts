@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { countWords, markdownText } from "./answers.js";
 import { handbookHeadingSchema, handbookSlugSchema } from "./handbook.js";
+import { languageTag } from "./languages.js";
+import { pageAlternateSchema } from "./pages.js";
 import { absoluteUrl, breadcrumbs } from "./seo.js";
 
 // Public product docs (PRD 40): Markdown files in `docs/public/NN-slug.md`,
@@ -56,6 +58,12 @@ export const docPageSchema = z.object({
   sections: z.array(docSectionSchema),
   previous: docSummarySchema.nullable(),
   next: docSummarySchema.nullable(),
+  // Translated docs (PRD 60): the language the doc is in, its address in
+  // that language, and every language it's in when there's more than one.
+  // A translation's sidebar and neighbours are the docs in its language.
+  language: z.string().optional(),
+  path: z.string().optional(),
+  alternates: z.array(pageAlternateSchema).optional(),
 });
 export type DocPage = z.infer<typeof docPageSchema>;
 
@@ -80,11 +88,13 @@ export const docsSearchSchema = z.object({
 /** A doc's JSON-LD: a TechArticle and its breadcrumbs. */
 export function docStructuredData(origin: string, page: DocPage) {
   const { doc } = page;
-  const url = absoluteUrl(origin, docPath(doc.slug));
+  const path = page.path ?? docPath(doc.slug);
+  const url = absoluteUrl(origin, path);
   return [
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
+      ...(page.language ? { inLanguage: languageTag(page.language) } : {}),
       headline: doc.title.slice(0, 110),
       description: doc.summary,
       url,
@@ -95,7 +105,7 @@ export function docStructuredData(origin: string, page: DocPage) {
     },
     breadcrumbs(origin, [
       { name: docsCopy.kicker, path: docsPath },
-      { name: doc.title, path: docPath(doc.slug) },
+      { name: doc.title, path },
     ]),
   ];
 }

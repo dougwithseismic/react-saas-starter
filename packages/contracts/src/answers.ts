@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { headingId } from "./handbook.js";
-import { isSafeUrl } from "./pages.js";
+import { languageTag } from "./languages.js";
+import { isSafeUrl, pageAlternateSchema } from "./pages.js";
 import { absoluteUrl, breadcrumbs } from "./seo.js";
 
 // The answers library (PRD 34): one real buyer question per page, answered in
@@ -224,6 +225,12 @@ export const answerPageSchema = z.object({
     sources: z.array(answerSourceSchema).default([]),
   }),
   related: z.array(answerCardSchema),
+  // Translated answers (PRD 60): the language the page is in, its address
+  // in that language, and every language it's published in when there's
+  // more than one. Related answers on a translation are in its language.
+  language: z.string().optional(),
+  path: z.string().optional(),
+  alternates: z.array(pageAlternateSchema).optional(),
 });
 export type AnswerPage = z.infer<typeof answerPageSchema>;
 
@@ -470,10 +477,13 @@ function personData(
 /** Article, FAQPage and BreadcrumbList for an answer page. */
 export function answerStructuredData(origin: string, page: AnswerPage) {
   const { answer } = page;
-  const url = absoluteUrl(origin, answerPath(answer.slug));
+  // A translation's own address and language (PRD 60).
+  const path = page.path ?? answerPath(answer.slug);
+  const url = absoluteUrl(origin, path);
   const article = {
     "@context": "https://schema.org",
     "@type": "Article",
+    ...(page.language ? { inLanguage: languageTag(page.language) } : {}),
     headline: answer.question.slice(0, 110),
     description: snippetOf(answer.shortAnswer),
     url,
@@ -504,7 +514,7 @@ export function answerStructuredData(origin: string, page: AnswerPage) {
   const crumbs = breadcrumbs(origin, [
     { name: "Answers", path: answersPath },
     ...(topic ? [{ name: topic.name, path: topicPath(topic.slug) }] : []),
-    { name: answer.question, path: answerPath(answer.slug) },
+    { name: answer.question, path },
   ]);
   return [article, faq, crumbs];
 }

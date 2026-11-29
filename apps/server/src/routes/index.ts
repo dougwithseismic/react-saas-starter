@@ -89,7 +89,7 @@ export function apiRoutes(
     events = createEventStore(db),
     audit = createAudit(db),
     site = siteInfo(publishedPages(pages), siteSettings),
-    answers = createAnswers(db),
+    answers = createAnswers(db, { languages: () => siteSettings.current() }),
     redirects = publishedRedirects([pages, answers]),
     audience = createAudience(db, env, { logger: createLogger(env) }),
     attribution = createAttribution(db),

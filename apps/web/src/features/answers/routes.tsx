@@ -9,7 +9,9 @@ import {
   answersPath,
   authorPath,
   authorStructuredData,
+  hreflangLinks,
   libraryStructuredData,
+  ogLocale,
   snippetOf,
   topicPath,
   topicStructuredData,
@@ -52,15 +54,25 @@ export function libraryHead(data?: Awaited<ReturnType<typeof loadLibrary>>) {
   });
 }
 
-export const loadAnswer = (slug: string) =>
-  loadAnswers(queryClient.ensureQueryData(answerOptions(slug)));
+/**
+ * An answer, or with a language its published translation (PRD 60): a 404
+ * when there's none.
+ */
+export const loadAnswer = (slug: string, language: string | null = null) =>
+  loadAnswers(
+    queryClient.ensureQueryData(answerOptions(slug, language)),
+    language,
+  );
 export function answerHead(data?: Awaited<ReturnType<typeof loadAnswer>>) {
   if (!data) return {};
   const origin = siteOrigin();
   const { answer } = data;
   return answersHead({
     origin,
-    path: answerPath(answer.slug),
+    path: data.path ?? answerPath(answer.slug),
+    // Every language the answer is published in (PRD 60).
+    alternates: hreflangLinks(data.alternates ?? []),
+    locale: data.language ? ogLocale(data.language) : undefined,
     title: answer.question,
     description: snippetOf(answer.shortAnswer),
     type: "article",

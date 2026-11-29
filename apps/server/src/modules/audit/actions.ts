@@ -422,6 +422,37 @@ export const auditRules: AuditRule[] = [
     action: "answer.revision_discarded",
     target: { type: "answer", param: "answerId" },
   },
+  // Translated answers (PRD 60).
+  {
+    method: "POST",
+    path: "/api/admin/answers/{answerId}/translations",
+    action: "answer.translation_created",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/answers/{answerId}/translations/{language}",
+    action: "answer.translation_updated",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/answers/{answerId}/translations/{language}/publish",
+    action: "answer.translation_published",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/answers/{answerId}/translations/{language}/unpublish",
+    action: "answer.translation_unpublished",
+    target: { type: "answer", param: "answerId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/answers/{answerId}/translations/{language}",
+    action: "answer.translation_deleted",
+    target: { type: "answer", param: "answerId" },
+  },
   {
     method: "POST",
     path: "/api/admin/authors",
