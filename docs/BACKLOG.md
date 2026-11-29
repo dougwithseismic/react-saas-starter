@@ -140,8 +140,8 @@ Built by the lead, one at a time, in this order. Migrations from 0027.
 - [x] PRD 54 — Localised site pages, translated by connected agents (live 2026-11-29, 3d34795, PR #35, migration 0029)
 - [x] PRD 57 — Agents write the variants: no model key anywhere; agents read sections and propose
   split tests through MCP tools (live 2026-11-29, e95bac7, PR #36, no migration)
-- [~] PRD 55 — Integration and use-case pages (building since 2026-11-29, builder agent in its own worktree; migration 0030 if needed, test DB starter_uc_test, WEB_PORT 5600)
-- [ ] PRD 56 — A self-serve product tour
+- [~] PRD 55 — Integration and use-case pages (merged 6c3b8b6, PR #37, deploying 2026-11-29)
+- [~] PRD 56 — A self-serve product tour (building since 2026-11-29, builder agent in its own worktree; migration 0030 if needed, test DB starter_tour_test, WEB_PORT 5600)
 
 ## UX
 
