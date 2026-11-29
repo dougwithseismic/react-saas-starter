@@ -165,8 +165,9 @@ for each group of the test's dimension, or says the group is still splitting tra
 applies `clearLead` to the same `leaderId`, so the two never name different leaders. By audience
 opens on that dimension. Revenue tests add revenue per group and per visitor.
 
-**Showing a variant to an audience** (PRD 49, `modules/personalisation`). Once a page test is
-completed, each readable group whose leader isn't the control offers "Show <variant> to
+**Showing a variant to an audience** (PRD 49, `modules/personalisation`). The demo tour's sample
+test (id `sample_…`, PRD 56) is refused here with 409, and its screens are labelled "Sample data".
+Once a page test is completed, each readable group whose leader isn't the control offers "Show <variant> to
 <audience>" (`ShowToAudience` in `audience-rules.tsx`). `POST /api/admin/page-rules` copies that
 variant's content into `page_rules` for the page and audience (device `desktop`/`phone`/`tablet`,
 or source `search`/`social`/`direct`/`other`); a newer rule for the same page and audience

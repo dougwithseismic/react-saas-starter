@@ -3,6 +3,7 @@ import {
   type ExperimentStatus,
   type ExperimentSummary,
   experimentLimits,
+  isSampleData,
   pagePath,
 } from "@repo/contracts";
 import {
@@ -53,6 +54,7 @@ import {
   useState,
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { relativeTime } from "../account/shared";
 import {
   CompleteDialog,
@@ -532,6 +534,7 @@ function TestCard({
             {test.name}
           </Link>
           <ExperimentStatusBadge status={test.status} />
+          {isSampleData(test.id) && <SampleDataBadge />}
           {test.allocation === "bandit" && (
             <Badge variant="label">Bandit</Badge>
           )}
@@ -717,7 +720,10 @@ export default function AdminExperimentsPage() {
               <LiveTests data={data} />
             </div>
             <section aria-label="All tests" className="border-border border-t">
-              <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5">
+              <div
+                data-tour="experiments-list"
+                className="flex flex-wrap items-center gap-2.5 px-5 py-2.5"
+              >
                 <h2 className="font-[550] text-foreground">All tests</h2>
                 <div className="flex-1" />
                 <Segmented
@@ -910,6 +916,7 @@ export default function AdminExperimentsPage() {
                           >
                             {experiment.name}
                           </Link>
+                          {isSampleData(experiment.id) && <SampleDataBadge />}
                           {experiment.allocation === "bandit" && (
                             <Badge variant="label">Bandit</Badge>
                           )}

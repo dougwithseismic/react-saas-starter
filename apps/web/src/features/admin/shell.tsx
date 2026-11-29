@@ -196,6 +196,25 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+/** Starts the demo tour (PRD 56), or picks it up where it was left. */
+function TourLink() {
+  const touring = useRouterState({
+    select: (state) =>
+      "tour" in state.location.search && !!state.location.search.tour,
+  });
+  const resume = useUiStore((state) => state.tourResume);
+  if (touring) return null;
+  return (
+    <Link
+      to="."
+      search={(prev) => ({ ...prev, tour: resume ?? "edit" })}
+      className="font-[550] text-tint underline-offset-4 hover:underline"
+    >
+      {resume ? "Resume the tour" : "Take the tour"}
+    </Link>
+  );
+}
+
 export function AdminShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
@@ -244,7 +263,8 @@ export function AdminShell() {
           role="status"
           className="border-b px-3 py-1.5 text-center text-muted-foreground"
         >
-          This is a read-only account: look at anything, but changes won't save.
+          This is a read-only account: look at anything, but changes won't save.{" "}
+          <TourLink />
         </p>
       )}
       <div className="flex min-h-0 flex-1">

@@ -53,6 +53,7 @@ describe("UI preferences storage", () => {
       changelogSeen: null,
       checklistHidden: [],
       siteLanguage: null,
+      tourResume: null,
     });
     useUiStore.getState().closeNavigation();
     useUiStore.getState().setCommandOpen(false);

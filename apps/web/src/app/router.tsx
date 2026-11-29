@@ -168,6 +168,8 @@ import { pageEditorSearch } from "../features/editor/search";
 import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
 import { organisationSearch } from "../features/organisations/search";
 import { AppShell } from "../features/shell/app-shell";
+import { TourHost } from "../features/tour/host";
+import { tourSearch } from "../features/tour/steps";
 import {
   analytics,
   analyticsPath,
@@ -241,6 +243,7 @@ function Root() {
       <Toaster theme={theme} />
       <StepUpDialog />
       <AgentTools />
+      <TourHost />
     </>
   );
 }
@@ -269,6 +272,8 @@ function Protected() {
 }
 const root = createRootRoute({
   component: Root,
+  // Any screen can carry the demo tour's step (PRD 56).
+  validateSearch: (search) => tourSearch.parse(search),
   head: () => ({
     meta: [
       { title: "Workspace" },

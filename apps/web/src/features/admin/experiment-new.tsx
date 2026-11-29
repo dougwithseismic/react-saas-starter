@@ -299,6 +299,7 @@ export default function NewExperimentPage() {
             >
               <select
                 aria-label="Start from"
+                data-tour="experiment-template"
                 className={selectClass}
                 value={templateId}
                 onChange={(event) => {

@@ -53,6 +53,8 @@ export const sitemap = {
   },
   /** The sign-in page offers the read-only demo login. */
   demo: "/sign-in",
+  /** The demo login, going straight into its guided tour (PRD 56). */
+  tour: "/sign-in?tour=edit",
   affiliates: "/affiliates",
   contact: "/contact",
   faqs: "/contact#faqs",

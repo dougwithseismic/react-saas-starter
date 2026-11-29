@@ -14,7 +14,9 @@ import {
   agentToolLimits,
   agentToolSourceSchema,
   isReadOnly,
+  isSampleData,
   readOnlyMessage,
+  sampleDataCopy,
 } from "@repo/contracts";
 import {
   alias,
@@ -411,6 +413,9 @@ export function createAgentTools(
     adminId: string,
     reason: string | null,
   ) {
+    // The demo tour's sample proposal (PRD 56) stays pending for the tour.
+    if (isSampleData(id))
+      throw new HTTPException(409, { message: sampleDataCopy.refused });
     const at = now();
     const [row] = await db
       .update(proposals)

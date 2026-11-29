@@ -27,6 +27,7 @@ import { z } from "zod";
 import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { authClient, unwrap } from "../../lib/auth-client";
+import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
 import { AuthLayout } from "./layout";
@@ -49,6 +50,7 @@ function readSearch() {
     token: search.get("token") ?? "",
     error: search.get("error"),
     email: search.get("email") ?? "",
+    tour: parseTourParam(search.get("tour") ?? undefined),
   };
 }
 
@@ -67,13 +69,19 @@ function LastUsed() {
 function useSignedIn() {
   const navigate = useNavigate();
   const reset = useResetAuthState();
-  return async (method: string) => {
+  return async (method: string, options: { demo?: boolean } = {}) => {
     analytics.track("auth_flow_completed", { action: "sign-in", method });
     await reset();
+    const search = readSearch();
+    // The demo opens the admin panel with its tour (PRD 56).
     const destination = new URL(
-      safeRedirect(readSearch().redirect),
+      options.demo && !search.redirect
+        ? "/admin"
+        : safeRedirect(search.redirect),
       window.location.origin,
     );
+    if (options.demo)
+      destination.searchParams.set("tour", search.tour ?? "welcome");
     await navigate({
       to: destination.pathname,
       search: Object.fromEntries(destination.searchParams),
@@ -256,10 +264,14 @@ function DemoAccount({
   });
   const account = demo.data?.account;
   if (!account) return null;
+  // A link from "Take the tour" on the site asks for the tour by name.
+  const touring = !!readSearch().tour;
   return (
     <Alert
       tone="promo"
-      title="Just looking? Try the demo."
+      title={
+        touring ? "Take the two-minute tour." : "Just looking? Try the demo."
+      }
       aria-label="Demo account"
       action={
         <Button
@@ -268,11 +280,12 @@ function DemoAccount({
           disabled={busy}
           onClick={() => onUse(account)}
         >
-          Open the demo
+          {touring ? "Start the tour" : "Open the demo"}
         </Button>
       }
     >
       Everything is open, the admin panel included, but nothing can be changed.
+      A short tour shows the editor, a test and an agent's proposal.
       <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11px]">
         <dt>Email</dt>
         <dd className="m-0 select-all font-mono text-foreground">
@@ -299,12 +312,18 @@ function SignIn() {
   const last = authClient.getLastUsedLoginMethod();
   const adding = new URLSearchParams(window.location.search).has("add");
   const signIn = useMutation({
-    mutationFn: async (input: { email: string; password: string }) =>
-      unwrap(await authClient.signIn.email(input)),
-    onSuccess: async (data) => {
+    mutationFn: async ({
+      demo: _demo,
+      ...input
+    }: {
+      email: string;
+      password: string;
+      demo?: boolean;
+    }) => unwrap(await authClient.signIn.email(input)),
+    onSuccess: async (data, { demo }) => {
       // A second factor is due: the client plugin moves to /two-factor.
       if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) return;
-      await signedIn("email");
+      await signedIn("email", { demo });
     },
   });
   const magicLink = useMutation({
@@ -397,7 +416,7 @@ function SignIn() {
         onUse={(account) => {
           setEmail(account.email);
           setPassword(account.password);
-          signIn.mutate(account);
+          signIn.mutate({ ...account, demo: true });
         }}
       />
       <div className="grid gap-4">

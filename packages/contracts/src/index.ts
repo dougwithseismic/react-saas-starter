@@ -60,6 +60,7 @@ export * from "./money.js";
 export * from "./page-edits.js";
 export * from "./page-rules.js";
 export * from "./pages.js";
+export * from "./sample-data.js";
 export * from "./section-tests.js";
 export * from "./seo.js";
 export * from "./setup.js";

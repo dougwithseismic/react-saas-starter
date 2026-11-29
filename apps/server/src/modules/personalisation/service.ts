@@ -8,11 +8,13 @@ import { randomUUID } from "node:crypto";
 import {
   controlKey,
   type DeviceClass,
+  isSampleData,
   type PageContent,
   type PagePersonalise,
   type PageRule,
   type PageRuleCreate,
   type PageRuleSegment,
+  sampleDataCopy,
 } from "@repo/contracts";
 import { and, type Database, desc, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
@@ -64,6 +66,9 @@ export function createPageRules(db: Database) {
      */
     async create(input: PageRuleCreate, userId: string) {
       const { experimentId } = input;
+      // The demo tour's made-up test (PRD 56) never reaches visitors.
+      if (isSampleData(experimentId))
+        throw new HTTPException(409, { message: sampleDataCopy.refused });
       const [experiment] = await db
         .select({
           kind: experiments.kind,
