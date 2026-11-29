@@ -137,6 +137,8 @@ export const reservedPaths = [
   "topics",
   // Public docs (PRD 40)
   "docs",
+  // Uploaded files (PRD 75)
+  "media",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

@@ -1,0 +1,297 @@
+import { z } from "zod";
+
+/**
+ * The media library (PRD 75): files an admin uploads in Admin → Media or
+ * from an image field in the editor. Pages keep an asset's canonical
+ * address (`/media/<id>/<file>`); the public page response carries each
+ * asset's sizes, alt text and placeholder in `media`, so images render
+ * with `srcset` without the page content holding them. See
+ * docs/handbook/37-media.md.
+ */
+export const mediaKinds = ["image", "video", "document", "other"] as const;
+export type MediaKind = (typeof mediaKinds)[number];
+export const mediaKindLabels: Record<MediaKind, string> = {
+  image: "Images",
+  video: "Videos",
+  document: "Documents",
+  other: "Other",
+};
+export const mediaVisibilities = ["public", "private"] as const;
+export type MediaVisibility = (typeof mediaVisibilities)[number];
+
+const megabytes = (count: number) => count * 1024 * 1024;
+
+/** The types the library takes, recognised by their bytes, not their names. */
+export const mediaTypes = {
+  "image/jpeg": { kind: "image", extension: "jpg", label: "JPEG" },
+  "image/png": { kind: "image", extension: "png", label: "PNG" },
+  "image/webp": { kind: "image", extension: "webp", label: "WebP" },
+  "image/avif": { kind: "image", extension: "avif", label: "AVIF" },
+  "image/gif": { kind: "image", extension: "gif", label: "GIF" },
+  "image/svg+xml": { kind: "image", extension: "svg", label: "SVG" },
+  "application/pdf": { kind: "document", extension: "pdf", label: "PDF" },
+  "video/mp4": { kind: "video", extension: "mp4", label: "MP4" },
+  "video/webm": { kind: "video", extension: "webm", label: "WebM" },
+} as const satisfies Record<
+  string,
+  { kind: MediaKind; extension: string; label: string }
+>;
+export type MediaMime = keyof typeof mediaTypes;
+export const mediaMimes = Object.keys(mediaTypes) as [
+  MediaMime,
+  ...MediaMime[],
+];
+
+export const mediaLimits = {
+  /** Largest file per kind. */
+  bytes: {
+    image: megabytes(20),
+    document: megabytes(25),
+    video: megabytes(100),
+    other: 0,
+  } satisfies Record<MediaKind, number>,
+  /** The largest upload of any kind, checked before the type is known. */
+  uploadBytes: megabytes(100),
+  /** Pixels a raster image may decode to (about 10,000 × 10,000). */
+  pixels: 100_000_000,
+  filename: 200,
+  alt: 500,
+  folder: 60,
+  /** Assets a library page lists. */
+  pageSize: 60,
+} as const;
+
+/** WebP widths made for each raster image, never wider than the original. */
+export const mediaWidths = [320, 640, 960, 1280, 1920] as const;
+export function renditionWidths(width: number): number[] {
+  const largest = Math.min(Math.max(1, Math.round(width)), 1920);
+  return [...mediaWidths.filter((each) => each < largest), largest];
+}
+
+/** What a file input offers: the types above, by type and extension. */
+export const mediaAccept = [
+  ...mediaMimes,
+  ...new Set(Object.values(mediaTypes).map((type) => `.${type.extension}`)),
+  ".jpeg",
+].join(",");
+/** What a file input offers for one kind of file, such as a replacement. */
+export const mediaAcceptFor = (kind: MediaKind) =>
+  mediaMimes.filter((mime) => mediaTypes[mime].kind === kind).join(",");
+export const imageAccept = mediaAcceptFor("image");
+
+export const mediaIdPattern = /^[0-9a-f]{32}$/;
+const mediaAddress = /\/media\/([0-9a-f]{32})\/[\w.-]+/g;
+
+/** A public address of an asset in the library, by its id and file. */
+export const mediaPath = (id: string, file: string) => `/media/${id}/${file}`;
+
+/** The asset an address points at, if it's one of the library's. */
+export function mediaIdOf(src: string | undefined | null): string | null {
+  if (!src) return null;
+  const match = /\/media\/([0-9a-f]{32})\/[\w.-]+(?:[?#].*)?$/.exec(src);
+  return match?.[1] ?? null;
+}
+
+/** Every library asset a page's content (or any value) points at. */
+export function mediaIdsIn(value: unknown): string[] {
+  const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
+  return [...new Set([...text.matchAll(mediaAddress)].map((m) => m[1] ?? ""))];
+}
+
+export const mediaFolderSchema = z
+  .string()
+  .trim()
+  .max(
+    mediaLimits.folder,
+    `Keep folder names under ${mediaLimits.folder} characters`,
+  )
+  .regex(/^[^/\\]*$/, "Folder names can't contain slashes");
+export const mediaFilenameSchema = z
+  .string()
+  .trim()
+  .min(1, "Give the file a name")
+  .max(mediaLimits.filename);
+
+/** Where the image's subject is, as fractions across and down. */
+export const mediaFocusSchema = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+});
+export type MediaFocus = z.infer<typeof mediaFocusSchema>;
+
+export const mediaRenditionSchema = z.object({
+  width: z.number().int(),
+  height: z.number().int(),
+  bytes: z.number().int(),
+});
+export type MediaRendition = z.infer<typeof mediaRenditionSchema>;
+
+/**
+ * Somewhere an asset shows: a page (its draft, published copy, a
+ * translation, a test variant or an audience's content), an answer, or the
+ * site's share image.
+ */
+export const mediaUsageSchema = z.object({
+  type: z.enum(["page", "answer", "site"]),
+  id: z.string(),
+  title: z.string(),
+  /** Its public address. */
+  path: z.string(),
+  /** Where an admin edits it. */
+  edit: z.string(),
+});
+export type MediaUsage = z.infer<typeof mediaUsageSchema>;
+
+export const mediaAssetSchema = z.object({
+  id: z.string(),
+  kind: z.enum(mediaKinds),
+  visibility: z.enum(mediaVisibilities),
+  filename: z.string(),
+  mime: z.string(),
+  bytes: z.number().int(),
+  width: z.number().int().nullable(),
+  height: z.number().int().nullable(),
+  alt: z.string(),
+  focus: mediaFocusSchema.nullable(),
+  folder: z.string(),
+  renditions: z.array(mediaRenditionSchema),
+  /** A tiny blurred WebP as a data URL, for opaque images. */
+  placeholder: z.string().nullable(),
+  /** The image's dominant colour, like #a1b2c3, for opaque images. */
+  color: z.string().nullable(),
+  /** The address pages keep: stays the same when the file is replaced. */
+  url: z.string(),
+  /** The current file's address, cached for a year (changes on replace). */
+  src: z.string(),
+  /** A small version for thumbnails. */
+  thumb: z.string(),
+  /** Changes when the file is replaced. */
+  revision: z.string(),
+  uploadedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  usedOn: z.array(mediaUsageSchema),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type MediaAsset = z.infer<typeof mediaAssetSchema>;
+
+const flag = z
+  .enum(["true", "false"])
+  .optional()
+  .transform((value) => value === "true");
+
+export const mediaListQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  kind: z.enum(mediaKinds).optional(),
+  /** One folder's assets; "" is the ones in no folder. Unset, all. */
+  folder: z.string().max(mediaLimits.folder).optional(),
+  missingAlt: flag,
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .default(mediaLimits.pageSize),
+});
+export type MediaListQuery = z.input<typeof mediaListQuerySchema>;
+
+export const mediaListSchema = z.object({
+  assets: z.array(mediaAssetSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  /** Every folder, with how many assets it holds. */
+  folders: z.array(z.object({ name: z.string(), count: z.number().int() })),
+  /** How many assets of each kind, and in all. */
+  counts: z.object({
+    all: z.number().int(),
+    image: z.number().int(),
+    video: z.number().int(),
+    document: z.number().int(),
+    other: z.number().int(),
+    missingAlt: z.number().int(),
+  }),
+  /** The largest file per kind, for the upload hint. */
+  limits: z.object({
+    image: z.number().int(),
+    video: z.number().int(),
+    document: z.number().int(),
+  }),
+});
+export type MediaList = z.infer<typeof mediaListSchema>;
+
+export const mediaUploadQuerySchema = z.object({
+  filename: mediaFilenameSchema,
+  folder: mediaFolderSchema.optional(),
+});
+export const mediaReplaceQuerySchema = z.object({
+  filename: mediaFilenameSchema.optional(),
+});
+
+export const mediaUpdateSchema = z
+  .object({
+    alt: z.string().trim().max(mediaLimits.alt).optional(),
+    focus: mediaFocusSchema.nullable().optional(),
+    folder: mediaFolderSchema.optional(),
+    filename: mediaFilenameSchema.optional(),
+  })
+  .strict()
+  .refine(
+    (value) => Object.values(value).some((field) => field !== undefined),
+    "Change the alt text, focal point, folder or name",
+  );
+export type MediaUpdate = z.infer<typeof mediaUpdateSchema>;
+
+/** What a page needs to render one asset: sizes, alt text and placeholder. */
+export const mediaManifestEntrySchema = z.object({
+  width: z.number().int().nullable(),
+  height: z.number().int().nullable(),
+  alt: z.string(),
+  focus: mediaFocusSchema.nullable(),
+  placeholder: z.string().nullable(),
+  color: z.string().nullable(),
+  /** The current file at its largest size. */
+  src: z.string(),
+  /** Every WebP size, for `srcset`; empty for files served as they are. */
+  srcset: z.string(),
+});
+export type MediaManifestEntry = z.infer<typeof mediaManifestEntrySchema>;
+/** By asset id, every library asset a page points at. */
+export const mediaManifestSchema = z.record(
+  z.string(),
+  mediaManifestEntrySchema,
+);
+export type MediaManifest = z.infer<typeof mediaManifestSchema>;
+/** The editor asks for the assets its page points at, by id. */
+export const mediaManifestQuerySchema = z.object({
+  ids: z
+    .string()
+    .max(33 * 200)
+    .transform((value) => value.split(",").filter(Boolean))
+    .pipe(z.array(z.string().regex(mediaIdPattern)).max(200)),
+});
+
+/** The error codes media routes answer with, besides the shared ones. */
+export const mediaErrorCodes = {
+  inUse: "MEDIA_IN_USE",
+  unsupported: "UNSUPPORTED_MEDIA_TYPE",
+  tooLarge: "PAYLOAD_TOO_LARGE",
+  kindMismatch: "MEDIA_KIND_MISMATCH",
+  unreadable: "MEDIA_UNREADABLE",
+} as const;
+
+/** Why a file of this type is too large, or null when it fits. */
+export function mediaSizeProblem(mime: MediaMime, bytes: number) {
+  const { kind, label } = mediaTypes[mime];
+  const limit = mediaLimits.bytes[kind];
+  if (bytes <= limit) return null;
+  return `${label} files can be up to ${formatBytes(limit)}; this one is ${formatBytes(bytes)}.${kind === "image" ? " Export it smaller or as WebP." : ""}`;
+}
+
+/** "2.4 MB", "820 KB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const value = bytes / (1024 * 1024);
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} MB`;
+}

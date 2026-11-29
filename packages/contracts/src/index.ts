@@ -60,6 +60,7 @@ export * from "./forms.js";
 export * from "./handbook.js";
 export * from "./languages.js";
 export * from "./layout.js";
+export * from "./media.js";
 export * from "./money.js";
 export * from "./opportunities.js";
 export * from "./page-edits.js";

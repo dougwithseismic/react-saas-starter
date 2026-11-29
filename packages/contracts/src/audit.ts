@@ -82,6 +82,11 @@ export const auditActions = {
   "form.submissions_updated": "Updated form submissions",
   "form.submission_added": "Added a form submission by hand",
   "form.submission_edited": "Edited a form submission",
+  // The media library (PRD 75).
+  "media.uploaded": "Uploaded a file",
+  "media.updated": "Edited a file's details",
+  "media.replaced": "Replaced a file",
+  "media.deleted": "Deleted a file",
   "page_rule.created": "Showed a variant to an audience",
   "page_rule.removed": "Stopped showing a variant to an audience",
   "experiment.created": "Created an experiment",
@@ -175,6 +180,8 @@ export const auditTargetTypes = [
   "webhook",
   // Forms (PRD 73).
   "form",
+  // The media library (PRD 75).
+  "media",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
