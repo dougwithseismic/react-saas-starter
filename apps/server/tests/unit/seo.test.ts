@@ -429,17 +429,21 @@ test("a dollar sign in page text is copied as written", () => {
   assert.match(html, /<p>Save \$\$ and \$& and \$' now<\/p>/);
 });
 
-test("rendered pages link the app's and the site page's styles, not lazy screens'", () => {
-  const css = stylesFor(
-    {
-      "index.html": { css: ["assets/index.css"] },
-      "src/features/site/page.tsx": { imports: ["_resolver.js", "index.html"] },
-      "_resolver.js": { css: ["assets/resolver.css"] },
-      "src/features/admin/editor.tsx": { css: ["assets/editor.css"] },
-    },
-    ["index.html", "src/features/site/page.tsx"],
-  );
-  assert.deepEqual(css, ["/assets/index.css", "/assets/resolver.css"]);
+test("rendered pages link every stylesheet the build made, the app's first", () => {
+  // The site page's styles sit in shared chunks with no key of their own.
+  const css = stylesFor({
+    "_resolver.js": { css: ["assets/resolver.css", "assets/site.css"] },
+    "_ui.js": { css: ["assets/site.css"] },
+    "index.html": { css: ["assets/index.css"] },
+    "src/features/tools/page.tsx": { imports: ["_layout.js"] },
+    "_layout.js": { css: ["assets/layout.css"] },
+  });
+  assert.deepEqual(css, [
+    "/assets/index.css",
+    "/assets/resolver.css",
+    "/assets/site.css",
+    "/assets/layout.css",
+  ]);
 });
 
 test("card addresses name page paths, and long words are clipped at a word", () => {

@@ -100,7 +100,9 @@ the styles and the dehydrated query cache.
 - `renderer.ts` loads the bundle (`apps/web/dist-ssr/entry-server.js`, found above the server's
   own folder, or `WEB_SSR_ENTRY`) and fetches the built `index.html` and `.vite/manifest.json`
   from `WEB_TEMPLATE_URL`, so asset names always match what the web service serves. It writes the
-  head, styles, HTML and `<script id="__SSR__">` into the template. Templates are cached for 10
+  head, styles, HTML and `<script id="__SSR__">` into the template. It links every stylesheet in
+  the manifest (`stylesFor`), the app's first: they are small and scoped to the site, and a page
+  that only got some of them painted unstyled, then snapped to its styles when its script loaded. Templates are cached for 10
   seconds and rendered pages for 60 (up to 300 addresses). A page renders with its query string
   (a search, a calculator's inputs), minus tracking and referral parameters (`utm_*`, `gclid`,
   `fbclid`, `ref`, `via` and the like, see `pageUrl` in `routes.ts`), so the first response matches
