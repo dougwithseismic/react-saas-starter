@@ -24,6 +24,7 @@ import { createReferrals } from "../affiliates/referrals.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { createAttribution } from "../analytics/attribution.js";
 import { attributionPlugin } from "../analytics/plugin.js";
+import type { Seats } from "../billing/seats.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
@@ -76,6 +77,9 @@ export function createAuth(
   // tests' local one). Single sign-on refuses to fetch anything else that
   // isn't a public https host.
   ssoIdpOrigins: string[] = [],
+  // Billing's seats (PRD 63), so member changes reach Stripe through
+  // billing's gateway. Without them changes are recorded and nothing is sent.
+  options: { seats?: Seats } = {},
 ) {
   const sendEmail = createEmailSender(env);
   const now = () => new Date();
@@ -231,7 +235,7 @@ export function createAuth(
       },
     },
     plugins: [
-      createOrganizationPlugin(db, env, sendEmail, analytics),
+      createOrganizationPlugin(db, env, sendEmail, analytics, options.seats),
       affiliatePlugin(referrals, logger),
       experimentPlugin(
         createExperiments(db, { appOrigin: env.APP_ORIGIN }),

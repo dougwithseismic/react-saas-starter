@@ -1,4 +1,4 @@
-import { type PaidPlanId, paidPlanIds } from "@repo/contracts";
+import { isPerSeat, type PaidPlanId, paidPlanIds } from "@repo/contracts";
 import type { Environment } from "../../config/env.js";
 
 const billingSettings = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] as const;
@@ -24,4 +24,39 @@ export function planForPrice(
 ): PaidPlanId | null {
   if (!priceId) return null;
   return paidPlanIds.find((plan) => prices[plan].includes(priceId)) ?? null;
+}
+
+// What a Stripe price means for seats (PRD 63). "seat": the first price of a
+// per-seat plan, the only price whose quantity follows the member count.
+// "flat": any price of a flat plan, always one seat. null: anything else,
+// including the older prices listed after a per-seat plan's first one (a
+// flat Team price kept for its subscribers, say), whose quantity billing
+// never changes.
+export type PriceRole = "seat" | "flat";
+export function priceRole(
+  prices: PlanPrices,
+  priceId: string | null | undefined,
+): PriceRole | null {
+  if (!priceId) return null;
+  for (const plan of paidPlanIds) {
+    const ids = prices[plan];
+    if (isPerSeat(plan)) {
+      if (ids[0] === priceId) return "seat";
+    } else if (ids.includes(priceId)) return "flat";
+  }
+  return null;
+}
+
+// The subscription item that carries the plan: the per-seat price's item,
+// else the first item on a plan price, else the first item. Other items (an
+// add-on, say) are never read for the plan or resized.
+export function planItem<Item extends { price?: { id: string } | null }>(
+  prices: PlanPrices,
+  items: readonly Item[],
+): Item | undefined {
+  return (
+    items.find((item) => priceRole(prices, item.price?.id) === "seat") ??
+    items.find((item) => planForPrice(prices, item.price?.id) !== null) ??
+    items[0]
+  );
 }

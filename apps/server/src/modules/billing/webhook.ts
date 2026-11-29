@@ -1,3 +1,4 @@
+import { entitlementsFor, resolvePlan } from "@repo/contracts";
 import { and, type Database, eq, isNull, lt, lte, or, schema } from "@repo/db";
 import type Stripe from "stripe";
 import type { Logger } from "../../lib/logger.js";
@@ -5,13 +6,15 @@ import type {
   AnalyticsEvent,
   AnalyticsProperties,
 } from "../analytics/analytics.js";
-import { type PlanPrices, planForPrice } from "./config.js";
+import { type PlanPrices, planForPrice, planItem } from "./config.js";
 import type {
   BillingHookContext,
   BillingHooks,
   BillingTransaction,
   InvoiceRefunded,
 } from "./hooks.js";
+import { organizationSubscriptions } from "./queries.js";
+import { cancelInvitationsPastLimit } from "./seats.js";
 
 export type Capture = {
   event: AnalyticsEvent;
@@ -185,8 +188,14 @@ async function syncSubscription(
     subscription.metadata?.organizationId,
   );
   if (!organizationId || !customerId) return null;
-  const item = subscription.items?.data?.[0];
+  const item = planItem(context.prices, subscription.items?.data ?? []);
   const priceId = item?.price?.id ?? null;
+  // The seat limit before this event, to see whether it shrank.
+  const before = entitlementsFor(
+    resolvePlan(
+      (await organizationSubscriptions(context.tx, organizationId)).current,
+    ),
+  ).seats;
   const plan = planForPrice(context.prices, priceId);
   if (priceId && !plan)
     context.logger.warn(
@@ -204,6 +213,10 @@ async function syncSubscription(
     stripePriceId: priceId,
     plan,
     status: subscription.status,
+    // The plan's item and its quantity: the seats Stripe confirms on a
+    // per-seat price (PRD 63).
+    stripeItemId: item?.id ?? null,
+    quantity: item?.quantity ?? null,
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
     cancelAt: date(subscription.cancel_at),
     canceledAt: date(subscription.canceled_at),
@@ -229,6 +242,15 @@ async function syncSubscription(
     })
     .returning({ id: schema.subscriptions.id });
   if (!row) return null; // A newer event already applied.
+  // A smaller plan (a downgrade or a cancellation) cancels the open
+  // invitations it has no seat for, newest first.
+  const after = entitlementsFor(
+    resolvePlan(
+      (await organizationSubscriptions(context.tx, organizationId)).current,
+    ),
+  ).seats;
+  if (after !== null && (before === null || after < before))
+    await cancelInvitationsPastLimit(context.tx, organizationId, after);
   return { organizationId, plan };
 }
 

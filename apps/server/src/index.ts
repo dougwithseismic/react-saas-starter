@@ -68,7 +68,7 @@ const billing = createBilling(db, env, {
 });
 const app = createApp(
   db,
-  createAuth(db, env, analytics, logger),
+  createAuth(db, env, analytics, logger, [], { seats: billing.seats }),
   env,
   logger,
   billing,
@@ -213,6 +213,24 @@ async function sweepCoupons() {
 void sweepCoupons();
 const sweeps = setInterval(sweepCoupons, 5 * 60 * 1000);
 sweeps.unref();
+// Subscriptions whose paid seats are off get the count again (PRD 63):
+// changes Stripe refused, members who went with their account, plans
+// switched in the portal. One sweep runs at a time across instances, and an
+// overlapping run returns at once.
+async function reconcileSeats() {
+  try {
+    const sent = await billing.seats.reconcile();
+    if (sent) logger.info({ sent }, "Sent seat counts to Stripe");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Reconciling seats failed; the next run retries",
+    );
+  }
+}
+void reconcileSeats();
+const seatSweeps = setInterval(reconcileSeats, 15 * 60 * 1000);
+seatSweeps.unref();
 // Admin alerts: post what's due (retries included) every minute, and look
 // for tests ready to call every hour.
 async function deliverAlerts() {
@@ -250,6 +268,7 @@ async function shutdown() {
   clearInterval(sampleRefresh);
   clearInterval(schedule);
   clearInterval(sweeps);
+  clearInterval(seatSweeps);
   clearInterval(alertDelivery);
   clearInterval(readyTests);
   server.close(async () => {

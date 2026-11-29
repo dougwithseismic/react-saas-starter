@@ -7,8 +7,8 @@ order: 20
 
 ## What it does
 
-Each organisation is on a plan. The starter ships an example Free, Pro and Team. Owners and
-admins pick a paid plan, pay in Stripe Checkout, and later change plan, update the card or
+Each organisation is on a plan. The starter ships an example Free, Pro and Team; Team is priced
+per seat, so its bill follows the team's size. Owners and admins pick a paid plan, pay in Stripe Checkout, and later change plan, update the card or
 cancel in Stripe's Customer Portal. Paid plans get a 14-day trial on an organisation's first
 subscription. Every member sees the plan, its limits and any failed payment; only owners and
 admins can change it or see invoices.
@@ -22,20 +22,84 @@ says billing is switched off.
 the web app:
 
 - `planIds` (`free`, `pro`, `team`) and `paidPlanIds` (`pro`, `team`).
-- `plans`: each plan's `name`, `description`, display `price` (a label only; Checkout shows the
-  real amount), `trialDays` and `entitlements`.
+- `plans`: each plan's `name`, `description`, `pricing` (`flat` or `perSeat`), display `price`
+  (a label only; Checkout shows the real amount), `trialDays` and `entitlements`.
 - `entitlements`: `seats` and `projects` (`null` means no limit) and `features` from
   `featureIds` (`apiAccess`, `prioritySupport`, `auditLog`).
 - `entitledStatuses` (`active`, `trialing`, `past_due`) decide which subscription statuses grant
   the plan. `resolvePlan` falls back to `free`. `past_due` keeps the plan while Stripe retries.
-- Helpers: `entitlementsFor`, `hasFeature`, `withinLimit`, `isOpen`, `isPaymentFailing`.
+- Helpers: `entitlementsFor`, `hasFeature`, `withinLimit`, `isOpen`, `isPaymentFailing`,
+  `isPerSeat`, `priceParts`, `roomierPlan` and `seatLimitMessage`.
 
-Entitlements are defined and served, but nothing in the starter enforces them yet. The seat and
-project limits are examples for your app to apply.
+The seat limit is enforced (see Seats below). The project limit and features are examples for
+your app to apply.
+
+**Seats** (PRD 63, `modules/billing/seats.ts`). A flat plan costs the same for any team up to
+its `seats`. A per-seat plan (`pricing: "perSeat"`; Team in the example, $10 a seat up to 100)
+charges for each member, and its `seats` is a cap (`null` for none).
+
+- Members and open invitations (pending, not expired) each take a seat. While billing is on,
+  `beforeCreateInvitation` in the organisation plugin refuses a new invitation past the limit
+  with 403, code `SEAT_LIMIT_REACHED` and `seatLimitMessage(plan)`, which names the next plan
+  with more seats ("Upgrade to Pro in Billing...") or, on the roomiest plan, says to remove
+  someone. Two invitations sent at the same moment can both pass that check, so
+  `afterCreateInvitation` runs `seats.confirmInvite`: under the organisation's lock
+  (`cancelInvitationsPastLimit`) it keeps open invitations oldest first up to the limit, cancels
+  every one past it, and refuses this one the same way unless it was kept. In that race its
+  email may already have gone, but the link no longer works. With billing off nothing is limited: no plan can be bought, and Free's one seat
+  would lock every team out.
+- Invitations are only checked when they're sent. One sent earlier is accepted even when the
+  plan is full now (an organisation that had invitations out before limits applied), so nobody
+  holding a link is turned away. New invitations wait until there's room. When the webhook
+  records a plan with fewer seats (a downgrade, or a cancellation back to Free),
+  `syncSubscription` cancels the open invitations the new plan has no seat for, oldest kept.
+- Only the per-seat price follows members: the **first** id in a per-seat plan's
+  `STRIPE_PRICE_<PLAN>` (`priceRole` in `config.ts` says `seat`). Older ids after it, such as a
+  flat Team price kept for its subscribers, still map to the plan but billing never changes
+  their quantity, and the summary shows them as flat with no paid count. Every id of a flat plan
+  is `flat`: one seat.
+- A per-seat Checkout sends the member count as the line item's quantity (a flat plan sends 1),
+  and is refused with 409 and `seatCheckoutMessage` when the members already pass the plan's cap.
+- Every member change (`afterAddMember`, `afterAcceptInvitation`, `afterRemoveMember`, and an
+  after-hook on `/organization/leave`, which has no organisation hook) calls
+  `seats.memberChanged`. Under a per-organisation advisory lock it counts the members and
+  commits a `seat_changes` row. Then, outside the transaction, if the organisation's open
+  subscription is on the per-seat price (or on a flat price with more than one seat, which goes
+  back to one) and the gateway has `updateSeats`, it asks Stripe for that quantity on the plan's
+  subscription item only, prorated (`proration_behavior: "create_prorations"`, idempotency key
+  `seats-<change id>`). No lock or connection waits on Stripe. One organisation's changes run
+  in turn within a process; a change that a newer row replaced (from another instance) isn't
+  sent. The row's `state` is `requested`, `failed` (Stripe refused or was unreachable; logged)
+  or `recorded` (nothing sent: keys unset, no subscription to change, replaced, or a fake
+  gateway without `updateSeats`). Rows are ordered by `clock_timestamp()`, the time each was
+  written. It never throws, so a member change always stands.
+- The webhook records what Stripe confirms: `syncSubscription` takes the plan's item
+  (`planItem`: the per-seat price's item, else the first on a plan price, so an add-on never
+  counts) and writes its id and `quantity` to `subscriptions`. The summary's `seats.paid` is that
+  quantity; nothing else writes it. Events go through the usual created-time guard. Stripe
+  stamps events to the second, so a same-second pair can land in the wrong order and leave an
+  older quantity stored; the sweep sees it differs from the member count once the request is 15
+  minutes old and sends the right count again.
+- `seats.reconcile()` runs every 15 minutes from `index.ts`. It finds open subscriptions on a
+  plan price whose quantity is off (per seat: not the member count; flat: more than one) in two
+  queries and sends the count again. It skips a request younger than 15 minutes for that count
+  (the webhook is on its way), waits 15 minutes after a failure and doubles the wait after each
+  further failure in a row, and gives up on an organisation after eight in a row until a member
+  change gets through. It sends for at most 50 organisations a run. An overlapping run in the
+  same process returns at once, and `pg_try_advisory_lock` keeps it to one instance at a time.
+  It catches failed requests, members who went with their account, a plan switched to per seat
+  in the Customer Portal, a switch from per seat to a flat plan that kept the quantity, and
+  same-second events applied out of order. The running flag resets even when no connection
+  could be had. Once it gives up, the summary's `seats.gaveUp` is true and Billing tells owners
+  their bill may not match the team, to check Manage billing or contact support.
+- `createBilling` makes `billing.seats` with its own gateway, so keys unset means nothing is
+  sent. `index.ts` passes it to `createAuth(..., { seats: billing.seats })`. Without it the
+  organisation plugin makes a record-only one.
 
 **Prices** are server config. `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM` hold comma-separated
 Stripe price ids. Checkout offers the first; the rest still map existing subscribers to the
-plan (`planForPrice` in `modules/billing/config.ts`). A plan with no price isn't offered.
+plan (`planForPrice` in `modules/billing/config.ts`). A plan with no price isn't offered. On a
+per-seat plan only the first id is billed per seat (see Seats).
 
 **Switched on or off.** `missingBillingSettings` checks `STRIPE_SECRET_KEY` and
 `STRIPE_WEBHOOK_SECRET`. Without both, the summary says `enabled: false`, checkout, portal,
@@ -46,7 +110,7 @@ still resolve, so losing the keys doesn't drop paying organisations to Free.
 
 | Route | Who | What |
 | --- | --- | --- |
-| `GET /api/organizations/{organizationId}/billing` | any member | plan, entitlements, subscription, `canManage`, `purchasable` |
+| `GET /api/organizations/{organizationId}/billing` | any member | plan, entitlements, subscription, `canManage`, `purchasable`, `seats` |
 | `POST .../billing/checkout` `{ plan, language? }` | owner, admin | a Stripe Checkout URL; 409 if a subscription is open |
 | `POST .../billing/portal` | owner, admin | a Customer Portal URL; 409 with no Stripe customer yet |
 | `GET .../billing/invoices` | owner, admin | recent invoices from Stripe |
@@ -76,7 +140,7 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 | Stripe event | Effect |
 | --- | --- |
 | `checkout.session.completed` | `billing.subscribed` analytics |
-| `customer.subscription.created`, `.updated` | upsert `subscriptions` |
+| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity` |
 | `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |
@@ -103,7 +167,11 @@ the invoice once with discounts expanded (`BillingGateway.invoicePromotionCodes`
 the transaction; affiliate coupon codes use it (see the affiliates page).
 
 **Web**: `/organisations/$organisationId/billing` (`features/billing/page.tsx`) shows the plan,
-plan cards, Manage billing, invoices and alerts. `PaymentBanner` (`banner.tsx`) shows owners and
+plan cards, Manage billing, invoices and alerts. Owners and admins also see Seats
+(`seatStatus` in `copy.ts`): seats used against the limit with a meter, open invitations, on a
+per-seat plan the paid count Stripe confirmed, a line while a change is on its way to
+Stripe, and a line when one failed (on any plan) or billing gave up retrying. The organisation page shows a refused invitation's message by the invite form
+with a "See plans in Billing" link. `PaymentBanner` (`banner.tsx`) shows owners and
 admins of the active organisation a failed-payment banner on other pages.
 
 ## Where it lives
@@ -114,10 +182,14 @@ admins of the active organisation a failed-payment banner on other pages.
 - `apps/server/src/modules/billing/webhook.ts`: `applyStripeEvent` and per-event handlers.
 - `apps/server/src/modules/billing/hooks.ts`: `InvoicePaid`, `InvoiceRefunded`, `BillingHooks`, `combineHooks`.
 - `apps/server/src/modules/billing/stripe.ts`: `BillingGateway`, the only code that calls the Stripe API.
-- `apps/server/src/modules/billing/config.ts`: `missingBillingSettings`, `planPrices`, `planForPrice`.
+- `apps/server/src/modules/billing/seats.ts`: `createSeats`; seat checks (`checkInvite`,
+  `confirmInvite`), `memberChanged`, the seat summary, the checkout quantity and `reconcile`.
+- `apps/server/src/modules/billing/config.ts`: `missingBillingSettings`, `planPrices`,
+  `planForPrice`, `priceRole`, `planItem`.
 - `apps/server/src/modules/billing/queries.ts`: `organizationSubscriptions`.
 - `apps/server/src/modules/billing/routes.ts`: the routes above.
-- `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`.
+- `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
+  `seat_changes`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
 - `apps/server/tests/fixtures/stripe/`: hand-written event fixtures.
 
@@ -127,7 +199,9 @@ admins of the active organisation a failed-payment banner on other pages.
 
 1. Create the new recurring price in Stripe.
 2. Put its id first in `STRIPE_PRICE_PRO` (or `_TEAM`) and keep the old id after a comma, so
-   current subscribers stay mapped to the plan.
+   current subscribers stay mapped to the plan. On a per-seat plan only the first id follows
+   members: move subscribers on the old per-seat price to the new one in Stripe, or their seat
+   count stops changing.
 3. Update the `price` label in `plans` in `packages/contracts/src/billing.ts`.
 4. Allow the new price in the Customer Portal settings in Stripe. Restart the server.
 
@@ -142,6 +216,19 @@ admins of the active organisation a failed-payment banner on other pages.
 5. Add a `more` line for it in `packages/contracts/src/site-template/pages/pricing.ts`, and
    update the plan wording in `site-template/home.ts`. Run `pnpm check-types`: `plans` and
    `PlanPrices` are typed by plan id, so a missing entry fails there.
+
+### Make a plan per seat, or flat
+
+1. In `packages/contracts/src/billing.ts`, set the plan's `pricing` and its `price` label
+   (`"$10 a seat a month"`). For a per-seat plan, `entitlements.seats` is the cap; `null` lifts
+   it.
+2. In Stripe, give the plan a per-unit recurring price and allow quantity changes on it in the
+   Customer Portal settings. Put its id **first** in `STRIPE_PRICE_<PLAN>`. Keep an old flat
+   price after it if subscribers are still on it: they keep the plan and are never resized.
+3. Subscribers on the per-seat price get the member count at the next member change or sweep.
+   Subscribers on an old flat price stay as they are until you move them in Stripe.
+4. Turning a per-seat plan flat: put its ids in a flat plan's list. The sweep sets any
+   subscription left with more than one seat back to one.
 
 ### Gate a feature on an entitlement
 
@@ -162,6 +249,11 @@ admins of the active organisation a failed-payment banner on other pages.
 - Listeners do side effects through `context.afterCommit`, and must not throw unless the whole
   event should retry.
 - Tests never call Stripe. Use `BillingGateway` fakes, the fixtures and signed payloads.
+- Member changes only request a seat quantity through the gateway. The quantity paid comes from
+  the webhook; never write it from a member change.
+- Without Stripe keys, seat changes are recorded and nothing is sent.
+- Only the per-seat price's item, and a flat price's item going back to one seat, are ever
+  resized. Never call Stripe inside a transaction or while holding a lock.
 - Only owners and admins of an organisation change its billing; check it on the server.
 
 ## Check it
@@ -172,7 +264,17 @@ admins of the active organisation a failed-payment banner on other pages.
   `tests/integration/billing.test.ts`. It fakes `BillingGateway`, loads fixtures from
   `tests/fixtures/stripe` and signs them with HMAC-SHA256 (`t=<ts>,v1=<digest>`), then checks
   checkout (with the locale for a visitor's language), redelivery, failed payment,
-  cancellation, stale events and member access.
+  cancellation, stale events and member access. `tests/integration/seats.test.ts` covers the
+  Free plan refusing an invitation, a per-seat Checkout's quantity, joining, leaving and
+  removing members (each a request to the fake gateway), the webhook confirming the quantity,
+  a same-second pair arriving reversed and the sweep putting it right, an add-on item, a failed
+  request and the sweep's waits; a
+  legacy flat Team price left alone, a flat price set back to one seat, backoff and giving up,
+  `gaveUp`, a grandfathered invitation accepted, a simultaneous invitation cancelled by the
+  confirm that ran first, invitations cancelled when the plan drops to Free, a capped Checkout;
+  and keys unset with a gateway present (changes recorded, the gateway never called).
+- `tests/unit/billing.test.ts` also covers `priceRole`, `planItem` and the gateway finding the
+  plan price's item among others.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts`: the gateway sends
   the locale to a fake Stripe client, or `auto`.
 - `pnpm --filter @repo/web exec vitest run tests/billing.test.tsx` and

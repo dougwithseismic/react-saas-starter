@@ -16,6 +16,16 @@ const free = {
   hasBillingAccount: false,
   trialAvailable: true,
   purchasable: ["pro", "team"],
+  seats: {
+    pricing: "flat",
+    used: 1,
+    invited: 0,
+    limit: 1,
+    enforced: true,
+    paid: null,
+    gaveUp: false,
+    lastChange: null,
+  },
 };
 const subscription = {
   plan: "pro",
@@ -174,4 +184,52 @@ test("a failed payment shows admins a banner that leads to billing", async ({
   await expect(
     page.getByRole("button", { name: "Update payment method" }),
   ).toBeVisible();
+});
+
+test("an owner sees seats used and paid on a per-seat plan", async ({
+  page,
+}) => {
+  await page.route(billingUrl, (route) =>
+    route.fulfill({
+      json: {
+        ...pro,
+        plan: "team",
+        entitlements: {
+          seats: 100,
+          projects: null,
+          features: ["apiAccess", "prioritySupport", "auditLog"],
+        },
+        subscription: { ...subscription, plan: "team", status: "active" },
+        seats: {
+          pricing: "perSeat",
+          used: 4,
+          invited: 1,
+          limit: 100,
+          enforced: true,
+          paid: 3,
+          gaveUp: false,
+          lastChange: {
+            seats: 4,
+            state: "requested",
+            at: "2026-11-29T10:00:00.000Z",
+          },
+        },
+      },
+    }),
+  );
+  await page.goto(`/organisations/${organization.id}/billing`);
+  const seats = page.getByTestId("seats");
+  await expect(seats.locator(".seat-count")).toHaveText(
+    "4 seats used · 3 paid",
+  );
+  await expect(seats).toContainText(
+    "Team is billed for each member, up to 100 seats.",
+  );
+  await expect(seats).toContainText(
+    "A change to 4 seats has gone to Stripe and shows here once Stripe confirms it.",
+  );
+  await expect(seats).toContainText("1 open invitation holds a seat");
+  await expect(
+    page.getByRole("article", { name: "Team" }).locator(".plan-price"),
+  ).toHaveText("$10 a seat a month");
 });

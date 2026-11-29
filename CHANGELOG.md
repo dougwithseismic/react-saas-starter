@@ -2,6 +2,23 @@
 
 ## 2026-11-29
 
+### Per-seat pricing that follows your team (PRD 63) · New
+- A plan can now be priced per seat. The example Team plan is $10 a seat a month: Checkout
+  charges for everyone already in the organisation, and each person who joins or leaves
+  changes the bill, prorated.
+- Billing shows owners and admins their seats: how many are used, how many are paid for, open
+  invitations that hold a seat, when a change is still on its way to Stripe, and plainly when
+  Stripe kept refusing one.
+- New invitations past a plan's seats are refused with a clear next step, like "Upgrade to Pro
+  in Billing to invite more people", and a link to Billing beside the invite form. Invitations
+  you already sent can still be accepted. Moving to a plan with fewer seats cancels the newest
+  open invitations it has no room for.
+- Subscribers on an older flat price keep it; only the current per-seat price follows the team.
+- Without Stripe keys nothing is limited, and seat changes are kept so they can reach Stripe
+  once billing is switched on.
+- Try it: on a Free organisation with billing on, invite a teammate, then open Billing to see
+  the seats.
+
 ### Single sign-on for teams (PRD 64) · New
 - Organisation owners can connect their identity provider (Okta, Google Workspace, Microsoft
   Entra or any OpenID Connect provider), so people with the organisation's email domain sign
