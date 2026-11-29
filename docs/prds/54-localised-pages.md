@@ -70,3 +70,8 @@ multiplies the SEO pages we already have (answers, comparisons, docs).
 - Tests: `tests/unit/languages.test.ts` and `tests/integration/translations.test.ts` (server),
   the checkout locale in `tests/integration/billing.test.ts`, `tests/ssr-languages.test.tsx`
   (the real render bundle) and `tests/e2e/languages.spec.ts` (web).
+
+### In production (2026-11-29)
+
+- Live as 3d34795 (PR #35); 30 migrations. Default pages unchanged (`lang="en"`, `og:locale` `en_US`, no hreflang while no extra languages are set), `/fr/pricing` 404, `GET /api/admin/site/languages` returns `{defaultLanguage:"en",languages:[]}`, and `tools/list` on `/api/mcp` includes `get_page_text` and `save_page_translation`.
+- Found in passing (not from this PRD): trailing-slash addresses serve the app shell with 200; backlog row added.

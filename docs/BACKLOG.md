@@ -137,7 +137,7 @@ Built by the lead, one at a time, in this order. Migrations from 0027.
 - [x] PRD 51 — Agents propose, admins approve (live 2026-11-29, 84ceea6, PR #32, migration 0027)
 - [x] PRD 52 — Write test variants with AI in the editor (live 2026-11-29, e4853d1, PR #33; moves to agent tools in PRD 57)
 - [x] PRD 53 — Bandits that reward revenue, per audience (live 2026-11-29, 411744f, PR #34, migration 0028)
-- [~] PRD 54 — Localised site pages (building since 2026-11-29, builder agent; migration 0029 reserved, test DB starter_l10n_test, WEB_PORT 5400)
+- [x] PRD 54 — Localised site pages, translated by connected agents (live 2026-11-29, 3d34795, PR #35, migration 0029)
 - [~] PRD 57 — Agents write the variants (building since 2026-11-29, builder agent on PRD 54's branch; no migration, test DB starter_av_test, WEB_PORT 5400): replace PRD 52's server-side Claude call with agent
   tools, so no model key is needed (user's call 2026-11-29)
 - [ ] PRD 55 — Integration and use-case pages
@@ -157,6 +157,9 @@ Built by the lead, one at a time, in this order. Migrations from 0027.
 - [~] Flaky e2e: `[mobile] tools.spec.ts:82` "typing updates the result and replaces the URL" kept
   `daily=4000` without `variants=3` once on CI; tool address writes are now chained (PR #21), not
   reproduced locally, so watch for a repeat
+
+- [ ] Fixed: a site address with a trailing slash (`/pricing/`, `/nope/`) serves the empty app
+  shell with 200 instead of a 301 to the address without it (or a 404); queued with PRD 57
 
 ## Parking lot
 
