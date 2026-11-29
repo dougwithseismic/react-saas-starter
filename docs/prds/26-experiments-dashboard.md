@@ -92,7 +92,22 @@ is ours, in the same Framer-style admin.
 - Dev data in the browser pane: 2 running tests, 53 visitors and 23 conversions in 30 days, and
   Pricing headline led by Variant B at +4.9% with a 56% chance to be best and 22% of the sample.
 
+### Part B: the daily flag email (2026-11-29, 9d0d139, PR #22)
+- `apps/server/src/modules/experiments/digest.ts`, started from `index.ts`: checked at boot and
+  hourly; from 08:00 UTC, once a day, every `admin` gets one `notice` email listing flagged tests,
+  most urgent flag first (`experimentFlagDigest`, with `experimentFlagOrder`/`experimentFlagTitle`
+  moved to contracts and shared with the dashboard), linking to Admin → Experiments. No flags, no
+  email.
+- Migration 0020 `job_runs` (`name` primary key, `last_run_at`): one conditional upsert claims the
+  day, so restarts and replicas send once. It's the runner for later scheduled jobs (PRD 43).
+- `notice` uses `LOOPS_NOTICE_TEMPLATE_ID`, else the affiliate template; with neither, it's off.
+- Verified: server suite 188/188 with `experiment-digest.test.ts` (copy; not due before 08:00;
+  sent once to admins only; a second process gets not-due; the next day again; no flags sends
+  nothing; no template is off). Experiments and admin e2e pass.
+- Production: server and web deployed 02:52 UTC; `job_runs` exists with the two columns (21
+  migrations), no runs yet. Production has no Loops variables, so the email is off until they're
+  set (Needs you).
+
 ### Open
-- Not deployed: no deploy target yet.
-- Flags aren't sent anywhere (email or Slack); the dashboard is the only place they show.
+- Slack, or per-admin opt-out, if wanted (parking lot).
 

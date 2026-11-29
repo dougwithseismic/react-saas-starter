@@ -7,10 +7,14 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
 ## Needs you
 
 - **Stripe live keys**, when you're ready to take real money.
-- **Audience emails (PRD 35)**: create the three transactional emails in Loops and set
-  `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID`, `LOOPS_DOWNLOAD_TEMPLATE_ID`, `LOOPS_ENQUIRY_TEMPLATE_ID`
-  and `CONTACT_EMAIL` on Railway's server service. Until then sign-up confirmations, download links
-  and enquiry notices aren't sent.
+- **Email (Loops)**: production has no Loops settings yet, so no email goes out. Set
+  `LOOPS_API_KEY` on Railway's server service, then the templates (variables in
+  `docs/handbook/12-email.md` and `27-audience.md`): the three auth ones, the audience's
+  `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID`, `LOOPS_DOWNLOAD_TEMPLATE_ID`,
+  `LOOPS_ENQUIRY_TEMPLATE_ID` and `CONTACT_EMAIL`, and `LOOPS_AFFILIATE_TEMPLATE_ID` (also used for
+  the daily experiment email unless `LOOPS_NOTICE_TEMPLATE_ID` is set). For PRD 42's welcome
+  sequence also set `LOOPS_AUDIENCE_SYNC=true` and build the loop in Loops (recipe in
+  `27-audience.md`).
 - **Railway watch paths**: add `/apps/web/**` and `/packages/ui/**` to the server service so a
   web-only change still rebuilds the server that serves the crawlable pages.
 
@@ -40,8 +44,9 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 24 — Public changelog page and "what's new" marker
 - [x] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
   action and the pricing layout, plus a sample-size estimate on the create dialog
-- [~] PRD 26 — Experiments dashboard (pushed 2026-11-28; flags aren't emailed yet: part B, a daily
-  flag email to admins, building since 2026-11-29, lead, migration 0020, ports 5420/5421)
+- [x] PRD 26 — Experiments dashboard (pushed 2026-11-28), and a daily email to admins about tests
+  that need a decision (live 2026-11-29, 9d0d139, migration 0020; sends once Loops is set, see
+  Needs you)
 - [x] PRD 27 — Affiliate program, fleshed out: dashboards over time, campaign tags, link builder,
   per-affiliate rates, fraud flags, emails, an editable program page
 - [x] PRD 28 — Handbook for builders and their agents at Admin → Docs, with the agent tools page
@@ -99,8 +104,15 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
   1657c38, no migration)
 - [x] PRD 40 — Public product docs at `/docs` on the site, from `docs/public/`; the API reference
   moved to `/docs/api` (live 2026-11-29, 95f5a96 + fixes e975c49 and 3405a54, no migration)
-- [ ] PRD 42 — Follow-up sequence: a Loops event on confirm with the source, "Email me this" on
-  tools (emails need the Loops template ids, see Needs you)
+- [~] PRD 42 — Follow-up sequence: a Loops event on confirm with the source, "Email me this" on
+  tools (building since 2026-11-29, lead, PR #23, no migration; emails need Loops, see Needs you)
+
+### Wave: run the product without watching it (planned 2026-11-29)
+
+- [ ] PRD 43 — Scheduled start and stop for experiments, on the hourly job runner
+- [ ] PRD 44 — Experiment results by device and referrer
+- [ ] PRD 45 — Affiliate coupon codes (Stripe promotion codes, credited from the invoice)
+- [ ] PRD 46 — Personal access tokens for the MCP endpoint (Better Auth API keys)
 
 ## UX
 
@@ -119,10 +131,6 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 
 ## Parking lot
 
-- Segment results by device and referrer
-- Scheduled start and stop dates for experiments
-- Email or Slack an admin when a test is ready to call or its traffic split breaks
+- Slack an admin when a test is ready to call (the daily email shipped in PRD 26)
 - Personalisation rules (show a variant to a segment instead of testing)
-- Affiliate coupon codes (a Stripe promotion code per affiliate, attributed from the invoice)
-- Personal access tokens for the MCP endpoint (Better Auth's API key plugin)
 - Hydrate the server-rendered HTML instead of replacing it (after PRD 33 proves parity)
