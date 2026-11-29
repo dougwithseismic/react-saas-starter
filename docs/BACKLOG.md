@@ -167,7 +167,7 @@ touches auth only; 67 touches a new integrations module.
 - [x] PRD 63 — Per-seat billing (live 2026-11-29, fbcc921, PR #47, migration 0036_seat-billing; the stored pricing page still shows the old Team price until the live plan-price fix ships)
 - [x] PRD 64 — Single sign-on for teams (live 2026-11-29, ecb11d1, PR #46, migration 0035_sso)
 - [x] PRD 65 — Agents suggest the next test (live 2026-11-29, 6f33024, PR #45, no migration)
-- [~] PRD 66 — Agents import your existing marketing site (building since 2026-11-29, builder agent in its own worktree; migration regenerated at merge; test DB starter_import_test, WEB_PORT 6702)
+- [x] PRD 66 — Agents import your existing marketing site (live 2026-11-29, 3ccb63e, PR #48, migration 0037_import-site)
 - [~] PRD 67 — Outbound webhooks (building since 2026-11-29, builder agent in its own worktree; migration regenerated at merge; test DB starter_hooks_test, WEB_PORT 6802)
 
 ## UX
