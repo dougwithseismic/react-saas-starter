@@ -80,11 +80,33 @@ export const SplitTest: UserComponent<SplitTestProps> = ({
     id,
     connectors: { connect, drag },
   } = useNode();
-  const { enabled, actions } = useEditor((state) => ({
-    enabled: state.options.enabled,
-  }));
+  // The arm holding the selection (picked in Layers or on the canvas), so its
+  // tab shows instead of leaving the selection inside a hidden arm.
+  const { enabled, actions, selectedArm, selectedId } = useEditor(
+    (state, query) => {
+      const selected = [...state.events.selected][0];
+      const linked = state.nodes[id]?.data.linkedNodes ?? {};
+      let arm: string | null = null;
+      if (selected && state.nodes[selected]) {
+        const chain = [selected, ...query.node(selected).ancestors(true)];
+        const entry = Object.entries(linked).find(([, node]) =>
+          chain.includes(node),
+        );
+        arm = entry ? entry[0].replace(/^arm-/, "") : null;
+      }
+      return {
+        enabled: state.options.enabled,
+        selectedArm: arm,
+        selectedId: arm ? selected : null,
+      };
+    },
+  );
   const assigned = useContext(ExperimentContext)[experimentId];
   const [shown, setShown] = useState(arms[0]?.key ?? controlKey);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new selection in the same arm shows it again
+  useEffect(() => {
+    if (selectedArm) setShown(selectedArm);
+  }, [selectedArm, selectedId]);
   // In the editor the arms follow the experiment's variants, so a variant
   // added or renamed later gets its arm. Not an undo step.
   const detail = useQuery({

@@ -39,7 +39,7 @@ how many finished tests shipped a variant, and a "Needs a decision" list.
 | Kind | What varies | Where variants are built |
 | --- | --- | --- |
 | `page` | The whole page tree. The control (`a`) is the published page; each other variant stores its own tree in `experiment_variants.content`. | The full editor in variant mode, `/admin/experiments/$experimentId/variants/$variantId/edit`, saving through `PUT /api/admin/experiments/{id}/variants/{variantId}/content`. |
-| `block` | One section. A `SplitTest` block on the page holds one `SplitArm` canvas per variant, in `linkedNodes` keyed `arm-<key>`. Its `experimentId` prop links it to the test. | Inline on the page's canvas, one tab per arm. The test's variants carry names and weights only. |
+| `block` | One section. A `SplitTest` block on the page holds one `SplitArm` canvas per variant, in `linkedNodes` keyed `arm-<key>`. Its `experimentId` prop links it to the test. | Inline on the page's canvas, one tab per arm. Layers lists each arm under the Split test by its variant's name; selecting an arm, or a block inside one, shows that arm's tab. The test's variants carry names and weights only. |
 
 A page can have one running or paused page test at a time (partial unique index
 `experiments_live_page_unique`). A new test starts as a draft with "Control" and "Variant B" at
