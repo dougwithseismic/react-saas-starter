@@ -24,6 +24,8 @@ import { createBilling } from "./modules/billing/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
+import { localWebhooksAllowed } from "./modules/webhooks/address.js";
+import { createWebhooks } from "./modules/webhooks/service.js";
 
 const env = readEnvironment();
 const { db, pool } = createDatabase(env.DATABASE_URL);
@@ -40,6 +42,11 @@ const events = createEventStore(db, { logger });
 const analytics = createAnalytics(env, logger, events);
 // Admin alerts (PRD 48) to Slack or a webhook, raised by the work below.
 const alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger });
+// Outbound webhooks (PRD 67) to the endpoints in Admin → Integrations.
+const webhooks = createWebhooks(db, {
+  logger,
+  allowLocal: localWebhooksAllowed(env),
+});
 const affiliates = createAffiliates(db, env, {
   analytics,
   logger,
@@ -64,11 +71,15 @@ const billing = createBilling(db, env, {
     experiments.hooks,
     attribution.hooks,
     alerts.hooks,
+    webhooks.hooks,
   ),
 });
 const app = createApp(
   db,
-  createAuth(db, env, analytics, logger, [], { seats: billing.seats }),
+  createAuth(db, env, analytics, logger, [], {
+    seats: billing.seats,
+    onSignUp: (user) => void webhooks.userSignedUp(user),
+  }),
   env,
   logger,
   billing,
@@ -78,6 +89,7 @@ const app = createApp(
   undefined,
   attribution,
   alerts,
+  webhooks,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -245,6 +257,25 @@ async function deliverAlerts() {
 }
 const alertDelivery = setInterval(deliverAlerts, 60 * 1000);
 alertDelivery.unref();
+// Outbound webhooks: new events go out at once; this sends retries as they
+// fall due (and anything a restart interrupted), through the same one-run-
+// at-a-time worker. The prune claims its day in job_runs, so checking
+// hourly runs it once a day on one replica.
+const webhookDelivery = setInterval(() => webhooks.kick(), 30 * 1000);
+webhookDelivery.unref();
+async function pruneWebhooks() {
+  try {
+    await webhooks.prune();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pruning the webhook log failed; the next run retries",
+    );
+  }
+}
+void pruneWebhooks();
+const webhookPruning = setInterval(pruneWebhooks, 60 * 60 * 1000);
+webhookPruning.unref();
 async function watchReadyTests() {
   try {
     await alertReadyTests(alerts, experiments);
@@ -270,6 +301,8 @@ async function shutdown() {
   clearInterval(sweeps);
   clearInterval(seatSweeps);
   clearInterval(alertDelivery);
+  clearInterval(webhookDelivery);
+  clearInterval(webhookPruning);
   clearInterval(readyTests);
   server.close(async () => {
     await analytics.shutdown();

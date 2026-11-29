@@ -197,6 +197,14 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // Outbound webhooks (PRD 67) go only to public https addresses. `on` also
+  // allows http to localhost, to try them against a local receiver; it's
+  // ignored in production and unless BETTER_AUTH_URL and APP_ORIGIN are
+  // themselves on localhost (see localWebhooksAllowed).
+  WEBHOOKS_ALLOW_LOCAL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["on", "off"]).default("off"),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

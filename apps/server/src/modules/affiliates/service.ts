@@ -144,6 +144,17 @@ const transitions: Record<
   reinstate: { from: ["suspended"], to: "approved" },
 };
 
+/** An approved application, as listeners hear it. */
+export type AffiliateApproved = {
+  id: string;
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  code: string | null;
+  groupId: string | null;
+  approvedAt: Date;
+};
+
 export function createAffiliates(
   db: Database,
   env: Environment,
@@ -827,6 +838,11 @@ export function createAffiliates(
     throw new Error("Couldn't find a free affiliate code");
   }
 
+  // Told when an application is approved (outbound webhooks, PRD 67); must
+  // not throw.
+  const approvedListeners: Array<(affiliate: AffiliateApproved) => unknown> =
+    [];
+
   // Decides on an application or an affiliate. adminId is null when the
   // program decided itself (an invite, or a group that approves on its
   // own). On approve, groupId moves them to that group.
@@ -850,8 +866,9 @@ export function createAffiliates(
       throw conflict(
         `An affiliate who is ${row.affiliates.status} can't be given that decision`,
       );
+    let code = row.affiliates.code;
     for (let attempt = 0; ; attempt++) {
-      const code =
+      code =
         rule.to === "approved" && !row.affiliates.code
           ? await freshCode(row.user?.name ?? "")
           : row.affiliates.code;
@@ -883,6 +900,18 @@ export function createAffiliates(
     }
     // A suspended affiliate's coupon codes stop working.
     if (rule.to !== "approved") background(() => coupons.sweep());
+    if (decision === "approve") {
+      const approved: AffiliateApproved = {
+        id: affiliateId,
+        userId: row.affiliates.userId,
+        name: row.user?.name ?? null,
+        email: row.user?.email ?? null,
+        code,
+        groupId: target?.id ?? row.affiliates.groupId,
+        approvedAt: now(),
+      };
+      for (const listener of approvedListeners) void listener(approved);
+    }
     // An application's outcome is emailed; pausing and reinstating aren't.
     if (decision === "approve" || decision === "reject")
       notify(affiliateId, {
@@ -952,6 +981,9 @@ export function createAffiliates(
     referrals,
     hooks,
     approveDue,
+    onApproved(listener: (affiliate: AffiliateApproved) => unknown) {
+      approvedListeners.push(listener);
+    },
     // Counts a visit through a link with ?ref=<code>, under the campaign tag
     // from ?via=.
     async recordVisit(

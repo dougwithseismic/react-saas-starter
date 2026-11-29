@@ -52,6 +52,13 @@ export const auditActions = {
   "alerts.settings_updated": "Changed the admin alerts",
   "alerts.test_sent": "Sent a test alert",
   "alerts.delivery_retried": "Retried an alert",
+  // Outbound webhooks (PRD 67). The secret is never recorded.
+  "webhook.created": "Added a webhook",
+  "webhook.updated": "Edited a webhook",
+  "webhook.deleted": "Deleted a webhook",
+  "webhook.secret_rolled": "Rolled a webhook's secret",
+  "webhook.test_sent": "Sent a test webhook",
+  "webhook.redelivered": "Redelivered a webhook",
   "page_rule.created": "Showed a variant to an audience",
   "page_rule.removed": "Stopped showing a variant to an audience",
   "experiment.created": "Created an experiment",
@@ -138,6 +145,8 @@ export const auditTargetTypes = [
   "subscriber",
   "enquiry",
   "download",
+  // Outbound webhooks (PRD 67).
+  "webhook",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

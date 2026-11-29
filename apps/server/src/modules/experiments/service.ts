@@ -1406,9 +1406,15 @@ export function createExperiments(
     ],
   };
 
+  // Told when a test is completed (outbound webhooks, PRD 67); must not throw.
+  const finished: Array<(experiment: Experiment) => unknown> = [];
+
   const service = {
     hooks,
     get,
+    onFinished(listener: (experiment: Experiment) => unknown) {
+      finished.push(listener);
+    },
     dashboard,
     async list(pageId?: string): Promise<ExperimentSummary[]> {
       const rows = await db
@@ -1787,7 +1793,10 @@ export function createExperiments(
         throw error;
       }
       if (!updated) throw conflict("The test changed; reload and try again");
-      return get(id);
+      const result = await get(id);
+      if (change.status === "completed")
+        for (const listener of finished) void listener(result);
+      return result;
     },
 
     results,

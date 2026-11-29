@@ -72,6 +72,11 @@ export const docsSearch = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
 });
 
+// Admin → Integrations (PRD 67): the endpoint whose deliveries are open.
+export const integrationsSearch = z.object({
+  endpoint: z.string().max(200).optional().catch(undefined),
+});
+
 // New experiment: a template and page to start from, so other pages can link
 // straight to a prepared test.
 export const newExperimentSearch = z.object({

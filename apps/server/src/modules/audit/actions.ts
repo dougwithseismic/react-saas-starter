@@ -255,6 +255,44 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/alerts/deliveries/{id}/retry",
     action: "alerts.delivery_retried",
   },
+  // Outbound webhooks (PRD 67). Created and rolled secrets are only in the
+  // response, which is never recorded.
+  {
+    method: "POST",
+    path: "/api/admin/webhooks",
+    action: "webhook.created",
+    target: { type: "webhook", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/webhooks/{endpointId}",
+    action: "webhook.updated",
+    target: { type: "webhook", param: "endpointId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/webhooks/{endpointId}",
+    action: "webhook.deleted",
+    target: { type: "webhook", param: "endpointId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/webhooks/{endpointId}/secret",
+    action: "webhook.secret_rolled",
+    target: { type: "webhook", param: "endpointId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/webhooks/{endpointId}/test",
+    action: "webhook.test_sent",
+    target: { type: "webhook", param: "endpointId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/webhooks/{endpointId}/deliveries/{deliveryId}/redeliver",
+    action: "webhook.redelivered",
+    target: { type: "webhook", param: "endpointId" },
+  },
   // Personalisation (PRD 49).
   {
     method: "POST",

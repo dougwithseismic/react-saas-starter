@@ -1,0 +1,737 @@
+/*
+ * Admin → Integrations (PRD 67): outbound webhooks. Each endpoint picks the
+ * events it wants; deliveries are signed with its secret (shown once, when
+ * it's made or rolled), retried for about a day and logged with every
+ * attempt. The open delivery log is in the URL (?endpoint=).
+ */
+import {
+  isReadOnly,
+  type WebhookDelivery,
+  type WebhookEndpoint,
+  type WebhookEndpointCreated,
+  type WebhookEvent,
+  webhookDeliverySchema,
+  webhookEndpointCreatedSchema,
+  webhookEndpointCreateSchema,
+  webhookEndpointSchema,
+  webhookEventIds,
+  webhookEvents,
+  webhookLimits,
+  webhookTestEvent,
+} from "@repo/contracts";
+import {
+  Alert,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Badge,
+  Button,
+  CheckboxField,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Field,
+  Input,
+  SettingsCard,
+  SettingsPage,
+  Switch,
+  toast,
+} from "@repo/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Ellipsis,
+  Plus,
+  RotateCcw,
+  ScrollText,
+  Send,
+  Webhook,
+  X,
+} from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { post, remove } from "../../lib/api";
+import { relativeTime } from "../account/shared";
+import { CopyBlock } from "../account/tokens";
+import { sessionOptions } from "../auth/queries";
+import { adminKey, webhookDeliveriesOptions, webhooksOptions } from "./queries";
+
+const eventLabel = (type: string) =>
+  type === webhookTestEvent
+    ? "Test"
+    : (webhookEvents[type as WebhookEvent]?.label ?? type);
+
+const host = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+const nameOf = (endpoint: WebhookEndpoint) =>
+  endpoint.description || host(endpoint.url);
+
+const statusBadge = {
+  delivered: { label: "Delivered", variant: "success" },
+  pending: { label: "Retrying", variant: "warning" },
+  failed: { label: "Failed", variant: "destructive" },
+} as const;
+
+function useRefresh() {
+  const queryClient = useQueryClient();
+  return () =>
+    queryClient.invalidateQueries({ queryKey: [...adminKey, "webhooks"] });
+}
+
+/** Add or edit an endpoint: its address, a name and the events it wants. */
+function EndpointForm({
+  endpoint,
+  onDone,
+  onCancel,
+}: {
+  endpoint?: WebhookEndpoint;
+  onDone: (created?: WebhookEndpointCreated) => void;
+  onCancel: () => void;
+}) {
+  const urlId = useId();
+  const nameId = useId();
+  const refresh = useRefresh();
+  const [url, setUrl] = useState(endpoint?.url ?? "");
+  const [description, setDescription] = useState(endpoint?.description ?? "");
+  const [events, setEvents] = useState<WebhookEvent[]>(
+    endpoint?.events ?? [...webhookEventIds],
+  );
+  const [errors, setErrors] = useState<{ url?: string; events?: string }>({});
+  const save = useMutation({
+    mutationFn: (input: {
+      url: string;
+      description: string;
+      events: WebhookEvent[];
+    }) =>
+      endpoint
+        ? post(
+            `/api/admin/webhooks/${encodeURIComponent(endpoint.id)}`,
+            webhookEndpointSchema,
+            input,
+            "PATCH",
+          ).then(() => undefined)
+        : post("/api/admin/webhooks", webhookEndpointCreatedSchema, input),
+    onSuccess: (created) => {
+      void refresh();
+      if (endpoint) toast.success("Saved");
+      onDone(created);
+    },
+    onError: (error) => setErrors({ url: error.message }),
+  });
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const parsed = webhookEndpointCreateSchema.safeParse({
+      url,
+      description,
+      events,
+    });
+    if (!parsed.success) {
+      const next: typeof errors = {};
+      for (const issue of parsed.error.issues)
+        next[issue.path[0] === "events" ? "events" : "url"] ??= issue.message;
+      setErrors(next);
+      return;
+    }
+    setErrors({});
+    save.mutate(parsed.data);
+  };
+  return (
+    <form
+      noValidate
+      onSubmit={submit}
+      aria-label={endpoint ? "Edit webhook" : "New webhook"}
+      className="grid gap-4"
+    >
+      <Field
+        label="Endpoint address"
+        htmlFor={urlId}
+        error={errors.url}
+        hint="The https:// address Zapier, Make or your server gave you."
+      >
+        <Input
+          id={urlId}
+          value={url}
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://hooks.zapier.com/hooks/catch/…"
+          onChange={(event) => {
+            setUrl(event.target.value);
+            if (errors.url) setErrors({ ...errors, url: undefined });
+          }}
+        />
+      </Field>
+      <Field label="Name" htmlFor={nameId} hint="Optional, to tell them apart.">
+        <Input
+          id={nameId}
+          value={description}
+          maxLength={webhookLimits.description}
+          autoComplete="off"
+          placeholder="Zapier: new customers to HubSpot"
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </Field>
+      <fieldset className="grid gap-2.5">
+        <legend className="mb-2 font-[550] text-foreground">Events</legend>
+        {webhookEventIds.map((id) => (
+          <CheckboxField
+            key={id}
+            label={webhookEvents[id].label}
+            description={webhookEvents[id].description}
+            checked={events.includes(id)}
+            onCheckedChange={(on) => {
+              setEvents(
+                on === true
+                  ? [...events, id]
+                  : events.filter((entry) => entry !== id),
+              );
+              if (errors.events) setErrors({ ...errors, events: undefined });
+            }}
+          />
+        ))}
+        {errors.events && (
+          <p role="alert" className="text-destructive">
+            {errors.events}
+          </p>
+        )}
+      </fieldset>
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={save.isPending}>
+          {endpoint ? "Save" : "Add webhook"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** The signing secret, shown once. */
+function SecretReveal({
+  secret,
+  rolled,
+  onDone,
+}: {
+  secret: string;
+  rolled?: boolean;
+  onDone: () => void;
+}) {
+  return (
+    <section aria-label="Signing secret" className="grid gap-3">
+      <Alert tone="success" title="Copy the signing secret now">
+        {rolled
+          ? "The old secret has stopped working. "
+          : "Deliveries are signed with it. "}
+        This is the only time it's shown; if you lose it, roll a new one.
+      </Alert>
+      <CopyBlock value={secret} label="Copy the signing secret" />
+      <p className="text-(--fr-text-muted) leading-[1.6]">
+        Each POST carries an <code>X-Webhook-Signature</code> header,{" "}
+        <code>t=…,v1=…</code>: an HMAC-SHA256 of <code>t.body</code> with this
+        secret. Zapier and Make can skip the check; your own server should make
+        it.
+      </p>
+      <DialogFooter>
+        <Button onClick={onDone}>I've copied it</Button>
+      </DialogFooter>
+    </section>
+  );
+}
+
+type Dialogs =
+  | { kind: "create" }
+  | { kind: "edit"; endpoint: WebhookEndpoint }
+  | { kind: "secret"; secret: string; rolled: boolean }
+  | null;
+
+function lastDeliveryText(endpoint: WebhookEndpoint) {
+  const last = endpoint.lastDelivery;
+  if (!last) return "No deliveries yet";
+  const code = last.statusCode ? ` · ${last.statusCode}` : "";
+  const label = statusBadge[last.status].label;
+  return `${label}${code} · ${eventLabel(last.eventType)} · ${relativeTime(last.at)}`;
+}
+
+function EndpointRow({
+  endpoint,
+  open,
+  readOnly,
+  onEdit,
+  onSecret,
+}: {
+  endpoint: WebhookEndpoint;
+  open: boolean;
+  /** A viewer: the address comes masked and nothing can be changed. */
+  readOnly: boolean;
+  onEdit: () => void;
+  onSecret: (secret: string) => void;
+}) {
+  const refresh = useRefresh();
+  const navigate = useNavigate({ from: "/admin/integrations" });
+  const [confirm, setConfirm] = useState<"roll" | "delete" | null>(null);
+  const path = `/api/admin/webhooks/${encodeURIComponent(endpoint.id)}`;
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) =>
+      post(path, webhookEndpointSchema, { enabled }, "PATCH"),
+    onSuccess: (next) => {
+      void refresh();
+      toast.success(next.enabled ? "Turned on" : "Turned off");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const test = useMutation({
+    mutationFn: () => post(`${path}/test`, webhookDeliverySchema, undefined),
+    onSuccess: (delivery) => {
+      void refresh();
+      const attempt = delivery.attempts.at(-1);
+      if (delivery.status === "delivered")
+        toast.success(`Test delivered (${attempt?.statusCode ?? "ok"})`);
+      else toast.error(attempt?.error ?? "The test didn't arrive");
+      void navigate({ search: { endpoint: endpoint.id } });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const roll = useMutation({
+    mutationFn: () =>
+      post(`${path}/secret`, webhookEndpointCreatedSchema, undefined),
+    onSuccess: (next) => {
+      void refresh();
+      onSecret(next.secret);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const drop = useMutation({
+    mutationFn: () => remove(path),
+    onSuccess: () => {
+      void refresh();
+      toast.success("Webhook deleted");
+      if (open) void navigate({ search: {} });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const name = nameOf(endpoint);
+  return (
+    <li
+      aria-label={name}
+      className="grid gap-2 border-(--fr-card-border) border-b py-3 first:pt-0.5 last:border-b-0 last:pb-0.5"
+    >
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 sm:flex-nowrap">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--fr-input) text-muted-foreground [&_svg]:size-4">
+          <Webhook aria-hidden />
+        </span>
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-[550] text-foreground">{name}</span>
+            {!endpoint.enabled && (
+              <Badge
+                variant={endpoint.disabledReason ? "destructive" : "neutral"}
+              >
+                Off
+              </Badge>
+            )}
+          </span>
+          <span
+            title={endpoint.url}
+            className="truncate font-mono text-(--fr-text-muted) text-[12px]"
+          >
+            {endpoint.url}
+          </span>
+          <span className="text-(--fr-text-muted)">
+            {lastDeliveryText(endpoint)}
+          </span>
+        </div>
+        {!readOnly && (
+          <div className="flex items-center gap-2">
+            <Switch
+              aria-label={`Send to ${name}`}
+              checked={endpoint.enabled}
+              disabled={toggle.isPending}
+              onCheckedChange={(on) => toggle.mutate(on)}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`More for ${name}`}
+                >
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setConfirm("roll")}>
+                  Roll secret
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive"
+                  onSelect={() => setConfirm("delete")}
+                >
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
+      </div>
+      {endpoint.disabledReason && (
+        <Alert tone="danger" title="Turned off">
+          {endpoint.disabledReason}. Fix the endpoint, send a test, then turn it
+          back on.
+        </Alert>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5 sm:pl-11">
+        {endpoint.events.map((event) => (
+          <Badge key={event} variant="outline">
+            {eventLabel(event)}
+          </Badge>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2 sm:pl-11">
+        {!readOnly && (
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={test.isPending}
+            onClick={() => test.mutate()}
+          >
+            <Send /> Send a test
+          </Button>
+        )}
+        <Button size="sm" variant={open ? "secondary" : "ghost"} asChild>
+          <Link
+            to="/admin/integrations"
+            search={open ? {} : { endpoint: endpoint.id }}
+            aria-current={open ? "true" : undefined}
+          >
+            <ScrollText /> {open ? "Hide deliveries" : "Deliveries"}
+          </Link>
+        </Button>
+      </div>
+      <AlertDialog
+        open={confirm !== null}
+        onOpenChange={(next) => !next && setConfirm(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>
+            {confirm === "roll"
+              ? `Roll the secret for “${name}”?`
+              : `Delete “${name}”?`}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {confirm === "roll"
+              ? "Deliveries are signed with a new secret straight away; anything checking the old one will reject them until you update it."
+              : "Nothing more is sent to it and its delivery log is deleted. This can't be undone."}
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                confirm === "roll" ? roll.mutate() : drop.mutate()
+              }
+            >
+              {confirm === "roll" ? "Roll secret" : "Delete webhook"}
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </li>
+  );
+}
+
+function AttemptLine({
+  attempt,
+}: {
+  attempt: WebhookDelivery["attempts"][number];
+}) {
+  const ok =
+    attempt.statusCode !== null &&
+    attempt.statusCode >= 200 &&
+    attempt.statusCode < 300;
+  return (
+    <li className="grid gap-0.5 py-1.5">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-[550] text-foreground">
+          Attempt {attempt.attempt}
+          {attempt.manual ? " (redelivered)" : ""}
+        </span>
+        <Badge variant={ok ? "success" : "destructive"}>
+          {attempt.statusCode ?? "No answer"}
+        </Badge>
+        <span className="text-(--fr-text-muted)">
+          {relativeTime(attempt.createdAt)} · {attempt.durationMs} ms
+        </span>
+      </span>
+      {attempt.error && (
+        <span className="text-destructive">{attempt.error}</span>
+      )}
+      {attempt.responseSnippet && (
+        <code className="block truncate text-(--fr-text-muted) text-[12px]">
+          {attempt.responseSnippet}
+        </code>
+      )}
+    </li>
+  );
+}
+
+function Deliveries({
+  endpoint,
+  readOnly,
+}: {
+  endpoint: WebhookEndpoint;
+  readOnly: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const deliveries = useQuery(webhookDeliveriesOptions(endpoint.id));
+  const redeliver = useMutation({
+    mutationFn: (id: string) =>
+      post(
+        `/api/admin/webhooks/${encodeURIComponent(endpoint.id)}/deliveries/${encodeURIComponent(id)}/redeliver`,
+        webhookDeliverySchema,
+        undefined,
+      ),
+    onSuccess: (delivery) => {
+      void queryClient.invalidateQueries({
+        queryKey: [...adminKey, "webhooks"],
+      });
+      if (delivery.status === "delivered") toast.success("Delivered");
+      else toast.error(delivery.attempts.at(-1)?.error ?? "It didn't arrive");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <SettingsCard
+      title={`Deliveries to ${nameOf(endpoint)}`}
+      description="The latest 50, newest first. A failed delivery is tried 8 times over about a day."
+    >
+      <div className="flex justify-end">
+        <Button size="sm" variant="ghost" asChild>
+          <Link to="/admin/integrations" search={{}}>
+            <X /> Close
+          </Link>
+        </Button>
+      </div>
+      {deliveries.isPending ? (
+        <Loading />
+      ) : deliveries.isError ? (
+        <QueryError
+          error={deliveries.error}
+          retry={() => deliveries.refetch()}
+        />
+      ) : deliveries.data.deliveries.length === 0 ? (
+        <div className="grid justify-items-center gap-1.5 px-4 py-6 text-center">
+          <ScrollText aria-hidden className="size-5 text-(--fr-text-muted)" />
+          <p className="text-foreground">Nothing sent yet</p>
+          <p className="max-w-[44ch] text-(--fr-text-muted) leading-[1.6]">
+            Send a test, or wait for one of its events. Each delivery shows here
+            with every attempt.
+          </p>
+        </div>
+      ) : (
+        <ul aria-label="Deliveries" className="grid">
+          {deliveries.data.deliveries.map((delivery) => {
+            const badge = statusBadge[delivery.status];
+            return (
+              <li
+                key={delivery.id}
+                aria-label={`${eventLabel(delivery.eventType)} delivery`}
+                className="grid gap-1.5 border-(--fr-card-border) border-b py-2.5 first:pt-0.5 last:border-b-0 last:pb-0.5"
+              >
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 sm:flex-nowrap">
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-[550] text-foreground">
+                        {eventLabel(delivery.eventType)}
+                      </span>
+                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                    </span>
+                    <span className="text-(--fr-text-muted)">
+                      {relativeTime(delivery.createdAt)} ·{" "}
+                      {delivery.attempts.length}{" "}
+                      {delivery.attempts.length === 1 ? "attempt" : "attempts"}
+                      {delivery.nextAttemptAt
+                        ? ` · next ${relativeTime(delivery.nextAttemptAt)}`
+                        : ""}
+                    </span>
+                  </div>
+                  {!readOnly && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={
+                        redeliver.isPending &&
+                        redeliver.variables === delivery.id
+                      }
+                      onClick={() => redeliver.mutate(delivery.id)}
+                    >
+                      <RotateCcw /> Redeliver
+                    </Button>
+                  )}
+                </div>
+                <details className="group">
+                  <summary className="cursor-pointer text-(--fr-text-muted) hover:text-foreground">
+                    Attempts and payload
+                  </summary>
+                  <ol
+                    aria-label="Attempts"
+                    className="mt-1 grid divide-y divide-(--fr-card-border)"
+                  >
+                    {delivery.attempts.map((attempt) => (
+                      <AttemptLine key={attempt.id} attempt={attempt} />
+                    ))}
+                  </ol>
+                  <pre className="mt-2 max-h-60 overflow-auto rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5 font-mono text-[12px] text-foreground leading-[1.6]">
+                    {JSON.stringify(delivery.payload, null, 2)}
+                  </pre>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </SettingsCard>
+  );
+}
+
+export default function AdminIntegrationsPage() {
+  const webhooks = useQuery(webhooksOptions);
+  const session = useQuery(sessionOptions);
+  // Viewers get masked addresses from the API and no way to change them.
+  const readOnly = isReadOnly(session.data?.user.role);
+  const search = useSearch({ from: "/admin/integrations" });
+  const [dialog, setDialog] = useState<Dialogs>(null);
+  const endpoints = webhooks.data?.endpoints ?? [];
+  const open = endpoints.find((endpoint) => endpoint.id === search.endpoint);
+  const full = endpoints.length >= webhookLimits.endpoints;
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <SettingsPage
+        title="Integrations"
+        description="Send sign-ups, first payments, finished tests, enquiries and approved affiliates to Zapier, Make or your own server as they happen. Every delivery is signed, retried if it fails, and logged here."
+        actions={
+          endpoints.length > 0 &&
+          !full &&
+          !readOnly && (
+            <Button size="sm" onClick={() => setDialog({ kind: "create" })}>
+              <Plus /> Add webhook
+            </Button>
+          )
+        }
+      >
+        {webhooks.isPending ? (
+          <Loading />
+        ) : webhooks.isError ? (
+          <QueryError error={webhooks.error} retry={() => webhooks.refetch()} />
+        ) : (
+          <>
+            <SettingsCard title="Webhooks">
+              {endpoints.length === 0 ? (
+                <div className="grid justify-items-center gap-2 px-4 py-8 text-center">
+                  <Webhook
+                    aria-hidden
+                    className="size-5 text-(--fr-text-muted)"
+                  />
+                  <p className="text-foreground">No webhooks yet</p>
+                  <p className="max-w-[52ch] text-(--fr-text-muted) leading-[1.6]">
+                    In Zapier, start a Zap with Webhooks by Zapier → Catch Hook;
+                    in Make, add a Webhooks → Custom webhook. Paste the address
+                    it gives you here and pick the events to send.
+                  </p>
+                  {!readOnly && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setDialog({ kind: "create" })}
+                    >
+                      <Plus /> Add your first webhook
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <ul aria-label="Webhooks" className="grid">
+                  {endpoints.map((endpoint) => (
+                    <EndpointRow
+                      key={endpoint.id}
+                      endpoint={endpoint}
+                      open={endpoint.id === open?.id}
+                      readOnly={readOnly}
+                      onEdit={() => setDialog({ kind: "edit", endpoint })}
+                      onSecret={(secret) =>
+                        setDialog({ kind: "secret", secret, rolled: true })
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </SettingsCard>
+            {open && (
+              <Deliveries key={open.id} endpoint={open} readOnly={readOnly} />
+            )}
+          </>
+        )}
+      </SettingsPage>
+      <Dialog
+        open={dialog !== null}
+        onOpenChange={(next) => {
+          // The secret stays up until it's been copied.
+          if (!next && dialog?.kind !== "secret") setDialog(null);
+        }}
+      >
+        <DialogContent className="max-w-[480px]">
+          <div className="grid gap-1">
+            <DialogTitle>
+              {dialog?.kind === "edit"
+                ? "Edit webhook"
+                : dialog?.kind === "secret"
+                  ? dialog.rolled
+                    ? "New signing secret"
+                    : "Webhook added"
+                  : "Add a webhook"}
+            </DialogTitle>
+            <DialogDescription>
+              {dialog?.kind === "secret"
+                ? "Keep it with the code that receives the webhooks."
+                : "Events are POSTed as JSON to this address as they happen."}
+            </DialogDescription>
+          </div>
+          {dialog?.kind === "secret" ? (
+            <SecretReveal
+              secret={dialog.secret}
+              rolled={dialog.rolled}
+              onDone={() => setDialog(null)}
+            />
+          ) : dialog ? (
+            <EndpointForm
+              endpoint={dialog.kind === "edit" ? dialog.endpoint : undefined}
+              onCancel={() => setDialog(null)}
+              onDone={(created) =>
+                setDialog(
+                  created
+                    ? { kind: "secret", secret: created.secret, rolled: false }
+                    : null,
+                )
+              }
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

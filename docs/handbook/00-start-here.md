@@ -58,6 +58,7 @@ Product
 - [Use-case and integration pages](use-cases-and-integrations): pages for what buyers run on the starter and the services it connects to, each with demo steps and docs links.
 - [Answers library](answers): buyer questions answered on their own pages, by topic and author, with search, RSS and structured data.
 - [Audience](audience): email signups with double opt-in, the contact form's enquiries and gated downloads.
+- [Outbound webhooks](webhooks): Admin → Integrations sends product events to Zapier, Make or your server, signed, retried and logged.
 
 Operate
 

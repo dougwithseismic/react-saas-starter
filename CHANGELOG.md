@@ -2,6 +2,19 @@
 
 ## 2026-11-29
 
+### Send sign-ups, payments and more to Zapier, Make or your server (PRD 67) · New
+- Add a webhook address and pick what to send: new sign-ups, a customer's first payment,
+  finished tests, contact-form enquiries and approved affiliates. Each one is posted as it
+  happens.
+- Works with a Zapier "Catch Hook" or a Make "Custom webhook": paste the address it gives you.
+- Every delivery is signed with a secret you see once, when you add the webhook. Your own server
+  can check it; the docs have a short Node example.
+- If an endpoint is down, we keep trying for about a day. The log shows every attempt with its
+  status and answer, and Redeliver sends one again. An endpoint that keeps failing turns itself
+  off and says why.
+- Send a test checks the connection in one click.
+- Try it: Admin → Integrations.
+
 ### Site pages open styled, without a flash · Fixed
 - Every site page (home, pricing, answers, tools, docs, contact) first showed unstyled for a moment, then snapped to its look and replayed its entrance. Pages now arrive with their styles and play their entrance once.
 - Try it: open the home page in a new tab.

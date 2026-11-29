@@ -1,0 +1,241 @@
+---
+title: Outbound webhooks
+summary: Admin → Integrations sends sign-ups, first payments, finished tests, enquiries and approved affiliates to Zapier, Make or your own server, signed, retried for about a day and logged attempt by attempt.
+area: Product
+order: 35
+---
+
+## What it does
+
+An admin adds a webhook endpoint at Admin → Integrations (`/admin/integrations`), picks the
+events it wants, and the app POSTs each event to it as JSON when it happens. It's how the
+business connects the product to the tools it already runs on: a Zapier "Catch Hook", a Make
+"Custom webhook", or its own server.
+
+| Event | Sent when | Raised by |
+| --- | --- | --- |
+| `user.signed_up` | an account is created | Better Auth's `user.create.after`, through `createAuth`'s `onSignUp` |
+| `payment.first` | an organisation's first paid invoice (amount above zero) | billing's `invoicePaid` listener, once per organisation |
+| `experiment.finished` | a test is completed, with or without a winner (a test paused at its end date isn't) | `experiments.onFinished` |
+| `enquiry.received` | the contact form sends an enquiry | `audience.onEnquiry` |
+| `affiliate.approved` | an admin approves an affiliate application | `affiliates.onApproved` |
+
+The page lists each endpoint with its events and the last delivery's result, turns it on or off,
+sends a test (`webhook.test`), and opens a log of its last 50 deliveries (`?endpoint=<id>`), each
+with every attempt (status code, time taken, error, the start of the response) and the payload.
+Any delivery can be sent again with Redeliver.
+
+This is separate from Admin → Alerts (see [Admin panel](admin-panel)), which posts moments that
+need an admin to one Slack or webhook address.
+
+## How it works
+
+**Payload.** Every delivery has the same Stripe-style body:
+
+```json
+{
+  "id": "evt_…",
+  "type": "payment.first",
+  "created": 1795946400,
+  "data": {
+    "organization": { "id": "…", "name": "Acme" },
+    "invoice": { "id": "in_…", "amount": 4900, "tax": 0, "currency": "usd", "plan": "pro", "paidAt": "2026-11-29T10:00:00.000Z" }
+  }
+}
+```
+
+`created` is Unix seconds. `id` is the event's id: redeliveries and retries carry the same id,
+so receivers can drop duplicates. `data` per event:
+
+- `user.signed_up`: `{ user: { id, email, name, emailVerified, createdAt } }`
+- `payment.first`: as above; amounts are in the currency's smallest unit, as Stripe sends them.
+- `experiment.finished`: `{ experiment: { id, name, kind, page: { id, slug, title }, visitors, conversions, startedAt, endedAt, winner: { id, key, name } | null } }`
+- `enquiry.received`: `{ enquiry: { id, name, email, company, website, topic, message, page, createdAt } }`
+- `affiliate.approved`: `{ affiliate: { id, userId, name, email, code, groupId, approvedAt } }`
+- `webhook.test`: `{ message, endpoint: { id, description } }`
+
+**Headers.**
+
+- `X-Webhook-Signature: t=<unix seconds>,v1=<hex>`: HMAC-SHA256 of `<t>.<raw body>` with the
+  endpoint's secret.
+- `X-Webhook-Id`: the event id.
+- `X-Webhook-Event`: the event type.
+- `Content-Type: application/json` and a `User-Agent` naming the app.
+
+**Verifying the signature (Node).** Check the raw body, before any JSON parsing, and refuse old
+timestamps:
+
+```js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verifyWebhook(rawBody, header, secret, toleranceSeconds = 300) {
+  const parts = Object.fromEntries(
+    header.split(",").map((part) => part.split("=", 2)),
+  );
+  const timestamp = Number(parts.t);
+  if (!timestamp || !parts.v1) return false;
+  if (Math.abs(Date.now() / 1000 - timestamp) > toleranceSeconds) return false;
+  const expected = createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest("hex");
+  const given = Buffer.from(parts.v1, "hex");
+  const wanted = Buffer.from(expected, "hex");
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+```
+
+Zapier and Make can skip the check; a server should make it.
+
+**Secrets.** Each endpoint gets a secret (`whsec_` and 24 random bytes) when it's created. The API
+returns it in the create and roll-secret answers only; every other answer has `secretHint`
+(`whsec_…` and the last four characters). Rolling replaces it at once. The secret is stored as is,
+because deliveries are signed with it, and it never goes into the audit log.
+
+**Delivery (outbox).** `createWebhooks` (`modules/webhooks/service.ts`) never sends on the
+request path. `emit` writes one `webhook_events` row and one `webhook_deliveries` row per enabled,
+subscribed endpoint, then nudges the worker; it never throws, so a webhook can't fail the work that
+raised it. An event with no subscribers isn't stored, except `payment.first`, whose event row
+(`key = payment.first:<orgId>`, unique) is what makes "first" first. The billing listener only
+reads the organisation's name and inserts that event inside the Stripe webhook's transaction, in a
+savepoint, and kicks the worker after commit. It never writes subscription state.
+
+**First payments.** An organisation is "first" once: its marker is the keyed event row, which is
+never deleted. Two caveats:
+
+- Organisations that had paid before webhooks shipped were marked by the migration
+  `0040_payment-first-backfill.sql`: any subscription not `trialing`, `incomplete` or
+  `incomplete_expired`, and any referred payment above zero. So an organisation on a 100%-off
+  coupon counts as already paid, and won't send `payment.first` when it later pays real money.
+- The marker is written in the savepoint. If that savepoint fails (the database refuses the
+  insert), the marker goes with it and the organisation's next paid invoice sends
+  `payment.first` instead. The Stripe event itself is never failed for a webhook.
+
+**The worker.** One run at a time per process (`kick`): new events nudge it, and the server
+nudges it every 30 seconds (`index.ts`) for retries and anything a restart interrupted. A run
+claims up to 25 due deliveries with `FOR UPDATE SKIP LOCKED`, writing a random `claim_token` and
+a 2-minute `lease_until` on the database's clock, so replicas with skewed clocks still never send
+the same delivery at once. When a lease runs out, the delivery can be claimed again. The result
+is written back only with the claim's token, in one transaction that locks the row, so a worker
+that outlived its lease records nothing over the new one. Attempt numbers are unique per
+delivery (`webhook_attempts_delivery_attempt_unique`). An attempt, DNS included, has one
+10-second deadline, well inside the lease. When a delivery falls due is the app's schedule (the
+backoff below); only the lease uses the database's clock. Every attempt is a `webhook_attempts`
+row.
+
+**Retries.** A 2xx is delivered. Anything else, a timeout (10 seconds) or a refused address is a
+failed attempt. Up to 8 attempts, waiting 1 minute, 5 minutes, 30 minutes, 2 hours, 5 hours,
+8 hours and 10 hours between them (about 26 hours in all), then the delivery is **failed**. A test
+is tried once. Redeliver makes one more attempt straight away, marked as redelivered, and never
+schedules more. Tests and redeliveries take the same claim as the worker (409 while another run
+holds the delivery), wait 5 seconds between sends to one endpoint (429), and a delivery can be
+redelivered 20 times at most (409).
+
+**Retention.** Once a day (`prune`, claimed in `job_runs` as `webhooks.prune`, so one replica
+does it), delivered and failed deliveries older than 30 days are deleted with their attempts, then
+events without a key that no delivery points at. Pending deliveries and keyed events (the
+first-payment markers) stay.
+
+**Viewers.** The `viewer` role can open Admin → Integrations, but the list gives it each address
+masked to the host and the last four characters of the path (`https://hooks.zapier.com/…abc/`),
+and the page hides every control that changes something. Only admins see an address whole.
+
+**Auto-off.** When 5 deliveries in a row give up as failed (no success in between), the endpoint
+is turned off with the reason shown on the page. Turning it back on clears the count. Pending
+deliveries to a turned-off endpoint fail rather than wait.
+
+**Address checks (SSRF).** `modules/webhooks/address.ts` checks every address when it's saved and
+again before every attempt:
+
+- `https://` only, on port 443 or 8443, with no user name or password in it.
+- The host is resolved and every address it resolves to must be public. IPv4 refuses
+  `0.0.0.0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16` (cloud metadata included),
+  `172.16/12`, `192.0.0/24`, `192.0.2/24`, `192.88.99/24`, `192.168/16`, `198.18/15`,
+  `198.51.100/24`, `203.0.113/24`, multicast and `240/4`. IPv6 must be global unicast
+  (`2000::/3`), less `2001::/23`, `2001:db8::/32` and `2002::/16`; that leaves out unspecified,
+  loopback, IPv4-compatible and IPv4-translated (`::ffff:0:a.b.c.d`), NAT64, discard, unique
+  local, link-local, site-local and multicast. IPv4-mapped IPv6 (`::ffff:a.b.c.d`) is checked as
+  the IPv4 address.
+- DNS goes through c-ares (`dns.Resolver`, 2-second timeout, 2 tries) under a 5-second
+  deadline, not `getaddrinfo`, so a slow nameserver can't stall an attempt or the libuv thread
+  pool.
+- A host that doesn't resolve and one that resolves somewhere private get the same answer ("We
+  can't send to that address. Use a public https:// address"), so the form and the log can't be
+  used to map internal DNS names. Which it was, and the address, go to the server's log only.
+- The connection goes to the address that was checked (a pinned `lookup`), so a second DNS answer
+  can't point it somewhere else. The host name is still used for TLS and `Host`.
+- Redirects aren't followed: a 3xx is a failed attempt that says so.
+- Only the first 500 characters of the answer are kept.
+
+`WEBHOOKS_ALLOW_LOCAL=on` (off by default) also allows `http://localhost` and loopback addresses
+on any port, for trying a receiver on your machine. It only takes effect when `NODE_ENV` isn't
+`production` and both `BETTER_AUTH_URL` and `APP_ORIGIN` are on localhost
+(`localWebhooksAllowed`), so a deployed server that forgot to unset it ignores it. Private
+networks stay refused.
+
+## Where it lives
+
+- `packages/contracts/src/webhooks.ts`: the events (`webhookEvents`), limits, header names and
+  every DTO.
+- `packages/db/src/schema/webhooks.ts`: `webhook_endpoints`, `webhook_events`,
+  `webhook_deliveries`, `webhook_attempts` (migration `0039_outbound-webhooks`).
+- `packages/db/drizzle/0040_payment-first-backfill.sql`: a custom migration that marks
+  organisations that had already paid. Keep it after the schema migration if that one is
+  regenerated.
+- `apps/server/src/modules/webhooks/service.ts`: queueing, the worker, retries, admin methods and
+  the event builders.
+- `apps/server/src/modules/webhooks/send.ts`: signing and the single POST.
+- `apps/server/src/modules/webhooks/address.ts`: the address rules.
+- `apps/server/src/modules/webhooks/routes.ts`: `/api/admin/webhooks` (list, create, update,
+  delete, `/secret`, `/test`, `/deliveries`, `/deliveries/{id}/redeliver`), all behind
+  `requireAdmin`.
+- `apps/server/src/app.ts` and `index.ts`: wiring the listeners, the 30-second nudge and the
+  hourly check for the daily prune.
+- `apps/server/src/modules/audit/actions.ts`: the `webhook.*` audit rules; the middleware logs
+  only the URL's host.
+- `apps/web/src/features/admin/integrations.tsx`: the page.
+
+## Change it
+
+### Add an event
+
+1. Add it to `webhookEvents` in `packages/contracts/src/webhooks.ts` with a label and description.
+2. Add a builder in `modules/webhooks/service.ts` that shapes `data` and calls `emit(type, data)`
+   (pass a `key` if it must only ever go out once).
+3. Call it where the moment happens, through a listener (`onX`) the module already exposes or a
+   small new one, registered in `createApp`. Don't import webhooks into another module.
+4. Cover it in `apps/server/tests/integration/webhooks.test.ts` and list it in the table above.
+
+Payload fields are a contract with other people's Zaps: add fields, never rename or remove them.
+
+## Rules
+
+- Never send on the request path. Queue with `emit` and let the worker deliver.
+- Never return a secret except from create and roll, and never put it, or the full URL, in the
+  audit log. Zapier and Make put a credential in the URL's path.
+- Every address is checked when it's saved and again before every attempt. Don't add a way round
+  the checks; `WEBHOOKS_ALLOW_LOCAL` only covers loopback, and never in production.
+- Never follow redirects.
+- Never send or write back a delivery without holding its claim; tests and redeliveries claim it
+  too. Never give an attempt a deadline that could outlast the lease.
+- Only admins see an endpoint's full address; viewers get it masked.
+- The billing listener stays read-only: Stripe's webhook is the only writer of subscription state.
+- Admin routes check the role on the server with `requireAdmin`, and every write has an audit rule.
+- Tests never call real URLs: use a local HTTP server and `WEBHOOKS_ALLOW_LOCAL`'s option.
+
+## Check it
+
+```sh
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/webhooks.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/integrations.spec.ts
+```
+
+- `apps/server/tests/integration/webhooks.test.ts`: the address rules without a database; then,
+  against a database and a local receiver, 401/403, the secret only on create and roll, a signed
+  POST and logged delivery for each event, nothing for unsubscribed endpoints, `payment.first`
+  once per organisation, the retry schedule with every attempt logged, redeliver, test, the
+  check again at send time, viewers' masked addresses, delete and the audit entries. A third test
+  covers the outbox: two workers racing for one delivery, an expired lease taken over (the stale
+  worker's result dropped), unique attempt numbers, the cooldown, a held delivery refusing a
+  redelivery, the redelivery cap, the daily prune and the backfill SQL.
+- `apps/web/tests/e2e/integrations.spec.ts`: the page on desktop and mobile with the API stubbed,
+  including a viewer's read-only view.

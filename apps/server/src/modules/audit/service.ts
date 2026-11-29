@@ -154,6 +154,23 @@ export function createAudit(
       }
       case "agent_tool":
         return { label: id, state: {} };
+      // Outbound webhooks (PRD 67): the description, or the address's host.
+      case "webhook": {
+        const [row] = await db
+          .select({
+            url: schema.webhookEndpoints.url,
+            description: schema.webhookEndpoints.description,
+            enabled: schema.webhookEndpoints.enabled,
+          })
+          .from(schema.webhookEndpoints)
+          .where(eq(schema.webhookEndpoints.id, id));
+        return row
+          ? {
+              label: row.description || (URL.parse(row.url)?.host ?? "Webhook"),
+              state: { enabled: row.enabled },
+            }
+          : null;
+      }
       default:
         return null;
     }
