@@ -24,4 +24,20 @@ by where visitors came from show it, so an admin ships the right variant to the 
 
 ## Implementation Notes
 
-Filled in after shipping.
+Live 2026-11-29 (fbfe80e, PR #25). Migration 0022 adds `experiment_assignments.device`; production
+has 23 migrations and the column.
+
+- Device is classed from the user agent the assign call already gets (`deviceClass` in contracts:
+  tablets first, since iPads say Mobile). Source is the visitor's first-touch referrer host
+  (PRD 38's `first_touches`, the same `exp_vid` visitor id), grouped by `referrerSource` into
+  search, social, direct and other sites. Visitors assigned before 0022, or with no first visit
+  recorded, show as "Not recorded" so the groups add up to the test.
+- `GET /api/admin/experiments/{id}/segments?segment=device|source` runs `armResults` per group
+  as a fixed split (traffic shares are the whole test's). A group is readable once every arm
+  taking traffic has 100 visitors; the page hides its chance meters until then.
+- The By audience section on the Results panel (`?segment=` in the URL) says "Different leaders"
+  only when readable groups have leaders at least 80% likely to be best; a close group isn't
+  counted. No per-group winner is suggested: a winner is still called on the whole test.
+- No experiments in production yet, so no numbers. Covered by
+  `tests/integration/experiment-segments.test.ts`, unit tests for the classifiers, and the e2e
+  By audience test.
