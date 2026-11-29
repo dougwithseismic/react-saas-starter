@@ -51,3 +51,19 @@ content roadmap runs without a writer on staff.
 - New response fields have Zod defaults so older payloads still parse.
 - Known limits: `list_answers` computes staleness and gaps in memory over the whole library;
   the guide preset's related cards keep the template's links and aren't link-checked.
+
+**Live 2026-11-29** (3a21b06, PR #40; server and web deployed, migration 0031 ran pre-deploy).
+- Review before merge found and fixed: the regex link guard missed titled links, nested
+  brackets, broken fences and spaced `<…>` targets, so it was replaced by a parse with
+  mdast-util-from-markdown + GFM (`agent-tools/links.ts`, the renderer's parser), which also
+  catches email autolinks and refuses query strings on site links (referral codes); article
+  sources are escaped and checked in the final Markdown; Publish takes `baseUpdatedAt` and
+  409s when an agent redrafted meanwhile; one revision waits at a time; unpublish moves
+  `updated_at` so a waiting revision can't republish; a new draft can't take a redirecting
+  address; the guide preset's related cards keep only published guides.
+- Production check: on the demo, the agent tools list `list_answers` and `get_answer` on, and
+  `draft_answer` and `draft_article` off by default. Admin → Answers shows the Agent drafts
+  (0) and Stale (0) filters and Draft with an agent, and `?show=stale` stays in the URL. The
+  public answer API returns `sources` and no agent or revision fields. There are 6 published answers.
+- Open: no agent drafts in production yet, since the demo is read-only and the tools are off by default.
+
