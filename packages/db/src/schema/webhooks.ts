@@ -1,0 +1,108 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+// Outbound webhooks (PRD 67): addresses an admin adds in Admin → Integrations,
+// each with the events it wants and the secret its deliveries are signed
+// with. The secret is shown once and never returned again.
+export const webhookEndpoints = pgTable("webhook_endpoints", {
+  id: text("id").primaryKey(),
+  url: text("url").notNull(),
+  description: text("description").default("").notNull(),
+  events: text("events").array().default([]).notNull(),
+  secret: text("secret").notNull(),
+  enabled: boolean("enabled").default(true).notNull(),
+  // Why the server turned it off (deliveries kept failing), or null.
+  disabledReason: text("disabled_reason"),
+  // Deliveries in a row that gave up; a success resets it.
+  failedDeliveries: integer("failed_deliveries").default(0).notNull(),
+  // The last test or redelivery (database clock), for a short cooldown.
+  manualAt: at("manual_at"),
+  createdBy: text("created_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: at("created_at").defaultNow().notNull(),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Every event sent (or about to be), with the payload exactly as delivered.
+// The key, when set, makes an event happen once (an organisation's first
+// payment).
+export const webhookEvents = pgTable("webhook_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  key: text("key").unique(),
+  payload: jsonb("payload").notNull(),
+  createdAt: at("created_at").defaultNow().notNull(),
+});
+
+// One event to one endpoint: queued in the same transaction as the event,
+// sent by the worker, retried with backoff until it's delivered or gives up.
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: text("id").primaryKey(),
+    endpointId: text("endpoint_id")
+      .notNull()
+      .references(() => webhookEndpoints.id, { onDelete: "cascade" }),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => webhookEvents.id, { onDelete: "cascade" }),
+    // pending, delivered or failed (gave up after the last attempt).
+    status: text("status").default("pending").notNull(),
+    // Scheduled attempts made; a manual redelivery doesn't count.
+    attempts: integer("attempts").default(0).notNull(),
+    nextAttemptAt: at("next_attempt_at").defaultNow(),
+    lastStatusCode: integer("last_status_code"),
+    lastError: text("last_error"),
+    deliveredAt: at("delivered_at"),
+    // The worker holding it: a random token and a lease on the database's
+    // clock. Only the holder of the token may write the result back.
+    claimToken: text("claim_token"),
+    leaseUntil: at("lease_until"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    unique("webhook_deliveries_endpoint_event_unique").on(
+      t.endpointId,
+      t.eventId,
+    ),
+    index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
+    index("webhook_deliveries_endpoint_idx").on(t.endpointId, t.createdAt),
+  ],
+);
+
+// Each try at a delivery, for the log: what the endpoint answered (the body
+// cut short), or why it couldn't be reached, and how long it took.
+export const webhookAttempts = pgTable(
+  "webhook_attempts",
+  {
+    id: text("id").primaryKey(),
+    deliveryId: text("delivery_id")
+      .notNull()
+      .references(() => webhookDeliveries.id, { onDelete: "cascade" }),
+    attempt: integer("attempt").notNull(),
+    manual: boolean("manual").default(false).notNull(),
+    statusCode: integer("status_code"),
+    responseSnippet: text("response_snippet"),
+    error: text("error"),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    unique("webhook_attempts_delivery_attempt_unique").on(
+      t.deliveryId,
+      t.attempt,
+    ),
+  ],
+);

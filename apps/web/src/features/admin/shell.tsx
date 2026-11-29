@@ -44,6 +44,7 @@ import {
   MessageCircleQuestion,
   ScrollText,
   Users,
+  Webhook,
 } from "lucide-react";
 import { useEffect } from "react";
 import { Loading } from "../../components/query-state";
@@ -71,6 +72,13 @@ export const adminSections = [
   { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
   // Admin alerts (PRD 48)
   { to: "/admin/alerts", label: "Alerts", icon: Bell, count: null },
+  // Outbound webhooks (PRD 67)
+  {
+    to: "/admin/integrations",
+    label: "Integrations",
+    icon: Webhook,
+    count: null,
+  },
   // Answers library (PRD 34)
   {
     to: "/admin/answers",

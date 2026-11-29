@@ -14,6 +14,8 @@ place an admin can:
   experiments);
 - see what's set up and what's left (Admin → Setup, below);
 - get a Slack or webhook message when something needs them (Admin → Alerts, below);
+- send product events to Zapier, Make or their own server (Admin → Integrations, see
+  [Outbound webhooks](webhooks));
 - search users, see their organisations and sessions, and make another user an admin;
 - act as a user to see what they see (impersonation), ban and unban them, and end one or all of
   their sessions;

@@ -20,6 +20,8 @@ import {
   siteCountrySchema,
   siteLanguagesSchema,
   siteSettingsSchema,
+  webhookDeliveryListSchema,
+  webhookEndpointListSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -72,6 +74,24 @@ export const alertsOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/alerts", alertSettingsSchema, signal),
 });
+
+/** Admin → Integrations (PRD 67): webhook endpoints, never their secrets. */
+export const webhooksOptions = queryOptions({
+  queryKey: [...adminKey, "webhooks"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/webhooks", webhookEndpointListSchema, signal),
+});
+
+export const webhookDeliveriesOptions = (endpointId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "webhooks", endpointId, "deliveries"],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/webhooks/${encodeURIComponent(endpointId)}/deliveries`,
+        webhookDeliveryListSchema,
+        signal,
+      ),
+  });
 
 /** Audiences shown a variant instead of a page (PRD 49). */
 export const pageRulesOptions = (pageId: string) =>

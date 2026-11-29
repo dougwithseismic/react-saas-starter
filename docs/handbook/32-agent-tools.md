@@ -390,7 +390,7 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - `packages/contracts/src/site-import.ts`: the import catalogue (`importBlocks`), `import_page`'s
   input, `importNav`, `importOldPath`, `oldSiteImages` and the redirect DTO (PRD 66). The column
   is `imported_from` in `packages/db/src/schema/pages.ts` (migration
-  `packages/db/drizzle/0035_import-site.sql`); the redirect is `redirectImport` in
+  `packages/db/drizzle/0037_import-site.sql`); the redirect is `redirectImport` in
   `apps/server/src/modules/pages/service.ts`.
 - `apps/web/src/features/admin/import-site.tsx`: "Import with an agent", the "Imported" badge and
   the details' redirect step; `apps/web/src/features/editor/imported-images.tsx`: the editor's

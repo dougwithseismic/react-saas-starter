@@ -163,7 +163,16 @@ export function auditChanges(auth: Auth, audit: Audit) {
       details = {
         startedAt: startedAt ? new Date(startedAt).toISOString() : null,
       };
+    // A webhook's address can carry its own credential (a Zapier catch
+    // hook's path does), so only its host is kept.
     else if (
+      (plan.action === "webhook.created" ||
+        plan.action === "webhook.updated") &&
+      typeof details.url === "string"
+    ) {
+      const { url, ...rest } = details;
+      details = { ...rest, host: URL.parse(url)?.host ?? null };
+    } else if (
       plan.action === "impersonation.write" ||
       plan.action === "admin.request"
     )

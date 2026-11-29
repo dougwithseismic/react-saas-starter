@@ -86,6 +86,19 @@ export class AudienceError extends HTTPException {
   }
 }
 
+/** A stored enquiry, as listeners hear it. */
+export type EnquiryReceived = {
+  id: string;
+  name: string;
+  email: string;
+  company: string | null;
+  website: string | null;
+  topic: string | null;
+  message: string;
+  page: string | null;
+  createdAt: Date;
+};
+
 export function createAudience(
   db: Database,
   env: Environment,
@@ -348,7 +361,14 @@ export function createAudience(
     opened: row.opened,
   });
 
+  // Told about each stored enquiry (outbound webhooks, PRD 67); must not
+  // throw.
+  const enquiryListeners: Array<(enquiry: EnquiryReceived) => unknown> = [];
+
   return {
+    onEnquiry(listener: (enquiry: EnquiryReceived) => unknown) {
+      enquiryListeners.push(listener);
+    },
     /**
      * Stores a pending subscriber and emails the confirmation link. A
      * confirmed address changes nothing. A pending one isn't emailed again
@@ -468,7 +488,7 @@ export function createAudience(
       const input = contactInputSchema.parse(raw);
       if (looksLikeBot(input, audienceLimits.contactFillMs)) return;
       const id = crypto.randomUUID();
-      await db.insert(enquiries).values({
+      const enquiry: EnquiryReceived = {
         id,
         name: input.name,
         email: input.email,
@@ -478,7 +498,9 @@ export function createAudience(
         message: input.message,
         page: cleanPath(input.page),
         createdAt: now(),
-      });
+      };
+      await db.insert(enquiries).values(enquiry);
+      for (const listener of enquiryListeners) void listener(enquiry);
       const owners = env.CONTACT_EMAIL
         ? [{ email: env.CONTACT_EMAIL, name: "" }]
         : await db

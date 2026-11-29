@@ -68,6 +68,8 @@ import {
   siteInfo,
   toolsSource,
 } from "./modules/seo/sources.js";
+import { localWebhooksAllowed } from "./modules/webhooks/address.js";
+import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
 import { apiRoutes } from "./routes/index.js";
 export function createApp(
   db: Database,
@@ -86,11 +88,20 @@ export function createApp(
   audience: Audience = createAudience(db, env, { logger }),
   attribution: Attribution = createAttribution(db, { logger }),
   alerts: Alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger }),
+  // Outbound webhooks (PRD 67). Sign-ups reach it through createAuth.
+  webhooks: Webhooks = createWebhooks(db, {
+    logger,
+    allowLocal: localWebhooksAllowed(env),
+  }),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
   events.onRecorded(experiments.recordEvent);
   events.onRecorded(attribution.recordEvent);
+  // Outbound webhooks (PRD 67) hear these as they happen.
+  experiments.onFinished(webhooks.experimentFinished);
+  audience.onEnquiry(webhooks.enquiryReceived);
+  affiliates.onApproved(webhooks.affiliateApproved);
   const billing =
     givenBilling ??
     createBilling(db, env, {
@@ -100,6 +111,7 @@ export function createApp(
         experiments.hooks,
         attribution.hooks,
         alerts.hooks,
+        webhooks.hooks,
       ),
     });
   const app = new OpenAPIHono<AppEnv>();
@@ -219,6 +231,7 @@ export function createApp(
       audience,
       attribution,
       alerts,
+      webhooks,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

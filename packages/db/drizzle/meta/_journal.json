@@ -274,6 +274,20 @@
       "when": 1795970188731,
       "tag": "0038_live-plan-prices",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795970429843,
+      "tag": "0039_outbound-webhooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795970430328,
+      "tag": "0040_payment-first-backfill",
+      "breakpoints": true
     }
   ]
 }

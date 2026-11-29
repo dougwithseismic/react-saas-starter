@@ -78,6 +78,8 @@ import { setupRoutes } from "../modules/setup/routes.js";
 import { createSetup } from "../modules/setup/service.js";
 import { ssoRoutes } from "../modules/sso/routes.js";
 import { createSso } from "../modules/sso/service.js";
+import { webhookRoutes } from "../modules/webhooks/routes.js";
+import { createWebhooks, type Webhooks } from "../modules/webhooks/service.js";
 export function apiRoutes(
   db: Database,
   auth: Auth,
@@ -98,6 +100,7 @@ export function apiRoutes(
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
     pageRules = createPageRules(db),
+    webhooks = createWebhooks(db),
     seoSources = [],
   }: {
     pages?: Pages;
@@ -112,6 +115,7 @@ export function apiRoutes(
     attribution?: Attribution;
     alerts?: Alerts;
     pageRules?: PageRules;
+    webhooks?: Webhooks;
     // Public content listed outside these routes (the docs), so agents'
     // drafts may link to it.
     seoSources?: SeoSource[];
@@ -156,6 +160,7 @@ export function apiRoutes(
     .route("/api", auditRoutes(auth, audit))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
+    .route("/api", webhookRoutes(auth, webhooks))
     .route(
       "/api",
       pageRuleRoutes(auth, pageRules, env, undefined, countryHeader),
