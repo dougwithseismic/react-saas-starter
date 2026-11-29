@@ -168,7 +168,7 @@ touches auth only; 67 touches a new integrations module.
 - [x] PRD 64 — Single sign-on for teams (live 2026-11-29, ecb11d1, PR #46, migration 0035_sso)
 - [x] PRD 65 — Agents suggest the next test (live 2026-11-29, 6f33024, PR #45, no migration)
 - [x] PRD 66 — Agents import your existing marketing site (live 2026-11-29, 3ccb63e, PR #48, migration 0037_import-site)
-- [~] PRD 67 — Outbound webhooks (building since 2026-11-29, builder agent in its own worktree; migration regenerated at merge; test DB starter_hooks_test, WEB_PORT 6802)
+- [x] PRD 67 — Outbound webhooks (live 756dff0, PR #52, migrations 0039 + 0040; verified 2026-11-29)
 
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
 
