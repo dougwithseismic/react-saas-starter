@@ -2,6 +2,27 @@
 
 ## 2026-11-29
 
+### Build your own forms, put them on any page and work the answers (PRD 73) · New
+- Admin → Forms builds any form: contact, lead capture, demo requests, job applications,
+  feedback with NPS, RSVPs. Start from one of seven templates or a blank form.
+- Click a question in the live preview to edit it. Split long forms into steps with a progress
+  bar, and add rules that show a question or a whole step only when an earlier answer matches.
+- Edits save as you go. Visitors see them only when you publish.
+- Add a Form block to any page and choose the form. It loads with the page, checks answers as
+  visitors type, and shows your thank-you message or sends them to a page you choose.
+- Every answer arrives with the page, campaign, ad click, first visit, tests, device and
+  country it came from. Spam protection is always on, and suspect answers are kept under Spam
+  rather than lost.
+- Each form has an inbox (filters, search, star, archive, bulk actions, keyboard shortcuts and
+  CSV export) and a Results tab: views, starts, sends, conversion, where people stop between
+  steps, and sources.
+- Add a lead from a call or an email to the inbox yourself, and fix any answer after it
+  arrives. Answers you add are marked as yours and left out of Results.
+- Tick several forms to close, reopen, duplicate or delete them at once, and rename any form
+  from its menu.
+- A/B tests can use "Submitted a form" as their goal.
+- Try it: Admin → Forms → New form
+
 ### See how fast your site is for real visitors (PRD 69) · New
 - Admin → Analytics has a Speed view: how quickly your pages load for the people visiting them,
   measured in their browsers, not in a lab.

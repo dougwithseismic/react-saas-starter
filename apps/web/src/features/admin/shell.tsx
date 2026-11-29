@@ -33,6 +33,7 @@ import {
   Building2,
   ChartLine,
   ChevronDown,
+  ClipboardList,
   CreditCard,
   FileText,
   FlaskConical,
@@ -88,6 +89,7 @@ export const adminSections = [
   },
   { to: "/admin/analytics", label: "Analytics", icon: ChartLine, count: null },
   { to: "/admin/audience", label: "Audience", icon: Inbox, count: null },
+  { to: "/admin/forms", label: "Forms", icon: ClipboardList, count: null },
   {
     to: "/admin/experiments",
     label: "Experiments",

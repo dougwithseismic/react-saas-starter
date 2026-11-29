@@ -1,0 +1,384 @@
+/*
+ * The site's forms (PRD 73), inside `.site`. Inputs follow the contact form:
+ * an underline that darkens on focus, labels above in the small size, and
+ * choices as quiet chips that fill when picked. `data-tone="dark"` flips
+ * the colours for dark sections.
+ */
+@layer components {
+  .fm {
+    --fm-ink: var(--ink-2);
+    --fm-muted: var(--muted);
+    --fm-faint: rgba(77, 96, 100, 0.6);
+    --fm-line: var(--line);
+    --fm-chip: #fff;
+    --fm-chip-on: var(--ink-2);
+    --fm-chip-on-text: #fff;
+    --fm-error: #b42318;
+    --fm-track: var(--line-soft);
+    container: fm / inline-size;
+    color: var(--fm-ink);
+  }
+  .fm[data-tone="dark"] {
+    --fm-ink: #fff;
+    --fm-muted: var(--fog);
+    --fm-faint: #ffffff80;
+    --fm-line: #ffffff33;
+    --fm-chip: #ffffff0d;
+    --fm-chip-on: var(--lime);
+    --fm-chip-on-text: var(--ink-2);
+    --fm-error: #ffb4a8;
+    --fm-track: #ffffff1f;
+  }
+  .fm-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 32px;
+  }
+  .fm-cell {
+    grid-column: span 2;
+    min-width: 0;
+  }
+  .fm-cell[data-width="half"] {
+    grid-column: span 1;
+  }
+  @container fm (max-width: 520px) {
+    .fm-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .fm-cell,
+    .fm-cell[data-width="half"] {
+      grid-column: span 1;
+    }
+  }
+  /* The builder's canvas: click a field to edit it. */
+  .fm-cell {
+    position: relative;
+  }
+  .fm-pick {
+    position: absolute;
+    inset: -8px;
+    z-index: 1;
+    border-radius: 6px;
+    outline: 1px dashed transparent;
+    outline-offset: 0;
+    cursor: pointer;
+    transition: outline-color 0.15s;
+  }
+  .fm-pick:hover {
+    outline-color: #0099ff99;
+  }
+  .fm-pick:focus-visible,
+  .fm-cell[data-selected="true"] > .fm-pick {
+    outline: 2px solid #0099ff;
+  }
+  .fm-tag {
+    display: inline-block;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    padding: 1px 6px;
+    background: #0099ff1a;
+    color: #0077cc;
+    font-size: 11px;
+    line-height: 18px;
+  }
+  .fm-empty {
+    border: 1px dashed var(--fm-line);
+    border-radius: 6px;
+    padding: 24px;
+    text-align: center;
+    color: var(--fm-faint);
+  }
+  .fm-label {
+    display: block;
+    color: var(--fm-faint);
+  }
+  .fm-required {
+    color: var(--fm-faint);
+    margin-left: 2px;
+  }
+  .fm-help {
+    display: block;
+    margin-top: 6px;
+    color: var(--fm-faint);
+  }
+  .fm-input {
+    height: 50px;
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--fm-line);
+    border-radius: 0;
+    background: transparent;
+    padding: 16px 16px 16px 0;
+    color: var(--fm-ink);
+    outline: none;
+    transition: border-color 0.2s var(--ease-tween);
+  }
+  .fm-input::placeholder {
+    color: var(--fm-faint);
+  }
+  .fm-input:focus {
+    border-color: var(--fm-ink);
+  }
+  .fm-input[aria-invalid="true"] {
+    border-color: var(--fm-error);
+  }
+  .fm-input:disabled {
+    opacity: 1;
+    cursor: default;
+  }
+  textarea.fm-input {
+    height: 124px;
+    resize: vertical;
+    min-height: 80px;
+  }
+  select.fm-input {
+    appearance: none;
+    cursor: pointer;
+    padding-right: 28px;
+  }
+  .fm-select {
+    position: relative;
+  }
+  .fm-select > svg {
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .fm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .fm-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1px solid var(--fm-line);
+    border-radius: 32px;
+    background: var(--fm-chip);
+    color: var(--fm-ink);
+    cursor: pointer;
+    transition:
+      background 0.2s var(--ease-tween),
+      border-color 0.2s var(--ease-tween),
+      color 0.2s var(--ease-tween);
+  }
+  .fm-chip:hover {
+    border-color: var(--fm-ink);
+  }
+  .fm-chip:has(input:focus-visible) {
+    outline: 2px solid var(--fm-ink);
+    outline-offset: 2px;
+  }
+  .fm-chip:has(input:checked) {
+    background: var(--fm-chip-on);
+    border-color: var(--fm-chip-on);
+    color: var(--fm-chip-on-text);
+  }
+  .fm-chip input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .fm-scale {
+    display: flex;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .fm-scale .fm-chip {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+    padding: 8px 0;
+    border-radius: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .fm-scale-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    color: var(--fm-faint);
+  }
+  .fm-stars {
+    display: flex;
+    gap: 4px;
+    margin-top: 10px;
+  }
+  .fm-star {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    color: var(--fm-line);
+    cursor: pointer;
+    transition:
+      color 0.15s var(--ease-tween),
+      transform 0.15s var(--ease-tween);
+  }
+  .fm-star[data-on="true"] {
+    color: var(--fm-ink);
+  }
+  .fm[data-tone="dark"] .fm-star[data-on="true"] {
+    color: var(--lime);
+  }
+  .fm-star:hover {
+    transform: scale(1.08);
+  }
+  .fm-star input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .fm-star:has(input:focus-visible) {
+    outline: 2px solid var(--fm-ink);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  .fm-consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    color: var(--fm-muted);
+  }
+  .fm-consent input {
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+    flex: none;
+    accent-color: var(--fm-ink);
+  }
+  .fm-progress {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 28px;
+  }
+  .fm-progress-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    color: var(--fm-muted);
+  }
+  .fm-track {
+    height: 3px;
+    border-radius: 3px;
+    background: var(--fm-track);
+    overflow: hidden;
+  }
+  .fm-track > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--fm-ink);
+    transition: width 0.5s var(--ease-tween);
+  }
+  .fm[data-tone="dark"] .fm-track > span {
+    background: var(--lime);
+  }
+  .fm-steps {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+  .fm-steps li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--fm-faint);
+  }
+  .fm-steps li[data-state="current"] {
+    color: var(--fm-ink);
+  }
+  .fm-steps li[data-state="done"] {
+    color: var(--fm-muted);
+  }
+  .fm-steps li + li::before {
+    content: "";
+    width: 24px;
+    height: 1px;
+    background: var(--fm-line);
+  }
+  .fm-dot {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .fm-steps li[data-state="done"] .fm-dot,
+  .fm-steps li[data-state="current"] .fm-dot {
+    background: var(--fm-ink);
+    border-color: var(--fm-ink);
+    color: var(--fm-chip-on-text);
+  }
+  .fm[data-tone="dark"] .fm-steps li[data-state="done"] .fm-dot,
+  .fm[data-tone="dark"] .fm-steps li[data-state="current"] .fm-dot {
+    background: var(--lime);
+    border-color: var(--lime);
+  }
+  .fm-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 28px;
+  }
+  .fm-back {
+    color: var(--fm-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    transition: opacity 0.2s;
+  }
+  .fm-back:hover {
+    opacity: 0.7;
+  }
+  .fm-error {
+    display: block;
+    margin-top: 6px;
+    color: var(--fm-error);
+  }
+  .fm-alert {
+    border-radius: 2px;
+    padding: 12px 16px;
+    background: #fef3f2;
+    color: #b42318;
+  }
+  .fm-step-in {
+    animation: fm-step-in 0.45s var(--ease-tween) both;
+  }
+  .fm-step-in[data-direction="back"] {
+    animation-name: fm-step-back;
+  }
+  @keyframes fm-step-in {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+  @keyframes fm-step-back {
+    from {
+      opacity: 0;
+      transform: translateX(-16px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fm-step-in,
+    .fm-track > span {
+      animation: none;
+      transition: none;
+    }
+  }
+}

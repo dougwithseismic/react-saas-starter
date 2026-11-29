@@ -120,7 +120,10 @@ export const statusCopy: Record<ExperimentStatus, string> = {
   completed: "Completed",
 };
 
-export function goalCopy(goal: ExperimentGoal) {
+export function goalCopy(
+  goal: ExperimentGoal,
+  formNames: Record<string, string> = {},
+) {
   switch (goal.type) {
     case "click":
       return `Clicks a link to ${goal.value}`;
@@ -131,7 +134,7 @@ export function goalCopy(goal: ExperimentGoal) {
     case "subscribe":
       return "Starts a paid subscription";
     case "events":
-      return describeGoal(goal);
+      return describeGoal(goal, formNames);
   }
 }
 

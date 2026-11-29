@@ -366,6 +366,68 @@ export const auditRules: AuditRule[] = [
     action: "webhook.redelivered",
     target: { type: "webhook", param: "endpointId" },
   },
+  // Forms (PRD 73). Bulk changes to submissions name the form; deleting
+  // submissions is one of the bulk actions.
+  {
+    method: "POST",
+    path: "/api/admin/forms",
+    action: "form.created",
+    target: { type: "form", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/forms/{formId}",
+    action: "form.updated",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/publish",
+    action: "form.published",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/close",
+    action: "form.closed",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/reopen",
+    action: "form.reopened",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/duplicate",
+    action: "form.duplicated",
+    target: { type: "form", response: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/forms/{formId}",
+    action: "form.deleted",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/submissions",
+    action: "form.submission_added",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/forms/{formId}/submissions/{submissionId}",
+    action: "form.submission_edited",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/submissions/bulk",
+    action: "form.submissions_updated",
+    target: { type: "form", param: "formId" },
+  },
   // Personalisation (PRD 49).
   {
     method: "POST",

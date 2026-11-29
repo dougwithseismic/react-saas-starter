@@ -28,7 +28,16 @@ import {
   SelectValue,
   Textarea,
 } from "@repo/ui";
-import { ArrowDown, ArrowUp, ChevronRight, Lock, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
+  ExternalLink,
+  Lock,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -38,6 +47,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { formsOptions } from "../../forms/api";
 import { getPath, markdownFieldId, setPath } from "./editable";
 import { featureIconOptions } from "./glyph";
 
@@ -61,6 +71,8 @@ export type Field =
   /** fallback: what an unset value means (the toggle shows it). */
   | { type: "toggle"; key: string; label: string; fallback?: boolean }
   | { type: "icon"; key: string; label: string }
+  /** A form from Admin → Forms, by id. */
+  | { type: "form"; key: string; label: string }
   | {
       type: "list";
       key: string;
@@ -377,6 +389,71 @@ function ImageField({
   );
 }
 
+/** Picks one of the forms from Admin → Forms, with links to edit or make one. */
+function FormPickerField({ path, label }: { path: string; label: string }) {
+  const [value, setValue] = usePath<string | undefined>(path);
+  const forms = useQuery(formsOptions);
+  const list = forms.data?.forms ?? [];
+  const current = list.find((form) => form.id === value);
+  const link =
+    "inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground";
+  return (
+    <div className="grid gap-1.5">
+      <PropertyRow label={label}>
+        <Select
+          value={value ?? none}
+          onValueChange={(next) =>
+            setValue(next === none ? undefined : next, 0)
+          }
+          disabled={forms.isPending}
+        >
+          <SelectTrigger aria-label={label}>
+            <SelectValue
+              placeholder={forms.isPending ? "Loading…" : "Choose a form"}
+            />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={none}>No form</SelectItem>
+            {value && !current && !forms.isPending && (
+              <SelectItem value={value}>Deleted form</SelectItem>
+            )}
+            {list.map((form) => (
+              <SelectItem key={form.id} value={form.id}>
+                {form.name}
+                {form.status === "live"
+                  ? ""
+                  : ` · ${form.status === "draft" ? "Draft" : "Closed"}`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+      <div className="flex justify-end gap-3">
+        {current && (
+          <a
+            className={link}
+            href={`/admin/forms/${encodeURIComponent(current.id)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink className="size-3" aria-hidden="true" />
+            Edit form
+          </a>
+        )}
+        <a
+          className={link}
+          href="/admin/forms/new"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Plus className="size-3" aria-hidden="true" />
+          New form
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function ChoiceField({
   path,
   label,
@@ -674,6 +751,10 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 label={field.label}
                 options={featureIconOptions}
               />
+            );
+          case "form":
+            return (
+              <FormPickerField key={path} path={path} label={field.label} />
             );
           case "list":
             // Lists inside list items render inline, without their own section.

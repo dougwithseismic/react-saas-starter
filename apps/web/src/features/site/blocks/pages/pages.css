@@ -5,9 +5,10 @@
 @layer components {
   /*
    * The app's base layer styles inputs and underlines links in hover for the
-   * admin UI; inside these sections form controls start bare.
+   * admin UI; inside these sections form controls start bare. The Form
+   * block's renderer styles its own controls, so it's left out.
    */
-  .site .pages-block :where(input, select, textarea) {
+  .site .pages-block :where(input, select, textarea):not(.fm *) {
     width: 100%;
     height: auto;
     min-width: 0;

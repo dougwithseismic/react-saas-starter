@@ -62,6 +62,8 @@ export const siteBlockNames = [
   "SolutionPoints",
   "DemoSteps",
   "SolutionCards",
+  // Forms (PRD 73)
+  "Form",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 

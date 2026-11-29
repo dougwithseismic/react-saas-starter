@@ -1,0 +1,37 @@
+import type { FormFieldType } from "@repo/contracts";
+import {
+  AlignLeft,
+  AtSign,
+  Calendar,
+  CircleDot,
+  EyeOff,
+  Hash,
+  Heading,
+  Link2,
+  ListChecks,
+  type LucideIcon,
+  Phone,
+  Pilcrow,
+  SquareCheck,
+  SquareChevronDown,
+  Star,
+  Type,
+} from "lucide-react";
+
+export const fieldIcons: Record<FormFieldType, LucideIcon> = {
+  text: Type,
+  email: AtSign,
+  phone: Phone,
+  number: Hash,
+  url: Link2,
+  textarea: AlignLeft,
+  select: SquareChevronDown,
+  radio: CircleDot,
+  checkboxes: ListChecks,
+  checkbox: SquareCheck,
+  date: Calendar,
+  rating: Star,
+  hidden: EyeOff,
+  heading: Heading,
+  paragraph: Pilcrow,
+};

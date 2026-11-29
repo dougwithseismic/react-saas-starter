@@ -7,6 +7,7 @@ import {
   evenWeights,
   experimentLimits,
   experimentSchema,
+  goalNamesForms,
   isSampleData,
   type Page,
   pagePath,
@@ -113,6 +114,7 @@ import {
 } from "../experiments/queries";
 import { ScheduleFields } from "../experiments/schedule";
 import { AudienceLeaders, SegmentResults } from "../experiments/segments";
+import { useFormNames } from "../forms/api";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 import { VariantSpeed } from "./speed-report";
@@ -1083,6 +1085,9 @@ function VariantsSection({ experiment }: { experiment: Experiment }) {
 function SetupPanel({ experiment }: { experiment: Experiment }) {
   const queryClient = useQueryClient();
   const started = experiment.status !== "draft";
+  const formNames = useFormNames(
+    started && goalNamesForms(toEventGoal(experiment.goal)),
+  );
   const [name, setName] = useState(experiment.name);
   const [hypothesis, setHypothesis] = useState(experiment.hypothesis);
   useEffect(() => {
@@ -1170,7 +1175,7 @@ function SetupPanel({ experiment }: { experiment: Experiment }) {
       <PanelSection title="Goal">
         <div className="px-2.5">
           {started ? (
-            <span>{goalCopy(experiment.goal)}</span>
+            <span>{goalCopy(experiment.goal, formNames)}</span>
           ) : (
             <GoalBuilder goal={goal} onChange={setGoal} />
           )}

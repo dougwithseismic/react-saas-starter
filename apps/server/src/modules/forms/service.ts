@@ -1,0 +1,1016 @@
+import {
+  checkAdminAnswers,
+  checkFormAnswers,
+  deviceClass,
+  type FormCreate,
+  type FormDefinition,
+  type FormDetail,
+  type FormResults,
+  type FormSubmitInput,
+  type FormSubmitResult,
+  type FormSummary,
+  type FormUpdate,
+  formatFormValue,
+  formDefinitionSchema,
+  formFields,
+  formLimits,
+  formTemplate,
+  isContentField,
+  type PublicForm,
+  type Submission,
+  type SubmissionBulk,
+  type SubmissionContext,
+  type SubmissionList,
+  type SubmissionListQuery,
+  type SubmissionStatus,
+  type SubmissionWrite,
+  slugFrom,
+  submissionListQuerySchema,
+  toCsv,
+} from "@repo/contracts";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  ne,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { Logger } from "../../lib/logger.js";
+import { isUniqueViolation } from "../affiliates/links.js";
+import type { EventStore } from "../analytics/store.js";
+import { cleanPath, referrerHost } from "../analytics/store.js";
+
+const { forms, formSubmissions } = schema;
+
+/** Answered as is: the error handler sends its status and message. */
+export class FormError extends HTTPException {
+  constructor(status: 400 | 404 | 409, message: string) {
+    super(status, { message });
+  }
+}
+
+/** A stored submission, as listeners (PRD 74's destinations) hear it. */
+export type FormSubmitted = {
+  form: { id: string; name: string; slug: string; definition: FormDefinition };
+  submission: {
+    id: string;
+    answers: Record<string, unknown>;
+    context: SubmissionContext;
+    email: string | null;
+    createdAt: Date;
+  };
+};
+export type FormSubmittedListener = (
+  event: FormSubmitted,
+) => Promise<unknown> | unknown;
+
+/** The admin adding or changing a submission. */
+export type Admin = { id: string; name: string };
+
+/** Who sent a form, as the route reads it from the request. */
+export type SubmitMeta = {
+  visitorId: string | null;
+  userId: string | null;
+  userEmail: string | null;
+  userAgent: string | null;
+  country: string | null;
+  ip: string | null;
+};
+
+const iso = (date: Date | null) => (date ? date.toISOString() : null);
+const contains = (term: string) =>
+  `%${term.toLowerCase().replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+
+const sameDefinition = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** The stored definition, checked; a bad row reads as the template. */
+function definitionOf(value: unknown): FormDefinition {
+  const parsed = formDefinitionSchema.safeParse(value);
+  return parsed.success ? parsed.data : formTemplate("blank").definition();
+}
+
+/** What the inbox works against: the live form, else the draft. */
+const liveDefinition = (form: { published: unknown; draft: unknown }) =>
+  definitionOf(form.published ?? form.draft);
+
+/** An object without its empty values. */
+const compact = (value: Record<string, string | undefined> = {}) =>
+  Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] =>
+      Boolean(entry[1]),
+    ),
+  );
+
+export function createForms(
+  db: Database,
+  {
+    events,
+    logger,
+    turnstile,
+    ownHost = "",
+    transport = fetch,
+    now = () => new Date(),
+  }: {
+    events?: Pick<EventStore, "enqueue">;
+    // The site's own host, so a referrer from it isn't kept.
+    ownHost?: string;
+    logger?: Pick<Logger, "warn">;
+    // Cloudflare Turnstile, when both keys are set.
+    turnstile?: { siteKey: string; secretKey: string };
+    transport?: typeof fetch;
+    now?: () => Date;
+  } = {},
+) {
+  const listeners: FormSubmittedListener[] = [];
+
+  async function row(id: string) {
+    const [found] = await db
+      .select()
+      .from(forms)
+      .where(or(eq(forms.id, id), eq(forms.slug, id)))
+      .limit(1);
+    if (!found) throw new FormError(404, "Form not found");
+    return found;
+  }
+
+  async function uniqueSlug(wanted: string, except?: string) {
+    const base = slugFrom(wanted, 50) || "form";
+    const taken = new Set(
+      (
+        await db
+          .select({ id: forms.id, slug: forms.slug })
+          .from(forms)
+          .where(sql`${forms.slug} like ${`${base}%`}`)
+      )
+        .filter((form) => form.id !== except)
+        .map((form) => form.slug),
+    );
+    let slug = base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+    return slug;
+  }
+
+  /** A new draft form; several at once can pick the same slug, so retry. */
+  async function insertDraft(
+    name: string,
+    slugFrom: string,
+    draft: Record<string, unknown>,
+    actorId: string | null,
+  ) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const [created] = await db
+          .insert(forms)
+          .values({
+            id: crypto.randomUUID(),
+            name,
+            slug: await uniqueSlug(slugFrom),
+            draft,
+            createdBy: actorId,
+          })
+          .returning();
+        if (!created) throw new Error("Insert returned nothing");
+        return detail(created);
+      } catch (error) {
+        if (!isUniqueViolation(error) || attempt > 2) throw error;
+      }
+    }
+  }
+
+  async function submissionRow(formId: string, submissionId: string) {
+    const [found] = await db
+      .select()
+      .from(formSubmissions)
+      .where(
+        and(
+          eq(formSubmissions.formId, formId),
+          eq(formSubmissions.id, submissionId),
+        ),
+      )
+      .limit(1);
+    if (!found) throw new FormError(404, "Submission not found");
+    return found;
+  }
+
+  async function counts(ids?: string[]) {
+    const rows = await db
+      .select({
+        formId: formSubmissions.formId,
+        total: sql<number>`count(*) filter (where ${formSubmissions.status} <> 'spam')`,
+        fresh: sql<number>`count(*) filter (where ${formSubmissions.status} = 'new')`,
+        last: sql<Date | null>`max(${formSubmissions.createdAt}) filter (where ${formSubmissions.status} <> 'spam')`,
+      })
+      .from(formSubmissions)
+      .where(ids ? inArray(formSubmissions.formId, ids) : undefined)
+      .groupBy(formSubmissions.formId);
+    return new Map(rows.map((entry) => [entry.formId, entry]));
+  }
+
+  function summary(
+    form: typeof forms.$inferSelect,
+    tally?: { total: number; fresh: number; last: Date | string | null },
+  ): FormSummary {
+    const last = tally?.last ? new Date(tally.last) : null;
+    return {
+      id: form.id,
+      name: form.name,
+      slug: form.slug,
+      status: form.status as FormSummary["status"],
+      unpublished:
+        !form.published || !sameDefinition(form.draft, form.published),
+      submissions: Number(tally?.total ?? 0),
+      newSubmissions: Number(tally?.fresh ?? 0),
+      lastSubmissionAt: iso(last),
+      updatedAt: form.updatedAt.toISOString(),
+      publishedAt: iso(form.publishedAt),
+    };
+  }
+
+  async function detail(form: typeof forms.$inferSelect): Promise<FormDetail> {
+    // Pages whose draft or live content has a Form block showing this form.
+    // jsonb prints as `"key": "value"`, with a space after the colon.
+    const needle = `%"formId": "${form.id}"%`;
+    const [tallies, pages] = await Promise.all([
+      counts([form.id]),
+      db
+        .select({
+          id: schema.pages.id,
+          title: schema.pages.title,
+          slug: schema.pages.slug,
+        })
+        .from(schema.pages)
+        .where(
+          sql`${schema.pages.content}::text like ${needle} or ${schema.pages.published}::text like ${needle}`,
+        )
+        .limit(20),
+    ]);
+    return {
+      ...summary(form, tallies.get(form.id)),
+      draft: definitionOf(form.draft),
+      published: form.published ? definitionOf(form.published) : null,
+      pages: pages.map((page) => ({
+        id: page.id,
+        title: page.title,
+        path: page.slug === "home" ? "/" : `/${page.slug}`,
+      })),
+    };
+  }
+
+  async function touch(
+    id: string,
+    values: Partial<typeof forms.$inferInsert>,
+  ): Promise<FormDetail> {
+    const [updated] = await db
+      .update(forms)
+      .set({ ...values, updatedAt: now() })
+      .where(eq(forms.id, id))
+      .returning();
+    if (!updated) throw new FormError(404, "Form not found");
+    return detail(updated);
+  }
+
+  async function verifyTurnstile(token: string | undefined, ip: string | null) {
+    if (!turnstile) return true;
+    if (!token) return false;
+    try {
+      const body = new URLSearchParams({
+        secret: turnstile.secretKey,
+        response: token,
+      });
+      if (ip) body.set("remoteip", ip);
+      const response = await transport(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        { method: "POST", body, signal: AbortSignal.timeout(5000) },
+      );
+      const result = (await response.json()) as { success?: boolean };
+      return result.success === true;
+    } catch (error) {
+      // Cloudflare unreachable: let the answer through rather than lose it.
+      logger?.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        "Turnstile verification failed to run",
+      );
+      return true;
+    }
+  }
+
+  async function context(
+    input: FormSubmitInput,
+    meta: SubmitMeta,
+    spamReason: string | null,
+  ): Promise<SubmissionContext> {
+    const utm = compact(input.utm);
+    const clickIds = compact(input.clickIds);
+    let firstTouch: SubmissionContext["firstTouch"] = null;
+    let variants: SubmissionContext["variants"] = [];
+    if (meta.visitorId) {
+      const [[touchRow], assigned] = await Promise.all([
+        db
+          .select()
+          .from(schema.firstTouches)
+          .where(eq(schema.firstTouches.visitorId, meta.visitorId))
+          .limit(1),
+        db
+          .select({
+            experiment: schema.experiments.name,
+            variant: schema.experimentVariants.name,
+          })
+          .from(schema.experimentAssignments)
+          .innerJoin(
+            schema.experiments,
+            eq(
+              schema.experiments.id,
+              schema.experimentAssignments.experimentId,
+            ),
+          )
+          .innerJoin(
+            schema.experimentVariants,
+            eq(
+              schema.experimentVariants.id,
+              schema.experimentAssignments.variantId,
+            ),
+          )
+          .where(
+            and(
+              eq(schema.experimentAssignments.visitorId, meta.visitorId),
+              inArray(schema.experiments.status, ["running", "paused"]),
+            ),
+          )
+          .limit(20),
+      ]);
+      if (touchRow)
+        firstTouch = {
+          landingPath: touchRow.landingPath,
+          referrer: touchRow.referrer,
+          utm: touchRow.utm,
+          firstSeenAt: touchRow.firstSeenAt.toISOString(),
+        };
+      variants = assigned;
+    }
+    return {
+      page: cleanPath(input.page),
+      title: input.title?.slice(0, 300) || null,
+      referrer: input.referrer ? referrerHost(input.referrer, ownHost) : null,
+      utm,
+      clickIds,
+      firstTouch,
+      locale: input.locale || null,
+      device: meta.userAgent ? deviceClass(meta.userAgent) : null,
+      country: meta.country,
+      variants,
+      userId: meta.userId,
+      userEmail: meta.userEmail,
+      spamReason,
+    };
+  }
+
+  function inboxWhere(
+    formId: string,
+    parsed: ReturnType<typeof submissionListQuerySchema.parse>,
+  ): SQL {
+    const parts: (SQL | undefined)[] = [eq(formSubmissions.formId, formId)];
+    switch (parsed.status) {
+      case "inbox":
+        parts.push(inArray(formSubmissions.status, ["new", "read"]));
+        break;
+      case "all":
+        parts.push(ne(formSubmissions.status, "spam"));
+        break;
+      case "starred":
+        parts.push(eq(formSubmissions.starred, true));
+        parts.push(ne(formSubmissions.status, "spam"));
+        break;
+      default:
+        parts.push(eq(formSubmissions.status, parsed.status));
+    }
+    if (parsed.q)
+      parts.push(
+        sql`(${formSubmissions.searchText} like ${contains(parsed.q)} or ${formSubmissions.email} like ${contains(parsed.q)})`,
+      );
+    if (parsed.from)
+      parts.push(sql`${formSubmissions.createdAt} >= ${parsed.from}::date`);
+    if (parsed.to)
+      parts.push(
+        sql`${formSubmissions.createdAt} < ${parsed.to}::date + interval '1 day'`,
+      );
+    return and(...parts) as SQL;
+  }
+
+  /** The email and search text stored beside a submission's answers. */
+  function indexes(
+    definition: FormDefinition,
+    answers: Record<string, unknown>,
+  ) {
+    const fields = formFields(definition);
+    const emailField = fields.find(
+      (field) => field.type === "email" && answers[field.key],
+    );
+    return {
+      email: emailField ? String(answers[emailField.key]).toLowerCase() : null,
+      searchText: fields
+        .map((field) => formatFormValue(field, answers[field.key]))
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .slice(0, 20_000),
+    };
+  }
+
+  /** Answers an admin typed, checked like the browser checks them. */
+  function adminAnswers(definition: FormDefinition, input: SubmissionWrite) {
+    const fields = formFields(definition);
+    const check = checkAdminAnswers(fields, input.answers);
+    if (check.ok) return check.values;
+    const [key, message] = Object.entries(check.errors)[0] ?? ["", ""];
+    const field = fields.find((item) => item.key === key);
+    throw new FormError(400, field ? `${field.label}: ${message}` : message);
+  }
+
+  const toSubmission = (
+    entry: typeof formSubmissions.$inferSelect,
+  ): Submission => ({
+    id: entry.id,
+    formId: entry.formId,
+    status: entry.status as SubmissionStatus,
+    starred: entry.starred,
+    email: entry.email,
+    answers: entry.answers,
+    context: entry.context as SubmissionContext,
+    createdAt: entry.createdAt.toISOString(),
+  });
+
+  /** The fields the inbox shows: the live form's, else the draft's. */
+  const columns = (form: typeof forms.$inferSelect) =>
+    formFields(liveDefinition(form)).filter(
+      (field) => !isContentField(field.type),
+    );
+
+  return {
+    onSubmitted(listener: FormSubmittedListener) {
+      listeners.push(listener);
+    },
+
+    async list(): Promise<FormSummary[]> {
+      const [rows, tallies] = await Promise.all([
+        db.select().from(forms).orderBy(desc(forms.updatedAt)),
+        counts(),
+      ]);
+      return rows.map((form) => summary(form, tallies.get(form.id)));
+    },
+
+    async get(id: string) {
+      return detail(await row(id));
+    },
+
+    async create(input: FormCreate, actorId: string | null) {
+      return insertDraft(
+        input.name,
+        input.slug ?? input.name,
+        formTemplate(input.template).definition(),
+        actorId,
+      );
+    },
+
+    async update(id: string, input: FormUpdate) {
+      const form = await row(id);
+      if (input.updatedAt && input.updatedAt !== form.updatedAt.toISOString())
+        throw new FormError(
+          409,
+          "Someone else changed this form. Reload to see their version.",
+        );
+      const values: Partial<typeof forms.$inferInsert> = {};
+      if (input.name) values.name = input.name;
+      if (input.draft) values.draft = input.draft;
+      if (input.slug && input.slug !== form.slug) {
+        const [clash] = await db
+          .select({ id: forms.id })
+          .from(forms)
+          .where(eq(forms.slug, input.slug))
+          .limit(1);
+        if (clash) throw new FormError(409, "Another form uses that slug");
+        values.slug = input.slug;
+      }
+      return touch(form.id, values);
+    },
+
+    async publish(id: string) {
+      const form = await row(id);
+      const draft = formDefinitionSchema.parse(form.draft);
+      return touch(form.id, {
+        published: draft,
+        publishedAt: now(),
+        status: form.status === "closed" ? "closed" : "live",
+      });
+    },
+
+    async close(id: string) {
+      const form = await row(id);
+      if (!form.published)
+        throw new FormError(409, "Publish the form before closing it");
+      return touch(form.id, { status: "closed" });
+    },
+
+    async reopen(id: string) {
+      const form = await row(id);
+      return touch(form.id, { status: form.published ? "live" : "draft" });
+    },
+
+    async duplicate(id: string, actorId: string | null) {
+      const form = await row(id);
+      const name = `${form.name} copy`.slice(0, 120);
+      return insertDraft(name, name, form.draft, actorId);
+    },
+
+    async remove(id: string) {
+      const form = await row(id);
+      await db.delete(forms).where(eq(forms.id, form.id));
+    },
+
+    /** What a Form block renders: the live definition, by id or slug. */
+    async publicForm(id: string): Promise<PublicForm> {
+      const form = await row(id);
+      return {
+        id: form.id,
+        slug: form.slug,
+        status: form.status as PublicForm["status"],
+        definition:
+          form.status === "draft" || !form.published
+            ? null
+            : definitionOf(form.published),
+        turnstileSiteKey: turnstile?.siteKey ?? null,
+      };
+    },
+
+    async submit(
+      id: string,
+      input: FormSubmitInput,
+      meta: SubmitMeta,
+    ): Promise<FormSubmitResult> {
+      const form = await row(id);
+      if (form.status !== "live" || !form.published)
+        throw new FormError(409, "This form isn't taking answers right now.");
+      const definition = definitionOf(form.published);
+      const check = checkFormAnswers(definition, input.answers);
+      if (!check.ok) return { ok: false, errors: check.errors };
+
+      let spamReason: string | null = null;
+      if (input.nickname?.trim())
+        spamReason = "Filled a field hidden from people";
+      else if (
+        input.elapsedMs === undefined ||
+        input.elapsedMs < formLimits.fillMs
+      )
+        spamReason = "Sent faster than a person could";
+      else if (!(await verifyTurnstile(input.turnstileToken, meta.ip)))
+        spamReason = "Failed the Turnstile check";
+      else {
+        const [today] = await db
+          .select({ total: sql<number>`count(*)` })
+          .from(formSubmissions)
+          .where(
+            and(
+              eq(formSubmissions.formId, form.id),
+              ne(formSubmissions.status, "spam"),
+              // Leads an admin typed in don't use up visitors' allowance.
+              eq(formSubmissions.source, "visitor"),
+              sql`${formSubmissions.createdAt} >= ${now()}::timestamptz - interval '1 day'`,
+            ),
+          );
+        if (Number(today?.total ?? 0) >= definition.settings.dailyCap)
+          spamReason = "Over the form's daily limit";
+      }
+
+      const { email, searchText } = indexes(definition, check.values);
+      const submissionId = crypto.randomUUID();
+      const createdAt = now();
+      const stored = await context(input, meta, spamReason);
+      await db.insert(formSubmissions).values({
+        id: submissionId,
+        formId: form.id,
+        status: spamReason ? "spam" : "new",
+        answers: check.values,
+        context: stored,
+        email,
+        searchText,
+        visitorId: meta.visitorId,
+        userId: meta.userId,
+        createdAt,
+      });
+      // Spam is kept for review but never counted or sent on.
+      if (spamReason) return { ok: true, id: null };
+
+      void events?.enqueue([
+        {
+          name: "form.submitted",
+          source: "server",
+          visitorId: meta.visitorId,
+          userId: meta.userId,
+          sessionId: null,
+          path: stored.page,
+          referrer: stored.referrer,
+          properties: { form: form.id },
+          occurredAt: createdAt,
+        },
+      ]);
+      const event: FormSubmitted = {
+        form: { id: form.id, name: form.name, slug: form.slug, definition },
+        submission: {
+          id: submissionId,
+          answers: check.values,
+          context: stored,
+          email,
+          createdAt,
+        },
+      };
+      for (const listener of listeners) {
+        try {
+          await listener(event);
+        } catch (error) {
+          logger?.warn(
+            { errorName: error instanceof Error ? error.name : "Error" },
+            "A form submission listener failed",
+          );
+        }
+      }
+      return { ok: true, id: submissionId };
+    },
+
+    async submissions(
+      formId: string,
+      query: SubmissionListQuery,
+    ): Promise<SubmissionList> {
+      const form = await row(formId);
+      const parsed = submissionListQuerySchema.parse(query);
+      const where = inboxWhere(form.id, parsed);
+      const [rows, [total], tally] = await Promise.all([
+        db
+          .select()
+          .from(formSubmissions)
+          .where(where)
+          .orderBy(desc(formSubmissions.createdAt))
+          .limit(parsed.pageSize)
+          .offset((parsed.page - 1) * parsed.pageSize),
+        db
+          .select({ total: sql<number>`count(*)` })
+          .from(formSubmissions)
+          .where(where),
+        db
+          .select({
+            status: formSubmissions.status,
+            total: sql<number>`count(*)`,
+            starred: sql<number>`count(*) filter (where ${formSubmissions.starred})`,
+          })
+          .from(formSubmissions)
+          .where(eq(formSubmissions.formId, form.id))
+          .groupBy(formSubmissions.status),
+      ]);
+      const by = (status: string) =>
+        Number(tally.find((entry) => entry.status === status)?.total ?? 0);
+      const counts = {
+        new: by("new"),
+        read: by("read"),
+        archived: by("archived"),
+        spam: by("spam"),
+        inbox: by("new") + by("read"),
+        all: by("new") + by("read") + by("archived"),
+        starred: tally
+          .filter((entry) => entry.status !== "spam")
+          .reduce((sum, entry) => sum + Number(entry.starred), 0),
+      };
+      return {
+        submissions: rows.map(toSubmission),
+        fields: columns(form),
+        counts,
+        total: Number(total?.total ?? 0),
+        page: parsed.page,
+        pageSize: parsed.pageSize,
+      };
+    },
+
+    /** One submission; opening a new one marks it read. */
+    async submission(formId: string, submissionId: string) {
+      const form = await row(formId);
+      const found = await submissionRow(form.id, submissionId);
+      if (found.status !== "new") return toSubmission(found);
+      const [read] = await db
+        .update(formSubmissions)
+        .set({ status: "read" })
+        .where(eq(formSubmissions.id, found.id))
+        .returning();
+      return toSubmission(read ?? found);
+    },
+
+    /** A submission an admin types in, from a call or an email. */
+    async addSubmission(formId: string, input: SubmissionWrite, admin: Admin) {
+      const form = await row(formId);
+      const definition = liveDefinition(form);
+      const answers = adminAnswers(definition, input);
+      const [created] = await db
+        .insert(formSubmissions)
+        .values({
+          id: crypto.randomUUID(),
+          formId: form.id,
+          source: "admin",
+          // Whoever typed it in has read it.
+          status: "read",
+          answers,
+          context: {
+            page: null,
+            title: null,
+            referrer: null,
+            utm: {},
+            clickIds: {},
+            firstTouch: null,
+            locale: null,
+            device: null,
+            country: null,
+            variants: [],
+            userId: null,
+            userEmail: null,
+            spamReason: null,
+            addedBy: admin,
+          } satisfies SubmissionContext,
+          ...indexes(definition, answers),
+          createdAt: now(),
+        })
+        .returning();
+      if (!created) throw new FormError(404, "Form not found");
+      return toSubmission(created);
+    },
+
+    /**
+     * Changes a submission's answers. Answers to fields the form no longer
+     * has are kept, since the edit can't show them.
+     */
+    async editSubmission(
+      formId: string,
+      submissionId: string,
+      input: SubmissionWrite,
+      admin: Admin,
+    ) {
+      const form = await row(formId);
+      const definition = liveDefinition(form);
+      const found = await submissionRow(form.id, submissionId);
+      const keys = new Set(formFields(definition).map((field) => field.key));
+      const answers = {
+        ...Object.fromEntries(
+          Object.entries(found.answers).filter(([key]) => !keys.has(key)),
+        ),
+        ...adminAnswers(definition, input),
+      };
+      const [changed] = await db
+        .update(formSubmissions)
+        .set({
+          answers,
+          context: {
+            ...(found.context as SubmissionContext),
+            editedBy: { ...admin, at: now().toISOString() },
+          },
+          ...indexes(definition, answers),
+        })
+        .where(eq(formSubmissions.id, found.id))
+        .returning();
+      return toSubmission(changed ?? found);
+    },
+
+    async bulk(formId: string, input: SubmissionBulk) {
+      const form = await row(formId);
+      const where = and(
+        eq(formSubmissions.formId, form.id),
+        inArray(formSubmissions.id, input.ids),
+      );
+      if (input.action === "delete") {
+        const removed = await db
+          .delete(formSubmissions)
+          .where(where)
+          .returning({ id: formSubmissions.id });
+        return { updated: removed.length };
+      }
+      const set: Partial<typeof formSubmissions.$inferInsert> =
+        input.action === "star"
+          ? { starred: true }
+          : input.action === "unstar"
+            ? { starred: false }
+            : {
+                status: {
+                  read: "read",
+                  new: "new",
+                  archive: "archived",
+                  spam: "spam",
+                  restore: "read",
+                }[input.action],
+              };
+      const changed = await db
+        .update(formSubmissions)
+        .set(set)
+        .where(where)
+        .returning({ id: formSubmissions.id });
+      return { updated: changed.length };
+    },
+
+    async csv(formId: string, query: SubmissionListQuery) {
+      const form = await row(formId);
+      const parsed = submissionListQuerySchema.parse({ ...query, page: 1 });
+      const rows = await db
+        .select()
+        .from(formSubmissions)
+        .where(inboxWhere(form.id, parsed))
+        .orderBy(desc(formSubmissions.createdAt))
+        .limit(formLimits.exportRows);
+      const fields = columns(form);
+      const header = [
+        "Submitted at",
+        "Status",
+        "Starred",
+        ...fields.map((field) => field.label || field.key),
+        "Page",
+        "Referrer",
+        "UTM source",
+        "UTM medium",
+        "UTM campaign",
+        "UTM term",
+        "UTM content",
+        "gclid",
+        "fbclid",
+        "msclkid",
+        "First landing page",
+        "First referrer",
+        "First UTM source",
+        "First UTM campaign",
+        "Country",
+        "Device",
+        "Language",
+        "Test variants",
+        "Signed-in user",
+      ];
+      return toCsv([
+        header,
+        ...rows.map((entry) => {
+          const ctx = entry.context as SubmissionContext;
+          return [
+            entry.createdAt.toISOString(),
+            entry.status,
+            entry.starred ? "yes" : "",
+            ...fields.map((field) =>
+              formatFormValue(field, entry.answers[field.key]),
+            ),
+            ctx.page,
+            ctx.referrer,
+            ctx.utm?.source,
+            ctx.utm?.medium,
+            ctx.utm?.campaign,
+            ctx.utm?.term,
+            ctx.utm?.content,
+            ctx.clickIds?.gclid,
+            ctx.clickIds?.fbclid,
+            ctx.clickIds?.msclkid,
+            ctx.firstTouch?.landingPath,
+            ctx.firstTouch?.referrer,
+            ctx.firstTouch?.utm?.utm_source,
+            ctx.firstTouch?.utm?.utm_campaign,
+            ctx.country,
+            ctx.device,
+            ctx.locale,
+            (ctx.variants ?? [])
+              .map((item) => `${item.experiment}: ${item.variant}`)
+              .join("; "),
+            ctx.userEmail,
+          ];
+        }),
+      ]);
+    },
+
+    async results(formId: string, days: number): Promise<FormResults> {
+      const form = await row(formId);
+      const since = new Date(now().getTime() - days * 86_400_000);
+      const definition = liveDefinition(form);
+      const visitors = (name: string, extra?: SQL) => sql`
+        select count(distinct coalesce(visitor_id, id))::int as n
+        from analytics_events
+        where name = ${name} and properties->>'form' = ${form.id}
+          and occurred_at >= ${since}
+          ${extra ? sql`and ${extra}` : sql``}`;
+      const one = async (query: SQL) =>
+        Number((await db.execute<{ n: number }>(query)).rows[0]?.n ?? 0);
+      // Visitors who had the event in the window and then sent the form.
+      const sentAfter = (name: string) => sql`
+        select count(distinct s.visitor_id)::int as n
+        from form_submissions s
+        where s.form_id = ${form.id} and s.status <> 'spam'
+          and s.created_at >= ${since}
+          and s.visitor_id in (
+            select visitor_id from analytics_events
+            where name = ${name} and properties->>'form' = ${form.id}
+              and occurred_at >= ${since} and visitor_id is not null)`;
+      const [
+        views,
+        starts,
+        sentAfterView,
+        sentAfterStart,
+        stepRows,
+        dailyRows,
+        sourceRows,
+        [submitted],
+      ] = await Promise.all([
+        one(visitors("form_viewed")),
+        one(visitors("form_started")),
+        one(sentAfter("form_viewed")),
+        one(sentAfter("form_started")),
+        db.execute<{ step: string; n: number }>(sql`
+            select properties->>'step' as step,
+              count(distinct coalesce(visitor_id, id))::int as n
+            from analytics_events
+            where name = 'form_step_completed'
+              and properties->>'form' = ${form.id}
+              and occurred_at >= ${since}
+            group by 1`),
+        db.execute<{ day: string; views: number; submissions: number }>(sql`
+            with days as (
+              select generate_series(
+                date_trunc('day', ${since}::timestamptz),
+                date_trunc('day', ${now()}::timestamptz),
+                interval '1 day'
+              ) as day
+            )
+            select to_char(d.day, 'YYYY-MM-DD') as day,
+              (select count(distinct coalesce(visitor_id, id))::int
+                 from analytics_events
+                 where name = 'form_viewed'
+                   and properties->>'form' = ${form.id}
+                   and occurred_at >= d.day
+                   and occurred_at < d.day + interval '1 day') as views,
+              (select count(*)::int from form_submissions s
+                 where s.form_id = ${form.id} and s.status <> 'spam'
+                   and s.source = 'visitor'
+                   and s.created_at >= d.day
+                   and s.created_at < d.day + interval '1 day') as submissions
+            from days d
+            order by d.day`),
+        db.execute<{ source: string; submissions: number }>(sql`
+            select coalesce(nullif(context->'utm'->>'source', ''),
+                            nullif(context->>'referrer', ''),
+                            'Direct') as source,
+              count(*)::int as submissions
+            from form_submissions
+            where form_id = ${form.id} and status <> 'spam'
+              and source = 'visitor'
+              and created_at >= ${since}
+            group by 1
+            order by 2 desc
+            limit 8`),
+        db
+          .select({ total: sql<number>`count(*)` })
+          .from(formSubmissions)
+          .where(
+            and(
+              eq(formSubmissions.formId, form.id),
+              ne(formSubmissions.status, "spam"),
+              // Answers admins typed in came from no visit.
+              eq(formSubmissions.source, "visitor"),
+              sql`${formSubmissions.createdAt} >= ${since}`,
+            ),
+          ),
+      ]);
+      const submissions = Number(submitted?.total ?? 0);
+      const completed = new Map(
+        stepRows.rows.map((entry) => [entry.step, Number(entry.n)]),
+      );
+      const steps = definition.steps.map((step, index) => ({
+        id: step.id,
+        title: step.title || `Step ${index + 1}`,
+        // The last step is finished by sending, counted among starters.
+        completed:
+          index === definition.steps.length - 1
+            ? sentAfterStart
+            : (completed.get(step.id) ?? 0),
+      }));
+      return {
+        days,
+        views,
+        starts,
+        submissions,
+        sentAfterView,
+        sentAfterStart,
+        steps,
+        daily: dailyRows.rows.map((entry) => ({
+          day: entry.day,
+          views: Number(entry.views),
+          submissions: Number(entry.submissions),
+        })),
+        sources: sourceRows.rows.map((entry) => ({
+          source: entry.source,
+          submissions: Number(entry.submissions),
+        })),
+      };
+    },
+  };
+}
+
+export type Forms = ReturnType<typeof createForms>;

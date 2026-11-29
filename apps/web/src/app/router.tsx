@@ -49,6 +49,9 @@ const AdminSiteSettingsPage = lazy(
   () => import("../features/admin/site-settings"),
 );
 const AdminAudiencePage = lazy(() => import("../features/audience/admin"));
+const AdminFormsPage = lazy(() => import("../features/forms/admin/list"));
+const NewFormPage = lazy(() => import("../features/forms/admin/new"));
+const FormPage = lazy(() => import("../features/forms/admin/form"));
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -155,6 +158,7 @@ import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
+import { formSearch, newFormSearch } from "../features/forms/search";
 import { siteHead } from "../features/site/head";
 import { loadSite } from "../features/site/queries";
 import { presentSearch } from "../features/tools/params";
@@ -704,6 +708,34 @@ const adminAudience = createRoute({
   component: AdminAudiencePage,
   validateSearch: (search) => audienceSearch.parse(search),
 });
+// Forms (PRD 73). The editor has its own panels, so it opens full screen.
+const adminForms = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "forms",
+  component: AdminFormsPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
+const adminNewForm = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "forms/new",
+  component: NewFormPage,
+  validateSearch: (search) => newFormSearch.parse(search),
+});
+const formEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/forms/$formId",
+  validateSearch: (search) => formSearch.parse(search),
+  component: () => (
+    <AdminGate>
+      <div className="flex h-dvh flex-col bg-panel text-foreground">
+        <FormPage />
+      </div>
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // The landing pages of the audience's email links: never indexed.
 const landing = (page: "ConfirmPage" | "UnsubscribePage" | "DownloadPage") =>
   lazyRouteComponent(() => import("../features/audience/landing"), page);
@@ -897,8 +929,11 @@ const routeTree = root.addChildren([
     adminSite,
     adminAnswers,
     adminAudience,
+    adminForms,
+    adminNewForm,
   ]),
   pageEditor,
+  formEditor,
   variantEditor,
   compareVariants,
   answerEditor,

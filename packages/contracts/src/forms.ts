@@ -1,0 +1,1359 @@
+import { z } from "zod";
+import { adminListQuerySchema } from "./admin.js";
+import { visitContextSchema } from "./audience.js";
+import { isSafeUrl } from "./pages.js";
+
+// Forms (PRD 73): any fields, steps and show/hide rules, built in Admin →
+// Forms, placed on pages with the Form block and checked on the server with
+// the same validator the browser runs, so the messages match.
+
+export const formLimits = {
+  steps: 10,
+  fields: 60,
+  options: 50,
+  conditions: 10,
+  label: 200,
+  help: 500,
+  shortText: 1000,
+  longText: 10_000,
+  // A human needs at least this long between seeing a form and sending it.
+  fillMs: 1500,
+  // Submissions one form takes per day before the rest are kept as spam.
+  dailyCap: 500,
+  maxDailyCap: 100_000,
+  // Rows one CSV export holds.
+  exportRows: 10_000,
+} as const;
+
+export const formFieldTypes = [
+  "text",
+  "email",
+  "phone",
+  "number",
+  "url",
+  "textarea",
+  "select",
+  "radio",
+  "checkboxes",
+  "checkbox",
+  "date",
+  "rating",
+  "hidden",
+  "heading",
+  "paragraph",
+] as const;
+export type FormFieldType = (typeof formFieldTypes)[number];
+
+type FieldTypeInfo = {
+  label: string;
+  group: "Text" | "Choice" | "Other" | "Content";
+  // Content items show text and take no answer.
+  content?: boolean;
+  choices?: boolean;
+};
+
+/** What the builder's palette lists, in order. */
+export const formFieldTypeInfo: Record<FormFieldType, FieldTypeInfo> = {
+  text: { label: "Short text", group: "Text" },
+  email: { label: "Email", group: "Text" },
+  phone: { label: "Phone", group: "Text" },
+  number: { label: "Number", group: "Text" },
+  url: { label: "Website", group: "Text" },
+  textarea: { label: "Long text", group: "Text" },
+  select: { label: "Dropdown", group: "Choice", choices: true },
+  radio: { label: "Single choice", group: "Choice", choices: true },
+  checkboxes: { label: "Multiple choice", group: "Choice", choices: true },
+  checkbox: { label: "Consent box", group: "Choice" },
+  rating: { label: "Rating", group: "Choice" },
+  date: { label: "Date", group: "Other" },
+  hidden: { label: "Hidden value", group: "Other" },
+  heading: { label: "Heading", group: "Content", content: true },
+  paragraph: { label: "Paragraph", group: "Content", content: true },
+};
+
+export const isContentField = (type: FormFieldType) =>
+  Boolean(formFieldTypeInfo[type].content);
+
+export const formRuleOps = [
+  "equals",
+  "not_equals",
+  "contains",
+  "filled",
+  "empty",
+  "gt",
+  "lt",
+] as const;
+export type FormRuleOp = (typeof formRuleOps)[number];
+export const formRuleOpLabels: Record<FormRuleOp, string> = {
+  equals: "is",
+  not_equals: "is not",
+  contains: "contains",
+  filled: "is filled in",
+  empty: "is empty",
+  gt: "is more than",
+  lt: "is less than",
+};
+/** Ops that compare against a value; the rest only look at the answer. */
+export const formRuleOpTakesValue = (op: FormRuleOp) =>
+  op !== "filled" && op !== "empty";
+
+const id = z
+  .string()
+  .regex(/^[a-z0-9]{1,16}$/i, "Ids are short letters and numbers");
+const line = (max: number) => z.string().trim().max(max);
+
+export const formConditionSchema = z.object({
+  field: id,
+  op: z.enum(formRuleOps),
+  value: line(200).optional(),
+});
+export type FormCondition = z.infer<typeof formConditionSchema>;
+
+export const formRuleSchema = z.object({
+  match: z.enum(["all", "any"]),
+  conditions: z.array(formConditionSchema).min(1).max(formLimits.conditions),
+});
+export type FormRule = z.infer<typeof formRuleSchema>;
+
+export const formFieldKeySchema = z
+  .string()
+  .trim()
+  .min(1, "Give the field a key")
+  .max(40)
+  .regex(
+    /^[a-z][a-z0-9_]*$/,
+    "Use lowercase letters, numbers and _, starting with a letter",
+  );
+
+const isRegex = (value: string) => {
+  try {
+    new RegExp(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const formOptionSchema = z.object({
+  value: line(200).min(1, "Give the option a value"),
+  label: line(200),
+});
+export type FormOption = z.infer<typeof formOptionSchema>;
+
+export const formFieldSchema = z.object({
+  id,
+  // The answer's column in the inbox and the export, and its name in webhooks.
+  key: formFieldKeySchema,
+  type: z.enum(formFieldTypes),
+  label: line(formLimits.label),
+  placeholder: line(200).optional(),
+  help: line(formLimits.help).optional(),
+  required: z.boolean().optional(),
+  width: z.enum(["full", "half"]).optional(),
+  options: z.array(formOptionSchema).max(formLimits.options).optional(),
+  // Numbers and ratings: the range. Multiple choice: how many to pick.
+  min: z.number().finite().optional(),
+  max: z.number().finite().optional(),
+  minLength: z.number().int().min(0).max(formLimits.longText).optional(),
+  maxLength: z.number().int().min(1).max(formLimits.longText).optional(),
+  pattern: z
+    .object({
+      regex: z.string().max(200).refine(isRegex, "That pattern isn't valid"),
+      message: line(200),
+    })
+    .optional(),
+  // Rating: the words under each end, like "Not likely" and "Very likely".
+  lowLabel: line(60).optional(),
+  highLabel: line(60).optional(),
+  // Hidden: the address parameter to read (?plan=pro), else `default`.
+  param: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,40}$/, "Use letters, numbers, - or _")
+    .optional(),
+  default: line(formLimits.shortText).optional(),
+  showIf: formRuleSchema.optional(),
+});
+export type FormField = z.infer<typeof formFieldSchema>;
+
+export const formStepSchema = z.object({
+  id,
+  title: line(formLimits.label).optional(),
+  description: line(formLimits.help).optional(),
+  fields: z.array(formFieldSchema).max(formLimits.fields),
+  showIf: formRuleSchema.optional(),
+});
+export type FormStep = z.infer<typeof formStepSchema>;
+
+export const formSettingsSchema = z.object({
+  submitLabel: line(60).min(1),
+  nextLabel: line(60).min(1),
+  backLabel: line(60).min(1),
+  successTitle: line(formLimits.label),
+  successMessage: line(formLimits.help),
+  // Sends the visitor here instead of showing the message.
+  redirectUrl: line(500)
+    .refine((value) => !value || isSafeUrl(value), {
+      message: "Use a web address or a path on this site",
+    })
+    .optional(),
+  closedMessage: line(formLimits.help),
+  dailyCap: z.number().int().min(1).max(formLimits.maxDailyCap),
+  progress: z.enum(["bar", "steps", "none"]),
+});
+export type FormSettings = z.infer<typeof formSettingsSchema>;
+
+export const defaultFormSettings: FormSettings = {
+  submitLabel: "Send",
+  nextLabel: "Next",
+  backLabel: "Back",
+  successTitle: "Thanks, we've got it",
+  successMessage: "We'll be in touch soon.",
+  closedMessage: "This form isn't taking answers right now.",
+  dailyCap: formLimits.dailyCap,
+  progress: "bar",
+};
+
+export const formFields = (definition: { steps: FormStep[] }) =>
+  definition.steps.flatMap((step) => step.fields);
+
+export const formDefinitionSchema = z
+  .object({
+    steps: z.array(formStepSchema).min(1).max(formLimits.steps),
+    settings: formSettingsSchema,
+  })
+  .superRefine((definition, ctx) => {
+    const fields = formFields(definition);
+    if (fields.length > formLimits.fields)
+      ctx.addIssue({
+        code: "custom",
+        message: `A form holds up to ${formLimits.fields} fields`,
+        path: ["steps"],
+      });
+    const ids = new Set<string>();
+    const keys = new Set<string>();
+    // Rules may only look at fields that come before them.
+    const seen = new Set<string>();
+    const checkRule = (rule: FormRule | undefined, path: PropertyKey[]) => {
+      rule?.conditions.forEach((condition, index) => {
+        if (!seen.has(condition.field))
+          ctx.addIssue({
+            code: "custom",
+            message: "A rule can only use a field above it",
+            path: [...path, "conditions", index, "field"],
+          });
+        if (formRuleOpTakesValue(condition.op) && !condition.value?.trim())
+          ctx.addIssue({
+            code: "custom",
+            message: "Give the rule a value to compare",
+            path: [...path, "conditions", index, "value"],
+          });
+      });
+    };
+    const stepIds = new Set<string>();
+    definition.steps.forEach((step, stepIndex) => {
+      if (stepIds.has(step.id))
+        ctx.addIssue({
+          code: "custom",
+          message: "Two steps share an id",
+          path: ["steps", stepIndex, "id"],
+        });
+      stepIds.add(step.id);
+      checkRule(step.showIf, ["steps", stepIndex, "showIf"]);
+      step.fields.forEach((field, fieldIndex) => {
+        const path = ["steps", stepIndex, "fields", fieldIndex];
+        if (ids.has(field.id))
+          ctx.addIssue({
+            code: "custom",
+            message: "Two fields share an id",
+            path: [...path, "id"],
+          });
+        ids.add(field.id);
+        if (keys.has(field.key))
+          ctx.addIssue({
+            code: "custom",
+            message: `Two fields use the key "${field.key}"`,
+            path: [...path, "key"],
+          });
+        keys.add(field.key);
+        checkRule(field.showIf, [...path, "showIf"]);
+        if (formFieldTypeInfo[field.type].choices) {
+          const values = (field.options ?? []).map((option) => option.value);
+          if (!values.length)
+            ctx.addIssue({
+              code: "custom",
+              message: "Add at least one option",
+              path: [...path, "options"],
+            });
+          if (new Set(values).size !== values.length)
+            ctx.addIssue({
+              code: "custom",
+              message: "Two options share a value",
+              path: [...path, "options"],
+            });
+        }
+        if (
+          field.min !== undefined &&
+          field.max !== undefined &&
+          field.min > field.max
+        )
+          ctx.addIssue({
+            code: "custom",
+            message: "The lowest value is above the highest",
+            path: [...path, "min"],
+          });
+        if (!isContentField(field.type) && !field.label.trim())
+          ctx.addIssue({
+            code: "custom",
+            message: "Give the field a label",
+            path: [...path, "label"],
+          });
+        seen.add(field.id);
+      });
+    });
+  });
+export type FormDefinition = z.infer<typeof formDefinitionSchema>;
+
+// ---------------------------------------------------------------------------
+// Answers, rules and validation, shared by the browser and the server.
+
+export type FormValue = string | string[] | boolean | number;
+/** Answers keyed by field key, as the browser holds and posts them. */
+export type FormAnswers = Record<string, FormValue | undefined>;
+
+export const formAnswersSchema = z
+  .record(
+    z.string().max(40),
+    z.union([
+      z.string().max(formLimits.longText),
+      z.array(z.string().max(200)).max(formLimits.options),
+      z.boolean(),
+      z.number().finite(),
+    ]),
+  )
+  .refine((answers) => Object.keys(answers).length <= formLimits.fields * 2, {
+    message: "Too many answers",
+  });
+
+export function isFilled(value: FormValue | undefined) {
+  if (value === undefined || value === null) return false;
+  if (typeof value === "string") return value.trim() !== "";
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "boolean") return value;
+  return Number.isFinite(value);
+}
+
+const asText = (value: FormValue | undefined) =>
+  value === undefined ? "" : String(value).trim().toLowerCase();
+
+function conditionHolds(
+  condition: FormCondition,
+  value: FormValue | undefined,
+) {
+  const target = (condition.value ?? "").trim().toLowerCase();
+  switch (condition.op) {
+    case "filled":
+      return isFilled(value);
+    case "empty":
+      return !isFilled(value);
+    case "equals":
+    case "not_equals": {
+      const same = Array.isArray(value)
+        ? value.some((item) => item.trim().toLowerCase() === target)
+        : asText(value) === target;
+      return condition.op === "equals" ? same : !same;
+    }
+    case "contains":
+      return Array.isArray(value)
+        ? value.some((item) => item.trim().toLowerCase() === target)
+        : asText(value).includes(target);
+    case "gt":
+    case "lt": {
+      const left = Number(value);
+      const right = Number(condition.value);
+      if (!isFilled(value) || !Number.isFinite(left) || !Number.isFinite(right))
+        return false;
+      return condition.op === "gt" ? left > right : left < right;
+    }
+  }
+}
+
+export function ruleHolds(
+  rule: FormRule | undefined,
+  answerOf: (fieldId: string) => FormValue | undefined,
+) {
+  if (!rule) return true;
+  const results = rule.conditions.map((condition) =>
+    conditionHolds(condition, answerOf(condition.field)),
+  );
+  return rule.match === "all" ? results.every(Boolean) : results.some(Boolean);
+}
+
+/**
+ * Which steps and fields a visitor sees with these answers. A field hidden by
+ * a rule counts as empty for the rules after it, so chains behave.
+ */
+export function formVisibility(
+  definition: FormDefinition,
+  answers: FormAnswers,
+) {
+  const steps = new Set<string>();
+  const fields = new Set<string>();
+  const shown = new Map<string, FormValue | undefined>();
+  const answerOf = (fieldId: string) => shown.get(fieldId);
+  for (const step of definition.steps) {
+    const stepShown = ruleHolds(step.showIf, answerOf);
+    if (stepShown) steps.add(step.id);
+    for (const field of step.fields) {
+      const visible = stepShown && ruleHolds(field.showIf, answerOf);
+      if (visible) fields.add(field.id);
+      shown.set(field.id, visible ? answers[field.key] : undefined);
+    }
+  }
+  return { steps, fields };
+}
+
+const requiredMessage = (field: FormField) => {
+  switch (field.type) {
+    case "select":
+    case "radio":
+    case "rating":
+      return "Choose an option";
+    case "checkboxes":
+      return "Choose at least one";
+    case "checkbox":
+      return "Tick this to continue";
+    case "email":
+      return "Enter your email address";
+    default:
+      return "Fill this in";
+  }
+};
+
+const phonePattern = /^[+()\d\s.-]{5,30}$/;
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A rating's range: 1–5 unless the builder set it. */
+export const ratingRange = (field: FormField) => ({
+  min: field.min ?? 1,
+  max: field.max ?? 5,
+});
+
+/**
+ * Checks one filled answer and returns it in its stored type, or a message.
+ * Empty answers are handled by the caller.
+ */
+function checkValue(
+  field: FormField,
+  raw: FormValue,
+): { value: FormValue } | { error: string } {
+  const text = typeof raw === "string" ? raw.trim() : String(raw);
+  const length = (fallback: number) => {
+    const max = Math.min(field.maxLength ?? fallback, fallback);
+    if (text.length > max) return `Keep it to ${max} characters`;
+    if (field.minLength && text.length < field.minLength)
+      return `Write at least ${field.minLength} characters`;
+    if (field.pattern && !new RegExp(field.pattern.regex).test(text))
+      return field.pattern.message || "That doesn't look right";
+    return null;
+  };
+  const options = (field.options ?? []).map((option) => option.value);
+  switch (field.type) {
+    case "text":
+    case "hidden": {
+      const problem = length(formLimits.shortText);
+      return problem ? { error: problem } : { value: text };
+    }
+    case "textarea": {
+      const problem = length(formLimits.longText);
+      return problem ? { error: problem } : { value: text };
+    }
+    case "email": {
+      const parsed = z.email().safeParse(text.toLowerCase());
+      return parsed.success && parsed.data.length <= 254
+        ? { value: parsed.data }
+        : { error: "Enter a valid email address" };
+    }
+    case "phone":
+      return phonePattern.test(text)
+        ? { value: text }
+        : { error: "Enter a valid phone number" };
+    case "url": {
+      const withScheme = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+      try {
+        const url = new URL(withScheme);
+        if (!url.hostname.includes(".")) throw new Error("no host");
+        return { value: url.toString() };
+      } catch {
+        return { error: "Enter a web address, like example.com" };
+      }
+    }
+    case "number": {
+      const number = Number(text);
+      if (!Number.isFinite(number)) return { error: "Enter a number" };
+      if (field.min !== undefined && number < field.min)
+        return { error: `Enter ${field.min} or more` };
+      if (field.max !== undefined && number > field.max)
+        return { error: `Enter ${field.max} or less` };
+      return { value: number };
+    }
+    case "rating": {
+      const number = Number(text);
+      const { min, max } = ratingRange(field);
+      return Number.isInteger(number) && number >= min && number <= max
+        ? { value: number }
+        : { error: "Choose an option" };
+    }
+    case "date":
+      return datePattern.test(text) && !Number.isNaN(Date.parse(text))
+        ? { value: text }
+        : { error: "Enter a date" };
+    case "select":
+    case "radio":
+      return options.includes(text)
+        ? { value: text }
+        : { error: "Choose one of the options" };
+    case "checkboxes": {
+      const picked = Array.isArray(raw) ? raw : [text];
+      if (picked.some((item) => !options.includes(item)))
+        return { error: "Choose from the options" };
+      const unique = [...new Set(picked)];
+      if (field.min !== undefined && unique.length < field.min)
+        return { error: `Choose at least ${field.min}` };
+      if (field.max !== undefined && unique.length > field.max)
+        return { error: `Choose up to ${field.max}` };
+      return { value: unique };
+    }
+    case "checkbox":
+      return { value: raw === true || text === "true" };
+    case "heading":
+    case "paragraph":
+      return { value: "" };
+  }
+}
+
+export type FormCheck =
+  | { ok: true; values: Record<string, FormValue> }
+  | { ok: false; errors: Record<string, string> };
+
+/**
+ * Checks answers against a form: only visible fields count, hidden ones are
+ * never required and their answers are dropped, and unknown keys are ignored.
+ * Pass `stepId` to check one step (the browser's Next button).
+ */
+export function checkFormAnswers(
+  definition: FormDefinition,
+  answers: FormAnswers,
+  options: { stepId?: string } = {},
+): FormCheck {
+  const visible = formVisibility(definition, answers);
+  const values: Record<string, FormValue> = {};
+  const errors: Record<string, string> = {};
+  for (const step of definition.steps) {
+    if (!visible.steps.has(step.id)) continue;
+    if (options.stepId && step.id !== options.stepId) continue;
+    for (const field of step.fields) {
+      if (isContentField(field.type) || !visible.fields.has(field.id)) continue;
+      const raw = answers[field.key];
+      if (!isFilled(raw)) {
+        if (field.required && field.type !== "hidden")
+          errors[field.key] = requiredMessage(field);
+        continue;
+      }
+      const result = checkValue(field, raw as FormValue);
+      if ("error" in result) errors[field.key] = result.error;
+      else values[field.key] = result.value;
+    }
+  }
+  return Object.keys(errors).length
+    ? { ok: false, errors }
+    : { ok: true, values };
+}
+
+/**
+ * Checks answers an admin typed in. Every answer field counts whatever the
+ * rules say and none is required (a phone call rarely covers everything),
+ * but each filled one must still be valid, and at least one must be filled.
+ */
+export function checkAdminAnswers(
+  fields: FormField[],
+  answers: FormAnswers,
+): FormCheck {
+  const values: Record<string, FormValue> = {};
+  const errors: Record<string, string> = {};
+  for (const field of fields) {
+    if (isContentField(field.type)) continue;
+    const raw = answers[field.key];
+    if (!isFilled(raw)) continue;
+    const result = checkValue(field, raw as FormValue);
+    if ("error" in result) errors[field.key] = result.error;
+    else values[field.key] = result.value;
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+  if (!Object.keys(values).length)
+    return { ok: false, errors: { "": "Fill in at least one answer." } };
+  return { ok: true, values };
+}
+
+/** An answer as text, for the inbox, the export and emails. */
+export function formatFormValue(field: FormField | undefined, value: unknown) {
+  if (value === undefined || value === null || value === "") return "";
+  if (Array.isArray(value)) {
+    return value
+      .map(
+        (item) =>
+          field?.options?.find((option) => option.value === item)?.label ||
+          String(item),
+      )
+      .join(", ");
+  }
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (field?.options && typeof value === "string")
+    return (
+      field.options.find((option) => option.value === value)?.label || value
+    );
+  return String(value);
+}
+
+// ---------------------------------------------------------------------------
+// Forms and submissions as the API returns them.
+
+export const formStatuses = ["draft", "live", "closed"] as const;
+export const formStatusSchema = z.enum(formStatuses);
+export type FormStatus = z.infer<typeof formStatusSchema>;
+export const formStatusLabels: Record<FormStatus, string> = {
+  draft: "Draft",
+  live: "Live",
+  closed: "Closed",
+};
+
+export const formSlugSchema = z
+  .string()
+  .trim()
+  .min(1, "Give the form a slug")
+  .max(60)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase words and hyphens");
+
+export const formSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  status: formStatusSchema,
+  // The draft differs from what visitors see.
+  unpublished: z.boolean(),
+  submissions: z.number().int(),
+  newSubmissions: z.number().int(),
+  lastSubmissionAt: z.string().nullable(),
+  updatedAt: z.string(),
+  publishedAt: z.string().nullable(),
+});
+export type FormSummary = z.infer<typeof formSummarySchema>;
+export const formListSchema = z.object({ forms: z.array(formSummarySchema) });
+export type FormList = z.infer<typeof formListSchema>;
+
+export const formDetailSchema = formSummarySchema.extend({
+  draft: formDefinitionSchema,
+  published: formDefinitionSchema.nullable(),
+  // Pages whose Form block shows this form.
+  pages: z.array(
+    z.object({ id: z.string(), title: z.string(), path: z.string() }),
+  ),
+});
+export type FormDetail = z.infer<typeof formDetailSchema>;
+
+export const formCreateSchema = z.object({
+  name: line(120).min(1, "Name the form"),
+  slug: formSlugSchema.optional(),
+  template: z.string().max(40).optional(),
+});
+export type FormCreate = z.infer<typeof formCreateSchema>;
+
+export const formUpdateSchema = z.object({
+  name: line(120).min(1, "Name the form").optional(),
+  slug: formSlugSchema.optional(),
+  draft: formDefinitionSchema.optional(),
+  // The draft the change was based on, to catch two people editing at once.
+  updatedAt: z.string().optional(),
+});
+export type FormUpdate = z.infer<typeof formUpdateSchema>;
+
+/** What a Form block on a page needs: the live definition, or why not. */
+export const publicFormSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  status: formStatusSchema,
+  definition: formDefinitionSchema.nullable(),
+  // Set when Turnstile is on; the block loads the widget with it.
+  turnstileSiteKey: z.string().nullable(),
+});
+export type PublicForm = z.infer<typeof publicFormSchema>;
+
+export const formClickIdKeys = ["gclid", "fbclid", "msclkid"] as const;
+
+export const formSubmitInputSchema = visitContextSchema.extend({
+  answers: formAnswersSchema,
+  title: line(300).optional(),
+  locale: line(20).optional(),
+  clickIds: z.partialRecord(z.enum(formClickIdKeys), line(300)).optional(),
+  turnstileToken: z.string().max(2048).optional(),
+  nickname: z.string().max(200).optional(),
+  elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
+});
+export type FormSubmitInput = z.input<typeof formSubmitInputSchema>;
+
+export const formSubmitResultSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), id: z.string().nullable() }),
+  z.object({ ok: z.literal(false), errors: z.record(z.string(), z.string()) }),
+]);
+export type FormSubmitResult = z.infer<typeof formSubmitResultSchema>;
+
+export const submissionStatuses = ["new", "read", "archived", "spam"] as const;
+export const submissionStatusSchema = z.enum(submissionStatuses);
+export type SubmissionStatus = z.infer<typeof submissionStatusSchema>;
+export const submissionStatusLabels: Record<SubmissionStatus, string> = {
+  new: "New",
+  read: "Read",
+  archived: "Archived",
+  spam: "Spam",
+};
+
+/** Where a submission came from, captured by the browser and the server. */
+export const submissionContextSchema = z.object({
+  page: z.string().nullable(),
+  title: z.string().nullable(),
+  referrer: z.string().nullable(),
+  utm: z.record(z.string(), z.string()),
+  clickIds: z.record(z.string(), z.string()),
+  firstTouch: z
+    .object({
+      landingPath: z.string(),
+      referrer: z.string().nullable(),
+      utm: z.record(z.string(), z.string()),
+      firstSeenAt: z.string(),
+    })
+    .nullable(),
+  locale: z.string().nullable(),
+  device: z.enum(["desktop", "tablet", "phone"]).nullable(),
+  country: z.string().nullable(),
+  variants: z.array(z.object({ experiment: z.string(), variant: z.string() })),
+  userId: z.string().nullable(),
+  userEmail: z.string().nullable(),
+  // Why the spam check flagged it, when it did.
+  spamReason: z.string().nullable(),
+  // Set when an admin typed it in (a phone call, an email) rather than a
+  // visitor sending it, and when an admin last changed its answers.
+  addedBy: z.object({ id: z.string(), name: z.string() }).nullish(),
+  editedBy: z
+    .object({ id: z.string(), name: z.string(), at: z.string() })
+    .nullish(),
+});
+export type SubmissionContext = z.infer<typeof submissionContextSchema>;
+
+export const submissionSchema = z.object({
+  id: z.string(),
+  formId: z.string(),
+  status: submissionStatusSchema,
+  starred: z.boolean(),
+  email: z.string().nullable(),
+  answers: z.record(z.string(), z.unknown()),
+  context: submissionContextSchema,
+  createdAt: z.string(),
+});
+export type Submission = z.infer<typeof submissionSchema>;
+
+export const submissionListQuerySchema = adminListQuerySchema.extend({
+  // "inbox" is everything but spam and archived.
+  status: z
+    .enum(["inbox", "all", "starred", ...submissionStatuses])
+    .default("inbox"),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+export type SubmissionListQuery = z.input<typeof submissionListQuerySchema>;
+
+export const submissionListSchema = z.object({
+  submissions: z.array(submissionSchema),
+  // The fields the columns show, from the live form or else the draft.
+  fields: z.array(formFieldSchema),
+  counts: z.record(z.string(), z.number().int()),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+});
+export type SubmissionList = z.infer<typeof submissionListSchema>;
+
+export const submissionBulkSchema = z.object({
+  ids: z.array(z.string().min(1).max(100)).min(1).max(500),
+  action: z.enum([
+    "read",
+    "new",
+    "archive",
+    "spam",
+    "restore",
+    "star",
+    "unstar",
+    "delete",
+  ]),
+});
+export type SubmissionBulk = z.infer<typeof submissionBulkSchema>;
+
+/** An admin adding a submission by hand, or changing one's answers. */
+export const submissionWriteSchema = z.object({ answers: formAnswersSchema });
+export type SubmissionWrite = z.infer<typeof submissionWriteSchema>;
+
+export const formResultsSchema = z.object({
+  days: z.number().int(),
+  views: z.number().int(),
+  starts: z.number().int(),
+  submissions: z.number().int(),
+  // Visitors who saw (or started) the form in the window and then sent it.
+  // The rates use these: answers posted by scripts, or by signed-in admins
+  // (whom analytics leaves out), never "saw" the form.
+  sentAfterView: z.number().int(),
+  sentAfterStart: z.number().int(),
+  // Visitors who finished each step, in order, for the drop-off chart.
+  steps: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      completed: z.number().int(),
+    }),
+  ),
+  daily: z.array(
+    z.object({
+      day: z.string(),
+      views: z.number().int(),
+      submissions: z.number().int(),
+    }),
+  ),
+  // Where submissions came from, by UTM source or referrer.
+  sources: z.array(
+    z.object({ source: z.string(), submissions: z.number().int() }),
+  ),
+});
+export type FormResults = z.infer<typeof formResultsSchema>;
+
+// ---------------------------------------------------------------------------
+// Templates offered on New form.
+
+let counter = 0;
+const nextId = () => `f${(++counter).toString(36)}`;
+type FieldInput = Omit<FormField, "id"> & { id?: string };
+const field = (input: FieldInput): FormField => ({ id: nextId(), ...input });
+const options = (...labels: string[]): FormOption[] =>
+  labels.map((label) => ({
+    label,
+    value: label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, ""),
+  }));
+const consent = () =>
+  field({
+    key: "consent",
+    type: "checkbox",
+    label: "Send me occasional product news. Unsubscribe any time.",
+  });
+
+const definition = (
+  steps: Omit<FormStep, "id">[],
+  settings: Partial<FormSettings> = {},
+): FormDefinition => ({
+  steps: steps.map((step, index) => ({ id: `s${index + 1}`, ...step })),
+  settings: { ...defaultFormSettings, ...settings },
+});
+
+export type FormTemplate = {
+  id: string;
+  name: string;
+  description: string;
+  definition: () => FormDefinition;
+};
+
+/** Fresh ids per use, so two forms made from one template never share them. */
+const fresh = (make: () => FormDefinition) => () => {
+  counter = 0;
+  return make();
+};
+
+export const formTemplates: FormTemplate[] = [
+  {
+    id: "blank",
+    name: "Blank form",
+    description: "One step with a name and an email field.",
+    definition: fresh(() =>
+      definition([
+        {
+          fields: [
+            field({ key: "name", type: "text", label: "Name", required: true }),
+            field({
+              key: "email",
+              type: "email",
+              label: "Email",
+              required: true,
+            }),
+          ],
+        },
+      ]),
+    ),
+  },
+  {
+    id: "contact",
+    name: "Contact",
+    description: "Name, email, company and a message.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            fields: [
+              field({
+                key: "name",
+                type: "text",
+                label: "Name",
+                required: true,
+                width: "half",
+                placeholder: "Jane Smith",
+              }),
+              field({
+                key: "email",
+                type: "email",
+                label: "Work email",
+                required: true,
+                width: "half",
+                placeholder: "jane@company.com",
+              }),
+              field({
+                key: "company",
+                type: "text",
+                label: "Company",
+                width: "half",
+              }),
+              field({
+                key: "website",
+                type: "url",
+                label: "Website",
+                width: "half",
+                placeholder: "company.com",
+              }),
+              field({
+                key: "message",
+                type: "textarea",
+                label: "How can we help?",
+                required: true,
+                placeholder: "A few lines about what you need",
+              }),
+            ],
+          },
+        ],
+        { submitLabel: "Send message" },
+      ),
+    ),
+  },
+  {
+    id: "lead",
+    name: "Lead capture",
+    description: "A short form for a guide, a trial or a waitlist.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            fields: [
+              field({
+                key: "email",
+                type: "email",
+                label: "Work email",
+                required: true,
+                placeholder: "you@company.com",
+              }),
+              field({
+                key: "role",
+                type: "select",
+                label: "Your role",
+                options: options(
+                  "Founder",
+                  "Marketing",
+                  "Product",
+                  "Engineering",
+                  "Other",
+                ),
+              }),
+              field({
+                key: "utm_campaign",
+                type: "hidden",
+                label: "Campaign",
+                param: "utm_campaign",
+              }),
+              consent(),
+            ],
+          },
+        ],
+        { submitLabel: "Get access", successTitle: "You're on the list" },
+      ),
+    ),
+  },
+  {
+    id: "demo",
+    name: "Demo request",
+    description: "Two steps: who they are, then what they need.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            title: "About you",
+            fields: [
+              field({
+                key: "name",
+                type: "text",
+                label: "Name",
+                required: true,
+                width: "half",
+              }),
+              field({
+                key: "email",
+                type: "email",
+                label: "Work email",
+                required: true,
+                width: "half",
+              }),
+              field({
+                key: "company",
+                type: "text",
+                label: "Company",
+                required: true,
+                width: "half",
+              }),
+              field({
+                key: "team_size",
+                type: "select",
+                label: "Team size",
+                required: true,
+                width: "half",
+                options: options(
+                  "1–10",
+                  "11–50",
+                  "51–200",
+                  "201–1000",
+                  "1000+",
+                ),
+              }),
+            ],
+          },
+          {
+            title: "What you need",
+            fields: [
+              field({
+                key: "goals",
+                type: "checkboxes",
+                label: "What do you want to do?",
+                required: true,
+                options: options(
+                  "Grow sign-ups",
+                  "Run A/B tests",
+                  "Launch a site",
+                  "Something else",
+                ),
+              }),
+              field({
+                key: "goals_other",
+                type: "text",
+                label: "Tell us more",
+                showIf: {
+                  match: "any",
+                  conditions: [
+                    { field: "f5", op: "contains", value: "something-else" },
+                  ],
+                },
+              }),
+              field({
+                key: "timeline",
+                type: "radio",
+                label: "When do you want to start?",
+                options: options("This month", "This quarter", "Just looking"),
+              }),
+              field({
+                key: "notes",
+                type: "textarea",
+                label: "Anything else?",
+              }),
+            ],
+          },
+        ],
+        {
+          submitLabel: "Request a demo",
+          successTitle: "Thanks, we'll be in touch",
+          successMessage:
+            "Someone from the team will reply within one working day.",
+        },
+      ),
+    ),
+  },
+  {
+    id: "newsletter",
+    name: "Newsletter",
+    description: "One email field and a consent line.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            fields: [
+              field({
+                key: "email",
+                type: "email",
+                label: "Email",
+                required: true,
+                placeholder: "you@example.com",
+              }),
+              field({
+                key: "consent",
+                type: "checkbox",
+                label: "Email me new posts. Unsubscribe any time.",
+                required: true,
+              }),
+            ],
+          },
+        ],
+        {
+          submitLabel: "Subscribe",
+          successTitle: "Check your inbox",
+          successMessage: "Confirm your address and you're in.",
+        },
+      ),
+    ),
+  },
+  {
+    id: "job",
+    name: "Job application",
+    description: "Contact details, links and a cover note.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            title: "Your details",
+            fields: [
+              field({
+                key: "name",
+                type: "text",
+                label: "Full name",
+                required: true,
+                width: "half",
+              }),
+              field({
+                key: "email",
+                type: "email",
+                label: "Email",
+                required: true,
+                width: "half",
+              }),
+              field({
+                key: "phone",
+                type: "phone",
+                label: "Phone",
+                width: "half",
+              }),
+              field({
+                key: "location",
+                type: "text",
+                label: "Where are you based?",
+                width: "half",
+              }),
+            ],
+          },
+          {
+            title: "Your work",
+            fields: [
+              field({
+                key: "role",
+                type: "select",
+                label: "Role",
+                required: true,
+                options: options(
+                  "Engineering",
+                  "Design",
+                  "Marketing",
+                  "Sales",
+                  "Other",
+                ),
+              }),
+              field({
+                key: "linkedin",
+                type: "url",
+                label: "LinkedIn or CV link",
+                required: true,
+              }),
+              field({
+                key: "portfolio",
+                type: "url",
+                label: "Portfolio or GitHub",
+              }),
+              field({
+                key: "note",
+                type: "textarea",
+                label: "Why this role?",
+                required: true,
+                maxLength: 3000,
+              }),
+              field({
+                key: "right_to_work",
+                type: "checkbox",
+                label: "I have the right to work where this role is based.",
+                required: true,
+              }),
+            ],
+          },
+        ],
+        {
+          submitLabel: "Apply",
+          successTitle: "Application sent",
+          successMessage: "We read every one and reply within two weeks.",
+        },
+      ),
+    ),
+  },
+  {
+    id: "feedback",
+    name: "Feedback with NPS",
+    description: "A 0–10 score, then a follow-up that changes with the answer.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            fields: [
+              field({
+                key: "score",
+                type: "rating",
+                label: "How likely are you to recommend us to a friend?",
+                required: true,
+                min: 0,
+                max: 10,
+                lowLabel: "Not likely",
+                highLabel: "Very likely",
+              }),
+              field({
+                key: "improve",
+                type: "textarea",
+                label: "What would make it a 10?",
+                showIf: {
+                  match: "all",
+                  conditions: [{ field: "f1", op: "lt", value: "9" }],
+                },
+              }),
+              field({
+                key: "love",
+                type: "textarea",
+                label: "What do you like most?",
+                showIf: {
+                  match: "all",
+                  conditions: [{ field: "f1", op: "gt", value: "8" }],
+                },
+              }),
+              field({
+                key: "email",
+                type: "email",
+                label: "Email, if we can follow up",
+              }),
+            ],
+          },
+        ],
+        {
+          submitLabel: "Send feedback",
+          successTitle: "Thank you",
+          successMessage: "Your answer goes straight to the team.",
+        },
+      ),
+    ),
+  },
+  {
+    id: "rsvp",
+    name: "Event RSVP",
+    description: "Attending or not, with guests and dietary needs.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            fields: [
+              field({
+                key: "name",
+                type: "text",
+                label: "Name",
+                required: true,
+                width: "half",
+              }),
+              field({
+                key: "email",
+                type: "email",
+                label: "Email",
+                required: true,
+                width: "half",
+              }),
+              field({
+                key: "attending",
+                type: "radio",
+                label: "Will you be there?",
+                required: true,
+                options: options("Yes", "No"),
+              }),
+              field({
+                key: "guests",
+                type: "number",
+                label: "Guests you're bringing",
+                min: 0,
+                max: 5,
+                showIf: {
+                  match: "all",
+                  conditions: [{ field: "f3", op: "equals", value: "yes" }],
+                },
+              }),
+              field({
+                key: "dietary",
+                type: "text",
+                label: "Dietary needs",
+                showIf: {
+                  match: "all",
+                  conditions: [{ field: "f3", op: "equals", value: "yes" }],
+                },
+              }),
+            ],
+          },
+        ],
+        {
+          submitLabel: "Send RSVP",
+          successTitle: "See you there",
+          successMessage: "We'll email the details a week before.",
+        },
+      ),
+    ),
+  },
+];
+
+export const formTemplate = (templateId: string | undefined) =>
+  formTemplates.find((template) => template.id === templateId) ??
+  (formTemplates[0] as FormTemplate);
+
+/** A short random id for a new field or step, unique within a form. */
+export function newFormId(taken: Iterable<string>, prefix = "f") {
+  const used = new Set(taken);
+  for (;;) {
+    const candidate = `${prefix}${Math.random().toString(36).slice(2, 8)}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}
+
+/** A key from a label, made unique: "Work email" → "work_email". */
+export function formFieldKey(label: string, taken: Iterable<string>) {
+  const used = new Set(taken);
+  const base =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .replace(/^[^a-z]+/, "")
+      .slice(0, 34) || "field";
+  let key = base;
+  for (let n = 2; used.has(key); n++) key = `${base}_${n}`;
+  return key;
+}

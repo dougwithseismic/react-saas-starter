@@ -59,6 +59,7 @@ Product
 - [Answers library](answers): buyer questions answered on their own pages, by topic and author, with search, RSS and structured data.
 - [Audience](audience): email signups with double opt-in, the contact form's enquiries and gated downloads.
 - [Outbound webhooks](webhooks): Admin → Integrations sends product events to Zapier, Make or your server, signed, retried and logged.
+- [Forms](forms): Admin → Forms builds forms with steps and rules, the Form block shows them on pages, and each form has an inbox and results.
 
 Operate
 

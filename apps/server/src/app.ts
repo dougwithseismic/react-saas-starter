@@ -55,6 +55,7 @@ import {
   createExperiments,
   type Experiments,
 } from "./modules/experiments/service.js";
+import { createForms, type Forms } from "./modules/forms/service.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
@@ -93,6 +94,19 @@ export function createApp(
   webhooks: Webhooks = createWebhooks(db, {
     logger,
     allowLocal: localWebhooksAllowed(env),
+  }),
+  // Forms (PRD 73). Submissions are stored events for experiment goals.
+  forms: Forms = createForms(db, {
+    events,
+    logger,
+    ownHost: new URL(env.APP_ORIGIN).hostname.replace(/^www\./, ""),
+    turnstile:
+      env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
+        ? {
+            siteKey: env.TURNSTILE_SITE_KEY,
+            secretKey: env.TURNSTILE_SECRET_KEY,
+          }
+        : undefined,
   }),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
@@ -234,6 +248,7 @@ export function createApp(
       attribution,
       alerts,
       webhooks,
+      forms,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

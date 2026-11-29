@@ -1,0 +1,214 @@
+/*
+ * The Form block (PRD 73): a heading, a line of text and one of the forms
+ * built in Admin → Forms, as a split band or a card. Visitors get the
+ * published version; the editor shows the draft, with a note when it
+ * differs from what's live.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { FilePenLine, TriangleAlert } from "lucide-react";
+import { formOptions, publicFormOptions } from "../../forms/api";
+import { FormRenderer } from "../../forms/renderer";
+import { EText, Reveal, useEditing } from "../kit/editable";
+import { defineBlock, Kicker } from "../kit/ui";
+import { cx, Frame, PAD_Y, Section, WRAP } from "./pages/shared";
+
+export type FormBlockProps = {
+  /** A form from Admin → Forms. */
+  formId?: string;
+  layout?: "split" | "card";
+  tone?: "light" | "dark";
+  kicker?: string;
+  title?: string;
+  text?: string;
+};
+
+function LiveForm({
+  formId,
+  tone,
+}: {
+  formId: string;
+  tone: "light" | "dark";
+}) {
+  const form = useQuery(publicFormOptions(formId));
+  const data = form.data;
+  if (!data?.definition) return null;
+  return (
+    <FormRenderer
+      definition={data.definition}
+      formId={data.id}
+      tone={tone}
+      turnstileSiteKey={data.turnstileSiteKey}
+      closed={
+        data.status === "closed" ? data.definition.settings.closedMessage : null
+      }
+    />
+  );
+}
+
+/** In the editor: the draft, inert, with what a visitor would see instead. */
+function DraftForm({
+  formId,
+  tone,
+}: {
+  formId: string;
+  tone: "light" | "dark";
+}) {
+  const form = useQuery({ ...formOptions(formId), retry: false });
+  if (form.isPending) return <EditorNote>Loading the form…</EditorNote>;
+  if (!form.data)
+    return (
+      <EditorNote warn>
+        This form was deleted. Choose another in the panel.
+      </EditorNote>
+    );
+  const { draft, published, status } = form.data;
+  const note =
+    status === "draft"
+      ? "Not published yet: visitors won't see this form until you publish it."
+      : status === "closed"
+        ? "Closed: visitors see the closed message."
+        : published && JSON.stringify(draft) !== JSON.stringify(published)
+          ? "Unpublished changes: visitors see the last published version."
+          : null;
+  return (
+    <div className="grid gap-4">
+      {note && <EditorNote warn>{note}</EditorNote>}
+      <FormRenderer
+        definition={draft}
+        formId={formId}
+        tone={tone}
+        mode="editing"
+      />
+      <a
+        href={`/admin/forms/${encodeURIComponent(formId)}`}
+        target="_blank"
+        rel="noreferrer"
+        className="t-sm inline-flex items-center gap-1.5 underline underline-offset-4"
+        style={{ color: tone === "dark" ? "#fff" : "var(--ink-2)" }}
+      >
+        <FilePenLine size={14} aria-hidden="true" />
+        Edit this form
+      </a>
+    </div>
+  );
+}
+
+function EditorNote({ children, warn }: { children: string; warn?: boolean }) {
+  return (
+    <p
+      className="t-sm flex items-start gap-2 rounded-[2px] px-3 py-2"
+      style={{
+        background: warn ? "#fffaeb" : "var(--paper)",
+        color: warn ? "#93370d" : "var(--muted)",
+      }}
+    >
+      {warn && (
+        <TriangleAlert
+          size={15}
+          className="mt-0.5 flex-none"
+          aria-hidden="true"
+        />
+      )}
+      {children}
+    </p>
+  );
+}
+
+function FormView({
+  formId,
+  layout = "split",
+  tone = "light",
+}: FormBlockProps) {
+  const editing = useEditing();
+  const dark = tone === "dark";
+  const form = formId ? (
+    editing ? (
+      <DraftForm formId={formId} tone={tone} />
+    ) : (
+      <LiveForm formId={formId} tone={tone} />
+    )
+  ) : editing ? (
+    <EditorNote warn>
+      Choose a form in the panel, or make one in Admin → Forms.
+    </EditorNote>
+  ) : null;
+  const heading = (
+    <div className="flex flex-col gap-4">
+      <Kicker path="kicker" tone={dark ? "light" : "dark"} />
+      <EText
+        path="title"
+        as="h2"
+        multiline
+        className="t-h3"
+        style={{ color: dark ? "#fff" : "var(--ink-2)" }}
+      />
+      <EText
+        path="text"
+        as="p"
+        multiline
+        className="t-lg"
+        style={{ color: dark ? "var(--fog)" : "var(--muted)" }}
+      />
+    </div>
+  );
+  return (
+    <Section
+      style={{
+        background: dark
+          ? "var(--deep)"
+          : layout === "card"
+            ? "var(--paper)"
+            : "#fff",
+      }}
+    >
+      <div className={cx(WRAP, PAD_Y)}>
+        {layout === "card" ? (
+          <Reveal className="mx-auto max-w-[720px]">
+            <Frame dark={dark}>
+              <div
+                className="flex flex-col gap-10 rounded-[2px] p-12 @max-[1280px]/page:p-8 @max-[810px]/page:gap-8 @max-[810px]/page:p-6"
+                style={{ background: dark ? "var(--ink-2)" : "#fff" }}
+              >
+                {heading}
+                {form}
+              </div>
+            </Frame>
+          </Reveal>
+        ) : (
+          <Reveal className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start gap-16 @max-[1280px]/page:gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-8">
+            {heading}
+            {form}
+          </Reveal>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+export const Form = defineBlock(FormView, {
+  label: "Form",
+  fields: [
+    { type: "form", key: "formId", label: "Form" },
+    {
+      type: "choice",
+      key: "layout",
+      label: "Layout",
+      options: [
+        ["split", "Split"],
+        ["card", "Card"],
+      ],
+    },
+    {
+      type: "choice",
+      key: "tone",
+      label: "Colour",
+      options: [
+        ["light", "Light"],
+        ["dark", "Dark"],
+      ],
+    },
+    { type: "text", key: "kicker", label: "Label" },
+    { type: "text", key: "title", label: "Heading", multiline: true },
+    { type: "text", key: "text", label: "Text", multiline: true },
+  ],
+});
