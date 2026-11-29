@@ -71,3 +71,11 @@ with a partial index. Additive only.
     migration's transaction, not concurrently. That's fine while the column is new and the
     index empty.
   - Segment results don't break refunds down per audience; their revenue is net all the same.
+
+### In production (2026-11-29)
+
+- Live at 5894028 (PR #42). Migration 0033 applied: production has 34 migrations, the
+  `experiment_payments` table and `experiment_assignments.revenue_invoice_id`.
+- Admin → Experiments and the results API serve the demo's sample test (an events goal) with the
+  new code. Production has no revenue test and no Stripe key yet, so the refunds note can't show
+  with live data until both exist.
