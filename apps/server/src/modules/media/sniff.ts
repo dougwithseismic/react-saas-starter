@@ -116,7 +116,9 @@ export function sniff(bytes: Uint8Array): Sniffed {
   const brands = isoBrands(bytes);
   if (brands) return sniffIso(brands);
   if (startsWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])) return sniffEbml(bytes);
-  if (text(bytes, 1024).includes("%PDF-")) return found("application/pdf");
+  // At the very start, after at most a byte-order mark (which the decoder
+  // drops) and some blank space.
+  if (/^\s{0,64}%PDF-/.test(text(bytes, 128))) return found("application/pdf");
 
   if (
     startsWith(bytes, [0x49, 0x49, 0x2a, 0x00]) ||
@@ -171,11 +173,21 @@ export function sniff(bytes: Uint8Array): Sniffed {
 /**
  * Why an SVG can't be uploaded, or null when it's safe to serve: no
  * scripts, event handlers, embedded documents or anything fetched from
- * elsewhere. Served SVGs also carry a sandboxing Content-Security-Policy.
+ * elsewhere. Elements with a namespace prefix (`<s:script>`) and character
+ * references inside a tag (`href="jav&#97;script:…"`) are refused outright,
+ * as they'd slip past the checks by name. Served SVGs also carry a
+ * sandboxing Content-Security-Policy.
  */
 export function svgRefusal(bytes: Uint8Array): string | null {
   const source = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-  const checks: [RegExp, string][] = [
+  // Each tag whole, quoted values and all (a value may hold a ">").
+  const tags = source.match(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g) ?? [];
+  const checks: [RegExp | ((source: string) => boolean), string][] = [
+    [/<\/?[a-z_][\w.-]*:[a-z_]/i, "an element with a namespace prefix"],
+    [
+      () => tags.some((tag) => tag.includes("&#")),
+      "a character reference inside a tag",
+    ],
     [/<script[\s>/]/i, "a script"],
     [/\son[a-z]+\s*=/i, "an event handler (an on… attribute)"],
     [/javascript\s*:/i, "a javascript: link"],
@@ -199,8 +211,8 @@ export function svgRefusal(bytes: Uint8Array): string | null {
       "a link to another file",
     ],
   ];
-  for (const [pattern, what] of checks)
-    if (pattern.test(source))
+  for (const [check, what] of checks)
+    if (typeof check === "function" ? check(source) : check.test(source))
       return `This SVG contains ${what}, which isn't safe to publish. Export it again without it (most editors have a “minify” or “optimise” option), or upload it as PNG.`;
   return null;
 }

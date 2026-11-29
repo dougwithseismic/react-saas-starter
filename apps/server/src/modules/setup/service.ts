@@ -10,6 +10,7 @@ import {
 } from "@repo/contracts";
 import { type Database, desc, eq, schema, sql } from "@repo/db";
 import type { Environment } from "../../config/env.js";
+import { defaultMediaDir, mediaStorageStatus } from "../media/storage.js";
 
 type SetupEnv = Pick<
   Environment,
@@ -37,6 +38,11 @@ type SetupEnv = Pick<
   | "DEMO_EMAIL"
   | "DEMO_PASSWORD"
   | "MCP_URL"
+  | "MEDIA_DIR"
+  | "S3_BUCKET"
+  | "S3_ENDPOINT"
+  | "S3_ACCESS_KEY_ID"
+  | "S3_SECRET_ACCESS_KEY"
 >;
 
 /** A value is set when it isn't empty (price ids parse to a list). */
@@ -319,6 +325,36 @@ export function createSetup(db: Database, env: SetupEnv) {
             ? null
             : "Publish the home page in Admin → Pages.",
         handbook: guide("7. Install the marketing site (2 minutes)"),
+      });
+      // Where uploads are kept (PRD 75). In production the server's own
+      // disk is wiped on every deploy, so uploads wait for a bucket or a
+      // folder on a volume.
+      const media = mediaStorageStatus(env);
+      const keptOnVolume = media.kind === "disk" && set(env.MEDIA_DIR);
+      add({
+        id: "media",
+        group: "Site",
+        title: "Media storage",
+        status: !media.ready
+          ? "missing"
+          : media.kind === "s3" || keptOnVolume
+            ? "done"
+            : "optional",
+        detail: !media.ready
+          ? "Not set up: uploads are refused"
+          : media.kind === "s3"
+            ? "In a bucket"
+            : keptOnVolume
+              ? "In MEDIA_DIR"
+              : `On this computer's disk (${defaultMediaDir})`,
+        unlocks:
+          "Uploading your own images, PDFs and videos in Admin → Media and the editor.",
+        step: !media.ready
+          ? media.problem
+          : media.kind === "s3" || keptOnVolume
+            ? null
+            : "Before going live, set S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY for a bucket (a Railway Bucket, S3 or R2), or MEDIA_DIR for a folder on a persistent volume.",
+        handbook: guide("Set up storage", "media"),
       });
       const verified = set(settings[0]?.googleVerification);
       add({

@@ -5,13 +5,16 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import {
+  agentProposalLimits,
   answerPath,
+  authorPath,
   type MediaAsset,
   type MediaKind,
   type MediaList,
   type MediaManifest,
   type MediaManifestEntry,
   type MediaMime,
+  type MediaStorageStatus,
   type MediaUpdate,
   type MediaUsage,
   mediaErrorCodes,
@@ -22,6 +25,7 @@ import {
   type mediaListQuerySchema,
   mediaPath,
   mediaSizeProblem,
+  mediaStorageUnsetMessage,
   mediaTypes,
   pagePath,
   type SitePage,
@@ -34,6 +38,7 @@ import {
   type Database,
   desc,
   eq,
+  gt,
   ilike,
   inArray,
   ne,
@@ -54,10 +59,14 @@ type Row = typeof mediaAssets.$inferSelect;
 
 export type MediaOptions = {
   storage: MediaStorage;
+  /** Whether uploads can be kept (see mediaStorageStatus); ready by default. */
+  status?: MediaStorageStatus;
   /** Signs links to private files (BETTER_AUTH_SECRET). */
   secret: string;
-  /** S3_PUBLIC_URL: pages load public files from the bucket's address. */
+  /** S3_PUBLIC_URL: pages load WebP sizes and videos from the bucket. */
   publicUrl?: string;
+  /** How long a replaced file's old revision stays (10 minutes). */
+  retireAfterMs?: number;
   logger?: Pick<Logger, "warn" | "info">;
   now?: () => Date;
 };
@@ -73,6 +82,7 @@ const notFound = () => fail(404, "That file isn't in the library", "NOT_FOUND");
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 const filePattern = /^(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+const rendition = /^\d{1,4}\.webp$/;
 const webpFile = (width: number) => `${width}.webp`;
 const newRevision = () => randomBytes(4).toString("hex");
 
@@ -86,6 +96,12 @@ function listNames(names: string[]) {
 
 export function createMedia(db: Database, options: MediaOptions) {
   const { storage } = options;
+  const status = options.status ?? {
+    ready: true,
+    kind: storage.kind,
+    problem: null,
+  };
+  const retireAfterMs = options.retireAfterMs ?? 10 * 60 * 1000;
   const logger = options.logger ?? quiet;
   const now = options.now ?? (() => new Date());
   const publicUrl = options.publicUrl?.replace(/\/+$/, "");
@@ -103,8 +119,9 @@ export function createMedia(db: Database, options: MediaOptions) {
     ...row.renditions.map((each) => keyOf(row, webpFile(each.width))),
   ];
   // Raster originals stay private (they're the uploaded bytes, metadata and
-  // all); their largest WebP is the public file.
-  const canonicalFile = (row: Row) => {
+  // all); their largest WebP is the public file, and the original's address
+  // answers with it.
+  const largestFile = (row: Row) => {
     const largest = row.renditions.at(-1);
     return largest ? webpFile(largest.width) : originalFile(row);
   };
@@ -137,10 +154,14 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   // A file at its current revision: a year in caches, since replacing the
-  // file changes the address.
+  // file changes the address. Only files the library made (WebP sizes) and
+  // videos load straight from a public bucket; SVGs and PDFs always come
+  // through /media/... with its sandboxing headers.
+  const fromBucket = (row: Row, file: string) =>
+    Boolean(publicUrl) && (rendition.test(file) || row.kind === "video");
   const fileUrl = (row: Row, file: string) => {
     if (row.visibility === "private") return signedPath(row, file);
-    if (publicUrl) return `${publicUrl}/${keyOf(row, file)}`;
+    if (fromBucket(row, file)) return `${publicUrl}/${keyOf(row, file)}`;
     return `${mediaPath(row.id, file)}?v=${row.revision}`;
   };
   const srcset = (row: Row) =>
@@ -173,8 +194,8 @@ export function createMedia(db: Database, options: MediaOptions) {
       renditions: row.renditions,
       placeholder: row.placeholder,
       color: row.color,
-      url: mediaPath(row.id, canonicalFile(row)),
-      src: fileUrl(row, canonicalFile(row)),
+      url: mediaPath(row.id, originalFile(row)),
+      src: fileUrl(row, largestFile(row)),
       thumb: fileUrl(row, thumbFile(row)),
       revision: row.revision,
       uploadedBy: uploader,
@@ -192,7 +213,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       focus: row.focus ?? null,
       placeholder: row.placeholder,
       color: row.color,
-      src: fileUrl(row, canonicalFile(row)),
+      src: fileUrl(row, largestFile(row)),
       srcset: srcset(row),
     };
   }
@@ -220,10 +241,14 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   /**
-   * Where library assets show, by asset id: pages (draft, published, each
-   * translation, test variants, audience content), answers and the site's
-   * share image. A regular expression over the stored JSON, naming only the
-   * ids asked about, picks the rows; the ids are read from them here.
+   * Where library assets show or are about to, by asset id: pages (draft,
+   * published, each translation, test variants, audience content and agents'
+   * pending edits), answers and their translations, the site's share image,
+   * downloads, forms (drafts and published), authors, and agents' proposals
+   * waiting for approval. A regular expression over the stored text and JSON,
+   * naming only the ids asked about, picks the rows; the ids are read from
+   * them here. Accounts' own avatars and organisation logos aren't checked:
+   * they're set by their owners, not from the library.
    */
   async function usages(ids: string[]): Promise<Map<string, MediaUsage[]>> {
     const found = new Map<string, MediaUsage[]>();
@@ -247,12 +272,21 @@ export function createMedia(db: Database, options: MediaOptions) {
     const {
       pages,
       pageTranslations,
+      pageEdits,
       experiments,
       experimentVariants,
       pageRules,
       answers,
+      answerTranslations,
       siteSettings,
+      downloads,
+      forms,
+      authors,
+      agentToolProposals,
     } = schema;
+    const proposalsSince = new Date(
+      now().getTime() - agentProposalLimits.days * 24 * 60 * 60 * 1000,
+    );
     const page = (row: {
       id: string;
       slug: string;
@@ -272,66 +306,180 @@ export function createMedia(db: Database, options: MediaOptions) {
       };
     };
     const pageColumns = { id: pages.id, slug: pages.slug, title: pages.title };
-    const [own, translated, variants, rules, answerRows, settings] =
-      await Promise.all([
-        db
-          .select({
-            ...pageColumns,
-            content: pages.content,
-            published: pages.published,
-          })
-          .from(pages)
-          .where(or(has(pages.content), has(pages.published))),
-        db
-          .select({
-            ...pageColumns,
-            content: pageTranslations.content,
-            published: pageTranslations.published,
-          })
-          .from(pageTranslations)
-          .innerJoin(pages, eq(pages.id, pageTranslations.pageId))
-          .where(
-            or(has(pageTranslations.content), has(pageTranslations.published)),
+    const [
+      own,
+      translated,
+      variants,
+      rules,
+      edits,
+      answerRows,
+      answerTranslated,
+      settings,
+      downloadRows,
+      formRows,
+      authorRows,
+      proposalRows,
+    ] = await Promise.all([
+      db
+        .select({
+          ...pageColumns,
+          content: pages.content,
+          published: pages.published,
+        })
+        .from(pages)
+        .where(or(has(pages.content), has(pages.published))),
+      db
+        .select({
+          ...pageColumns,
+          content: pageTranslations.content,
+          published: pageTranslations.published,
+        })
+        .from(pageTranslations)
+        .innerJoin(pages, eq(pages.id, pageTranslations.pageId))
+        .where(
+          or(has(pageTranslations.content), has(pageTranslations.published)),
+        ),
+      db
+        .select({ ...pageColumns, content: experimentVariants.content })
+        .from(experimentVariants)
+        .innerJoin(
+          experiments,
+          eq(experiments.id, experimentVariants.experimentId),
+        )
+        .innerJoin(pages, eq(pages.id, experiments.pageId))
+        .where(has(experimentVariants.content)),
+      db
+        .select({ ...pageColumns, content: pageRules.content })
+        .from(pageRules)
+        .innerJoin(pages, eq(pages.id, pageRules.pageId))
+        .where(has(pageRules.content)),
+      // An agent's edit waiting for review would put the file back.
+      db
+        .select({
+          ...pageColumns,
+          edit: pageEdits.id,
+          fields: pageEdits.fields,
+        })
+        .from(pageEdits)
+        .innerJoin(pages, eq(pages.id, pageEdits.pageId))
+        .where(and(eq(pageEdits.status, "pending"), has(pageEdits.fields))),
+      db
+        .select({
+          id: answers.id,
+          slug: answers.slug,
+          question: answers.question,
+          shortAnswer: answers.shortAnswer,
+          body: answers.body,
+          nextStep: answers.nextStep,
+          sources: answers.sources,
+          revision: answers.agentRevision,
+        })
+        .from(answers)
+        .where(
+          or(
+            has(answers.shortAnswer),
+            has(answers.body),
+            has(answers.nextStep),
+            has(answers.sources),
+            has(answers.agentRevision),
           ),
-        db
-          .select({ ...pageColumns, content: experimentVariants.content })
-          .from(experimentVariants)
-          .innerJoin(
-            experiments,
-            eq(experiments.id, experimentVariants.experimentId),
-          )
-          .innerJoin(pages, eq(pages.id, experiments.pageId))
-          .where(has(experimentVariants.content)),
-        db
-          .select({ ...pageColumns, content: pageRules.content })
-          .from(pageRules)
-          .innerJoin(pages, eq(pages.id, pageRules.pageId))
-          .where(has(pageRules.content)),
-        db
-          .select({
-            id: answers.id,
-            slug: answers.slug,
-            question: answers.question,
-            body: answers.body,
-            revision: answers.agentRevision,
-          })
-          .from(answers)
-          .where(or(has(answers.body), has(answers.agentRevision))),
-        db
-          .select({ shareImage: siteSettings.shareImage })
-          .from(siteSettings)
-          .where(has(siteSettings.shareImage)),
-      ]);
+        ),
+      db
+        .select({
+          id: answers.id,
+          slug: answers.slug,
+          language: answerTranslations.language,
+          question: answerTranslations.question,
+          shortAnswer: answerTranslations.shortAnswer,
+          body: answerTranslations.body,
+          published: answerTranslations.published,
+        })
+        .from(answerTranslations)
+        .innerJoin(answers, eq(answers.id, answerTranslations.answerId))
+        .where(
+          or(
+            has(answerTranslations.shortAnswer),
+            has(answerTranslations.body),
+            has(answerTranslations.published),
+          ),
+        ),
+      db
+        .select({ shareImage: siteSettings.shareImage })
+        .from(siteSettings)
+        .where(has(siteSettings.shareImage)),
+      db
+        .select({
+          id: downloads.id,
+          title: downloads.title,
+          url: downloads.url,
+          description: downloads.description,
+        })
+        .from(downloads)
+        .where(or(has(downloads.url), has(downloads.description))),
+      // A form's questions, images and where it sends people after.
+      db
+        .select({
+          id: forms.id,
+          name: forms.name,
+          draft: forms.draft,
+          published: forms.published,
+        })
+        .from(forms)
+        .where(or(has(forms.draft), has(forms.published))),
+      db
+        .select({
+          id: authors.id,
+          slug: authors.slug,
+          name: authors.name,
+          photoUrl: authors.photoUrl,
+          bio: authors.bio,
+          links: authors.links,
+        })
+        .from(authors)
+        .where(or(has(authors.photoUrl), has(authors.bio), has(authors.links))),
+      // A call waiting for approval would put the file on a page once approved.
+      db
+        .select({
+          id: agentToolProposals.id,
+          tool: agentToolProposals.tool,
+          input: agentToolProposals.input,
+        })
+        .from(agentToolProposals)
+        .where(
+          and(
+            eq(agentToolProposals.status, "pending"),
+            gt(agentToolProposals.createdAt, proposalsSince),
+            has(agentToolProposals.input),
+          ),
+        ),
+    ]);
     for (const row of own) add([row.content, row.published], page(row));
     for (const row of translated) add([row.content, row.published], page(row));
     for (const row of [...variants, ...rules]) add(row.content, page(row));
+    for (const row of edits)
+      add(row.fields, {
+        ...page(row),
+        id: row.edit,
+        title: `${page(row).title} (an agent's suggested edit)`,
+      });
     for (const row of answerRows)
-      add([row.body, row.revision], {
+      add(
+        [row.shortAnswer, row.body, row.nextStep, row.sources, row.revision],
+        {
+          type: "answer",
+          id: row.id,
+          title: row.question,
+          path: answerPath(row.slug),
+          edit: `/admin/answers/${encodeURIComponent(row.id)}/edit`,
+        },
+      );
+    for (const row of answerTranslated)
+      add([row.shortAnswer, row.body, row.published], {
         type: "answer",
-        id: row.id,
-        title: row.question,
-        path: answerPath(row.slug),
-        edit: `/admin/answers/${encodeURIComponent(row.id)}/edit`,
+        id: `${row.id}/${row.language}`,
+        title: `${row.question} (${row.language})`,
+        path: `/${row.language}${answerPath(row.slug)}`,
+        edit: `/admin/answers/${encodeURIComponent(row.id)}/translations/${encodeURIComponent(row.language)}`,
       });
     for (const row of settings)
       add(row.shareImage, {
@@ -340,6 +488,38 @@ export function createMedia(db: Database, options: MediaOptions) {
         title: "Site settings (share image)",
         path: "/",
         edit: "/admin/site",
+      });
+    for (const row of downloadRows)
+      add([row.url, row.description], {
+        type: "download",
+        id: row.id,
+        title: `${row.title} (download)`,
+        path: "",
+        edit: "/admin/audience",
+      });
+    for (const row of formRows)
+      add([row.draft, row.published], {
+        type: "form",
+        id: row.id,
+        title: `${row.name} (form)`,
+        path: "",
+        edit: `/admin/forms/${encodeURIComponent(row.id)}`,
+      });
+    for (const row of authorRows)
+      add([row.photoUrl, row.bio, row.links], {
+        type: "author",
+        id: row.id,
+        title: `${row.name} (author)`,
+        path: authorPath(row.slug),
+        edit: "/admin/answers",
+      });
+    for (const row of proposalRows)
+      add(row.input, {
+        type: "proposal",
+        id: row.id,
+        title: `An agent's ${row.tool} call waiting for approval`,
+        path: "",
+        edit: "/admin/agents",
       });
     return found;
   }
@@ -383,11 +563,16 @@ export function createMedia(db: Database, options: MediaOptions) {
       })),
     ];
     const keys = files.map(({ key }) => key);
-    try {
-      await Promise.all(
-        files.map(({ key, data, type }) => storage.put(key, data, type)),
-      );
-    } catch (error) {
+    // Every write settles before any cleanup, so a write still running
+    // can't land after its files were removed.
+    const results = await Promise.allSettled(
+      files.map(({ key, data, type }) => storage.put(key, data, type)),
+    );
+    const failure = results.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (failure) {
+      const error: unknown = failure.reason;
       await storage.remove(keys).catch(() => {});
       logger.warn(
         {
@@ -429,6 +614,43 @@ export function createMedia(db: Database, options: MediaOptions) {
         `Removing ${what} from storage failed; the files are orphaned but unreachable`,
       );
     }
+  }
+
+  // A replaced file's old revision stays a while (retireAfterMs) for pages,
+  // caches and downloads still reading it, then goes. Deleting the asset
+  // removes them at once. A restart in between leaves them in storage,
+  // unused (/media/... only serves the current revision).
+  const retiring = new Map<string, Set<{ keys: string[]; timer: Timer }>>();
+  type Timer = ReturnType<typeof setTimeout>;
+  function retireLater(id: string, keys: string[]) {
+    const pending = retiring.get(id) ?? new Set();
+    const entry = {
+      keys,
+      timer: setTimeout(() => {
+        pending.delete(entry);
+        if (!pending.size) retiring.delete(id);
+        void removeQuietly(keys, "a replaced file");
+      }, retireAfterMs),
+    };
+    entry.timer.unref?.();
+    pending.add(entry);
+    retiring.set(id, pending);
+  }
+  /** The old revisions still waiting to go, now taken off the timer. */
+  function retireNow(id: string) {
+    const pending = [...(retiring.get(id) ?? [])];
+    retiring.delete(id);
+    for (const each of pending) clearTimeout(each.timer);
+    return pending.flatMap((each) => each.keys);
+  }
+
+  /** Refuses uploads while there's nowhere to keep them (503). */
+  function assertWritable() {
+    if (status.ready) return;
+    throw new HTTPException(503, {
+      message: `${mediaStorageUnsetMessage}. ${status.problem ?? ""}`.trim(),
+      cause: { code: mediaErrorCodes.storageUnset },
+    });
   }
 
   /** Sizes, alt text and placeholder for public assets, by id. */
@@ -523,6 +745,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           video: mediaLimits.bytes.video,
           document: mediaLimits.bytes.document,
         },
+        storage: status,
       };
     },
 
@@ -537,6 +760,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       input: { filename: string; folder?: string },
       bytes: Uint8Array,
     ) {
+      assertWritable();
       const prepared = await prepare(bytes);
       const id = randomUUID().replaceAll("-", "");
       const revision = newRevision();
@@ -564,6 +788,7 @@ export function createMedia(db: Database, options: MediaOptions) {
 
     /** A new file for an asset, keeping its address, alt text and where it's used. */
     async replace(id: string, filename: string | undefined, bytes: Uint8Array) {
+      assertWritable();
       const row = await find(id);
       if (!row) throw notFound();
       const prepared = await prepare(bytes);
@@ -596,7 +821,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           "CONFLICT",
         );
       }
-      await removeQuietly(keysOf(row), "a replaced file");
+      retireLater(id, keysOf(row));
       return withDetails(updated);
     },
 
@@ -610,7 +835,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       return withDetails(row);
     },
 
-    /** Deletes an asset no page, answer or setting uses. */
+    /** Deletes an asset nothing uses or is about to (see usages). */
     async remove(id: string) {
       const row = await find(id);
       if (!row) throw notFound();
@@ -622,7 +847,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           mediaErrorCodes.inUse,
         );
       await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
-      await removeQuietly(keysOf(row), "a deleted file");
+      await removeQuietly([...keysOf(row), ...retireNow(id)], "a deleted file");
     },
 
     /**
@@ -716,6 +941,9 @@ export function createMedia(db: Database, options: MediaOptions) {
     read: (key: string, range?: { start: number; end: number }) =>
       storage.get(key, range),
     signedPath,
+    /** Whether uploads can be kept, and what to set while they can't. */
+    status,
+    assertWritable,
   };
 }
 export type Media = ReturnType<typeof createMedia>;

@@ -29,6 +29,7 @@ import { createBilling } from "./modules/billing/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
+import { mediaStorageStatus } from "./modules/media/storage.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
 
@@ -115,10 +116,16 @@ if (missingEmail.length)
     { missing: missingEmail },
     "Email delivery is not fully configured; affected password reset, verification and invitation emails will not send",
   );
-if (env.NODE_ENV === "production" && !env.S3_BUCKET)
+const mediaStorage = mediaStorageStatus(env);
+if (!mediaStorage.ready)
   logger.warn(
+    { problem: mediaStorage.problem },
+    "Media storage isn't set up; uploads are refused until it is",
+  );
+else if (env.NODE_ENV === "production" && mediaStorage.kind === "disk")
+  logger.info(
     { mediaDir: env.MEDIA_DIR },
-    "Uploads are kept on this server's disk; set S3_BUCKET and its keys unless MEDIA_DIR is a persistent volume",
+    "Uploads are kept in MEDIA_DIR; it must be a persistent volume",
   );
 const missingBilling = missingBillingSettings(env);
 if (missingBilling.length)

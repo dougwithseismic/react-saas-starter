@@ -10,6 +10,8 @@ import sharp from "sharp";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { createMedia } from "../../src/modules/media/service.js";
+import { diskStorage } from "../../src/modules/media/storage.js";
 
 // PRD 75: uploads end to end against a real database, with files kept in a
 // temporary folder. No bucket, no network.
@@ -120,7 +122,10 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       `/api/admin/media?filename=${encodeURIComponent(filename)}${folder ? `&folder=${encodeURIComponent(folder)}` : ""}`,
       cookie,
       file,
-      { "content-type": "application/octet-stream" },
+      {
+        "content-type": "application/octet-stream",
+        "content-length": String(file.length),
+      },
     );
   const errorOf = async (response: Response) =>
     ((await response.json()) as { error: { code: string; message: string } })
@@ -170,7 +175,9 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       asset.renditions.map((each) => each.width),
       [320, 640, 960, 1280, 1920],
     );
-    assert.equal(asset.url, `/media/${asset.id}/1920.webp`);
+    // Pages store an address that doesn't name a width, so replacing the
+    // file never shrinks an embed; it serves the largest WebP.
+    assert.equal(asset.url, `/media/${asset.id}/original.jpg`);
     assert.equal(asset.src, `/media/${asset.id}/1920.webp?v=${asset.revision}`);
     assert.equal(
       asset.thumb,
@@ -219,9 +226,21 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       320,
     );
     // The raster original isn't public: its largest WebP answers instead.
-    const original = await call("GET", `/media/${asset.id}/original.jpg`);
+    const original = await call("GET", asset.url);
     assert.equal(original.headers.get("content-type"), "image/webp");
-    await original.arrayBuffer();
+    assert.equal(
+      (await sharp(Buffer.from(await original.arrayBuffer())).metadata()).width,
+      1920,
+    );
+    // HEAD answers with the headers alone, opening no file.
+    const head = await call("HEAD", asset.src);
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get("content-type"), "image/webp");
+    assert.equal(
+      head.headers.get("content-length"),
+      String(asset.renditions.at(-1)?.bytes),
+    );
+    assert.equal(await head.text(), "");
     // A browser's copy is still good.
     const etag = served.headers.get("etag") ?? "";
     assert.equal(
@@ -257,9 +276,35 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       /attachment; filename\*=UTF-8''Team%20photo\.jpg/,
     );
     assert.equal((await download.arrayBuffer()).byteLength, jpeg.length);
+    const downloadHead = await call(
+      "HEAD",
+      `/api/admin/media/${asset.id}/original`,
+      admin.cookie,
+    );
+    assert.equal(downloadHead.status, 200);
+    assert.equal(
+      downloadHead.headers.get("content-length"),
+      String(jpeg.length),
+    );
+    assert.equal(await downloadHead.text(), "");
     assert.equal(
       (await call("GET", `/api/admin/media/${asset.id}/original`)).status,
       401,
+    );
+    // Viewers see the library, but not originals: they keep the metadata
+    // (a photo's location) the public sizes leave out.
+    for (const method of ["GET", "HEAD"]) {
+      const viewed = await call(
+        method,
+        `/api/admin/media/${asset.id}/original`,
+        viewer.cookie,
+      );
+      assert.equal(viewed.status, 403, method);
+      await viewed.arrayBuffer();
+    }
+    assert.equal(
+      (await call("GET", `/api/admin/media/${asset.id}`, viewer.cookie)).status,
+      200,
     );
 
     // Refused by their bytes, whatever the name says, with the reason.
@@ -431,6 +476,7 @@ test("media library: upload, serve, use, replace and delete, admins only", {
     assert.ok(all.counts.image >= 3);
     assert.ok(all.counts.document >= 1);
     assert.equal(all.limits.image, 20 * 1024 * 1024);
+    assert.deepEqual(all.storage, { ready: true, kind: "disk", problem: null });
     assert.deepEqual(
       (await list("?q=team%20on%20the%20office")).assets.map((each) => each.id),
       [asset.id],
@@ -569,12 +615,15 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       next.renditions.map((each) => each.width),
       [320, 640, 960, 1200],
     );
-    assert.equal(next.url, `/media/${asset.id}/1200.webp`);
+    assert.equal(next.url, asset.url, "the same address");
+    assert.equal(next.src, `/media/${asset.id}/1200.webp?v=${next.revision}`);
+    // The old files stay a while (ten minutes by default), for cached pages
+    // that link to them in a bucket directly.
     assert.ok(
-      !(await files()).some((file) => file.includes(asset.revision)),
-      "the old files are gone",
+      (await files()).some((file) => file.includes(asset.revision)),
+      "the old files are kept for now",
     );
-    // The page still points at /1920.webp: it gets the largest there is.
+    // The page's address gets the largest size there is now.
     const afterReplace = await call("GET", asset.url);
     assert.equal(
       (await sharp(Buffer.from(await afterReplace.arrayBuffer())).metadata())
@@ -607,6 +656,181 @@ test("media library: upload, serve, use, replace and delete, admins only", {
     assert.equal(toPdf.status, 409);
     assert.equal((await errorOf(toPdf)).code, "MEDIA_KIND_MISMATCH");
 
+    // Everywhere else an address can sit also keeps a file from deletion:
+    // downloads, forms, authors, answers' translations, and an agent's
+    // edit or call waiting for approval.
+    const link = `https://example.test${pdf.url}`;
+    const otherPage = `page-media-other-${suffix}`;
+    const answerId = `answer-media-${suffix}`;
+    await db.insert(schema.pages).values({
+      id: otherPage,
+      slug: `media-other-${suffix}`,
+      title: "Pricing",
+      content: {},
+    });
+    await db.insert(schema.answers).values({
+      id: answerId,
+      slug: `media-answer-${suffix}`,
+      question: "How much is it?",
+    });
+    const words = { question: "", shortAnswer: "", body: "" };
+    const references: {
+      what: string;
+      add: () => Promise<unknown>;
+      undo: () => Promise<unknown>;
+      named: RegExp;
+      type: string;
+    }[] = [
+      {
+        what: "a download's address",
+        add: () =>
+          db.insert(schema.downloads).values({
+            id: `download-${suffix}`,
+            slug: `price-list-${suffix}`,
+            title: "Price list",
+            url: link,
+          }),
+        undo: () =>
+          db
+            .delete(schema.downloads)
+            .where(eq(schema.downloads.id, `download-${suffix}`)),
+        named: /Price list \(download\)/,
+        type: "download",
+      },
+      {
+        what: "a form's redirect",
+        add: () =>
+          db.insert(schema.forms).values({
+            id: `form-${suffix}`,
+            name: "Quote request",
+            slug: `quote-${suffix}`,
+            draft: { fields: [], redirectUrl: pdf.url },
+          }),
+        undo: () =>
+          db.delete(schema.forms).where(eq(schema.forms.id, `form-${suffix}`)),
+        named: /Quote request \(form\)/,
+        type: "form",
+      },
+      {
+        what: "an author's photo",
+        add: () =>
+          db.insert(schema.authors).values({
+            id: `author-${suffix}`,
+            slug: `sam-${suffix}`,
+            name: "Sam",
+            photoUrl: pdf.url,
+          }),
+        undo: () =>
+          db
+            .delete(schema.authors)
+            .where(eq(schema.authors.id, `author-${suffix}`)),
+        named: /Sam \(author\)/,
+        type: "author",
+      },
+      {
+        what: "an answer's translation",
+        add: () =>
+          db.insert(schema.answerTranslations).values({
+            answerId,
+            language: "fr",
+            question: "Combien ça coûte ?",
+            body: `[La liste](${pdf.url})`,
+            source: words,
+          }),
+        undo: () =>
+          db
+            .delete(schema.answerTranslations)
+            .where(eq(schema.answerTranslations.answerId, answerId)),
+        named: /Combien ça coûte \? \(fr\)/,
+        type: "answer",
+      },
+      {
+        what: "an agent's suggested edit",
+        add: () =>
+          db.insert(schema.pageEdits).values({
+            id: `edit-${suffix}`,
+            pageId: otherPage,
+            status: "pending",
+            note: "Link the price list",
+            fields: [
+              {
+                key: "k",
+                sectionId: "s",
+                sectionLabel: "Hero",
+                label: "Text",
+                before: "",
+                text: `See [the list](${pdf.url})`,
+                status: "pending",
+              },
+            ],
+            baseUpdatedAt: new Date(),
+          }),
+        undo: () =>
+          db
+            .delete(schema.pageEdits)
+            .where(eq(schema.pageEdits.id, `edit-${suffix}`)),
+        named: /Pricing \(an agent's suggested edit\)/,
+        type: "page",
+      },
+      {
+        what: "an agent's call waiting for approval",
+        add: () =>
+          db.insert(schema.agentToolProposals).values({
+            id: `proposal-${suffix}`,
+            tool: "pages_update",
+            input: { content: { hero: { props: { href: pdf.url } } } },
+            source: "mcp",
+            status: "pending",
+          }),
+        undo: () =>
+          db
+            .delete(schema.agentToolProposals)
+            .where(eq(schema.agentToolProposals.id, `proposal-${suffix}`)),
+        named: /An agent's pages_update call waiting for approval/,
+        type: "proposal",
+      },
+    ];
+    try {
+      for (const reference of references) {
+        await reference.add();
+        const blocked = await call(
+          "DELETE",
+          `/api/admin/media/${pdf.id}`,
+          admin.cookie,
+        );
+        assert.equal(blocked.status, 409, reference.what);
+        assert.match((await errorOf(blocked)).message, reference.named);
+        const detail = (await (
+          await call("GET", `/api/admin/media/${pdf.id}`, admin.cookie)
+        ).json()) as MediaAsset;
+        assert.deepEqual(
+          detail.usedOn.map((each) => each.type),
+          [reference.type],
+          reference.what,
+        );
+        await reference.undo();
+      }
+      // Decided edits and calls don't count.
+      await references[4]?.add();
+      await db
+        .update(schema.pageEdits)
+        .set({ status: "declined" })
+        .where(eq(schema.pageEdits.id, `edit-${suffix}`));
+      await references[5]?.add();
+      await db
+        .update(schema.agentToolProposals)
+        .set({ status: "approved" })
+        .where(eq(schema.agentToolProposals.id, `proposal-${suffix}`));
+      const free = (await (
+        await call("GET", `/api/admin/media/${pdf.id}`, admin.cookie)
+      ).json()) as MediaAsset;
+      assert.deepEqual(free.usedOn, []);
+    } finally {
+      for (const reference of references) await reference.undo();
+      await db.delete(schema.answers).where(eq(schema.answers.id, answerId));
+      await db.delete(schema.pages).where(eq(schema.pages.id, otherPage));
+    }
+
     // Once the page stops using it, it can be deleted, files and all.
     await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
     assert.equal(
@@ -614,7 +838,10 @@ test("media library: upload, serve, use, replace and delete, admins only", {
         .status,
       204,
     );
-    assert.ok(!(await files()).some((file) => file.startsWith(asset.id)));
+    assert.ok(
+      !(await files()).some((file) => file.startsWith(asset.id)),
+      "its files and the replaced revisions' files are gone",
+    );
     assert.equal((await call("GET", asset.url)).status, 404);
     assert.equal(
       (await call("GET", `/api/admin/media/${asset.id}`, admin.cookie)).status,
@@ -651,6 +878,30 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       log.find((row) => row.action === "media.deleted")?.targetLabel,
       "Team photo 2.jpg",
     );
+
+    // A replaced revision's files go once the delay is up.
+    const quick = createMedia(db, {
+      storage: diskStorage(dir),
+      secret: env.BETTER_AUTH_SECRET,
+      retireAfterMs: 30,
+    });
+    const first = await quick.upload(
+      admin.id,
+      { filename: "first.jpg" },
+      new Uint8Array(await photo(400, 300)),
+    );
+    assets.push(first.id);
+    const second = await quick.replace(
+      first.id,
+      "second.jpg",
+      new Uint8Array(await photo(500, 300)),
+    );
+    const revisionFiles = async (revision: string) =>
+      (await files()).filter((file) => file.includes(`/${revision}/`));
+    assert.ok((await revisionFiles(first.revision)).length > 0);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.deepEqual(await revisionFiles(first.revision), []);
+    assert.ok((await revisionFiles(second.revision)).length > 0);
   } finally {
     await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
     // The audit log is append-only, so its entries stay.

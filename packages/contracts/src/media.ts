@@ -127,15 +127,25 @@ export const mediaRenditionSchema = z.object({
 export type MediaRendition = z.infer<typeof mediaRenditionSchema>;
 
 /**
- * Somewhere an asset shows: a page (its draft, published copy, a
- * translation, a test variant or an audience's content), an answer, or the
- * site's share image.
+ * Somewhere an asset shows or is about to: a page (its draft, published
+ * copy, a translation, a test variant, an audience's content or an agent's
+ * pending edit), an answer or its translation, the site's share image, a
+ * download, a form, an author, or an agent's proposal waiting for approval.
  */
+export const mediaUsageTypes = [
+  "page",
+  "answer",
+  "site",
+  "download",
+  "form",
+  "author",
+  "proposal",
+] as const;
 export const mediaUsageSchema = z.object({
-  type: z.enum(["page", "answer", "site"]),
+  type: z.enum(mediaUsageTypes),
   id: z.string(),
   title: z.string(),
-  /** Its public address. */
+  /** Its public address, or "" when it has none of its own. */
   path: z.string(),
   /** Where an admin edits it. */
   edit: z.string(),
@@ -159,7 +169,11 @@ export const mediaAssetSchema = z.object({
   placeholder: z.string().nullable(),
   /** The image's dominant colour, like #a1b2c3, for opaque images. */
   color: z.string().nullable(),
-  /** The address pages keep: stays the same when the file is replaced. */
+  /**
+   * The address pages keep, `/media/<id>/original.<ext>`: the same whatever
+   * the width and when the file is replaced. Images answer it with their
+   * largest WebP size.
+   */
   url: z.string(),
   /** The current file's address, cached for a year (changes on replace). */
   src: z.string(),
@@ -173,6 +187,20 @@ export const mediaAssetSchema = z.object({
   updatedAt: z.string(),
 });
 export type MediaAsset = z.infer<typeof mediaAssetSchema>;
+
+/**
+ * Where uploads go. Not ready in production until S3_BUCKET (with its
+ * endpoint and keys) or MEDIA_DIR is set: uploads are refused until then,
+ * and everything else keeps working.
+ */
+export const mediaStorageStatusSchema = z.object({
+  ready: z.boolean(),
+  kind: z.enum(["s3", "disk"]),
+  /** What to set, while it isn't ready. */
+  problem: z.string().nullable(),
+});
+export type MediaStorageStatus = z.infer<typeof mediaStorageStatusSchema>;
+export const mediaStorageUnsetMessage = "Media storage isn't set up";
 
 const flag = z
   .enum(["true", "false"])
@@ -217,6 +245,7 @@ export const mediaListSchema = z.object({
     video: z.number().int(),
     document: z.number().int(),
   }),
+  storage: mediaStorageStatusSchema,
 });
 export type MediaList = z.infer<typeof mediaListSchema>;
 
@@ -278,6 +307,7 @@ export const mediaErrorCodes = {
   tooLarge: "PAYLOAD_TOO_LARGE",
   kindMismatch: "MEDIA_KIND_MISMATCH",
   unreadable: "MEDIA_UNREADABLE",
+  storageUnset: "MEDIA_STORAGE_NOT_SET_UP",
 } as const;
 
 /** Why a file of this type is too large, or null when it fits. */

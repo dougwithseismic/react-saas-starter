@@ -12,19 +12,30 @@ import {
   renditionWidths,
   reservedPaths,
 } from "@repo/contracts";
+import type { Database } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
 import sharp from "sharp";
 import { readEnvironment } from "../../src/config/env.js";
+import type { Auth } from "../../src/modules/auth/auth.js";
 import {
+  limitConcurrency,
   prepareImage,
   prepareRaster,
   svgSize,
 } from "../../src/modules/media/images.js";
-import { isUpload, parseRange } from "../../src/modules/media/routes.js";
+import {
+  isUpload,
+  mediaRoutes,
+  parseRange,
+  readUpload,
+} from "../../src/modules/media/routes.js";
+import { createMedia, type Media } from "../../src/modules/media/service.js";
 import { sniff, svgRefusal } from "../../src/modules/media/sniff.js";
 import {
   diskStorage,
   MediaKeyError,
   MediaStorageError,
+  mediaStorageStatus,
   missingBucketSettings,
   s3Storage,
   storageFromEnv,
@@ -62,6 +73,8 @@ test("files are recognised by their bytes, not their names", () => {
       "video/webm",
     ],
     [text("%PDF-1.7\n%âãÏÓ\n"), "application/pdf"],
+    [text("﻿%PDF-1.4\n"), "application/pdf"],
+    [text("\r\n  %PDF-1.5\n"), "application/pdf"],
     [text('<svg xmlns="http://www.w3.org/2000/svg"/>'), "image/svg+xml"],
     [
       text(
@@ -101,6 +114,9 @@ test("files the library doesn't take are refused, named, with what to do", () =>
     [ascii("RIFF\0\0\0\0WAVEfmt "), /WAV/],
     [text("<!DOCTYPE html><html><body>hi</body></html>"), /HTML/],
     [text("just some notes in a text file"), /doesn't recognise/],
+    // A PDF signature anywhere but the start doesn't make a PDF.
+    [text("<p>not a pdf</p>\n%PDF-1.7\n"), /doesn't recognise/],
+    [text(`${"x".repeat(200)}%PDF-1.7`), /doesn't recognise/],
     [bytes(1, 2), /empty or truncated/],
   ];
   for (const [input, reason] of refused) {
@@ -125,7 +141,29 @@ test("SVGs with scripts, handlers or outside links are refused", () => {
     ['<svg><a href="javascript:alert(1)">x</a></svg>', /javascript/],
     ['<svg><image href="https://tracker.example/p.gif"/></svg>', /link/],
     ['<svg><use xlink:href="other.svg#icon"/></svg>', /link/],
-    ['<svg><a href="&#106;avascript:alert(1)">x</a></svg>', /link/],
+    // Character references inside a tag would spell names past the checks.
+    [
+      '<svg><a href="&#106;avascript:alert(1)">x</a></svg>',
+      /character reference/,
+    ],
+    [
+      '<svg><a h&#114;ef="https://x.example">x</a></svg>',
+      /character reference/,
+    ],
+    [
+      '<svg><a title="a > b" href="java&#x73;cript:alert(1)">x</a></svg>',
+      /character reference/,
+    ],
+    // Namespace prefixes would hide a script or an embedded document.
+    [
+      '<svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></svg>',
+      /namespace prefix/,
+    ],
+    [
+      '<svg xmlns:s="http://www.w3.org/2000/svg"><s:foreignObject><div/></s:foreignObject></svg>',
+      /namespace prefix/,
+    ],
+    ["<svg><x:anything/></svg>", /namespace prefix/],
     ['<svg><rect style="fill:url(https://x.example/a)"/></svg>', /link/],
     ["<svg><foreignObject><div/></foreignObject></svg>", /embedded/],
     ['<!DOCTYPE svg [<!ENTITY x "y">]><svg/>', /entity/],
@@ -211,7 +249,8 @@ test("images get upright, metadata-free WebP sizes, a placeholder and a colour",
   assert.equal(transparent.placeholder, null);
   assert.equal(transparent.color, null);
 
-  // An animated GIF is served as it is: its size, no WebP sizes.
+  // An animated GIF gets one animated WebP at its own width, every frame
+  // kept and its metadata left out.
   const frame = (background: string) =>
     sharp({ create: { width: 40, height: 30, channels: 3, background } })
       .png()
@@ -220,11 +259,19 @@ test("images get upright, metadata-free WebP sizes, a placeholder and a colour",
     join: { animated: true },
   })
     .gif()
+    .withMetadata({ exif: { IFD0: { Copyright: "Someone" } } })
     .toBuffer();
   const gif = await prepareImage("image/gif", animated);
   assert.equal(gif.width, 40);
   assert.equal(gif.height, 30);
-  assert.equal(gif.renditions.length, 0);
+  assert.equal(gif.renditions.length, 1);
+  const [moving] = gif.renditions;
+  assert.ok(moving);
+  assert.deepEqual([moving.width, moving.height], [40, 30]);
+  const movingMeta = await sharp(moving.data).metadata();
+  assert.equal(movingMeta.format, "webp");
+  assert.equal(movingMeta.pages, 2, "both frames");
+  assert.equal(movingMeta.exif, undefined, "no EXIF in the animation");
 
   // A damaged file is refused with a reason, not a crash.
   await assert.rejects(
@@ -340,34 +387,108 @@ test("bucket storage signs S3 requests, without a network", async () => {
   );
 });
 
-test("the environment picks the store; a half-set bucket fails loudly", () => {
+test("the environment picks the store; production uploads wait for a bucket or MEDIA_DIR", async () => {
   const base = {
     DATABASE_URL: "postgres://localhost/test",
     BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
     BETTER_AUTH_URL: "http://localhost:4300",
     APP_ORIGIN: "http://localhost:4300",
   };
+  // Development: the server's disk.
   const local = readEnvironment(base);
-  assert.equal(local.MEDIA_DIR, ".data/media");
-  assert.equal(storageFromEnv(local).kind, "disk");
+  assert.equal(local.MEDIA_DIR, undefined);
+  assert.deepEqual(mediaStorageStatus(local), {
+    ready: true,
+    kind: "disk",
+    problem: null,
+  });
+  assert.equal(storageFromEnv(local).storage.kind, "disk");
+
+  // Production without either: the server starts, uploads are refused.
+  const production = { ...base, NODE_ENV: "production" };
+  const bare = readEnvironment(production);
+  const unset = storageFromEnv(bare);
+  assert.equal(unset.status.ready, false);
+  assert.match(unset.status.problem ?? "", /S3_BUCKET.*MEDIA_DIR/);
+  const refusing = createMedia({} as Database, {
+    ...unset,
+    secret: "test-secret-with-at-least-thirty-two-characters",
+  });
+  await assert.rejects(
+    refusing.upload("someone", { filename: "a.png" }, text("x")),
+    (error: unknown) => {
+      assert.ok(error instanceof HTTPException);
+      assert.equal(error.status, 503);
+      assert.match(
+        error.message,
+        /^Media storage isn't set up\. Set S3_BUCKET/,
+      );
+      return true;
+    },
+  );
+  assert.throws(() => refusing.assertWritable(), HTTPException);
+  // An explicit folder (on a volume) is enough.
+  const folder = readEnvironment({ ...production, MEDIA_DIR: "/data/media" });
+  assert.equal(mediaStorageStatus(folder).ready, true);
+
+  // A half-set bucket no longer stops the server: uploads say what's missing.
   const half = readEnvironment({ ...base, S3_BUCKET: "media" });
   assert.deepEqual(missingBucketSettings(half), [
     "S3_ENDPOINT",
     "S3_ACCESS_KEY_ID",
     "S3_SECRET_ACCESS_KEY",
   ]);
-  assert.throws(() => storageFromEnv(half), /S3_ENDPOINT/);
-  const full = readEnvironment({
-    ...base,
+  const halfSet = storageFromEnv(half);
+  assert.equal(halfSet.status.ready, false);
+  assert.equal(halfSet.status.kind, "s3");
+  assert.match(halfSet.status.problem ?? "", /S3_ENDPOINT/);
+
+  // A Railway bucket: private, virtual-hosted by default, path-style when
+  // asked for either way.
+  const railway = {
+    ...production,
     S3_BUCKET: "media",
     S3_ENDPOINT: "https://storage.railway.app",
     S3_ACCESS_KEY_ID: "id",
     S3_SECRET_ACCESS_KEY: "secret",
-    S3_URL_STYLE: "virtual-hosted",
-  });
+  };
+  const full = readEnvironment({ ...railway, S3_URL_STYLE: "virtual-hosted" });
   assert.equal(full.S3_URL_STYLE, "virtual");
   assert.equal(full.S3_REGION, "auto");
-  assert.equal(storageFromEnv(full).kind, "s3");
+  assert.equal(full.S3_FORCE_PATH_STYLE, "false");
+  assert.deepEqual(mediaStorageStatus(full), {
+    ready: true,
+    kind: "s3",
+    problem: null,
+  });
+  const urlOfStored = async (env: Record<string, string>) => {
+    const { storage } = storageFromEnv(readEnvironment(env));
+    assert.equal(storage.kind, "s3");
+    const seen: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      seen.push(input instanceof Request ? input.url : String(input));
+      return new Response(null, { status: 200 });
+    };
+    try {
+      await storage.put(key("320.webp"), text("webp"), "image/webp");
+    } finally {
+      globalThis.fetch = original;
+    }
+    return seen[0];
+  };
+  assert.equal(
+    await urlOfStored(railway),
+    `https://media.storage.railway.app/${key("320.webp")}`,
+  );
+  assert.equal(
+    await urlOfStored({ ...railway, S3_FORCE_PATH_STYLE: "true" }),
+    `https://storage.railway.app/media/${key("320.webp")}`,
+  );
+  assert.equal(
+    await urlOfStored({ ...railway, S3_URL_STYLE: "path" }),
+    `https://storage.railway.app/media/${key("320.webp")}`,
+  );
 });
 
 test("pages point at library files by address, and those addresses are allowed", () => {
@@ -423,4 +544,137 @@ test("uploads skip the 1 MB limit; ranges are read like browsers send them", () 
   assert.equal(parseRange("bytes=5-1", 100), "invalid");
   assert.equal(parseRange("bytes=0-1,5-6", 100), "invalid");
   assert.equal(parseRange("items=0-1", 100), "invalid");
+});
+
+// A body that hands out `chunk`-sized pieces until `total`, counting what
+// was read, so tests can tell a refusal came before the rest was sent.
+function streamed(start: Uint8Array, total: number, chunk = 1024 * 1024) {
+  let sent = 0;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (sent >= total) return controller.close();
+        const size = Math.min(chunk, total - sent);
+        const piece = new Uint8Array(size);
+        if (sent === 0) piece.set(start.subarray(0, size));
+        sent += size;
+        controller.enqueue(piece);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { body, sent: () => sent };
+}
+const upload = (body: ReadableStream<Uint8Array>, length?: number) =>
+  new Request("http://localhost/api/admin/media", {
+    method: "POST",
+    body,
+    duplex: "half",
+    headers: length === undefined ? {} : { "content-length": String(length) },
+  } as RequestInit);
+const megabyte = 1024 * 1024;
+const jpegStart = bytes(0xff, 0xd8, 0xff, 0xe0, 0, 0x10);
+
+test("uploads over their kind's limit are refused before the rest is read", async () => {
+  const refusedWith = (status: number, message: RegExp) => (error: unknown) => {
+    assert.ok(error instanceof HTTPException);
+    assert.equal(error.status, status);
+    assert.match(error.message, message);
+    return true;
+  };
+
+  // A 25 MB JPEG says so up front: refused after its first megabyte.
+  const photo = streamed(jpegStart, 25 * megabyte);
+  await assert.rejects(
+    readUpload(upload(photo.body, 25 * megabyte)),
+    refusedWith(413, /^JPEG files can be up to 20 MB; this one is 25 MB/),
+  );
+  assert.ok(photo.sent() <= 2 * megabyte, `read ${photo.sent()} bytes`);
+
+  // Larger than any upload: refused before a byte is read.
+  const huge = streamed(jpegStart, 200 * megabyte);
+  await assert.rejects(
+    readUpload(upload(huge.body, 200 * megabyte)),
+    refusedWith(413, /^Files can be up to 100 MB/),
+  );
+  assert.ok(huge.sent() <= megabyte, `read ${huge.sent()} bytes`);
+
+  // Without a Content-Length, reading stops at the kind's limit.
+  const pdf = streamed(text("%PDF-1.7\n"), 90 * megabyte);
+  await assert.rejects(
+    readUpload(upload(pdf.body)),
+    refusedWith(413, /^PDF files can be up to 25 MB; this one is larger/),
+  );
+  assert.ok(pdf.sent() <= 27 * megabyte, `read ${pdf.sent()} bytes`);
+
+  // Files within their limit arrive whole, with or without a length.
+  const small = streamed(jpegStart, 3 * megabyte + 17, 64 * 1024);
+  const read = await readUpload(upload(small.body, 3 * megabyte + 17));
+  assert.equal(read.length, 3 * megabyte + 17);
+  assert.deepEqual([...read.subarray(0, 6)], [...jpegStart]);
+  const unsized = streamed(jpegStart, 5000, 1000);
+  assert.equal((await readUpload(upload(unsized.body))).length, 5000);
+  const tiny = await readUpload(
+    new Request("http://localhost/", { method: "POST", body: "<svg/>" }),
+  );
+  assert.equal(new TextDecoder().decode(tiny), "<svg/>");
+});
+
+test("HEAD answers with a file's headers without opening it", async () => {
+  let reads = 0;
+  const fakeMedia = {
+    open: async (_id: string, file: string) => ({
+      row: { revision: "a1b2c3d4", visibility: "public", filename: "a.jpg" },
+      key: key("1920.webp"),
+      mime: "image/webp",
+      size: 1234,
+      file,
+    }),
+    read: async () => {
+      reads++;
+      return new Response("x".repeat(1234)).body;
+    },
+  } as unknown as Media;
+  const app = mediaRoutes({} as Auth, fakeMedia);
+  const path = `/media/${id}/original.jpg`;
+
+  const head = await app.request(path, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-length"), "1234");
+  assert.equal(head.headers.get("content-type"), "image/webp");
+  assert.equal(await head.text(), "");
+  const part = await app.request(path, {
+    method: "HEAD",
+    headers: { range: "bytes=0-99" },
+  });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), "bytes 0-99/1234");
+  assert.equal(part.headers.get("content-length"), "100");
+  assert.equal(reads, 0, "HEAD opened no file");
+
+  const get = await app.request(path);
+  assert.equal(get.status, 200);
+  assert.equal((await get.text()).length, 1234);
+  assert.equal(reads, 1);
+});
+
+test("image work runs two at a time", async () => {
+  const limit = limitConcurrency(2);
+  let active = 0;
+  let most = 0;
+  const results = await Promise.all(
+    [1, 2, 3, 4, 5].map((value) =>
+      limit(async () => {
+        active++;
+        most = Math.max(most, active);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        active--;
+        if (value === 3) throw new Error("three");
+        return value;
+      }).catch((error: Error) => error.message),
+    ),
+  );
+  assert.deepEqual(results, [1, 2, "three", 4, 5]);
+  assert.equal(most, 2);
+  assert.equal(active, 0);
 });

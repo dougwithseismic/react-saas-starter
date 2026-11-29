@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
+import type { MediaStorageStatus } from "@repo/contracts";
 import { AwsClient } from "aws4fetch";
 import type { Environment } from "../../config/env.js";
 
@@ -158,28 +159,73 @@ export function s3Storage(
   };
 }
 
+type StorageEnv = Pick<
+  Environment,
+  | "NODE_ENV"
+  | "MEDIA_DIR"
+  | "S3_BUCKET"
+  | "S3_ENDPOINT"
+  | "S3_ACCESS_KEY_ID"
+  | "S3_SECRET_ACCESS_KEY"
+>;
+
 /** The bucket's settings missing while S3_BUCKET is set. */
-export function missingBucketSettings(env: Environment) {
+export function missingBucketSettings(env: StorageEnv) {
   if (!env.S3_BUCKET) return [];
   return (
     ["S3_ENDPOINT", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const
   ).filter((name) => !env[name]);
 }
 
-/** The bucket when S3_BUCKET is set, otherwise MEDIA_DIR on disk. */
-export function storageFromEnv(env: Environment): MediaStorage {
-  if (!env.S3_BUCKET) return diskStorage(env.MEDIA_DIR);
-  const missing = missingBucketSettings(env);
-  if (missing.length)
-    throw new Error(
-      `S3_BUCKET is set but ${missing.join(", ")} ${missing.length === 1 ? "isn't" : "aren't"}; set them or unset S3_BUCKET to keep uploads on disk`,
-    );
-  return s3Storage({
+/** Where uploads are kept on disk when MEDIA_DIR isn't set. */
+export const defaultMediaDir = ".data/media";
+
+/**
+ * Whether uploads can be kept. A bucket needs its endpoint and keys; disk is
+ * fine in development and tests, but in production only once MEDIA_DIR is
+ * set, as a deploy's own disk is usually replaced by the next deploy. While
+ * it isn't ready, uploads are refused and the rest of the site carries on.
+ */
+export function mediaStorageStatus(env: StorageEnv): MediaStorageStatus {
+  if (env.S3_BUCKET) {
+    const missing = missingBucketSettings(env);
+    if (!missing.length) return { ready: true, kind: "s3", problem: null };
+    const one = missing.length === 1;
+    return {
+      ready: false,
+      kind: "s3",
+      problem: `S3_BUCKET is set but ${missing.join(", ")} ${one ? "isn't" : "aren't"}: set ${one ? "it" : "them"} on the server, or unset S3_BUCKET.`,
+    };
+  }
+  if (env.NODE_ENV === "production" && !env.MEDIA_DIR)
+    return {
+      ready: false,
+      kind: "disk",
+      problem:
+        "Set S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY on the server for a bucket (a Railway Bucket, S3 or R2), or MEDIA_DIR for a folder on a persistent volume.",
+    };
+  return { ready: true, kind: "disk", problem: null };
+}
+
+/**
+ * The bucket when S3_BUCKET is set with its endpoint and keys, otherwise the
+ * folder on disk (MEDIA_DIR, else .data/media), with whether uploads can be
+ * kept there.
+ */
+export function storageFromEnv(env: Environment): {
+  storage: MediaStorage;
+  status: MediaStorageStatus;
+} {
+  const status = mediaStorageStatus(env);
+  if (status.kind === "disk" || !status.ready)
+    return { storage: diskStorage(env.MEDIA_DIR ?? defaultMediaDir), status };
+  const storage = s3Storage({
     endpoint: env.S3_ENDPOINT ?? "",
-    bucket: env.S3_BUCKET,
+    bucket: env.S3_BUCKET ?? "",
     accessKeyId: env.S3_ACCESS_KEY_ID ?? "",
     secretAccessKey: env.S3_SECRET_ACCESS_KEY ?? "",
     region: env.S3_REGION,
-    urlStyle: env.S3_URL_STYLE,
+    urlStyle: env.S3_FORCE_PATH_STYLE === "true" ? "path" : env.S3_URL_STYLE,
   });
+  return { storage, status };
 }

@@ -30,15 +30,43 @@ const empty: PreparedImage = {
 const hex = (value: number) => value.toString(16).padStart(2, "0");
 
 /**
+ * Runs at most `size` tasks at once; the rest wait their turn. A finished
+ * task hands its place straight to the next one waiting.
+ */
+export function limitConcurrency(size: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active < size) active++;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}
+
+// Decoding a large photo takes hundreds of megabytes; two at a time keeps
+// a burst of uploads from exhausting the server's memory.
+const imageWork = limitConcurrency(2);
+
+/**
  * Reads a raster image's size and writes its WebP sizes (PRD 75): each of
  * 320, 640, 960, 1280 and 1920 px narrower than the original, and the
  * original's own width when under 1920, so nothing is upscaled. Turned
  * upright by its EXIF orientation, with every bit of metadata (location,
  * camera) left out. Opaque images also get a tiny blurred placeholder and
- * their dominant colour. Animated GIFs and WebPs keep only their size:
- * they're served as uploaded.
+ * their dominant colour. Animated GIFs and WebPs get one animated WebP at
+ * their own width (up to 1920), also without metadata.
  */
-export async function prepareRaster(input: Uint8Array): Promise<PreparedImage> {
+export function prepareRaster(input: Uint8Array): Promise<PreparedImage> {
+  return imageWork(() => processRaster(input));
+}
+
+async function processRaster(input: Uint8Array): Promise<PreparedImage> {
   const options = {
     limitInputPixels: mediaLimits.pixels,
     failOn: "error" as const,
@@ -60,7 +88,7 @@ export async function prepareRaster(input: Uint8Array): Promise<PreparedImage> {
     throw new UnreadableImageError(
       "This image has no size; it may be damaged.",
     );
-  if ((meta.pages ?? 1) > 1) return { ...empty, width, height };
+  if ((meta.pages ?? 1) > 1) return animated(input, options, width, height);
 
   try {
     // Decode, turn upright and shrink to the largest size once; every size,
@@ -112,6 +140,36 @@ export async function prepareRaster(input: Uint8Array): Promise<PreparedImage> {
   } catch {
     throw new UnreadableImageError(
       "This image couldn't be processed; it may be damaged. Export it again and upload that.",
+    );
+  }
+}
+
+// Every frame, re-encoded as one animated WebP no wider than 1920: the
+// public file, without the original's metadata. The pixel limit counts all
+// the frames together.
+async function animated(
+  input: Uint8Array,
+  options: { limitInputPixels: number; failOn: "error" },
+  width: number,
+  height: number,
+): Promise<PreparedImage> {
+  try {
+    const { data, info } = await sharp(input, { ...options, animated: true })
+      .resize({ width: Math.min(width, 1920), withoutEnlargement: true })
+      .webp({ quality: 78, effort: 4 })
+      .toBuffer({ resolveWithObject: true });
+    const frame = { width: info.width, height: info.pageHeight ?? info.height };
+    return {
+      ...empty,
+      width,
+      height,
+      renditions: [{ ...frame, bytes: info.size, data }],
+    };
+  } catch (error) {
+    throw new UnreadableImageError(
+      error instanceof Error && /pixel limit/i.test(error.message)
+        ? "This animation is too large to process: keep its frames under 100 megapixels in all (fewer frames, or smaller ones)."
+        : "This animation couldn't be processed; it may be damaged. Export it again and upload that.",
     );
   }
 }

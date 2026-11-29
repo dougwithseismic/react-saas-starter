@@ -110,7 +110,7 @@ export function apiRoutes(
     webhooks = createWebhooks(db),
     forms = createForms(db, { events }),
     media = createMedia(db, {
-      storage: storageFromEnv(env),
+      ...storageFromEnv(env),
       secret: env.BETTER_AUTH_SECRET,
       publicUrl: env.S3_PUBLIC_URL,
       logger: createLogger(env),

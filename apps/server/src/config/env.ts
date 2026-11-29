@@ -217,11 +217,13 @@ export const environmentSchema = z.object({
   ),
   // The media library (PRD 75). With S3_BUCKET set, uploads go to that
   // S3-compatible bucket (Railway Buckets, S3, R2, MinIO) and the four
-  // settings before S3_REGION are needed; unset, they're kept in MEDIA_DIR,
-  // which only suits development or a server with a persistent volume.
+  // settings before S3_REGION are needed. Unset, they're kept in MEDIA_DIR
+  // (.data/media when unset), which only suits development or a server with
+  // a persistent volume: in production, uploads are refused until S3_BUCKET
+  // or MEDIA_DIR is set (see mediaStorageStatus).
   MEDIA_DIR: z.preprocess(
     (value) => (value === "" ? undefined : value),
-    z.string().min(1).default(".data/media"),
+    z.string().min(1).optional(),
   ),
   S3_BUCKET: z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -250,9 +252,15 @@ export const environmentSchema = z.object({
       value === "" ? undefined : value === "virtual-hosted" ? "virtual" : value,
     z.enum(["virtual", "path"]).default("virtual"),
   ),
+  // The same as S3_URL_STYLE=path, as some providers' guides name it.
+  S3_FORCE_PATH_STYLE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["true", "false"]).default("false"),
+  ),
   // The bucket's public address (a CDN or the bucket's public URL), when it
-  // has one: pages then load images from there. Unset, the API serves them
-  // at /media/... .
+  // has one: pages then load the WebP sizes and videos from there. SVGs and
+  // PDFs always come through the API at /media/..., with its sandboxing
+  // headers, as everything does while this is unset.
   S3_PUBLIC_URL: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.url().optional(),
