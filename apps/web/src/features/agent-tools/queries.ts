@@ -1,6 +1,7 @@
 import {
   type AgentToolCallResult,
   adminAgentToolListSchema,
+  agentProposalListSchema,
   agentToolCallLogSchema,
   agentToolCallResultSchema,
   agentToolListSchema,
@@ -33,6 +34,15 @@ export const agentToolCallsOptions = queryOptions({
     api(
       "/api/admin/agent-tools/calls?limit=50",
       agentToolCallLogSchema,
+      signal,
+    ),
+});
+export const agentProposalsOptions = queryOptions({
+  queryKey: [...agentToolsKey, "proposals"],
+  queryFn: ({ signal }) =>
+    api(
+      "/api/admin/agent-tools/proposals?limit=30",
+      agentProposalListSchema,
       signal,
     ),
 });

@@ -93,7 +93,13 @@ export const adminSections = [
     count: "affiliates",
   },
   { to: "/admin/docs", label: "Docs", icon: BookOpen, count: null },
-  { to: "/admin/agents", label: "Agents", icon: Bot, count: null },
+  // Only shown while proposals wait for a decision.
+  {
+    to: "/admin/agents",
+    label: "Agents",
+    icon: Bot,
+    count: "pendingProposals",
+  },
   { to: "/admin/audit", label: "Audit", icon: ScrollText, count: null },
 ] as const satisfies readonly {
   to: string;
@@ -250,7 +256,9 @@ export function AdminShell() {
             <nav aria-label="Admin sections" className="grid">
               {adminSections.map((item) => {
                 const Icon = item.icon;
-                const count = item.count ? overview.data?.[item.count] : null;
+                const value = item.count ? overview.data?.[item.count] : null;
+                const waiting = item.count === "pendingProposals";
+                const count = waiting && !value ? null : value;
                 return (
                   <PanelRow
                     key={item.to}
@@ -261,8 +269,10 @@ export function AdminShell() {
                     trailing={
                       count != null ? (
                         <Badge
-                          variant="count"
-                          className="text-muted-foreground"
+                          variant={waiting ? "warning" : "count"}
+                          className={
+                            waiting ? undefined : "text-muted-foreground"
+                          }
                         >
                           {count}
                         </Badge>

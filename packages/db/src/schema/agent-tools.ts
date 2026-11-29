@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -16,6 +17,8 @@ const at = (name: string) => timestamp(name, { withTimezone: true });
 export const agentToolSettings = pgTable("agent_tool_settings", {
   name: text("name").primaryKey(),
   enabled: boolean("enabled").notNull(),
+  // An enabled tool that writes queues each call for an admin (PRD 51).
+  requiresApproval: boolean("requires_approval").default(false).notNull(),
   // Replaces the description in code when set.
   description: text("description"),
   updatedBy: text("updated_by").references(() => user.id, {
@@ -46,5 +49,35 @@ export const agentToolCalls = pgTable(
   (t) => [
     index("agent_tool_calls_created_idx").on(t.createdAt),
     index("agent_tool_calls_tool_created_idx").on(t.tool, t.createdAt),
+  ],
+);
+
+// A call to a tool in approval mode (PRD 51), stored with its input until an
+// admin approves (the tool then runs as them) or declines it. Pending rows
+// older than 7 days read as expired.
+export const agentToolProposals = pgTable(
+  "agent_tool_proposals",
+  {
+    id: text("id").primaryKey(),
+    tool: text("tool").notNull(),
+    input: jsonb("input").$type<Record<string, unknown>>().notNull(),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    source: text("source").notNull(),
+    // pending, approved, declined or failed.
+    status: text("status").notNull(),
+    result: jsonb("result"),
+    errorCode: text("error_code"),
+    errorMessage: text("error_message"),
+    reason: text("reason"),
+    decidedBy: text("decided_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    decidedAt: at("decided_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("agent_tool_proposals_status_created_idx").on(t.status, t.createdAt),
   ],
 );

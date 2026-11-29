@@ -1,13 +1,19 @@
 /*
  * Admin → Agents: the tools agents can call on this app, over WebMCP in the
- * browser and the MCP endpoint. Admins switch tools on and off, reword them,
- * try them and watch the calls. The server enforces all of it.
+ * browser and the MCP endpoint. Admins switch tools on and off (or make a
+ * tool that writes wait for their approval), approve or decline what agents
+ * propose, reword tools, try them and watch the calls. The server enforces
+ * all of it.
  */
 import {
   type AdminAgentTool,
+  type AgentProposal,
   type AgentToolAudience,
   type AgentToolCallResult,
+  type AgentToolMode,
   adminAgentToolSchema,
+  agentProposalLimits,
+  agentProposalSchema,
   agentToolLimits,
 } from "@repo/contracts";
 import {
@@ -15,6 +21,8 @@ import {
   Button,
   Feedback,
   PanelSection,
+  Segmented,
+  SegmentedItem,
   Sparkline,
   Switch,
   Table,
@@ -34,6 +42,7 @@ import { post } from "../../lib/api";
 import { useWebMcp } from "../agent-tools/provider";
 import {
   adminAgentToolsOptions,
+  agentProposalsOptions,
   agentToolCallsOptions,
   agentToolStatsOptions,
   agentToolsKey,
@@ -41,6 +50,7 @@ import {
 } from "../agent-tools/queries";
 import { count, shortDay } from "../experiments/queries";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
+import { overviewOptions } from "./queries";
 
 const audienceCopy: Record<AgentToolAudience, string> = {
   public: "Anyone",
@@ -298,6 +308,281 @@ function RecentCalls() {
   );
 }
 
+const modeCopy: Record<AgentToolMode, { label: string; help: string }> = {
+  off: { label: "Off", help: "Agents can't see or call it." },
+  approval: {
+    label: "Approval",
+    help: "Agents can call it, but nothing happens until you approve.",
+  },
+  on: { label: "On", help: "Agents' calls run straight away." },
+};
+
+/** Off, approval or on for a tool that writes; a switch for one that reads. */
+function ModeControl({
+  tool,
+  update,
+  className,
+}: {
+  tool: AdminAgentTool;
+  update: ReturnType<typeof useUpdateTool>;
+  className?: string;
+}) {
+  if (!tool.writes)
+    return (
+      <Switch
+        aria-label={`Enable ${tool.name}`}
+        checked={tool.enabled}
+        disabled={update.isPending}
+        onCheckedChange={(enabled) =>
+          update.mutate({ name: tool.name, change: { enabled } })
+        }
+      />
+    );
+  return (
+    <Segmented
+      type="single"
+      aria-label={`What ${tool.name} does when an agent calls it`}
+      value={tool.mode}
+      disabled={update.isPending}
+      className={className}
+      onValueChange={(value) =>
+        value &&
+        value !== tool.mode &&
+        update.mutate({
+          name: tool.name,
+          change: { mode: value as AgentToolMode },
+        })
+      }
+    >
+      {(["off", "approval", "on"] as const).map((mode) => (
+        <SegmentedItem
+          key={mode}
+          value={mode}
+          title={modeCopy[mode].help}
+          className="px-2"
+        >
+          {modeCopy[mode].label}
+        </SegmentedItem>
+      ))}
+    </Segmented>
+  );
+}
+
+const proposalStatus: Record<
+  AgentProposal["status"],
+  {
+    label: string;
+    variant: "tint" | "neutral" | "warning" | "destructive" | "success";
+  }
+> = {
+  pending: { label: "Waiting", variant: "warning" },
+  approved: { label: "Approved", variant: "success" },
+  declined: { label: "Declined", variant: "neutral" },
+  failed: { label: "Failed", variant: "destructive" },
+  expired: { label: "Expired", variant: "neutral" },
+};
+
+/** An input value as one readable line. */
+function inputValue(value: unknown) {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value);
+}
+
+function useDecide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      decision,
+      reason,
+    }: {
+      id: string;
+      decision: "approve" | "decline";
+      reason?: string;
+    }) =>
+      post(
+        `/api/admin/agent-tools/proposals/${encodeURIComponent(id)}/${decision}`,
+        agentProposalSchema,
+        decision === "decline" ? { reason: reason || null } : {},
+      ),
+    // The proposal list, the call log and the counts all move, and the
+    // sidebar's waiting count.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: agentToolsKey }),
+        queryClient.invalidateQueries({ queryKey: overviewOptions.queryKey }),
+      ]),
+  });
+}
+
+function PendingProposal({ proposal }: { proposal: AgentProposal }) {
+  const decide = useDecide();
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
+  const entries = Object.entries(proposal.input);
+  return (
+    <li className="grid gap-3 rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <span className="font-[550] text-foreground">{proposal.toolTitle}</span>
+        <code className="font-mono text-[11px] text-(--fr-text-muted)">
+          {proposal.tool}
+        </code>
+        <span className="text-(--fr-text-muted)">
+          {proposal.user?.email ?? "Signed out"} ·{" "}
+          {proposal.source === "mcp" ? "MCP" : "Browser / API"} ·{" "}
+          {when(proposal.createdAt)}
+        </span>
+      </div>
+      {entries.length > 0 && (
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-md bg-input px-3 py-2">
+          {entries.map(([key, value]) => (
+            <div key={key} className="contents">
+              <dt className="font-mono text-[11px] text-(--fr-text-muted) leading-5">
+                {key}
+              </dt>
+              <dd className="break-words text-foreground leading-5">
+                {inputValue(value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {declining ? (
+        <form
+          className="grid gap-2.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            decide.mutate({
+              id: proposal.id,
+              decision: "decline",
+              reason: reason.trim(),
+            });
+          }}
+        >
+          <Textarea
+            aria-label="Why (optional, the agent sees it)"
+            placeholder="Why not? (optional, the agent sees it)"
+            rows={2}
+            maxLength={agentProposalLimits.reasonMax}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <div className="flex gap-2.5">
+            <Button type="submit" variant="danger" disabled={decide.isPending}>
+              Decline
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={decide.isPending}
+              onClick={() => setDeclining(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            disabled={decide.isPending}
+            onClick={() =>
+              decide.mutate({ id: proposal.id, decision: "approve" })
+            }
+          >
+            <Check aria-hidden />
+            Approve and run
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={decide.isPending}
+            onClick={() => setDeclining(true)}
+          >
+            Decline
+          </Button>
+          <span className="text-(--fr-text-muted)">
+            Runs as you · expires {when(proposal.expiresAt)}
+          </span>
+        </div>
+      )}
+      <Feedback error={decide.error?.message} />
+    </li>
+  );
+}
+
+function Proposals() {
+  const proposals = useQuery(agentProposalsOptions);
+  if (proposals.isError)
+    return (
+      <QueryError error={proposals.error} retry={() => proposals.refetch()} />
+    );
+  if (!proposals.data) return null;
+  const pending = proposals.data.proposals.filter(
+    (proposal) => proposal.status === "pending",
+  );
+  const decided = proposals.data.proposals
+    .filter((proposal) => proposal.status !== "pending")
+    .slice(0, 8);
+  return (
+    <section aria-label="Proposals" className="grid gap-3">
+      <div className="flex items-center gap-2.5">
+        <h2 className="font-[550] text-foreground">Proposals</h2>
+        {proposals.data.pending > 0 && (
+          <Badge variant="warning">{proposals.data.pending} waiting</Badge>
+        )}
+        <span className="text-(--fr-text-muted)">
+          Calls to tools set to Approval wait here for{" "}
+          {agentProposalLimits.days} days
+        </span>
+      </div>
+      {pending.length === 0 && decided.length === 0 ? (
+        <p className="text-muted-foreground">
+          Nothing to approve. Set a tool that writes to{" "}
+          <span className="text-foreground">Approval</span> and agents' calls to
+          it wait here until you decide.
+        </p>
+      ) : (
+        <>
+          {pending.length > 0 ? (
+            <ul className="grid gap-2.5">
+              {pending.map((proposal) => (
+                <PendingProposal key={proposal.id} proposal={proposal} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Nothing waiting for you.</p>
+          )}
+          {decided.length > 0 && (
+            <ul aria-label="Decided" className="grid">
+              {decided.map((proposal) => (
+                <li
+                  key={proposal.id}
+                  className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-border border-t py-2"
+                >
+                  <Badge variant={proposalStatus[proposal.status].variant}>
+                    {proposalStatus[proposal.status].label}
+                  </Badge>
+                  <span className="text-foreground">{proposal.toolTitle}</span>
+                  <span className="text-(--fr-text-muted)">
+                    {proposal.user?.email ?? "Signed out"}
+                    {proposal.decidedBy &&
+                      ` · ${proposal.status === "declined" ? "declined" : "approved"} by ${proposal.decidedBy.name}`}{" "}
+                    · {when(proposal.decidedAt ?? proposal.createdAt)}
+                  </span>
+                  {(proposal.error || proposal.reason) && (
+                    <span className="basis-full text-muted-foreground">
+                      {proposal.error?.message ?? proposal.reason}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function useUpdateTool() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -306,7 +591,11 @@ function useUpdateTool() {
       change,
     }: {
       name: string;
-      change: { enabled?: boolean; description?: string | null };
+      change: {
+        enabled?: boolean;
+        mode?: AgentToolMode;
+        description?: string | null;
+      };
     }) =>
       post(
         `/api/admin/agent-tools/${encodeURIComponent(name)}`,
@@ -442,16 +731,14 @@ function ToolInspector({
         </Fact>
         <Fact label="Last call">{when(tool.lastCalledAt)}</Fact>
         <div className="flex min-h-10 items-center justify-between gap-2.5 pr-2.5 pl-2.5">
-          <span className="text-label">Enabled</span>
-          <Switch
-            aria-label={`Enable ${tool.name}`}
-            checked={tool.enabled}
-            disabled={update.isPending}
-            onCheckedChange={(enabled) =>
-              update.mutate({ name: tool.name, change: { enabled } })
-            }
-          />
+          <span className="text-label">{tool.writes ? "Mode" : "Enabled"}</span>
+          <ModeControl tool={tool} update={update} className="w-auto" />
         </div>
+        {tool.writes && (
+          <p className="px-2.5 pb-1 text-muted-foreground">
+            {modeCopy[tool.mode].help}
+          </p>
+        )}
       </PanelSection>
       <PanelSection title="Description">
         <form
@@ -546,6 +833,7 @@ export default function AdminAgentsPage() {
           ) : (
             <>
               <div className="grid gap-6 p-5">
+                <Proposals />
                 <Metrics />
                 <Connection
                   mcpPath={list.data.mcpPath}
@@ -556,8 +844,8 @@ export default function AdminAgentsPage() {
                 <div className="flex items-center gap-2.5 px-5 py-2.5">
                   <h2 className="font-[550] text-foreground">Tools</h2>
                   <span className="text-(--fr-text-muted)">
-                    Tools that write start off. Changes apply on the next
-                    listing.
+                    Tools that write start off; Approval makes agents ask first.
+                    Changes apply on the next listing.
                   </span>
                 </div>
                 <Table>
@@ -574,7 +862,7 @@ export default function AdminAgentsPage() {
                       <TableHead className="text-right max-md:hidden">
                         Errors
                       </TableHead>
-                      <TableHead className="w-20 text-right">Enabled</TableHead>
+                      <TableHead className="text-right">Mode</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -614,16 +902,10 @@ export default function AdminAgentsPage() {
                           onClick={(event) => event.stopPropagation()}
                           onKeyDown={(event) => event.stopPropagation()}
                         >
-                          <Switch
-                            aria-label={`Enable ${tool.name}`}
-                            checked={tool.enabled}
-                            disabled={update.isPending}
-                            onCheckedChange={(enabled) =>
-                              update.mutate({
-                                name: tool.name,
-                                change: { enabled },
-                              })
-                            }
+                          <ModeControl
+                            tool={tool}
+                            update={update}
+                            className="ml-auto w-auto"
                           />
                         </TableCell>
                       </SelectableRow>

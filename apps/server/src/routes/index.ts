@@ -13,6 +13,7 @@ import {
 import type { Affiliates } from "../modules/affiliates/service.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { createAgentTools } from "../modules/agent-tools/service.js";
+import { alertProposal } from "../modules/alerts/producers.js";
 import { alertRoutes } from "../modules/alerts/routes.js";
 import { type Alerts, createAlerts } from "../modules/alerts/service.js";
 import {
@@ -49,7 +50,10 @@ import { healthRoutes } from "../modules/health/routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
 import { pageRuleRoutes } from "../modules/personalisation/routes.js";
-import { createPageRules } from "../modules/personalisation/service.js";
+import {
+  createPageRules,
+  type PageRules,
+} from "../modules/personalisation/service.js";
 import {
   createSiteSettings,
   type SiteSettingsStore,
@@ -82,6 +86,7 @@ export function apiRoutes(
     audience = createAudience(db, env, { logger: createLogger(env) }),
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
+    pageRules = createPageRules(db),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -94,6 +99,7 @@ export function apiRoutes(
     audience?: Audience;
     attribution?: Attribution;
     alerts?: Alerts;
+    pageRules?: PageRules;
   } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
@@ -108,7 +114,7 @@ export function apiRoutes(
     .route("/api", auditRoutes(auth, audit))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
-    .route("/api", pageRuleRoutes(auth, createPageRules(db), env))
+    .route("/api", pageRuleRoutes(auth, pageRules, env))
     .route(
       "/api",
       pageRoutes(auth, pages, site, redirects, {
@@ -144,12 +150,14 @@ export function apiRoutes(
             billing,
             experiments,
             pages,
+            pageRules,
             handbook,
           },
           {
             logger: createLogger(env),
             mcpUrl: env.MCP_URL,
             onWrite: auditAgentToolWrites(audit),
+            onProposal: (proposal) => alertProposal(alerts, proposal),
           },
         ),
         env,

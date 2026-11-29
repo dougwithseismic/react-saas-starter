@@ -2,6 +2,10 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   adminAgentToolListSchema,
   adminAgentToolSchema,
+  agentProposalDeclineSchema,
+  agentProposalListSchema,
+  agentProposalQuerySchema,
+  agentProposalSchema,
   agentToolCallInputSchema,
   agentToolCallLogQuerySchema,
   agentToolCallLogSchema,
@@ -37,6 +41,7 @@ const tags = ["Agent tools"];
 const nameParams = z.object({ name: agentToolNameSchema });
 // Unknown names get the call's own 404 shape from the service.
 const callParams = z.object({ name: z.string().min(1).max(100) });
+const proposalParams = z.object({ proposalId: z.string().min(1).max(200) });
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
   403: errorResponse("Only admins can open the admin panel"),
@@ -348,5 +353,91 @@ export function agentToolRoutes(
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/agent-tools/proposals",
+        tags,
+        security: signedIn,
+        request: { query: agentProposalQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Calls to tools in approval mode, newest first: pending ones, decided ones (approved, declined, failed, expired), or both, with how many are waiting",
+            content: json(agentProposalListSchema),
+          },
+          400: errorResponse("The query is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await agentTools.proposals(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/agent-tools/proposals/{proposalId}/approve",
+        tags,
+        security: signedIn,
+        request: { params: proposalParams },
+        responses: {
+          200: {
+            description:
+              "Runs the tool as you with the input the agent sent. The proposal comes back approved with the tool's result, or failed with its error.",
+            content: json(agentProposalSchema),
+          },
+          404: errorResponse("No such proposal"),
+          409: errorResponse("Already decided, or expired"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const session = c.get("session");
+        const headers = c.req.raw.headers;
+        return c.json(
+          await agentTools.approve(c.req.valid("param").proposalId, {
+            session,
+            headers,
+            ip: headers.get(CLIENT_IP_HEADER) ?? "unknown",
+          }),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/agent-tools/proposals/{proposalId}/decline",
+        tags,
+        security: signedIn,
+        request: {
+          params: proposalParams,
+          body: { required: false, content: json(agentProposalDeclineSchema) },
+        },
+        responses: {
+          200: {
+            description: "Declines the proposal; the tool never runs.",
+            content: json(agentProposalSchema),
+          },
+          400: errorResponse("The reason is too long"),
+          404: errorResponse("No such proposal"),
+          409: errorResponse("Already decided, or expired"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const body = c.req.valid("json") as
+          | { reason?: string | null }
+          | undefined;
+        return c.json(
+          await agentTools.decline(
+            c.req.valid("param").proposalId,
+            c.get("session").user.id,
+            body?.reason ?? null,
+          ),
+          200,
+        );
+      },
     );
 }

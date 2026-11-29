@@ -2,6 +2,16 @@
 
 ## 2026-11-29
 
+### Let agents run your tests, with you approving each change (PRD 51) · New
+- Any tool that changes something can now be set to Approval: an agent (Claude, Cursor or any MCP
+  client) asks, you see exactly what it wants to do, and nothing happens until you approve.
+- Agents can draft a test from one change (a new headline, button label or pricing highlight),
+  start it, read the results and keep showing the winner to the audience it won.
+- You get an alert when something is waiting, the sidebar shows how many, and every decision is
+  in the audit log. Approved changes run as you.
+- Try it: Admin → Agents, set "Create experiment" to Approval, then ask your agent to test a new
+  headline.
+
 ### Site pages are ready to use sooner (PRD 50) · Improved
 - Pages arrive drawn by the server, and the browser now picks them up as they are instead of
   drawing them a second time, so buttons and menus respond sooner, most of all on slower phones.

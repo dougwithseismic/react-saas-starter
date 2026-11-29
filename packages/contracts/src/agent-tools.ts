@@ -18,6 +18,19 @@ export const agentToolLimits = {
   logPageSize: 100,
 } as const;
 
+// What a tool that writes does when an agent calls it (PRD 51): nothing (off),
+// queue the call for an admin to approve (approval), or run it (on).
+export const agentToolModes = ["off", "approval", "on"] as const;
+export const agentToolModeSchema = z.enum(agentToolModes);
+export type AgentToolMode = (typeof agentToolModes)[number];
+
+export const agentProposalLimits = {
+  // A proposal nobody decided within this many days expires.
+  days: 7,
+  reasonMax: 500,
+  pageSize: 100,
+} as const;
+
 // MCP tool annotations. WebMCP has readOnlyHint and consequentialHint; the
 // browser marks every tool that isn't read-only as consequential.
 export const agentToolAnnotationsSchema = z.object({
@@ -82,6 +95,8 @@ export const agentToolSourceSchema = z.enum(agentToolSources);
 
 export const adminAgentToolSchema = agentToolDescriptorSchema.extend({
   enabled: z.boolean(),
+  // off, approval or on; read-only tools are only ever off or on.
+  mode: agentToolModeSchema,
   // Tools that write start disabled until an admin turns them on.
   writes: z.boolean(),
   defaultDescription: z.string(),
@@ -104,6 +119,8 @@ export type AdminAgentToolList = z.infer<typeof adminAgentToolListSchema>;
 export const agentToolSettingUpdateSchema = z
   .object({
     enabled: z.boolean().optional(),
+    // Takes precedence over enabled. approval is for tools that write.
+    mode: agentToolModeSchema.optional(),
     // null or "" goes back to the description in code.
     description: z
       .string()
@@ -113,8 +130,11 @@ export const agentToolSettingUpdateSchema = z
       .optional(),
   })
   .refine(
-    (value) => value.enabled !== undefined || value.description !== undefined,
-    "Change enabled or the description",
+    (value) =>
+      value.enabled !== undefined ||
+      value.mode !== undefined ||
+      value.description !== undefined,
+    "Change the mode or the description",
   );
 export type AgentToolSettingUpdate = z.infer<
   typeof agentToolSettingUpdateSchema
@@ -164,3 +184,68 @@ export const agentToolStatsSchema = z.object({
   }),
 });
 export type AgentToolStats = z.infer<typeof agentToolStatsSchema>;
+
+// Proposals (PRD 51): a call to a tool in approval mode, waiting for an admin.
+export const agentProposalStatuses = [
+  "pending",
+  "approved",
+  "declined",
+  "failed",
+  "expired",
+] as const;
+export const agentProposalStatusSchema = z.enum(agentProposalStatuses);
+export type AgentProposalStatus = (typeof agentProposalStatuses)[number];
+
+const proposalPerson = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+});
+export const agentProposalSchema = z.object({
+  id: z.string(),
+  tool: z.string(),
+  toolTitle: z.string(),
+  input: z.record(z.string(), z.unknown()),
+  // Who asked: the user the agent acts for.
+  user: proposalPerson.nullable(),
+  source: agentToolSourceSchema,
+  status: agentProposalStatusSchema,
+  // The tool's result once approved, or why it failed.
+  result: z.unknown().nullable(),
+  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+  reason: z.string().nullable(),
+  decidedBy: proposalPerson.nullable(),
+  decidedAt: z.string().nullable(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+});
+export type AgentProposal = z.infer<typeof agentProposalSchema>;
+export const agentProposalListSchema = z.object({
+  proposals: z.array(agentProposalSchema),
+  // Waiting for a decision, whatever the filter.
+  pending: z.number().int(),
+});
+export type AgentProposalList = z.infer<typeof agentProposalListSchema>;
+export const agentProposalQuerySchema = z.object({
+  status: z.enum(["pending", "decided"]).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(agentProposalLimits.pageSize)
+    .default(50),
+});
+export const agentProposalDeclineSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(agentProposalLimits.reasonMax)
+    .nullable()
+    .optional(),
+});
+// What an agent gets back when its call waits for approval.
+export const agentProposalPendingSchema = z.object({
+  status: z.literal("pending"),
+  proposalId: z.string(),
+  message: z.string(),
+});
