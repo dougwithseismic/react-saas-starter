@@ -159,7 +159,7 @@ function Funnel({
 const sortLabels: Record<ContentSort, string> = {
   value: "Value",
   new: "New visitors",
-  stale: "Stale first",
+  stale: "Needs a look",
 };
 
 function sorted(pages: ContentPage[], sort: ContentSort) {
@@ -173,6 +173,7 @@ function sorted(pages: ContentPage[], sort: ContentSort) {
     list.sort(
       (a, b) =>
         (b.staleDays ?? -1) - (a.staleDays ?? -1) ||
+        Number(b.falling) - Number(a.falling) ||
         a.path.localeCompare(b.path),
     );
   return list;
@@ -189,6 +190,19 @@ function PageCell({ page }: { page: ContentPage }) {
           {page.path}
         </span>
         {page.kind === "answer" && <Badge variant="outline">Answer</Badge>}
+        {page.falling && (
+          <Badge
+            variant="warning"
+            title={`${count(page.newVisitors)} new visitors, down from ${count(page.earlierVisitors)} in the window before`}
+          >
+            Falling ·{" "}
+            {share(
+              page.earlierVisitors - page.newVisitors,
+              page.earlierVisitors,
+            )}{" "}
+            fewer
+          </Badge>
+        )}
         {page.staleDays !== null && (
           <Badge
             variant="warning"
@@ -312,6 +326,7 @@ export function ContentView({
       </div>
     );
   const stale = data.pages.filter((item) => item.staleDays !== null).length;
+  const falling = data.pages.filter((item) => item.falling).length;
   return (
     <>
       <div ref={top} className="grid scroll-mt-4 gap-6 p-5">
@@ -344,6 +359,8 @@ export function ContentView({
             landed on.
             {stale > 0 &&
               ` ${stale} published ${stale === 1 ? "page hasn't" : "pages haven't"} changed in ${data.staleAfterDays} days.`}
+            {falling > 0 &&
+              ` ${falling} ${falling === 1 ? "page brings" : "pages bring"} in half the new visitors or fewer than in the window before.`}
           </p>
         </div>
         <Pages
@@ -358,7 +375,8 @@ export function ContentView({
           New visitors arrived on the page for the first time. Went on is the
           share of sessions that clicked to another page or took a step there;
           exit rate is the share that ended on it. A page is stale after{" "}
-          {data.staleAfterDays} days without a change.
+          {data.staleAfterDays} days without a change, and falling when its new
+          visitors halve against the window before.
         </p>
       </section>
     </>

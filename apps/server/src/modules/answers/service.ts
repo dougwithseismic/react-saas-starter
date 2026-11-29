@@ -47,7 +47,37 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { SeoEntry } from "../seo/files.js";
 
-const { answers, authors, topics, answerTopics } = schema;
+const { answers, authors, topics, answerTopics, answerRedirects } = schema;
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type RedirectTarget =
+  | { answerId: string }
+  | { topicId: string }
+  | { authorId: string };
+
+/**
+ * A renamed answer, topic or author keeps its old address (PRD 41): the old
+ * path answers 301 to the new one. The new path is the row's own now, so any
+ * redirect that pointed away from it goes.
+ */
+async function moveAddress(
+  tx: Transaction,
+  from: string | null,
+  to: string,
+  target: RedirectTarget,
+  at: Date,
+) {
+  await tx.delete(answerRedirects).where(eq(answerRedirects.fromPath, to));
+  if (!from || from === to) return;
+  const row = { answerId: null, topicId: null, authorId: null, ...target };
+  await tx
+    .insert(answerRedirects)
+    .values({ fromPath: from, ...row, createdAt: at })
+    .onConflictDoUpdate({
+      target: answerRedirects.fromPath,
+      set: { ...row, createdAt: at },
+    });
+}
 type AnswerRow = typeof answers.$inferSelect;
 type AuthorRow = typeof authors.$inferSelect;
 
@@ -431,6 +461,30 @@ export function createAnswers(
     },
 
     /** Published answers, topics and authors for the sitemap and llms files. */
+    /** Old answer, topic and author addresses and where they go now. */
+    async redirectMap() {
+      const [answerRows, topicRows, authorRows] = await Promise.all([
+        db
+          .select({ from: answerRedirects.fromPath, slug: answers.slug })
+          .from(answerRedirects)
+          .innerJoin(answers, eq(answers.id, answerRedirects.answerId))
+          .where(published),
+        db
+          .select({ from: answerRedirects.fromPath, slug: topics.slug })
+          .from(answerRedirects)
+          .innerJoin(topics, eq(topics.id, answerRedirects.topicId)),
+        db
+          .select({ from: answerRedirects.fromPath, slug: authors.slug })
+          .from(answerRedirects)
+          .innerJoin(authors, eq(authors.id, answerRedirects.authorId)),
+      ]);
+      return new Map<string, string>([
+        ...answerRows.map((row) => [row.from, answerPath(row.slug)] as const),
+        ...topicRows.map((row) => [row.from, topicPath(row.slug)] as const),
+        ...authorRows.map((row) => [row.from, authorPath(row.slug)] as const),
+      ]);
+    },
+
     async seoEntries(): Promise<SeoEntry[]> {
       const rows = await db
         .select()
@@ -570,6 +624,9 @@ export function createAnswers(
         people.find((person) => person.userId === actorId)?.id ??
         (people.length === 1 ? people[0]?.id : undefined) ??
         null;
+      await db
+        .delete(answerRedirects)
+        .where(eq(answerRedirects.fromPath, answerPath(input.slug)));
       const [row] = await guarded(() =>
         db
           .insert(answers)
@@ -599,6 +656,15 @@ export function createAnswers(
       }
       await guarded(() =>
         db.transaction(async (tx) => {
+          // Links to an answer that has been live keep working after a rename.
+          if (fields.slug && fields.slug !== current.slug)
+            await moveAddress(
+              tx,
+              current.publishedAt ? answerPath(current.slug) : null,
+              answerPath(fields.slug),
+              { answerId: id },
+              now(),
+            );
           await tx
             .update(answers)
             .set({ ...fields, updatedBy: actorId, updatedAt: now() })
@@ -664,6 +730,9 @@ export function createAnswers(
     async createAuthor(input: AuthorInput) {
       const values = authorInputSchema.parse(input);
       const at = now();
+      await db
+        .delete(answerRedirects)
+        .where(eq(answerRedirects.fromPath, authorPath(values.slug)));
       const [row] = await guarded(() =>
         db
           .insert(authors)
@@ -681,11 +750,26 @@ export function createAnswers(
 
     async updateAuthor(id: string, input: AuthorUpdate) {
       const [row] = await guarded(() =>
-        db
-          .update(authors)
-          .set({ ...input, updatedAt: now() })
-          .where(eq(authors.id, id))
-          .returning(),
+        db.transaction(async (tx) => {
+          const [before] = await tx
+            .select({ slug: authors.slug })
+            .from(authors)
+            .where(eq(authors.id, id))
+            .for("update");
+          if (before && input.slug && input.slug !== before.slug)
+            await moveAddress(
+              tx,
+              authorPath(before.slug),
+              authorPath(input.slug),
+              { authorId: id },
+              now(),
+            );
+          return tx
+            .update(authors)
+            .set({ ...input, updatedAt: now() })
+            .where(eq(authors.id, id))
+            .returning();
+        }),
       );
       if (!row) throw notFound("author");
       return oneAuthor(id);
@@ -705,6 +789,9 @@ export function createAnswers(
 
     async createTopic(input: TopicInput) {
       const values = topicInputSchema.parse(input);
+      await db
+        .delete(answerRedirects)
+        .where(eq(answerRedirects.fromPath, topicPath(values.slug)));
       const [row] = await guarded(() =>
         db
           .insert(topics)
@@ -717,7 +804,26 @@ export function createAnswers(
 
     async updateTopic(id: string, input: TopicUpdate) {
       const [row] = await guarded(() =>
-        db.update(topics).set(input).where(eq(topics.id, id)).returning(),
+        db.transaction(async (tx) => {
+          const [before] = await tx
+            .select({ slug: topics.slug })
+            .from(topics)
+            .where(eq(topics.id, id))
+            .for("update");
+          if (before && input.slug && input.slug !== before.slug)
+            await moveAddress(
+              tx,
+              topicPath(before.slug),
+              topicPath(input.slug),
+              { topicId: id },
+              now(),
+            );
+          return tx
+            .update(topics)
+            .set(input)
+            .where(eq(topics.id, id))
+            .returning();
+        }),
       );
       if (!row) throw notFound("topic");
       return oneTopic(id);

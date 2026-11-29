@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
   jsonb,
@@ -87,5 +89,30 @@ export const answerTopics = pgTable(
   (t) => [
     primaryKey({ columns: [t.answerId, t.topicId] }),
     index("answer_topics_topic_idx").on(t.topicId),
+  ],
+);
+
+// An answer, topic or author's old address after its slug changed (PRD 41),
+// answering 301 to wherever the row lives now. Exactly one target is set.
+export const answerRedirects = pgTable(
+  "answer_redirects",
+  {
+    fromPath: text("from_path").primaryKey(),
+    answerId: text("answer_id").references(() => answers.id, {
+      onDelete: "cascade",
+    }),
+    topicId: text("topic_id").references(() => topics.id, {
+      onDelete: "cascade",
+    }),
+    authorId: text("author_id").references(() => authors.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    check(
+      "answer_redirects_one_target",
+      sql`num_nonnulls(${t.answerId}, ${t.topicId}, ${t.authorId}) = 1`,
+    ),
   ],
 );

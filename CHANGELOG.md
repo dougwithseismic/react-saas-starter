@@ -2,6 +2,14 @@
 
 ## 2026-11-29
 
+### Old answer links keep working, and a changelog feed (PRD 41) · Improved
+- Renaming a published answer, a topic or an author sends anyone with the old link to the new
+  address.
+- The changelog has an RSS feed, so readers can follow every release in their feed reader.
+- Admin → Analytics → Content flags pages whose new visitors have halved since the window before,
+  next to pages nobody has changed in six months. Sort by "Needs a look" to see both first.
+- Try it: `/changelog/rss.xml`, or Admin → Analytics → Content.
+
 ### See which pages bring in customers (PRD 38) · New
 - Every visitor's first page, the site that sent them and their campaign tags are kept, then
   credited to their account when they sign up and to their organisation when it first pays.

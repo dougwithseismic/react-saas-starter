@@ -69,6 +69,13 @@ names what's missing, and an edit that would leave a live answer without them is
 same way. Publishing also sets `updated_at`, so a new answer's dates never predate it. A slug or
 topic slug that is taken is a 409.
 
+Renaming keeps links working (PRD 41): when an answer that has been published, a topic or an
+author gets a new slug, its old address goes in `answer_redirects` (one of `answer_id`,
+`topic_id`, `author_id`, pointing at the row, not a path) and answers 301 to the new one through
+the same lookup as page redirects (`publishedRedirects` in `seo/sources.ts`). Taking an address,
+by renaming or creating, removes any redirect from it, so renaming back never loops. An
+unpublished answer's old address stops redirecting until it's live again.
+
 **Rendering.** The public page and the editor preview use the same component
 (`answer-view.tsx`), so the preview is the page. Markdown goes through react-markdown with
 remark-gfm (`markdown.tsx`): tables, lists and code render, raw HTML is dropped, a body `#`

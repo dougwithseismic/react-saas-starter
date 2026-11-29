@@ -9,6 +9,7 @@ import {
   parseChangelog,
 } from "@repo/contracts";
 import { changelogRoutes } from "../../src/modules/changelog/routes.js";
+import { changelogFeed } from "../../src/modules/changelog/rss.js";
 import {
   createChangelog,
   findChangelogFile,
@@ -102,4 +103,38 @@ test("the route serves the file, cached, and an empty list without one", async (
     createChangelog({ file: join(dir, "missing.md") }),
   ).request("/changelog");
   assert.deepEqual(await missing.json(), { days: [] });
+});
+
+test("the changelog feed lists every entry newest first, as plain text", () => {
+  const feed = changelogFeed(
+    parseChangelog(`# Changelog
+
+## 2026-11-29
+
+### Old links keep working (PRD 41) · Fixed
+- Renamed answers send readers to their **new** address.
+- Try it: [Answers](/answers).
+
+## 2026-11-20
+
+### Prices & plans · New
+- Three plans.
+`),
+    { origin: "https://example.com", siteName: "Acme" },
+  );
+  assert.match(feed, /<title>Acme changelog<\/title>/);
+  assert.match(
+    feed,
+    /rel="self" href|href="https:\/\/example.com\/changelog\/rss.xml" rel="self"/,
+  );
+  const titles = [...feed.matchAll(/<item>\s*<title>([^<]+)</g)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(titles, ["Old links keep working", "Prices &amp; plans"]);
+  assert.match(
+    feed,
+    /<description>Renamed answers send readers to their new address. Try it: Answers\.<\/description>/,
+  );
+  assert.match(feed, /<category>Fixed<\/category>/);
+  assert.match(feed, /<pubDate>Sun, 29 Nov 2026 12:00:00 GMT<\/pubDate>/);
 });

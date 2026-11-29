@@ -4,7 +4,13 @@
  * this, so the server writes it into the first response and the browser keeps
  * it current on navigation.
  */
-import { headFor, pagePath, sitePageStructuredData } from "@repo/contracts";
+import {
+  absoluteUrl,
+  changelogFeedPath,
+  headFor,
+  pagePath,
+  sitePageStructuredData,
+} from "@repo/contracts";
 import { routeHead } from "../../lib/head";
 import { siteOrigin } from "../../lib/ssr";
 import type { SiteResult } from "./queries";
@@ -13,26 +19,33 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   if (!data) return routeHead({ meta: [], links: [] });
   const origin = siteOrigin();
   const { page, site } = data;
-  return routeHead(
-    headFor({
-      origin,
-      path: data.missing ? pathname : pagePath(page.slug),
-      title: page.title,
-      description: page.description,
-      noindex: data.missing,
-      siteName: site?.name,
-      image: site?.shareImage || undefined,
-      googleVerification: site?.googleVerification || undefined,
-      structuredData: data.missing
-        ? []
-        : sitePageStructuredData({
-            origin,
-            slug: page.slug,
-            siteName: site?.name,
-            title: page.title,
-            description: page.description,
-            content: page.content,
-          }),
-    }),
-  );
+  const head = headFor({
+    origin,
+    path: data.missing ? pathname : pagePath(page.slug),
+    title: page.title,
+    description: page.description,
+    noindex: data.missing,
+    siteName: site?.name,
+    image: site?.shareImage || undefined,
+    googleVerification: site?.googleVerification || undefined,
+    structuredData: data.missing
+      ? []
+      : sitePageStructuredData({
+          origin,
+          slug: page.slug,
+          siteName: site?.name,
+          title: page.title,
+          description: page.description,
+          content: page.content,
+        }),
+  });
+  // The changelog page points feed readers at its RSS (PRD 41).
+  if (!data.missing && page.slug === "changelog")
+    head.links.push({
+      rel: "alternate",
+      type: "application/rss+xml",
+      title: "Changelog",
+      href: absoluteUrl(origin, changelogFeedPath),
+    });
+  return routeHead(head);
 }

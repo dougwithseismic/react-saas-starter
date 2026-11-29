@@ -2,6 +2,9 @@
 // entries. The site's changelog page and its "New" marker read this shape.
 import { z } from "zod";
 
+/** The changelog as RSS, served by the API at the site's own address. */
+export const changelogFeedPath = "/changelog/rss.xml";
+
 export const changelogKinds = ["New", "Improved", "Fixed"] as const;
 export const changelogKindSchema = z.enum(changelogKinds);
 export type ChangelogKind = z.infer<typeof changelogKindSchema>;

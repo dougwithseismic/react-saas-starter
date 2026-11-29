@@ -668,6 +668,10 @@ export type AnalyticsConversion = z.infer<typeof analyticsConversionSchema>;
 export const contentLimits = {
   // A published page not changed for this long is flagged as stale.
   staleAfterDays: 180,
+  // A page is falling when its new visitors drop to this share of the
+  // previous window or less, counted only from this many earlier visitors.
+  fallingShare: 0.5,
+  fallingFrom: 10,
   // Rows in the content report.
   pages: 200,
 } as const;
@@ -741,8 +745,12 @@ export const analyticsContentSchema = z.object({
       // an address the app routes itself, like a free tool.
       title: z.string().nullable(),
       kind: z.enum(["page", "answer", "other"]),
-      // Visitors who first arrived on this page in the window.
+      // Visitors who first arrived on this page in the window, and in the
+      // window before it.
       newVisitors: count,
+      earlierVisitors: count,
+      // New visitors fell to half the previous window's or less.
+      falling: z.boolean(),
       // Sessions that viewed the page, those that went on from it, and those that left from it.
       sessions: count,
       nextSteps: count,

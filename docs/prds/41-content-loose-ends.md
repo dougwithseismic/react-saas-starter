@@ -26,4 +26,21 @@ Close the gaps PRDs 33–38 left on the content roadmap checklist.
 
 ## Implementation Notes
 
-Filled in after shipping.
+Built 2026-11-29 by the lead.
+
+- Redirects: `answer_redirects` (migration `0019_answer-redirects`, exactly one of answer, topic or
+  author per row, cascading) written by `moveAddress` in `modules/answers/service.ts` on rename;
+  creating or renaming into an address clears it. `answers.redirectMap()` joins the current slugs
+  (answers only while published) and `publishedRedirects([pages, answers])` merges it with page
+  redirects, so both the server's 301 and `/api/pages/moved` follow it.
+- Changelog feed: `modules/changelog/rss.ts` at `changelogFeedPath` (`/changelog/rss.xml`),
+  routed to the API by Caddy and the Vite proxy; the changelog page's head links it
+  (`features/site/head.ts`).
+- Falling pages: `contentReport` counts `earlierVisitors` in the window before and sets `falling`
+  at half or fewer from at least 10 (`contentLimits.fallingShare`, `fallingFrom`); the table shows
+  a "Falling · N% fewer" badge and the sort is now "Needs a look" (stale, then falling).
+- Next step on answers was already there (PRD 34: `nextStep` with `defaultNextStep`), so no change.
+- Handbook: `33-content-roadmap.md` (the checklist mapped to Admin, Search Console by meta tag or
+  DNS, the monthly assistant check), plus notes in 13, 25 and 26.
+- Tests: `tests/integration/answers.test.ts` (301s and no loop), `tests/unit/changelog.test.ts`
+  (feed), `tests/integration/measuring-content.test.ts` (falling), `e2e/content-report.spec.ts`.

@@ -334,6 +334,8 @@ export async function contentReport(
 ): Promise<AnalyticsContent> {
   const range = windowDays(input.days, now);
   const since = new Date(`${range[0]}T00:00:00Z`);
+  // The window before this one, for pages whose arrivals are falling.
+  const earlier = new Date(since.getTime() - input.days * dayMs);
   const page = input.page ?? null;
   const run = async <T extends Row>(query: SQL) =>
     (await db.execute<T>(query)).rows;
@@ -367,15 +369,18 @@ export async function contentReport(
     run<{
       path: string;
       new_visitors: unknown;
+      earlier_visitors: unknown;
       sign_ups: unknown;
       paid: unknown;
     }>(sql`
       select landing_path as path,
         count(*) filter (where first_seen_at >= ${since}) as new_visitors,
+        count(*) filter (where first_seen_at >= ${earlier}
+          and first_seen_at < ${since}) as earlier_visitors,
         count(*) filter (where signed_up_at >= ${since}) as sign_ups,
         count(*) filter (where paid_at >= ${since}) as paid
       from first_touches
-      where first_seen_at >= ${since} or signed_up_at >= ${since}
+      where first_seen_at >= ${earlier} or signed_up_at >= ${since}
         or paid_at >= ${since}
       group by landing_path`),
     run<{
@@ -440,6 +445,8 @@ export async function contentReport(
         title: null,
         kind: "other",
         newVisitors: 0,
+        earlierVisitors: 0,
+        falling: false,
         sessions: 0,
         nextSteps: 0,
         exits: 0,
@@ -471,6 +478,10 @@ export async function contentReport(
     if (isAppPath(item.path)) continue;
     const entry = row(item.path);
     entry.newVisitors = int(item.new_visitors);
+    entry.earlierVisitors = int(item.earlier_visitors);
+    entry.falling =
+      entry.earlierVisitors >= contentLimits.fallingFrom &&
+      entry.newVisitors <= entry.earlierVisitors * contentLimits.fallingShare;
     entry.signUps = int(item.sign_ups);
     entry.paid = int(item.paid);
   }

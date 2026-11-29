@@ -41,6 +41,7 @@ import type { Auth } from "./modules/auth/auth.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
+import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
 import {
   openApiDocument,
@@ -151,7 +152,8 @@ export function createApp(
   });
   const pages = createPages(db);
   const published = publishedPages(pages);
-  const redirects = publishedRedirects(pages);
+  const answers = createAnswers(db);
+  const redirects = publishedRedirects([pages, answers]);
   const siteSettings = createSiteSettings(db);
   const site = siteInfo(published, siteSettings);
   const clearRendered: MiddlewareHandler = async (c, next) => {
@@ -188,7 +190,6 @@ export function createApp(
       },
     ],
   });
-  const answers = createAnswers(db);
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
@@ -205,11 +206,17 @@ export function createApp(
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
+  const changelog = createChangelog({
+    reload: env.NODE_ENV === "development",
+    logger,
+  });
+  app.route("/api", changelogRoutes(changelog));
   app.route(
-    "/api",
-    changelogRoutes(
-      createChangelog({ reload: env.NODE_ENV === "development", logger }),
-    ),
+    "/",
+    changelogFeedRoutes(changelog, {
+      origin: env.APP_ORIGIN,
+      siteName: env.APP_NAME,
+    }),
   );
   app.openAPIRegistry.registerComponent("securitySchemes", "sessionCookie", {
     type: "apiKey",
