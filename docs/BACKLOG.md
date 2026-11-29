@@ -123,8 +123,8 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 Built by the lead, one at a time, in this order.
 
 - [x] PRD 47 — Setup checklist in the admin panel (live 2026-11-29, d27ed62, no migration)
-- [~] PRD 48 — Alerts to Slack when something needs an admin (merged 2026-11-29, e134fb5, deploying,
-  migration 0025)
+- [x] PRD 48 — Alerts to Slack when something needs an admin (live 2026-11-29, e134fb5, migration
+  0025)
 - [~] PRD 49 — Show a variant to a segment without testing (building since 2026-11-29, lead,
   migration 0026)
 - [ ] PRD 50 — Hydrate the server-rendered site instead of replacing it (no migration)
