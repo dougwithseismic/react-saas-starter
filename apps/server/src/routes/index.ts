@@ -76,6 +76,8 @@ import {
 } from "../modules/seo/sources.js";
 import { setupRoutes } from "../modules/setup/routes.js";
 import { createSetup } from "../modules/setup/service.js";
+import { ssoRoutes } from "../modules/sso/routes.js";
+import { createSso } from "../modules/sso/service.js";
 export function apiRoutes(
   db: Database,
   auth: Auth,
@@ -147,6 +149,7 @@ export function apiRoutes(
     .route("/api", demoRoutes(db, env))
     .route("/api", authMethodsRoutes(env))
     .route("/api", billingRoutes(auth, billing))
+    .route("/api", ssoRoutes(auth, createSso(db, auth)))
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))

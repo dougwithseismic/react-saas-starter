@@ -100,6 +100,8 @@ const blockedWhileImpersonating = [
   /^\/api\/auth\/revoke-(session|sessions|other-sessions)$/,
   /^\/api\/auth\/organization\/delete$/,
   /^\/api\/organizations\/[^/]+\/billing\//,
+  // Single sign-on decides how the organisation's people sign in.
+  /^\/api\/organizations\/[^/]+\/sso(\/|$)/,
   /^\/api\/affiliates\/me\/payout$/,
 ];
 

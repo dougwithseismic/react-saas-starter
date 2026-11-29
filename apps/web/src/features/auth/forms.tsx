@@ -1,4 +1,9 @@
-import { demoAccountResponseSchema } from "@repo/contracts";
+import {
+  demoAccountResponseSchema,
+  ssoEmailOutsideDomainCode,
+  ssoRequiredCode,
+  ssoRequiredMessage,
+} from "@repo/contracts";
 import {
   Alert,
   Badge,
@@ -13,8 +18,8 @@ import {
   PasswordStrength,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Check, Mail, ShieldCheck } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { ArrowLeft, Building2, Check, Mail, ShieldCheck } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -26,7 +31,7 @@ import {
 import { z } from "zod";
 import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
-import { authClient, unwrap } from "../../lib/auth-client";
+import { ApiError, authClient, unwrap } from "../../lib/auth-client";
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
@@ -308,6 +313,10 @@ function SignIn() {
   const [email, setEmail] = useState(readSearch().email);
   const [password, setPassword] = useState("");
   const [useLink, setUseLink] = useState(false);
+  // "Sign in with SSO": the email's domain picks the organisation's provider.
+  // In the URL, so a provider's error comes back to the same form.
+  const useSso =
+    (useSearch({ strict: false }) as { method?: string }).method === "sso";
   const [sent, setSent] = useState(false);
   const last = authClient.getLastUsedLoginMethod();
   const adding = new URLSearchParams(window.location.search).has("add");
@@ -340,6 +349,18 @@ function SignIn() {
       analytics.track("magic_link_requested");
       setSent(true);
     },
+  });
+  const sso = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await authClient.signIn.sso({
+          email,
+          callbackURL: `${window.location.origin}${safeRedirect(readSearch().redirect)}`,
+          newUserCallbackURL: `${window.location.origin}/onboarding`,
+          errorCallbackURL: `${window.location.origin}/sign-in?method=sso`,
+        }),
+      ),
+    // On success the client follows the provider's address; this tab leaves.
   });
   // Browsers that support it offer saved passkeys right in the email field.
   // The ref keeps the ceremony from restarting on every render.
@@ -378,19 +399,40 @@ function SignIn() {
         />
       </AuthLayout>
     );
-  const error = signIn.error ?? magicLink.error;
+  const error = signIn.error ?? magicLink.error ?? sso.error;
+  const ssoRequired =
+    error instanceof ApiError && error.code === ssoRequiredCode;
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (useLink) magicLink.mutate();
+    if (useSso) sso.mutate();
+    else if (useLink) magicLink.mutate();
     else signIn.mutate({ email, password });
   }
+  function resetAll() {
+    signIn.reset();
+    magicLink.reset();
+    sso.reset();
+  }
+  const ssoSearch = (on: boolean) => ({
+    redirect: readSearch().redirect,
+    email: email || undefined,
+    method: on ? ("sso" as const) : undefined,
+  });
   return (
     <AuthLayout
-      title={adding ? "Add another account" : "Welcome back"}
+      title={
+        useSso
+          ? "Sign in with SSO"
+          : adding
+            ? "Add another account"
+            : "Welcome back"
+      }
       description={
-        adding
-          ? "Sign in to a second account. You can switch between them from your avatar."
-          : "Sign in to pick up where you left off."
+        useSso
+          ? "Enter your work email. We'll send you to your organisation's sign-in page, then bring you back."
+          : adding
+            ? "Sign in to a second account. You can switch between them from your avatar."
+            : "Sign in to pick up where you left off."
       }
       footer={
         <>
@@ -405,24 +447,59 @@ function SignIn() {
         </>
       }
     >
-      {linkCallbackError && (
-        <Alert tone="danger">
-          That link has expired or was already used. Sign in again to get a new
-          one.
-        </Alert>
+      {linkCallbackError &&
+        (linkCallbackError === ssoRequiredCode ? (
+          <Alert tone="danger">{ssoRequiredMessage}</Alert>
+        ) : linkCallbackError === ssoEmailOutsideDomainCode ? (
+          <Alert tone="danger">
+            Your identity provider signed you in with an email outside your
+            organisation's verified domain. Ask your organisation's owner to
+            check its single sign-on settings.
+          </Alert>
+        ) : useSso ? (
+          <Alert tone="danger">
+            Single sign-on didn't finish. Try again, or ask your organisation's
+            owner to check its single sign-on settings.
+          </Alert>
+        ) : (
+          <Alert tone="danger">
+            That link has expired or was already used. Sign in again to get a
+            new one.
+          </Alert>
+        ))}
+      {!useSso && (
+        <DemoAccount
+          busy={signIn.isPending}
+          onUse={(account) => {
+            setEmail(account.email);
+            setPassword(account.password);
+            signIn.mutate({ ...account, demo: true });
+          }}
+        />
       )}
-      <DemoAccount
-        busy={signIn.isPending}
-        onUse={(account) => {
-          setEmail(account.email);
-          setPassword(account.password);
-          signIn.mutate({ ...account, demo: true });
-        }}
-      />
       <div className="grid gap-4">
-        <QuickSignIn mode="sign-in" />
+        {!useSso && <QuickSignIn mode="sign-in" />}
         <form className="grid gap-4" onSubmit={submit} noValidate={false}>
-          {error && <Alert tone="danger">{friendlyAuthError(error)}</Alert>}
+          {error && (
+            <Alert
+              tone="danger"
+              action={
+                ssoRequired ? (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link
+                      to="/sign-in"
+                      search={ssoSearch(true)}
+                      onClick={resetAll}
+                    >
+                      Sign in with SSO
+                    </Link>
+                  </Button>
+                ) : undefined
+              }
+            >
+              {friendlyAuthError(error)}
+            </Alert>
+          )}
           <div className="relative">
             <Field label="Email" htmlFor={emailId}>
               <Input
@@ -436,9 +513,11 @@ function SignIn() {
                 required
               />
             </Field>
-            {(last === "email" || last === "magic-link") && <LastUsed />}
+            {!useSso && (last === "email" || last === "magic-link") && (
+              <LastUsed />
+            )}
           </div>
-          {!useLink && (
+          {!useLink && !useSso && (
             <Field
               label="Password"
               htmlFor={passwordId}
@@ -466,11 +545,20 @@ function SignIn() {
             type="submit"
             size="lg"
             block
-            loading={signIn.isPending || magicLink.isPending}
+            loading={
+              signIn.isPending ||
+              magicLink.isPending ||
+              sso.isPending ||
+              sso.isSuccess
+            }
           >
-            {useLink ? "Email me a sign-in link" : "Sign in"}
+            {useSso
+              ? "Continue with SSO"
+              : useLink
+                ? "Email me a sign-in link"
+                : "Sign in"}
           </Button>
-          {methods.data?.magicLink && (
+          {!useSso && methods.data?.magicLink && (
             <Button
               variant="link"
               className="justify-self-center text-[13px]"
@@ -485,6 +573,25 @@ function SignIn() {
                 : "Email me a link instead — no password"}
             </Button>
           )}
+          <Button
+            variant="link"
+            className="justify-self-center text-[13px]"
+            asChild
+          >
+            <Link to="/sign-in" search={ssoSearch(!useSso)} onClick={resetAll}>
+              {useSso ? (
+                <>
+                  <ArrowLeft />
+                  Use another way to sign in
+                </>
+              ) : (
+                <>
+                  <Building2 />
+                  Sign in with SSO
+                </>
+              )}
+            </Link>
+          </Button>
         </form>
       </div>
     </AuthLayout>

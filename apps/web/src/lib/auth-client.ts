@@ -1,5 +1,6 @@
 import { apiKeyClient } from "@better-auth/api-key/client";
 import { passkeyClient } from "@better-auth/passkey/client";
+import { ssoClient } from "@better-auth/sso/client";
 import {
   adminClient,
   inferAdditionalFields,
@@ -42,6 +43,9 @@ export const authClient = createAuthClient({
     adminClient(),
     // Personal access tokens for the MCP endpoint (account → Access tokens).
     apiKeyClient(),
+    // "Sign in with SSO" through an organisation's identity provider. Its
+    // settings go through /api/organizations/{id}/sso, not the plugin.
+    ssoClient({ domainVerification: { enabled: true } }),
     // The server's app-wide role. It only decides what the menu shows; the
     // server checks it on every admin request. onboardedAt is set when the
     // user finishes the first-run flow.

@@ -270,6 +270,15 @@ export default function OrganisationsPage() {
                 >
                   Billing
                 </Link>
+                {role === "owner" && (
+                  <Link
+                    className="button secondary"
+                    to="/organisations/$organisationId/sso"
+                    params={{ organisationId: org.id }}
+                  >
+                    Single sign-on
+                  </Link>
+                )}
                 <ConfirmAction
                   title="Leave organisation?"
                   description="You will lose access. Owners must leave another owner in place."

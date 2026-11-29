@@ -27,6 +27,12 @@ import { attributionPlugin } from "../analytics/plugin.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
+import { trustsPrivateIdps } from "../sso/domain.js";
+import {
+  ssoPlugin,
+  ssoPolicyPlugin,
+  ssoUserValidation,
+} from "../sso/plugin.js";
 import { adminAccessControl, adminRoles } from "./admin-access.js";
 import { createEmailSender, emailConfigured } from "./email.js";
 import { pwnedPasswordCheck, socialProviderCredentials } from "./methods.js";
@@ -66,6 +72,10 @@ export function createAuth(
   env: Environment,
   analytics: AnalyticsSink = noopAnalytics,
   logger: Pick<Logger, "warn"> = { warn() {} },
+  // Identity providers on a private network or plain http (the integration
+  // tests' local one). Single sign-on refuses to fetch anything else that
+  // isn't a public https host.
+  ssoIdpOrigins: string[] = [],
 ) {
   const sendEmail = createEmailSender(env);
   const now = () => new Date();
@@ -78,12 +88,20 @@ export function createAuth(
   });
   // Google and GitHub, each only when both its id and secret are set.
   const socialProviders = socialProviderCredentials(env);
-  return betterAuth({
+  const auth = betterAuth({
     appName: env.APP_NAME,
     database: drizzleAdapter(db, { provider: "pg", schema }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
-    trustedOrigins: [env.APP_ORIGIN],
+    // The SSO plugin only fetches a private identity provider's addresses
+    // if Better Auth trusts its origin, so those origins are trusted on the
+    // requests that start and finish an SSO sign-in (and on the server's
+    // own calls), and nowhere else: they never pass the CSRF origin check
+    // or become a callback URL (`trustsPrivateIdps` in sso/domain.ts).
+    trustedOrigins: (request) => [
+      env.APP_ORIGIN,
+      ...(trustsPrivateIdps(request) ? ssoIdpOrigins : []),
+    ],
     socialProviders,
     account: {
       // A configured provider's verified email signs in to the account with
@@ -91,6 +109,10 @@ export function createAuth(
       accountLinking: {
         enabled: true,
         trustedProviders: Object.keys(socialProviders),
+        // Off so a single sign-on can take over an account whose email was
+        // never verified, stripping its password (sso/plugin.ts).
+        // `ssoUserValidation` keeps refusing that for Google and GitHub.
+        requireLocalEmailVerified: false,
       },
     },
     emailAndPassword: {
@@ -119,6 +141,9 @@ export function createAuth(
         }),
     },
     user: {
+      // Checks every user made, linked or signed in from provider details;
+      // the single sign-on rules are in sso/plugin.ts.
+      validateUserInfo: ssoUserValidation(db),
       // `role`, `banned`, `banReason` and `banExpires` come from the admin
       // plugin below, all with input: false, so no sign-up or profile update
       // can set them.
@@ -213,6 +238,9 @@ export function createAuth(
         logger,
       ),
       attributionPlugin(createAttribution(db, { logger })),
+      // Single sign-on per organisation (PRD 64), and the rules around it.
+      ssoPlugin(),
+      ssoPolicyPlugin(db, ssoIdpOrigins),
       // Personal access tokens for agents (PRD 46). They only work on the
       // MCP endpoint, which passes them in with personalTokenHeaders; they
       // never stand in for a session anywhere else. MCP has its own limits.
@@ -276,5 +304,7 @@ export function createAuth(
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
   });
+  // The SSO settings check discovery addresses against the same list.
+  return Object.assign(auth, { ssoIdpOrigins: [...ssoIdpOrigins] });
 }
 export type Auth = ReturnType<typeof createAuth>;

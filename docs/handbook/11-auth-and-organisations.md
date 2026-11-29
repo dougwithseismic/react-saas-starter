@@ -1,6 +1,6 @@
 ---
 title: Auth and organisations
-summary: How people sign up, sign in (password, emailed link, passkey, Google, GitHub, two-factor), manage their account, join organisations and become app admins, all through Better Auth, including the admin plugin's impersonation and bans.
+summary: How people sign up, sign in (password, emailed link, passkey, Google, GitHub, an organisation's single sign-on, two-factor), manage their account, join organisations and become app admins, all through Better Auth, including the admin plugin's impersonation and bans.
 area: Platform
 order: 11
 ---
@@ -11,8 +11,11 @@ People create an account with an email and password, or sign in with an emailed 
 passkey, Google or GitHub. They can add a second factor (an authenticator app, with backup
 codes), stay signed in to several accounts on one device and switch between them, and manage
 their profile, email, password, devices and account deletion. They create organisations,
-invite others by email or link, and give members a role (owner, admin or member). Billing and
-the affiliate program hang off these accounts and organisations.
+invite others by email or link, and give members a role (owner, admin or member). An
+organisation's owners can connect its identity provider (Okta, Google Workspace, Microsoft
+Entra or any OpenID Connect provider), so people with the organisation's email domain sign in
+through it, and can make that the only way in for the domain. Billing and the affiliate
+program hang off these accounts and organisations.
 
 Separately, any user can be an app admin (`role = 'admin'` on the user). Admins open the admin
 panel at `/admin`.
@@ -120,6 +123,81 @@ user's affiliate row before the user row goes; if that fails, the account stays.
 - A database trigger (`protect_last_organisation_owner`, migration `0001_owner-guard.sql`)
   refuses to remove or demote an organisation's final owner.
 
+**Single sign-on** (PRD 64) is Better Auth's `@better-auth/sso` plugin, OpenID Connect only
+(the plugin also does SAML; it isn't turned on). `ssoPlugin()` in
+`modules/sso/plugin.ts` runs it with DNS domain verification (`tokenPrefix`
+`sso-verification`) and `organizationProvisioning.defaultRole: "member"`. Each organisation
+has at most one provider, stored in `sso_provider` (migration `0033_sso.sql`) with provider id
+`org-<organizationId>`, so its callback URL is known before anything is saved:
+
+```
+${BETTER_AUTH_URL}/api/auth/sso/callback/org-<organizationId>
+```
+
+- **Settings, owners only.** `/api/organizations/{organizationId}/sso` (`modules/sso/routes.ts`
+  and `service.ts`): `GET` the settings, `PUT` the provider (issuer, client ID, client secret,
+  email domain, and a discovery URL only when it isn't `<issuer>/.well-known/openid-configuration`),
+  `DELETE` it, `POST …/verify-domain` and `PUT …/require`. Any member who isn't an owner gets
+  403 `OWNER_REQUIRED`. The service reads the provider's discovery document itself (public
+  https hosts only, and never one whose name resolves to a private address; `SSO_DISCOVERY_FAILED`
+  when it can't), then calls the plugin's `registerSSOProvider` or `updateSSOProvider` on the
+  server with the owner's session. The answer has the client ID and `clientSecretSet`, never the
+  secret; a save without a secret keeps the stored one. The plugin's own management endpoints
+  (`/sso/register`, `/sso/providers` and the rest) answer 403 `SSO_MANAGED_IN_SETTINGS` to
+  browsers (`ssoPolicyPlugin`), because they let organisation admins in and answer with the
+  secret. Each change is audited as `organization.sso_saved`, `sso_removed`,
+  `sso_domain_verified` or `sso_required_changed`; impersonation can't make them.
+- **The domain rule.** Until the domain is verified nobody is sent to the provider. The owner
+  adds a TXT record named `_sso-verification-org-<organizationId>.<domain>` with the value the
+  settings show (valid a week, made afresh after), then "Check the record" has the plugin look
+  it up. A domain covers its subdomains (DNS control of `acme.com` implies control of
+  `eng.acme.com`), so a domain that is, contains or sits under one another organisation has
+  verified can't be saved or verified (409 `SSO_DOMAIN_TAKEN`), and a partial unique index
+  (`sso_provider_verified_domain_idx`) holds one verified row per domain. Changing the domain
+  needs verifying again and turns "Require SSO" off. Reading the settings never writes: a save
+  makes the TXT value, and once it has expired the page offers "Make a new record", which
+  `POST …/verify-domain` answers with 409 `SSO_DOMAIN_RECORD_RENEWED` and the new value.
+- **Signing in.** "Sign in with SSO" on `/sign-in` (`?method=sso`) posts the email to
+  `/api/auth/sign-in/sso`. A before hook routes by the email's domain only (a `providerId` or
+  `organizationSlug` from the browser is ignored; neither alone is accepted) to the verified
+  provider whose domain is the email's domain or the closest parent of it (404 `SSO_NOT_SET_UP`
+  otherwise), and the plugin sends the browser to the provider with PKCE. Its callback checks the
+  ID token against the provider's JWKS, creates or links the account, adds a new person to the
+  organisation as a member, and sets the session cookie. An after hook on the callback makes
+  that organisation the session's active one. A failure comes back to `/sign-in?method=sso&error=…`.
+- **The identity must be in the domain.** `user.validateUserInfo` (`ssoUserValidation`) refuses
+  any SSO identity whose email isn't in the provider's verified domain, for new people, links
+  and returning sign-ins alike (`SSO_EMAIL_OUTSIDE_DOMAIN`), so one organisation's provider can't
+  create or claim an account at another's domain. `trustEmailVerified` stays off.
+- **Verified by the provider.** A person created through SSO has `emailVerified` set. Linking SSO
+  into an existing account whose email was never verified strips that account's password, other
+  links and sessions first (Better Auth's `revokeUnprovenAccountAccess`, as magic links do),
+  because whoever registered it never proved the address; the organisation's owners keep their
+  password. Verified accounts link and keep everything. Better Auth's
+  `accountLinking.requireLocalEmailVerified` is off so this can happen; `ssoUserValidation` keeps
+  refusing Google or GitHub sign-in into an unverified account (linking from settings while
+  signed in is unchanged).
+- **Require SSO.** Only once the domain is verified. A `session.create.before` hook refuses
+  every new session for an email in the domain with 403 `SSO_REQUIRED` ("Your organisation signs
+  in with single sign-on…"): password, emailed links (including ones sent before it was turned
+  on), verify-email's automatic sign-in (the email is still verified), two-factor, passkeys and
+  Google or GitHub. Let through: the provider's own callback, the organisation's owners (so a
+  broken provider can't lock it out), an admin impersonating, and a signed-in user's session
+  being replaced (changing a password, turning on two-factor). An app admin in the domain who
+  isn't an owner can't make a passkey step-up session either. Nobody new joins the domain except
+  through the provider (an admin creating a user is allowed). `/sign-in/email`,
+  `/sign-in/magic-link` and `/sign-up/email` still refuse up front for a clearer message. Turning
+  it on signs out everyone in the domain except the owners.
+- **Plugin routes that are off.** SAML (`/sso/saml2/*`) and the shared `/sso/callback` answer 404
+  `SSO_ROUTE_OFF`; sign-in uses only `/sign-in/sso` and `/sso/callback/:providerId`.
+- **Identity provider addresses.** Discovery, and every endpoint it returns, must be a public
+  host over https on port 443 with no credentials in the URL. `createAuth`'s last argument,
+  `ssoIdpOrigins`, lists http or private-network providers the server may fetch anyway (the
+  integration tests pass their local provider). They're added to Better Auth's trusted origins
+  only on `/sign-in/sso`, the provider callback and direct server calls, because the plugin
+  checks the provider's endpoints against them there; elsewhere (and as a `callbackURL` on
+  `/sign-in/sso`) they aren't trusted.
+
 **App admins.** The user table has a `role` column (`user` by default, migration
 `0003_admin-role.sql`). Better Auth's `admin` plugin owns it, with `banned`, `ban_reason` and
 `ban_expires` beside it (migration `0014_admin-security.sql`); the plugin declares all four with
@@ -169,8 +247,8 @@ swap in its own. The details, and what the web app does with the codes, are in
 `organizationClient()`, `adminClient()` (role, ban fields, `impersonatedBy` and the admin
 methods) and `customFetchImpl: stepUpFetch`, which answers the step-up codes. The sign-in methods need their client plugins
 there too: `twoFactorClient`, `magicLinkClient`, `multiSessionClient` and
-`lastLoginMethodClient` from `better-auth/client/plugins`, and `passkeyClient` from
-`@better-auth/passkey/client`, plus `onboardedAt` (type `date`) in `inferAdditionalFields`.
+`lastLoginMethodClient` from `better-auth/client/plugins`, `passkeyClient` from
+`@better-auth/passkey/client` and `ssoClient` from `@better-auth/sso/client`, plus `onboardedAt` (type `date`) in `inferAdditionalFields`.
 `twoFactorClient` brings `twoFactorEnabled` itself. `sessionOptions` in `features/auth/queries.ts`
 holds the session in TanStack Query. `requireSession` in `app/router.tsx` sends signed-out
 visitors to `/sign-in?redirect=<href>`. After sign-in the form only follows a same-origin
@@ -185,7 +263,9 @@ The screens, in `apps/web/src/features/`:
   passkeys in the email field (`signIn.passkey({ autoFill: true })`). With magic links on, "Email
   me a link instead" swaps the password for a link, and the check-your-inbox screen links to
   the provider's inbox and allows a resend after 30 seconds. `?add=true` reads "Add another
-  account" for multi-session. Errors go through `friendlyAuthError` in `auth/errors.ts`.
+  account" for multi-session. "Sign in with SSO" (`?method=sso`) asks only for the work email
+  and calls `authClient.signIn.sso`; a password refused with `SSO_REQUIRED` offers it in the
+  error. Errors go through `friendlyAuthError` in `auth/errors.ts`.
 - **Sign-up** asks for name, work email and password, with a strength meter that counts the
   characters still needed. An existing email offers "Sign in instead". It ends at `/onboarding`.
 - **Two-factor** (`auth/two-factor.tsx`, `/two-factor`). A sign-in answered with
@@ -229,6 +309,7 @@ the form shows.
 | `/design-system` | anyone | the UI kit and patterns (see [Architecture](architecture)) |
 | `/organisations` | signed in | organisations, members, invitations (`?organisationId=` selects one) |
 | `/invitations/$invitationId` | signed in | accept or reject one invitation |
+| `/organisations/$organisationId/sso` | owners | single sign-on: provider, domain proof, Require SSO (`features/sso/page.tsx`) |
 | `/admin/*` | role `admin` | the admin panel |
 | `GET /api/me` | signed in | the current user without session credentials |
 | `GET /api/auth-methods` | anyone | which sign-in methods this deployment offers |
@@ -243,6 +324,11 @@ the form shows.
 - `apps/server/src/middleware/read-only.ts`: what a `viewer` may still write.
 - `packages/contracts/src/auth.ts`: `socialProviderIds`, `authMethodsResponseSchema`, `AuthMethods`.
 - `apps/server/src/modules/organizations/plugin.ts`: the organisation plugin, hooks and invitations.
+- `apps/server/src/modules/sso/`: `plugin.ts` (the SSO plugin and its policy hooks),
+  `service.ts` and `routes.ts` (the owners' settings), `domain.ts` (pure rules).
+- `packages/contracts/src/sso.ts` and `packages/db/src/schema/sso.ts` (`sso_provider`, with
+  `require_sso`).
+- `apps/web/src/features/sso/`: the settings page and its query.
 - `apps/server/src/modules/account/routes.ts`: `GET /api/me`.
 - `apps/server/src/modules/account/policy.ts`: `guardAccountDeletion`.
 - `apps/server/src/middleware/authenticated.ts`: `authenticated(auth)`, 401 without a session.
@@ -308,6 +394,25 @@ the form shows.
 3. Add them to the allowed list in `tests/integration/read-only.test.ts`, and anything that
    changes the account to the refused list.
 
+### Connect an organisation's identity provider
+
+Open Organisations, pick the organisation, then Single sign-on (owners only). Copy the redirect
+URI from step 1, then:
+
+- **Okta.** Applications → Create App Integration → OIDC, Web Application. Put the redirect URI
+  in Sign-in redirect URIs and assign the people or groups. The issuer is
+  `https://<your-org>.okta.com` (or your custom authorization server's issuer).
+- **Google Workspace.** In Google Cloud, APIs & Services → OAuth consent screen with user type
+  Internal, then Credentials → OAuth client ID → Web application, with the redirect URI as an
+  authorised redirect URI. The issuer is `https://accounts.google.com`.
+- **Microsoft Entra.** App registrations → New registration, platform Web, with the redirect URI.
+  Make a client secret under Certificates & secrets. The issuer is
+  `https://login.microsoftonline.com/<tenant ID>/v2.0`.
+
+Paste the issuer, client ID, client secret and email domain, save, add the TXT record shown at
+your DNS host and check it. Turn on Require SSO only after someone has signed in through it:
+turning it on signs out everyone in the domain except the owners.
+
 ### Require a verified email to sign in
 
 1. In `modules/auth/auth.ts`, set `emailAndPassword.requireEmailVerification: true` (a Better
@@ -328,6 +433,13 @@ the form shows.
   endpoints (`tests/unit/audit.test.ts` checks both).
 - Never send a provider's client id or secret to the browser; `/api/auth-methods` says which
   providers are on.
+- Single sign-on settings go through `/api/organizations/{id}/sso` only. Keep the plugin's
+  management endpoints refused over HTTP, the owner check in `modules/sso/service.ts`, and the
+  client secret out of every answer.
+- Never route a sign-in to a provider whose domain isn't verified, and never accept an SSO
+  identity outside the provider's verified domain. Don't turn on the plugin's
+  `trustEmailVerified`.
+- Keep "Require SSO" in the session hook, not just the sign-in paths, so new ways in are covered.
 - Keep the breach check off in tests (`PWNED_PASSWORD_CHECK` unset outside production) so the
   suite never calls the network.
 
@@ -342,12 +454,18 @@ the form shows.
   organisation), `tests/integration/read-only.test.ts` (what viewers may write) and
   `tests/integration/admin-security.test.ts` (a real passkey sign-in through the software
   authenticator in `tests/fixtures/passkey.ts`, the step-up, impersonation, bans and the audit
-  log).
+  log) and `tests/integration/sso.test.ts` (a local OpenID Connect provider from
+  `oauth2-mock-server`: owners only, no secret in any answer, the TXT record with DNS answered by
+  the test, a domain user signed in to the organisation, Require SSO with the owner fallback, the
+  audit log) and `tests/integration/sso-hardening.test.ts` (another organisation's provider
+  can't vouch for the domain, unproven accounts lose their password on SSO, Require SSO signs
+  the domain out and refuses verify-email and old emailed links, overlapping domains, the TXT
+  record renewal, SAML routes off).
 - `pnpm --filter @repo/server exec tsx --test tests/unit/auth-methods.test.ts`: the
   `/api/auth-methods` answer with and without email and providers, and the breach-check
   default.
 - `pnpm test:e2e` runs `apps/web/tests/e2e/auth.spec.ts` (sign-in redirect, errors, invitation
   return path, missing reset token, password strength, which methods show, the two-factor
-  step) and `admin.spec.ts`.
+  step), `sso.spec.ts` (the settings screen and "Sign in with SSO") and `admin.spec.ts`.
 - By hand: `pnpm dev`, open `http://localhost:4300/sign-up`, go through onboarding, then
   `/dashboard`, `/account?tab=security` and `/organisations`. The API reference is at `/docs/api`.
