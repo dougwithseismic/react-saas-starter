@@ -86,13 +86,13 @@ function MrrChart({ result }: { result: RevenueResult }) {
   return (
     <figure className="flex flex-col gap-4">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="t-h5">MRR, month by month</span>
+        <span className="t-h5 text-(--neutral)">MRR, month by month</span>
         <span className="t-sm text-(--muted)">
           Customers carried over, plus the month's new ones
         </span>
       </figcaption>
       <div className="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3">
-        <div className="relative h-[260px] @max-[810px]/page:h-[200px]">
+        <div className="relative h-[260px] @max-[768px]/page:h-[200px]">
           {ticks.map((tick) => (
             <span
               key={tick}
@@ -104,7 +104,7 @@ function MrrChart({ result }: { result: RevenueResult }) {
           ))}
         </div>
         <div
-          className="relative h-[260px] @max-[810px]/page:h-[200px]"
+          className="relative h-[260px] @max-[768px]/page:h-[200px]"
           onPointerLeave={() => setActive(null)}
         >
           {ticks.map((tick) => (
@@ -127,7 +127,7 @@ function MrrChart({ result }: { result: RevenueResult }) {
                 aria-hidden
                 className="block h-0 border-(--muted) border-t border-dashed"
               />
-              <span className="absolute right-0 bottom-1.5 rounded-[2px] bg-white/90 px-1.5 t-tag text-(--muted)">
+              <span className="absolute right-0 bottom-1.5 rounded-[4px] bg-white/90 px-1.5 t-tag text-(--muted)">
                 Churn levels off at {formatMoneyShort(result.ceiling)}
               </span>
             </div>
@@ -151,11 +151,11 @@ function MrrChart({ result }: { result: RevenueResult }) {
               >
                 <span
                   aria-hidden
-                  className="block w-[min(24px,60%)] rounded-t-[4px] transition-[height] duration-300 ease-(--ease-tween) motion-reduce:transition-none"
+                  className="block w-[min(32px,64%)] rounded-t-[4px] transition-[height] duration-300 ease-(--ease-tween) motion-reduce:transition-none"
                   style={{
                     height: pct(month.mrr),
                     minHeight: month.mrr > 0 ? 2 : 0,
-                    background: "var(--chart-1)",
+                    background: "var(--primary)",
                   }}
                 />
                 {i === result.months.length - 1 && active === null && (
@@ -172,13 +172,15 @@ function MrrChart({ result }: { result: RevenueResult }) {
           {shown && active !== null && (
             <div
               role="tooltip"
-              className="pointer-events-none absolute z-[2] grid w-[176px] gap-1 rounded-[4px] bg-(--ink-2) p-3 text-white shadow-[0_8px_24px_#0b242740]"
+              className="pointer-events-none absolute z-[2] grid w-[176px] gap-1 rounded-(--radius) bg-(--neutral) p-3 text-(--off-white) shadow-[0_8px_24px_#11111140]"
               style={{
                 bottom: `calc(${pct(shown.mrr)} + 12px)`,
                 left: `clamp(0px, calc(${((active + 0.5) / 12) * 100}% - 88px), calc(100% - 176px))`,
               }}
             >
-              <span className="t-tag opacity-70">Month {shown.month}</span>
+              <span className="t-tag text-(--light-text)">
+                Month {shown.month}
+              </span>
               <span className="flex justify-between gap-2 t-sm">
                 <span>MRR</span>
                 <span className="tabular-nums">{formatMoney(shown.mrr)}</span>
@@ -243,7 +245,7 @@ function leverText(lever: Lever, input: RevenueInput, to: number) {
 
 function Details({ input, result, set }: Props) {
   return (
-    <div className="flex flex-col gap-12 @max-[810px]/page:gap-9">
+    <div className="flex flex-col gap-12 @max-[768px]/page:gap-9">
       <div className="tools-stats">
         <Stat value={formatMoneyShort(result.arr)} label="run rate a year" />
         <Stat
@@ -282,9 +284,7 @@ function Details({ input, result, set }: Props) {
                 <span className="t-body">
                   {leverText(row.lever, input, row.to)}
                   {i === 0 && result.levers.length > 1 && (
-                    <span className="ml-2 inline-block rounded-[1px] bg-(--lime) px-1.5 py-0.5 align-middle t-tag">
-                      Biggest
-                    </span>
+                    <span className="t-tag tools-flag">Biggest</span>
                   )}
                 </span>
                 <span className="tools-row-cue">

@@ -1,6 +1,7 @@
 /*
- * The tools' controls, in the site's look: a slider paired with a number
- * field, a segmented choice and the copy-link button. Every control writes
+ * The tools' controls, in the site's look (Tanker labels, the contact form's
+ * fields, the blog's tabs): a slider paired with a number field, a segmented
+ * choice and the copy-link button. Every control writes
  * straight to the URL, so the result follows each keystroke and drag.
  */
 import { Check, Link2 } from "lucide-react";
@@ -84,7 +85,7 @@ export function SliderField({
   return (
     <div className="tools-field">
       <div className="flex items-baseline justify-between gap-4">
-        <label htmlFor={`${id}-number`} className="t-sm text-(--muted)">
+        <label htmlFor={`${id}-number`} className="t-h6 tools-label">
           {label}
         </label>
         <span className="tools-number">
@@ -132,7 +133,7 @@ export function SliderField({
         }}
       />
       {hint && (
-        <p id={`${id}-hint`} className="t-sm text-(--muted)">
+        <p id={`${id}-hint`} className="t-sm tools-hint">
           {hint}
         </p>
       )}
@@ -157,7 +158,7 @@ export function Segmented<T extends number | string>({
   const id = useId();
   return (
     <div className="tools-field">
-      <span id={id} className="t-sm text-(--muted)">
+      <span id={id} className="t-h6 tools-label">
         {label}
       </span>
       <div role="radiogroup" aria-labelledby={id} className="tools-segmented">
@@ -189,7 +190,7 @@ export function CopyLink({ href }: { href: () => string }) {
   return (
     <button
       type="button"
-      className="tools-copy t-sm"
+      className="tools-copy"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(href());
@@ -214,7 +215,7 @@ export function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div className="tools-stat">
       <span className="t-h4 tabular-nums">{value}</span>
-      <span className="t-sm text-(--muted)">{label}</span>
+      <span className="t-sm tools-stat-label">{label}</span>
     </div>
   );
 }

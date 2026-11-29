@@ -63,7 +63,7 @@ export function buildContent(
     isCanvas: true,
     props: {
       background: page.background ?? "#ffffff",
-      color: page.color ?? "#0b2427",
+      color: page.color ?? "#111111",
       nav: page.nav ?? "light",
     },
     displayName: "Page",

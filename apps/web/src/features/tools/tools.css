@@ -1,12 +1,60 @@
 /*
- * The free tools, in the site template's language (kit/site.css): ink on
- * white, the grey card frame, lime for what's live, the display face for the
- * result. Breakpoints are the page container's (1280 and 810).
+ * The free tools, in the site template's language (kit/site.css): the inner
+ * pages' dark hero, whitesmoke cards on 8px corners, Tanker for labels and
+ * the result, orange for what's live and the near-black card for the next
+ * step. The index's cards are the case-study cards (marketing.css). Tiers are
+ * the reference's (1440 / 991 / 767 / 479), read from the page container.
  */
 @layer components {
-  .tools-page {
-    --tools-radius: 4px;
+  .tools-page > * {
+    /* The inputs card and the stats' padding. */
+    --tools-card-pad: 32px;
+    /* The result, and the example answer on the index's cards. */
+    --tools-headline: 130px;
+    --tools-headline-label: 32px;
+    --tools-example: 120px;
+    /* The inputs column beside the result. */
+    --tools-cols: 420px;
+    --tools-col-gap: 80px;
+    /* The next-step card. */
+    --tools-next-pad: 60px 64px;
   }
+  @container page (min-width: 1440px) {
+    .tools-page > * {
+      --tools-headline: 160px;
+      --tools-example: 140px;
+      --tools-col-gap: 96px;
+      --tools-next-pad: 80px;
+    }
+  }
+  @container page (max-width: 991.98px) {
+    .tools-page > * {
+      --tools-card-pad: 24px;
+      --tools-headline: 96px;
+      --tools-headline-label: 26px;
+      --tools-example: 100px;
+      --tools-cols: 300px;
+      --tools-col-gap: 40px;
+      --tools-next-pad: 48px 40px;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .tools-page > * {
+      --tools-headline: 80px;
+      --tools-headline-label: 22px;
+      --tools-example: 80px;
+      --tools-next-pad: 40px 24px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .tools-page > * {
+      --tools-card-pad: 16px;
+      --tools-headline: 60px;
+      --tools-example: 60px;
+      --tools-next-pad: 32px 16px;
+    }
+  }
+
   /* The app's base styles dress inputs and buttons; the tools start bare.
      The site's own buttons keep their shape. */
   .tools-page :where(input, button:not(.site-btn)) {
@@ -28,9 +76,51 @@
     cursor: pointer;
   }
   .tools-page :focus-visible {
-    outline: 2px solid var(--ink-2);
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
+
+  /* The hero's title under its breadcrumb (the crumbs sit in a nav). */
+  .tools-hero-title {
+    margin-top: var(--pages-hero-title-gap);
+  }
+
+  /* ------------------------------------------------------------ The index */
+
+  /* The example answer stands in for the case-study card's picture. */
+  .tools-card-media {
+    min-height: 320px;
+    padding: 72px 32px 48px;
+  }
+  .tools-example {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+    color: var(--neutral);
+  }
+  .tools-example-kicker,
+  .tools-example-label {
+    color: var(--dark-text);
+  }
+  .tools-example-value {
+    font-family: var(--font-display);
+    font-size: var(--tools-example);
+    line-height: 0.95;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    transition: transform 0.6s var(--ease-out-quad);
+  }
+  .tools-card:hover .tools-example-value {
+    transform: scale(1.05);
+  }
+  .tools-card-text h2 {
+    margin-bottom: 8px;
+    color: var(--neutral);
+  }
+
+  /* ------------------------------------------------------------- A tool */
 
   /*
    * Inputs beside the result on desktop, staying in view while the detail
@@ -39,18 +129,18 @@
    */
   .tools-layout {
     display: grid;
-    grid-template-columns: 420px minmax(0, 1fr);
+    grid-template-columns: var(--tools-cols) minmax(0, 1fr);
     grid-template-areas:
       "inputs result"
       "inputs details";
-    column-gap: 96px;
-    row-gap: 56px;
+    column-gap: var(--tools-col-gap);
+    row-gap: var(--global-gap);
     align-items: start;
   }
   .tools-layout-inputs {
     grid-area: inputs;
     position: sticky;
-    top: 122px;
+    top: var(--nav-space);
   }
   .tools-layout-result {
     grid-area: result;
@@ -58,20 +148,22 @@
   .tools-layout-details {
     grid-area: details;
   }
-
-  /* The inputs card: the grey frame around a white panel. */
-  .tools-panel {
-    border-radius: var(--tools-radius);
-    background: var(--line);
-    padding: 2px 2px 12px;
+  .tools-layout-details :is(h2, .t-h5) {
+    color: var(--neutral);
   }
-  .tools-panel-inner {
+
+  /* The inputs card: the pricing cards' whitesmoke on 8px corners. */
+  .tools-panel {
     display: flex;
     flex-direction: column;
-    gap: 28px;
-    border-radius: 2px;
-    background: #fff;
-    padding: 32px;
+    gap: 32px;
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: var(--tools-card-pad);
+  }
+  .tools-panel-note {
+    margin-top: 16px;
+    color: var(--dark-text);
   }
 
   .tools-field {
@@ -79,26 +171,35 @@
     flex-direction: column;
     gap: 12px;
   }
+  .tools-label {
+    color: var(--neutral);
+  }
+  .tools-hint {
+    color: var(--dark-text);
+  }
 
-  /* The number beside a slider: big enough to read, underlined like a field. */
+  /* The number beside a slider: the contact form's field, white on the card. */
   .tools-number {
     display: inline-flex;
+    flex: none;
     align-items: baseline;
     gap: 2px;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 2px;
+    border-radius: var(--radius);
+    background: #fff;
+    padding: 6px 12px;
+    box-shadow: inset 0 0 0 1px #fff;
+    color: var(--neutral);
     font-family: var(--font-display);
     font-size: 22px;
-    line-height: 1.15;
-    letter-spacing: -0.03em;
+    line-height: 1.2;
     font-variant-numeric: tabular-nums;
-    transition: border-color 0.3s var(--ease-tween);
+    transition: box-shadow 0.3s var(--ease-out-quad);
   }
   .tools-number:focus-within {
-    border-color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--neutral);
   }
   .tools-number > span {
-    color: var(--muted);
+    color: var(--grey);
   }
   .tools-number input {
     min-width: 2ch;
@@ -109,7 +210,8 @@
     outline: none;
   }
 
-  /* A thin track that fills in ink up to the thumb, and a white thumb ringed in ink. */
+  /* A thin track that fills in near-black up to the thumb, and a white
+     thumb ringed in near-black that turns orange in hover. */
   .tools-range {
     appearance: none;
     -webkit-appearance: none;
@@ -124,19 +226,19 @@
     border-radius: 4px;
     background: linear-gradient(
       to right,
-      var(--ink-2) var(--fill),
-      var(--line) var(--fill)
+      var(--neutral) var(--fill),
+      var(--stroke) var(--fill)
     );
   }
   .tools-range::-moz-range-track {
     height: 4px;
     border-radius: 4px;
-    background: var(--line);
+    background: var(--stroke);
   }
   .tools-range::-moz-range-progress {
     height: 4px;
     border-radius: 4px;
-    background: var(--ink-2);
+    background: var(--neutral);
   }
   .tools-range::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -146,11 +248,11 @@
     border-radius: 50%;
     background: #fff;
     box-shadow:
-      inset 0 0 0 2px var(--ink-2),
-      0 1px 3px #0b242733;
+      inset 0 0 0 2px var(--neutral),
+      0 1px 3px #11111133;
     transition:
-      transform 0.25s var(--ease-tween),
-      background-color 0.25s var(--ease-tween);
+      transform 0.25s var(--ease-out-quad),
+      background-color 0.25s var(--ease-out-quad);
   }
   .tools-range::-moz-range-thumb {
     width: 22px;
@@ -159,110 +261,170 @@
     border-radius: 50%;
     background: #fff;
     box-shadow:
-      inset 0 0 0 2px var(--ink-2),
-      0 1px 3px #0b242733;
+      inset 0 0 0 2px var(--neutral),
+      0 1px 3px #11111133;
   }
   .tools-range:hover::-webkit-slider-thumb,
   .tools-range:active::-webkit-slider-thumb {
-    background: var(--lime);
+    background: var(--primary);
     transform: scale(1.1);
   }
   .tools-range:hover::-moz-range-thumb,
   .tools-range:active::-moz-range-thumb {
-    background: var(--lime);
+    background: var(--primary);
   }
   .tools-page .tools-range:focus-visible {
     outline: none;
   }
   .tools-range:focus-visible::-webkit-slider-thumb {
     box-shadow:
-      inset 0 0 0 2px var(--ink-2),
-      0 0 0 4px var(--lime);
+      inset 0 0 0 2px var(--neutral),
+      0 0 0 4px #ff560066;
   }
   .tools-range:focus-visible::-moz-range-thumb {
     box-shadow:
-      inset 0 0 0 2px var(--ink-2),
-      0 0 0 4px var(--lime);
+      inset 0 0 0 2px var(--neutral),
+      0 0 0 4px #ff560066;
   }
 
+  /* A choice of a few: the blog's tabs in a white tray. */
   .tools-segmented {
     display: grid;
     grid-auto-columns: 1fr;
     grid-auto-flow: column;
-    gap: 2px;
-    border-radius: var(--tools-radius);
-    background: var(--line);
-    padding: 2px;
+    gap: 4px;
+    border-radius: var(--radius);
+    background: #fff;
+    padding: 4px;
   }
   .tools-segmented button {
-    height: 40px;
-    border-radius: 2px;
-    background: #fff;
-    font-size: 16px;
+    height: 44px;
+    border-radius: 6px;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 18px;
+    line-height: 1.2;
+    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
     transition:
-      background-color 0.3s var(--ease-tween),
-      color 0.3s var(--ease-tween);
+      background-color 0.3s var(--ease-out-quad),
+      color 0.3s var(--ease-out-quad);
   }
   .tools-segmented button:hover {
-    background: var(--mint);
+    background: var(--peach);
   }
   .tools-segmented button[aria-checked="true"] {
-    background: var(--ink-2);
-    color: #fff;
+    background: var(--primary);
+    color: var(--off-white);
   }
 
-  /* The result: a display number that moves softly when it changes. */
+  /* The result: a Tanker number that moves softly when it changes. */
+  .tools-result-kicker {
+    margin-bottom: 20px;
+    color: var(--dark-text);
+  }
+  .tools-result-head {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
   .tools-headline {
+    color: var(--neutral);
     font-family: var(--font-display);
-    font-size: 144px;
+    font-size: var(--tools-headline);
     line-height: 0.95;
-    letter-spacing: -0.07em;
+    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
   .tools-headline-label {
+    color: var(--dark-text);
     font-family: var(--font-display);
-    font-size: 36px;
-    line-height: 1.1;
-    letter-spacing: -0.04em;
-    color: var(--muted);
+    font-size: var(--tools-headline-label);
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .tools-summary {
+    max-width: 640px;
+    margin-top: 32px;
+    color: var(--dark-text);
+  }
+  .tools-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 32px;
   }
 
+  /* Copy link and Email me this: the blog's tabs, orange in hover. */
   .tools-copy {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 40px;
-    border-radius: 100px;
-    padding: 0 18px;
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--ink-2);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 12px 20px;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 18px;
+    line-height: 21.6px;
+    text-transform: uppercase;
     transition:
-      background-color 0.3s var(--ease-tween),
-      box-shadow 0.3s var(--ease-tween);
+      background-color 0.3s var(--ease-out-quad),
+      color 0.3s var(--ease-out-quad);
   }
   .tools-copy:hover {
-    background: var(--lime);
-    box-shadow: inset 0 0 0 1px var(--lime);
+    background: var(--primary);
+    color: var(--off-white);
+  }
+  .tools-copy[aria-expanded="true"] {
+    background: var(--neutral);
+    color: var(--off-white);
+  }
+
+  /* The emailed result: the form on a whitesmoke card. */
+  .tools-email {
+    --mk-news-form-gap: 12px;
+    max-width: 560px;
+    margin-top: 20px;
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 24px;
+  }
+  .tools-email-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 16px;
+    color: var(--dark-text);
+    cursor: pointer;
+  }
+  .tools-page .tools-email-check input {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    margin-top: 3px;
+    accent-color: var(--primary);
   }
 
   .tools-stats {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
-    border-radius: var(--tools-radius);
-    background: var(--line);
-    padding: 2px;
+    gap: 12px;
   }
   .tools-stat {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 6px;
-    border-radius: 2px;
-    background: #fff;
-    padding: 18px 20px;
+    gap: 4px;
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 24px;
+    color: var(--neutral);
+  }
+  .tools-stat-label {
+    color: var(--dark-text);
   }
 
   /* Rows a visitor can click to try another value. */
@@ -271,7 +433,7 @@
     flex-direction: column;
   }
   .tools-rows > * + * {
-    border-top: 1px solid var(--line);
+    border-top: 1px dashed var(--stroke);
   }
   .tools-row {
     display: grid;
@@ -279,30 +441,44 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 16px;
-    padding: 14px 4px;
+    padding: 16px 12px;
+    color: var(--neutral);
     text-align: left;
-    transition: background-color 0.25s var(--ease-tween);
+    transition: background-color 0.25s var(--ease-out-quad);
   }
   button.tools-row:hover {
-    background: var(--mint);
+    background: var(--card);
   }
   .tools-row[aria-current="true"] {
-    background: var(--mint);
-    box-shadow: inset 3px 0 0 var(--ink-2);
-    padding-left: 14px;
+    background: var(--apricot);
+    box-shadow: inset 3px 0 0 var(--primary);
+    padding-left: 20px;
   }
   .tools-row-cue {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--muted);
-    font-size: 14px;
+    color: var(--primary);
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 1.2;
+    text-transform: uppercase;
     opacity: 0;
-    transition: opacity 0.25s var(--ease-tween);
+    transition: opacity 0.25s var(--ease-out-quad);
   }
   button.tools-row:hover .tools-row-cue,
   button.tools-row:focus-visible .tools-row-cue {
     opacity: 1;
+  }
+  /* "Biggest": the case-study cards' label, in orange. */
+  .tools-flag {
+    display: inline-block;
+    margin-left: 8px;
+    border-radius: 4px;
+    background: var(--primary);
+    padding: 2px 8px;
+    color: var(--off-white);
+    vertical-align: middle;
   }
 
   /* The week strip: one block per week of the test, filled day by day. */
@@ -319,71 +495,55 @@
   .tools-day {
     height: 28px;
     border-radius: 2px;
-    background: var(--line);
+    background: var(--stroke);
     transform-origin: bottom;
-    transition: background-color 0.35s var(--ease-tween);
+    transition: background-color 0.35s var(--ease-out-quad);
   }
   .tools-day[data-on] {
-    background: var(--ink-2);
+    background: var(--primary);
   }
   .tools-day[data-pad] {
     background: repeating-linear-gradient(
       135deg,
-      var(--ink-2) 0 1.5px,
+      var(--neutral) 0 1.5px,
       transparent 1.5px 5px
     );
     opacity: 0.45;
   }
 
-  /* The next step: the lime card. */
+  /* The next step: the blog's near-black card, with the booking card under it. */
+  .tools-next-section {
+    padding-top: var(--section-gap);
+    padding-bottom: 20px;
+  }
   .tools-next {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
     gap: 40px;
-    border-radius: var(--tools-radius);
-    background: var(--lime);
-    padding: 48px;
-    color: var(--ink);
+    border-radius: var(--radius-s);
+    background: var(--neutral);
+    padding: var(--tools-next-pad);
+    color: var(--off-white);
   }
-  .tools-next .site-btn:hover {
-    background: #fff;
-  }
-  .tools-next .site-btn:hover::after {
-    border-color: #fff;
-  }
-  .tools-next .site-btn[data-variant="outline-dark"]::after {
-    border-color: var(--ink-2);
-  }
-
-  /* The index's cards. */
-  .tools-card {
-    position: relative;
+  .tools-next-text {
     display: flex;
-    min-height: 420px;
+    max-width: 820px;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 40px;
-    border-radius: 2px;
-    background: #fff;
-    padding: 36px;
-    transition: background-color 0.4s var(--ease-tween);
+    gap: 20px;
   }
-  .tools-card:hover {
-    background: var(--mint);
+  .tools-next-text .site-kicker,
+  .tools-next-text .t-lg {
+    color: var(--light-text);
   }
-  .tools-card .site-btn-arrow {
-    transition: transform 0.4s var(--ease-tween);
+  .tools-next-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
   }
-  .tools-card:hover .site-btn {
-    background: var(--lime);
-    color: var(--ink-2);
-  }
-  .tools-card:hover .site-btn::after {
-    border-color: var(--lime);
-  }
-  .tools-card:hover .site-btn-arrow {
-    transform: rotate(45deg);
+  .site-btn.tools-next-btn {
+    min-width: 210px;
   }
 
   /* On phones the result follows you down the inputs as a bar. */
@@ -395,92 +555,130 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    border-radius: 100px;
-    background: var(--ink-2);
-    padding: 8px 8px 8px 22px;
-    color: #fff;
-    box-shadow: 0 8px 24px #0b242740;
+    border-radius: var(--radius);
+    background: var(--neutral);
+    padding: 8px 8px 8px 16px;
+    color: var(--off-white);
+    box-shadow: 0 8px 24px #11111140;
     transform: translateY(calc(100% + 24px));
-    transition: transform 0.45s var(--ease-tween);
+    transition: transform 0.45s var(--ease-out-quad);
   }
   .tools-bar[data-shown] {
     transform: none;
   }
-  .tools-bar button {
+  .tools-bar-value {
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 1.1;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+  }
+  .tools-bar-label {
+    color: var(--light-text);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .tools-bar-btn {
+    display: inline-flex;
     flex: none;
-    height: 40px;
-    border-radius: 100px;
-    background: var(--lime);
-    padding: 0 16px;
-    color: var(--ink-2);
-    font-size: 14px;
-    font-weight: 500;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--radius);
+    background: var(--primary);
+    padding: 10px 16px;
+    color: var(--off-white);
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 1.2;
+    text-transform: uppercase;
   }
 
-  @container page (max-width: 1279.98px) {
-    .tools-layout {
-      grid-template-columns: 340px minmax(0, 1fr);
-      column-gap: 48px;
+  @container page (max-width: 991.98px) {
+    .tools-card-media {
+      min-height: 280px;
     }
-    .tools-headline {
-      font-size: 104px;
+    /* Three promises stay in a row until the phone tier. */
+    .mk-facts.tools-facts {
+      display: flex;
     }
-    .tools-headline-label {
-      font-size: 28px;
+    .tools-stats {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
     }
-    .tools-panel-inner {
-      padding: 28px;
+    .tools-stat {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 20px;
     }
     .tools-next {
-      padding: 36px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+    .tools-next-actions {
+      flex-direction: row;
+      flex-wrap: wrap;
     }
   }
-  @container page (max-width: 809.98px) {
+  @container page (max-width: 767.98px) {
     .tools-layout {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas:
         "result"
         "inputs"
         "details";
-      row-gap: 40px;
     }
     .tools-layout-inputs {
       position: static;
     }
-    .tools-headline {
-      font-size: 72px;
+    .mk-facts.tools-facts {
+      display: grid;
     }
-    .tools-headline-label {
-      font-size: 22px;
-    }
-    .tools-panel-inner {
+    .tools-panel {
       gap: 24px;
-      padding: 22px;
-    }
-    .tools-stats {
-      grid-template-columns: minmax(0, 1fr);
     }
     .tools-stat {
-      flex-direction: row;
-      align-items: baseline;
-      justify-content: space-between;
-      padding: 14px 16px;
-    }
-    .tools-next {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 28px;
-      padding: 28px 22px;
-    }
-    .tools-card {
-      min-height: 0;
-      padding: 26px 22px;
+      padding: 16px;
     }
     .tools-day {
       height: 20px;
     }
+    .tools-card-media {
+      min-height: 240px;
+      padding: 64px 24px 40px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .tools-summary,
+    .tools-actions {
+      margin-top: 24px;
+    }
+    .tools-copy {
+      padding: 10px 16px;
+      font-size: 16px;
+    }
+    .tools-email {
+      padding: 16px;
+    }
+    .tools-row {
+      gap: 12px;
+      padding-inline: 8px;
+    }
+    .tools-next-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .site-btn.tools-next-btn {
+      min-width: 0;
+    }
+    .tools-card-media {
+      min-height: 0;
+      padding: 56px 16px 32px;
+    }
   }
   /* The bar sits outside the page container, so it follows the window. */
-  @media (max-width: 809.98px) {
+  @media (max-width: 767.98px) {
     .tools-bar {
       display: flex;
     }
@@ -489,8 +687,11 @@
   @media (prefers-reduced-motion: reduce) {
     .tools-bar,
     .tools-day,
-    .tools-card,
-    .tools-card .site-btn-arrow,
+    .tools-copy,
+    .tools-row,
+    .tools-row-cue,
+    .tools-segmented button,
+    .tools-example-value,
     .tools-range::-webkit-slider-thumb {
       transition: none;
     }

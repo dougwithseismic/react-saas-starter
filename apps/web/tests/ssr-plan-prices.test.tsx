@@ -133,8 +133,8 @@ describe("plan prices on site pages", () => {
     });
   });
 
-  it("the home FAQ names billing.ts's prices", async () => {
-    const { html, head } = await renderPage("/", stored("home"));
+  it("the pricing FAQ names billing.ts's prices", async () => {
+    const { html, head } = await renderPage("/pricing", stored("pricing"));
     const answer = `Free at ${plans.free.price}, Pro at ${plans.pro.price} and Team at ${plans.team.price}, as an example.`;
     expect(text(html)).toContain(answer);
     expect(text(html)).not.toContain("{plan");
@@ -147,10 +147,10 @@ describe("plan prices on site pages", () => {
     expect(JSON.stringify(faq)).not.toContain("{plan");
   });
 
-  it("an answer an admin wrote stays as written", async () => {
+  it("an answer an admin wrote on the pricing FAQ stays as written", async () => {
     const { html } = await renderPage(
-      "/",
-      stored("home", (content) => {
+      "/pricing",
+      stored("pricing", (content) => {
         const faq = node(content, "FaqList");
         const items = faq.props.items as { answer: string }[];
         (items[1] as { answer: string }).answer = `${oldAnswer} Ask us.`;

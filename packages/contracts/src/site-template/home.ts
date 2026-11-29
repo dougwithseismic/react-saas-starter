@@ -1,7 +1,9 @@
-// The home page of the site template: every section from the hero down to
-// the "Let's Talk" call to action. Facts come from the repository (plans in
-// billing.ts, affiliate terms in affiliates.ts, the server modules, the site
-// blocks and the README), not from invented proof.
+// The home page of the site template: seven sections, from the hero down to
+// the questions row, in the order of the reference's marketplace home. Facts
+// come from the repository (plans in billing.ts, affiliate terms in
+// affiliates.ts, the server modules, the site blocks and the README), not
+// from invented proof. The library below holds the props of the home blocks
+// that now live on inner pages, which reuse them through homeProps().
 import { affiliateTerms } from "../affiliates.js";
 import type { SiteBlockName } from "../site.js";
 import { siteBlockNames } from "../site.js";
@@ -13,49 +15,300 @@ const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
 const commission = `${affiliateTerms.commissionPercent}%`;
 const months = affiliateTerms.commissionMonths ?? 12;
 const refundDays = affiliateTerms.refundWindowDays;
-const cookieDays = affiliateTerms.cookieDays;
 // Plan facts are tokens filled in from billing.ts when the page renders
 // (plan-facts.ts), so the stored page follows a change to a plan.
 // Counted in this repository.
-const serverModules = 10; // apps/server/src/modules
+const serverModules = 24; // apps/server/src/modules
 const webhookEvents = 8; // the Stripe events the webhook handles (README)
-const homeSectionCount = 18; // the blocks on this page
 
 const sections: BlockSpec[] = [
   {
     block: "HomeHero",
     props: {
-      title: "The SaaS Starter With The Hard Parts Done.",
-      scrollLabel: "SCROLL DOWN",
-      text: "Accounts, organisations, Stripe billing, affiliates, an admin panel and a page editor, wired together in React and Hono and ready to deploy.",
-      primary: { label: "Start free", href: sitemap.signUp },
-      secondary: { label: "Take the tour", href: sitemap.tour },
-      image: img(
-        "hero",
-        "A woman working on a laptop in an armchair by a tall window",
-      ),
-      cards: [
+      title: "The hard parts",
+      accent: "already built",
+      titleEnd: "ship your SaaS",
+      placeholder: "Search the answers...",
+      button: "Search",
+      action: sitemap.answers,
+      stats: [
+        { value: String(serverModules), label: "Server modules" },
+        { value: String(siteBlockNames.length), label: "Site blocks" },
+        { value: String(webhookEvents), label: "Stripe events" },
+        { value: "{plans.count}", label: "Billing plans" },
+      ],
+      orbit: [
+        { icon: "shield", tone: "pink" },
+        { icon: "users", tone: "lemon" },
+        { icon: "card", tone: "leaf" },
+        { icon: "handshake", tone: "cyan" },
+        { icon: "dashboard", tone: "peach" },
+        { icon: "pen", tone: "sky" },
+        { icon: "mail", tone: "mint" },
+        { icon: "chart", tone: "lilac" },
+      ],
+    },
+  },
+  {
+    block: "ProcessSteps",
+    props: {
+      title: "From a fresh clone\nto a live product",
+      text: "How a fresh copy of the starter becomes a product taking payments.",
+      stepLabel: "Step",
+      steps: [
         {
-          title: "Billing included",
-          text: "Stripe Checkout, the customer portal and webhooks for Free, Pro and Team plans.",
-          image: img("tabs", "Two colleagues looking at a laptop together"),
+          title: "Clone and configure",
+          text: "Copy the env files, start Postgres, run the migrations.",
+          icon: "terminal",
+          tone: "pink",
         },
         {
-          title: "Teams from day one",
-          text: "Organisations with roles, email invitations and a protected final owner.",
-          image: img("lounge", "A quiet room with a desk and a window seat"),
+          title: "Make it yours",
+          text: "Change the name, tokens and pages, then add your own.",
+          icon: "pen",
+          tone: "leaf",
         },
         {
-          title: "Edit this page",
-          text: "Every section here is a block you can change in the page editor.",
-          image: img(
-            "case-b",
-            "A hand sketching page wireframes beside a laptop",
-          ),
+          title: "Turn on billing",
+          text: "Create Stripe prices and point the webhook at the API.",
+          icon: "card",
+          tone: "cyan",
+        },
+        {
+          title: "Deploy and verify",
+          text: "Ship to Railway or your host and test the key flows.",
+          icon: "rocket",
+          tone: "apricot",
         },
       ],
     },
   },
+  {
+    block: "TeamList",
+    props: {
+      title: "Meet the modules\ninside the starter",
+      explore: { label: "Explore", href: sitemap.features },
+      rows: [
+        {
+          name: "Admin panel",
+          text: "Users and teams",
+          value: "admin",
+          caption: "Folder",
+          image: img("home-admin", "The admin panel's list of users"),
+          link: { label: "Admin panel", href: sitemap.feature.adminPanel },
+        },
+        {
+          name: "Affiliates",
+          text: "Referral payouts",
+          value: "affiliates",
+          caption: "Folder",
+          image: img(
+            "home-affiliates",
+            "The affiliates screen in the admin panel",
+          ),
+          link: { label: "Affiliates", href: sitemap.feature.affiliates },
+        },
+        {
+          name: "Page editor",
+          text: "Pages in place",
+          value: "pages",
+          caption: "Folder",
+          image: img("home-editor", "A site page open in the page editor"),
+          link: { label: "Page editor", href: sitemap.feature.pageEditor },
+        },
+        {
+          name: "Answers",
+          text: "Questions answered",
+          value: "answers",
+          caption: "Folder",
+          image: img("home-answers", "The answers library's search page"),
+          link: { label: "Answers", href: sitemap.answers },
+        },
+        {
+          name: "Experiments",
+          text: "A/B page tests",
+          value: "experiments",
+          caption: "Folder",
+          image: img("home-experiments", "The experiments dashboard"),
+          link: { label: "Pricing tests", href: sitemap.useCase.pricingTests },
+        },
+        {
+          name: "Audience",
+          text: "Signups and leads",
+          value: "audience",
+          caption: "Folder",
+          image: img("home-audience", "The audience screen with email signups"),
+          link: { label: "All features", href: sitemap.features },
+        },
+        {
+          name: "Agent tools",
+          text: "MCP for agents",
+          value: "agent-tools",
+          caption: "Folder",
+          image: img("home-agents", "The agent tools settings"),
+          link: { label: "MCP clients", href: sitemap.integration.mcp },
+        },
+        {
+          name: "Docs",
+          text: "The public handbook",
+          value: "docs",
+          caption: "Folder",
+          image: img("home-docs", "The public docs page"),
+          link: { label: "Docs", href: sitemap.docs },
+        },
+      ],
+    },
+  },
+  {
+    block: "ValueMosaic",
+    props: {
+      title: "Why build\non the starter",
+      cards: [
+        {
+          icon: "shield",
+          title: "Auth you don't write",
+          text: "Better Auth runs sign-up, sessions and teams, so you never write cookie code.",
+          tone: "sky",
+        },
+        {
+          icon: "card",
+          title: "Billing that can't drift",
+          text: "Plans live in one file, and only Stripe's webhook writes a subscription.",
+          tone: "mint",
+        },
+        {
+          icon: "lock",
+          title: "Checked on the server",
+          text: "Protected routes authorise on the server, never in the browser.",
+          tone: "rose",
+        },
+        {
+          icon: "book",
+          title: "Documented as it works",
+          text: "Each part of the product has a handbook page that changes with it.",
+          tone: "lemon",
+        },
+      ],
+    },
+  },
+  {
+    block: "LogoWall",
+    props: {
+      note: "Built with",
+      title: "An open-source stack",
+      items: [
+        { name: "React" },
+        { name: "TanStack" },
+        { name: "Hono" },
+        { name: "Better Auth" },
+        { name: "Drizzle" },
+        { name: "PostgreSQL" },
+        { name: "Stripe" },
+        { name: "Craft.js" },
+        { name: "Tailwind CSS" },
+        { name: "Vite" },
+        { name: "Playwright" },
+      ],
+      cta: { label: "Let's talk", href: sitemap.contact },
+      joined: true,
+    },
+  },
+  {
+    block: "PostCards",
+    props: {
+      title: "Notes from\nbuilding the starter",
+      explore: { label: "Explore", href: sitemap.blog },
+      posts: [
+        {
+          image: img(
+            "post-a",
+            "Two people talking over a laptop at a round table",
+          ),
+          date: "Nov 1, 2026",
+          tags: "Affiliates, Billing",
+          title: "The affiliate program is built in",
+          text: "How referral links, commissions from paid invoices and monthly statements work out of the box.",
+          href: sitemap.post.affiliates,
+        },
+        {
+          image: img("post-b", "Three colleagues gathered around a laptop"),
+          date: "Nov 27, 2026",
+          tags: "Admin, Product",
+          title: "One admin panel for the whole app",
+          text: "Search, paging and a details panel for everything an app admin needs to look after.",
+          href: sitemap.post.adminPanel,
+        },
+        {
+          image: img(
+            "post-c",
+            "Two colleagues in conversation at a high table",
+          ),
+          date: "Nov 27, 2026",
+          tags: "Page editor, Content",
+          title: "Publish pages without a deploy",
+          text: "Build marketing pages from blocks, edit text in place and publish when you are ready.",
+          href: sitemap.post.pages,
+        },
+      ],
+    },
+  },
+  {
+    block: "Testimonials",
+    props: {
+      title: "Asked before\nyou build",
+      items: [
+        {
+          quote:
+            "A React app and a Hono API with accounts, teams, Stripe billing, affiliates, an admin panel and a page editor.",
+          question: "What do I get when I clone it?",
+          source: "From the features",
+          href: sitemap.features,
+          icon: "code",
+          tone: "sky",
+        },
+        {
+          quote:
+            "No. Billing stays off, and the billing page says so, until you set the Stripe keys. Accounts and teams work without them.",
+          question: "Do I need Stripe to try it?",
+          source: "From the FAQs",
+          href: sitemap.faqs,
+          icon: "card",
+          tone: "rose",
+        },
+        {
+          quote:
+            "No. Stripe's webhook is the only writer of a subscription, and the server reads a plan's limits itself.",
+          question: "Can a user fake their plan?",
+          source: "From the billing feature",
+          href: sitemap.feature.billing,
+          icon: "lock",
+          tone: "mint",
+        },
+        {
+          quote: `Approved affiliates earn ${commission} of paid invoices for ${months} months, after a ${refundDays}-day refund window.`,
+          question: "How do affiliates get paid?",
+          source: "From the affiliates feature",
+          href: sitemap.feature.affiliates,
+          icon: "handshake",
+          tone: "lemon",
+        },
+        {
+          quote:
+            "Railway has a one-click template. Anywhere else, Docker Compose runs Postgres, the API and a Caddy proxy on one origin.",
+          question: "Where can I deploy it?",
+          source: "From the deploy guide",
+          href: sitemap.guide.deploy,
+          icon: "rocket",
+          tone: "apricot",
+        },
+      ],
+    },
+  },
+];
+
+// The home blocks that left the home page for inner pages, with the props
+// those pages start from (and the editor's Insert defaults).
+const library: BlockSpec[] = [
   {
     block: "IntroStatement",
     props: {
@@ -71,6 +324,8 @@ const sections: BlockSpec[] = [
   {
     block: "FeatureTabs",
     props: {
+      title: "Wired from\nend to end",
+      text: "Three parts of the starter, each working on the day you clone it.",
       tabs: [
         {
           icon: "shield",
@@ -115,7 +370,7 @@ const sections: BlockSpec[] = [
       chartIcon: "layers",
       bars: [
         { value: String(siteBlockNames.length), level: 100 },
-        { value: String(homeSectionCount), level: 51 },
+        { value: String(sections.length), level: 51 },
       ],
     },
   },
@@ -123,7 +378,7 @@ const sections: BlockSpec[] = [
     block: "ServicesGrid",
     props: {
       tone: "light",
-      kicker: "Everything a launch needs",
+      kicker: "Everything\na launch needs",
       title:
         "Six modules every SaaS needs, wired together and tested from end to end.",
       cards: [
@@ -164,44 +419,34 @@ const sections: BlockSpec[] = [
           link: { label: "Read more", href: sitemap.feature.pageEditor },
         },
       ],
-      ctaText:
-        "From a weekend prototype to a paid product, the starter covers accounts, billing and admin so you can spend your time on what makes your app different.",
-      cta: { label: "Start for free", href: sitemap.signUp },
-      noteValue: "MIT",
-      noteText: "Open source, free to change",
     },
   },
   {
     block: "StatsBars",
     props: {
       tone: "dark",
-      kicker: "Counted in this repository",
-      title:
-        "Real numbers from the codebase, not from a pitch deck: this is what ships when you clone it today.",
+      title: "Counted in\nthis repository",
+      text: "Real numbers from the codebase, not from a pitch deck: this is what ships when you clone it today.",
       items: [
         {
           label: "Server modules",
           value: String(serverModules),
           text: "Auth, organisations, billing, affiliates, admin, pages and more.",
-          level: 72,
         },
         {
           label: "Site blocks",
           value: String(siteBlockNames.length),
           text: "Sections you can insert, edit and reorder in the page editor.",
-          level: 56,
         },
         {
           label: "Stripe events",
           value: String(webhookEvents),
           text: "Webhook events handled, from checkout to lost chargebacks.",
-          level: 72,
         },
         {
           label: "Plans",
           value: "{plans.count}",
           text: "Free, Pro and Team, defined once in the contracts package.",
-          level: 48,
         },
       ],
       note: "Every figure above comes straight from the source code you get.",
@@ -244,89 +489,10 @@ const sections: BlockSpec[] = [
     },
   },
   {
-    block: "ValueMosaic",
-    props: {
-      kicker: "A built-in affiliate program",
-      title: "Grow through referrals that pay out from real invoices.",
-      stats: [
-        {
-          value: commission,
-          text: `Commission on each paid invoice for ${months} months.`,
-        },
-        {
-          value: String(cookieDays),
-          text: "Days a visit through an affiliate link counts.",
-        },
-      ],
-      image: img("facade", "A glass tower seen from the street below"),
-      icon: "handshake",
-      statement: `Commissions come only from paid invoices, wait out a ${refundDays}-day refund window and land on a monthly statement.`,
-      cta: { label: "How affiliates work", href: sitemap.feature.affiliates },
-      image2: img(
-        "window-seat",
-        "A woman with a laptop in a chair by the window",
-      ),
-    },
-  },
-  {
-    block: "TeamList",
-    props: {
-      kicker: "What's inside the starter",
-      title:
-        "Meet the modules behind every feature, each one documented, tested and yours.",
-      image: img("desk", "A laptop, a notebook and a plant on a desk"),
-      rows: [
-        {
-          name: "Authentication",
-          text: "Accounts and sessions",
-          link: {
-            label: "Authentication",
-            href: sitemap.feature.authentication,
-          },
-        },
-        {
-          name: "Organisations",
-          text: "Teams, roles and invitations",
-          link: { label: "Organisations", href: sitemap.feature.organisations },
-        },
-        {
-          name: "Billing",
-          text: "Stripe plans and entitlements",
-          link: { label: "Billing", href: sitemap.feature.billing },
-        },
-        {
-          name: "Affiliates",
-          text: "Referrals, commissions and payouts",
-          link: { label: "Affiliates", href: sitemap.feature.affiliates },
-        },
-        {
-          name: "Admin panel",
-          text: "Users, organisations and roles",
-          link: { label: "Admin panel", href: sitemap.feature.adminPanel },
-        },
-        {
-          name: "Page editor",
-          text: "Pages built and published in place",
-          link: { label: "Page editor", href: sitemap.feature.pageEditor },
-        },
-        {
-          name: "Email & analytics",
-          text: "Loops email and PostHog events",
-          link: { label: "All features", href: sitemap.features },
-        },
-      ],
-      text: "Each module keeps its routes on the server, its types in the contracts package and its tables in the database package.",
-      primary: { label: "All features", href: sitemap.features },
-      secondary: { label: "Read the guides", href: sitemap.guides },
-    },
-  },
-  {
     block: "CaseCards",
     props: {
-      tone: "dark",
-      kicker: "Step-by-step guides",
-      title:
-        "Make the starter your own with guides that walk through real changes.",
+      tone: "light",
+      title: "Guides that walk\nthrough real changes",
       cards: [
         {
           tag: "Billing",
@@ -364,57 +530,6 @@ const sections: BlockSpec[] = [
         },
       ],
       text: "Each guide points at the exact files to change, so you can follow along in your own copy of the code.",
-      primary: { label: "Get started", href: sitemap.signUp },
-      secondary: { label: "All guides", href: sitemap.guides },
-    },
-  },
-  {
-    block: "ProcessSteps",
-    props: {
-      kicker: "From clone to launch",
-      title: "Four steps from a fresh clone to a live product taking payments.",
-      steps: [
-        {
-          title: "Clone and configure",
-          text: "Create a private repository from the template, copy the example environment files and start Postgres with Docker Compose.",
-          checks: [
-            { text: "Generate the auth secret" },
-            { text: "Run the database migrations" },
-          ],
-          image: img("step-1", "A person looking out over a city at dusk"),
-        },
-        {
-          title: "Make it yours",
-          text: "Replace the name and branding, apply your design to the UI package and add the features only your product has.",
-          checks: [
-            { text: "Update tokens and primitives" },
-            { text: "Add your own server modules" },
-          ],
-          image: img("step-2", "Two colleagues pointing at a laptop screen"),
-        },
-        {
-          title: "Turn on billing",
-          text: "Create Stripe prices for the paid plans, point the webhook at the API and subscribe with a test card to see a plan turn active.",
-          checks: [
-            { text: "Set the Stripe keys" },
-            { text: "Forward the webhook locally" },
-          ],
-          image: img("step-3", "A woman arranging notes beside a whiteboard"),
-        },
-        {
-          title: "Deploy and verify",
-          text: "Deploy to Railway or your own host, check the health endpoint and repeat the account and billing flows with real test users.",
-          checks: [
-            { text: "Run the automated checks" },
-            { text: "Verify the live flows" },
-          ],
-          image: img(
-            "step-4",
-            "A person working at a standing desk with two monitors",
-          ),
-        },
-      ],
-      joined: true,
     },
   },
   {
@@ -427,15 +542,10 @@ const sections: BlockSpec[] = [
   {
     block: "FaqList",
     props: {
-      tone: "light",
+      tone: "dark",
       anchor: "faqs",
-      joined: true,
-      title: "Help & FAQs",
-      note: "Questions? We've got answers for you",
-      intro:
-        "Answers to the most common questions about what the starter includes, how it works and what it costs.",
-      askLabel: "Still have questions?",
-      cta: { label: "Ask a question", href: sitemap.contact },
+      title: "Questions,\nanswered",
+      cta: { label: "Ask us", href: sitemap.contact },
       items: [
         {
           question: "What do I get when I clone the starter?",
@@ -486,111 +596,23 @@ const sections: BlockSpec[] = [
     },
   },
   {
-    block: "Testimonials",
-    props: {
-      tone: "light",
-      title: "Common questions",
-      text: "Straight answers to what people ask before they start building on the starter.",
-      items: [
-        {
-          quote:
-            "Yes. The starter is open source under the MIT licence, so you can use it for your own product or client work and change any part of it.",
-          question: "Is it free to use?",
-          source: "From the licence",
-          icon: "code",
-        },
-        {
-          quote:
-            "Copy the example environment files, start Postgres with Docker Compose and run the migrations. Sign-up and teams then work on your machine.",
-          question: "How long does setup take?",
-          source: "From the setup checklist",
-          icon: "rocket",
-        },
-        {
-          quote:
-            "No. Stripe's webhook is the only writer of subscription state, and the server reads a plan's limits itself instead of trusting the browser.",
-          question: "Can a user fake their plan?",
-          source: "From the billing module",
-          icon: "lock",
-        },
-      ],
-    },
-  },
-  {
-    block: "LogoWall",
-    props: {
-      title: "Built with a modern stack",
-      note: "Open-source tools the starter runs on",
-      items: [
-        {
-          label: "UI",
-          name: "React",
-          text: "The app's interface, styled with Tailwind CSS.",
-        },
-        {
-          label: "Routing",
-          name: "TanStack",
-          text: "Router for URLs and Query for remote data.",
-        },
-        {
-          label: "API",
-          name: "Hono",
-          text: "Server routes in modules, with an OpenAPI spec.",
-        },
-        {
-          label: "Auth",
-          name: "Better Auth",
-          text: "Accounts, sessions and organisations.",
-        },
-        {
-          label: "ORM",
-          name: "Drizzle",
-          text: "The schema and reviewed migrations.",
-        },
-        {
-          label: "Database",
-          name: "PostgreSQL",
-          text: "One database for every module.",
-        },
-        {
-          label: "Billing",
-          name: "Stripe",
-          text: "Checkout, the customer portal and webhooks.",
-        },
-        {
-          label: "Editor",
-          name: "Craft.js",
-          text: "The page editor behind this site.",
-        },
-      ],
-      ctaText:
-        "Every piece is open source and documented, so nothing in the stack is a black box.",
-      cta: { label: "Read the guides", href: sitemap.guides },
-      joined: true,
-    },
-  },
-  {
     block: "ConsultForm",
     props: {
+      title: "Start building\nthis week",
+      text: "Tell us what you are making and where you are stuck. We will point you at the right module, guide or setting.",
       image: img(
         "consult",
         "A team talking around a long table in a bright office",
       ),
-      kicker: "Talk to the people who built it",
-      title: "Start building your product this week",
-      text: "Tell us what you are making and where you are stuck. We will point you at the right module, guide or setting.",
-      primary: { label: "Pricing & plans", href: sitemap.pricing },
-      secondary: { label: "Contact us", href: sitemap.contact },
       contacts: [
         {
-          icon: "mail",
+          title: "Say hello",
           label: "hello@example.com",
           href: "mailto:hello@example.com",
         },
-        { icon: "device", label: "Read the guides", href: sitemap.guides },
-        { icon: "document", label: "Help & FAQs", href: sitemap.faqs },
+        { title: "Read the guides", label: "All guides", href: sitemap.guides },
+        { title: "Questions", label: "Help & FAQs", href: sitemap.faqs },
       ],
-      formTitle: "Ask about the starter",
       nameLabel: "Full name*",
       namePlaceholder: "ex. Sam Taylor",
       emailLabel: "Email address*",
@@ -616,50 +638,11 @@ const sections: BlockSpec[] = [
     },
   },
   {
-    block: "PostCards",
-    props: {
-      title: "Notes from building the starter",
-      cta: { label: "Check all posts", href: sitemap.blog },
-      posts: [
-        {
-          image: img(
-            "post-a",
-            "Two people talking over a laptop at a round table",
-          ),
-          date: "Nov 1, 2026",
-          tags: "Affiliates, Billing",
-          title: "The affiliate program is built in",
-          text: "How referral links, commissions from paid invoices and monthly statements work out of the box.",
-          href: sitemap.post.affiliates,
-        },
-        {
-          image: img("post-b", "Three colleagues gathered around a laptop"),
-          date: "Nov 27, 2026",
-          tags: "Admin, Product",
-          title: "One admin panel for users, organisations and billing",
-          text: "Search, paging and a details panel for everything an app admin needs to look after.",
-          href: sitemap.post.adminPanel,
-        },
-        {
-          image: img(
-            "post-c",
-            "Two colleagues in conversation at a high table",
-          ),
-          date: "Nov 27, 2026",
-          tags: "Page editor, Content",
-          title: "Publish pages without a deploy",
-          text: "Build marketing pages from blocks, edit text in place and publish when you are ready.",
-          href: sitemap.post.pages,
-        },
-      ],
-    },
-  },
-  {
     block: "LetsTalk",
     props: {
-      image: img("talk", "A woman pinning shapes to a glass wall"),
-      title: "Let's Talk",
+      title: "Ready to build your product\non the starter?",
       cta: { label: "Get in touch", href: sitemap.contact },
+      tone: "dark",
     },
   },
 ];
@@ -674,13 +657,16 @@ export const homePage: TemplatePage = {
 };
 
 /**
- * A copy of a home section's props, for inner pages that reuse a home block
- * and override some keys: `{ ...homeProps("FaqList"), anchor: "faqs" }`.
- * "joined" (which only makes sense between the home page's neighbours) is
- * left out, so a reused block keeps its full padding.
+ * A copy of a home block's props, for inner pages that reuse it and override
+ * some keys: `{ ...homeProps("FaqList"), anchor: "faqs" }`. The home page's
+ * sections come first, then the library. "joined" (which only makes sense
+ * between the home page's neighbours) is left out, so a reused block keeps
+ * its full padding.
  */
 export function homeProps(block: SiteBlockName): Record<string, unknown> {
-  const spec = sections.find((section) => section.block === block);
+  const spec =
+    sections.find((section) => section.block === block) ??
+    library.find((section) => section.block === block);
   const props: Record<string, unknown> = structuredClone(spec?.props ?? {});
   Reflect.deleteProperty(props, "joined");
   return props;

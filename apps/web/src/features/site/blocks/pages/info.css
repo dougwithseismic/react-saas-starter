@@ -1,0 +1,131 @@
+/*
+ * The about, changelog, partner, legal and 404 sections' details beyond the
+ * kit and pages.css, measured from the reference's how-it-works ("Campaign
+ * timeline" cards, the dark "Building trust" grid and its call to action),
+ * team, blog detail and 404 pages. Scoped to .site. The custom properties
+ * step at the reference's 991 / 767 / 479 tiers, so the section presets
+ * (whose own buckets stop at 1280 and 810) can follow them by name.
+ */
+@layer components {
+  .site > * {
+    /* A pastel card's padding (the timeline cards): 32, 24, 20. */
+    --info-card-pad: 32px;
+    /* Four cards a row, two below 992, one below 480. */
+    --info-cols-4: repeat(4, minmax(0, 1fr));
+    /* Three a row, one below 768. */
+    --info-cols-3: repeat(3, minmax(0, 1fr));
+    /* The dark grid's items: four a row (40px apart), two, one. */
+    --info-trust-item: calc((100% - 120px) / 4);
+    /* A heading's title and line: 24 apart, 16 below 768. */
+    --info-head-gap: 24px;
+    /* The dark call-to-action card: 100px tall padding, 60, 40; it sits a
+       section gap and 32px under the grid above it. */
+    --info-cta-pad: 100px;
+    --info-cta-top: calc(var(--section-gap) + 32px);
+    /* The image with the chart card. */
+    --info-media-h: 640px;
+    --info-media-inset: 24px;
+    --info-media-card: 436px;
+    /* Rows of the list section. */
+    --info-row-dir: row;
+    --info-row-align: center;
+    --info-row-button: auto;
+    /* A changelog day: the date beside its entries, then a dashed rule. */
+    --info-day-cols: minmax(0, 3fr) minmax(0, 7fr);
+    --info-day-gap: 64px;
+    /* An article's lists: 20px above and below, 12 below 768. */
+    --info-list-gap: 20px;
+    /* 404: the number on 1.2, 80px over three cards 20 apart (title 20
+       under each image), then 64 / 16, one card a row below 768. */
+    --info-404-space: 80px;
+    --info-404-cols: repeat(3, minmax(0, 1fr));
+    --info-404-row-gap: 20px;
+    --info-404-card-gap: 20px;
+  }
+  @container page (max-width: 991.98px) {
+    .site > * {
+      --info-card-pad: 24px;
+      --info-cols-4: repeat(2, minmax(0, 1fr));
+      --info-trust-item: calc((100% - 40px) / 2);
+      --info-cta-pad: 60px;
+      --info-media-h: 480px;
+      --info-day-cols: minmax(0, 1fr);
+      --info-day-gap: 48px;
+      --info-404-space: 64px;
+      --info-404-card-gap: 16px;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .site > * {
+      --info-cols-3: minmax(0, 1fr);
+      --info-head-gap: 16px;
+      --info-cta-pad: 40px;
+      --info-media-h: 420px;
+      --info-media-inset: 16px;
+      --info-media-card: calc(100% - 32px);
+      --info-row-dir: column;
+      --info-row-align: stretch;
+      --info-row-button: 100%;
+      --info-day-gap: 40px;
+      --info-list-gap: 12px;
+      --info-404-space: 48px;
+      --info-404-cols: minmax(0, 1fr);
+      --info-404-row-gap: 12px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .site > * {
+      --info-card-pad: 20px;
+      --info-cols-4: minmax(0, 1fr);
+      --info-trust-item: 100%;
+      --info-media-h: 360px;
+      --info-404-space: 32px;
+    }
+  }
+
+  /* 404 cards: a mint disc with an arrow fades in over the image in hover
+     (500ms ease), as the reference's; the image frame is the card's figure. */
+  .site a.lp-link > figure.lp-box > .lp-box,
+  .info-404-arrow {
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  .site[data-editor] a.lp-link > figure.lp-box > .lp-box,
+  .site[data-editor] .info-404-arrow {
+    opacity: 1;
+  }
+  .site a.lp-link:hover > figure.lp-box > .lp-box,
+  .site a.lp-link:focus-visible > figure.lp-box > .lp-box,
+  .site a:hover > * > .info-404-arrow,
+  .site a:focus-visible > * > .info-404-arrow {
+    opacity: 1;
+  }
+
+  /* An article's bullet lists (legal pages): Tanker 18 on 1.6, discs. */
+  .info-prose ul {
+    margin-block: var(--info-list-gap);
+    padding-left: 28px;
+    list-style: disc;
+  }
+
+  /* Code in a changelog entry, on its pastel card. */
+  .info-entry .changelog-code {
+    background: #1111110f;
+    color: var(--neutral);
+  }
+
+  /* The call-to-action buttons: as wide as the reference's (440px at
+     most), with the default button's padding. */
+  .site-btn.info-cta-btn {
+    flex: 1 1 0%;
+    min-width: 0;
+    padding: var(--pages-btn-pad);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site a.lp-link > figure.lp-box > .lp-box,
+    .info-404-arrow {
+      transition: none;
+    }
+  }
+}

@@ -1,88 +1,136 @@
 /*
- * The site template's design system, measured from the reference
- * (docs/parity/pactum/recon/extract/tokens.json). Scoped to .site so it never
- * touches the app or the editor chrome. Breakpoints are container queries on
- * the page (desktop >= 1280, tablet 810-1279, phone < 810), so the editor's
- * device frames show the same layouts as a real window.
+ * The site template's design system, measured from the Brandfluencer
+ * Webflow template (its root variables, type scale and page CSS). Scoped to .site so it never touches the app or the editor
+ * chrome.
+ *
+ * Breakpoints are container queries on the page, so the editor's device
+ * frames show the same layouts as a real window. The type scale, container
+ * and spacing follow the reference's tiers: >= 1920, >= 1440, the base
+ * (992-1439), <= 991, <= 767 and <= 479. The Style panel's tablet and phone
+ * buckets stay at 1280 and 810 (layout.ts).
  */
+
+/* Tanker by the Indian Type Foundry, from Fontshare under the ITF Free Font
+   License (fonts/Tanker-FFL.txt). Unmodified. */
+@font-face {
+  font-family: "Tanker";
+  src: url("./fonts/Tanker-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer components {
   .site {
-    --ink: #0b2427;
-    --ink-2: #0d272c;
-    --muted: #4d6064;
-    --line: #dbdfdf;
-    --line-soft: #dbdfdf40;
-    --fog: #ced3d3;
-    --deep: #001c21;
-    --deep-2: #263e42;
-    --lime: #cef79e;
-    --paper: #f7f7f5;
-    --mint: #f6f9f1;
-    --font-body: "DM Sans Variable", "DM Sans", ui-sans-serif, sans-serif;
-    --font-display:
-      "Rethink Sans Variable", "Rethink Sans", ui-sans-serif, sans-serif;
-    /* Framer's tween for entrances and lines, and a spring for reveals. */
-    --ease-tween: cubic-bezier(0.44, 0, 0.11, 1);
-    --ease-out-soft: cubic-bezier(0.12, 0.23, 0, 0.99);
-    /* A critically damped spring (omega 8.5/s) over one second. */
-    --ease-spring: linear(
-      0 0%,
-      0.046 4%,
-      0.149 8%,
-      0.272 12%,
-      0.394 16%,
-      0.507 20%,
-      0.605 24%,
-      0.687 28%,
-      0.755 32%,
-      0.81 36%,
-      0.853 40%,
-      0.887 44%,
-      0.914 48%,
-      0.935 52%,
-      0.951 56%,
-      0.963 60%,
-      0.972 64%,
-      0.979 68%,
-      0.984 72%,
-      0.988 76%,
-      0.991 80%,
-      0.994 84%,
-      0.996 92%,
-      1 100%
-    );
-    --gutter: 40px;
+    /* Brand */
+    --primary: #ff5600;
+    --primary-2: #e14c00;
+    --neutral: #111111;
+    --secondary: #1e1e1e;
+    --off-white: #fefefe;
+    --dark-text: #000000b3;
+    --light-text: #a3a3a3;
+    --grey: #878787;
+    --faq: #3e3c3d;
+    --card: #f5f5f5;
+    --field: #fafafa;
+    --stroke: #cecece;
+    --disable: #747474;
+    --cream: #fffff5;
+    --linen: #eee8e1;
+    /* Pastels, by the reference's colour-01..17 */
+    --pink: #fab3db;
+    --sky: #dfeef3;
+    --mint: #cbffed;
+    --rose: #fbe8f0;
+    --lemon: #fdfdcd;
+    --leaf: #c8fd83;
+    --peach: #ffe2ce;
+    --ice: #cafcff;
+    --apricot: #ffecde;
+    --pistachio: #dfffb2;
+    --cyan: #70e6ed;
+    --lilac: #e9d7ff;
+    --silver: #b7b7b7;
+    --sand: #f3ecd4;
+
+    /* The earlier template's names, kept so every block follows the palette. */
+    --ink: var(--neutral);
+    --ink-2: var(--secondary);
+    --muted: var(--dark-text);
+    --line: var(--stroke);
+    --line-soft: #cecece40;
+    --fog: var(--light-text);
+    --deep: var(--neutral);
+    --deep-2: var(--faq);
+    --lime: var(--primary);
+    --paper: var(--card);
+
+    --font-body: "Inter Variable", "Inter", ui-sans-serif, sans-serif;
+    --font-display: "Tanker", "Arial", sans-serif;
+
+    /* Webflow's easings, as the reference's interactions name them. */
+    --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+    --ease-out: cubic-bezier(0, 0, 0.58, 1);
+    --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+    /* Aliases the blocks use. */
+    --ease-tween: var(--ease-out-quad);
+    --ease-out-soft: var(--ease-out-quad);
+    --ease-spring: var(--ease-out-quad);
+
+    --radius: 8px;
+    --radius-s: 12px;
+    --radius-m: 16px;
+
     font-family: var(--font-body);
     font-size: 16px;
-    line-height: 1.3;
-    letter-spacing: -0.02em;
-    color: var(--ink);
+    line-height: 1.5;
+    color: var(--dark-text);
     background: #fff;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+  /* Text with authored line breaks (EText multiline); a layer's own
+     white-space still wins. */
+  :where(.site-lines) {
+    white-space: pre-line;
+  }
+  /* The container and spacing, per tier (the reference's global variables). */
+  .site > * {
+    --container: 1172px;
+    --gutter: 16px;
+    --section-gap: 100px;
+    --global-gap: 80px;
+    --title-gap: 50px;
+    /* The fixed header's padding, and the room a page leaves for it. */
+    --nav-pad: 20px;
+    --nav-space: 118px;
   }
   .site *,
   .site *::before,
   .site *::after {
     box-sizing: border-box;
   }
-  .site :where(h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote) {
+  /* Resets carry no specificity, so any component class (.site-btn,
+     .nav-link, a block's own CSS) overrides them; the components layer
+     already puts them above the app's base styles. */
+  :where(.site) :where(h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote) {
     margin: 0;
   }
-  .site :where(ul, ol) {
+  :where(.site) :where(ul, ol) {
     padding: 0;
     list-style: none;
   }
-  .site a {
+  :where(.site) :where(a) {
     color: inherit;
     text-decoration: none;
   }
-  .site img {
+  :where(.site) :where(img) {
     display: block;
     max-width: 100%;
   }
 
-  /* The page gutter: 40px on desktop, 20px below. Max 1920px. */
   /* The app's base styles grey and space out p and label; the site sets its own. */
   :where(.site) :where(p) {
     color: inherit;
@@ -91,9 +139,6 @@
   :where(.site) :where(label) {
     display: revert;
     gap: normal;
-    color: inherit;
-  }
-  :where(.site) :where(a) {
     color: inherit;
   }
   :where(.site) :where(a):hover {
@@ -110,14 +155,18 @@
     padding: 0;
     resize: none;
   }
+
+  /* The reference's container: 1172px (1352 from 1440, 1632 from 1920,
+     768/630/430 below), 16px inside it until 1280. */
   .site-wrap {
     width: 100%;
-    max-width: 1920px;
-    margin-inline: auto;
-    padding-inline: var(--gutter);
+    padding-inline: calc(
+      max(0px, (100% - var(--container)) / 2) +
+      var(--gutter)
+    );
   }
 
-  /* Type scale: desktop / tablet / phone, measured. */
+  /* Type scale, from type-scale.txt. Headings are Tanker (capitals only). */
   .t-display,
   .t-hero,
   .t-h1,
@@ -128,144 +177,178 @@
   .t-h6,
   .t-stat,
   .t-stat-lg,
-  .t-step {
+  .t-step,
+  .t-tag,
+  .t-btn,
+  .t-kicker {
     font-family: var(--font-display);
     font-weight: 400;
+    text-transform: uppercase;
   }
   .t-display {
-    font-size: 144px;
-    line-height: 1;
-    letter-spacing: -0.07em;
+    font-size: 400px;
+    line-height: 0.95;
   }
-  .t-hero {
-    font-size: 104px;
-    line-height: 1;
-    letter-spacing: -0.07em;
-  }
+  .t-hero,
   .t-h1 {
-    font-size: 64px;
-    line-height: 1;
-    letter-spacing: -0.06em;
+    font-size: 100px;
+    line-height: 0.95;
+    letter-spacing: 0;
   }
-  .t-h2 {
-    font-size: 44px;
-    line-height: 1.05;
-    letter-spacing: -0.04em;
+  /* The hero's counters (.t-stat-lg) follow heading 2. */
+  .t-h2,
+  .t-stat-lg {
+    font-size: 80px;
+    line-height: 0.95;
+    letter-spacing: 0;
   }
   .t-h3 {
-    font-size: 36px;
-    line-height: 1.1;
-    letter-spacing: -0.05em;
+    font-size: 50px;
+    line-height: 1;
+    letter-spacing: 0.01em;
   }
   .t-h4 {
-    font-size: 24px;
-    font-weight: 500;
-    line-height: 1.2;
-    letter-spacing: -0.04em;
+    font-size: 32px;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
   }
   .t-h5 {
-    font-size: 22px;
-    font-weight: 500;
-    line-height: 1.15;
-    letter-spacing: -0.05em;
+    font-size: 26px;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
   }
-  .t-h6 {
-    font-size: 20px;
-    font-weight: 500;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-  }
-  .t-stat-lg {
-    font-size: 72px;
-    line-height: 1;
-    letter-spacing: -0.04em;
+  .t-h6,
+  .t-step {
+    font-size: 18px;
+    line-height: 1.6;
+    letter-spacing: 0.01em;
   }
   .t-stat {
-    font-size: 56px;
+    font-size: 50px;
     line-height: 1;
-    letter-spacing: -0.04em;
+    letter-spacing: 0.01em;
   }
-  .t-step {
-    font-size: 104px;
-    line-height: 1;
-    letter-spacing: -0.07em;
-  }
+  /* Subsection: Inter 18 on 1.5. */
   .t-lg {
     font-size: 18px;
-    line-height: 1.3;
-    letter-spacing: -0.02em;
+    line-height: 1.5;
+    letter-spacing: 0;
   }
+  /* Paragraph: Inter 16 on 1.5. */
   .t-body {
     font-size: 16px;
-    line-height: 1.3;
-    letter-spacing: -0.02em;
+    line-height: 1.5;
+    letter-spacing: 0;
   }
   .t-sm {
     font-size: 14px;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-  }
-  .t-tag {
-    font-size: 12px;
-    line-height: 1.2;
-    letter-spacing: 0.02em;
-  }
-  .t-btn {
-    font-size: 16px;
-    font-weight: 500;
-    line-height: 1.1;
+    line-height: 1.5;
     letter-spacing: 0;
   }
+  /* Text small: Tanker 14 on 1.35. */
+  .t-tag {
+    font-size: 14px;
+    line-height: 1.35;
+    letter-spacing: 0;
+  }
+  /* Button: Tanker 16 on 1.35. */
+  .t-btn {
+    font-size: 16px;
+    line-height: 1.35;
+    letter-spacing: 0;
+  }
+  .t-kicker {
+    font-size: 16px;
+    line-height: 1.35;
+  }
 
-  /* Pill buttons: 50px tall, 16/28 padding, an arrow that slides on hover. */
+  /*
+   * Buttons: 8px corners, a 1px border in the fill colour, Tanker 18 on a
+   * 28px line, 8px 40px padding. On hover the label rolls up to a copy of
+   * itself (500ms, outQuad).
+   */
   .site-btn {
+    --btn-bg: var(--primary);
+    --btn-border: var(--primary);
+    --btn-fg: var(--off-white);
     position: relative;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    height: 50px;
-    padding: 16px 28px;
-    border-radius: 100px;
+    padding: 8px 40px;
+    border: 1px solid var(--btn-border);
+    border-radius: var(--radius);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 28px;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
     white-space: nowrap;
     transition:
-      background-color 0.3s var(--ease-tween),
-      color 0.3s var(--ease-tween),
-      border-color 0.3s var(--ease-tween);
+      background-color 0.4s var(--ease-out-quad),
+      border-color 0.4s var(--ease-out-quad),
+      color 0.4s var(--ease-out-quad);
   }
-  .site-btn::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    border: 1px solid transparent;
-    pointer-events: none;
-  }
-  .site-btn[data-variant="light"] {
-    background: #fff;
-    color: var(--ink-2);
+  .site-btn[data-variant="accent"],
+  .site-btn:not([data-variant]) {
+    --btn-bg: var(--primary);
+    --btn-border: var(--primary);
+    --btn-fg: var(--off-white);
   }
   .site-btn[data-variant="dark"] {
-    background: var(--ink-2);
-    color: #fff;
+    --btn-bg: var(--neutral);
+    --btn-border: var(--neutral);
+    --btn-fg: var(--off-white);
+  }
+  .site-btn[data-variant="light"] {
+    --btn-bg: var(--off-white);
+    --btn-border: var(--off-white);
+    --btn-fg: var(--neutral);
   }
   .site-btn[data-variant="outline-light"] {
-    color: #fff;
-  }
-  .site-btn[data-variant="outline-light"]::after {
-    border-color: var(--line);
+    --btn-bg: transparent;
+    --btn-border: var(--off-white);
+    --btn-fg: var(--off-white);
   }
   .site-btn[data-variant="outline-dark"] {
-    color: var(--ink-2);
+    --btn-bg: transparent;
+    --btn-border: var(--neutral);
+    --btn-fg: var(--neutral);
   }
-  .site-btn[data-variant="outline-dark"]::after {
-    border-color: var(--line);
+  .site-btn[data-variant="link"] {
+    --btn-bg: transparent;
+    --btn-border: transparent;
+    --btn-fg: var(--primary);
+    padding-inline: 0;
   }
-  .site-btn:hover {
-    background: var(--lime);
-    color: var(--ink-2);
+  .site-btn[data-variant="accent"]:hover,
+  .site-btn:not([data-variant]):hover {
+    --btn-bg: var(--primary-2);
+    --btn-border: var(--primary-2);
   }
-  .site-btn:hover::after {
-    border-color: var(--lime);
+  /* The rolling label: a 28px window over the label and its copy. */
+  .site-roll {
+    display: block;
+    height: 28px;
+    overflow: hidden;
+  }
+  .site-roll-inner {
+    display: flex;
+    flex-direction: column;
+    padding-top: 1px;
+    transition: transform 0.5s var(--ease-out-quad);
+  }
+  .site-roll-inner > * {
+    display: block;
+    height: 28px;
+  }
+  /* Not in the editor, where the label is edited in place. */
+  .site:not([data-editor]) a:hover > .site-roll .site-roll-inner {
+    transform: translateY(-100%);
   }
   .site-btn .site-btn-arrow {
     width: 16px;
@@ -277,7 +360,7 @@
   .site-btn .site-btn-arrow svg {
     position: absolute;
     inset: 0;
-    transition: transform 0.4s var(--ease-tween);
+    transition: transform 0.4s var(--ease-out-quad);
   }
   .site-btn .site-btn-arrow svg + svg {
     transform: translate(-100%, 100%);
@@ -289,7 +372,7 @@
     transform: translate(0, 0);
   }
 
-  /* A label with a 6px square: "• Where financial clarity builds legacy". */
+  /* A label with a 4px dot: "• Work with". */
   .site-kicker {
     display: flex;
     align-items: center;
@@ -297,67 +380,274 @@
   }
   .site-kicker::before {
     content: "";
-    width: 6px;
-    height: 6px;
+    width: 4px;
+    height: 4px;
     flex: none;
+    border-radius: 4px;
     background: currentColor;
   }
 
-  /* Scroll reveals: hidden only once the script that reveals them runs. */
+  /*
+   * The "Explore" stamp (kit/brand.tsx): an 80px mint disc, 2px rim, 4px in,
+   * that turns orange on hover while its label fades to an arrow (1s ease).
+   * Below 992 it is a 64px disc showing only the arrow; 48px below 768.
+   */
+  .site-stamp {
+    display: inline-block;
+    width: 80px;
+    height: 80px;
+    padding: 4px;
+    border: 2px solid var(--neutral);
+    border-radius: 80px;
+    background: var(--mint);
+    color: var(--neutral);
+    transition: background-color 0.4s;
+  }
+  .site-stamp:hover,
+  .site-stamp:focus-visible {
+    background: var(--primary);
+  }
+  .site-stamp-wrap {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+  }
+  .site-stamp-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .site-stamp-text {
+    position: relative;
+    transform: rotate(-30deg);
+    transition: opacity 1s ease;
+  }
+  .site-stamp-icon {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  .site-stamp:hover .site-stamp-text,
+  .site-stamp:focus-visible .site-stamp-text {
+    opacity: 0;
+  }
+  .site-stamp:hover .site-stamp-icon,
+  .site-stamp:focus-visible .site-stamp-icon {
+    opacity: 1;
+  }
+  @container page (max-width: 991.98px) {
+    .site-stamp {
+      width: 64px;
+      height: 64px;
+    }
+    .site-stamp-text {
+      display: none;
+    }
+    .site-stamp-icon {
+      opacity: 1;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .site-stamp {
+      width: 48px;
+      height: 48px;
+    }
+    .site-stamp-icon {
+      width: 12px;
+      height: 12px;
+    }
+  }
+
+  /* Cards: whitesmoke on 8px corners; pastel fills by data-tone. */
+  .site-card {
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .site [data-tone="pink"] {
+    background: var(--pink);
+  }
+  .site [data-tone="sky"] {
+    background: var(--sky);
+  }
+  .site [data-tone="mint"] {
+    background: var(--mint);
+  }
+  .site [data-tone="rose"] {
+    background: var(--rose);
+  }
+  .site [data-tone="lemon"] {
+    background: var(--lemon);
+  }
+  .site [data-tone="leaf"] {
+    background: var(--leaf);
+  }
+  .site [data-tone="peach"] {
+    background: var(--peach);
+  }
+  .site [data-tone="ice"] {
+    background: var(--ice);
+  }
+  .site [data-tone="apricot"] {
+    background: var(--apricot);
+  }
+  .site [data-tone="pistachio"] {
+    background: var(--pistachio);
+  }
+  .site [data-tone="cyan"] {
+    background: var(--cyan);
+  }
+  .site [data-tone="lilac"] {
+    background: var(--lilac);
+  }
+  .site [data-tone="sand"] {
+    background: var(--sand);
+  }
+  .site [data-tone="card"] {
+    background: var(--card);
+  }
+  .site [data-tone="dark"] {
+    background: var(--secondary);
+    color: var(--off-white);
+  }
+
+  /* Scroll reveals ("Slide": up 30px and in, 750ms outQuad), hidden only once
+     the script that reveals them runs. */
   .site[data-motion="on"] [data-reveal]:not([data-shown]) {
     opacity: 0.001;
-    transform: translate3d(var(--reveal-x, 0), var(--reveal-y, 20px), 0)
+    transform: translate3d(var(--reveal-x, 0), var(--reveal-y, 30px), 0)
       scale(var(--reveal-scale, 1));
   }
   .site [data-reveal] {
     transition:
-      opacity var(--reveal-duration, 1s) var(--reveal-ease, var(--ease-spring))
-      var(--reveal-delay, 0s),
-      transform var(--reveal-duration, 1s)
-      var(--reveal-ease, var(--ease-spring)) var(--reveal-delay, 0s);
+      opacity var(--reveal-duration, 0.75s)
+      var(--reveal-ease, var(--ease-out-quad)) var(--reveal-delay, 0s),
+      transform var(--reveal-duration, 0.75s)
+      var(--reveal-ease, var(--ease-out-quad)) var(--reveal-delay, 0s);
+  }
+  /* "Grow": from 0.75 and transparent, one second easeInOut. */
+  .site [data-reveal="grow"] {
+    --reveal-y: 0px;
+    --reveal-scale: 0.75;
+    --reveal-duration: 1s;
+    --reveal-ease: var(--ease-in-out);
+  }
+  /* "Opacity": a one-second fade. */
+  .site [data-reveal="fade"] {
+    --reveal-y: 0px;
+    --reveal-duration: 1s;
+    --reveal-ease: var(--ease-in-out);
   }
 
   /* First-fold entrances run on CSS from first paint. */
   @keyframes site-appear {
     from {
       opacity: 0.001;
-      transform: translate3d(0, var(--appear-y, 40px), 0)
+      transform: translate3d(0, var(--appear-y, 30px), 0)
         scale(var(--appear-scale, 1));
     }
   }
   .site-appear {
-    animation: site-appear var(--appear-duration, 1.2s)
-      var(--appear-ease, var(--ease-out-soft)) var(--appear-delay, 0s) both;
+    animation: site-appear var(--appear-duration, 0.75s)
+      var(--appear-ease, var(--ease-out-quad)) var(--appear-delay, 0s) both;
   }
   .site-appear-zoom {
     --appear-y: 0px;
     --appear-scale: 1.2;
-    --appear-ease: var(--ease-tween);
+    --appear-duration: 1.2s;
     --appear-delay: 0s;
+  }
+  .site-appear-grow {
+    --appear-y: 0px;
+    --appear-scale: 0.75;
+    --appear-duration: 1s;
+    --appear-ease: var(--ease-in-out);
   }
   /* Nothing moves in the editor: every block shows as it ends. */
   .site[data-editor] .site-appear {
     animation: none;
   }
 
-  /* A line that draws in from the right edge. */
+  /*
+   * A heading wiped in from the left: a band of the section's colour (--wipe,
+   * white by default) slides from -15% to 115% over 1.5s, outQuad, once the
+   * heading is in view.
+   */
+  .site-wipe {
+    position: relative;
+    overflow: clip;
+  }
+  .site[data-motion="on"] .site-wipe::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 9;
+    width: 120%;
+    height: 100%;
+    pointer-events: none;
+    background-image: linear-gradient(
+      120deg,
+      transparent,
+      var(--wipe, #fff) 15%
+    );
+    transform: translateX(-15%);
+    transition: transform 1.5s var(--ease-out-quad);
+  }
+  .site[data-motion="on"] .site-wipe[data-shown]::after {
+    transform: translateX(115%);
+  }
+
+  /* A line that draws in from the left edge. */
   .site[data-motion="on"] [data-reveal="line"]:not([data-shown]) {
     opacity: 1;
     transform: scaleX(0.01);
   }
   .site [data-reveal="line"] {
-    transform-origin: 100% 50%;
+    transform-origin: 0 50%;
     --reveal-duration: 1.2s;
-    --reveal-ease: var(--ease-tween);
   }
-  /* Images zoom from 1.2 inside their frame. */
+  /* Images settle from 1.2 inside their frame. */
   .site[data-motion="on"] [data-reveal="zoom"]:not([data-shown]) {
     opacity: 1;
     transform: scale(1.2);
   }
   .site [data-reveal="zoom"] {
-    --reveal-duration: 1.2s;
-    --reveal-ease: var(--ease-tween);
+    --reveal-duration: 1s;
+  }
+  /* Cards whose image zooms 1.1 on hover (500ms). */
+  .site-zoom-hover img {
+    transition: transform 0.5s ease;
+  }
+  .site-zoom-hover:hover img {
+    transform: scale(1.1);
+  }
+
+  /* A slow turn: the Explore stamp, 30s a lap. */
+  @keyframes site-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .site-spin {
+    animation: site-spin 30s linear infinite;
+  }
+  /* A soft pulse between 1 and 0.9, a second each way. */
+  @keyframes site-pulse {
+    50% {
+      transform: scale(0.9);
+    }
+  }
+  .site-pulse {
+    animation: site-pulse 2s var(--ease-in-out) infinite;
+  }
+  .site[data-editor] :is(.site-spin, .site-pulse) {
+    animation-play-state: paused;
   }
 
   /* Quotes that appear character by character. */
@@ -367,8 +657,8 @@
   }
   .site .site-chars > span {
     transition:
-      opacity 0.9s var(--ease-out-soft) calc(var(--i) * 12ms),
-      transform 0.9s var(--ease-out-soft) calc(var(--i) * 12ms);
+      opacity 0.75s var(--ease-out-quad) calc(var(--i) * 12ms),
+      transform 0.75s var(--ease-out-quad) calc(var(--i) * 12ms);
   }
   .site[data-motion="on"]
     [data-reveal-chars]:not([data-shown])
@@ -378,7 +668,7 @@
     transform: translateY(20px);
   }
 
-  /* Endless tickers, 87px a second, duplicated content. */
+  /* Endless tickers, duplicated content. */
   .site-ticker {
     display: flex;
     width: max-content;
@@ -422,90 +712,156 @@
     text-decoration-thickness: from-font;
   }
 
-  @container page (max-width: 1279.98px) {
+  /* Tiers. Widest first, then the narrower ones override in order. */
+  @container page (min-width: 1280px) {
     .site > * {
-      --gutter: 32px;
-    }
-    .t-display {
-      font-size: 104px;
-    }
-    .t-hero {
-      font-size: 84px;
-    }
-    .t-h1 {
-      font-size: 48px;
-    }
-    .t-h2 {
-      font-size: 36px;
-    }
-    .t-h3 {
-      font-size: 28px;
-    }
-    .t-h4,
-    .t-h5 {
-      font-size: 22px;
-    }
-    .t-h6 {
-      font-size: 18px;
-    }
-    .t-step {
-      font-size: 84px;
+      --gutter: 0px;
     }
   }
-  @container page (max-width: 809.98px) {
+  @container page (min-width: 1440px) {
     .site > * {
-      --gutter: 20px;
+      --container: 1352px;
+      --section-gap: 130px;
+      --global-gap: 100px;
+      --nav-pad: 24px;
+      --nav-space: 126px;
+    }
+    .t-hero,
+    .t-h1 {
+      font-size: 130px;
+    }
+    .t-h2,
+    .t-stat-lg {
+      font-size: 100px;
     }
   }
-
-  @container page (max-width: 809.98px) {
-    .t-display {
-      font-size: 64px;
+  @container page (min-width: 1920px) {
+    .site > * {
+      --container: 1632px;
+      --section-gap: 160px;
+      --global-gap: 120px;
+      --title-gap: 60px;
+      --nav-pad: 28px;
+      --nav-space: 134px;
     }
-    .t-hero {
-      font-size: 48px;
-    }
+    .t-hero,
     .t-h1 {
-      font-size: 36px;
+      font-size: 160px;
     }
-    .t-h2 {
-      font-size: 28px;
-      line-height: 1.2;
+    .t-h2,
+    .t-stat-lg {
+      font-size: 120px;
     }
     .t-h3 {
-      font-size: 22px;
+      font-size: 60px;
+    }
+  }
+  @container page (max-width: 991.98px) {
+    .site > * {
+      --container: 768px;
+      --section-gap: 80px;
+      --global-gap: 60px;
+      --title-gap: 40px;
+      --nav-pad: 16px;
+      --nav-space: 102px;
+    }
+    .t-display {
+      font-size: 300px;
+    }
+    .t-hero,
+    .t-h1 {
+      font-size: 70px;
+    }
+    .t-h2,
+    .t-stat-lg {
+      font-size: 60px;
+    }
+    .t-h3,
+    .t-stat {
+      font-size: 40px;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .site > * {
+      --container: 630px;
+      --section-gap: 60px;
+      --global-gap: 40px;
+      --title-gap: 30px;
+      --nav-space: 94px;
+    }
+    .t-display {
+      font-size: 200px;
+    }
+    .t-hero,
+    .t-h1 {
+      font-size: 44px;
+    }
+    .t-h2,
+    .t-stat-lg {
+      font-size: 40px;
+    }
+    .t-h3,
+    .t-stat {
+      font-size: 34px;
     }
     .t-h4 {
-      font-size: 20px;
+      font-size: 28px;
     }
-    .t-h5,
-    .t-h6 {
-      font-size: 18px;
-    }
-    .t-stat-lg,
-    .t-stat {
-      font-size: 56px;
-    }
-    .t-step {
-      font-size: 48px;
+    .t-h5 {
+      font-size: 22px;
     }
     .t-lg {
       font-size: 16px;
     }
-    .t-tag {
-      font-size: 10px;
+  }
+  @container page (max-width: 479.98px) {
+    .site > * {
+      --container: 430px;
+      --title-gap: 20px;
+      --nav-space: 86px;
+    }
+    .t-display {
+      font-size: 100px;
+    }
+    .t-hero,
+    .t-h1 {
+      font-size: 34px;
+    }
+    .t-h2,
+    .t-stat-lg {
+      font-size: 30px;
+    }
+    .t-h3,
+    .t-stat {
+      font-size: 27px;
+    }
+    .t-h4 {
+      font-size: 25px;
+    }
+    .t-body {
+      font-size: 14px;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .site [data-reveal],
-    .site .site-chars > span {
+    .site .site-chars > span,
+    .site-roll-inner,
+    .site-zoom-hover img,
+    .site-stamp,
+    .site-stamp-text,
+    .site-stamp-icon {
       transition: none;
     }
     .site-appear,
     .site-ticker,
-    .site-ticker-y {
+    .site-ticker-y,
+    .site-spin,
+    .site-pulse {
       animation: none;
+    }
+    .site[data-motion="on"] .site-wipe::after {
+      display: none;
     }
     .site-btn .site-btn-arrow svg {
       transition: none;

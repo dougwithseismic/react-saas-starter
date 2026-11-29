@@ -8,23 +8,15 @@
 import type { ToolSlug } from "@repo/contracts";
 import { Link, useMatch, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUp } from "lucide-react";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analytics } from "../../lib/analytics";
-import { ButtonArrow } from "../site/kit/glyph";
 import {
   EmailResultButton,
   EmailResultForm,
   useEmailResult,
 } from "./email-result";
 import { CopyLink } from "./kit";
-import { ToolsLayout } from "./layout";
+import { Roll, ToolsHero, ToolsLayout } from "./layout";
 import { type Tool, toolBySlug, toolPath, viewOf } from "./registry";
 
 /** True while the element is on screen; false before it has been measured. */
@@ -51,10 +43,6 @@ function useSettled<T>(value: T, delay = 700) {
     return () => clearTimeout(timer);
   }, [value, delay]);
   return settled;
-}
-
-function Kicker({ children }: { children: ReactNode }) {
-  return <p className="site-kicker t-body text-(--muted)">{children}</p>;
 }
 
 /** The route's component: every tool route renders this, for its own tool. */
@@ -166,17 +154,13 @@ function ToolPage({ tool }: { tool: Tool }) {
           aria-hidden={!barShown}
         >
           <span className="flex min-w-0 flex-col">
-            <span className="truncate font-(family-name:--font-display) text-[22px] leading-[1.1] tracking-[-0.03em] tabular-nums">
-              {headline.value}
-            </span>
-            <span className="truncate text-[13px] opacity-70">
-              {headline.label}
-            </span>
+            <span className="tools-bar-value truncate">{headline.value}</span>
+            <span className="tools-bar-label truncate">{headline.label}</span>
           </span>
           <button
             type="button"
             tabIndex={barShown ? 0 : -1}
-            className="inline-flex items-center gap-1.5"
+            className="tools-bar-btn"
             onClick={() =>
               heroRef.current?.scrollIntoView({
                 behavior: "smooth",
@@ -189,50 +173,38 @@ function ToolPage({ tool }: { tool: Tool }) {
         </div>
       }
     >
-      <section className="site-wrap pt-16 pb-14 @max-[1280px]/page:pt-12 @max-[810px]/page:pt-8 @max-[810px]/page:pb-8">
-        <nav
-          aria-label="Breadcrumb"
-          className="t-sm mb-8 text-(--muted) @max-[810px]/page:mb-5"
-        >
-          <Link to="/tools" className="transition-colors hover:text-(--ink)">
-            Free tools
-          </Link>
-          <span aria-hidden className="mx-2">
-            /
-          </span>
-          <span aria-current="page">{tool.name}</span>
-        </nav>
-        <h1 className="t-h1 max-w-[980px]">{tool.title}</h1>
-        <p className="t-lg mt-6 max-w-[680px] text-(--muted) @max-[810px]/page:mt-4">
-          {tool.description}
-        </p>
-      </section>
+      <ToolsHero
+        trail={[{ name: "Free tools", to: "/tools" }]}
+        current={tool.name}
+        title={tool.title}
+        titleClass="t-h2"
+        lead={tool.description}
+      />
 
-      <section className="site-wrap tools-layout">
+      <section className="mk-section site-wrap tools-layout">
         <div ref={inputsRef} className="tools-layout-inputs">
           <div className="tools-panel">
-            <div className="tools-panel-inner">
-              <Inputs {...props} />
-            </div>
+            <Inputs {...props} />
           </div>
-          <p className="t-sm mt-4 px-1 text-(--muted)">
+          <p className="t-sm tools-panel-note">
             Nothing you enter is stored. The result lives in the page's address,
             so the link is the result.
           </p>
         </div>
 
         <div ref={heroRef} className="tools-layout-result">
-          <div className="flex flex-col gap-3">
+          <span className="site-kicker t-body tools-result-kicker">
+            Your result
+          </span>
+          <div className="tools-result-head">
             <span className="tools-headline">{headline.value}</span>
             <span className="tools-headline-label">{headline.label}</span>
           </div>
           <p className="sr-only" aria-live="polite">
             {announced}
           </p>
-          <p className="t-lg mt-8 max-w-[640px] @max-[810px]/page:mt-5">
-            {summary}
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3 @max-[810px]/page:mt-6">
+          <p className="t-lg tools-summary">{summary}</p>
+          <div className="tools-actions">
             <CopyLink href={link} />
             <EmailResultButton
               open={emailing.open}
@@ -254,23 +226,22 @@ function ToolPage({ tool }: { tool: Tool }) {
         </div>
       </section>
 
-      <section className="site-wrap pt-[132px] pb-16 @max-[1280px]/page:pt-24 @max-[810px]/page:pt-16 @max-[810px]/page:pb-10">
+      <section className="site-wrap tools-next-section">
         <div className="tools-next">
-          <div className="flex max-w-[820px] flex-col gap-5">
-            <Kicker>Next step</Kicker>
+          <div className="tools-next-text">
+            <p className="site-kicker t-body">Next step</p>
             <h2 className="t-h3">{next.title}</h2>
             <p className="t-lg">{next.text}</p>
           </div>
-          <div className="flex flex-col items-stretch gap-3">
+          <div className="tools-next-actions">
             {[next.primary, next.secondary].map((link, index) => (
               <Link
                 key={link.href}
                 to={link.href}
-                className="site-btn t-btn justify-center"
-                data-variant={index === 0 ? "dark" : "outline-dark"}
+                className="site-btn mk-btn tools-next-btn"
+                data-variant={index === 0 ? "accent" : "outline-light"}
               >
-                {link.label}
-                <ButtonArrow />
+                <Roll>{link.label}</Roll>
               </Link>
             ))}
           </div>

@@ -1,15 +1,12 @@
 // The pricing page. Each card names its plan, so its price, unit, seat and
 // project lines and trial line are filled in from billing.ts whenever the
 // page renders (see plan-facts.ts), and the page always says what billing
-// charges. Plans are billed monthly only, so the reference's monthly/yearly
-// toggle becomes two pills stating the billing period and the trial on paid
-// plans.
+// charges.
 import { type Plan, plans, priceParts } from "../../billing.js";
 import { planLines } from "../../plan-facts.js";
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
-import { facts, img } from "./common.js";
 
 // A line after billing.ts's description, saying what the plan's limits mean.
 const more: Record<string, string> = {
@@ -53,34 +50,23 @@ export const pricingPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        variant: "split",
-        image: img("pricing", "A man by a tall window over the city"),
-        title: "Pricing Plans",
+        title: "Plans That\nGrow With You",
         text: "Three plans billed per organisation through Stripe. Change their names, prices and limits in one file.",
-        note: "Prices come straight from billing.ts",
       },
     },
     {
       block: "PricingPlans",
       props: {
-        kicker: "Billed through Stripe",
-        title:
-          "Simple monthly plans, with limits the server checks on every request.",
-        period: "Monthly",
-        pill: "Paid plans",
-        chip: `${facts.trialDays}-day free trial`,
         featuredLabel: "Most popular",
         plans: [
           planCard(plans.free),
           planCard(plans.pro),
           planCard(plans.team),
         ],
+        ctaTitle:
+          "Questions before you pick a plan? Ask the people who build it",
         text: `The trial applies to an organisation's first subscription. Upgrades, downgrades and cancellations happen in Stripe's customer portal.`,
         primary: { label: "Contact us", href: sitemap.contact },
-        secondary: {
-          label: "How billing works",
-          href: sitemap.feature.billing,
-        },
       },
     },
     // Answers library (PRD 34): the questions buyers ask before choosing.

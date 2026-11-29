@@ -1,8 +1,187 @@
 /*
- * Hover and layout details the inner pages need beyond the kit, measured from
- * the reference. Scoped to .site.
+ * The inner pages' shared measurements and the details their sections need
+ * beyond the kit, measured from the reference's inner pages (pricing,
+ * services, contact, blog, case studies, team, how it works, 404). Scoped to
+ * .site. The custom properties below are set per reference tier, so section
+ * presets (whose own buckets stop at 1280 and 810) can follow the reference's
+ * 1440 / 991 / 767 / 479 steps by naming them.
  */
 @layer components {
+  .site > * {
+    /* The inner hero ("hero-wrap" under the fixed header's --nav-space). */
+    --pages-hero-pad-top: 80px;
+    --pages-hero-pad-bottom: 96px;
+    --pages-hero-title-gap: 20px;
+    --pages-hero-text-gap: 24px;
+    --pages-hero-actions-gap: 48px;
+    --pages-hero-actions-dir: row;
+    --pages-hero-actions-width: auto;
+    --pages-hero-actions-spacing: 16px;
+    /* The orange badge on the title's last line: its size, how far it
+       overlaps the last letter, and how far it drops below the baseline to
+       sit on the line box's bottom (Tanker: 0.105em at line-height 0.95). */
+    --pages-hero-badge: 48px;
+    --pages-hero-badge-pull: -24px;
+    --pages-hero-badge-drop: -10.5px;
+    /* The hero band: the reference's grid pattern, redrawn from its measured
+       geometry (dashed lines every 320 units of a 3840 x 1606 field, the
+       measured rows and two hatched cells), over the near-black. */
+    --pages-hero-bg:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3840' height='1606' viewBox='0 0 3840 1606'%3E%3Cdefs%3E%3Cpattern id='h' width='42.2' height='21.1' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 21.1 42.2 0' stroke='%23fff' stroke-opacity='.035' stroke-width='2.5'/%3E%3C/pattern%3E%3C/defs%3E%3Crect x='919' y='667' width='320' height='266' fill='url(%23h)'/%3E%3Crect x='2519' y='447' width='320' height='486' fill='url(%23h)'/%3E%3Cpath d='M279 0V1606M599 0V1606M919 0V1606M1239 0V1606M1559 0V1606M1879 0V1606M2199 0V1606M2519 0V1606M2839 0V1606M3159 0V1606M3479 0V1606M3799 0V1606M0 447H3840M0 667H3840M0 933H3840M0 1042H3840M0 1295H3840M0 1357H3840M0 1533H3840' stroke='%23fff' stroke-opacity='.035' stroke-width='2.5' stroke-dasharray='8 5'/%3E%3C/svg%3E")
+      50% 0 / cover no-repeat,
+      var(--neutral);
+    /* The reference's default .button: 12px all round, 16 from 1440, 8 below
+       768 (the header's pill is the 8/40 one). */
+    --pages-btn-pad: 12px;
+    /* Grids by reference tier. */
+    --pages-cols-3: repeat(3, minmax(0, 1fr));
+    --pages-cols-4: repeat(4, minmax(0, 1fr));
+    --pages-card-pad: 40px;
+    --pages-gap: 20px;
+    /* Pricing: the cards' padding and gaps, the sky card's padding and gap
+       and its button's width. */
+    --pages-price-pad: 40px;
+    --pages-cta-pad-y: 100px;
+    --pages-cta-gap: 24px;
+    --pages-cta-btn-max: 440px;
+    /* Section headings' gap to their cards (the reference's title blocks:
+       56 at 1440, 64 from 1920, 40 below 992, 32 below 768, 24 below 480). */
+    --pages-head-gap: 48px;
+    /* Service-detail cards and the timeline's. */
+    --pages-include-pad: 40px;
+    --pages-include-gap: 56px;
+    --pages-step-pad: 32px;
+    --pages-tile: 56px;
+    /* Card lists: the blog's top padding, the filter row's size, alignment
+       and gap, a post's gap under its date, a guide card's name gap. */
+    --pages-list-top: calc(var(--section-gap) - 30px);
+    --pages-tab-size: 18px;
+    --pages-tabs-align: center;
+    --pages-tabs-gap: 50px;
+    --pages-post-gap: 8px;
+    --pages-case-name-gap: 8px;
+    /* Lists in a post or guide: 20px above and below, 12 below 768. */
+    --pages-list-gap: 20px;
+    /* Contact: the form's gap to the image (56 at 1440, 64 from 1920). */
+    --pages-contact-gap: 48px;
+  }
+  @container page (min-width: 1440px) {
+    .site > * {
+      --pages-hero-badge: 64px;
+      --pages-hero-badge-pull: -32px;
+      --pages-hero-badge-drop: -13.65px;
+      --pages-btn-pad: 16px;
+      --pages-head-gap: 56px;
+      --pages-include-pad: 48px;
+      --pages-contact-gap: 56px;
+    }
+  }
+  @container page (min-width: 1920px) {
+    .site > * {
+      --pages-hero-badge: 80px;
+      --pages-hero-badge-pull: -40px;
+      --pages-hero-badge-drop: -16.8px;
+      --pages-head-gap: 64px;
+      --pages-case-name-gap: 12px;
+      --pages-contact-gap: 64px;
+    }
+  }
+  @container page (max-width: 991.98px) {
+    .site > * {
+      --pages-hero-pad-top: 48px;
+      --pages-hero-pad-bottom: 64px;
+      --pages-hero-badge: 40px;
+      --pages-hero-badge-pull: -16px;
+      --pages-hero-badge-drop: -15.35px;
+      --pages-cols-3: repeat(2, minmax(0, 1fr));
+      --pages-cols-4: repeat(2, minmax(0, 1fr));
+      --pages-card-pad: 24px;
+      --pages-cta-pad-y: 60px;
+      --pages-cta-gap: 16px;
+      --pages-cta-btn-max: 240px;
+      --pages-head-gap: 40px;
+      --pages-include-pad: 24px;
+      --pages-step-pad: 24px;
+      --pages-list-top: calc(var(--section-gap) - 20px);
+      --pages-tabs-align: flex-start;
+      --pages-tabs-gap: 40px;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .site > * {
+      --pages-hero-pad-top: 32px;
+      --pages-hero-pad-bottom: 48px;
+      --pages-hero-title-gap: 16px;
+      --pages-hero-text-gap: 20px;
+      --pages-hero-actions-gap: 32px;
+      --pages-hero-actions-dir: column;
+      --pages-hero-actions-width: 100%;
+      --pages-hero-actions-spacing: 8px;
+      --pages-hero-badge: 32px;
+      --pages-hero-badge-pull: -8px;
+      --pages-hero-badge-drop: -12.6px;
+      --pages-btn-pad: 8px;
+      --pages-cols-3: minmax(0, 1fr);
+      --pages-price-pad: 24px;
+      --pages-head-gap: 32px;
+      --pages-tab-size: 16px;
+      --pages-tabs-gap: 20px;
+      --pages-post-gap: 4px;
+      --pages-list-gap: 12px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .site > * {
+      --pages-hero-actions-gap: 24px;
+      --pages-hero-badge-drop: -11.6px;
+      --pages-cols-4: minmax(0, 1fr);
+      --pages-card-pad: 16px;
+      --pages-cta-pad-y: 40px;
+      --pages-cta-gap: 12px;
+      --pages-head-gap: 24px;
+      --pages-include-pad: 16px;
+      --pages-include-gap: 32px;
+      --pages-step-pad: 20px;
+      --pages-tile: 48px;
+      --pages-case-name-gap: 4px;
+    }
+  }
+
+  /* The badge: the project's mark (an orange disc with a dark square at a
+     third of its width, as in the header's logo), set inline after the
+     title so it follows the last line wherever the title wraps. Its negative
+     side margins overlap the last letter as the reference's does, while
+     keeping the line centred on the words alone. */
+  .pages-hero-badge {
+    display: inline-block;
+    position: relative;
+    width: var(--pages-hero-badge);
+    height: var(--pages-hero-badge);
+    margin-inline: var(--pages-hero-badge-pull);
+    margin-bottom: var(--pages-hero-badge-drop);
+    border-radius: 50%;
+    background: var(--primary);
+  }
+  .pages-hero-badge::after {
+    content: "";
+    position: absolute;
+    inset: 33.333%;
+    background: var(--secondary);
+  }
+
+  /* The React hero (pages saved with the whole block): the same band. */
+  .pages-hero {
+    background: var(--pages-hero-bg);
+    color: var(--off-white);
+    padding-top: calc(var(--nav-space) + var(--pages-hero-pad-top));
+    padding-bottom: var(--pages-hero-pad-bottom);
+    text-align: center;
+  }
+  .site-btn.pages-hero-btn {
+    width: var(--pages-hero-actions-width);
+    padding: var(--pages-btn-pad);
+  }
+
   /*
    * The app's base layer styles inputs and underlines links in hover for the
    * admin UI; inside these sections form controls start bare. The Form
@@ -26,111 +205,498 @@
   .site .pages-block a:hover {
     text-decoration: none;
   }
-  /* A pricing card in hover: its button turns lime and the arrow turns 45deg. */
-  .pages-price-card .site-btn-arrow {
-    transition: transform 0.4s var(--ease-tween);
-  }
-  /* The highlighted plan: outlined, its button lime without a hover. */
-  .pages-price-card[data-featured] {
-    box-shadow: inset 0 0 0 2px var(--ink-2);
-  }
-  .pages-price-card[data-featured] .site-btn,
-  .pages-price-card:hover .site-btn {
-    background: var(--lime);
-    color: var(--ink-2);
-  }
-  .pages-price-card[data-featured] .site-btn::after,
-  .pages-price-card:hover .site-btn::after {
-    border-color: var(--lime);
-  }
-  .pages-price-card:hover .site-btn-arrow {
-    transform: rotate(45deg);
+  /* A full-width button in the reference's default size (62px at 1440). */
+  .site-btn.pages-block-btn {
+    width: 100%;
+    padding: var(--pages-btn-pad);
   }
 
-  /* A guide card in hover: the tag slides down into view, the image grows. */
-  .pages-case-card .pages-case-tag {
-    position: absolute;
-    top: -24px;
-    left: 8px;
-    z-index: 1;
-    transition: top 0.4s var(--ease-tween);
+  /* Pricing: plan cards and the sky card under them. */
+  .pages-price-card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    border: 2px solid transparent;
+    border-radius: var(--radius);
+    overflow: hidden;
   }
-  .pages-case-card:hover .pages-case-tag,
-  .pages-case-card:focus-within .pages-case-tag,
-  .site[data-editor] .pages-case-card .pages-case-tag {
-    top: 8px;
+  .pages-price-card[data-tone="dark"] {
+    background: var(--neutral);
+  }
+  .pages-price-top {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--pages-price-pad);
+    padding: var(--pages-price-pad);
+  }
+  .pages-price-top:last-child {
+    flex: 1;
+    justify-content: flex-start;
+  }
+  .pages-price-rule {
+    height: 2px;
+    border: 1px dashed;
+  }
+  .pages-price-amount {
+    line-height: 1;
+  }
+  .pages-price-unit {
+    margin-bottom: 4px;
+  }
+  .pages-price-cta {
+    display: flex;
+    justify-content: center;
+    margin-top: 32px;
+    padding: var(--pages-cta-pad-y) 24px;
+    border-radius: var(--radius);
+    background: var(--sky);
+  }
+  .pages-price-cta-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--pages-cta-gap);
+    width: 100%;
+    max-width: 685px;
+    text-align: center;
+  }
+  .site-btn.pages-price-cta-btn {
+    max-width: var(--pages-cta-btn-max);
+  }
+  @container page (max-width: 767.98px) {
+    .pages-price-unit {
+      margin-bottom: 0;
+    }
   }
 
-  /* Guide and post cards: the image grows a little in hover. */
-  .pages-case-img img,
-  .pages-post-img img {
-    transition: transform 0.6s var(--ease-tween);
+  /* Feature detail: pastel cards with a dark icon tile, the dark band's
+     points and the timeline's step cards. */
+  .pages-include-card,
+  .pages-step-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    border-radius: 4px;
   }
-  .pages-case-card:hover .pages-case-img img,
-  .pages-post-card:hover .pages-post-img img {
-    transform: scale(1.05);
+  .pages-include-card {
+    gap: var(--pages-include-gap);
+    padding: var(--pages-include-pad);
+  }
+  .pages-step-card {
+    gap: 24px;
+    padding: var(--pages-step-pad);
+  }
+  .pages-tile {
+    width: var(--pages-tile);
+    height: var(--pages-tile);
+    padding: 12px;
+    border-radius: 4px;
+    background: var(--neutral);
+    color: var(--off-white);
+  }
+  .pages-tile svg {
+    width: 100%;
+    height: 100%;
+  }
+  .pages-points {
+    display: flex;
+    justify-content: space-between;
+    gap: 40px;
+  }
+  .pages-point {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 275px;
+    text-align: center;
+  }
+  @container page (max-width: 991.98px) {
+    .pages-points {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      justify-items: center;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .pages-points {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
-  /* On the lime card the dark button turns white in hover. */
-  .site-btn.pages-cta-btn:hover {
+  /* Card sections: the guides page (section gap all round) and the blog
+     (its list starts closer under the hero: 100 / 130 at 1440). */
+  .pages-cards {
+    padding-block: var(--section-gap);
     background: #fff;
   }
-  .site-btn.pages-cta-btn:hover::after {
-    border-color: #fff;
+  .pages-post-section {
+    padding-top: var(--pages-list-top);
   }
 
-  /* A full-width pill with its label centred. */
-  .site-btn.pages-btn-full {
+  /* Guide cards ("case-card"): two to a row, 32px between rows. */
+  .pages-case-list {
+    display: grid;
+    grid-template-columns: repeat(var(--pages-case-cols, 2), minmax(0, 1fr));
+    gap: 32px 20px;
+  }
+  .pages-case-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--neutral);
+    text-decoration: none;
+  }
+  .pages-case-media {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 666 / 383;
+    border-radius: 8px;
+  }
+  .pages-case-img {
     width: 100%;
+    height: 100%;
+    transition: transform 0.5s ease;
+  }
+  .pages-case-card:hover .pages-case-img {
+    transform: scale(1.1);
+  }
+  .site .pages-case-img [data-reveal="zoom"] {
+    --reveal-delay: 0.2s;
+  }
+  /* The grey panel that drops off the image as the card comes into view. */
+  .pages-case-overlay {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 0;
+    background: var(--card);
+    transition: height 1s var(--ease-out-quad);
+  }
+  .site[data-motion="on"]
+    .pages-case-item:not([data-shown])
+    .pages-case-overlay {
+    height: 100%;
+  }
+  .pages-case-text {
+    display: block;
+    padding: 40px 48px 40px 32px;
+  }
+  .pages-case-name {
+    margin-bottom: var(--pages-case-name-gap);
+    color: var(--neutral);
+  }
+  .pages-case-except {
+    color: var(--dark-text);
+  }
+  .pages-case-name,
+  .pages-case-except {
+    transition:
+      opacity 1s var(--ease-out-quad) 0.2s,
+      transform 1s var(--ease-out-quad) 0.2s;
+  }
+  .site[data-motion="on"] .pages-case-item:not([data-shown]) .pages-case-name,
+  .site[data-motion="on"]
+    .pages-case-item:not([data-shown])
+    .pages-case-except {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  /* Post cards ("blog-post"): the title turns orange in hover. */
+  .pages-post-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 40px 20px;
+  }
+  .pages-post-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--neutral);
+    text-decoration: none;
+    transition: color 0.3s;
+  }
+  .pages-post-card:hover {
+    color: var(--primary);
+  }
+  .pages-post-media {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 437 / 264;
+    border-radius: 8px;
+  }
+  .pages-post-img {
+    width: 100%;
+    height: 100%;
+  }
+  .pages-post-img img {
+    transition: transform 0.5s ease;
+  }
+  /* On the blog the images settle at 1.1 once in view; elsewhere in hover. */
+  .site[data-motion="on"] [data-zoom="view"] [data-shown] .pages-post-img img,
+  .pages-post-list:not([data-zoom]) .pages-post-card:hover .pages-post-img img {
+    transform: scale(1.1);
+  }
+  .pages-post-details {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pages-post-gap);
+  }
+  .pages-post-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    color: var(--disable);
+  }
+
+  /* The blog's filter buttons ("blog-tab-link"). */
+  .pages-tabs {
+    margin-bottom: var(--pages-tabs-gap);
+  }
+  .pages-tabs-list {
+    display: flex;
+    justify-content: var(--pages-tabs-align);
+    align-items: center;
+    gap: 16px;
+    overflow: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pages-tabs-list > li {
+    flex: none;
+  }
+  .site .pages-tab {
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: var(--pages-tab-size);
+    font-weight: 400;
+    line-height: 21.6px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 0.3s,
+      color 0.3s;
+  }
+  .site .pages-tab[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--off-white);
+  }
+  .site .pages-tab:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  /* A post's or a guide's column ("details-block"): the image on 8px
+     corners at 1060 x 640, which settles from 1.3 and fades in (1s
+     easeInOut, the reference's "Shrink"), and Tanker lists 28px in. */
+  .pages-article-img {
+    width: 100%;
+    aspect-ratio: 1060 / 640;
+    border-radius: 8px;
+  }
+  .site[data-motion="on"] .pages-shrink [data-reveal="zoom"]:not([data-shown]) {
+    opacity: 0.001;
+    transform: scale(1.3);
+  }
+  .site .pages-shrink [data-reveal="zoom"] {
+    --reveal-ease: var(--ease-in-out);
+  }
+  .pages-article ul,
+  .pages-article ol {
+    margin: var(--pages-list-gap) 0;
+    padding-left: 28px;
+    overflow: hidden;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 18px;
+    line-height: 1.6;
+  }
+  .pages-article ul {
+    list-style: disc;
+  }
+  .pages-article ol {
+    list-style: decimal;
+  }
+  .pages-article-figures {
+    display: grid;
+    grid-template-columns: var(--pages-cols-3);
+    gap: 20px;
+    margin-top: 40px;
+  }
+  .pages-article-figure {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 24px;
+    min-height: 218px;
+    padding: var(--pages-card-pad);
+    border-radius: 8px;
+  }
+  .pages-article-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 24px;
+  }
+  @container page (max-width: 767.98px) {
+    .pages-article-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Contact: the form beside the image, then the contact cards. */
+  .pages-contact {
+    padding-top: var(--pages-list-top);
+    padding-bottom: var(--section-gap);
+    background: #fff;
+  }
+  .pages-contact-main {
+    display: grid;
+    grid-template-columns: 0.515fr 0.485fr;
+    gap: var(--pages-contact-gap);
+  }
+  /* The image takes the form's height (it adds none of its own). */
+  .pages-contact-img {
+    border: 1px solid #cecece;
+    border-radius: 8px;
+  }
+  .pages-contact-photo {
+    position: absolute;
+    inset: 0;
+  }
+  .pages-contact-cards {
+    display: grid;
+    grid-template-columns: repeat(var(--pages-contact-cols, 3), minmax(0, 1fr));
+    margin: var(--pages-list-top) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pages-contact-card.is-left {
+    text-align: left;
+  }
+  .pages-contact-card.is-center {
+    text-align: center;
+  }
+  .pages-contact-card.is-right {
+    text-align: right;
+  }
+  .pages-contact-link {
+    display: inline;
+    color: var(--secondary);
+    font-weight: 600;
+    text-decoration: underline;
+  }
+  @container page (max-width: 991.98px) {
+    .pages-contact-main {
+      display: block;
+    }
+    .pages-contact-img {
+      display: none;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .pages-contact-cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px 16px;
+    }
+    .pages-contact-card.is-left,
+    .pages-contact-card.is-right {
+      text-align: center;
+    }
+    .pages-contact-card:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* "See more articles": a pale band between two grey rules. */
+  .pages-related {
+    padding-block: var(--section-gap);
+    border: 1px solid var(--light-text);
+    background: #fafafa;
+  }
+  /* Fewer than three related posts keep the three-column card size and
+     sit centred. */
+  .pages-related-posts {
+    grid-template-columns: repeat(
+        var(--pages-post-count, 3),
+        calc((100% - 40px) / 3)
+      );
     justify-content: center;
   }
 
-  /* Sidebars that stay in view while the article scrolls. */
-  .pages-sticky {
-    position: sticky;
-    top: 120px;
-  }
-  @container page (max-width: 1279.98px) {
-    .site-btn.pages-case-btn {
-      height: 44px;
-      padding: 13px 20px;
+  @container page (min-width: 1440px) {
+    .pages-case-text {
+      padding-right: 88px;
     }
   }
-  @container page (max-width: 809.98px) {
-    .pages-sticky {
-      position: static;
+  @container page (max-width: 991.98px) {
+    .pages-case-list {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .site-btn.pages-btn-phone {
-      height: 44px;
-      padding-block: 13px;
+    .pages-post-list,
+    .pages-related-posts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* Two related posts, as the reference's tablet and phone lists. */
+    .pages-related-posts:not([data-all]) > :nth-child(n + 3) {
+      display: none;
     }
   }
-
-  /* Article text: paragraphs, headings and lists from plain props. */
-  .pages-prose ol {
-    list-style: decimal;
-    padding-left: 24px;
+  @container page (max-width: 767.98px) {
+    .pages-case-list {
+      gap: 24px;
+    }
+    .pages-case-text {
+      padding: 24px;
+    }
+    .pages-post-list,
+    .pages-related-posts {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
   }
-  .pages-prose ul.pages-bullets {
-    list-style: disc;
-    padding-left: 25px;
+  @container page (max-width: 479.98px) {
+    .pages-case-text {
+      padding: 16px;
+    }
+    .pages-post-list {
+      gap: 24px;
+    }
   }
 
   /* Code in the changelog's bullets: a setting or an address to type. */
   .changelog-code {
     border-radius: 2px;
-    background: var(--line);
-    color: var(--ink);
+    background: #1111110f;
+    color: var(--neutral);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.875em;
     padding: 1px 5px;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pages-price-card .site-btn-arrow,
-    .pages-case-card .pages-case-tag,
-    .pages-case-img img,
-    .pages-post-img img {
+    .pages-case-img,
+    .pages-case-overlay,
+    .pages-case-name,
+    .pages-case-except,
+    .pages-post-card,
+    .pages-post-img img,
+    .site .pages-tab {
       transition: none;
     }
   }

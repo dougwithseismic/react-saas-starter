@@ -65,14 +65,17 @@ export function useInViewRef<T extends Element>(active = true) {
  */
 export function Reveal({
   as: Tag = "div",
+  kind = "slide",
   delay = 0,
-  y = 20,
+  y = 30,
   x = 0,
   className,
   style,
   children,
 }: {
   as?: ElementType;
+  /** "slide": up 30px and in (750ms); "grow": from 0.75 (1s); "fade" (1s). */
+  kind?: "slide" | "grow" | "fade";
   delay?: number;
   y?: number;
   x?: number;
@@ -85,14 +88,15 @@ export function Reveal({
   return (
     <Tag
       ref={ref}
-      data-reveal=""
+      data-reveal={kind === "slide" ? "" : kind}
       className={className}
       style={
         {
           ...style,
           "--reveal-delay": `${delay}s`,
-          "--reveal-y": `${y}px`,
-          "--reveal-x": `${x}px`,
+          ...(kind === "slide"
+            ? { "--reveal-y": `${y}px`, "--reveal-x": `${x}px` }
+            : {}),
         } as CSSProperties
       }
     >

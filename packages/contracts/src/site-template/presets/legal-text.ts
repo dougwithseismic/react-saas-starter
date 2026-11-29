@@ -1,18 +1,12 @@
-// LegalText (blocks/pages/legal.tsx) as primitives: a centred title and date,
-// then a narrow column with a lime notice and headed sections of paragraphs
-// and bullet points.
-import type { BlockSpec, Preset } from "../build.js";
-import {
-  appear,
-  merge,
-  padB,
-  reveal,
-  section,
-  stack,
-  sx,
-  text,
-  wrap,
-} from "./kit.js";
+// LegalText (blocks/pages/legal.tsx) as primitives: the inner pages' dark
+// band (presets/page-hero.ts: a breadcrumb, the title with the project's
+// mark and the date under it), then the text in the reference's article
+// language (its blog detail): a 1060px column, Tanker headings 32px on 40px
+// over 16, grey body text, and bullet lists in Tanker 18 on 1.6, 28px in,
+// 20px above and below (12 on phones, from blocks/pages/info.css).
+import type { Preset } from "../build.js";
+import { merge, padY, section, stack, sx, text, wrap } from "./kit.js";
+import { pageHero } from "./page-hero.js";
 
 type Texts = { text?: string }[];
 type Props = {
@@ -28,74 +22,74 @@ type Props = {
   }[];
 };
 
-const paragraphs = (items: Texts | undefined) =>
-  (items ?? []).map((item) => text(item.text, { name: "Paragraph", tag: "p" }));
+const paragraphs = (name: string, items: Texts | undefined) =>
+  (items ?? []).length > 0 &&
+  stack(
+    { name, style: sx({ gap: 16 }) },
+    (items ?? []).map((item) =>
+      text(item.text, { name: "Paragraph", tag: "p", preset: "body" }),
+    ),
+  );
 
-const column = (name: string, children: BlockSpec[]) =>
-  stack({ name, style: sx({ gap: 20 }) }, children);
+const bullets = (items: Texts | undefined) =>
+  (items ?? []).length > 0 &&
+  stack(
+    {
+      name: "Bullets",
+      tag: "ul",
+      style: sx({
+        display: "block",
+        marginTop: "var(--info-list-gap)",
+        marginBottom: "var(--info-list-gap)",
+        paddingLeft: 28,
+        listStyle: "disc",
+        color: "var(--neutral)",
+      }),
+    },
+    (items ?? []).map((item) =>
+      text(item.text, {
+        name: "Bullet",
+        tag: "li",
+        preset: "h6",
+        style: sx({
+          display: "list-item",
+          lineHeight: 1.6,
+          textTransform: "none",
+        }),
+      }),
+    ),
+  );
 
 export const legalText: Preset = (raw) => {
   const props = raw as Props;
   return section(
-    {
-      name: "Legal text",
-      style: sx({ display: "block", background: "#ffffff" }),
-    },
+    { name: "Legal text", tag: "div", style: sx({ display: "block" }) },
     [
-      stack(
+      pageHero({
+        crumbs: [{ label: "Home", href: "/" }, { label: props.title }],
+        title: props.title,
+        text: props.updated,
+      }),
+      section(
         {
-          name: "Header",
-          style: sx(
-            {
-              ...wrap,
-              alignItems: "center",
-              paddingTop: 72,
-              paddingBottom: 72,
-              textAlign: "center",
-            },
-            { paddingTop: 34, paddingBottom: 76 },
-            { paddingTop: 36, paddingBottom: 40 },
+          name: "Text",
+          style: merge(
+            sx({ ...wrap, display: "block", background: "#ffffff" }),
+            padY,
           ),
-        },
-        [
-          text(props.title, {
-            name: "Title",
-            tag: "h1",
-            preset: "hero",
-            motion: appear(0.1, 24),
-            style: sx({ color: "var(--deep)" }),
-          }),
-          text(props.updated, {
-            name: "Updated",
-            tag: "p",
-            preset: "body",
-            motion: appear(0.2, 16),
-            style: sx({ marginTop: 12, color: "var(--muted)" }),
-          }),
-        ],
-      ),
-      stack(
-        {
-          name: "Content",
-          style: merge(sx({ ...wrap, display: "block" }), padB),
         },
         [
           stack(
             {
-              name: "Text",
-              motion: reveal(),
-              style: sx(
-                {
-                  marginInline: "auto",
-                  maxWidth: 680,
-                  fontSize: 18,
-                  lineHeight: 1.3,
-                  letterSpacing: "-0.02em",
-                  color: "var(--muted)",
-                },
-                { maxWidth: 749 },
-                { fontSize: 16 },
-              ),
+              name: "Article",
+              tag: "article",
+              motion: { type: "reveal", delay: 0 },
+              style: sx({
+                width: "100%",
+                maxWidth: 1060,
+                marginInline: "auto",
+                color: "var(--dark-text)",
+              }),
             },
             [
               text(props.notice, {
@@ -103,68 +97,31 @@ export const legalText: Preset = (raw) => {
                 tag: "p",
                 preset: "body",
                 style: sx({
-                  marginBottom: 40,
-                  borderRadius: 2,
-                  paddingInline: 20,
-                  paddingBlock: 16,
-                  background: "var(--lime)",
-                  color: "var(--ink)",
+                  marginBottom: 24,
+                  borderRadius: 8,
+                  padding: 24,
+                  background: "var(--sky)",
+                  color: "var(--neutral)",
                 }),
               }),
-              column("Introduction", paragraphs(props.intro)),
-              ...(props.sections ?? []).map((part) => {
-                const bullets = part.bullets ?? [];
-                const lead = part.paragraphs ?? [];
-                return stack(
-                  {
-                    name: "Section",
-                    style: sx({ display: "block", marginTop: 40 }),
-                  },
-                  [
-                    text(part.title, {
-                      name: "Heading",
-                      tag: "h2",
-                      preset: "h4",
-                      style: sx({ color: "var(--deep)" }),
+              paragraphs("Introduction", props.intro),
+              ...(props.sections ?? []).map((part) =>
+                stack({ name: "Section", style: sx({ display: "block" }) }, [
+                  text(part.title, {
+                    name: "Heading",
+                    tag: "h2",
+                    preset: "h4",
+                    style: sx({
+                      marginTop: 40,
+                      marginBottom: 16,
+                      color: "var(--neutral)",
                     }),
-                    stack(
-                      { name: "Body", style: sx({ marginTop: 20, gap: 20 }) },
-                      [
-                        (lead.length > 0 || bullets.length > 0) &&
-                          stack(
-                            { name: "Lead", style: sx({ display: "block" }) },
-                            [
-                              column("Paragraphs", paragraphs(lead)),
-                              bullets.length > 0 &&
-                                stack(
-                                  {
-                                    name: "Bullets",
-                                    tag: "ul",
-                                    style: sx(
-                                      {
-                                        display: "block",
-                                        listStyle: "disc",
-                                        paddingLeft: 25,
-                                      },
-                                      {},
-                                      { paddingLeft: 22 },
-                                    ),
-                                  },
-                                  bullets.map((item) =>
-                                    text(item.text, {
-                                      name: "Bullet",
-                                      tag: "li",
-                                    }),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ...paragraphs(part.after),
-                      ],
-                    ),
-                  ],
-                );
-              }),
+                  }),
+                  paragraphs("Paragraphs", part.paragraphs),
+                  bullets(part.bullets),
+                  paragraphs("After", part.after),
+                ]),
+              ),
             ],
           ),
         ],

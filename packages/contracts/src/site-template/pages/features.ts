@@ -3,60 +3,126 @@
 import type { BlockSpec, TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
-import { ctaCard, facts, img } from "./common.js";
-
-const menu = {
-  menuTitle: "All features",
-  links: [
-    { label: "Authentication", href: sitemap.feature.authentication },
-    { label: "Organisations", href: sitemap.feature.organisations },
-    { label: "Billing", href: sitemap.feature.billing },
-    { label: "Affiliates", href: sitemap.feature.affiliates },
-    { label: "Admin panel", href: sitemap.feature.adminPanel },
-    { label: "Page editor", href: sitemap.feature.pageEditor },
-  ],
-  ...ctaCard,
-};
-
-const texts = (...items: string[]) => items.map((text) => ({ text }));
+import { facts } from "./common.js";
 
 type Detail = {
   slug: string;
   title: string;
   description: string;
-  hero: ReturnType<typeof img>;
   lead: string;
-  image: ReturnType<typeof img>;
   included: { paragraphs: string[]; checks: string[] };
   how: { paragraphs: string[]; steps: string[] };
 };
 
+// What the detail sections show beyond the text below: an icon per card,
+// and a title and icon for each of the four points (the "included" then the
+// "how" paragraphs, in order).
+const extras: Record<string, { icons: string[]; points: [string, string][] }> =
+  {
+    "features/authentication": {
+      icons: ["lock", "mail", "shield", "users", "database"],
+      points: [
+        ["lock", "Passwords stay in Better Auth"],
+        ["mail", "Emails once keys are set"],
+        ["shield", "Sign-in that is rate limited"],
+        ["users", "Owners are never orphaned"],
+      ],
+    },
+    "features/organisations": {
+      icons: ["users", "shield", "mail", "lock", "handshake"],
+      points: [
+        ["database", "Teams in your own database"],
+        ["card", "No charges for deleted teams"],
+        ["mail", "Invitations by email or link"],
+        ["chart", "Team growth you can measure"],
+      ],
+    },
+    "features/billing": {
+      icons: ["card", "dashboard", "zap", "server", "handshake"],
+      points: [
+        ["sparkles", "A trial on the first plan"],
+        ["lock", "Off until Stripe is set"],
+        ["zap", "Each event applied once"],
+        ["server", "Limits checked on the server"],
+      ],
+    },
+    "features/affiliates": {
+      icons: ["shield", "globe", "card", "book", "handshake"],
+      points: [
+        ["card", "Commission on paid invoices"],
+        ["shield", "Paid after the refund window"],
+        ["code", "Terms in one file"],
+        ["bot", "Read-only reports for scripts"],
+      ],
+    },
+    "features/admin-panel": {
+      icons: ["chart", "users", "layers", "card", "handshake"],
+      points: [
+        ["globe", "Views you can link to"],
+        ["lock", "No admin lock-outs"],
+        ["dashboard", "Laid out like an editor"],
+        ["shield", "One role check on the server"],
+      ],
+    },
+    "features/page-editor": {
+      icons: ["pen", "dashboard", "layers", "zap", "globe"],
+      points: [
+        ["book", "Drafts and published copies"],
+        ["shield", "Every save validated"],
+        ["globe", "A page at every address"],
+        ["sparkles", "A template that keeps your edits"],
+      ],
+    },
+  };
+const stepIcons = ["code", "terminal", "zap", "rocket"];
+
 function detailPage(detail: Detail): TemplatePage {
+  const extra = extras[detail.slug];
+  const paragraphs = [...detail.included.paragraphs, ...detail.how.paragraphs];
+  const others = (
+    (homeProps("ServicesGrid").cards ?? []) as { link?: { href?: string } }[]
+  ).filter((card) => card.link?.href !== `/${detail.slug}`);
   const sections: BlockSpec[] = [
     {
       block: "PageHero",
-      props: { variant: "center", image: detail.hero, title: detail.title },
+      props: {
+        crumbs: [
+          { label: "Features", href: sitemap.features },
+          { label: "Feature details" },
+        ],
+        title: detail.title,
+      },
     },
     {
       block: "ServiceDetail",
       props: {
-        ...menu,
+        includedTitle: "What's Included",
         lead: detail.lead,
-        image: detail.image,
-        parts: [
-          {
-            title: "What's included",
-            paragraphs: texts(...detail.included.paragraphs),
-            checks: texts(...detail.included.checks),
-            steps: [],
-          },
-          {
-            title: "How it works",
-            paragraphs: texts(...detail.how.paragraphs),
-            checks: [],
-            steps: texts(...detail.how.steps),
-          },
-        ],
+        included: detail.included.checks.map((title, i) => ({
+          icon: extra?.icons[i] ?? "layers",
+          title,
+        })),
+        mattersTitle: "Why It Matters",
+        matters: paragraphs.map((text, i) => ({
+          icon: extra?.points[i]?.[0] ?? "zap",
+          title: extra?.points[i]?.[1] ?? "",
+          text,
+        })),
+        stepsTitle: "Try It Yourself",
+        stepsText: "Four steps from a fresh clone to seeing it work.",
+        steps: detail.how.steps.map((title, i) => ({
+          icon: stepIcons[i] ?? "rocket",
+          title,
+        })),
+      },
+    },
+    {
+      block: "ServicesGrid",
+      props: {
+        ...homeProps("ServicesGrid"),
+        kicker: "Six modules, one codebase",
+        title: "See The Other Features",
+        cards: others,
       },
     },
     { block: "LetsTalk", props: homeProps("LetsTalk") },
@@ -76,9 +142,7 @@ const details: Detail[] = [
     title: "Authentication",
     description:
       "Email and password accounts, verification, recovery and sessions from Better Auth.",
-    hero: img("corridor", "People walking along a bright corridor"),
     lead: "Accounts are handled by Better Auth from the first run: sign-up with email and password, verification, recovery, email changes and sessions, stored in your own Postgres database and checked on the server before any protected route answers.",
-    image: img("case-a", "A person working on a laptop at a desk"),
     included: {
       paragraphs: [
         `Better Auth owns passwords, cookies and sessions, so the app never stores or compares a password itself. Passwords need at least ${facts.minPassword} characters, and cookies are marked secure in production.`,
@@ -110,9 +174,7 @@ const details: Detail[] = [
     title: "Organisations",
     description:
       "Teams with owner, admin and member roles, invitations and a protected final owner.",
-    hero: img("consult", "A team talking around a meeting table"),
     lead: "Every account can create organisations and invite people into them. Members hold owner, admin or member roles, billing belongs to the organisation rather than a person, and the server checks the role before any change is made.",
-    image: img("services", "Two colleagues discussing work at a laptop"),
     included: {
       paragraphs: [
         "Organisations come from Better Auth's organisation plugin and live in the same database as everything else. An invitation needs a verified email address before it can be accepted.",
@@ -144,9 +206,7 @@ const details: Detail[] = [
     title: "Billing",
     description:
       "Stripe subscriptions per organisation, with plans and limits defined in one place.",
-    hero: img("pricing", "A man by a tall window over the city"),
     lead: "Organisations subscribe to Free, Pro or Team through Stripe Checkout. Plans and their limits are defined once in the contracts package, the webhook is the only thing that writes subscription state, and the server reads a plan's limits itself.",
-    image: img("step-2", "Two people pointing at a laptop screen"),
     included: {
       paragraphs: [
         `Pro and Team start with a ${facts.trialDays}-day free trial on an organisation's first subscription. Upgrades, downgrades, card changes and cancellations happen in Stripe's customer portal.`,
@@ -178,9 +238,7 @@ const details: Detail[] = [
     title: "Affiliates",
     description:
       "Referral links, commissions from paid invoices, statements and recorded payouts.",
-    hero: img("post-a", "Two people talking over a laptop"),
     lead: "Signed-in users can apply to promote your product. Once an admin approves them they get a code and a link, and every paid invoice from the people they refer earns a commission that waits out the refund window before it is paid.",
-    image: img("post-c", "Two people talking across a laptop"),
     included: {
       paragraphs: [
         `Affiliates earn ${facts.commission} of each paid invoice, net of tax, for ${facts.commissionMonths} months. A referral counts for ${facts.cookieDays} days after the visit; the first affiliate link wins and nobody can refer themselves.`,
@@ -212,9 +270,7 @@ const details: Detail[] = [
     title: "Admin panel",
     description:
       "Users, organisations, subscriptions, affiliates and pages, managed in one place.",
-    hero: img("step-4", "A person working at a standing desk with two screens"),
     lead: "One panel at /admin for everything an operator looks after: users, organisations, subscriptions, affiliates and the site's pages. Every admin route checks the user's role on the server, and the web app only hides what a non-admin can't use.",
-    image: img("tabs", "Two people working late at a laptop"),
     included: {
       paragraphs: [
         "Lists search on the server, page through results and keep the search and the selected row in the address, so a link opens exactly the same view.",
@@ -246,9 +302,7 @@ const details: Detail[] = [
     title: "Page editor",
     description:
       "A Craft.js editor that builds and publishes marketing pages like this one.",
-    hero: img("case-b", "Hands sketching page layouts beside a laptop"),
     lead: "Marketing pages are built from blocks in a Craft.js editor inside the admin panel. Double-click any text to change it, edit lists, links and images in the Style panel, and publish when you're ready, without a deploy.",
-    image: img("step-3", "A person arranging sticky notes on a wall"),
     included: {
       paragraphs: [
         `Each page keeps a draft and a published copy. Visitors only ever see the published one, and the draft saves itself ${facts.autosaveMs} ms after you stop typing.`,
@@ -289,12 +343,10 @@ export const featuresPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        variant: "kicker",
-        image: img("services", "Two colleagues discussing work at a laptop"),
-        kicker: "Everything a SaaS needs on day one.",
-        title: "The Modules Your Product Needs To Launch.",
+        title: "Modules You\nLaunch With",
         text: "Accounts, teams, billing, referrals, an admin panel and a page editor, built on the same database and session and tested together, so you start on the part only you can build.",
         cta: { label: "Start for free", href: sitemap.signUp },
+        cta2: { label: "See pricing", href: sitemap.pricing },
       },
     },
     {

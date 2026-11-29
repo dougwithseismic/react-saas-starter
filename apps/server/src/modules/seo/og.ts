@@ -1,53 +1,68 @@
 /*
  * Share cards (PRD 33): `GET /og/<path>.png` draws a 1200×630 card for a
  * public page from its title, description and the site's name, in the
- * marketing site's own look (deep teal, a lime accent, Rethink Sans over DM
- * Sans). Cards are cached by their words, so an edit makes a new one.
+ * marketing site's own look (near-black, an orange accent, Tanker capitals
+ * over Inter). Cards are cached by their words, so an edit makes a new one.
  */
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type satori from "satori";
 import type { SeoEntry, SiteIdentity } from "./files.js";
 
 const require = createRequire(import.meta.url);
-// Latin and Latin Extended for each face. Satori reads one file per family
-// name, so the extended file is its own family, listed second in
-// font-family for the glyphs Latin doesn't have.
-const fontFiles = (
-  [
-    ["Rethink Sans", 500, "rethink-sans"],
-    ["DM Sans", 400, "dm-sans"],
-    ["DM Sans", 500, "dm-sans"],
-  ] as const
-).flatMap(([name, weight, pkg]) =>
-  (
+
+/** A file under the server's assets folder, from src or the built dist. */
+function asset(name: string) {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (let depth = 0; depth < 6; depth += 1) {
+    const candidate = join(dir, "assets", name);
+    if (existsSync(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(`Missing server asset ${name}`);
+}
+
+// Tanker (the site's display face, under the FFL in assets/fonts) and Inter,
+// Latin and Latin Extended. Satori reads one file per family name, so the
+// extended file is its own family, listed after Latin in font-family for the
+// glyphs Latin doesn't have; Tanker falls back to Inter the same way.
+const fontFiles = [
+  ["Tanker", () => asset("fonts/Tanker-Regular.woff")],
+  ...(
     [
-      [name, "latin"],
-      [`${name} Ext`, "latin-ext"],
+      ["Inter", "latin"],
+      ["Inter Ext", "latin-ext"],
     ] as const
   ).map(
     ([family, subset]) =>
       [
         family,
-        weight,
-        `@fontsource/${pkg}/files/${pkg}-${subset}-${weight}-normal.woff`,
+        () =>
+          require.resolve(
+            `@fontsource/inter/files/inter-${subset}-400-normal.woff`,
+          ),
       ] as const,
   ),
-);
-const display = '"Rethink Sans", "Rethink Sans Ext"';
-const body = '"DM Sans", "DM Sans Ext"';
+] as const;
+const display = '"Tanker", "Inter", "Inter Ext"';
+const body = '"Inter", "Inter Ext"';
 
 type Fonts = Parameters<typeof satori>[1]["fonts"];
 let fonts: Promise<Fonts> | null = null;
 function loadFonts() {
   if (!fonts) {
     const loading = Promise.all(
-      fontFiles.map(async ([name, weight, file]) => ({
+      fontFiles.map(async ([name, file]) => ({
         name,
-        weight,
+        weight: 400 as const,
         style: "normal" as const,
-        data: await readFile(require.resolve(file)),
+        data: await readFile(file()),
       })),
     );
     // A failed read is tried again on the next card.
@@ -59,12 +74,14 @@ function loadFonts() {
   return fonts;
 }
 
+// kit/site.css's tokens.
 const palette = {
-  deep: "#001c21",
-  deep2: "#263e42",
-  lime: "#cef79e",
-  paper: "#f7f7f5",
-  fog: "#ced3d3",
+  neutral: "#111111",
+  secondary: "#1e1e1e",
+  primary: "#ff5600",
+  offWhite: "#fefefe",
+  lightText: "#a3a3a3",
+  silver: "#b7b7b7",
 };
 
 type Node = {
@@ -93,78 +110,90 @@ export type Card = {
 };
 
 function cardTree(card: Card): Node {
-  const title = clip(card.title, 70);
-  const size = title.length > 44 ? 64 : title.length > 24 ? 80 : 96;
+  const title = clip(card.title, 70).toUpperCase();
+  const size = title.length > 44 ? 72 : title.length > 24 ? 88 : 110;
   return box(
     {
       // Satori adds padding outside the size: 1200×630 overall.
-      width: 1200 - 2 * 72,
-      height: 630 - 2 * 60,
+      width: 1200 - 2 * 56,
+      height: 630 - 2 * 48,
       flexDirection: "column",
       justifyContent: "space-between",
-      padding: "60px 72px",
-      background: palette.deep,
-      backgroundImage: `radial-gradient(circle at 100% 0%, ${palette.deep2} 0%, ${palette.deep} 60%)`,
-      color: palette.paper,
+      padding: "48px 56px",
+      background: palette.neutral,
+      color: palette.offWhite,
       fontFamily: body,
     },
     [
+      // The site's mark: an orange disc round a dark square, as in the header.
       box({ alignItems: "center", gap: 16 }, [
-        box({
-          width: 20,
-          height: 20,
-          borderRadius: 999,
-          background: palette.lime,
-        }),
         box(
-          { fontSize: 28, fontWeight: 500, letterSpacing: "-0.01em" },
-          clip(card.siteName, 40),
+          {
+            width: 44,
+            height: 44,
+            borderRadius: 999,
+            background: palette.primary,
+            alignItems: "center",
+            justifyContent: "center",
+          },
+          box({ width: 15, height: 15, background: palette.secondary }),
         ),
-      ]),
-      box({ flexDirection: "column", gap: 28 }, [
         box(
           {
             fontFamily: display,
-            fontWeight: 500,
-            fontSize: size,
+            fontSize: 34,
             lineHeight: 1,
-            letterSpacing: "-0.05em",
-            maxWidth: 1000,
+            textTransform: "uppercase",
+          },
+          clip(card.siteName, 40),
+        ),
+      ]),
+      box({ flexDirection: "column", gap: 24 }, [
+        box(
+          {
+            fontFamily: display,
+            fontSize: size,
+            lineHeight: 0.95,
+            maxWidth: 1040,
           },
           title,
         ),
         card.description
           ? box(
               {
-                fontSize: 30,
-                lineHeight: 1.35,
-                color: palette.fog,
+                fontSize: 28,
+                lineHeight: 1.4,
+                color: palette.lightText,
                 maxWidth: 940,
               },
               clip(card.description, 150),
             )
           : box({}),
       ]),
+      // The header's bar: a #1e1e1e strip with the orange button at its end.
       box(
         {
           justifyContent: "space-between",
           alignItems: "center",
-          borderTop: `1px solid ${palette.deep2}`,
-          paddingTop: 28,
+          padding: "16px 16px 16px 24px",
+          borderRadius: 8,
+          background: palette.secondary,
           fontSize: 24,
-          color: palette.fog,
+          color: palette.silver,
         },
         [
           box({}, clip(card.address, 60)),
           box(
             {
-              background: palette.lime,
-              color: palette.deep,
-              borderRadius: 999,
-              padding: "8px 20px",
-              fontWeight: 500,
+              background: palette.primary,
+              color: palette.offWhite,
+              borderRadius: 4,
+              padding: "12px 32px",
+              fontFamily: display,
+              fontSize: 22,
+              lineHeight: 1,
             },
-            "Read more",
+            "READ MORE",
           ),
         ],
       ),

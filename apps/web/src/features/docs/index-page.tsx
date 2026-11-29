@@ -37,7 +37,10 @@ function Sections({ sections }: { sections: DocSection[] }) {
           <p className="docs-section-number t-sm">
             {String(index + 1).padStart(2, "0")}
           </p>
-          <h2 id={`${sectionId(section.name)}-title`} className="t-h4 mt-2">
+          <h2
+            id={`${sectionId(section.name)}-title`}
+            className="t-h4 mt-2 text-(--neutral)"
+          >
             {section.name}
           </h2>
           <ul className="mt-5">
@@ -49,7 +52,9 @@ function Sections({ sections }: { sections: DocSection[] }) {
                   className="docs-row"
                 >
                   <span className="flex min-w-0 flex-col gap-1.5">
-                    <span className="docs-title t-h6">{doc.title}</span>
+                    <span className="docs-title t-h6 text-(--neutral)">
+                      {doc.title}
+                    </span>
                     <span className="t-sm" style={{ color: "var(--muted)" }}>
                       {doc.summary}
                     </span>
@@ -96,7 +101,7 @@ export default function DocsIndexPage() {
             <p className="site-kicker t-sm" style={{ color: "var(--muted)" }}>
               {docsCopy.kicker}
             </p>
-            <h1 className="t-h1 mt-5 @max-[810px]/page:text-[40px]">
+            <h1 className="t-h1 mt-5 text-(--neutral) @max-[810px]/page:text-[40px]">
               {docsCopy.title}
             </h1>
             <p
@@ -152,7 +157,9 @@ export default function DocsIndexPage() {
                       role="status"
                     >
                       <div>
-                        <p className="t-h4">No docs mention “{term}”</p>
+                        <p className="t-h4 text-(--neutral)">
+                          No docs mention “{term}”
+                        </p>
                         <p
                           className="t-body mt-2"
                           style={{ color: "var(--muted)" }}
@@ -186,7 +193,7 @@ export default function DocsIndexPage() {
               <Sections sections={sections} />
             ) : (
               <div className="border-(--line) border-t py-12">
-                <p className="t-h4">No docs yet</p>
+                <p className="t-h4 text-(--neutral)">No docs yet</p>
                 <p className="t-body mt-2" style={{ color: "var(--muted)" }}>
                   The first docs are on their way. Until then, ask us anything.
                 </p>

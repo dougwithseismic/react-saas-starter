@@ -17,7 +17,7 @@ export const comparisonPage: TemplatePage = {
   title: "The starter vs building it yourself",
   description:
     "What you get on day one with the starter and what you'd build yourself: sign-in, billing, admin, an editable site, tests and affiliates, row by row.",
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "PageHero",
@@ -117,7 +117,7 @@ export const alternativesPage: TemplatePage = {
   title: "Alternatives to building a SaaS from scratch",
   description:
     "Five ways to get a SaaS to market, from a minimal boilerplate to an agency, with what each is best for and what it leaves you to do.",
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "PageHero",
@@ -183,7 +183,7 @@ export const storyPage: TemplatePage = {
   title: "How this site runs on the starter it sells",
   description:
     "A case study of this site: built in the page editor, tested with A/B tests and changed without a deploy, all on the starter.",
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "CustomerStory",

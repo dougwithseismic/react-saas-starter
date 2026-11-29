@@ -153,7 +153,7 @@ export const articleGuidePages: TemplatePage[] = guides.map((guide) => ({
   slug: guide.slug,
   title: guide.card.title,
   description: guide.description,
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "Article",

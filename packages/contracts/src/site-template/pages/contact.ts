@@ -6,11 +6,13 @@ import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
 import { email, img } from "./common.js";
 
-/** The form's labels, topics and messages, as the home page's form has them. */
+/**
+ * The form's labels, topics and messages, as the home page's form has them
+ * (without its heading: the reference's contact form has none).
+ */
 function formProps() {
   const consult = homeProps("ConsultForm");
   const keys = [
-    "formTitle",
     "nameLabel",
     "namePlaceholder",
     "emailLabel",
@@ -39,21 +41,31 @@ export const contactPage: TemplatePage = {
   title: "Contact",
   description:
     "Ask about the starter: setup, billing, the affiliate program or the page editor.",
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "PageHero",
-      props: { variant: "plain", title: "Ask Us Anything" },
+      props: {
+        title: "Ask Us\nAnything",
+        text: "Questions about a module, a setting or a plan? Write to the people who build the starter.",
+      },
     },
     {
       block: "ContactIntro",
       props: {
         image: img("desk", "A laptop, a notebook and a plant on a desk"),
-        title: "Write to the people who build the starter",
-        text: "Tell us what you are making and where you are stuck. We read every message and point you at the right module, guide or setting.",
         contacts: [
-          { icon: "mail", label: email, href: `mailto:${email}` },
-          { icon: "document", label: "Read the guides", href: sitemap.guides },
+          { title: "Say hello", label: email, href: `mailto:${email}` },
+          {
+            title: "Find answers",
+            label: "Read the guides",
+            href: sitemap.guides,
+          },
+          {
+            title: "Common questions",
+            label: "See the FAQs",
+            href: "#faqs",
+          },
         ],
         ...formProps(),
       },
@@ -74,7 +86,7 @@ export const contactPage: TemplatePage = {
     },
     {
       block: "FaqList",
-      props: { ...homeProps("FaqList"), anchor: "faqs", joined: true },
+      props: { ...homeProps("FaqList"), anchor: "faqs" },
     },
     { block: "LetsTalk", props: homeProps("LetsTalk") },
   ],
@@ -88,7 +100,7 @@ export const termsPage: TemplatePage = {
   slug: "legal/terms",
   title: "Terms",
   description: "The terms of use for this site and the app. Template text.",
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "LegalText",
@@ -178,7 +190,7 @@ export const privacyPage: TemplatePage = {
   slug: "legal/privacy",
   title: "Privacy",
   description: "How this site and the app handle personal data. Template text.",
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "LegalText",
@@ -254,14 +266,41 @@ export const notFoundPage: TemplatePage = {
   slug: "not-found",
   title: "Page not found",
   description: "This page doesn't exist or has moved.",
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "NotFound",
       props: {
-        title: "404 Error!",
-        text: "The page you are looking for doesn't exist or has been moved.",
-        cta: { label: "Back to home", href: sitemap.home },
+        title: "404",
+        text: "Nothing lives at this address: it may have moved, or the link may be wrong. Head back to the",
+        link: { label: "homepage", href: sitemap.home },
+        after: "or try one of these pages.",
+        cards: [
+          {
+            image: {
+              src: "/site/page-404-about.webp",
+              alt: "Two people talking as they walk through a bright hall",
+            },
+            title: "About",
+            href: sitemap.about,
+          },
+          {
+            image: {
+              src: "/site/page-404-features.webp",
+              alt: "A person explaining something across a laptop",
+            },
+            title: "Features",
+            href: sitemap.features,
+          },
+          {
+            image: {
+              src: "/site/page-404-blog.webp",
+              alt: "A person writing on a laptop at a desk by a window",
+            },
+            title: "Blog",
+            href: sitemap.blog,
+          },
+        ],
       },
     },
   ],

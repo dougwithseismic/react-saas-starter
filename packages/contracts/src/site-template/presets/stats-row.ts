@@ -1,25 +1,16 @@
-// StatsRow (blocks/pages/about.tsx) as primitives: a rule that draws in, a
-// heading with a note on the right, and four counters in the grey frame.
+// StatsRow (blocks/pages/about.tsx) as primitives, in the reference's
+// "Campaign timeline" language: a centred heading with its note under it,
+// then four pastel cards (4px corners, 32px in), each a counter that counts
+// up and a line of what it counts. Cards slide in one after another.
 import type { Preset } from "../build.js";
-import {
-  divider,
-  grid,
-  merge,
-  padB,
-  padT,
-  reveal,
-  section,
-  stack,
-  sx,
-  text,
-  wrap,
-} from "./kit.js";
-import { cols, frame } from "./pages-kit.js";
+import { cycle, heading, pastels, slide } from "./info-kit.js";
+import { grid, merge, padY, section, stack, sx, text, wrap } from "./kit.js";
 
 type Props = {
   title?: string;
   note?: string;
   items?: { value?: string; text?: string }[];
+  /** Earlier layouts' spacing switch; the section always has its gap now. */
   spaced?: boolean;
 };
 
@@ -29,116 +20,56 @@ export const statsRow: Preset = (raw) => {
     {
       name: "Stats",
       style: merge(
-        sx({ display: "block", background: "#ffffff" }),
-        padB,
-        props.spaced ? padT : undefined,
+        sx({ ...wrap, display: "block", background: "#ffffff" }),
+        padY,
       ),
     },
     [
-      divider({ name: "Rule", motion: { type: "line" } }),
-      stack({ name: "Content", style: sx({ ...wrap, display: "block" }) }, [
-        stack(
-          {
-            name: "Header",
-            style: sx(
-              {
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 40,
-                paddingTop: 26,
-              },
-              {},
-              { paddingTop: 17 },
-            ),
-          },
-          [
-            text(props.title, { name: "Title", tag: "h2", preset: "h4" }),
-            stack(
-              {
-                name: "Note",
-                style: sx(
-                  {
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    textAlign: "right",
-                    color: "var(--muted)",
-                  },
-                  {},
-                  { display: "none" },
-                ),
-              },
-              [
-                text(props.note, { name: "Text", tag: "span", preset: "sm" }),
-                stack(
-                  {
-                    name: "Square",
-                    style: sx({
-                      width: 6,
-                      height: 6,
-                      flex: "none",
-                      background: "currentColor",
-                    }),
-                  },
-                  [],
-                ),
-              ],
-            ),
-          ],
-        ),
-        frame(
-          "line",
-          [
-            grid(
-              {
-                name: "Grid",
-                style: sx(
-                  { gridTemplateColumns: cols(4), gap: 2 },
-                  {},
-                  { gridTemplateColumns: cols(1) },
-                ),
-              },
-              (props.items ?? []).map((item) =>
-                stack(
-                  {
-                    name: "Stat",
-                    style: sx(
-                      {
-                        height: 218,
-                        justifyContent: "space-between",
-                        borderRadius: 2,
-                        background: "#ffffff",
-                        padding: 24,
-                      },
-                      { height: 238 },
-                      { height: 218 },
-                    ),
-                  },
-                  [
-                    text(item.value, {
-                      name: "Value",
-                      tag: "p",
-                      preset: "stat-lg",
-                      effect: "count",
-                    }),
-                    text(item.text, {
-                      name: "Text",
-                      tag: "p",
-                      preset: "body",
-                      style: sx({ maxWidth: 290, color: "var(--muted)" }),
-                    }),
-                  ],
-                ),
+      heading(props.title, props.note),
+      grid(
+        {
+          name: "Cards",
+          style: sx({
+            gridTemplateColumns: "var(--info-cols-4)",
+            gap: 20,
+          }),
+        },
+        (props.items ?? []).map((item, i) =>
+          stack(
+            {
+              name: "Stat",
+              motion: slide(i),
+              style: sx(
+                {
+                  justifyContent: "space-between",
+                  gap: 24,
+                  minHeight: 240,
+                  borderRadius: 4,
+                  padding: "var(--info-card-pad)",
+                  background: cycle(pastels, i),
+                  color: "var(--neutral)",
+                },
+                {},
+                { minHeight: 0 },
               ),
-            ),
-          ],
-          {
-            motion: reveal(),
-            style: sx({ marginTop: 48 }, { marginTop: 36 }, { marginTop: 28 }),
-          },
+            },
+            [
+              text(item.value, {
+                name: "Value",
+                tag: "p",
+                preset: "stat",
+                effect: "count",
+              }),
+              text(item.text, {
+                name: "Text",
+                tag: "p",
+                preset: "body",
+                style: sx({ color: "var(--dark-text)" }),
+              }),
+            ],
+          ),
         ),
-      ]),
+      ),
     ],
   );
 };

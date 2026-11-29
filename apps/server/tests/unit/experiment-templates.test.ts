@@ -27,10 +27,12 @@ test("templates find their target on the template's pages", () => {
   assert.ok(headline);
   assert.match(home[headline.id]?.type.resolvedName ?? "", /Hero$/);
   assert.equal(headline.key, "title");
+  // The home hero is a search box with no button, so the page's first button
+  // is the "Let's talk" under the stack's logos.
   const cta = findPrimaryCta(home);
   assert.ok(cta);
-  assert.equal(cta.href, "/sign-up");
-  assert.equal(cta.id, headline.id);
+  assert.equal(cta.href, "/contact");
+  assert.equal(home[cta.id]?.type.resolvedName, "LogoWall");
 
   const pricing = page("pricing");
   // The pricing page leads with a plain h1, so that's its headline.
@@ -65,7 +67,7 @@ test("applying a template changes only Variant B's target", () => {
     label: string;
     href: string;
   };
-  assert.deepEqual(link, { label: "Try it free", href: "/sign-up" });
+  assert.deepEqual(link, { label: "Try it free", href: "/contact" });
 
   const pricing = page("pricing");
   const plans = applyExperimentTemplate(pricing, {

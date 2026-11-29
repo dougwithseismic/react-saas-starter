@@ -2,9 +2,11 @@
  * The answers pages sit inside the site's own header and footer, rendered
  * read-only from the published home page's response (the same blocks the
  * page editor uses), around a `.site` page so the template's type, colours
- * and container breakpoints apply. A translation (PRD 60) takes the header
- * and footer from the home page in its language, where there's one, and
- * passes its languages to the footer's language switcher.
+ * and container breakpoints apply. Every answers page opens on a dark hero,
+ * so the header floats over it ("transparent": no spacer under the bar). A
+ * translation (PRD 60) takes the header and footer from the home page in its
+ * language, where there's one, and passes its languages to the footer's
+ * language switcher.
  */
 import { Editor, Frame } from "@craftjs/core";
 import type { PageAlternate, PageContent } from "@repo/contracts";
@@ -28,7 +30,7 @@ function Part({
 }) {
   return (
     <SiteContext.Provider
-      value={{ nav: "light", part: true, languages, language }}
+      value={{ nav: "transparent", part: true, languages, language }}
     >
       <Editor resolver={resolver} enabled={false}>
         <Frame data={JSON.stringify(upgradeContent(content))} />

@@ -1,9 +1,12 @@
 /*
- * The audience's blocks (PRD 35). EmailSignup: a heading, a line of text and
- * the email form, as a band across the page or a card in the grey frame; a
- * signup is confirmed from an email before anything else is sent.
- * GatedDownload: a cover, a title, a few points and the form; the download
- * arrives as an emailed link. The forms live in features/audience.
+ * The audience's blocks (PRD 35), as the reference blog's newsletter card: a
+ * near-black card on 12px corners, the Tanker heading centred over a line of
+ * grey text, a dashed rule round an icon tile, then the black field and the
+ * orange button stacked in the middle. EmailSignup sits in that card (or, as
+ * a band, across the page); a signup is confirmed from an email before
+ * anything else is sent. GatedDownload puts a cover beside the same language:
+ * a title, a few points on the pricing cards' squares and the form; the
+ * download arrives as an emailed link. The forms live in features/audience.
  */
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -13,8 +16,10 @@ import { EmailForm } from "../../audience/email-form";
 import { downloadsOptions } from "../../audience/queries";
 import { EImage, EText, Reveal, useEditing } from "../kit/editable";
 import type { Field } from "../kit/fields";
+import { FeatureIconView } from "../kit/glyph";
 import { defineBlock, Kicker } from "../kit/ui";
-import { Checklist, cx, Frame, PAD_Y, Section, WRAP } from "./pages/shared";
+import { cx, Section } from "./pages/shared";
+import "./marketing.css";
 
 type Image = { src?: string; alt?: string };
 
@@ -37,6 +42,17 @@ export function signup(source: string, consent: string) {
     if (result === "sent") analytics.track("subscribed", { source });
     return result;
   };
+}
+
+/** The dashed rule round a pastel icon tile, between the text and the form. */
+function NewsRule({ icon }: { icon: string }) {
+  return (
+    <div className="mk-rule mk-news-rule">
+      <span className="mk-news-icon" aria-hidden="true">
+        <FeatureIconView name={icon} size={28} />
+      </span>
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -66,75 +82,63 @@ function EmailSignupView({
 }: EmailSignupProps) {
   const editing = useEditing();
   const dark = tone === "dark";
-  const form = (
-    <EmailForm
-      tone={tone}
-      layout="pill"
-      editing={editing}
-      placeholder={placeholder || "you@example.com"}
-      buttonText={button}
-      button={<EText path="button" placeholder="Subscribe" />}
-      send={signup(source, consent)}
-      sentTitle={successTitle || undefined}
-      note={
-        <EText
-          path="consent"
-          as="p"
-          placeholder="What they'll get, and that they can unsubscribe"
-          className="t-sm mt-4"
-          style={{ color: dark ? "#ffffff99" : "var(--muted)" }}
-        />
-      }
-    />
-  );
-  const heading = (
-    <div className="flex flex-col gap-4">
-      <Kicker path="kicker" tone={dark ? "light" : "dark"} />
-      <EText
-        path="title"
-        as="h2"
-        multiline
-        className="t-h3"
-        style={{ color: dark ? "#fff" : "var(--ink-2)" }}
-      />
-      <EText
-        path="text"
-        as="p"
-        multiline
-        className="t-lg"
-        style={{ color: dark ? "var(--fog)" : "var(--muted)" }}
-      />
-    </div>
-  );
+  const band = layout === "band";
   return (
     <Section
+      className={cx("mk-news-section", !band && "mk-section")}
       style={{
-        background: dark
-          ? "var(--deep)"
-          : layout === "card"
-            ? "var(--paper)"
-            : "#fff",
+        background: band ? (dark ? "var(--neutral)" : "var(--card)") : "#fff",
       }}
     >
-      <div className={cx(WRAP, PAD_Y)}>
-        {layout === "card" ? (
-          <Reveal className="mx-auto max-w-[680px]">
-            <Frame dark={dark}>
-              <div
-                className="flex flex-col gap-8 rounded-[2px] p-12 @max-[1280px]/page:p-8 @max-[810px]/page:gap-6 @max-[810px]/page:p-6"
-                style={{ background: dark ? "var(--ink-2)" : "#fff" }}
-              >
-                {heading}
-                {form}
-              </div>
-            </Frame>
-          </Reveal>
-        ) : (
-          <Reveal className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-end gap-16 @max-[1280px]/page:gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-8">
-            {heading}
-            {form}
-          </Reveal>
-        )}
+      <div className="site-wrap">
+        <Reveal>
+          <div
+            className="mk-news"
+            data-news={dark ? "dark" : "light"}
+            data-layout={layout}
+          >
+            <EText
+              path="title"
+              as="h2"
+              multiline
+              placeholder="Heading"
+              className="t-h2 mk-news-title"
+            />
+            <EText
+              path="text"
+              as="p"
+              multiline
+              placeholder="A line on what they'll get"
+              className="t-lg mk-news-text"
+            />
+            <NewsRule icon="mail" />
+            <EText
+              path="kicker"
+              as="p"
+              placeholder="Label"
+              className="t-h5 mk-news-sub"
+            />
+            <EmailForm
+              tone={tone}
+              layout="pill"
+              editing={editing}
+              placeholder={placeholder || "you@example.com"}
+              buttonText={button}
+              button={<EText path="button" placeholder="Subscribe" />}
+              send={signup(source, consent)}
+              sentTitle={successTitle || undefined}
+              className={cx("mk-news-form", !dark && "mk-news-form-light")}
+              note={
+                <EText
+                  path="consent"
+                  as="p"
+                  placeholder="What they'll get, and that they can unsubscribe"
+                  className="t-sm mk-news-note"
+                />
+              }
+            />
+          </div>
+        </Reveal>
       </div>
     </Section>
   );
@@ -199,11 +203,11 @@ function MissingDownload({ slug }: { slug?: string }) {
   if (!list || list.some((item) => item.slug === slug)) return null;
   return (
     <p
-      className="t-sm mt-4 flex items-start gap-2 rounded-[2px] border border-dashed px-3 py-2"
+      className="t-sm mt-4 flex items-start gap-2 rounded-(--radius) border border-dashed px-3 py-2"
       style={{
         borderColor: "#d0a24a",
         color: "#7a5a12",
-        background: "#fff8e8",
+        background: "var(--lemon)",
       }}
     >
       <TriangleAlert
@@ -250,122 +254,92 @@ function GatedDownloadView({
     return "sent" as const;
   }
   return (
-    <Section className="bg-white">
-      <div className={cx(WRAP, PAD_Y)}>
+    <Section className="mk-section bg-white">
+      <div className="site-wrap">
         <Reveal>
-          <Frame>
-            <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] overflow-hidden rounded-[2px] bg-white @max-[810px]/page:grid-cols-1">
-              {/* The cover: the image as a document resting on paper. */}
-              <div
-                className="relative flex items-center justify-center p-12 @max-[1280px]/page:p-8 @max-[810px]/page:p-6"
-                style={{ background: "var(--paper)" }}
-              >
-                <div
-                  className="relative aspect-[3/4] w-full max-w-[300px] -rotate-2 overflow-hidden rounded-[3px] transition-transform duration-700 hover:rotate-0 @max-[810px]/page:max-w-[220px]"
-                  style={{
-                    boxShadow:
-                      "0 1px 2px rgba(11,36,39,0.08), 0 18px 40px -12px rgba(11,36,39,0.35)",
-                    background: "var(--deep)",
-                  }}
-                >
-                  <EImage
-                    path="image"
-                    className="absolute inset-0 size-full opacity-60"
-                  />
-                  <div
-                    className="absolute inset-0 flex flex-col justify-end p-5"
-                    style={{
-                      background:
-                        "linear-gradient(180deg, rgba(0,28,33,0) 30%, rgba(0,28,33,0.92) 100%)",
-                    }}
-                  >
-                    {(badge || editing) && (
-                      <EText
-                        path="badge"
-                        placeholder="Chip"
-                        className="t-tag mb-2 self-start rounded-[1px] px-1.5 py-1"
-                        style={{
-                          background: "var(--lime)",
-                          color: "var(--ink)",
-                        }}
-                      />
-                    )}
-                    <span className="t-h5 text-white">{title}</span>
-                  </div>
-                </div>
-              </div>
-              <div
-                className="flex flex-col gap-6 p-12 @max-[1280px]/page:p-8 @max-[810px]/page:gap-5 @max-[810px]/page:p-6"
-                style={{ color: "var(--ink)" }}
-              >
-                <div className="flex flex-col gap-4">
-                  <Kicker path="kicker" />
-                  <EText
-                    path="title"
-                    as="h2"
-                    multiline
-                    className="t-h3"
-                    style={{ color: "var(--ink-2)" }}
-                  />
-                  <EText
-                    path="text"
-                    as="p"
-                    multiline
-                    className="t-lg"
-                    style={{ color: "var(--muted)" }}
-                  />
-                </div>
-                {bullets.length > 0 && (
-                  <Checklist base="bullets" count={bullets.length} />
-                )}
-                <EmailForm
-                  tone="light"
-                  layout="pill"
-                  editing={editing}
-                  placeholder={placeholder || "you@example.com"}
-                  buttonText={button}
-                  button={
-                    <EText path="button" placeholder="Email me the download" />
-                  }
-                  send={send}
-                  sentText={(email) => (
-                    <>
-                      The link to {title || "the download"} is on its way to{" "}
-                      {email}.
-                    </>
-                  )}
-                  extra={
-                    (optIn || editing) && (
-                      <label className="mt-4 flex cursor-pointer items-start gap-2.5">
-                        <input
-                          type="checkbox"
-                          name="optIn"
-                          value="yes"
-                          disabled={editing}
-                          className="mt-[3px] size-4 flex-none rounded-[2px] accent-[color:var(--ink-2)]"
-                        />
-                        <EText
-                          path="optIn"
-                          placeholder="Also send me email (leave empty to hide)"
-                          className="t-sm"
-                          style={{ color: "var(--muted)" }}
-                        />
-                      </label>
-                    )
-                  }
-                  note={
+          <div className="mk-news mk-gated" data-news="dark">
+            {/* The cover: the image as a document resting on a pastel card. */}
+            <div className="mk-gated-cover">
+              <div className="mk-gated-doc">
+                <EImage path="image" className="absolute inset-0 size-full" />
+                <div className="mk-gated-doc-shade">
+                  {(badge || editing) && (
                     <EText
-                      path="note"
-                      as="p"
-                      className="t-sm mt-3"
-                      style={{ color: "rgba(77, 96, 100, 0.75)" }}
+                      path="badge"
+                      placeholder="Chip"
+                      className="t-h6 mk-tag mk-gated-badge"
                     />
-                  }
-                />
-                {editing && <MissingDownload slug={download} />}
+                  )}
+                  <span className="t-h5 text-(--off-white)">{title}</span>
+                </div>
               </div>
             </div>
-          </Frame>
+            <div className="mk-gated-body">
+              <Kicker path="kicker" tone="light" />
+              <EText
+                path="title"
+                as="h2"
+                multiline
+                className="t-h3 mk-news-title"
+              />
+              <EText
+                path="text"
+                as="p"
+                multiline
+                className="t-lg mk-gated-text"
+              />
+              {bullets.length > 0 && (
+                <ul className="mk-dots">
+                  {bullets.map((_, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the points are edited in place, by position
+                    <li key={i}>
+                      <EText path={`bullets.${i}.text`} placeholder="Point" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mk-rule mk-gated-rule" data-plain="" />
+              <EmailForm
+                tone="dark"
+                layout="pill"
+                editing={editing}
+                placeholder={placeholder || "you@example.com"}
+                buttonText={button}
+                button={
+                  <EText path="button" placeholder="Email me the download" />
+                }
+                send={send}
+                className="mk-news-form mk-news-form-start"
+                sentText={(email) => (
+                  <>
+                    The link to {title || "the download"} is on its way to{" "}
+                    {email}.
+                  </>
+                )}
+                extra={
+                  (optIn || editing) && (
+                    <label className="mk-news-check">
+                      <input
+                        type="checkbox"
+                        name="optIn"
+                        value="yes"
+                        disabled={editing}
+                      />
+                      <EText
+                        path="optIn"
+                        placeholder="Also send me email (leave empty to hide)"
+                        className="t-sm"
+                      />
+                    </label>
+                  )
+                }
+                note={
+                  <EText path="note" as="p" className="t-sm mk-news-note" />
+                }
+              />
+              {editing && <MissingDownload slug={download} />}
+            </div>
+          </div>
         </Reveal>
       </div>
     </Section>

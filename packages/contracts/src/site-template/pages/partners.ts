@@ -10,18 +10,21 @@ export const partnersPage: TemplatePage = {
   slug: "partners",
   title: "Partner program",
   description: `Earn ${facts.commission} of what the customers you refer pay. Apply to the affiliate program.`,
-  nav: "light",
+  nav: "transparent",
   sections: [
     {
       block: "PageHero",
-      props: { variant: "plain", title: "Partner Program" },
+      props: {
+        title: "Partner\nProgram",
+        text: `Recommend the starter to the people you work with and earn ${facts.commission} of what they pay.`,
+      },
     },
     {
       block: "AffiliateProgram",
       props: {
-        kicker: "Affiliate program",
-        title:
-          "Recommend us to the people you work with, and earn on every payment they make.",
+        title: "Earn On Every Payment",
+        intro:
+          "The terms below are the ones the program pays on, read live from its settings.",
         steps: [
           {
             title: "Apply",
@@ -36,7 +39,7 @@ export const partnersPage: TemplatePage = {
             text: "Commission waits out the refund window, then it's paid at the start of each month.",
           },
         ],
-        text: "Your dashboard shows visits, sign-ups, paying customers and earnings for every link you share.",
+        text: "Track Every Link You Share From Your Own Dashboard",
         primary: { label: "Apply to the program", href: sitemap.affiliates },
       },
     },

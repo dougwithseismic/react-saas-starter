@@ -30,7 +30,7 @@ export function Block({
   );
 }
 
-/** "▪ Label": a 6px square and a muted 16px label above a heading. */
+/** "• Label": a 4px dot and a grey 16px label above a heading. */
 export function Kicker({
   path,
   className,
@@ -47,7 +47,9 @@ export function Kicker({
       as="p"
       placeholder="Label"
       className={["site-kicker t-body", className].filter(Boolean).join(" ")}
-      style={{ color: tone === "dark" ? "var(--muted)" : "#ffffffb3" }}
+      style={{
+        color: tone === "dark" ? "var(--disable)" : "var(--light-text)",
+      }}
     />
   );
 }

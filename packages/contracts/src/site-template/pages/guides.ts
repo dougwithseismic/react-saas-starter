@@ -7,7 +7,7 @@ import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
 import { articleGuideCards } from "./articles.js";
-import { ctaCard, facts, img } from "./common.js";
+import { facts, img } from "./common.js";
 
 type Card = {
   tag: string;
@@ -45,7 +45,7 @@ function guidePage(guide: Guide): TemplatePage {
     slug: guide.slug,
     title: card.title,
     description: guide.description,
-    nav: "light",
+    nav: "transparent",
     sections: [
       {
         block: "CaseStudy",
@@ -53,7 +53,6 @@ function guidePage(guide: Guide): TemplatePage {
           tag: card.tag,
           title: card.title,
           image: card.image,
-          ...ctaCard,
           parts: guide.parts.map((part) => ({
             title: part.title,
             paragraphs: texts(...part.paragraphs),
@@ -67,7 +66,8 @@ function guidePage(guide: Guide): TemplatePage {
         block: "RelatedCards",
         props: {
           variant: "guides",
-          title: "You might also like",
+          title: "See More\nGuides",
+          explore: { label: "Explore", href: sitemap.guides },
           cards: cards.filter((item) => item !== card),
           posts: [],
         },
@@ -261,10 +261,8 @@ export const guidesPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        variant: "center",
-        compact: true,
-        image: img("step-1", "A person looking out over a city at dusk"),
-        title: "Guides",
+        title: "Guides To\nThe Starter",
+        text: "Step-by-step walkthroughs for the changes most products make first: plans, page blocks, articles, search and deploying.",
       },
     },
     { block: "CaseGrid", props: { cards: [...cards, ...articleGuideCards] } },

@@ -129,13 +129,13 @@ export function PageSettingsPanel() {
   return (
     <PanelSection title="Page">
       <ColorProp label="Fill" name="background" fallback="#ffffff" />
-      <ColorProp label="Text" name="color" fallback="#0b2427" />
+      <ColorProp label="Text" name="color" fallback="#111111" />
       <ChoiceProp
         label="Header"
         name="nav"
         fallback="light"
         options={[
-          ["light", "On white"],
+          ["light", "Leave room for it"],
           ["transparent", "Over the hero"],
         ]}
       />

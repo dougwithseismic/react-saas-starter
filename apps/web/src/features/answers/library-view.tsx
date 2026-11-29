@@ -1,7 +1,8 @@
 /*
- * The library's body, shared by /answers and /topics/<slug>: a search box
- * that updates the address as you type (the server searches), topic chips
- * with counts and the matching answers as rows.
+ * The library's body, shared by /answers and /topics/<slug>: the dark hero
+ * with a search box that updates the address as you type (the server
+ * searches), then the topics as the blog's tags and the matching answers as
+ * rows.
  */
 import {
   type AnswerCard,
@@ -11,14 +12,13 @@ import {
 import { Link } from "@tanstack/react-router";
 import { Rss, Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { cx, WRAP } from "../site/blocks/pages/shared";
 import { plural } from "./format";
 import {
   AnswerList,
-  BOTTOM,
+  AnswersHero,
   contactHref,
+  Roll,
   searchWords,
-  TOP,
   TopicChips,
 } from "./ui";
 
@@ -26,10 +26,13 @@ export function SearchBox({
   q,
   onSearch,
   label,
+  dark = false,
 }: {
   q?: string;
   onSearch: (q: string | undefined) => void;
   label: string;
+  /** On the dark hero: the blog newsletter's black field. */
+  dark?: boolean;
 }) {
   const id = useId();
   const [value, setValue] = useState(q ?? "");
@@ -46,15 +49,14 @@ export function SearchBox({
     return () => clearTimeout(timer);
   }, [value, q, onSearch]);
   return (
-    <search className="answers-search pl-5">
+    <search className="answers-search pl-5" data-dark={dark || undefined}>
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
       <Search
         aria-hidden="true"
         size={20}
-        className="mr-3 flex-none"
-        style={{ color: "var(--muted)" }}
+        className="answers-search-icon mr-3 flex-none"
       />
       <input
         id={id}
@@ -77,7 +79,7 @@ export function SearchBox({
             setValue("");
             onSearch(undefined);
           }}
-          className="mr-2 flex size-10 flex-none items-center justify-center rounded-full hover:bg-(--paper)"
+          className="answers-search-clear mr-2 flex size-10 flex-none items-center justify-center"
         >
           <X aria-hidden="true" size={18} />
         </button>
@@ -96,13 +98,10 @@ function NoMatches({
   topics: TopicCount[];
 }) {
   return (
-    <div
-      className="flex flex-col items-start gap-5 border-(--line) border-t py-12"
-      role="status"
-    >
+    <div className="answers-empty" role="status">
       <div>
         <p className="t-h4">No answers match “{q}”</p>
-        <p className="t-body mt-2" style={{ color: "var(--muted)" }}>
+        <p className="t-body mt-2 text-(--dark-text)">
           Try fewer or different words
           {topics.length > 0 ? ", or browse a topic below." : "."} If your
           question isn't here yet, ask us and we'll answer it.
@@ -112,17 +111,17 @@ function NoMatches({
         <button
           type="button"
           onClick={onClear}
-          className="site-btn t-btn"
-          data-variant="dark"
+          className="site-btn mk-btn"
+          data-variant="accent"
         >
           Show every answer
         </button>
         <Link
           to={contactHref}
-          className="site-btn t-btn"
+          className="site-btn mk-btn"
           data-variant="outline-dark"
         >
-          Ask a question
+          <Roll>Ask a question</Roll>
         </Link>
       </div>
       {topics.length > 0 && (
@@ -177,87 +176,78 @@ export function LibraryView({
 }) {
   const words = searchWords(q);
   return (
-    <div className={cx(WRAP, TOP, BOTTOM)}>
-      <div className="mx-auto max-w-[960px]">
-        {crumbs}
-        <header className={cx("site-appear", crumbs ? "mt-6" : undefined)}>
-          <p className="site-kicker t-sm" style={{ color: "var(--muted)" }}>
-            {kicker}
-          </p>
-          <h1 className="t-h1 mt-5 max-w-[820px] @max-[810px]/page:text-[40px]">
-            {title}
-          </h1>
-          <p
-            className="t-lg mt-5 max-w-[620px]"
-            style={{ color: "var(--muted)" }}
-          >
-            {lead}
-          </p>
-        </header>
+    <div>
+      <AnswersHero
+        crumbs={crumbs ?? <p className="mk-crumbs">{kicker}</p>}
+        title={title}
+        lead={lead}
+      >
         {count > 0 && (
-          <div
-            className="site-appear mt-10 flex flex-col gap-5 @max-[810px]/page:mt-8"
-            style={{ "--appear-delay": "0.1s" } as React.CSSProperties}
-          >
+          <div className="answers-hero-search">
             <SearchBox
               q={q}
               onSearch={onSearch}
+              dark
               label={
                 current ? `Search ${title.toLowerCase()}` : "Search answers"
               }
             />
-            <TopicChips topics={topics} total={total} current={current} />
           </div>
         )}
-        <section
-          aria-label="Answers"
-          aria-busy={searching}
-          className="mt-12 transition-opacity duration-200 @max-[810px]/page:mt-8"
-          style={{ opacity: searching ? 0.55 : 1 }}
-        >
+      </AnswersHero>
+      <div className="mk-section site-wrap">
+        <div className="answers-column">
           {count > 0 && (
-            <p
-              className="t-sm mb-3 flex items-center justify-between"
-              style={{ color: "var(--muted)" }}
-              aria-live="polite"
-            >
-              <span>
-                {q
-                  ? `${plural(answers.length, "answer")} for “${q}”`
-                  : plural(count, "answer")}
-              </span>
-              <a
-                href={answersFeedPath}
-                className="flex items-center gap-1.5 hover:text-(--ink)"
-              >
-                <Rss aria-hidden="true" size={14} /> RSS
-              </a>
-            </p>
+            <TopicChips topics={topics} total={total} current={current} />
           )}
-          {count === 0 ? (
-            <div className="border-(--line) border-t py-12">
-              <p className="t-h4">No answers yet</p>
-              <p className="t-body mt-2" style={{ color: "var(--muted)" }}>
-                The first answers are on their way. Until then, ask us anything.
+          <section
+            aria-label="Answers"
+            aria-busy={searching}
+            className="transition-opacity duration-200"
+            style={{ opacity: searching ? 0.55 : 1 }}
+          >
+            {count > 0 && (
+              <p className="answers-tally" aria-live="polite">
+                <span>
+                  {q
+                    ? `${plural(answers.length, "answer")} for “${q}”`
+                    : plural(count, "answer")}
+                </span>
+                <a href={answersFeedPath} className="answers-rss">
+                  <Rss aria-hidden="true" size={14} /> RSS
+                </a>
               </p>
-              <Link
-                to={contactHref}
-                className="site-btn t-btn mt-5"
-                data-variant="dark"
-              >
-                Ask a question
-              </Link>
-            </div>
-          ) : answers.length === 0 && q ? (
-            <NoMatches
-              q={q}
-              onClear={() => onSearch(undefined)}
-              topics={current ? [] : topics}
-            />
-          ) : (
-            <AnswerList answers={answers} words={words} showTopic={!current} />
-          )}
-        </section>
+            )}
+            {count === 0 ? (
+              <div className="answers-empty">
+                <p className="t-h4">No answers yet</p>
+                <p className="t-body mt-2 text-(--dark-text)">
+                  The first answers are on their way. Until then, ask us
+                  anything.
+                </p>
+                <Link
+                  to={contactHref}
+                  className="site-btn mk-btn"
+                  data-variant="accent"
+                >
+                  <Roll>Ask a question</Roll>
+                </Link>
+              </div>
+            ) : answers.length === 0 && q ? (
+              <NoMatches
+                q={q}
+                onClear={() => onSearch(undefined)}
+                topics={current ? [] : topics}
+              />
+            ) : (
+              <AnswerList
+                answers={answers}
+                words={words}
+                showTopic={!current}
+              />
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

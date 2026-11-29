@@ -148,9 +148,12 @@ example that fits, plus short instructions. A list holds as many items as the ed
 template does, and saves it through `pages.create` as a new unpublished page with
 `imported_from` set to `sourceUrl` and the agent marker. Each section's props are checked
 against its block's strict schema, so a misfit is a 400 `INVALID_INPUT` naming the field
-(`sections.1.props.items.1.title: FeatureGrid: …`), and so is a prop the chosen `PageHero`
-variant wouldn't show, an unknown prop, a `javascript:` link, a link with whitespace or a control
-character, or an `http://` image. Images must load over https: an image path on the old site
+(`sections.1.props.items.1.title: FeatureGrid: …`), and so is an unknown prop, a `javascript:`
+link, a link with whitespace or a control character, or an `http://` image. `PageHero` is always
+the near-black band (an older call's `variant` is accepted and changes nothing): its `kicker`
+shows over the title, and an `image` sits behind it under a dark shade. A page that opens with
+`PageHero` or `LegalText` gets the header floating over that band (`importNav`); any other page
+leaves room for it on white. Images must load over https: an image path on the old site
 (`/wp-content/team.jpg`, in a `src` or a Markdown image) becomes its full address on
 `sourceUrl`'s host, and is refused when that host is `http://`. A slug already in use, by a page
 or by an old address that redirects, is a 409 `CONFLICT`; nothing on the site is changed (a

@@ -114,7 +114,7 @@ function Details({ input, result, set }: Props) {
       </p>
     );
   return (
-    <div className="flex flex-col gap-12 @max-[810px]/page:gap-9">
+    <div className="flex flex-col gap-12 @max-[768px]/page:gap-9">
       <div className="tools-stats">
         <Stat
           value={formatCount(result.perVariant)}
@@ -166,7 +166,7 @@ function Details({ input, result, set }: Props) {
                     <Check
                       aria-label="Fits in four weeks"
                       size={16}
-                      className="text-(--ink-2)"
+                      className="text-(--primary)"
                     />
                   )}
                   {durationLabel(row.days)}

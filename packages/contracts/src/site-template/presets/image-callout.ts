@@ -1,17 +1,21 @@
-// ImageCallout (blocks/home/callout.tsx) as primitives: a full-bleed image
-// that zooms in from 1.2x, with a lime card and a dark button bar rising in
-// at its lower right. The card's overlapping icons slide out from under the
-// first one. On phones the image is a 440px band the card overlaps.
+// ImageCallout (blocks/home/callout.tsx) as primitives: an image band. A
+// full-width photo on 8px corners that settles from 1.2x, with a near-black
+// card on its lower right holding pastel icon tiles (the reference's trust
+// icons), a Tanker title, a line and the orange button. On phones the card
+// sits under the photo.
 import type { Preset } from "../build.js";
+import { cycle, tile, tileTones } from "./info-kit.js";
 import {
   button,
-  icon,
   image,
+  merge,
+  padY,
   reveal,
   section,
   stack,
   sx,
   text,
+  wrap,
 } from "./kit.js";
 
 type Props = {
@@ -25,131 +29,104 @@ type Props = {
 export const imageCallout: Preset = (raw) => {
   const props = raw as Props;
   const icons = (props.icons ?? []).slice(0, 5);
-  const count = (props.icons ?? []).length;
   return section(
     {
       name: "Image call-out",
-      style: sx({
-        display: "block",
-        position: "relative",
-        overflow: "hidden",
-        background: "#ffffff",
-        color: "var(--ink)",
-      }),
+      style: merge(
+        sx({
+          ...wrap,
+          display: "block",
+          background: "#ffffff",
+          color: "var(--neutral)",
+        }),
+        padY,
+      ),
     },
     [
-      image(props.image, {
-        name: "Image",
-        motion: { type: "zoom" },
-        style: sx(
-          { position: "absolute", inset: 0 },
-          {},
-          { bottom: "auto", height: 440 },
-        ),
-      }),
       stack(
         {
-          name: "Content",
+          name: "Band",
           style: sx(
             {
               position: "relative",
-              flexDirection: "row",
-              height: 800,
+              minHeight: 680,
               alignItems: "flex-end",
               justifyContent: "flex-end",
-              paddingRight: 40,
+              padding: 40,
             },
-            { height: 680, paddingRight: 32 },
-            {
-              height: "auto",
-              paddingInline: 20,
-              paddingTop: 165,
-            },
+            { minHeight: 560, padding: 32 },
+            { display: "block", minHeight: 0, padding: 0 },
           ),
         },
         [
+          image(props.image, {
+            name: "Image",
+            motion: { type: "zoom" },
+            style: sx(
+              {
+                position: "absolute",
+                inset: 0,
+                borderRadius: "var(--radius)",
+                background: "var(--card)",
+              },
+              {},
+              { position: "relative", aspectRatio: "4 / 3" },
+            ),
+          }),
           stack(
             {
               name: "Card",
               motion: reveal(0),
               style: sx(
-                { width: 384, background: "var(--ink-2)" },
-                { width: 312 },
-                { width: "100%" },
+                {
+                  position: "relative",
+                  width: "100%",
+                  maxWidth: 440,
+                  alignItems: "flex-start",
+                  gap: 16,
+                  padding: 40,
+                  borderRadius: "var(--radius)",
+                  background: "var(--neutral)",
+                  color: "var(--off-white)",
+                },
+                { padding: 32 },
+                { maxWidth: "none", marginTop: 16, padding: 24 },
               ),
             },
             [
-              stack(
-                {
-                  name: "Panel",
-                  style: sx(
-                    { gap: 16, padding: 40, background: "var(--lime)" },
-                    { padding: 32 },
-                    { padding: 24 },
-                  ),
-                },
-                [
-                  icons.length > 0 &&
-                    stack(
-                      {
-                        name: "Icons",
-                        style: sx({ flexDirection: "row", height: 40 }),
-                      },
-                      icons.map((item, i) =>
-                        stack(
-                          {
-                            name: "Badge",
-                            motion: {
-                              type: "reveal",
-                              delay: 0.2,
-                              y: 0,
-                              x: -24 * i,
-                            },
-                            style: sx({
-                              width: 40,
-                              height: 40,
-                              flex: "none",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              borderRadius: "9999px",
-                              marginLeft: i === 0 ? 0 : -16,
-                              background: "var(--ink-2)",
-                              color: "var(--lime)",
-                              boxShadow: "0 0 0 2px var(--lime)",
-                              zIndex: count - i,
-                            }),
-                          },
-                          [
-                            icon(item.icon ?? "layers", {
-                              name: "Icon",
-                              size: 18,
-                            }),
-                          ],
-                        ),
-                      ),
-                    ),
-                  text(props.title, { name: "Title", tag: "h2", preset: "h4" }),
-                  text(props.text, {
-                    name: "Text",
-                    tag: "p",
-                    preset: "body",
-                    style: sx({ color: "var(--ink)" }),
-                  }),
-                ],
-              ),
+              icons.length > 0 &&
+                stack(
+                  {
+                    name: "Icons",
+                    style: sx({
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      gap: 8,
+                    }),
+                  },
+                  icons.map((item, i) => tile(item.icon, cycle(tileTones, i))),
+                ),
+              text(props.title, {
+                name: "Title",
+                tag: "h2",
+                preset: "h4",
+                style: sx({ color: "var(--off-white)" }),
+              }),
+              text(props.text, {
+                name: "Text",
+                tag: "p",
+                preset: "body",
+                style: sx({ color: "var(--light-text)" }),
+              }),
               button(props.cta, {
                 name: "Button",
-                variant: "dark",
-                style: sx({
-                  display: "flex",
-                  height: 60,
-                  width: "100%",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 12,
-                  borderRadius: 0,
-                  paddingInline: 28,
-                }),
+                variant: "accent",
+                // The block's button: 62px tall, 54 on tablets, 46 on phones.
+                style: sx(
+                  { marginTop: 8, paddingBlock: 16 },
+                  { paddingBlock: 12 },
+                  { paddingBlock: 8 },
+                ),
               }),
             ],
           ),

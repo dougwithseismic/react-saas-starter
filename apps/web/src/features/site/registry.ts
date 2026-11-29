@@ -7,6 +7,7 @@ import type { UserComponent } from "@craftjs/core";
 import {
   articleStarter,
   type BlockSpec,
+  homeProps,
   type SiteBlockName,
   siteTemplate,
 } from "@repo/contracts";
@@ -26,8 +27,8 @@ import {
   SolutionPoints,
 } from "./blocks/solutions";
 import { CustomerStory } from "./blocks/story";
-import "@fontsource-variable/dm-sans";
-import "@fontsource-variable/rethink-sans";
+// Inter comes with the app's base styles (@repo/ui); Tanker is self-hosted
+// by kit/site.css.
 import "./kit/site.css";
 
 export const siteResolver: Record<string, UserComponent<never>> = {
@@ -84,5 +85,6 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
     if (name === "CustomerStory") props.approved = false;
     return props;
   }
-  return {};
+  // Home blocks no page shows any more start from the home library's copy.
+  return homeProps(name);
 }

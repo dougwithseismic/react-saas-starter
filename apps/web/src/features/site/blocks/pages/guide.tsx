@@ -1,20 +1,23 @@
 /*
- * A guide, measured from the reference's "Single Case Study": a centred tag
- * and heading over a wide image, then the lime call-to-action card (sticky,
- * after the article on phones) beside the article: headed sections of
- * paragraphs, optional numbered steps and a pair of images, and a row of
- * figures in the grey frame at the end.
+ * A guide, in the reference's blog-detail language: the inner pages' dark
+ * band ("Guides" and the guide's tag as the breadcrumb, then the title with
+ * the project's mark), then a 1060px column on white: the image on 8px
+ * corners, settling from 1.3 as it comes into view, and the sections, each
+ * a Tanker heading over grey paragraphs, an optional numbered list in
+ * Tanker and an optional pair of images, then the figures as pastel cards
+ * three to a row (one below 768).
+ *
+ * The earlier design's call-to-action card (cta, icons) is no longer drawn;
+ * the props stay so saved pages still open.
  */
-import { EImage, EText, Reveal } from "../../kit/editable";
+import type { Tone } from "../../kit/brand";
+import { EImage, EText, Reveal, useEditing } from "../../kit/editable";
 import { defineBlock } from "../../kit/ui";
 import {
-  Chip,
-  CtaCard,
   checksField,
-  ctaFields,
-  cx,
-  Frame,
+  HeroBand,
   imageField,
+  PAD_Y,
   paragraphsField,
   Section,
   WRAP,
@@ -37,56 +40,40 @@ export type CaseStudyProps = {
   stats?: { value?: string; text?: string }[];
 };
 
-function CaseStudyView({ icons = [], parts = [], stats = [] }: CaseStudyProps) {
+const figureTones: Tone[] = ["sky", "mint", "rose"];
+
+function CaseStudyView({ tag, parts = [], stats = [] }: CaseStudyProps) {
+  const enabled = useEditing();
+  const crumbs = [
+    { label: "Guides", href: "/guides" },
+    ...(enabled || tag ? [{ label: <EText path="tag" /> }] : []),
+  ];
   return (
-    <Section className="bg-white">
-      <div
-        className={cx(
-          WRAP,
-          "flex flex-col items-center pt-24 text-center @max-[1280px]/page:pt-[54px] @max-[810px]/page:pt-12",
-        )}
-      >
-        <Reveal>
-          <Chip path="tag" />
-        </Reveal>
-        <EText
-          path="title"
-          as="h1"
-          multiline
-          className="t-h2 mt-5 max-w-[816px] @max-[1280px]/page:mt-4 @max-[1280px]/page:max-w-[749px] @max-[810px]/page:mt-2.5"
-          style={{ color: "var(--deep)" }}
-        />
-        <EImage
-          path="image"
-          reveal="zoom"
-          eager
-          className="mt-12 h-[725px] w-full rounded-[2px] @max-[1280px]/page:mt-10 @max-[1280px]/page:h-[630px] @max-[810px]/page:mt-8 @max-[810px]/page:h-[350px]"
-        />
-      </div>
-      <div
-        className={cx(
-          WRAP,
-          "grid grid-cols-[352px_minmax(0,1fr)] items-start gap-x-[109px] pt-[120px] pb-[120px] @max-[1280px]/page:grid-cols-[304px_minmax(0,1fr)] @max-[1280px]/page:gap-x-14 @max-[1280px]/page:pt-20 @max-[1280px]/page:pb-20 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-y-12 @max-[810px]/page:pt-14 @max-[810px]/page:pb-14",
-        )}
-      >
-        <aside className="pages-sticky @max-[810px]/page:order-2">
-          <CtaCard icons={icons} />
-        </aside>
-        <article className="pages-prose min-w-0">
+    <Section>
+      <HeroBand crumbs={crumbs} />
+      <div className={`${WRAP} ${PAD_Y} bg-white`}>
+        <article
+          className="pages-article mx-auto w-full max-w-[1060px]"
+          style={{ color: "var(--dark-text)" }}
+        >
+          <EImage
+            path="image"
+            reveal="zoom"
+            eager
+            className="pages-article-img pages-shrink"
+          />
           {parts.map((part, i) => (
-            <div
+            <Reveal
               // biome-ignore lint/suspicious/noArrayIndexKey: sections have no ids
               key={i}
-              className={cx(
-                i > 0 &&
-                  "mt-16 @max-[1280px]/page:mt-12 @max-[810px]/page:mt-10",
-              )}
             >
-              <EText path={`parts.${i}.title`} as="h2" className="t-h4" />
-              <div
-                className="t-lg mt-4 flex flex-col gap-5 @max-[1280px]/page:mt-3 @max-[810px]/page:mt-2 @max-[810px]/page:text-[16px]"
-                style={{ color: "var(--muted)" }}
-              >
+              <EText
+                path={`parts.${i}.title`}
+                as="h2"
+                className="t-h4 mt-10 mb-4"
+                style={{ color: "var(--neutral)" }}
+              />
+              <div className="flex flex-col gap-4">
                 {(part.paragraphs ?? []).map((_, j) => (
                   <EText
                     // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs have no ids
@@ -94,65 +81,68 @@ function CaseStudyView({ icons = [], parts = [], stats = [] }: CaseStudyProps) {
                     path={`parts.${i}.paragraphs.${j}.text`}
                     as="p"
                     multiline
+                    className="t-body"
                   />
                 ))}
-                {(part.steps ?? []).length > 0 && (
-                  <ol className="flex flex-col gap-2">
-                    {(part.steps ?? []).map((_, j) => (
-                      <EText
-                        // biome-ignore lint/suspicious/noArrayIndexKey: steps have no ids
-                        key={j}
-                        path={`parts.${i}.steps.${j}.text`}
-                        as="li"
-                        multiline
-                      />
-                    ))}
-                  </ol>
-                )}
               </div>
+              {(part.steps ?? []).length > 0 && (
+                <ol>
+                  {(part.steps ?? []).map((_, j) => (
+                    <EText
+                      // biome-ignore lint/suspicious/noArrayIndexKey: steps have no ids
+                      key={j}
+                      path={`parts.${i}.steps.${j}.text`}
+                      as="li"
+                    />
+                  ))}
+                </ol>
+              )}
               {(part.images ?? []).length > 0 && (
-                <div className="mt-[35px] grid grid-cols-2 gap-[19px] @max-[1280px]/page:mt-9 @max-[1280px]/page:grid-cols-1 @max-[1280px]/page:gap-5 @max-[810px]/page:mt-6">
+                <div className="pages-article-pair">
                   {(part.images ?? []).map((_, j) => (
                     <EImage
                       // biome-ignore lint/suspicious/noArrayIndexKey: images have no ids
                       key={j}
                       path={`parts.${i}.images.${j}.image`}
                       reveal="zoom"
-                      className="aspect-[3/2] w-full rounded-[2px]"
+                      className="aspect-[3/2] w-full rounded-[8px]"
                     />
                   ))}
                 </div>
               )}
-            </div>
+            </Reveal>
           ))}
           {stats.length > 0 && (
-            <Reveal className="mt-9 @max-[810px]/page:mt-6">
-              <Frame>
-                <div className="grid grid-cols-3 gap-[2px] @max-[1280px]/page:grid-cols-1">
-                  {stats.map((_, i) => (
-                    <div
-                      // biome-ignore lint/suspicious/noArrayIndexKey: figures have no ids
-                      key={i}
-                      className="flex h-[218px] flex-col justify-between rounded-[2px] bg-white p-6 text-left @max-[1280px]/page:h-[197px] @max-[810px]/page:h-[218px]"
-                    >
-                      <EText
-                        path={`stats.${i}.value`}
-                        as="p"
-                        effect="count"
-                        className="t-stat-lg @max-[1280px]/page:text-[72px]"
-                      />
-                      <EText
-                        path={`stats.${i}.text`}
-                        as="p"
-                        multiline
-                        className="t-body"
-                        style={{ color: "var(--muted)" }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </Frame>
-            </Reveal>
+            <div className="pages-article-figures">
+              {stats.map((_, i) => (
+                <Reveal
+                  // biome-ignore lint/suspicious/noArrayIndexKey: figures have no ids
+                  key={i}
+                  delay={(i % 3) * 0.2}
+                  className="flex"
+                >
+                  <div
+                    data-tone={figureTones[i % figureTones.length]}
+                    className="pages-article-figure w-full"
+                  >
+                    <EText
+                      path={`stats.${i}.value`}
+                      as="p"
+                      effect="count"
+                      className="t-h2"
+                      style={{ color: "var(--neutral)" }}
+                    />
+                    <EText
+                      path={`stats.${i}.text`}
+                      as="p"
+                      multiline
+                      className="t-body"
+                      style={{ color: "var(--dark-text)" }}
+                    />
+                  </div>
+                </Reveal>
+              ))}
+            </div>
           )}
         </article>
       </div>
@@ -163,10 +153,9 @@ function CaseStudyView({ icons = [], parts = [], stats = [] }: CaseStudyProps) {
 export const CaseStudy = defineBlock(CaseStudyView, {
   label: "Guide",
   fields: [
-    { type: "text", key: "tag", label: "Tag" },
+    { type: "text", key: "tag", label: "Tag (in the breadcrumb)" },
     { type: "text", key: "title", label: "Title", multiline: true },
     imageField("image", "Image"),
-    ...ctaFields,
     {
       type: "list",
       key: "parts",

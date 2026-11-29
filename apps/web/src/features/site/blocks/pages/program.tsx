@@ -1,23 +1,29 @@
 /*
- * The affiliate program section for the partners page: a filling heading,
- * four terms cards drawn from the program's live terms (rate, how long it
- * lasts, the cookie and payouts), the steps to join and a button to apply.
- * The numbers aren't editable text: they come from the default group's terms,
+ * The affiliate program section for the partners page, in the reference's
+ * how-it-works language: a centred heading with a line under it, four
+ * pastel cards drawn from the program's live terms (rate, how long it lasts,
+ * the cookie and payouts), the steps to join on grey cards with a numbered
+ * dark tile, and a dark call-to-action card with the button to apply. The
+ * numbers aren't editable text: they come from the default group's terms,
  * the same ones the server pays on, so the page can't promise a rate the
  * program doesn't pay. Until they load, the program's built-in terms show.
  */
 import { affiliateTerms } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { programOptions } from "../../../affiliates/queries";
-import { ELink, EText, Reveal } from "../../kit/editable";
+import { SectionHead } from "../../kit/brand";
+import { ELink, EText, Reveal, useEditing } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
 import { defineBlock } from "../../kit/ui";
-import { FillHead, Frame, PAD_Y, Section, WRAP } from "./shared";
+import { cx, PAD_Y, Section, WRAP } from "./shared";
 
 type Link = { label?: string; href?: string };
 export type AffiliateProgramProps = {
+  /** Earlier layouts' label over the heading; no longer shown. */
   kicker?: string;
   title?: string;
+  /** The line under the heading. */
+  intro?: string;
   steps?: { title?: string; text?: string }[];
   text?: string;
   primary?: Link;
@@ -63,75 +69,97 @@ export function programFacts(terms = affiliateTerms) {
   ];
 }
 
-function AffiliateProgramView({ steps = [] }: AffiliateProgramProps) {
+/** The timeline cards' fills, in the reference's order. */
+const pastels = ["var(--sky)", "var(--mint)", "var(--rose)", "var(--lemon)"];
+
+function AffiliateProgramView({
+  steps = [],
+  text,
+  primary,
+}: AffiliateProgramProps) {
+  const enabled = useEditing();
   const program = useQuery({ ...programOptions({}), staleTime: 300_000 });
   const terms = program.data?.terms ?? affiliateTerms;
   return (
-    <Section className={`bg-white ${PAD_Y}`}>
+    <Section className={cx("bg-white", PAD_Y)}>
       <div className={WRAP}>
-        <FillHead layout="split" />
-        <Reveal className="mt-12 @max-[810px]/page:mt-8">
-          <Frame>
-            <dl className="grid grid-cols-4 gap-[2px] @max-[1280px]/page:grid-cols-2 @max-[810px]/page:grid-cols-1">
-              {programFacts(terms).map((fact) => (
-                <div
-                  key={fact.value}
-                  className="flex min-h-[200px] flex-col justify-between gap-6 rounded-[2px] bg-white p-8 @max-[1280px]/page:p-6"
-                >
-                  <dt className="t-h3" style={{ color: "var(--ink)" }}>
-                    {fact.value}
-                  </dt>
-                  <dd className="t-body" style={{ color: "var(--muted)" }}>
-                    {fact.label}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Frame>
-        </Reveal>
+        <SectionHead title="title" text="intro" />
+        <dl className="grid grid-cols-(--info-cols-4) gap-5">
+          {programFacts(terms).map((fact, i) => (
+            <Reveal
+              key={fact.value}
+              delay={Math.min(i, 3) * 0.2}
+              className="flex min-h-[240px] flex-col justify-between gap-6 rounded-[4px] p-(--info-card-pad) @max-[810px]/page:min-h-0"
+              style={{ background: pastels[i % 4], color: "var(--neutral)" }}
+            >
+              <dt className="t-h3">{fact.value}</dt>
+              <dd className="t-body" style={{ color: "var(--dark-text)" }}>
+                {fact.label}
+              </dd>
+            </Reveal>
+          ))}
+        </dl>
         {steps.length > 0 && (
-          <ol className="mt-16 grid grid-cols-3 gap-8 @max-[1280px]/page:grid-cols-1 @max-[810px]/page:mt-10 @max-[810px]/page:gap-6">
+          <ol className="mt-5 grid grid-cols-(--info-cols-3) gap-5">
             {steps.map((_, i) => (
               <Reveal
                 as="li"
                 // biome-ignore lint/suspicious/noArrayIndexKey: steps have no ids
                 key={i}
-                className="flex flex-col gap-3 border-t pt-6"
-                style={{ borderColor: "var(--line)" }}
+                delay={Math.min(i, 3) * 0.2}
+                className="flex flex-col items-start gap-6 rounded-[4px] bg-(--card) p-(--info-card-pad)"
+                style={{ color: "var(--neutral)" }}
               >
-                <span className="t-tag" style={{ color: "var(--muted)" }}>
+                <span className="t-h5 flex size-14 flex-none items-center justify-center rounded-[4px] bg-(--neutral) text-(--off-white)">
                   {String(i + 1).padStart(2, "0")}
                 </span>
-                <EText path={`steps.${i}.title`} as="h3" className="t-h4" />
-                <EText
-                  path={`steps.${i}.text`}
-                  as="p"
-                  multiline
-                  className="t-body"
-                  style={{ color: "var(--muted)" }}
-                />
+                <div className="flex flex-col gap-2">
+                  <EText path={`steps.${i}.title`} as="h3" className="t-h5" />
+                  <EText
+                    path={`steps.${i}.text`}
+                    as="p"
+                    multiline
+                    className="t-body"
+                    style={{ color: "var(--dark-text)" }}
+                  />
+                </div>
               </Reveal>
             ))}
           </ol>
         )}
-        <Reveal className="mx-auto mt-16 flex max-w-[640px] flex-col items-center gap-6 text-center @max-[810px]/page:mt-10 @max-[810px]/page:gap-4">
-          <EText
-            path="text"
-            as="p"
-            multiline
-            className="t-lg @max-[810px]/page:text-[16px]"
-            style={{ color: "var(--muted)" }}
-          />
-          <ELink path="primary" variant="dark" className="pages-btn-phone" />
-        </Reveal>
+        {(enabled || text || primary?.label) && (
+          <Reveal className="mt-(--global-gap) flex flex-col items-center rounded-[8px] bg-(--neutral) px-6 py-(--info-cta-pad) text-center">
+            <div className="flex w-full max-w-[600px] flex-col items-center gap-6">
+              <EText
+                path="text"
+                as="h3"
+                multiline
+                className="t-h3"
+                style={{ color: "var(--off-white)" }}
+              />
+              <div className="flex w-full max-w-[440px]">
+                <ELink
+                  path="primary"
+                  variant="accent"
+                  className="info-cta-btn"
+                />
+              </div>
+            </div>
+          </Reveal>
+        )}
       </div>
     </Section>
   );
 }
 
 const fields: Field[] = [
-  { type: "text", key: "kicker", label: "Label" },
   { type: "text", key: "title", label: "Heading", multiline: true },
+  {
+    type: "text",
+    key: "intro",
+    label: "Text under the heading",
+    multiline: true,
+  },
   {
     type: "list",
     key: "steps",
@@ -144,7 +172,7 @@ const fields: Field[] = [
     make: () => ({ title: "A step", text: "What happens in it." }),
     max: 6,
   },
-  { type: "text", key: "text", label: "Text below", multiline: true },
+  { type: "text", key: "text", label: "Call to action", multiline: true },
   { type: "link", key: "primary", label: "Button" },
 ];
 

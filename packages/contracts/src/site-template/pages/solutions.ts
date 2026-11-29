@@ -131,7 +131,13 @@ function solutionPage(page: Solution): TemplatePage {
     {
       block: "SolutionHero",
       props: {
-        label: integration ? "Integration" : "Use case",
+        parent: integration
+          ? { label: "Integrations", href: sitemap.integrations }
+          : { label: "Use cases", href: sitemap.useCases },
+        label:
+          [...useCaseCards, ...integrationCards].find(
+            (card) => card.link.href === page.href,
+          )?.title ?? page.title,
         title: page.hero.title,
         text: page.hero.text,
         cta: { label: "Try it in the demo", href: "#demo" },
@@ -186,7 +192,8 @@ function solutionPage(page: Solution): TemplatePage {
     slug: page.href.slice(1),
     title: page.title,
     description: page.description,
-    nav: "light",
+    // The dark hero sits under the floating header.
+    nav: "transparent",
     sections,
   };
 }
@@ -947,13 +954,22 @@ function indexPage(kind: "use case" | "integration"): TemplatePage {
     description: useCases
       ? "What teams build with the starter: pricing page tests, an affiliate program, agent-run growth and self-serve onboarding."
       : "The services the starter connects to: Stripe for billing, Slack for alerts, Claude Code and other MCP clients, and Railway for hosting.",
-    nav: "light",
+    nav: "transparent",
     sections: [
       {
         block: "PageHero",
         props: {
-          variant: "plain",
+          crumbs: [
+            { label: "Home", href: "/" },
+            {
+              label: useCases ? "Use cases" : "Integrations",
+              href: useCases ? sitemap.useCases : sitemap.integrations,
+            },
+          ],
           title: useCases ? "Use cases" : "Integrations",
+          text: useCases
+            ? "What teams run on the starter, each one already built and ready to try in the demo."
+            : "Stripe, Slack, MCP clients and Railway, wired in and switched on by adding their keys.",
         },
       },
       {
