@@ -149,7 +149,7 @@ Every AI feature is the buyer's own agent over MCP, with admins approving (DECIS
 Built in this order; migrations from 0030.
 
 - [~] PRD 58 — Agents propose page edits, reviewed as a diff in the editor (building since 2026-11-29, builder agent in its own worktree; migration 0031 reserved, test DB starter_edit_test, WEB_PORT 5700)
-- [ ] PRD 59 — Agents draft answers and articles
+- [~] PRD 59 — Agents draft answers and articles (building since 2026-11-29, builder agent in its own worktree; migration 0031 if needed, test DB starter_draft_test, WEB_PORT 5800)
 - [ ] PRD 60 — Translate answers, docs and comparisons
 - [ ] PRD 61 — Country targeting for variants and bandits
 - [ ] PRD 62 — Refunds take revenue back out of tests
