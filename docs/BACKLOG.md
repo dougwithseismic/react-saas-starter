@@ -112,7 +112,8 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 - [x] PRD 43 — Scheduled start and stop for experiments (live 2026-11-29, b37ccb9, migration 0021)
 - [~] PRD 44 — Experiment results by device and referrer (building since 2026-11-29, lead,
   migration 0022, PR #25)
-- [ ] PRD 45 — Affiliate coupon codes (Stripe promotion codes, credited from the invoice)
+- [~] PRD 45 — Affiliate coupon codes (Stripe promotion codes, credited from the invoice)
+  (building since 2026-11-29, lead, migration 0023)
 - [ ] PRD 46 — Personal access tokens for the MCP endpoint (Better Auth API keys)
 
 ## UX
