@@ -227,9 +227,13 @@ export function createRenderer(options: Options) {
           status: result.status,
           html: composePage(value, result),
         };
-        if (cache.size >= maxPages)
-          cache.delete(cache.keys().next().value as string);
-        cache.set(url, { page, at: now() });
+        // Only plain addresses are kept: a search or a calculator's inputs
+        // would push the site's pages out.
+        if (!url.includes("?")) {
+          if (cache.size >= maxPages)
+            cache.delete(cache.keys().next().value as string);
+          cache.set(url, { page, at: now() });
+        }
         return page;
       } catch (error) {
         options.logger?.error({ err: error, url }, "Server render failed");

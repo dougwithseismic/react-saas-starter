@@ -31,6 +31,22 @@ type Deps = {
 // docs at /docs are pages (PRD 40); only /docs/api is the API's.
 const backendPath = /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)/;
 const appPath = new RegExp(`^/(${appPaths.join("|")})(/|$)`);
+// Parameters no page reads: campaign tracking, and referral codes the
+// browser picks up from the address itself.
+const ignoredParam =
+  /^(utm_\w+|gclid|gbraid|wbraid|fbclid|msclkid|ttclid|twclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|ref|via)$/i;
+
+/** A page's path and the query it reads, in a stable order. */
+export function pageUrl(url: string): string {
+  const { pathname, searchParams } = new URL(url);
+  const kept = [...searchParams]
+    .filter(([name]) => !ignoredParam.test(name))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return kept.length
+    ? `${pathname}?${new URLSearchParams(kept).toString()}`
+    : pathname;
+}
+
 // Files and anything with an extension other than a page.
 const filePath = /\.[a-z0-9]{1,8}$/i;
 
@@ -136,9 +152,9 @@ export function seoRoutes(deps: Deps) {
       const shell = await deps.renderer.shell(true);
       return shell ? c.body(shell, 200, headers) : off();
     }
-    // By path alone: nothing a page renders reads the query, and tracking
-    // parameters would make every visit a fresh render.
-    const page = await deps.renderer.page(path);
+    // With the query a page reads (a search, a calculator's inputs), so the
+    // first response matches what the browser hydrates.
+    const page = await deps.renderer.page(pageUrl(c.req.url));
     if (!page) return off();
     return c.body(page.html, page.status as 200, headers);
   });

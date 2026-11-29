@@ -29,7 +29,7 @@ import {
   type RenderResult,
   stylesFor,
 } from "../../src/modules/seo/renderer.js";
-import { seoRoutes } from "../../src/modules/seo/routes.js";
+import { pageUrl, seoRoutes } from "../../src/modules/seo/routes.js";
 import { siteInfo, toolsSource } from "../../src/modules/seo/sources.js";
 
 const origin = "https://example.com";
@@ -309,6 +309,30 @@ test("the server says when it isn't rendering, and leaves other requests alone",
   const api = await app(async () => result()).request("/api/nope", page);
   assert.equal(api.status, 404);
   assert.equal(api.headers.get("X-Render"), null);
+});
+
+test("a page renders with the query it reads, without tracking parameters", async () => {
+  assert.equal(pageUrl("https://x.test/docs"), "/docs");
+  assert.equal(
+    pageUrl("https://x.test/docs?utm_source=x&q=webhook&gclid=1&ref=amy"),
+    "/docs?q=webhook",
+  );
+  assert.equal(pageUrl("https://x.test/tools/a?b=2&a=1"), "/tools/a?a=1&b=2");
+  const urls: string[] = [];
+  const server = app(async ({ url }) => {
+    urls.push(url);
+    return result();
+  });
+  await server.request("/answers?q=stripe&utm_medium=email", page);
+  await server.request("/answers?q=stripe", page);
+  await server.request("/answers", page);
+  await server.request("/answers", page);
+  // Searches render each time; the plain page comes from the cache.
+  assert.deepEqual(urls, [
+    "/answers?q=stripe",
+    "/answers?q=stripe",
+    "/answers",
+  ]);
 });
 
 test("public docs render as pages; only the API reference stays the API's", async () => {
