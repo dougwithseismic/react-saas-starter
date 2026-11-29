@@ -1,4 +1,5 @@
 import {
+  index,
   jsonb,
   pgTable,
   primaryKey,
@@ -59,6 +60,51 @@ export const pageTranslations = pgTable(
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.pageId, table.language] })],
+);
+
+// Copy edits an agent proposed for a page (PRD 58), waiting for an admin to
+// review them in the editor. `fields` holds each changed field with the text
+// the agent read, its new text and whether it was accepted or declined;
+// `base_updated_at` is the draft the agent read, moved on by each accept.
+export const pageEdits = pgTable(
+  "page_edits",
+  {
+    id: text("id").primaryKey(),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    // pending, accepted, partial, declined or replaced.
+    status: text("status").notNull(),
+    note: text("note").notNull(),
+    fields: jsonb("fields")
+      .$type<
+        {
+          key: string;
+          sectionId: string;
+          sectionLabel: string;
+          label: string;
+          before: string;
+          text: string;
+          status: "pending" | "accepted" | "declined";
+        }[]
+      >()
+      .notNull(),
+    baseUpdatedAt: at("base_updated_at").notNull(),
+    // Who the agent acted as.
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    decidedBy: text("decided_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    decidedAt: at("decided_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("page_edits_page_status_idx").on(table.pageId, table.status),
+    index("page_edits_status_created_idx").on(table.status, table.createdAt),
+  ],
 );
 
 // Old addresses of published pages (PRD 33). Pointing at the page rather

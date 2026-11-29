@@ -216,7 +216,9 @@ save with 409 `CONFLICT` (checked under the row lock in `pages.update`). Autosav
 the save-status area says the page changed elsewhere and offers Reload, and the person's edits
 stay on the canvas until they choose it; Reload loads the draft as it is now. The on-page editor
 does the same per part. Requests without `baseUpdatedAt` save as before. Agent tools that write
-the page go through `pages.update`, which moves `updatedAt`.
+the page go through `pages.update`, which moves `updatedAt`. `adopt(page)` puts a draft saved
+elsewhere on the canvas and saves on top of it from then on; Reload and an accepted agent edit use
+it.
 
 **Public rendering** (`features/site/page.tsx`). The `/` and `$` routes call `loadSite`
 (`features/site/queries.ts`). It fetches `GET /api/pages?path=<pathname>`, which returns
@@ -331,7 +333,8 @@ command. The editor reloads to pick up an agent's draft when it has no unsaved e
 - `packages/contracts/src/languages.ts`: `siteLanguages`, `languageTag`, `stripeLocale`, `localisedPath`, `splitLanguage`, `ogLocale`, `pageAlternates`, `hreflangLinks`, the languages and translation DTOs, `translationLimits`, `translationInstructions`.
 - `packages/contracts/src/text-fields.ts`: `textFields`, `setTextAt`, `isText`, `linkTargets`, `sameLinks`, shared by translations and section tests.
 - `packages/contracts/src/section-tests.ts`: `sectionFields`, `pageSections`, `wrapInSplitTest`, `splitTestFor`, the `propose_section_test` input.
-- `apps/web/src/features/experiments/test-with-agent.tsx` (Test with an agent) and `features/agent-tools/agent-handoff.tsx` (the mode, prompt and connect pieces both agent panels share).
+- `apps/web/src/features/experiments/test-with-agent.tsx` (Test with an agent) and `features/agent-tools/agent-handoff.tsx` (the mode, prompt and connect pieces the agent panels share).
+- `apps/web/src/features/editor/page-edits.tsx`: an agent's suggested edits over the canvas (`PageEditsReview`, with `useOverlayBox` from `overlay.tsx` for the outlines) and "Edit copy with an agent"; `packages/contracts/src/page-edits.ts` has `wordDiff`; `apps/server/src/modules/pages/edits.ts` and `edit-routes.ts` store and decide them (PRD 58).
 - `packages/db/src/schema/pages.ts`: `pageTranslations` and the site settings' language columns.
 - `apps/server/src/modules/pages/translations.ts` (`createPageTranslations`), and `translation-routes.ts` (`/api/admin/pages/{id}/translations/*`); the agent tools are `get_page_text` and `save_page_translation` in `modules/agent-tools/tools.ts`.
 - `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=`).
@@ -477,6 +480,36 @@ whose link addresses moved, and never starts the test. `wrapInSplitTest` (same f
 arms on the server and records the section's id on the split test (`custom.section`), which is
 how the editor finds it.
 
+### Review an agent's copy edits
+
+An agent can suggest new text for a page without touching it (PRD 58, `propose_page_edit` in
+handbook 32).
+
+1. Turn on `propose_page_edit` in Admin → Agents and connect the agent as above. With the page
+   itself selected (nothing on the canvas), "Edit copy with an agent" in the Style panel takes an
+   optional instruction and folds it into a prompt naming the page's address. The header and
+   footer parts don't offer it.
+2. The agent reads the page with `get_page_text` and calls `propose_page_edit` with the
+   `baseUpdatedAt` it read, the fields it changes and a note. Nothing on the page changes. An
+   alert and a row under Admin → Agents → Proposals link to the editor.
+3. In the editor, a "Suggested edits" card floats over the canvas's top right (a bottom sheet on
+   phones), checking every 15 seconds and on focus. It shows the agent, the note and each field
+   grouped by section: the old text above the new, with the words that go struck through and the
+   words that come in highlighted (`wordDiff`, a word-level LCS; a text rewritten from scratch
+   shows plain). The blocks it changes have a dashed outline on the canvas, solid while the field
+   is hovered; a field's name scrolls to its block and selects it. The card folds to a pill and
+   hides in preview. It shows only on the page's own draft, not on a variant or translation.
+4. Accept a field, Accept all, decline a field or Decline all. Accepting saves the person's own
+   pending edits first, then writes only the accepted fields into the draft through the same
+   concurrency check as autosave, and puts the saved draft on the canvas (`adopt`). Decided fields
+   fold into a list; after the last decision a line says how many changes went into the draft.
+   Publish as usual.
+5. When the draft changed since the agent read it, the card says so (the changed-elsewhere notice)
+   and the buttons read "Accept anyway": that applies only fields whose text still reads as the
+   agent saw it. A field someone rewrote since shows its current text and can only be declined.
+   If the page moves between the card's last check and a click, the server refuses with 409, the
+   card reloads the edit and the canvas stays as it was.
+
 ## Rules
 
 - Visitors only ever get `published`. Never serve `content` from a public route.
@@ -537,6 +570,11 @@ pnpm --filter @repo/server site:reset
   Approval queuing then running on approval) and the "Test with an agent" case in
   `apps/web/tests/e2e/experiments.spec.ts` (the prompt, the copy buttons, and the draft landing
   with "Review and start").
+- Agents' page edits: `apps/server/tests/unit/page-edits.test.ts` (`wordDiff`, `textAt`, the
+  tool), `tests/integration/page-edits.test.ts` (modes, refusals, the draft unchanged until an
+  accept, partial accepts, 409 on a stale page) and `apps/web/tests/e2e/page-edits.spec.ts` (the
+  diff, a one-field accept, the stale notice and "Accept anyway", the handoff prompt; desktop and
+  mobile).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

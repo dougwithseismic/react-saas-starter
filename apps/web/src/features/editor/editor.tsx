@@ -93,6 +93,7 @@ import { iconFor } from "./icons";
 import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
+import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
 import { resolver } from "./panels";
 import { TranslateWithAgent } from "./translate";
 import {
@@ -407,6 +408,10 @@ function StylePanel({
       </div>
       {!isPage && <Breadcrumb id={selected.id} />}
       {isPage && !variant && !translation && <PageDetails page={page} />}
+      {isPage &&
+        !variant &&
+        !translation &&
+        !sitePartSlugs.includes(page.slug) && <EditCopyWithAgent page={page} />}
       {isPage && translation && (
         <>
           <TranslationDetails page={page} language={translation} />
@@ -456,12 +461,15 @@ function Canvas({
   viewport,
   zoom,
   preview,
+  aside,
   children,
 }: {
   page: Page;
   viewport: (typeof viewports)[number];
   zoom: number | "fit";
   preview: boolean;
+  /** Floats over the canvas, with the overlay layer to draw on. */
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -528,6 +536,7 @@ function Canvas({
           aria-hidden
           className="pointer-events-none absolute inset-0 overflow-hidden"
         />
+        {aside}
       </div>
     </OverlayContext.Provider>
   );
@@ -870,7 +879,18 @@ function EditorChrome({
             </Tabs>
           </SidePanel>
         )}
-        <Canvas page={page} viewport={viewport} zoom={zoom} preview={preview}>
+        <Canvas
+          page={page}
+          viewport={viewport}
+          zoom={zoom}
+          preview={preview}
+          aside={
+            // Agents' copy edits are for the page's own draft.
+            !preview && !variant && !language ? (
+              <PageEditsReview page={page} autosave={autosave} />
+            ) : null
+          }
+        >
           <Frame data={JSON.stringify(upgradeContent(page.content))} />
         </Canvas>
         {!preview && (

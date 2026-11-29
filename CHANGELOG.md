@@ -2,6 +2,18 @@
 
 ## 2026-11-29
 
+### Agents suggest edits to your page copy (PRD 58) · New
+- Ask your agent, like Claude Code, to rewrite a page's copy. It sends its suggestions with a
+  short note, and nothing on the page changes until you say so.
+- The editor shows each suggestion over the page as a diff: the old text above the new, with
+  what changed highlighted and the blocks it touches outlined. Accept everything, accept one
+  field at a time, or decline.
+- Accepted text goes into the draft, so you publish when you're ready. If the page changed since
+  the agent read it, the editor tells you and never saves over the newer text.
+- Waiting suggestions are listed at Admin → Agents beside the other proposals.
+- Try it: turn on propose_page_edit in Admin → Agents, open a page in the editor and use Edit
+  copy with an agent.
+
 ### Use-case and integration pages (PRD 55) · New
 - The site template now has pages for what people run on the starter: pricing page tests, an
   affiliate launch, agent-run growth and self-serve onboarding. There are also pages for the

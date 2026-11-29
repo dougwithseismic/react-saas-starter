@@ -104,6 +104,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_page_text",
     "save_page_translation",
     "propose_section_test",
+    "propose_page_edit",
     "list_handbook_pages",
     "read_handbook_page",
     "search_handbook",
@@ -115,6 +116,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
   assert.deepEqual(writers.sort(), [
     "create_experiment",
     "decide_affiliate_application",
+    "propose_page_edit",
     "propose_section_test",
     "save_page_translation",
     "set_experiment_status",
@@ -340,6 +342,7 @@ test("agents read a page's sections and propose a draft section test", async () 
     ],
   );
   assert.match(text.instructions, /propose_section_test/);
+  assert.match(text.instructions, /propose_page_edit/);
   // The header has no sections to test.
   assert.deepEqual(
     (

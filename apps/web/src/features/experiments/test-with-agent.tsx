@@ -22,6 +22,7 @@ import { pageOptions } from "../admin/queries";
 import {
   AgentPrompt,
   AgentToolMode,
+  asSentence,
   ConnectClaudeCode,
   useAgentTool,
 } from "../agent-tools/agent-handoff";
@@ -29,14 +30,6 @@ import { noteDraft } from "../editor/autosave";
 import { experimentsOptions } from "./queries";
 
 const proposeTool = "propose_section_test";
-
-/** "lead with the price" → " Lead with the price." */
-function asSentence(instruction: string) {
-  const text = instruction.trim();
-  if (!text) return "";
-  const capital = text.charAt(0).toUpperCase() + text.slice(1);
-  return ` ${/[.!?]$/.test(capital) ? capital : `${capital}.`}`;
-}
 
 export function TestWithAgent({
   page,

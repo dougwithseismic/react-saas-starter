@@ -15,6 +15,7 @@ import {
   agentProposalLimits,
   agentProposalSchema,
   agentToolLimits,
+  type PageEdit,
 } from "@repo/contracts";
 import {
   Badge,
@@ -34,8 +35,8 @@ import {
   Textarea,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Check, Copy, Play } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Check, Copy, Play, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
@@ -50,7 +51,7 @@ import {
 } from "../agent-tools/queries";
 import { count, shortDay } from "../experiments/queries";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
-import { overviewOptions } from "./queries";
+import { overviewOptions, pageEditsKey, pageEditsOptions } from "./queries";
 
 const audienceCopy: Record<AgentToolAudience, string> = {
   public: "Anyone",
@@ -407,11 +408,12 @@ function useDecide() {
         decision === "decline" ? { reason: reason || null } : {},
       ),
     // The proposal list, the call log and the counts all move, and the
-    // sidebar's waiting count.
+    // sidebar's waiting count. An approved propose_page_edit adds a page edit.
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: agentToolsKey }),
         queryClient.invalidateQueries({ queryKey: overviewOptions.queryKey }),
+        queryClient.invalidateQueries({ queryKey: pageEditsKey }),
       ]),
   });
 }
@@ -509,8 +511,96 @@ function PendingProposal({ proposal }: { proposal: AgentProposal }) {
   );
 }
 
+const pageEditStatus: Record<
+  PageEdit["status"],
+  { label: string; variant: "warning" | "success" | "neutral" }
+> = {
+  pending: { label: "Waiting", variant: "warning" },
+  accepted: { label: "Accepted", variant: "success" },
+  partial: { label: "Partly accepted", variant: "success" },
+  declined: { label: "Declined", variant: "neutral" },
+  replaced: { label: "Replaced", variant: "neutral" },
+};
+const plural = (value: number, one: string) =>
+  `${value} ${one}${value === 1 ? "" : "s"}`;
+
+/** An agent's page edit waiting for review, which happens in the editor. */
+function PendingPageEdit({ edit }: { edit: PageEdit }) {
+  const waiting = edit.fields.filter((field) => field.status === "pending");
+  const sections = new Set(waiting.map((field) => field.sectionId)).size;
+  return (
+    <li className="grid gap-3 rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <span className="font-[550] text-foreground">
+          Edits to “{edit.page.title}”
+        </span>
+        <code className="font-mono text-[11px] text-(--fr-text-muted)">
+          propose_page_edit
+        </code>
+        <span className="text-(--fr-text-muted)">
+          {edit.user?.email ?? "An agent"} · {when(edit.createdAt)}
+        </span>
+      </div>
+      <p className="text-foreground leading-[1.6]">{edit.note}</p>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Button asChild>
+          <Link to="/admin/pages/$pageId/edit" params={{ pageId: edit.pageId }}>
+            <Sparkles aria-hidden />
+            Review in the editor
+          </Link>
+        </Button>
+        <span className="text-(--fr-text-muted)">
+          {plural(waiting.length, "change")} in {plural(sections, "section")}
+          {edit.page.path ? ` of ${edit.page.path}` : ""}
+          {edit.stale ? " · the page changed since" : ""}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function DecidedProposal({ proposal }: { proposal: AgentProposal }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-border border-t py-2">
+      <Badge variant={proposalStatus[proposal.status].variant}>
+        {proposalStatus[proposal.status].label}
+      </Badge>
+      <span className="text-foreground">{proposal.toolTitle}</span>
+      <span className="text-(--fr-text-muted)">
+        {proposal.user?.email ?? "Signed out"}
+        {proposal.decidedBy &&
+          ` · ${proposal.status === "declined" ? "declined" : "approved"} by ${proposal.decidedBy.name}`}{" "}
+        · {when(proposal.decidedAt ?? proposal.createdAt)}
+      </span>
+      {(proposal.error || proposal.reason) && (
+        <span className="basis-full text-muted-foreground">
+          {proposal.error?.message ?? proposal.reason}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function DecidedPageEdit({ edit }: { edit: PageEdit }) {
+  const status = pageEditStatus[edit.status];
+  return (
+    <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-border border-t py-2">
+      <Badge variant={status.variant}>{status.label}</Badge>
+      <span className="text-foreground">Edits to “{edit.page.title}”</span>
+      <span className="text-(--fr-text-muted)">
+        {edit.user?.email ?? "An agent"}
+        {edit.decidedBy && ` · decided by ${edit.decidedBy.name}`} ·{" "}
+        {when(edit.decidedAt ?? edit.updatedAt)}
+      </span>
+    </li>
+  );
+}
+
 function Proposals() {
   const proposals = useQuery(agentProposalsOptions);
+  // Page edits are reviewed in the editor; they're listed here beside the
+  // calls waiting for approval.
+  const pageEdits = useQuery(pageEditsOptions());
   if (proposals.isError)
     return (
       <QueryError error={proposals.error} retry={() => proposals.refetch()} />
@@ -519,31 +609,55 @@ function Proposals() {
   const pending = proposals.data.proposals.filter(
     (proposal) => proposal.status === "pending",
   );
-  const decided = proposals.data.proposals
-    .filter((proposal) => proposal.status !== "pending")
+  const edits = pageEdits.data?.edits ?? [];
+  const pendingEdits = edits.filter((edit) => edit.status === "pending");
+  // Calls and page edits together, the latest first.
+  const decided = [
+    ...proposals.data.proposals
+      .filter((proposal) => proposal.status !== "pending")
+      .map((proposal) => ({
+        id: proposal.id,
+        at: proposal.decidedAt ?? proposal.createdAt,
+        row: <DecidedProposal key={proposal.id} proposal={proposal} />,
+      })),
+    ...edits
+      .filter((edit) => edit.status !== "pending")
+      .map((edit) => ({
+        id: edit.id,
+        at: edit.decidedAt ?? edit.updatedAt,
+        row: <DecidedPageEdit key={edit.id} edit={edit} />,
+      })),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 8);
+  const waiting = proposals.data.pending + (pageEdits.data?.pending ?? 0);
   return (
     <section aria-label="Proposals" className="grid gap-3">
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <h2 className="font-[550] text-foreground">Proposals</h2>
-        {proposals.data.pending > 0 && (
-          <Badge variant="warning">{proposals.data.pending} waiting</Badge>
-        )}
+        {waiting > 0 && <Badge variant="warning">{waiting} waiting</Badge>}
         <span className="text-(--fr-text-muted)">
           Calls to tools set to Approval wait here for{" "}
-          {agentProposalLimits.days} days
+          {agentProposalLimits.days} days; page edits wait in the editor
         </span>
       </div>
-      {pending.length === 0 && decided.length === 0 ? (
+      {pending.length === 0 &&
+      pendingEdits.length === 0 &&
+      decided.length === 0 ? (
         <p className="text-muted-foreground">
           Nothing to approve. Set a tool that writes to{" "}
           <span className="text-foreground">Approval</span> and agents' calls to
-          it wait here until you decide.
+          it wait here until you decide. Copy edits from{" "}
+          <code className="font-mono text-[11px]">propose_page_edit</code> are
+          listed here too, to review in the editor.
         </p>
       ) : (
         <>
-          {pending.length > 0 ? (
+          {pending.length + pendingEdits.length > 0 ? (
             <ul className="grid gap-2.5">
+              {pendingEdits.map((edit) => (
+                <PendingPageEdit key={edit.id} edit={edit} />
+              ))}
               {pending.map((proposal) => (
                 <PendingProposal key={proposal.id} proposal={proposal} />
               ))}
@@ -553,28 +667,7 @@ function Proposals() {
           )}
           {decided.length > 0 && (
             <ul aria-label="Decided" className="grid">
-              {decided.map((proposal) => (
-                <li
-                  key={proposal.id}
-                  className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-border border-t py-2"
-                >
-                  <Badge variant={proposalStatus[proposal.status].variant}>
-                    {proposalStatus[proposal.status].label}
-                  </Badge>
-                  <span className="text-foreground">{proposal.toolTitle}</span>
-                  <span className="text-(--fr-text-muted)">
-                    {proposal.user?.email ?? "Signed out"}
-                    {proposal.decidedBy &&
-                      ` · ${proposal.status === "declined" ? "declined" : "approved"} by ${proposal.decidedBy.name}`}{" "}
-                    · {when(proposal.decidedAt ?? proposal.createdAt)}
-                  </span>
-                  {(proposal.error || proposal.reason) && (
-                    <span className="basis-full text-muted-foreground">
-                      {proposal.error?.message ?? proposal.reason}
-                    </span>
-                  )}
-                </li>
-              ))}
+              {decided.map((item) => item.row)}
             </ul>
           )}
         </>

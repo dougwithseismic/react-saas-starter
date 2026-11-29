@@ -144,6 +144,7 @@ export function createAdmin(db: Database) {
         affiliateCount,
         pendingApplications,
         pendingProposals,
+        pendingPageEdits,
         pageCount,
         publishedPages,
       ] = await Promise.all([
@@ -168,6 +169,8 @@ export function createAdmin(db: Database) {
             ),
           ),
         ),
+        // Agents' page edits wait in the editor (PRD 58).
+        countOf(schema.pageEdits, eq(schema.pageEdits.status, "pending")),
         countOf(pages),
         countOf(pages, isNotNull(pages.published)),
       ]);
@@ -180,7 +183,7 @@ export function createAdmin(db: Database) {
         pastDueSubscriptions,
         affiliates: affiliateCount,
         pendingApplications,
-        pendingProposals,
+        pendingProposals: pendingProposals + pendingPageEdits,
         pages: pageCount,
         publishedPages,
       };

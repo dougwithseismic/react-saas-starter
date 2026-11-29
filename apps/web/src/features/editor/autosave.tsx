@@ -148,23 +148,34 @@ export function useAutosave(
     return () => window.removeEventListener("beforeunload", warn);
   }, [state]);
 
+  /**
+   * Puts a draft saved elsewhere on the canvas and saves on top of it from
+   * now on: an accepted agent edit (PRD 58), or the draft after a reload.
+   */
+  const adopt = useCallback(
+    (latest: Page) => {
+      clearTimeout(timer.current);
+      noteDraft(latest);
+      queryClient.setQueryData(pageOptions(page.id).queryKey, latest);
+      conflict.current = false;
+      actions.deserialize(JSON.stringify(latest.content));
+      baseline.current = query.serialize();
+      setError(null);
+      setState("saved");
+    },
+    [actions, page.id, query, queryClient],
+  );
+
   /** Drops this tab's edits for the draft as it is now on the server. */
   const reload = useCallback(async () => {
     clearTimeout(timer.current);
     if (inflight.current) await inflight.current;
-    const latest = await queryClient.fetchQuery({
-      ...pageOptions(page.id),
-      staleTime: 0,
-    });
-    noteDraft(latest);
-    conflict.current = false;
-    actions.deserialize(JSON.stringify(latest.content));
-    baseline.current = query.serialize();
-    setError(null);
-    setState("saved");
-  }, [actions, page.id, query, queryClient]);
+    adopt(
+      await queryClient.fetchQuery({ ...pageOptions(page.id), staleTime: 0 }),
+    );
+  }, [adopt, page.id, queryClient]);
 
-  return { state, error, save, reload };
+  return { state, error, save, reload, adopt };
 }
 
 export function SaveStatus({
@@ -200,24 +211,40 @@ export function SaveStatus({
 
 /**
  * The draft was saved elsewhere since this tab loaded it: autosave has
- * stopped, and the person's edits stay until they reload.
+ * stopped, and the person's edits stay until they reload. An agent's page
+ * edit (PRD 58) says the same when the page moved since the agent read it,
+ * with its own message, wrapped in the review card.
  */
 export function ChangedElsewhere({
   reload,
   className,
+  message = "This page changed elsewhere (an agent may have added a test).",
+  wrap = false,
 }: {
   reload?: () => Promise<void>;
   className?: string;
+  message?: string;
+  /** Wraps the message at every width instead of one truncated line. */
+  wrap?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <span className={cn("flex min-w-0 items-center gap-2", className)}>
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-2",
+        wrap && "items-start",
+        className,
+      )}
+    >
       {/* Phones have room for the button only, as with the save status. */}
       <span
         role="status"
-        className="truncate text-(--fr-text-muted) max-lg:sr-only"
+        className={cn(
+          "text-(--fr-text-muted)",
+          wrap ? "leading-[1.5]" : "truncate max-lg:sr-only",
+        )}
       >
-        This page changed elsewhere (an agent may have added a test).
+        {message}
       </span>
       {reload && (
         <Button
