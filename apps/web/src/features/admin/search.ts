@@ -4,6 +4,8 @@ import {
   experimentSegmentSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
+  mediaKinds,
+  mediaLimits,
   monthSchema,
   variantKeySchema,
 } from "@repo/contracts";
@@ -71,6 +73,16 @@ export const experimentListSearch = adminListSearch.extend({
 export const docsSearch = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
 });
+
+// Admin → Media (PRD 75): the filters, grid or list, and the open file.
+export const mediaSearch = adminListSearch.extend({
+  kind: z.enum(mediaKinds).optional().catch(undefined),
+  /** "" is the files in no folder. */
+  folder: z.string().max(mediaLimits.folder).optional().catch(undefined),
+  missingAlt: z.boolean().optional().catch(undefined),
+  view: z.enum(["grid", "list"]).optional().catch(undefined),
+});
+export type MediaSearch = z.infer<typeof mediaSearch>;
 
 // Admin → Integrations (PRD 67): the endpoint whose deliveries are open.
 export const integrationsSearch = z.object({

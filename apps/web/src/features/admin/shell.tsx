@@ -39,6 +39,7 @@ import {
   FlaskConical,
   Globe,
   Handshake,
+  Images,
   Inbox,
   LayoutGrid,
   ListChecks,
@@ -70,6 +71,8 @@ export const adminSections = [
     count: "activeSubscriptions",
   },
   { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
+  // Media library (PRD 75)
+  { to: "/admin/media", label: "Media", icon: Images, count: null },
   { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
   // Admin alerts (PRD 48)
   { to: "/admin/alerts", label: "Alerts", icon: Bell, count: null },

@@ -20,11 +20,12 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ExternalLink, Trash2 } from "lucide-react";
+import { ArrowRight, ExternalLink, Images, Trash2 } from "lucide-react";
 import { type CSSProperties, useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { formatDate } from "../billing/copy";
+import { MediaPicker } from "../media/picker";
 import { redirectsOptions, siteKey, siteSettingsOptions } from "./queries";
 import { CountryCard } from "./site-country";
 import { LanguagesCard } from "./site-languages";
@@ -119,6 +120,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
   const [draft, setDraft] = useState(() => pick(saved));
   const ids = { name: useId(), summary: useId(), image: useId() };
   const searchIds = { token: useId(), robots: useId() };
+  const [picking, setPicking] = useState(false);
   const set = (key: keyof SiteSettingsInput) => (value: string) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const parsed = siteSettingsInputSchema.safeParse(draft);
@@ -199,6 +201,12 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
           optional
           hint="Empty draws a card for each page from its title and description, as above. Set one to use the same image everywhere; 1200×630 works best."
           error={issue("shareImage")}
+          labelAction={
+            <Button size="sm" variant="ghost" onClick={() => setPicking(true)}>
+              <Images />
+              Choose from library
+            </Button>
+          }
         >
           <Input
             id={ids.image}
@@ -207,6 +215,11 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
             onChange={(event) => set("shareImage")(event.target.value)}
           />
         </Field>
+        <MediaPicker
+          open={picking}
+          onOpenChange={setPicking}
+          onPick={(asset) => set("shareImage")(asset.url)}
+        />
       </SettingsCard>
 
       <SettingsCard

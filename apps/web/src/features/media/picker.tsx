@@ -1,0 +1,172 @@
+/*
+ * Choosing an image from the library, for the editor's image fields and the
+ * share image: search, pick (double-click picks at once), or upload one,
+ * which is chosen as soon as it's in.
+ */
+import { imageAccept, type MediaAsset } from "@repo/contracts";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  EmptyState,
+  SearchField,
+} from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Images, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { mediaListOptions } from "./queries";
+import { DropZone, FileButton, PendingItems, Tile } from "./tiles";
+import { useUploads } from "./use-uploads";
+
+const pageSize = 40;
+
+function PickerBody({
+  onPick,
+  onCancel,
+}: {
+  onPick: (asset: MediaAsset) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(text.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const list = useQuery(
+    mediaListOptions({ q: q || undefined, kind: "image", page }, pageSize),
+  );
+  const [chosen, setChosen] = useState<MediaAsset | null>(null);
+  const uploads = useUploads({ onUploaded: setChosen });
+  const data = list.data;
+  const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
+  return (
+    <DropZone onFiles={uploads.add} className="grid min-h-0 gap-3">
+      <div className="flex items-center gap-2">
+        <SearchField
+          aria-label="Search images"
+          placeholder="Search by name or alt text…"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="flex-1"
+        />
+        <FileButton
+          variant="secondary"
+          multiple
+          accept={imageAccept}
+          inputLabel="Images to upload"
+          onFiles={uploads.add}
+        >
+          <Upload />
+          Upload
+        </FileButton>
+      </div>
+      <div className="h-[min(420px,55dvh)] overflow-auto rounded-(--fr-radius) bg-(--fr-input)/40 p-1.5">
+        {list.isError ? (
+          <QueryError error={list.error} retry={() => list.refetch()} />
+        ) : !data ? (
+          <Loading />
+        ) : data.assets.length === 0 && uploads.pending.length === 0 ? (
+          <EmptyState
+            icon={<Images />}
+            title={q ? "No images match" : "No images yet"}
+            description={
+              q
+                ? "Try another word, or upload the image."
+                : "Drop an image here or upload one. It's sized for every screen."
+            }
+            className="border-0"
+          />
+        ) : (
+          <ul
+            aria-label="Images"
+            className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1"
+          >
+            <PendingItems uploads={uploads} />
+            {data.assets.map((asset) => (
+              <li key={asset.id} className="min-w-0">
+                <Tile
+                  asset={asset}
+                  selected={chosen?.id === asset.id}
+                  onSelect={() => setChosen(asset)}
+                  onDoubleClick={() => onPick(asset)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <DialogFooter className="items-center">
+        {pages > 1 && (
+          <span className="mr-auto flex items-center gap-1 text-muted-foreground">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Previous page"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronLeft />
+            </Button>
+            {page} of {pages}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Next page"
+              disabled={page >= pages}
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronRight />
+            </Button>
+          </span>
+        )}
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button disabled={!chosen} onClick={() => chosen && onPick(chosen)}>
+          Use image
+        </Button>
+      </DialogFooter>
+    </DropZone>
+  );
+}
+
+export function MediaPicker({
+  open,
+  onOpenChange,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (asset: MediaAsset) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[min(760px,calc(100%-32px))]">
+        <div className="grid gap-1 pr-8">
+          <DialogTitle>Choose an image</DialogTitle>
+          <DialogDescription>
+            From the media library, or upload a new one.
+          </DialogDescription>
+        </div>
+        {open && (
+          <PickerBody
+            onPick={(asset) => {
+              onPick(asset);
+              onOpenChange(false);
+            }}
+            onCancel={() => onOpenChange(false)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
