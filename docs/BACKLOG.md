@@ -138,7 +138,7 @@ Built by the lead, one at a time, in this order. Migrations from 0027.
 - [x] PRD 52 — Write test variants with AI in the editor (live 2026-11-29, e4853d1, PR #33; moves to agent tools in PRD 57)
 - [x] PRD 53 — Bandits that reward revenue, per audience (live 2026-11-29, 411744f, PR #34, migration 0028)
 - [~] PRD 54 — Localised site pages (building since 2026-11-29, builder agent; migration 0029 reserved, test DB starter_l10n_test, WEB_PORT 5400)
-- [ ] PRD 57 — Agents write the variants: replace PRD 52's server-side Claude call with agent
+- [~] PRD 57 — Agents write the variants (building since 2026-11-29, builder agent on PRD 54's branch; no migration, test DB starter_av_test, WEB_PORT 5400): replace PRD 52's server-side Claude call with agent
   tools, so no model key is needed (user's call 2026-11-29)
 - [ ] PRD 55 — Integration and use-case pages
 - [ ] PRD 56 — A self-serve product tour
