@@ -7,11 +7,14 @@ import { createLogger } from "./lib/logger.js";
 import { createAffiliates } from "./modules/affiliates/service.js";
 import {
   alertReadyTests,
+  alertSlowPages,
   alertStoppedTests,
 } from "./modules/alerts/producers.js";
 import { createAlerts } from "./modules/alerts/service.js";
 import { createAnalytics } from "./modules/analytics/analytics.js";
 import { createAttribution } from "./modules/analytics/attribution.js";
+import { windowDays } from "./modules/analytics/metrics.js";
+import { createSpeed } from "./modules/analytics/speed.js";
 import { createEventStore } from "./modules/analytics/store.js";
 import { auditBillingHooks } from "./modules/audit/billing.js";
 import { createAudit } from "./modules/audit/service.js";
@@ -139,10 +142,13 @@ async function approveCommissions() {
 void approveCommissions();
 const approvals = setInterval(approveCommissions, 60 * 60 * 1000);
 approvals.unref();
-// Analytics events past the retention window are deleted once a day.
+const speed = createSpeed(db, { logger });
+// Analytics events and speed samples past their retention windows are
+// deleted once a day.
 async function pruneEvents() {
   try {
     await events.prune();
+    await speed.prune();
   } catch (error) {
     logger.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
@@ -292,6 +298,20 @@ async function watchReadyTests() {
 void watchReadyTests();
 const readyTests = setInterval(watchReadyTests, 60 * 60 * 1000);
 readyTests.unref();
+// Pages that turned Poor for real visitors (PRD 69), yesterday or today.
+async function watchSlowPages() {
+  try {
+    await alertSlowPages(alerts, speed, windowDays(2));
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Checking for slow pages failed",
+    );
+  }
+}
+void watchSlowPages();
+const slowPages = setInterval(watchSlowPages, 60 * 60 * 1000);
+slowPages.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
@@ -307,6 +327,7 @@ async function shutdown() {
   clearInterval(webhookDelivery);
   clearInterval(webhookPruning);
   clearInterval(readyTests);
+  clearInterval(slowPages);
   server.close(async () => {
     await analytics.shutdown();
     await pool.end();

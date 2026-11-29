@@ -7,10 +7,19 @@ import {
   analyticsOverviewSchema,
   analyticsWindowSchema,
   contentQuerySchema,
+  deviceClass,
+  experimentSpeedSchema,
   firstTouchQuerySchema,
   firstTouchResponseSchema,
+  isSitePath,
   opensAdmin,
+  speedQuerySchema,
+  speedSummarySchema,
+  speedWindowSchema,
+  vitalsIngestSchema,
 } from "@repo/contracts";
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -23,10 +32,11 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import { ensureVisitor } from "../experiments/visitor.js";
+import { ensureVisitor, isBot, visitorId } from "../experiments/visitor.js";
 import type { Attribution } from "./attribution.js";
 import type { Metrics } from "./metrics.js";
-import { clientEvents, type EventStore } from "./store.js";
+import type { Speed } from "./speed.js";
+import { cleanPath, clientEvents, type EventStore } from "./store.js";
 
 const tags = ["Analytics"];
 const adminErrors = {
@@ -43,12 +53,26 @@ export function analyticsRoutes(
   metrics: Metrics,
   env: Pick<Environment, "NODE_ENV" | "APP_ORIGIN">,
   attribution: Pick<Attribution, "forUser" | "forOrganization">,
+  speed: Pick<Speed, "record" | "assignments" | "summary" | "experiment">,
   limits = ingestLimit,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/events", rateLimit(limits));
+  app.use("/vitals", rateLimit(limits));
+
+  /** The signed-in session, unless it's an admin or an admin acting as someone. */
+  async function customer(c: Context) {
+    const headers = c.req.raw.headers;
+    const session = /session_token/.test(headers.get("cookie") ?? "")
+      ? await auth.api.getSession({ headers })
+      : null;
+    // Admins, and admins acting as someone, aren't customers.
+    if (opensAdmin(session?.user.role) || session?.session.impersonatedBy)
+      return null;
+    return { userId: session?.user.id ?? null };
+  }
   app.use("/admin/analytics/*", requireAdmin(auth));
 
   return app
@@ -73,21 +97,114 @@ export function analyticsRoutes(
         const input = c.req.valid("json");
         const { id, bot } = ensureVisitor(c, env.NODE_ENV === "production");
         if (bot || !id || !input.events.length) return c.body(null, 204);
-        const headers = c.req.raw.headers;
-        const session = /session_token/.test(headers.get("cookie") ?? "")
-          ? await auth.api.getSession({ headers })
-          : null;
-        // Admins, and admins acting as someone, aren't customers.
-        if (opensAdmin(session?.user.role) || session?.session.impersonatedBy)
-          return c.body(null, 204);
+        const visitor = await customer(c);
+        if (!visitor) return c.body(null, 204);
         void store.enqueue(
           clientEvents(
             input,
-            { visitorId: id, userId: session?.user.id ?? null },
+            { visitorId: id, userId: visitor.userId },
             env.APP_ORIGIN,
           ),
         );
         return c.body(null, 204);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/vitals",
+        tags,
+        request: {
+          body: { required: true, content: json(vitalsIngestSchema) },
+        },
+        responses: {
+          204: {
+            description:
+              "One sampled page load's Core Web Vitals (PRD 69). Only the path and the numbers are taken from the browser: the device comes from the user agent and each variant from the visitor's stored assignment. Paths of the app's own screens, bots, signed-in admins and impersonations are not stored. Sets no cookie. Public.",
+          },
+          400: errorResponse("The request is not valid"),
+          429: errorResponse("Too many requests from this address"),
+        },
+      }),
+      async (c) => {
+        const input = c.req.valid("json");
+        const headers = c.req.raw.headers;
+        const agent = headers.get("user-agent");
+        const path = cleanPath(input.path);
+        if (isBot(agent) || !path || !isSitePath(path))
+          return c.body(null, 204);
+        if (!(await customer(c))) return c.body(null, 204);
+        const visitor = visitorId(headers.get("cookie"));
+        // Without the variants the numbers still count for the page.
+        const experiments = visitor
+          ? await speed
+              .assignments(visitor, input.experimentIds)
+              .catch(() => ({}))
+          : {};
+        const device = deviceClass(agent) === "desktop" ? "desktop" : "mobile";
+        // A beacon waits on nobody, so the write is done before answering.
+        await speed.record(
+          input.metrics.map((metric) => ({
+            metric: metric.name,
+            value: metric.value,
+            path,
+            device,
+            experiments,
+          })),
+        );
+        return c.body(null, 204);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/speed",
+        tags,
+        security: signedIn,
+        request: { query: speedQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Real-user speed over the last 7 or 28 UTC days: the 75th percentile of LCP, CLS, INP and TTFB for the site and each page (the 100 most sampled), and p75 LCP and CLS for each experiment variant, optionally for mobile or desktop only",
+            content: json(speedSummarySchema),
+          },
+          400: errorResponse("The request is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const query = c.req.valid("query");
+        return c.json(
+          await speed.summary({
+            days: speedWindowSchema.parse(query.days),
+            device: query.device,
+          }),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/speed/experiments/{id}",
+        tags,
+        security: signedIn,
+        request: { params: z.object({ id: z.string().min(1).max(100) }) },
+        responses: {
+          200: {
+            description:
+              "One test's p75 LCP and CLS per variant over all its stored samples, and whether each variant is meaningfully slower than the control",
+            content: json(experimentSpeedSchema),
+          },
+          ...adminErrors,
+          404: errorResponse("No such experiment"),
+        },
+      }),
+      async (c) => {
+        const found = await speed.experiment(c.req.valid("param").id);
+        if (!found)
+          throw new HTTPException(404, { message: "No such experiment" });
+        return c.json(found, 200);
       },
     )
     .openapi(

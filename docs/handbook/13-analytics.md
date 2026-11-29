@@ -1,6 +1,6 @@
 ---
 title: Analytics
-summary: The event registry, first-party capture into Postgres with sessions and bounces, Admin → Analytics, the conversion query experiments use, and PostHog as an optional extra.
+summary: The event registry, first-party capture into Postgres with sessions and bounces, Admin → Analytics, real-user speed (Core Web Vitals), the conversion query experiments use, and PostHog as an optional extra.
 area: Platform
 order: 13
 ---
@@ -16,6 +16,11 @@ Admin → Analytics shows traffic, sessions, bounce rate, top pages, referrers a
 registered event with its count. A conversion query measures, for a page and a goal, how many
 of the page's visitors went on to reach the goal. Experiments use it as their baseline, and
 count their goals from the same stored events.
+
+Admin → Analytics → Speed shows how fast the site is for real visitors: the 75th percentile of
+each Core Web Vital for the site, each page and each test variant, in Google's bands. A page that
+turns Poor for a day raises an alert, and a test's results say when a variant loads slower than
+the control.
 
 PostHog is optional. With a key, it gets every event as well, for funnels and retention.
 
@@ -144,6 +149,55 @@ over sessions; a page's bounce rate counts the sessions that started on it.
   and organisation inspectors show a **First touch** panel
   (`GET /api/admin/analytics/first-touch?userId=|organizationId=`).
 
+### Real-user speed (PRD 69)
+
+The product claims tests run without flicker; this measures what visitors actually get, so a
+regression is seen the day it ships (on 2026-11-29 every server-rendered page painted unstyled
+for half a second and nobody noticed).
+
+- **Browser** (`lib/web-vitals.ts`, started in `main.tsx`). A page load that lands on a site
+  page (`isSitePath`: not one of `appPaths`) is sampled at `vitalsLimits.sampleRate` (25%).
+  `web-vitals` reports LCP, CLS, INP and TTFB once each (`reportAllChanges` off); they go in one
+  beacon to `POST /api/vitals` when the page is hidden or left, and a metric that settles later
+  goes alone in the next. The landing page is the one measured: LCP and TTFB belong to it, CLS
+  and INP add up from there. `SiteView` passes the ids of the tests the landing page drew a
+  variant for (`noteExperiments`). No cookie is read or set by the browser for it, and PostHog
+  gets nothing. Tests force sampling with `window.__vitalsSample = 1`.
+- **Ingest** (`POST /api/vitals`, public, 120 a minute per address, 204). `vitalsIngestSchema`
+  takes a path (300 characters) and one to four known metrics, each once and bounded
+  (`vitalThresholds[metric].max`); anything else is 400. Only the path and numbers come from the
+  browser: the path goes through `cleanPath` and must be a site path, the device is `mobile` or
+  `desktop` from the user agent (`deviceClass`; tablets count as mobile), and each named test's
+  variant is read from the visitor's stored assignment (the `exp_vid` cookie), so naming a test
+  the visitor isn't in counts for nothing. Bots, signed-in admins and impersonations store
+  nothing. The write is awaited (nobody waits on a beacon) and never fails the request.
+- **Storage.** `web_vitals` (migration `0042_web-vitals.sql`): `metric`, `value` (ms; CLS has no
+  unit), `path`, `device`, `experiments` (`jsonb`, experiment id → variant id, GIN-indexed) and
+  `occurred_at`. No visitor id is kept. Samples older than `vitalsLimits.retentionDays` (90) go
+  in the daily prune.
+- **Summary** (`modules/analytics/speed.ts`, `createSpeed`). `percentile_cont(0.75)` per metric
+  for the site and for the 100 most sampled pages over 7 or 28 UTC days, optionally one device
+  (`GET /api/admin/analytics/speed?days=7|28&device=mobile|desktop`), and p75 LCP and CLS per
+  variant of every test sampled in the window. Bands are Google's (`vitalBand`): LCP Good ≤ 2.5 s,
+  Poor > 4 s; CLS ≤ 0.1 / > 0.25; INP ≤ 200 ms / > 500 ms; TTFB ≤ 0.8 s / > 1.8 s.
+- **Experiments.** `compareSpeed` calls a variant `slower` when its p75 LCP is at least 10% and
+  200 ms worse than the control's with 50 samples on each side, otherwise `fine`, or
+  `not-enough` below 50. `GET /api/admin/analytics/speed/experiments/{id}` reads all of a test's
+  stored samples for its results page (see [Experiments](experiments)).
+- **Alert.** The hourly `watchSlowPages` job in `index.ts` raises `speed.poor` (Admin → Alerts)
+  for each page whose p75 LCP or CLS was Poor yesterday or today from at least 50 samples of that
+  metric, keyed `speed.poor:<path>:<day>` so it goes once per page and day.
+- **Admin.** Admin → Analytics → Speed (`features/admin/speed-report.tsx`; `view=speed`, with
+  `range=7` and `device` in the address): a tile per metric, the page table and a table per test.
+- **The stylesheet guard.** `pnpm verify` ends with `pnpm check:site-styles`
+  (`apps/server/scripts/check-site-styles.ts`), after the build. It composes a page the way the
+  server's renderer does (`composePage` and `stylesFor`) from the built `apps/web/dist/index.html`
+  and `.vite/manifest.json`, and fails when the page wouldn't link a stylesheet that the entry or
+  a site route module loads (`siteRouteModules` in `modules/seo/style-guard.ts`), or any
+  stylesheet the build wrote, or when a listed route module is missing from the manifest (rename
+  it there). The site page itself is merged into the entry's chunks, so it's reached from
+  `index.html`.
+
 ## Where it lives
 
 - `packages/contracts/src/analytics.ts`: `analyticsEvents`, `analyticsLimits`, `eventProperties`, goal schemas, `stepMatches`, `describeGoal`, response schemas.
@@ -156,6 +210,10 @@ over sessions; a page's bounce rate counts the sessions that started on it.
 - `apps/server/src/modules/analytics/metrics.ts`: `overview`, `conversion`, `content`
   (`contentReport`), `stepCondition`.
 - `apps/server/src/modules/analytics/routes.ts`: ingest and admin routes.
+- `packages/contracts/src/vitals.ts`, `apps/server/src/modules/analytics/speed.ts`,
+  `apps/server/src/modules/seo/style-guard.ts`, `apps/server/scripts/check-site-styles.ts`,
+  `apps/web/src/lib/web-vitals.ts`, `apps/web/src/features/admin/speed-report.tsx`: real-user
+  speed and the stylesheet guard (PRD 69).
 - `apps/web/src/lib/analytics.ts`, `analytics-core.ts`, `analytics-first-party.ts`.
 - `apps/web/src/features/admin/analytics.tsx`, `content-report.tsx`, `first-touch.tsx`,
   `features/analytics/queries.ts`.
@@ -178,6 +236,13 @@ over sessions; a page's bounce rate counts the sessions that started on it.
 Server: add a sink in `createAnalytics`. Browser: `analytics.use(...)` another plugin in
 `lib/analytics.ts`. The first-party store keeps working either way.
 
+### Change speed sampling or thresholds
+
+`vitalsLimits` in `packages/contracts/src/vitals.ts`: `sampleRate`, `retentionDays`,
+`minSamples` (alerts and experiment lines), `slowerShare` and `slowerMs`. The bands are
+`vitalThresholds`. Add a server-rendered route module to `siteRouteModules` so the stylesheet
+guard checks it.
+
 ### Change sessions, retention or batching
 
 `analyticsLimits` in contracts: `sessionIdleMinutes`, `engagedSeconds`, `retentionDays`,
@@ -199,6 +264,10 @@ Server: add a sink in `createAnalytics`. Browser: `analytics.use(...)` another p
 pnpm --filter @repo/server exec tsx --test tests/unit/analytics.test.ts tests/unit/providers.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/analytics.test.ts tests/integration/measuring-content.test.ts
 pnpm --filter @repo/web exec vitest run tests/analytics-first-party.test.ts tests/analytics.test.ts tests/posthog.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/speed.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/speed.test.ts
+pnpm --filter @repo/web exec vitest run tests/web-vitals.test.ts
+pnpm build && pnpm check:site-styles
 ```
 
 - The integration test covers ingest filtering, bots, admins, server events, sessions and
@@ -206,5 +275,11 @@ pnpm --filter @repo/web exec vitest run tests/analytics-first-party.test.ts test
   events, 401 and 403, and pruning. `measuring-content.test.ts` follows a visitor from a tagged
   landing to sign-up and payment and checks the report's rows, the funnel, stale flags and the
   first-touch endpoint. `tests/e2e/content-report.spec.ts` drives the Content view.
+- `speed.test.ts` (integration) sends samples through `POST /api/vitals` and checks validation,
+  bots, admins and app paths, device from the user agent, variants from stored assignments, p75
+  per page against Postgres' `percentile_cont`, the device filter, the per-variant verdict, the
+  Poor-page alert and pruning. `tests/e2e/speed.spec.ts` forces sampling, hides a site page and
+  checks its beacon, then lays out Admin → Analytics → Speed. The unit test covers the bands,
+  `compareSpeed`, ingest validation and the stylesheet guard, including the 2026-11-29 page.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.

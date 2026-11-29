@@ -2,6 +2,20 @@
 
 ## 2026-11-29
 
+### See how fast your site is for real visitors (PRD 69) · New
+- Admin → Analytics has a Speed view: how quickly your pages load for the people visiting them,
+  measured in their browsers, not in a lab.
+- Each of Google's four Core Web Vitals (load time, layout shift, response to taps and clicks,
+  and server time) shows for the whole site and for each page, marked Good, Needs work or Poor
+  by Google's own lines. Choose 7 or 28 days, and all devices, mobile or desktop.
+- Every test variant gets its load time too, and a test's results say when a variant loads
+  meaningfully slower than the control, or that there aren't enough visits yet to tell.
+- With Admin → Alerts set up, you get a message when a page's load time or layout shift turns
+  Poor for a day.
+- One visit in four is measured. Bots and admins aren't, and no cookie is added.
+- Builds now fail if a page would show before its styles, so a flash like today's can't ship
+  again.
+- Try it: Admin → Analytics → Speed
 ### Teams get their own audit log (PRD 68) · New
 - Owners and admins on the Team plan now see who changed what in their organisation, when,
   and from which address: invitations, people joining, leaving or being removed, role

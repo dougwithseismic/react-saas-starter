@@ -26,6 +26,11 @@ export const alertEvents = {
     label: "A customer's payment failed",
     description: "Stripe is retrying; the customer may need a nudge.",
   },
+  "speed.poor": {
+    label: "A page got slow for visitors",
+    description:
+      "A page's load time (LCP) or layout shift (CLS) was Poor for a day.",
+  },
 } as const;
 export type AlertEvent = keyof typeof alertEvents;
 export const alertEventIds = Object.keys(alertEvents) as [

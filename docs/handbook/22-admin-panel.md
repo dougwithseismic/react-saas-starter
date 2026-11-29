@@ -349,7 +349,7 @@ heading (`headingId` turns a heading into its anchor), and cover it in
 
 **Alerts.** Admin → Alerts (`features/admin/alerts.tsx`, `/admin/alerts`) posts the moments that
 need an admin to one Slack incoming webhook or any HTTPS webhook. Until a webhook is saved nothing
-is queued. Five events, each on until it's switched off (`muted` in `alert_settings`):
+is queued. Six events, each on until it's switched off (`muted` in `alert_settings`):
 
 | Event | Raised by | Sent once per |
 | --- | --- | --- |
@@ -358,6 +358,7 @@ is queued. Five events, each on until it's switched off (`muted` in `alert_setti
 | `affiliate.applied` | `createAffiliates`' `onApplication`, after a new application | application |
 | `agent.proposed` | the agent tools' `onProposal`, when a call to a tool in approval mode is queued (PRD 51) | proposal |
 | `payment.failed` | billing's `invoicePaymentFailed` listener, after the webhook commits | invoice |
+| `speed.poor` | the hourly `watchSlowPages` job (`alertSlowPages`), for pages whose p75 LCP or CLS was Poor yesterday or today from 50 samples or more (PRD 69) | page and day |
 
 `createAlerts` (`modules/alerts/service.ts`) queues each alert in `alert_deliveries` under a unique
 `key`, so the same moment never goes out twice, and posts it at once. Slack gets `{ text }` in its

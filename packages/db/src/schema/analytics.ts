@@ -1,4 +1,11 @@
-import { index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  doublePrecision,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { organization } from "./organizations.js";
 
@@ -63,5 +70,36 @@ export const firstTouches = pgTable(
   (t) => [
     index("first_touches_seen_idx").on(t.firstSeenAt),
     index("first_touches_landing_idx").on(t.landingPath, t.firstSeenAt),
+  ],
+);
+
+// Core Web Vitals from a sample of site visits (PRD 69), one row per metric
+// per page load. No visitor id is kept: the variants are copied from the
+// visitor's stored assignments when the sample arrives.
+export const webVitals = pgTable(
+  "web_vitals",
+  {
+    id: text("id").primaryKey(),
+    // LCP, CLS, INP or TTFB.
+    metric: text("metric").notNull(),
+    // Milliseconds; CLS has no unit.
+    value: doublePrecision("value").notNull(),
+    // The page the visit landed on, ids replaced, no query or hash.
+    path: text("path").notNull(),
+    // mobile or desktop, from the user agent.
+    device: text("device").notNull(),
+    // Experiment id to variant id, for the tests the page load was in.
+    experiments: jsonb("experiments")
+      .$type<Record<string, string>>()
+      .default({})
+      .notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("web_vitals_time_idx").on(t.occurredAt),
+    index("web_vitals_path_idx").on(t.path, t.occurredAt),
+    index("web_vitals_experiments_idx").using("gin", t.experiments),
   ],
 );
