@@ -1,0 +1,112 @@
+/*
+ * Handing work to a connected agent (PRD 54, PRD 57). The server calls no
+ * model: an agent such as Claude Code connects over MCP with a personal
+ * access token and calls the tools. These pieces show whether the tool that
+ * saves the work is on, a prompt to paste, and the connect command.
+ */
+import { Badge } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
+import { CopyBlock, claudeCommand } from "../account/tokens";
+import { adminAgentToolsOptions } from "./queries";
+
+const modeLabel = {
+  on: { text: "On", variant: "tint" },
+  approval: { text: "Needs approval", variant: "neutral" },
+  off: { text: "Off", variant: "label" },
+} as const;
+
+/** A tool's mode and the MCP endpoint, from Admin → Agents' list. */
+export function useAgentTool(name: string) {
+  const tools = useQuery(adminAgentToolsOptions);
+  return {
+    mode: tools.data?.tools.find((tool) => tool.name === name)?.mode,
+    endpoint: tools.data
+      ? (tools.data.mcpUrl ?? `${window.location.origin}${tools.data.mcpPath}`)
+      : null,
+  };
+}
+
+/** The tool's name and mode, with how to turn it on when it's off. */
+export function AgentToolMode({
+  name,
+  mode,
+  does,
+}: {
+  name: string;
+  mode: keyof typeof modeLabel | undefined;
+  /** What turning it on lets an agent do: "save the draft". */
+  does: string;
+}) {
+  return (
+    <>
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {name}
+        </span>
+        {mode && (
+          <Link
+            to="/admin/agents"
+            aria-label={`${name}: ${modeLabel[mode].text}. Change it in Agents`}
+          >
+            <Badge variant={modeLabel[mode].variant}>
+              {modeLabel[mode].text}
+            </Badge>
+          </Link>
+        )}
+      </div>
+      {mode === "off" && (
+        <p className="text-(--fr-text-muted) leading-[1.6]">
+          Turn it on in{" "}
+          <Link to="/admin/agents" className="text-tint hover:underline">
+            Admin → Agents
+          </Link>{" "}
+          so an agent can {does}.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The prompt to paste into the agent. */
+export function AgentPrompt({ prompt }: { prompt: string }) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-label">Ask your agent</span>
+      <CopyBlock value={prompt} label="Copy the prompt" prose compact />
+    </div>
+  );
+}
+
+/** The `claude mcp add` command, folded away until it's needed. */
+export function ConnectClaudeCode({ endpoint }: { endpoint: string | null }) {
+  if (!endpoint) return null;
+  return (
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-1 text-(--fr-text-muted) hover:text-foreground">
+        <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
+        Connect Claude Code
+      </summary>
+      <div className="grid gap-1.5 pt-2">
+        <CopyBlock
+          value={claudeCommand(endpoint, "<your token>")}
+          label="Copy the Claude Code command"
+          multiline
+          compact
+        />
+        <p className="text-(--fr-text-muted) leading-[1.6]">
+          Replace {"<your token>"} with one from{" "}
+          <Link
+            to="/account"
+            search={{ tab: "tokens" }}
+            className="text-tint hover:underline"
+          >
+            Account → Tokens
+          </Link>
+          .
+        </p>
+      </div>
+    </details>
+  );
+}

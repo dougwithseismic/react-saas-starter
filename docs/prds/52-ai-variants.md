@@ -26,6 +26,10 @@ split test in one action. Assignment stays on the server, so there's still no fl
 
 ## Implementation Notes
 
+- Superseded by PRD 57 (2026-11-29): the server no longer calls a model. The writer, the
+  `write_variants` tool, `@anthropic-ai/sdk` and the `ANTHROPIC_*` settings are gone; connected
+  agents draft section tests with `propose_section_test`. The notes below record what PRD 52
+  shipped.
 - Contracts: `variant-writer.ts` (fields in, named variants out; limits of 40 fields, 4
   variants, 30 generations per admin per hour). `experimentCreateSchema` takes `arms`, the names
   of the arms after the control, for one-section tests only.

@@ -58,6 +58,7 @@ import { PageLoading } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { adminKey, pageOptions, pagesOptions } from "../admin/queries";
 import {
+  ChangedElsewhere,
   type Changes,
   isTyping,
   type SaveState,
@@ -75,6 +76,7 @@ type RegionKey = "header" | "page" | "footer";
 type Region = { key: RegionKey; id: string; part: boolean };
 type Handle = {
   save: () => Promise<void>;
+  reload: () => Promise<void>;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -213,6 +215,14 @@ function EditSession({
   const loaded = drafts.every((draft) => draft.data);
   const pending = Object.values(states).some((state) => state !== "saved");
   const failed = Object.values(states).includes("error");
+  // A part saved elsewhere since it loaded: its autosave has stopped.
+  const changed = (Object.keys(states) as RegionKey[]).filter(
+    (key) => states[key] === "conflict",
+  );
+  const reloadChanged = () =>
+    Promise.all(changed.map((key) => handles.current.get(key)?.reload())).then(
+      () => undefined,
+    );
   const unpublished = drafts.flatMap((draft) =>
     draft.data &&
     (draft.data.status !== "published" || draft.data.hasUnpublishedChanges)
@@ -359,15 +369,19 @@ function EditSession({
             <Redo2 />
           </Button>
         </Tooltip>
-        <span
-          role="status"
-          className={cn(
-            "whitespace-nowrap px-1.5 text-(--fr-text-muted)",
-            failed && "text-destructive",
-          )}
-        >
-          {status}
-        </span>
+        {changed.length ? (
+          <ChangedElsewhere reload={reloadChanged} className="px-1.5" />
+        ) : (
+          <span
+            role="status"
+            className={cn(
+              "whitespace-nowrap px-1.5 text-(--fr-text-muted)",
+              failed && "text-destructive",
+            )}
+          >
+            {status}
+          </span>
+        )}
         <Button
           disabled={
             !loaded || publish.isPending || (!unpublished.length && !pending)
@@ -469,6 +483,7 @@ function RegionInner({
   useEffect(() => {
     register(region.key, {
       save: autosave.save,
+      reload: autosave.reload,
       undo: () => actions.history.undo(),
       redo: () => actions.history.redo(),
       canUndo,

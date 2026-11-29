@@ -45,10 +45,6 @@ import {
   createExperiments,
   type Experiments,
 } from "../modules/experiments/service.js";
-import {
-  createVariantWriter,
-  type VariantWriter,
-} from "../modules/experiments/writer.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
@@ -93,12 +89,6 @@ export function apiRoutes(
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
     pageRules = createPageRules(db),
-    writer = env.ANTHROPIC_API_KEY
-      ? createVariantWriter({
-          apiKey: env.ANTHROPIC_API_KEY,
-          model: env.ANTHROPIC_MODEL,
-        })
-      : undefined,
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -112,7 +102,6 @@ export function apiRoutes(
     attribution?: Attribution;
     alerts?: Alerts;
     pageRules?: PageRules;
-    writer?: VariantWriter;
   } = {},
 ) {
   const translations = createPageTranslations(db, {
@@ -173,7 +162,6 @@ export function apiRoutes(
             translations,
             pageRules,
             handbook,
-            writer,
           },
           {
             logger: createLogger(env),

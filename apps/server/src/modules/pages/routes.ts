@@ -201,7 +201,9 @@ export function pageRoutes(
           },
           400: errorResponse("The change is not valid"),
           404: errorResponse("No such page"),
-          409: errorResponse("Another page uses that address"),
+          409: errorResponse(
+            "Another page uses that address, or the draft changed since baseUpdatedAt (CONFLICT)",
+          ),
           ...adminErrors,
         },
       }),

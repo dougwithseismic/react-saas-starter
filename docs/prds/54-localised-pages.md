@@ -28,7 +28,7 @@ multiplies the SEO pages we already have (answers, comparisons, docs).
   (one builder for the head and the sitemap), the languages and translation DTOs, and the agent
   tool inputs (`pageTextInputSchema`, `pageTranslationSaveSchema`, `translationInstructions`,
   `translationLimits`: 800 fields). `text-fields.ts` is the one text walker (`textFields`,
-  `setTextAt`, `linkTargets`, `sameLinks`), shared with the PRD 52 variant writer.
+  `setTextAt`, `linkTargets`, `sameLinks`), shared with section tests (PRD 57).
   `sitePageSchema` gains `language`, `path` and `alternates`; `headFor` takes `locale` and
   `alternates` (canonical, `hreflang` links, `og:locale`); `checkoutInputSchema` takes an
   optional `language`.

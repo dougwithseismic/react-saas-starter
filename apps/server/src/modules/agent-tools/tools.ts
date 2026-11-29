@@ -5,22 +5,30 @@ import {
   experimentTemplates,
   handbookSearchQuerySchema,
   handbookSlugSchema,
+  isTestableSection,
   notFoundSlug,
+  pageContentSchema,
   pagePath,
   pageRuleAudiences,
   pageRuleCreateSchema,
+  pageSections,
   pageTextInputSchema,
   pageTranslationSaveSchema,
   planIds,
   plans,
+  type SerializedTree,
+  sameLinks,
+  sectionFields,
+  sectionLabel,
+  sectionTestInputSchema,
+  sectionTestInstructions,
   siteLanguage,
   sitePartSlugs,
   slugFromPath,
   splitLanguage,
   toEventGoal,
   translationInstructions,
-  variantWriterInputSchema,
-  variantWriterLimits,
+  wrapInSplitTest,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { Admin } from "../admin/service.js";
@@ -28,10 +36,6 @@ import type { Affiliates } from "../affiliates/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Billing } from "../billing/service.js";
 import type { Experiments } from "../experiments/service.js";
-import {
-  type VariantWriter,
-  WriterUnavailable,
-} from "../experiments/writer.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
@@ -56,9 +60,6 @@ export type AgentToolServices = {
   pageRules: PageRules;
   // The handbook in `docs/handbook`; its tools answer 503 without one.
   handbook?: Handbook;
-  // Writes test variants (PRD 52); without ANTHROPIC_API_KEY there is none
-  // and write_variants answers 503.
-  writer?: VariantWriter;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -283,47 +284,13 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         );
       },
     }),
-    // AI-written variants (PRD 52), used by the editor's "Write variants".
-    defineTool({
-      name: "write_variants",
-      title: "Write variants",
-      description: `Rewrites a section's text into up to ${variantWriterLimits.variants} variants worth A/B testing. Send the text field by field (key, label, text); each variant returns every field with the same key, so structure, links and images stay as they are. Writes nothing: start a test with the variants you like. Limited to ${variantWriterLimits.perHour} calls an hour per admin.`,
-      audience: "admin",
-      input: variantWriterInputSchema,
-      annotations: { ...readOnly, openWorldHint: true },
-      // It changes nothing, but each call is a paid model call: viewers
-      // can't, and each admin gets a budget per hour.
-      viewers: false,
-      limit: { limit: variantWriterLimits.perHour, windowMs: 3_600_000 },
-      async handler(input) {
-        const writer = services.writer;
-        if (!writer)
-          throw new AgentToolFailure(
-            "TOOL_ERROR",
-            "Writing variants needs an Anthropic API key. Set ANTHROPIC_API_KEY on the server.",
-            503,
-          );
-        const written = await writer.write(input).catch((error: unknown) => {
-          if (error instanceof WriterUnavailable)
-            throw new AgentToolFailure("TOOL_ERROR", error.message, 503);
-          throw error;
-        });
-        if (!written.variants.length)
-          throw new AgentToolFailure(
-            "CONFLICT",
-            "The writer didn't come back with anything new. Try another instruction.",
-            409,
-          );
-        return written;
-      },
-    }),
-    // Translating the site (PRD 54): an agent reads a page's words and
-    // saves its translation into the language's draft.
+    // Agents write the site's copy (PRD 54, PRD 57): they read a page's
+    // words, then save a translation's draft or propose a section test.
     defineTool({
       name: "get_page_text",
       title: "Get page text",
       description:
-        "Returns a site page's words for translating into one of the site's other languages: every text field as key, label and text in the default language, with the existing translation's text where there is one, the translation's status and baseUpdatedAt to send back with save_page_translation. Find pages with list_site_pages; the header, footer and not-found page need their pageId.",
+        "Returns a site page's words, field by field (key, label, text). Without a language, or with the default one, it returns the page's sections (sectionId, label, fields) for writing a test with propose_section_test. With one of the site's other languages it returns every field for translating, with the existing translation's text where there is one, the translation's status and baseUpdatedAt to send back with save_page_translation. Find pages with list_site_pages; the header, footer and not-found page need their pageId.",
       audience: "admin",
       input: pageTextInputSchema,
       annotations: readOnly,
@@ -344,15 +311,30 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
               : "There's no page at that address",
             404,
           );
-        const text = await translations.text(page.id, input.language);
         const addressed =
           !sitePartSlugs.includes(page.slug) && page.slug !== notFoundSlug;
+        const about = {
+          id: page.id,
+          title: page.title,
+          path: addressed ? pagePath(page.slug) : null,
+        };
+        if (!input.language || input.language === site.defaultLanguage) {
+          // The draft is what a test wraps; the header and footer aren't tested.
+          const { content } = await pages.get(page.id);
+          return {
+            page: about,
+            language: language(site.defaultLanguage),
+            defaultLanguage: language(site.defaultLanguage),
+            siteLanguages: site.languages.map(language),
+            instructions: sectionTestInstructions,
+            sections: sitePartSlugs.includes(page.slug)
+              ? []
+              : pageSections(content),
+          };
+        }
+        const text = await translations.text(page.id, input.language);
         return {
-          page: {
-            id: page.id,
-            title: page.title,
-            path: addressed ? pagePath(page.slug) : null,
-          },
+          page: about,
           language: language(input.language),
           defaultLanguage: language(site.defaultLanguage),
           siteLanguages: site.languages.map(language),
@@ -387,6 +369,131 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           translation,
           editor: `/admin/pages/${encodeURIComponent(input.pageId)}/edit?language=${input.language}`,
           message: `Saved ${input.fields.length} field${input.fields.length === 1 ? "" : "s"} to the ${language(input.language).name} draft. Nothing is published until a person publishes it in the editor.`,
+        };
+      },
+    }),
+    // Agent-written tests (PRD 57): a section becomes a draft split test.
+    defineTool({
+      name: "propose_section_test",
+      title: "Propose a section test",
+      description:
+        "Drafts a one-section A/B test on a site page from your rewrites of that section: the section as it is stays the control and each variant gets the text you send, by the keys get_page_text returned for that section. Only text changes; a field whose Markdown link or web addresses differ from the original's is refused. Never starts the test: a person reviews it, publishes the page and starts it (or set_experiment_status, when that tool is on).",
+      audience: "admin",
+      input: sectionTestInputSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        const page = await pages.get(input.pageId).catch(() => null);
+        if (!page)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            "There's no page with that id",
+            404,
+          );
+        if (sitePartSlugs.includes(page.slug))
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            "The header and footer can't hold a test; pick a section of a page",
+            400,
+          );
+        const tree = page.content as SerializedTree;
+        if (!isTestableSection(tree, input.sectionId))
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            `The page has no section ${input.sectionId} to test (a section already in a test can't hold another). Read get_page_text again for its sections.`,
+            404,
+          );
+        const original = new Map(
+          sectionFields(tree, input.sectionId).map((field) => [
+            field.key,
+            field,
+          ]),
+        );
+        const unknown = new Set<string>();
+        const relinked = new Set<string>();
+        for (const variant of input.variants)
+          for (const field of variant.fields) {
+            const before = original.get(field.key);
+            if (!before) unknown.add(field.key);
+            else if (!sameLinks(before.text, field.text))
+              relinked.add(before.label);
+          }
+        if (unknown.size)
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            `These keys aren't text in that section: ${[...unknown].join(", ")}. Use the keys get_page_text returned for it.`,
+            400,
+          );
+        if (relinked.size)
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            `Keep the link addresses as they are in: ${[...relinked].join(", ")}.`,
+            400,
+          );
+        const names = input.variants.map((variant) => variant.name);
+        if (
+          new Set(["control", ...names.map((name) => name.toLowerCase())])
+            .size !==
+          names.length + 1
+        )
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            "Give each variant its own name, other than Control",
+            400,
+          );
+        const label = sectionLabel(tree, input.sectionId);
+        // The PRD 52 path: a block test with one named arm per variant.
+        const experiment = await experiments.create(session.user.id, {
+          name: (input.name ?? `${label} on ${page.title}`).slice(0, 120),
+          hypothesis: `Rewriting the ${label.toLowerCase()}'s text gets more ${input.goal === "subscribe" ? "subscriptions" : "sign-ups"}.`,
+          kind: "block",
+          pageId: page.id,
+          goal: toEventGoal({ type: input.goal }),
+          allocation: input.allocation,
+          reward: "conversions",
+          context: null,
+          arms: names,
+        });
+        try {
+          const { tree: content } = wrapInSplitTest(
+            tree,
+            input.sectionId,
+            {
+              id: experiment.id,
+              arms: experiment.variants.map(({ key, name }) => ({ key, name })),
+            },
+            input.variants,
+          );
+          // A page full to its limit, or text past it, can't take the arms.
+          const checked = pageContentSchema.safeParse(content);
+          if (!checked.success)
+            throw new AgentToolFailure(
+              "INVALID_INPUT",
+              checked.error.issues[0]?.message ??
+                "The test doesn't fit the page",
+              400,
+            );
+          await pages.update(session.user.id, page.id, {
+            content: checked.data,
+          });
+        } catch (error) {
+          // No test without its split test on the page.
+          await experiments.remove(experiment.id).catch(() => undefined);
+          throw error;
+        }
+        const id = encodeURIComponent(experiment.id);
+        return {
+          experiment: {
+            id: experiment.id,
+            name: experiment.name,
+            status: experiment.status,
+            variants: experiment.variants.map(({ key, name }) => ({
+              key,
+              name,
+            })),
+          },
+          editor: `/admin/pages/${encodeURIComponent(page.id)}/edit`,
+          results: `/admin/experiments/${id}`,
+          message: `Drafted "${experiment.name}" with ${names.length} variant${names.length === 1 ? "" : "s"} against the original. Nothing runs until a person publishes the page and starts the test.`,
         };
       },
     }),

@@ -246,8 +246,9 @@ environment and the database:
 | Marketing site | the home page isn't installed or published | `pages` (`slug = 'home'`) |
 
 Optional: audience emails, the magic link, Google and GitHub, the demo login, the Search Console
-tag (`site_settings`), PostHog and `MCP_URL`. Keys and secrets are only ever reported as set or
-not, never their values, and nothing calls Stripe or Loops. Viewers can read it like the rest of
+tag (`site_settings`), PostHog, `MCP_URL` and "Connect an agent" (done once an admin has a
+personal access token in `apikey`, or an agent has called a tool over MCP in `agent_tool_calls`).
+Keys and secrets are only ever reported as set or not, never their values, and nothing calls Stripe or Loops. Viewers can read it like the rest of
 the panel. To add an item, push one more `add({...})` in `checklist()` with a handbook slug and
 heading (`headingId` turns a heading into its anchor), and cover it in
 `apps/server/tests/integration/setup.test.ts`.

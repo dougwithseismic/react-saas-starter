@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AgentToolDescriptor } from "@repo/contracts";
+import { type AgentToolDescriptor, toEventGoal } from "@repo/contracts";
 import { z } from "zod";
 import {
   callResult,
@@ -103,6 +103,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "set_experiment_status",
     "get_page_text",
     "save_page_translation",
+    "propose_section_test",
     "list_handbook_pages",
     "read_handbook_page",
     "search_handbook",
@@ -114,10 +115,13 @@ test("the starting tools are valid, and only the writers are off by default", ()
   assert.deepEqual(writers.sort(), [
     "create_experiment",
     "decide_affiliate_application",
+    "propose_section_test",
     "save_page_translation",
     "set_experiment_status",
     "show_variant_to_audience",
   ]);
+  // No tool calls a model from the server.
+  assert.equal(names.includes("write_variants"), false);
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");
 });
@@ -187,6 +191,7 @@ test("agents translate pages through two tools; the server calls no model", asyn
     /no page at that address/,
   );
   assert.equal(read.input.safeParse({ language: "fr" }).success, false);
+  assert.equal(read.input.safeParse({ path: "/pricing" }).success, true);
   // Saving hands the fields and the concurrency token to the service, which
   // writes the draft only.
   const result = (await save.handler(
@@ -212,6 +217,273 @@ test("agents translate pages through two tools; the server calls no model", asyn
     }).success,
     false,
   );
+});
+
+/** A page draft with a hero and a pricing section, as the editor saves it. */
+function testPage() {
+  const node = (
+    resolvedName: string,
+    props: Record<string, unknown>,
+    parent: string | null,
+    nodes: string[] = [],
+  ) => ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0,
+    props,
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent,
+  });
+  return {
+    ROOT: node("Page", {}, null, ["hero", "plans"]),
+    hero: {
+      ...node("Section", {}, "ROOT", ["heading", "cta"]),
+      custom: { displayName: "Hero" },
+    },
+    heading: node("Text", { text: "Simple pricing", tag: "h1" }, "hero"),
+    cta: node("Button", { label: "Start free", href: "/sign-up" }, "hero"),
+    plans: node("Section", {}, "ROOT", ["copy"]),
+    copy: node(
+      "Text",
+      {
+        text: "Read [the terms](https://example.com/terms) first.",
+        alt: "A chart of plans",
+      },
+      "plans",
+    ),
+  };
+}
+
+test("agents read a page's sections and propose a draft section test", async () => {
+  const created: Record<string, unknown>[] = [];
+  const updated: { content: Record<string, never> }[] = [];
+  const removed: string[] = [];
+  const acted: unknown[] = [];
+  let failUpdate = false;
+  const services = {
+    pages: {
+      languages: async () => ({ defaultLanguage: "en", languages: ["fr"] }),
+      list: async () => [
+        { id: "p1", slug: "pricing", title: "Pricing" },
+        { id: "h1", slug: "site-header", title: "Header" },
+      ],
+      get: async (id: string) => {
+        if (id === "h1")
+          return {
+            id,
+            slug: "site-header",
+            title: "Header",
+            content: testPage(),
+          };
+        if (id !== "p1") throw new Error("404");
+        return { id, slug: "pricing", title: "Pricing", content: testPage() };
+      },
+      update: async (_actor: string, _id: string, input: never) => {
+        if (failUpdate) throw new Error("The page changed");
+        updated.push(input);
+        return input;
+      },
+    },
+    experiments: {
+      create: async (_actor: string, input: Record<string, unknown>) => {
+        created.push(input);
+        const names = ["Control", ...(input.arms as string[])];
+        return {
+          id: "exp-1",
+          name: input.name,
+          status: "draft",
+          variants: names.map((name, index) => ({
+            key: "abcdefgh".charAt(index),
+            name,
+          })),
+        };
+      },
+      remove: async (id: string) => {
+        removed.push(id);
+      },
+      act: async (...args: unknown[]) => {
+        acted.push(args);
+      },
+    },
+  } as unknown as AgentToolServices;
+  const registry = createRegistry(startingTools(services));
+  const read = registry.get("get_page_text");
+  const propose = registry.get("propose_section_test");
+  assert.ok(read && propose);
+  assert.equal(propose.audience, "admin");
+  assert.equal(propose.annotations.readOnlyHint, false);
+  const context = {
+    session: { user: { id: "admin-1" } },
+    headers: new Headers(),
+  } as never;
+
+  // Without a language: the draft's sections, text only, no alt text.
+  const text = (await read.handler(
+    read.input.parse({ path: "/pricing" }),
+    context,
+  )) as {
+    sections: { sectionId: string; label: string; fields: { key: string }[] }[];
+    instructions: string;
+  };
+  assert.deepEqual(
+    text.sections.map(({ sectionId, label, fields }) => ({
+      sectionId,
+      label,
+      keys: fields.map((field) => field.key),
+    })),
+    [
+      { sectionId: "hero", label: "Hero", keys: ["heading:text", "cta:label"] },
+      { sectionId: "plans", label: "Section", keys: ["copy:text"] },
+    ],
+  );
+  assert.match(text.instructions, /propose_section_test/);
+  // The header has no sections to test.
+  assert.deepEqual(
+    (
+      (await read.handler(read.input.parse({ pageId: "h1" }), context)) as {
+        sections: unknown[];
+      }
+    ).sections,
+    [],
+  );
+
+  const input = (extra: Record<string, unknown> = {}) =>
+    propose.input.parse({
+      pageId: "p1",
+      sectionId: "hero",
+      variants: [
+        {
+          name: "Price first",
+          fields: [{ key: "heading:text", text: "From $0" }],
+        },
+        { name: "Shorter", fields: [{ key: "cta:label", text: "Go" }] },
+      ],
+      ...extra,
+    });
+  const result = (await propose.handler(input(), context)) as {
+    experiment: { id: string; status: string; variants: { name: string }[] };
+    editor: string;
+    results: string;
+    message: string;
+  };
+  // A block test with one named arm per variant, through the usual create.
+  assert.equal(created.length, 1);
+  assert.equal(created[0]?.kind, "block");
+  assert.deepEqual(created[0]?.arms, ["Price first", "Shorter"]);
+  assert.equal(created[0]?.name, "Hero on Pricing");
+  assert.deepEqual(created[0]?.goal, toEventGoal({ type: "signup" }));
+  assert.equal(created[0]?.allocation, "split");
+  assert.equal(result.experiment.status, "draft");
+  assert.equal(result.editor, "/admin/pages/p1/edit");
+  assert.equal(result.results, "/admin/experiments/exp-1");
+  assert.match(result.message, /Nothing runs until a person/);
+  // Never started.
+  assert.deepEqual(acted, []);
+  // The draft's hero became a split test: control as it was, each arm with
+  // its own text; links stay.
+  const tree = updated[0]?.content as unknown as Record<
+    string,
+    {
+      type: { resolvedName: string };
+      props: Record<string, unknown>;
+      custom?: Record<string, unknown>;
+      nodes: string[];
+      linkedNodes: Record<string, string>;
+    }
+  >;
+  const [splitId, split] =
+    Object.entries(tree).find(
+      ([, entry]) => entry.type.resolvedName === "SplitTest",
+    ) ?? [];
+  assert.ok(splitId && split);
+  assert.equal(split.props.experimentId, "exp-1");
+  assert.deepEqual(split.custom, { section: "hero" });
+  assert.deepEqual(tree.ROOT?.nodes, [splitId, "plans"]);
+  assert.equal(tree.hero, undefined);
+  const armText = (slot: string) => {
+    const arm = tree[split.linkedNodes[slot] as string];
+    const section = tree[arm?.nodes[0] as string];
+    return section?.nodes.map((id) => tree[id]?.props);
+  };
+  assert.deepEqual(armText("arm-a"), [
+    { text: "Simple pricing", tag: "h1" },
+    { label: "Start free", href: "/sign-up" },
+  ]);
+  assert.deepEqual(armText("arm-b"), [
+    { text: "From $0", tag: "h1" },
+    { label: "Start free", href: "/sign-up" },
+  ]);
+  assert.deepEqual(armText("arm-c")?.[1], { label: "Go", href: "/sign-up" });
+
+  // Refused: keys outside the section, moved links, a section that isn't
+  // there or is in a test, the header, and repeated names.
+  await assert.rejects(
+    propose.handler(
+      input({
+        variants: [{ name: "B", fields: [{ key: "copy:text", text: "Hi" }] }],
+      }),
+      context,
+    ),
+    /aren't text in that section: copy:text/,
+  );
+  await assert.rejects(
+    propose.handler(
+      input({
+        sectionId: "plans",
+        variants: [
+          {
+            name: "B",
+            fields: [
+              {
+                key: "copy:text",
+                text: "Read [it](https://evil.example) now.",
+              },
+            ],
+          },
+        ],
+      }),
+      context,
+    ),
+    /Keep the link addresses as they are in: Text/,
+  );
+  await assert.rejects(
+    propose.handler(input({ sectionId: "heading" }), context),
+    /no section heading/,
+  );
+  await assert.rejects(
+    propose.handler(input({ pageId: "h1" }), context),
+    /header and footer/,
+  );
+  await assert.rejects(
+    propose.handler(
+      input({
+        variants: [
+          { name: "Control", fields: [{ key: "cta:label", text: "Go" }] },
+        ],
+      }),
+      context,
+    ),
+    /its own name/,
+  );
+  assert.equal(
+    propose.input.safeParse({
+      pageId: "p1",
+      sectionId: "hero",
+      variants: Array.from({ length: 5 }, (_, index) => ({
+        name: `V${index}`,
+        fields: [{ key: "cta:label", text: "Go" }],
+      })),
+    }).success,
+    false,
+  );
+  assert.equal(created.length, 1);
+  // A draft that can't be saved takes its test away with it.
+  failUpdate = true;
+  await assert.rejects(propose.handler(input(), context), /The page changed/);
+  assert.deepEqual(removed, ["exp-1"]);
 });
 
 test("audiences nest: admins can use user tools, users public ones", () => {

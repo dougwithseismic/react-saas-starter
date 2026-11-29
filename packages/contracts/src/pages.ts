@@ -316,7 +316,16 @@ export const pageUpdateSchema = z
     content: pageContentSchema,
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to change");
+  .extend({
+    // The draft's updatedAt the editor last loaded or saved. When the draft
+    // has changed since (an agent added a test), the save is refused with
+    // CONFLICT instead of overwriting it. Left out, the save always goes.
+    baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
+  })
+  .refine(
+    ({ baseUpdatedAt: _, ...change }) => Object.keys(change).length > 0,
+    "Nothing to change",
+  );
 export type PageUpdate = z.infer<typeof pageUpdateSchema>;
 
 /** What visitors get: the last published version only. */

@@ -235,6 +235,83 @@ test("an admin edits a page in place, it saves itself, and publishes", async ({
   );
 });
 
+test("the editor stops saving over a page that changed elsewhere and offers to reload", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const loaded = {
+    id: "page_1",
+    slug: "pricing",
+    title: "Pricing",
+    description: "",
+    status: "draft",
+    hasUnpublishedChanges: true,
+    publishedAt: null as string | null,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: starterPageContent("Pricing"),
+  };
+  // An agent saves a new draft while the editor is open.
+  const agentContent = starterPageContent("Pricing");
+  for (const node of Object.values(agentContent))
+    if (node.props.text === "Pricing") node.props.text = "Drafted by an agent";
+  let draft = loaded;
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [] } }),
+  );
+  const saves: { baseUpdatedAt?: string }[] = [];
+  await page.route(`**/api/admin/pages/${loaded.id}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      saves.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: "CONFLICT",
+            message: "This page changed elsewhere since you opened it.",
+          },
+        },
+      });
+    }
+    return route.fulfill({ json: draft });
+  });
+
+  await page.goto(`/admin/pages/${loaded.id}/edit`);
+  const heading = page.locator('h1[data-block="text"]');
+  await expect(heading).toHaveText("Pricing");
+  draft = {
+    ...loaded,
+    updatedAt: "2026-11-20T10:05:00.000Z",
+    content: agentContent,
+  };
+
+  await heading.dblclick();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("My heading");
+  await page.keyboard.press("Escape");
+  const notice = page.getByRole("status");
+  await expect(notice).toHaveText(/This page changed elsewhere/);
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  expect(saves[0]?.baseUpdatedAt).toBe(now);
+  // The person's edits stay, and nothing more is saved over the draft.
+  await expect(heading).toHaveText("My heading");
+  await heading.dblclick();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("Second try");
+  await page.keyboard.press("Escape");
+  await expect(heading).toHaveText("Second try");
+  await page.waitForTimeout(1200);
+  expect(saves).toHaveLength(1);
+  await page.screenshot({
+    path: test.info().outputPath("changed-elsewhere.png"),
+  });
+
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(heading).toHaveText("Drafted by an agent");
+  await expect(notice).toHaveText("Saved");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeHidden();
+});
+
 test("an admin builds a layout from layers: a stack, a text dropped in, edited and published", async ({
   page,
 }) => {

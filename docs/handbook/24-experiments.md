@@ -24,6 +24,11 @@ visitors the test needs, and how many days that takes, starting from the page's 
 for that goal as measured over the last 28 days. Help on "What changes", the goal and both
 traffic options explains each choice.
 
+A connected agent can also draft a one-section test: it rewrites a section's text and
+`propose_section_test` creates the draft block test with the section wrapped in its arms (PRD 57;
+the editor's "Test with an agent", see [Site editor](site-editor) and
+[Agent tools](agent-tools)). It never starts the test.
+
 A draft's variants are named, weighted and opened in the editor from one list, and each says
 what it changes from the page in words ("Text › Text: “Pricing” → “Pricing, simply”"). If the
 page is edited after a variant was copied from it, the variant says so and can catch up while

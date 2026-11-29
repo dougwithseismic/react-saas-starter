@@ -3,7 +3,7 @@
  * block, addressed as "<node id>:<prop path>" ("hero:cards.0.title"), so
  * text can be read out of a page's tree, rewritten or translated somewhere
  * else, and put back without moving, adding or dropping a block, a link or
- * an image. The variant writer (PRD 52) and translations (PRD 54) share it.
+ * an image. Translations (PRD 54) and agent-written tests (PRD 57) share it.
  */
 
 export type TextTreeNode = {

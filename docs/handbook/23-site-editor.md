@@ -205,9 +205,18 @@ so drops land on the container; published pages never show it. Split test arms h
 hint in `features/experiments/split-test.tsx`.
 
 **Autosave** (`features/editor/autosave.tsx`). `useAutosave` waits 800ms after a change, sends
-one `PATCH /api/admin/pages/{id}` at a time with `{ content }`, and warns before leaving with
-unsaved changes. The first fully loaded tree is the baseline, so opening a page doesn't save it.
-`persist` lets the variant editor save to an experiment variant instead.
+one `PATCH /api/admin/pages/{id}` at a time with `{ content, baseUpdatedAt }`, and warns before
+leaving with unsaved changes. The first fully loaded tree is the baseline, so opening a page
+doesn't save it. `persist` lets the variant editor save to an experiment variant instead.
+
+`baseUpdatedAt` is the draft's `updatedAt` this tab last loaded or saved (`noteDraft`, also
+called after a details save and when "Test with an agent" loads an agent's draft). When the row
+has moved on since, because an agent drafted a test or another tab saved, the server refuses the
+save with 409 `CONFLICT` (checked under the row lock in `pages.update`). Autosave then stops,
+the save-status area says the page changed elsewhere and offers Reload, and the person's edits
+stay on the canvas until they choose it; Reload loads the draft as it is now. The on-page editor
+does the same per part. Requests without `baseUpdatedAt` save as before. Agent tools that write
+the page go through `pages.update`, which moves `updatedAt`.
 
 **Public rendering** (`features/site/page.tsx`). The `/` and `$` routes call `loadSite`
 (`features/site/queries.ts`). It fetches `GET /api/pages?path=<pathname>`, which returns
@@ -320,7 +329,9 @@ command. The editor reloads to pick up an agent's draft when it has no unsaved e
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.
 - `apps/web/src/features/admin/pages.tsx`: Admin → Pages list, new page dialog, inspector, template install.
 - `packages/contracts/src/languages.ts`: `siteLanguages`, `languageTag`, `stripeLocale`, `localisedPath`, `splitLanguage`, `ogLocale`, `pageAlternates`, `hreflangLinks`, the languages and translation DTOs, `translationLimits`, `translationInstructions`.
-- `packages/contracts/src/text-fields.ts`: `textFields`, `setTextAt`, `isText`, `linkTargets`, `sameLinks`, shared by translations and the variant writer.
+- `packages/contracts/src/text-fields.ts`: `textFields`, `setTextAt`, `isText`, `linkTargets`, `sameLinks`, shared by translations and section tests.
+- `packages/contracts/src/section-tests.ts`: `sectionFields`, `pageSections`, `wrapInSplitTest`, `splitTestFor`, the `propose_section_test` input.
+- `apps/web/src/features/experiments/test-with-agent.tsx` (Test with an agent) and `features/agent-tools/agent-handoff.tsx` (the mode, prompt and connect pieces both agent panels share).
 - `packages/db/src/schema/pages.ts`: `pageTranslations` and the site settings' language columns.
 - `apps/server/src/modules/pages/translations.ts` (`createPageTranslations`), and `translation-routes.ts` (`/api/admin/pages/{id}/translations/*`); the agent tools are `get_page_text` and `save_page_translation` in `modules/agent-tools/tools.ts`.
 - `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=`).
@@ -435,31 +446,36 @@ Use this when a section is plain layout, so editors can select and restyle its p
 To translate the header and footer, translate the `site-header` and `site-footer` pages the same
 way; until then translated pages use the default ones. The home page is served at `/fr`.
 
-### Write variants with AI
+### Test a section with an agent
 
-The full editor can rewrite a section's text and turn the section into a split test in one go.
+The server calls no model. A connected agent (Claude Code, a desktop assistant, a browser agent
+over WebMCP) writes the variants and drafts the test through two admin agent tools (handbook 32).
 
-1. Set `ANTHROPIC_API_KEY` on the server (and optionally `ANTHROPIC_MODEL`; the default is
-   `claude-opus-5-5`, with server-side fallbacks if it declines). Setup shows "AI-written test
-   variants" as done once the key is there. Without it the panel says so and links to Setup.
+1. Connect the agent once: create a token in Account → Tokens and add the MCP server with the
+   command in the panel's "Connect Claude Code". Turn on `propose_section_test` in Admin →
+   Agents (or set it to Approval). Setup shows "Connect an agent" as done once an admin has a
+   token or an agent has called a tool over MCP.
 2. Open a page in the full editor and select a section: a block that sits directly on the page,
    not inside another one, and not already a split test. The header and footer parts don't offer
    it.
-3. "Test with AI" in the Style panel lists how many bits of text the section has. Say what to try
-   ("shorter", "lead with the price"), or leave it empty, pick how many variants (1 to 4) and click
-   "Write variants".
-4. Each variant shows its name, why it might win and the text it changed. Untick the ones not
-   worth testing and click "Test N variants". The page gets a draft one-section test with the
-   original as the control, counting new accounts as the goal, and the section becomes a split
-   test with one arm per variant. Undo takes it back. Publish the page, then start the test.
+3. "Test with an agent" in the Style panel takes an optional instruction ("lead with the price")
+   and folds it into a prompt naming the page's address and the section's name and id. Copy it
+   into the agent.
+4. The agent reads the page's sections with `get_page_text` and calls `propose_section_test`
+   with up to 4 named variants. The server creates a draft one-section test (the PRD 52 create
+   path: a block test with one named arm per variant, counting new accounts by default) and
+   wraps the section in the page's draft in a split test, the original as the control. While the
+   panel is open it checks this page's experiments every 5 seconds; when the draft for this
+   section lands, the canvas loads the page's new draft and selects the test, whose panel offers
+   "Review and start". Publish the page, then start the test.
 
-What it sends: only text props, keyed by node id and prop path (`sectionText` in
-`apps/web/src/features/experiments/variant-text.ts`); links, images, icons, names, prices and
-styles stay out. The server keeps only the keys it was sent, keeps the original where a rewrite is
-empty, drops variants that change nothing, and caps the count (`settle` in
-`apps/server/src/modules/experiments/writer.ts`). The call goes through the `write_variants` agent
-tool, so the key never reaches the browser, viewers can't use it, and each admin gets 30
-generations an hour.
+What the agent gets and can change: only text props, keyed by node id and prop path
+(`sectionFields` and `pageSections` in `packages/contracts/src/section-tests.ts`, the
+`textFields` walker without alt text, roles or placeholders); links, images, icons, names,
+prices and styles stay out. The tool refuses keys that aren't text in that section and fields
+whose link addresses moved, and never starts the test. `wrapInSplitTest` (same file) builds the
+arms on the server and records the section's id on the split test (`custom.section`), which is
+how the editor finds it.
 
 ## Rules
 
@@ -508,8 +524,19 @@ pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/translations.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-languages.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/languages.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/section-tests.test.ts
+pnpm --filter @repo/web exec vitest run tests/section-tests.test.ts
 pnpm --filter @repo/server site:reset
 ```
+
+- Section tests: `apps/web/tests/section-tests.test.ts` (the fields a test may rewrite, the
+  page's sections, the arms `wrapInSplitTest` builds), `apps/server/tests/unit/agent-tools.test.ts`
+  (`get_page_text` sections and `propose_section_test` with fake services: the arms, unknown
+  keys, moved links, never started, cleaned up when the page can't be saved),
+  `tests/integration/section-tests.test.ts` (off by default, the draft and the page's split test,
+  Approval queuing then running on approval) and the "Test with an agent" case in
+  `apps/web/tests/e2e/experiments.spec.ts` (the prompt, the copy buttons, and the draft landing
+  with "Review and start").
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.
@@ -520,7 +547,8 @@ pnpm --filter @repo/server site:reset
 - `apps/server/tests/integration/admin.test.ts` (needs `TEST_DATABASE_URL`): slug clashes,
   publish, draft hidden until republish, unsafe links and unknown blocks refused, template
   install (admin only, idempotent), shared parts hidden at their own address.
-- `apps/web/tests/e2e/admin.spec.ts`: inline editing with autosave, layers and the style panel,
+- `apps/web/tests/e2e/admin.spec.ts`: inline editing with autosave (and its stop and Reload when
+  the page changed elsewhere), layers and the style panel,
   building a layout (a stack, a text dropped into it, edited and published), public pages, not-found with `noindex`, the `/p/` redirect, on-page editing, and no
   tools when the server refuses. Stub `/api/admin/pages` and `/api/admin/pages/{id}` for the
   editors and on-page editing. Stub public pages with
