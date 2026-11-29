@@ -135,7 +135,7 @@ Built by the lead, one at a time, in this order.
 Built by the lead, one at a time, in this order. Migrations from 0027.
 
 - [~] PRD 51 — Agents propose, admins approve (building since 2026-11-29, lead; migration 0027)
-- [ ] PRD 52 — Write test variants with AI in the editor (production needs an Anthropic key)
+- [~] PRD 52 — Write test variants with AI in the editor (building since 2026-11-29, lead; no migration; production needs an Anthropic key)
 - [ ] PRD 53 — Bandits that reward revenue, per audience
 - [ ] PRD 54 — Localised site pages
 - [ ] PRD 55 — Integration and use-case pages
