@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-11-29
+## 2026-11-30
 
 ### Upload your own images, PDFs and videos (PRD 75) · New
 - Admin → Media holds your files. Drop them on the page or press Upload; each one shows its
@@ -22,6 +22,8 @@
 - Connected agents can list your images and write missing alt text, once you turn that on in
   Admin → Agents.
 - Try it: Admin → Media
+
+## 2026-11-29
 
 ### A new look for the whole public site · Improved
 - Every public page has a new design: near-black bands, an orange accent, tall Tanker
