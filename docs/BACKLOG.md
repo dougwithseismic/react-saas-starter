@@ -46,8 +46,8 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 28 — Handbook for builders and their agents at Admin → Docs, with the agent tools page
   and handbook tools
 - [x] PRD 29 — Agent tools over WebMCP and an MCP endpoint, hosted by the backend
-- [~] PRD 30 — Affiliate groups with their own rates and joining rules, invites, short links
-  and deep links, for parity with Dub Partners (pushed 2026-11-28)
+- [x] PRD 30 — Affiliate groups with their own rates and joining rules, invites, short links
+  and deep links, for parity with Dub Partners (pushed 2026-11-28, 3385337; checked live 2026-11-29)
 - [x] PRD 31 — Analytics and events, measured first-party: an event registry in code, every
   event captured to Postgres (and PostHog when set), sessions, bounces, Admin → Analytics and a
   conversion query (live 2026-11-28, 599ae72; migration 0011)

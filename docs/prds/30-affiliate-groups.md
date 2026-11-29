@@ -47,3 +47,17 @@ short links to any page.
 - Affiliates see their group, main short link and a links panel with per-link numbers.
 - `/r/<key>` sets the cookie for the group's cookie days and lands on the destination.
 - The handbook page covers groups, invites, links, routes and checks; `pnpm verify` passes.
+
+## Implementation Notes
+
+Built in 3385337 (2026-11-28) and deployed with it; checked 2026-11-29.
+
+- Tables `affiliate_groups`, `affiliate_group_memberships`, `affiliate_group_rate_changes`,
+  `affiliate_links` and `affiliate_invites` are in production, with the default group "Everyone"
+  seeded and not archived. No affiliates, links or invites yet, so there are no live numbers.
+- `/r/<key>` answers in production: an unknown key redirects to `/` (302).
+- The integration tests `affiliate-groups.test.ts` (rates, join links, invites, short links),
+  `affiliates.test.ts` and `affiliates-growth.test.ts` pass against a test database (run them one
+  at a time: the files share the database).
+- The handbook page `docs/handbook/21-affiliates.md` covers groups, invites, links and routes.
+- Not clicked through in production: Admin → Affiliates needs an admin sign-in.
