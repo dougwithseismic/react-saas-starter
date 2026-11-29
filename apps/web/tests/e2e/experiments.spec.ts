@@ -1552,6 +1552,204 @@ test("a finished test's winner for one audience keeps showing to it", async ({
   ).toBeVisible();
 });
 
+test("results by country add up small countries, and a country gets a variant", async ({
+  page,
+}, testInfo) => {
+  await adminApi(page, "running");
+  const completed = { ...experiment("completed"), winnerVariantId: null };
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: completed }),
+  );
+  const arm = (variantId: string, visitors: number, best: number) => ({
+    ...results.variants.find((variant) => variant.variantId === variantId),
+    visitors,
+    conversions: Math.round(visitors * 0.1),
+    rate: 0.1,
+    best,
+    uplift: variantId === "var_a" ? null : 0.5,
+    beatControl: variantId === "var_a" ? null : best,
+  });
+  const group = (
+    value: string,
+    visitors: number,
+    leaderId: string | null,
+    best: number,
+  ) => ({
+    value,
+    visitors,
+    conversions: Math.round(visitors * 0.1),
+    readable: leaderId !== null,
+    leaderId,
+    variants: [
+      arm("var_a", visitors / 2, 1 - best),
+      arm("var_b", visitors / 2, best),
+    ],
+  });
+  const asked: string[] = [];
+  await page.route("**/api/admin/experiments/exp_1/segments*", (route) => {
+    const segment = new URL(route.request().url()).searchParams.get("segment");
+    asked.push(segment ?? "");
+    return route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        segment,
+        groups:
+          segment === "country"
+            ? [
+                group("US", 400, "var_a", 0.08),
+                group("DE", 240, "var_b", 0.93),
+                group("GB", 80, null, 0.5),
+                group("other", 60, null, 0.5),
+                group("unknown", 20, null, 0.5),
+              ]
+            : [],
+      },
+    });
+  });
+  await page.route("**/api/admin/site/country", (route) =>
+    route.fulfill({
+      json: {
+        header: "cf-ipcountry",
+        updatedAt: now,
+        yours: { country: "DE", present: ["cf-ipcountry"] },
+      },
+    }),
+  );
+  let rules: unknown[] = [];
+  const created: unknown[] = [];
+  await page.route("**/api/admin/page-rules**", (route) => {
+    const method = route.request().method();
+    if (method === "POST") {
+      const body = route.request().postDataJSON() as Record<string, string>;
+      created.push(body);
+      rules = [
+        {
+          id: "rule_de",
+          pageId: pricing.id,
+          segment: body.segment,
+          value: body.value,
+          label: "Variant B",
+          experimentId: "exp_1",
+          experimentName: "Shorter headline",
+          createdAt: now,
+        },
+      ];
+    }
+    if (method === "DELETE") {
+      rules = [];
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: { rules } });
+  });
+  await page.goto("/admin/experiments/exp_1");
+  const audience = page.getByRole("region", { name: "By audience" });
+  await audience.getByRole("radio", { name: "Country" }).click();
+  await expect(page).toHaveURL(/segment=country/);
+  // One row per large country, the small ones added up, unknown last.
+  const table = audience.getByRole("table", { name: "Results by country" });
+  const rows = table.getByRole("row");
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(1)).toContainText("United States");
+  await expect(rows.nth(2)).toContainText("Germany");
+  await expect(rows.nth(2)).toContainText("Variant B");
+  await expect(rows.nth(3)).toContainText("Too few to call");
+  await expect(rows.nth(4)).toContainText("Other countries");
+  await expect(rows.nth(5)).toContainText("Not recorded");
+  await expect(audience.getByRole("status")).toContainText(
+    "Variant B in Germany",
+  );
+
+  // Show Variant B to Germany, found by typing part of its name.
+  const editor = audience.getByRole("region", {
+    name: "Show a variant to a country",
+  });
+  const show = editor.getByRole("button", { name: /Show to/ });
+  await expect(show).toBeDisabled();
+  await editor.getByRole("combobox", { name: "Country" }).click();
+  const search = page.getByRole("combobox", { name: "Search countries" });
+  // A code finds its country first; a name matches by its words, not fuzzily.
+  await search.fill("de");
+  await expect(page.getByRole("option").first()).toContainText("Germany");
+  await search.fill("germ");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.screenshot({
+    path: testInfo.outputPath("country-picker.png"),
+    animations: "disabled",
+  });
+  await page.getByRole("option", { name: /Germany/ }).click();
+  await expect(editor.getByRole("combobox", { name: "Country" })).toContainText(
+    "Germany",
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("country-rule-editor.png"),
+    fullPage: true,
+  });
+  await editor.getByRole("button", { name: "Show to Germany" }).click();
+  await expect(
+    page.getByText("Showing it to visitors in Germany"),
+  ).toBeVisible();
+  expect(created).toEqual([
+    {
+      experimentId: "exp_1",
+      variantId: "var_b",
+      segment: "country",
+      value: "DE",
+    },
+  ]);
+  const shown = editor.getByRole("list", { name: "Shown to countries" });
+  await expect(shown).toContainText("Germany sees Variant B");
+  await table.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: testInfo.outputPath("country-breakdown.png"),
+    fullPage: true,
+  });
+  await shown
+    .getByRole("button", {
+      name: "Stop showing Variant B to visitors in Germany",
+    })
+    .click();
+  await expect(shown).toHaveCount(0);
+  expect(asked).toContain("country");
+});
+
+test("results by country explain how to start when no header is named", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  await page.route("**/api/admin/experiments/exp_1/segments*", (route) =>
+    route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        segment: "country",
+        groups: [
+          {
+            value: "unknown",
+            visitors: 640,
+            conversions: 58,
+            readable: true,
+            leaderId: "var_b",
+            variants: results.variants,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/admin/site/country", (route) =>
+    route.fulfill({
+      json: {
+        header: "",
+        updatedAt: null,
+        yours: { country: null, present: [] },
+      },
+    }),
+  );
+  await page.goto("/admin/experiments/exp_1?segment=country");
+  const audience = page.getByRole("region", { name: "By audience" });
+  await expect(audience).toContainText("Countries aren't recorded yet.");
+  await audience.getByRole("link", { name: "Site settings" }).click();
+  await expect(page).toHaveURL(/\/admin\/site#countries/);
+});
+
 test("a visitor in an audience sees its content on first load", async ({
   page,
 }) => {

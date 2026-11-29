@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { eventGoalShape, type GoalStep } from "./analytics.js";
+import { countryCodes, countryName } from "./countries.js";
 import { experimentTemplateInputSchema } from "./experiment-templates.js";
 import { pageContentSchema } from "./pages.js";
 
@@ -37,9 +38,10 @@ export type ExperimentAllocation = z.infer<typeof experimentAllocationSchema>;
 
 // Results split by who the visitors are (PRD 44). Device comes from the user
 // agent when the visitor is assigned; source from where they first arrived
-// (first-touch attribution). Visitors from before either was recorded show
-// as unknown.
-export const experimentSegmentSchema = z.enum(["device", "source"]);
+// (first-touch attribution); country from the proxy's country header named
+// in Site settings (PRD 61). Visitors from before one was recorded, or
+// without the header, show as unknown.
+export const experimentSegmentSchema = z.enum(["device", "source", "country"]);
 export type ExperimentSegment = z.infer<typeof experimentSegmentSchema>;
 
 // What a bandit rewards (PRD 53): conversions of the goal, or revenue from
@@ -374,6 +376,8 @@ export type ExperimentResults = z.infer<typeof experimentResultsSchema>;
 export const experimentSegmentValues = {
   device: ["desktop", "phone", "tablet", "unknown"],
   source: ["search", "social", "direct", "other", "unknown"],
+  // Each country by its code; "other" adds up the small ones (PRD 61).
+  country: [...countryCodes, "other", "unknown"],
 } as const satisfies Record<ExperimentSegment, readonly string[]>;
 export const experimentSegmentLabel: Record<string, string> = {
   desktop: "Desktop",
@@ -385,6 +389,13 @@ export const experimentSegmentLabel: Record<string, string> = {
   other: "Other sites",
   unknown: "Not recorded",
 };
+
+/** A group's name: "Phone", "Search", "Germany", "Other countries". */
+export function segmentValueLabel(segment: ExperimentSegment, value: string) {
+  if (segment === "country" && value !== "unknown")
+    return value === "other" ? "Other countries" : countryName(value);
+  return experimentSegmentLabel[value] ?? value;
+}
 
 export type DeviceClass = "desktop" | "phone" | "tablet";
 /** A device class from a user agent: tablets before phones, as iPads say Mobile. */

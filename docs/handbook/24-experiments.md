@@ -40,9 +40,9 @@ how many finished tests shipped a variant, and a "Needs a decision" list.
 A multi-armed bandit has two more choices (PRD 53). **Reward**: Conversions (the goal) or
 Revenue, the money each new customer's first payment brings in after tax, read from billing. A
 revenue bandit sends more visitors to the variant that earns the most per visitor, and its
-results add revenue and revenue per visitor. **Learn per**: Everyone, Device or Source. A
-contextual bandit learns a best variant for each device (or each source) once that audience has
-enough visitors, and the results say "Best for phones: Variant B". Fixed splits always count
+results add revenue and revenue per visitor. **Learn per**: Everyone, Device, Source or Country
+(PRD 61). A contextual bandit learns a best variant for each device (or each source, or each
+country) once that audience has enough visitors, and the results say "Best for phones: Variant B". Fixed splits always count
 conversions for everyone.
 
 ## How it works
@@ -106,6 +106,10 @@ year, no personal data. It stores one row per experiment and visitor in
   is stored, the `referrer` host the browser sends with assign (`referrerHost` in
   `runtime.ts`, `document.referrer` when it is another site). Personalisation decides source the
   same way (`referrerHostOf` in contracts).
+- With a country header named in Site settings (PRD 61), it also stores `country`: the header's
+  value as an uppercase ISO 3166-1 alpha-2 code (`normaliseCountry` in contracts,
+  `visitorCountry` in `country.ts`). Missing, `XX`, `T1` and anything else that isn't a known
+  code store null, shown as Not recorded. See [Turn on country targeting](#turn-on-country-targeting).
 
 **Allocation** (`chooseArm` in `stats.ts`):
 
@@ -124,9 +128,9 @@ and `currency`, in the test's currency: the one most of its payers paid in (ties
 alphabetically). Payers in another currency still convert but add no revenue, so their arm is
 judged as if they hadn't paid. With `conversions` nothing changes from before.
 
-**Context** (`experiments.context`, `device`, `source` or null, PRD 53;
+**Context** (`experiments.context`, `device`, `source`, `country` or null, PRD 53 and 61;
 `chooseInContext`). Assign reads the totals of the visitor's own audience (assignments with the
-same `device`, or the same stored `source`) and samples from those once every arm taking
+same `device`, the same stored `source`, or the same `country`) and samples from those once every arm taking
 traffic has `minVisitors` there. Until then, or when the audience isn't known, it chooses from
 the whole test (by weight while the whole test warms up). One dimension at a time.
 
@@ -149,12 +153,16 @@ dashboard flags as ready, and `runSchedule` posts when a test reaches its end da
 [the admin panel](22-admin-panel.md)). The complete dialog preselects the suggestion.
 
 **Results by audience** (`segments()` in `service.ts`,
-`GET /api/admin/experiments/{id}/segments?segment=device|source`, PRD 44). The same
+`GET /api/admin/experiments/{id}/segments?segment=device|source|country`, PRD 44). The same
 per-variant numbers, split into groups. Device (`desktop`, `phone`, `tablet`) is stored on each
 assignment from the user agent (`deviceClass` in contracts); source is the visitor's first-touch
 referrer grouped as `search`, `social`, `direct` or `other` (`referrerSource`), or the source
 stored at assignment when no first touch was recorded. Visitors assigned before PRD 44 with
-neither are `unknown`. Each group runs `armResults` like
+neither are `unknown`. Country (PRD 61) is the stored `country`; past the largest
+`countryBreakdown.rows` (8) countries, and below `countryBreakdown.minShare` (2%) of visitors,
+countries are added up per variant as `other` ("Other countries", `groupCountries` in
+`country.ts`), so a test seen in 60 countries reads as at most 10 rows and the statistics run on
+those. A lone small country keeps its own row. Visitors without a country are `unknown`. Each group runs `armResults` like
 the whole test (as a fixed split, since traffic shares belong to the whole test) and is
 `readable` only when every arm taking traffic has `minVisitors` (100) in it; the page hides the
 chance meters for a group that isn't. The page compares readable groups where one arm is at least
@@ -163,25 +171,60 @@ Each readable group carries `leaderId`, its arm most likely to be best; for a co
 that is the arm the group is steered to, and "Best per audience" (`AudienceLeaders`) lists it
 for each group of the test's dimension, or says the group is still splitting traffic. Verdict
 applies `clearLead` to the same `leaderId`, so the two never name different leaders. By audience
-opens on that dimension. Revenue tests add revenue per group and per visitor.
+opens on that dimension. Revenue tests add revenue per group and per visitor. The Country view
+is a table (`CountryTable` in `segments.tsx`: flag and name, visitors and share, conversion rate,
+leader); "Best per audience" leaves out Other countries, since a bandit learns per real country.
 
 **Showing a variant to an audience** (PRD 49, `modules/personalisation`). The demo tour's sample
 test (id `sample_…`, PRD 56) is refused here with 409, and its screens are labelled "Sample data".
 Once a page test is completed, each readable group whose leader isn't the control offers "Show <variant> to
 <audience>" (`ShowToAudience` in `audience-rules.tsx`). `POST /api/admin/page-rules` copies that
 variant's content into `page_rules` for the page and audience (device `desktop`/`phone`/`tablet`,
-or source `search`/`social`/`direct`/`other`); a newer rule for the same page and audience
+or source `search`/`social`/`direct`/`other`, or any country code, PRD 61); a newer rule for the same page and audience
 replaces the older one, and deleting the test keeps the rule (its `experiment_id` goes null). The
 page then answers `personalised: true` from `GET /api/pages` (a flag only, so the response stays
 the same for everyone and cacheable), and the browser asks `POST /api/site/personalise` with the
 slug and `document.referrer`'s host. The server matches the newest rule: device from the user
 agent, source from the visitor's first touch, or from the sent referrer on a first visit before
-the first touch is stored. Bots and admins always get `null`, so crawlers index the published page
+the first touch is stored, country from the named header. Bots and admins always get `null`, so crawlers index the published page
 and the editor edits it. The server render holds `main` hidden (like an experiment) until the
 loader has the answer. A running page test on the same page wins over a rule. Rules are listed,
 and stopped, under "Shown to audiences" in the page's inspector in Admin → Pages, and under the
 group in By audience (`DELETE /api/admin/page-rules/{id}`); visitors get the published page on
-their next load. Country and UTM campaign audiences aren't recorded yet, so they aren't offered.
+their next load. Under the Country view, "Show a variant to a country" (`ShowToCountry`) picks any
+variant with content and any country from a searchable picker (`CountryPicker`), so a market too
+small for the table to call can still get a variant; its rules are listed there as "Germany sees
+Variant B". With no header named, a country rule matches nobody, and the editor says so. UTM
+campaign audiences aren't recorded yet, so they aren't offered.
+
+### Turn on country targeting
+
+Country comes only from a request header your host's edge adds; there is no IP database and no
+third-party lookup. Admin → Site settings → Countries names the header (`site_settings.country_header`,
+`PUT /api/admin/site/country`, audited as `site.country_updated`); empty turns it off, and
+nothing changes. The server reads the setting through the cached site settings (up to 10 seconds
+to reach every replica) and reads the header on `POST /api/experiments/assign` and
+`POST /api/site/personalise`. The server render sends no visitor headers, so the browser's request
+is the one that counts.
+
+| Host | Header | Notes |
+| --- | --- | --- |
+| Cloudflare (proxied, orange cloud) | `cf-ipcountry` | On by default for proxied zones. Sends `XX` for unknown and `T1` for Tor, both stored as unknown |
+| Vercel | `x-vercel-ip-country` | Added to every request |
+| Amazon CloudFront | `cloudfront-viewer-country` | Add it to the origin request policy |
+| Railway | none | Railway's edge adds `X-Railway-Edge` (the edge region, not the visitor's), `X-Real-IP` and `X-Forwarded-For`, but no country header ([edge networking](https://docs.railway.com/networking/edge-networking); a request for one is [under review](https://station.railway.com/feedback/add-request-country-header-for-incoming-9c80b057)). Proxy the domain through Cloudflare and use `cf-ipcountry` |
+| Others | Whatever your proxy sets | Any header with a two-letter code works |
+
+Only name a header your proxy sets (or overwrites) on every request: a header that passes through
+untouched can be sent by a visitor to pick their own country. Headers the browser sets (cookie,
+user-agent, accept-*, x-forwarded-* and the like) are refused. Behind Cloudflare, also keep the
+host's own address (`*.up.railway.app`) private: requests sent straight to it skip Cloudflare and
+can carry any `cf-ipcountry`. Country is a hint like device and source, so don't make it the
+only thing between a visitor and a price. Shares in the Country breakdown count visitors whose
+country is known. The Countries card checks the
+admin's own request: "Working: your own request says Germany", or that the header isn't there
+(expected locally), and offers a known host's header it sees. Setup's "Country targeting" item is
+done once a header is named. Visitors assigned before the header was named stay Not recorded.
 
 **Dashboard flags** (`dashboard()` in `service.ts`, `GET /api/admin/experiments/dashboard`).
 The server decides them; the browser does no statistics.
@@ -366,6 +409,14 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
 - `apps/web/src/features/experiments/goal-builder.tsx`: `GoalBuilder` and `goalProblem`.
 - `packages/ui/src/components/chart.tsx`: `TrendChart`, `Sparkline`, `ChanceMeter`, `ShareBar`.
+- Country targeting (PRD 61): `packages/contracts/src/countries.ts` (`countryCodes`,
+  `normaliseCountry`, `countryName`, `countryFlag`, `countryHeaderHosts`, `countryBreakdown`, the
+  site country DTOs); `apps/server/src/modules/experiments/country.ts` (`visitorCountry`,
+  `groupCountries`); `GET`/`PUT /api/admin/site/country` in `modules/seo/settings-routes.ts`;
+  `apps/web/src/components/country-picker.tsx`; `apps/web/src/features/admin/site-country.tsx`
+  (the Countries card); `ShowToCountry` in `audience-rules.tsx`; `CountryTable` and `CountryNote`
+  in `segments.tsx`; `packages/db/drizzle/0032_country-targeting.sql`
+  (`experiment_assignments.country`, `site_settings.country_header`).
 
 ## Change it
 
@@ -461,7 +512,8 @@ pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/experiment-templates.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/revenue-bandits.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/countries.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts tests/integration/country-targeting.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
@@ -484,6 +536,16 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 - `experiment-segments.test.ts` splits a running test by device and by source (desktop from
   search, phones from social, older visitors unknown), checks the totals, conversions and that
   each group's chances sum to one, a thin group isn't readable, and 404 for an unknown test.
+- `countries.test.ts` covers the normaliser (case, spaces, `XX`, `T1`, three letters, lists,
+  emoji), the code list, names and flags, the header name setting, reading only the named header
+  (and unknown when settings fail), country rules and their schema, country as a segment and a
+  bandit context, and `groupCountries` (top 8 over 2%, the rest added up per variant, a lone
+  small country kept).
+- `country-targeting.test.ts` (database) covers the setting's auth (401, 403) and validation
+  (400), Setup's item off and then done, nothing stored with no header while device and source
+  still are, countries stored and broken down with the header on (`XX`, `T1`, missing and other
+  headers as unknown), a country rule serving a variant without a test (and not to other
+  countries, bots or once the header is off), a country bandit, and the audit entry.
 - `experiment-schedule.test.ts` covers the schedule on a fake clock: past and backwards times
   refused, a draft started on time, a fixed start once started, a draft that can't start
   waiting and then flagged `late`, a stop that pauses and flags `ended`, resume clearing the
@@ -503,7 +565,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   starts, and drops its stop from the Setup panel; and that By audience names different leaders,
   hides the chance for a thin group, and keeps Source in the address across a reload; that a bandit
   sends Reward: Revenue and Learn per: Source from the New experiment page; and that a revenue
-  bandit shows revenue per visitor, "Best for phones: Variant B" and its settings read-only. Every test runs at
+  bandit shows revenue per visitor, "Best for phones: Variant B" and its settings read-only; that
+results by country add small countries up as Other countries, name the leader per country, and
+show a variant to a country found by typing (by code or name), then stop it; and that with no
+header the country view links to Site settings. Every test runs at
   desktop and phone sizes.
 - The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
   previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the

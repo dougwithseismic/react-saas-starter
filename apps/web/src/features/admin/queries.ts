@@ -17,6 +17,7 @@ import {
   pageTranslationListSchema,
   pageTranslationSchema,
   setupChecklistSchema,
+  siteCountrySchema,
   siteLanguagesSchema,
   siteSettingsSchema,
 } from "@repo/contracts";
@@ -206,6 +207,13 @@ export const redirectsOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/site/redirects", pageRedirectListSchema, signal),
 });
+// Country targeting (PRD 61): the proxy's country header.
+export const siteCountryOptions = queryOptions({
+  queryKey: [...siteKey, "country"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/country", siteCountrySchema, signal),
+});
+
 /** The site's default and other languages (PRD 54). */
 export const siteLanguagesOptions = queryOptions({
   queryKey: [...siteKey, "languages"],

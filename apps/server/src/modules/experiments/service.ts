@@ -57,6 +57,7 @@ import { visitorSource } from "../analytics/attribution.js";
 import { stepCondition } from "../analytics/metrics.js";
 import { cleanHref, type StoredEvent } from "../analytics/store.js";
 import type { BillingHooks, BillingTransaction } from "../billing/hooks.js";
+import { groupCountries } from "./country.js";
 import {
   type Arm,
   armResults,
@@ -633,8 +634,8 @@ export function createExperiments(
     };
   }
 
-  // Results split by device or by where visitors first came from (PRD 44),
-  // each group computed the same way as the whole test.
+  // Results split by device, by where visitors first came from (PRD 44) or
+  // by country (PRD 61), each group computed the same way as the whole test.
   async function segments(
     id: string,
     segment: ExperimentSegment,
@@ -669,36 +670,48 @@ export function createExperiments(
               .where(eq(assignments.experimentId, id))
               .groupBy(assignments.variantId, assignments.device)
           ).map((row) => ({ ...row, value: row.device ?? "unknown" }))
-        : // The first touch (PRD 44), else the source stored at assignment
-          // from the browser's referrer (PRD 53). Both read the same
-          // referrer, so they agree once the first touch is stored.
-          (
-            await db
-              .select({
-                variantId: assignments.variantId,
-                source: assignments.source,
-                touched: sql<boolean>`${firstTouches.visitorId} is not null`,
-                referrer: firstTouches.referrer,
-                ...counts,
-              })
-              .from(assignments)
-              .leftJoin(
-                firstTouches,
-                eq(firstTouches.visitorId, assignments.visitorId),
-              )
-              .where(eq(assignments.experimentId, id))
-              .groupBy(
-                assignments.variantId,
-                assignments.source,
-                sql`${firstTouches.visitorId} is not null`,
-                firstTouches.referrer,
-              )
-          ).map((row) => ({
-            ...row,
-            value: row.touched
-              ? referrerSource(row.referrer)
-              : (row.source ?? "unknown"),
-          }));
+        : segment === "country"
+          ? (
+              await db
+                .select({
+                  variantId: assignments.variantId,
+                  country: assignments.country,
+                  ...counts,
+                })
+                .from(assignments)
+                .where(eq(assignments.experimentId, id))
+                .groupBy(assignments.variantId, assignments.country)
+            ).map((row) => ({ ...row, value: row.country ?? "unknown" }))
+          : // The first touch (PRD 44), else the source stored at assignment
+            // from the browser's referrer (PRD 53). Both read the same
+            // referrer, so they agree once the first touch is stored.
+            (
+              await db
+                .select({
+                  variantId: assignments.variantId,
+                  source: assignments.source,
+                  touched: sql<boolean>`${firstTouches.visitorId} is not null`,
+                  referrer: firstTouches.referrer,
+                  ...counts,
+                })
+                .from(assignments)
+                .leftJoin(
+                  firstTouches,
+                  eq(firstTouches.visitorId, assignments.visitorId),
+                )
+                .where(eq(assignments.experimentId, id))
+                .groupBy(
+                  assignments.variantId,
+                  assignments.source,
+                  sql`${firstTouches.visitorId} is not null`,
+                  firstTouches.referrer,
+                )
+            ).map((row) => ({
+              ...row,
+              value: row.touched
+                ? referrerSource(row.referrer)
+                : (row.source ?? "unknown"),
+            }));
     const totals = new Map<string, Map<string, Sum>>();
     for (const row of rows) {
       const group = totals.get(row.value) ?? new Map<string, Sum>();
@@ -715,7 +728,11 @@ export function createExperiments(
       group.set(row.variantId, sum);
       totals.set(row.value, group);
     }
-    const values: readonly string[] = experimentSegmentValues[segment];
+    // Countries come largest first, the small ones added up (PRD 61).
+    const values: readonly string[] =
+      segment === "country"
+        ? groupCountries(totals)
+        : experimentSegmentValues[segment];
     const groups = values.flatMap((value) => {
       const group = totals.get(value);
       if (!group) return [];
@@ -1672,6 +1689,8 @@ export function createExperiments(
       device?: string | null;
       /** The browser's referrer, for a first visit with no first touch yet. */
       referrer?: string | null;
+      /** ISO code from the proxy's country header (PRD 61); null without it. */
+      country?: string | null;
     }): Promise<ExperimentAssignment[]> {
       const ids = [...new Set(input.experimentIds)];
       if (!ids.length) return [];
@@ -1777,13 +1796,19 @@ export function createExperiments(
             ? (input.device ?? null)
             : context === "source"
               ? visitorSource
-              : null;
+              : context === "country"
+                ? (input.country ?? null)
+                : null;
         // One query for everyone and, when learning per audience, the
         // visitor's own audience; a split test needs no numbers.
         const audience =
           context && value
             ? eq(
-                context === "device" ? assignments.device : assignments.source,
+                context === "device"
+                  ? assignments.device
+                  : context === "source"
+                    ? assignments.source
+                    : assignments.country,
                 value,
               )
             : undefined;
@@ -1810,6 +1835,7 @@ export function createExperiments(
             userId,
             device: input.device ?? null,
             source: visitorSource,
+            country: input.country ?? null,
             assignedAt: now(),
           })
           .onConflictDoNothing({

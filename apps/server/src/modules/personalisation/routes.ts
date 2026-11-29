@@ -20,6 +20,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { publicLimit } from "../experiments/routes.js";
 import { ensureVisitor } from "../experiments/visitor.js";
 import type { PageRules } from "./service.js";
@@ -35,6 +36,8 @@ export function pageRuleRoutes(
   rules: PageRules,
   env: Pick<Environment, "NODE_ENV">,
   limits: { limit: number; windowMs: number } = publicLimit,
+  // The proxy's country header named in Site settings (PRD 61).
+  countryHeader?: CountryHeader,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -73,7 +76,7 @@ export function pageRuleRoutes(
         responses: {
           200: {
             description:
-              "Shows a finished page test's variant to one device or source, replacing any rule for that audience; returns the test's rules",
+              "Shows a finished page test's variant to one device, source or country, replacing any rule for that audience; returns the test's rules",
             content: json(pageRuleListSchema),
           },
           400: errorResponse("The test or variant can't be shown this way"),
@@ -141,6 +144,7 @@ export function pageRuleRoutes(
             admin: opensAdmin(session?.user.role),
             device: deviceClass(headers.get("user-agent")),
             referrer: body.referrer,
+            country: await visitorCountry(headers, countryHeader),
           }),
           200,
         );

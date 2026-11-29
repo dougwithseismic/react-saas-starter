@@ -26,6 +26,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { formatDate } from "../billing/copy";
 import { redirectsOptions, siteKey, siteSettingsOptions } from "./queries";
+import { CountryCard } from "./site-country";
 import { LanguagesCard } from "./site-languages";
 
 const fields = [
@@ -376,6 +377,7 @@ export default function AdminSiteSettingsPage() {
           />
         )}
         <LanguagesCard />
+        <CountryCard />
         <Redirects />
       </SettingsPage>
     </div>

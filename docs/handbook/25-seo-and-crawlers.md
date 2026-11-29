@@ -40,6 +40,7 @@ image.
 | Share image | `og:image` and `twitter:image` on every page; a `/path` is made absolute | each page gets its own drawn card |
 | Google Search Console | a `google-site-verification` meta tag on every page; a pasted tag is reduced to its token. To verify by DNS instead, see [Running the content roadmap](content-roadmap) | no tag |
 | Extra robots.txt lines | appended after the standard rules | the standard rules only |
+| Country header (the Countries card, PRD 61) | read by the server on experiment assignment and audience rules, never sent to the browser; see [Turn on country targeting](experiments#turn-on-country-targeting) | visitors' countries aren't recorded |
 
 The screen shows a live link preview as you type, and saving clears the rendered pages so the
 change shows at once.

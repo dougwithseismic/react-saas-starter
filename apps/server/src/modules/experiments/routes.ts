@@ -33,6 +33,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { type CountryHeader, visitorCountry } from "./country.js";
 import type { Experiments } from "./service.js";
 import { ensureVisitor } from "./visitor.js";
 
@@ -55,6 +56,8 @@ export function experimentRoutes(
   experiments: Experiments,
   env: Pick<Environment, "NODE_ENV">,
   limits: { limit: number; windowMs: number } = publicLimit,
+  // The proxy's country header named in Site settings (PRD 61).
+  countryHeader?: CountryHeader,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -118,6 +121,7 @@ export function experimentRoutes(
           admin: who.admin,
           device: deviceClass(c.req.header("user-agent")),
           referrer: body.referrer,
+          country: await visitorCountry(c.req.raw.headers, countryHeader),
         });
         c.header("Cache-Control", "no-store");
         return c.json({ assignments }, 200);
@@ -454,7 +458,7 @@ export function experimentRoutes(
         responses: {
           200: {
             description:
-              "The results split by device (from the user agent at assignment) or by where visitors first came from (search, social, direct, other), each group with the same per-variant numbers as the whole test and whether every arm has enough visitors to read",
+              "The results split by device (from the user agent at assignment), by where visitors first came from (search, social, direct, other), or by country (from the proxy header named in Site settings; small countries added up as other), each group with the same per-variant numbers as the whole test and whether every arm has enough visitors to read",
             content: json(experimentSegmentResultsSchema),
           },
           404: errorResponse("No such experiment"),

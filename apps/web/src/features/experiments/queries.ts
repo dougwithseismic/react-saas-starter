@@ -132,7 +132,12 @@ export const rewardCopy: Record<
     line: "Favours the variant that brings in the most money per visitor, from each new customer's first payment (after tax).",
   },
 };
-export const contextOptions = ["everyone", "device", "source"] as const;
+export const contextOptions = [
+  "everyone",
+  "device",
+  "source",
+  "country",
+] as const;
 export type ContextOption = (typeof contextOptions)[number];
 export const contextOption = (context: ExperimentContext): ContextOption =>
   context ?? "everyone";
@@ -151,6 +156,10 @@ export const contextCopy: Record<
   source: {
     label: "Source",
     line: "Learns a best variant for visitors from search, social, other sites and direct, each splitting its own visitors until every variant has enough of them.",
+  },
+  country: {
+    label: "Country",
+    line: "Learns a best variant for each country, from the country header named in Site settings. Visitors without one learn from everyone.",
   },
 };
 

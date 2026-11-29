@@ -1,26 +1,30 @@
 import { z } from "zod";
+import { countryCodes, countryName, isCountryCode } from "./countries.js";
 import { experimentSegmentLabel } from "./experiments.js";
 import { pageContentSchema } from "./pages.js";
 
 // Personalisation (PRD 49): show a tested variant to one audience without
 // running the test. The audiences are the ones the By audience panel reads
-// (PRD 44), without "unknown".
+// (PRD 44), without "unknown", plus any country (PRD 61), by its code.
 export const pageRuleAudiences = {
   device: ["desktop", "phone", "tablet"],
   source: ["search", "social", "direct", "other"],
+  country: countryCodes,
 } as const;
-export const pageRuleSegmentSchema = z.enum(["device", "source"]);
+export const pageRuleSegmentSchema = z.enum(["device", "source", "country"]);
 export type PageRuleSegment = z.infer<typeof pageRuleSegmentSchema>;
 
 /** Whether a value is an audience of the segment ("unknown" never is). */
 export function isPageRuleAudience(segment: PageRuleSegment, value: string) {
+  if (segment === "country") return isCountryCode(value);
   return (pageRuleAudiences[segment] as readonly string[]).includes(value);
 }
 
-/** "phones", "search visitors": how an audience reads in a sentence. */
+/** "phones", "search visitors", "visitors in Germany": an audience in a sentence. */
 export function pageRuleAudienceName(segment: PageRuleSegment, value: string) {
   if (segment === "device")
     return `${(experimentSegmentLabel[value] ?? value).toLowerCase()}s`;
+  if (segment === "country") return `visitors in ${countryName(value)}`;
   return value === "other" ? "visitors from other sites" : `${value} visitors`;
 }
 
@@ -54,7 +58,7 @@ export const pageRuleCreateSchema = z
     value: z.string().min(1).max(40),
   })
   .refine((input) => isPageRuleAudience(input.segment, input.value), {
-    message: "Pick a device or a source",
+    message: "Pick a device, a source or a country",
     path: ["value"],
   });
 export type PageRuleCreate = z.infer<typeof pageRuleCreateSchema>;

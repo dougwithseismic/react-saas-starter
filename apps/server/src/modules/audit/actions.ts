@@ -153,6 +153,12 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/languages",
     action: "site.languages_updated",
   },
+  // Country targeting (PRD 61): the header the proxy's country comes in.
+  {
+    method: "PUT",
+    path: "/api/admin/site/country",
+    action: "site.country_updated",
+  },
   {
     method: "POST",
     path: "/api/admin/pages/{pageId}/translations",

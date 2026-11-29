@@ -22,7 +22,8 @@ export const pageRules = pgTable(
     pageId: text("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
-    // device or source, with values as in the test's By audience panel.
+    // device, source or country (PRD 61), with values as in the test's By
+    // audience panel; a country is its uppercase ISO code.
     segment: text("segment").notNull(),
     value: text("value").notNull(),
     content: jsonb("content").notNull(),
