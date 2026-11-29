@@ -116,3 +116,11 @@ export const experimentAssignments = pgTable(
       .where(sql`${t.userId} is null`),
   ],
 );
+
+// When each scheduled job last ran (PRD 26 part B), so a job that runs once a
+// day claims its day with one conditional update, however many replicas or
+// restarts there are.
+export const jobRuns = pgTable("job_runs", {
+  name: text("name").primaryKey(),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }).notNull(),
+});

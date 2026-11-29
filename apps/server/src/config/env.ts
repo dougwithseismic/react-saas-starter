@@ -47,6 +47,13 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // Notices to admins, such as the daily email about experiments that need a
+  // decision. Shows `subject`, `body`, `url` and `name`; unset, the affiliate
+  // template is used, and with neither the notices aren't sent.
+  LOOPS_NOTICE_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // The sign-in link email. Unset, the sign-in page doesn't offer it.
   LOOPS_MAGIC_LINK_TEMPLATE_ID: z.preprocess(
     (value) => (value === "" ? undefined : value),

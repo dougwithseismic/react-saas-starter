@@ -118,6 +118,14 @@ The server decides them; the browser does no statistics.
 | `stale` | No clear winner | Running at least `staleDays` (28) days without a suggested winner |
 | `idle` | Idle draft | Draft unchanged for `idleDraftDays` (14) days |
 
+**The daily flag email** (`digest.ts`, started from `index.ts`). Checked every hour; once a day,
+from 08:00 UTC, every user with the `admin` role gets one email listing the flagged tests, most
+urgent flag first (`experimentFlagDigest` in contracts), with a link to Admin → Experiments. No
+flags, no email. The day is claimed with a conditional upsert on `job_runs` (`experiment-flags`),
+so restarts and extra replicas send it once. It uses the `notice` email kind:
+`LOOPS_NOTICE_TEMPLATE_ID`, or the affiliate template when that's unset (both show `subject`,
+`body`, `url` and `name`); with neither, nothing is sent.
+
 The leader is the winner of a completed test. Otherwise it is the arm taking traffic with the
 highest chance to be best, shown only once every such arm has a visitor. Activity covers the
 last `days` (30) UTC days, with empty days filled in.
@@ -177,7 +185,7 @@ do from its status: edit each page variant (marked "Not changed" while it still 
 "Page changed" while it is stale; the variants load when the menu opens), start, pause, resume,
 complete, apply the winner, view the page, compare variants, duplicate, and delete when it isn't
 running or paused. A row names its most urgent flag ("Traffic split is off", "Ready to call",
-"No clear winner", "Idle draft", by `flagOrder` from `dashboard.tsx`), and a started test short
+"No clear winner", "Idle draft", by `experimentFlagOrder` from contracts), and a started test short
 of its sample shows a bar under its visitors (`progress` toward `minVisitors` in every
 variant). Below the `md` breakpoint the table becomes cards (`TestCard`) with a "Sort by" menu
 and a direction button, writing the same `?sort=` and `?dir=`.
