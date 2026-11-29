@@ -137,6 +137,7 @@ stores the session on the context
 | --- | --- |
 | `modules/admin/routes.ts` | `/admin/overview`, `/admin/users`, `/admin/users/*`, `/admin/organisations`, `/admin/subscriptions` |
 | `modules/pages/routes.ts` | `/admin/pages`, `/admin/pages/*` |
+| `modules/media/routes.ts` | `/admin/media`, `/admin/media/*` (uploads are admin-only; see [Media library](media)) |
 | `modules/experiments/routes.ts` | `/admin/experiments`, `/admin/experiments/*` |
 | `modules/handbook/routes.ts` | `/admin/handbook`, `/admin/handbook.md`, `/admin/handbook/*` |
 | `modules/affiliates/access.ts` | its own check: admin session (viewers read only), or `AFFILIATES_READ_TOKEN` for read-only reports |

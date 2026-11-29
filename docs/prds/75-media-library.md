@@ -50,4 +50,47 @@ forms' file-upload field (this PRD's part B) builds on.
 
 ## Implementation Notes
 
-(after shipping)
+Part A built on `autopilot/75-media-library`. Migration `0044_media-library` adds `media_assets`
+(kind, visibility, filename, mime, bytes, width, height, alt, focus, folder, renditions,
+placeholder, colour, revision, uploaded by), after forms' `0043_form-builder`.
+
+- Storage: `modules/media/storage.ts`, an S3 adapter signed with `aws4fetch` (`S3_BUCKET`,
+  `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`
+  `virtual|path`, optional `S3_PUBLIC_URL`) or disk (`MEDIA_DIR`, default `.data/media`). A
+  half-set bucket fails at start. Keys are `<id>/<revision>/<file>`, checked against one pattern.
+- Uploads: raw body (`POST /api/admin/media?filename&folder`, replace `PUT /{id}/file`), outside
+  the 1 MB app limit, 100 MB route limit. Type by magic bytes (JPEG, PNG, WebP, AVIF, GIF, SVG,
+  PDF, MP4, WebM; HEIC, MOV, TIFF, Office files and others refused by name with what to do).
+  Images 20 MB, PDF 25 MB, video 100 MB. SVGs with scripts, handlers, foreignObject, entities or
+  outside references are refused, not cleaned. sharp: 100 MP cap, EXIF rotation, WebP at
+  320/640/960/1280/1920 below the original's width plus the original's width under 1920,
+  metadata stripped, 16 px blur placeholder and dominant colour for opaque images.
+- Serving: `GET /media/{id}/{file}`, the largest rendition at or below the width asked for;
+  `?v=<revision>` is immutable for a year, unversioned 5 minutes; Range for video and PDF; raster
+  originals only for admins (`/api/admin/media/{id}/original`). Private files get signed links
+  (for part B). Caddy and Vite proxy `/media/*`.
+- Pages keep the canonical address. `GET /api/pages` adds `media` (sizes, alt, focus, placeholder,
+  srcset by id) for the page, header, footer, running tests' variants and audience content; the
+  editor fetches `GET /api/admin/media/manifest?ids=`. `useMediaImage` renders srcset, sizes,
+  width/height, placeholder and focal point for the Image layer, section images, backgrounds and
+  the nav card, in the server render too.
+- Admin → Media: grid and list, drop or Upload with per-file progress (3 at a time), search,
+  kind filter with counts, Missing alt text, folders, details with alt, focal point, name,
+  folder, Copy address, original download, Used on (pages' drafts and published copies,
+  translations, variants, audience content, answers, share image), Replace (same kind) and
+  Delete (409 `MEDIA_IN_USE` while used).
+- Editor: Upload and Library on every image field (the picker uploads too), dropping image files
+  on the canvas inserts an Image layer where it lands; Site settings' share image has Choose from
+  library.
+- Agent tools `list_media` (read) and `set_media_alt` (write, off until enabled). Audit:
+  `media.uploaded`, `media.updated`, `media.replaced`, `media.deleted`.
+- sharp 0.35 loads in the production image (checked in a linux/amd64 `node:24-alpine` build).
+
+Open:
+- Part B (forms' private file field) is next; uploads are all public for now.
+- An admin previewing a paused test's variant sees library images without srcset or library alt
+  text: the manifest covers running tests only.
+- Answers' markdown images aren't given srcset.
+- Uploads are held in memory while processed (up to 100 MB each).
+- With `S3_PUBLIC_URL`, the bucket must not serve raster originals publicly; Railway Buckets are
+  private, so the default serves everything through the API.

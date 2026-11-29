@@ -24,7 +24,9 @@ analytics and billing stay off until their variables are set.
   (`pnpm --filter @repo/web build:ssr`) and copies `apps/web/dist-ssr`, which renders public
   pages (see [Search engines and assistants](seo-and-crawlers)). The same image runs migrations with
   `node apps/server/dist/migrate.mjs`. `HANDBOOK_DIR` points the server at another handbook
-  folder; unset, it finds `docs/handbook` above its own files.
+  folder; unset, it finds `docs/handbook` above its own files. `sharp` (the media library's image
+  resizing) ships prebuilt for linux-musl, so the alpine image needs no build tools; the image
+  makes `.data/media` for uploads kept on disk.
 - `deploy/web.Dockerfile` builds the SPA with `pnpm --filter @repo/web build`, taking
   `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` as build args, then copies `apps/web/dist`
   to `/srv` in a `caddy:2-alpine` image with `deploy/Caddyfile`.
@@ -32,7 +34,8 @@ analytics and billing stay off until their variables are set.
 
 ### Caddy
 
-`deploy/Caddyfile` proxies `/api`, `/docs/api`, `/openapi.json` and `/health` to `API_UPSTREAM`
+`deploy/Caddyfile` proxies `/api`, `/media` (uploaded files), `/docs/api`, `/openapi.json` and
+`/health` to `API_UPSTREAM`
 (default `server:4301`) and replaces `X-Forwarded-For` with the one client address it resolved.
 Files that exist in `/srv` are served from there. Every other path goes to the server with
 `X-Render-Request: 1`, which renders public pages and answers the shell for the app's paths. The
@@ -75,6 +78,17 @@ the server trusts only Caddy's address (`TRUSTED_PROXY_IPS: 172.29.71.20`). `BET
 `APP_ORIGIN` are built from `PUBLIC_HOST`.
 
 The root `compose.yaml` is for local development only: Postgres on `127.0.0.1:5433`.
+
+### Uploads
+
+The media library (see [Media library](media)) keeps files in an S3-compatible bucket when
+`S3_BUCKET` is set, with `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`
+and `S3_URL_STYLE` (`virtual` or `path`); a bucket missing any of those stops the server at
+start with their names. Unset, files go to `MEDIA_DIR` (default `.data/media`). On Railway the
+container's disk is replaced on every deploy, so set a Railway Bucket's credentials on `server`
+(`deploy/RAILWAY.md`, Uploads); in production without a bucket the server logs a warning.
+Compose mounts the `starter-production-media` volume at `MEDIA_DIR`. `S3_PUBLIC_URL` (optional)
+makes pages load files from the bucket's public address or a CDN instead of through the server.
 
 ## Where it lives
 
@@ -147,6 +161,7 @@ and `mcp.starter.withseismic.com`.
 - `NODE_ENV=production` turns on secure cookies.
 - Keep secrets out of Git. `deploy/.env` and `apps/*/.env` are not committed.
 - Keep the final stage of `deploy/server.Dockerfile` last: Railway builds the final stage.
+- On Railway, uploads need a bucket. Files written inside the container are lost on deploy.
 
 ## Check it
 

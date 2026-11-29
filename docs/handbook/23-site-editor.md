@@ -177,6 +177,10 @@ write one prop by path, like `"cards.2.title"`:
 - `ELink`: a `{ label, href }` button or link;
 - `EImage`: a `{ src, alt }` image.
 
+Images from the media library render with `srcset`, width, height, a placeholder and the focal
+point through `useMediaImage` (`kit/media.tsx`); image fields have Upload and Library, and an
+image file dropped on the canvas becomes an Image layer. See [Media library](media).
+
 All three are in `kit/editable.tsx`. `fields` drives the generated Style panel (`SchemaSettings`
 in `kit/fields.tsx`), which `features/editor/panels.tsx` attaches. Field types are `text`, `link`, `href`, `image`, `choice`, `number`,
 `toggle`, `icon` and `list` (add, reorder and remove items, with `make()` and `max`). When a
@@ -520,8 +524,9 @@ Use this when a section is plain layout, so editors can select and restyle its p
    To give a header link a mega menu, add menu items to it under Links in the Navigation's
    Style panel; removing every item makes it a plain link again. A site installed before the
    mega menu keeps its plain links until you add items or reinstall the header.
-5. Images: add files to `apps/web/public/site/` and their names to `siteImages` in
-   `kit/fields.tsx`.
+5. Images: upload them in Admin → Media or from an image field's Upload (see
+   [Media library](media)). Images every new install should ship with go in
+   `apps/web/public/site/`, with their names in `siteImages` in `kit/fields.tsx`.
 
 ### Edit a page inline
 
