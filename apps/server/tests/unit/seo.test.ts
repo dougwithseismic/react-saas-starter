@@ -5,6 +5,8 @@ import {
   headHtml,
   sitePageStructuredData,
   siteSettingsInputSchema,
+  siteTemplate,
+  templateContent,
 } from "@repo/contracts";
 import { Hono } from "hono";
 import {
@@ -176,6 +178,66 @@ test("structured data follows what the page is and holds", () => {
     ["BreadcrumbList", "FAQPage"],
   );
   assert.deepEqual(types("not-found", content("Hero")), []);
+});
+
+test("use-case and integration pages describe their demo steps and related pages (PRD 55)", () => {
+  const page = siteTemplate.find(
+    (entry) => entry.slug === "use-cases/pricing-page-tests",
+  );
+  assert.ok(page);
+  const data = sitePageStructuredData({
+    origin,
+    slug: page.slug,
+    title: page.title,
+    description: page.description,
+    content: templateContent(page),
+  });
+  assert.deepEqual(
+    data.map((entry) => entry["@type"]),
+    ["BreadcrumbList", "FAQPage", "HowTo", "ItemList"],
+  );
+  const howTo = data.find((entry) => entry["@type"] === "HowTo") as {
+    url: string;
+    step: { position: number; name: string; text: string }[];
+  };
+  assert.equal(howTo.url, `${origin}/use-cases/pricing-page-tests`);
+  assert.ok(howTo.step.length >= 3);
+  assert.equal(howTo.step[0]?.position, 1);
+  assert.ok(howTo.step.every((step) => step.name && step.text));
+  const list = data.find((entry) => entry["@type"] === "ItemList") as {
+    itemListElement: { position: number; url: string }[];
+  };
+  assert.equal(list.itemListElement.length, 3);
+  assert.ok(
+    list.itemListElement.every((item) =>
+      item.url.startsWith(`${origin}/use-cases/`),
+    ),
+  );
+  // Steps and cards with nothing in them add nothing.
+  assert.deepEqual(
+    sitePageStructuredData({
+      origin,
+      slug: "x",
+      title: "T",
+      description: "D",
+      content: {
+        ROOT: { type: { resolvedName: "Page" }, props: {}, nodes: ["a", "b"] },
+        a: {
+          type: { resolvedName: "DemoSteps" },
+          props: { steps: [] },
+          nodes: [],
+        },
+        b: {
+          type: { resolvedName: "SolutionCards" },
+          props: {
+            cards: [{ title: "Off site", link: { href: "https://x.com" } }],
+          },
+          nodes: [],
+        },
+      },
+    }).map((entry) => entry["@type"]),
+    ["BreadcrumbList"],
+  );
 });
 
 test("head HTML escapes values and keeps JSON-LD from closing its script", () => {

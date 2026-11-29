@@ -57,6 +57,11 @@ export const siteBlockNames = [
   "CustomerStory",
   // Long-form writing (PRD 39)
   "Article",
+  // Use-case and integration pages (PRD 55)
+  "SolutionHero",
+  "SolutionPoints",
+  "DemoSteps",
+  "SolutionCards",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 

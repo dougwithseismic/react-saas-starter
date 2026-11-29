@@ -18,6 +18,12 @@ import { Alternatives, Comparison } from "./blocks/compare";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
 import { pageBlocks } from "./blocks/pages";
+import {
+  DemoSteps,
+  SolutionCards,
+  SolutionHero,
+  SolutionPoints,
+} from "./blocks/solutions";
 import { CustomerStory } from "./blocks/story";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/rethink-sans";
@@ -39,6 +45,11 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   CustomerStory: CustomerStory as UserComponent<never>,
   // Long-form writing (PRD 39)
   Article: Article as UserComponent<never>,
+  // Use-case and integration pages (PRD 55)
+  SolutionHero: SolutionHero as UserComponent<never>,
+  SolutionPoints: SolutionPoints as UserComponent<never>,
+  DemoSteps: DemoSteps as UserComponent<never>,
+  SolutionCards: SolutionCards as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {

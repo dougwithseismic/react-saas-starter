@@ -12,18 +12,20 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Screen | What you do there |
 | --- | --- |
 | Overview | Counts of people, revenue and content, each linking to its screen, and the tests running or ready to call |
+| Setup | What's switched on and what's left (basics, payments, email, sign-in, site and agents), with the next step for each |
 | Users | Search users, see their organisations and sessions, change roles, impersonate, ban, end sessions |
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
 | Pages | Create, edit, publish and delete site pages; install the site template |
 | Site settings | Site name, summary, share image, Search Console tag, extra robots lines, redirects |
+| Alerts | Where alerts go (Slack or any HTTPS webhook), which events send one, and recent deliveries |
 | Answers | Write and publish answers; manage authors and topics |
 | Analytics | Traffic, bounces, events and the content report |
 | Audience | Subscribers, enquiries and downloads |
 | Experiments | The test dashboard, new tests and results |
 | Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |
 | Docs | Your team's internal notes on the codebase |
-| Agents | Agent tools: switch them on or off, read their calls, run one yourself |
+| Agents | Agent tools: set each one Off, Approval or On, approve or decline proposals, read their calls, run one yourself |
 | Audit | Every admin change, newest first |
 
 ⌥1 to ⌥9 switch to the first nine screens. Search, page and the selected row live in the address, so you can share a link to exactly what you're looking at. The menu at the top left also switches the theme.
@@ -51,6 +53,20 @@ From a user's panel in Admin → Users:
 - **Sign out everywhere**, or end one session.
 
 None of these appear on your own account.
+
+## Alerts
+
+Admin → Alerts posts the moments that need an admin to one Slack incoming webhook or any HTTPS webhook. Nothing is sent until you save a webhook. Each event is on until you switch it off:
+
+| Event | When |
+| --- | --- |
+| A test is ready to call | A running test has a winner on the dashboard |
+| A test reached its scheduled stop | A test stops on its end date |
+| Someone applied to be an affiliate | A new affiliate application arrives |
+| An agent is waiting for approval | An agent's call to a tool in Approval mode is queued |
+| A customer's payment failed | Stripe reports a failed invoice payment |
+
+Each moment is sent once. A failed post is retried after 1 minute, 5 minutes, 30 minutes and 2 hours; after five attempts it's marked failed with the webhook's answer, and you can retry it from the list of the last 20 deliveries. **Send a test** checks the webhook. The webhook address is treated as a secret: it's only ever shown masked, and the audit log leaves it out.
 
 ## The audit log
 

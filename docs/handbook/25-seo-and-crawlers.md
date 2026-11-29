@@ -58,7 +58,10 @@ Structured data by page:
 - every other page: `BreadcrumbList`;
 - a page with an FAQ block (`FaqList`): `FAQPage` with its questions and answers;
 - a page with the pricing block (`PricingPlans`): `SoftwareApplication` with an `Offer` per plan
-  from `packages/contracts/src/billing.ts`.
+  from `packages/contracts/src/billing.ts`;
+- a page with demo steps (`DemoSteps`): `HowTo` with a `HowToStep` per step (PRD 55);
+- a page with related-page cards (`SolutionCards`): `ItemList` of the cards that link inside the
+  site (PRD 55).
 
 ## How it works
 

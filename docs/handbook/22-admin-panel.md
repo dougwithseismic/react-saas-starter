@@ -255,7 +255,7 @@ heading (`headingId` turns a heading into its anchor), and cover it in
 
 **Alerts.** Admin → Alerts (`features/admin/alerts.tsx`, `/admin/alerts`) posts the moments that
 need an admin to one Slack incoming webhook or any HTTPS webhook. Until a webhook is saved nothing
-is queued. Four events, each on until it's switched off (`muted` in `alert_settings`):
+is queued. Five events, each on until it's switched off (`muted` in `alert_settings`):
 
 | Event | Raised by | Sent once per |
 | --- | --- | --- |

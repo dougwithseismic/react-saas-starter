@@ -110,7 +110,9 @@ test("a case study shows its figures, chapters and quote", async ({ page }) => {
     await expect(
       page.getByRole("heading", { level: 2, name: chapter }),
     ).toBeVisible();
-  await expect(page.getByText("Railway", { exact: true })).toBeVisible();
+  await expect(
+    page.locator("#main-content").getByText("Railway", { exact: true }),
+  ).toBeVisible();
   await expect(page.locator("blockquote")).toContainText("never with a deploy");
   // Only the editor says a story is waiting for approval.
   await expect(page.getByRole("status")).toHaveCount(0);
