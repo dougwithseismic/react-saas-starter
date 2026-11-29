@@ -75,6 +75,7 @@ import {
   experimentOptions,
   keyIndex,
   percent,
+  scheduleCopy,
   signedPercent,
   statusCopy,
 } from "../experiments/queries";
@@ -567,6 +568,12 @@ function TestCard({
               <dd>{durationCopy(test.startedAt, test.endedAt)}</dd>
             </div>
           )}
+          {scheduleCopy(test) && (
+            <div className="flex gap-1">
+              <dt className="sr-only">Schedule</dt>
+              <dd>{scheduleCopy(test)}</dd>
+            </div>
+          )}
           <div className="flex gap-1">
             <dt className="sr-only">Updated</dt>
             <dd>Updated {relativeTime(test.updatedAt)}</dd>
@@ -941,7 +948,18 @@ export default function AdminExperimentsPage() {
                           : "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums max-xl:hidden">
-                        {durationCopy(experiment.startedAt, experiment.endedAt)}
+                        {experiment.status === "draft" && experiment.startsAt
+                          ? scheduleCopy(experiment)
+                          : durationCopy(
+                              experiment.startedAt,
+                              experiment.endedAt,
+                            )}
+                        {experiment.status === "running" &&
+                          experiment.endsAt && (
+                            <span className="block text-(--fr-text-muted)">
+                              {scheduleCopy(experiment)}
+                            </span>
+                          )}
                       </TableCell>
                       <TableCell
                         className="text-right text-muted-foreground max-lg:hidden"

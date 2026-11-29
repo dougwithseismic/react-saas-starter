@@ -168,6 +168,9 @@ export const experimentSummarySchema = z.object({
   winnerVariantId: z.string().nullable(),
   startedAt: z.string().nullable(),
   endedAt: z.string().nullable(),
+  /** When a draft starts by itself, and when a running test pauses (PRD 43). */
+  startsAt: z.string().nullable(),
+  endsAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -184,6 +187,10 @@ export const experimentListSchema = z.object({
 });
 export type ExperimentList = z.infer<typeof experimentListSchema>;
 
+// A scheduled start or stop (PRD 43): an instant with its offset, or null
+// to clear it. The server runs the schedule every few minutes.
+const experimentScheduleTime = z.iso.datetime({ offset: true }).nullable();
+
 export const experimentCreateSchema = z.object({
   name: z.string().trim().min(1).max(experimentLimits.name),
   hypothesis: z.string().trim().max(experimentLimits.hypothesis).default(""),
@@ -193,10 +200,13 @@ export const experimentCreateSchema = z.object({
   allocation: experimentAllocationSchema.default("split"),
   /** Start from a template: a page test whose Variant B is already changed. */
   template: experimentTemplateInputSchema.optional(),
+  startsAt: experimentScheduleTime.optional(),
+  endsAt: experimentScheduleTime.optional(),
 });
 export type ExperimentCreate = z.input<typeof experimentCreateSchema>;
 
-// Variants can change only while the experiment is a draft.
+// Variants can change only while the experiment is a draft. The start can
+// change only while it's a draft too; the stop until it's completed.
 export const experimentUpdateSchema = z
   .object({
     name: z.string().trim().min(1).max(experimentLimits.name),
@@ -204,6 +214,8 @@ export const experimentUpdateSchema = z
     goal: experimentGoalSchema,
     allocation: experimentAllocationSchema,
     variants: experimentVariantsInputSchema,
+    startsAt: experimentScheduleTime,
+    endsAt: experimentScheduleTime,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Nothing to change");
@@ -339,18 +351,29 @@ export const dashboardLimits = {
 // winner: a variant is ready to call. srm: traffic doesn't match the
 // weights. stale: no winner after staleDays. idle: a draft untouched for
 // idleDraftDays.
-export const experimentFlagSchema = z.enum(["winner", "srm", "stale", "idle"]);
+export const experimentFlagSchema = z.enum([
+  "winner",
+  "srm",
+  "stale",
+  "idle",
+  "ended",
+  "late",
+]);
 export type ExperimentFlag = z.infer<typeof experimentFlagSchema>;
 /** Most urgent first: a broken split makes every other number suspect. */
 export const experimentFlagOrder: ExperimentFlag[] = [
   "srm",
+  "late",
   "winner",
+  "ended",
   "stale",
   "idle",
 ];
 export const experimentFlagTitle: Record<ExperimentFlag, string> = {
   srm: "Traffic split is off",
+  late: "Scheduled start didn't happen",
   winner: "Ready to call",
+  ended: "Stopped on schedule",
   stale: "No clear winner",
   idle: "Idle draft",
 };

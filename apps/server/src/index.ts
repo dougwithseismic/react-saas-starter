@@ -134,6 +134,22 @@ async function sendFlagDigest() {
 void sendFlagDigest();
 const digests = setInterval(sendFlagDigest, 60 * 60 * 1000);
 digests.unref();
+// Scheduled starts and stops (PRD 43), every five minutes.
+async function runSchedule() {
+  try {
+    const done = await experiments.runSchedule();
+    if (done.started || done.stopped)
+      logger.info(done, "Experiment schedule applied");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "The experiment schedule failed",
+    );
+  }
+}
+void runSchedule();
+const schedule = setInterval(runSchedule, 5 * 60 * 1000);
+schedule.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
@@ -141,6 +157,7 @@ async function shutdown() {
   clearInterval(approvals);
   clearInterval(pruning);
   clearInterval(digests);
+  clearInterval(schedule);
   server.close(async () => {
     await analytics.shutdown();
     await pool.end();

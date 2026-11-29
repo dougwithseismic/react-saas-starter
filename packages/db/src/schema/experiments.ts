@@ -36,6 +36,10 @@ export const experiments = pgTable(
     winnerVariantId: text("winner_variant_id"),
     startedAt: at("started_at"),
     endedAt: at("ended_at"),
+    // A draft starts by itself at starts_at; a running test pauses at
+    // ends_at (PRD 43).
+    startsAt: at("starts_at"),
+    endsAt: at("ends_at"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),

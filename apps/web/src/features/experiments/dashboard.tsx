@@ -14,13 +14,22 @@ import {
 } from "@repo/contracts";
 import { Badge, ChanceMeter, cn, SeriesSwatch, Sparkline } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Hourglass, PencilLine, Scale, Trophy } from "lucide-react";
+import {
+  AlarmClockOff,
+  ArrowRight,
+  CalendarCheck,
+  Hourglass,
+  PencilLine,
+  Scale,
+  Trophy,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import {
   count,
   durationCopy,
   keyIndex,
   percent,
+  scheduleTime,
   shortDay,
   signedPercent,
 } from "./queries";
@@ -141,6 +150,18 @@ function flagCopy(flag: ExperimentFlag, test: ExperimentInsight) {
         icon: Hourglass,
         title: flagTitle.stale,
         detail: `Running for ${daysSince(test.startedAt)} days without a winner. The difference may be too small to detect; consider ending it and testing something bolder.`,
+      };
+    case "late":
+      return {
+        icon: AlarmClockOff,
+        title: flagTitle.late,
+        detail: `It was set to start ${test.startsAt ? scheduleTime(test.startsAt) : "earlier"}, but couldn't: publish the page (and, for a block test, every arm), or end the other test on it. It starts on its own once it can.`,
+      };
+    case "ended":
+      return {
+        icon: CalendarCheck,
+        title: flagTitle.ended,
+        detail: `Paused at ${test.endsAt ? scheduleTime(test.endsAt) : "its scheduled stop"}, as planned. Complete it with a winner, or resume it to keep counting.`,
       };
     case "idle":
       return {
