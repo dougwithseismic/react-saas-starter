@@ -6,7 +6,10 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
 
 ## Needs you
 
-- **Stripe live keys**, when you're ready to take real money.
+- **Stripe keys**: production has none yet, so checkout is off (Admin → Setup says so). Set
+  `STRIPE_SECRET_KEY` (test mode first), `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` and, after adding
+  the endpoint `/api/billing/webhook` in Stripe, `STRIPE_WEBHOOK_SECRET` on Railway's server
+  service. Switch to live keys when you're ready to take real money.
 - **Email (Loops)**: production has no Loops settings yet, so no email goes out. Set
   `LOOPS_API_KEY` on Railway's server service, then the templates (variables in
   `docs/handbook/12-email.md` and `27-audience.md`): the three auth ones, the audience's
@@ -119,8 +122,9 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 
 Built by the lead, one at a time, in this order.
 
-- [~] PRD 47 — Setup checklist in the admin panel (building since 2026-11-29, lead, no migration)
-- [ ] PRD 48 — Alerts to Slack when something needs an admin (migration 0025)
+- [x] PRD 47 — Setup checklist in the admin panel (live 2026-11-29, d27ed62, no migration)
+- [~] PRD 48 — Alerts to Slack when something needs an admin (building since 2026-11-29, lead,
+  migration 0025)
 - [ ] PRD 49 — Show a variant to a segment without testing (migration 0026)
 - [ ] PRD 50 — Hydrate the server-rendered site instead of replacing it (no migration)
 

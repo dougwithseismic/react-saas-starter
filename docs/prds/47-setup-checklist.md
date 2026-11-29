@@ -27,4 +27,20 @@ find out why emails don't send or checkout says billing is off.
 
 ## Implementation Notes
 
-Filled in after shipping.
+Live 2026-11-29 as d27ed62 (PR #28). No migration.
+
+- `GET /api/admin/setup` (`apps/server/src/modules/setup/`) behind `requireAdmin`, so viewers read
+  it like the rest of the panel; DTOs in `packages/contracts/src/setup.ts`. Fourteen items in six
+  groups (Basics, Payments, Email, Sign-in, Site, Agents); seven can be "needed" (address, database,
+  passkey, Stripe, Stripe webhook, account emails, marketing site), the rest are optional.
+- Each item has a detail, what it unlocks, the next step and a handbook slug plus `headingId`
+  anchor. Secrets are reported as set or not; Stripe mode comes from the key prefix
+  (`sk_`/`rk_live_`). The webhook counts as done only once a `billing_events` row exists.
+- A viewer is never told their passkey is needed (`checklist(userId, role)`).
+- Web: `features/admin/setup.tsx` (summary ring, "Next up", grouped lists, env names as code,
+  Check again) and a "Finish setting up" link on the overview while anything needed is left.
+- Found while building: Stripe price ids parse to arrays, so an empty list first counted as set.
+- Tests: `tests/integration/setup.test.ts` (401/403, statuses, test vs live, no secret values,
+  viewer) and `tests/e2e/setup.spec.ts` (desktop and mobile).
+- Production, read through the demo viewer: 5 of 14 done; needed: Stripe key, Stripe webhook,
+  Loops. Production has no Stripe key at all (moved to Needs you).
