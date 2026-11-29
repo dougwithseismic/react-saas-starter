@@ -94,9 +94,10 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 - [x] PRD 41 — Content loose ends: 301s for answer, topic and author slugs, changelog RSS, falling
   traffic in the stale flag, a next step on every answer, handbook recipes (Search Console DNS,
   assistant mentions, checklist to Admin map) (live 2026-11-29, 3d36b17, migration 0019)
-- [~] PRD 39 — Long-form writing: an Article block with Markdown in the page editor (building since
-  2026-11-29, lead, ports 5300/5301, DBs `starter_art_*`, no migration expected)
-- [ ] PRD 40 — Public product docs at `/docs` on the site, from `docs/public/`
+- [x] PRD 39 — Long-form writing: an Article block with Markdown in the page editor (live 2026-11-29,
+  1657c38, no migration)
+- [~] PRD 40 — Public product docs at `/docs` on the site, from `docs/public/` (building since
+  2026-11-29, lead, ports 5400/5401, DBs `starter_docs_*`; the API reference moves to `/docs/api`)
 - [ ] PRD 42 — Follow-up sequence: a Loops event on confirm with the source, "Email me this" on
   tools (emails need the Loops template ids, see Needs you)
 

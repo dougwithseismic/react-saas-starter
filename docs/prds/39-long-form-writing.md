@@ -43,3 +43,8 @@ Built 2026-11-29 by the lead.
 - Tests: `apps/web/tests/article.test.tsx` (server render: h1, heading ids, contents links, table,
   no script), `e2e/article.spec.ts` (contents beside or folded, raw HTML ignored, typing shows on
   the canvas and autosaves), `apps/server/tests/unit/pages.test.ts` (the Markdown limit).
+
+Production (2026-11-29, 1657c38): web and server deployed; a guarded script inserted
+`guides/write-an-article` and `guides/get-found` and added their cards to the untouched `guides`
+page. Both serve the h1, heading ids, "On this page" and the table in the first response; the
+sitemap lists both and `llms-full.txt` carries the article text.
