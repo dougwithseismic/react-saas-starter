@@ -72,6 +72,7 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       S3_REGION: ${S3_REGION:-}
       S3_URL_STYLE: ${S3_URL_STYLE:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
     volumes:
       - starter-production-media:/workspace/.data/media

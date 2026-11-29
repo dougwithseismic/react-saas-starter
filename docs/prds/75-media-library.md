@@ -86,11 +86,46 @@ placeholder, colour, revision, uploaded by), after forms' `0043_form-builder`.
   `media.uploaded`, `media.updated`, `media.replaced`, `media.deleted`.
 - sharp 0.35 loads in the production image (checked in a linux/amd64 `node:24-alpine` build).
 
+After review (PR #57):
+- Production storage guard: with `NODE_ENV=production`, uploads and replacements answer 503
+  `MEDIA_STORAGE_NOT_SET_UP` ("Media storage isn't set up", and what to set) unless a complete
+  bucket or an explicit `MEDIA_DIR` is set. The server still starts and serves the site; a
+  half-set bucket no longer stops it either. `GET /api/admin/media` returns `storage`, the Media
+  page shows "Media storage needs setting up" (no upload, drop or replace; a warning over files
+  kept before), the picker hides Upload, and Admin → Setup has a "Media storage" item.
+  `S3_FORCE_PATH_STYLE=true` is accepted as `S3_URL_STYLE=path`; Railway's virtual-hosted and
+  path-style addresses are tested. `deploy/RAILWAY.md` lists the variables.
+- `HEAD` on `/media/{id}/{file}` and `/api/admin/media/{id}/original` answers with headers only and
+  never opens the file or the bucket stream.
+- `/api/admin/media/{id}/original` is admin-only (viewers 403); the details panel hides the
+  download for viewers.
+- SVG check: elements with a namespace prefix and character references inside a tag are refused.
+  `S3_PUBLIC_URL` is used only for WebP sizes and videos; SVGs and PDFs always go through `/media`
+  with their headers.
+- Delete guard: also downloads (address, description), forms (drafts and published), authors
+  (photo, bio, links), answers' translations and next step, sources and pending agent revision,
+  pending page edits, and pending agent tool calls within their expiry. Not searched: profile
+  pictures, organisation logos, audit, analytics, alerts.
+- Uploads are read by `readUpload`: a `Content-Length` over 100 MB is refused at once, and one over
+  the type's limit once the first 4 KB tell the type (413), before the rest is read; without a
+  length, reading stops at the limit. `bodyLimit` is gone (it buffered chunked bodies whole). At
+  most two images are decoded at once.
+- The canonical address is `/media/<id>/original.<ext>` for every kind (raster images serve their
+  largest WebP there), so replacing an image never shrinks an embed.
+- A failed write waits for every write to settle before cleaning up. A PDF must start with
+  `%PDF-` (after at most a BOM and blank space). Animated GIFs and WebPs get one animated WebP
+  rendition without metadata.
+- Replace removes the old revision's files after 10 minutes (an in-process timer; deleting the
+  asset removes them at once; a restart in between leaves them in storage, unreachable).
+
 Open:
 - Part B (forms' private file field) is next; uploads are all public for now.
 - An admin previewing a paused test's variant sees library images without srcset or library alt
   text: the manifest covers running tests only.
 - Answers' markdown images aren't given srcset.
-- Uploads are held in memory while processed (up to 100 MB each).
-- With `S3_PUBLIC_URL`, the bucket must not serve raster originals publicly; Railway Buckets are
-  private, so the default serves everything through the API.
+- An accepted upload is still held in memory while processed (up to its kind's limit).
+- Metadata is kept on files served as uploaded: SVG (comments, `<metadata>`), PDF (author,
+  document info), MP4 and WebM (tags, possibly a location). The handbook says so.
+- With `S3_PUBLIC_URL`, the bucket must serve only `*.webp` and video originals; Railway Buckets
+  are private, so the default serves everything through the API.
+- Replaced files orphaned by a restart within the 10 minutes aren't swept.

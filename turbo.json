@@ -52,6 +52,7 @@
         "S3_SECRET_ACCESS_KEY",
         "S3_REGION",
         "S3_URL_STYLE",
+        "S3_FORCE_PATH_STYLE",
         "S3_PUBLIC_URL",
         "GOOGLE_CLIENT_ID",
         "GOOGLE_CLIENT_SECRET",

@@ -99,8 +99,8 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
-| `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, they're written inside the container and lost on the next deploy; the server logs a warning. |
-| `S3_PUBLIC_URL` | Optional. The bucket's public address or a CDN in front of it; pages then load images from there instead of through the server. |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`, `S3_FORCE_PATH_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, the site runs but uploads are refused ("Media storage isn't set up"), and the server logs a warning. |
+| `S3_PUBLIC_URL` | Optional. The bucket's public address or a CDN in front of it; pages then load WebP sizes and videos from there instead of through the server. Not for a Railway Bucket, which is private. |
 
 ## web
 
@@ -153,18 +153,25 @@ Optional, added after deploying. Both are compiled into the SPA, so redeploy `we
 
 ## Uploads
 
-The media library (Admin → Media, and Upload in the editor's image fields) needs a bucket on Railway: the container's disk is replaced on every deploy. Create a Railway Bucket in the project, read its credentials with `railway bucket credentials --bucket <name> --json`, and set them on `server`:
+The media library (Admin → Media, and Upload in the editor's image fields) needs a bucket on Railway: the container's disk is replaced on every deploy. Until one is set, the server starts and serves the site as usual, but uploads answer 503 "Media storage isn't set up", the Media page says storage needs setting up, and Admin → Setup lists "Media storage" as missing.
+
+Create a Railway Bucket in the project, read its credentials with `railway bucket credentials --bucket <name> --json`, and set them on `server`:
 
 | Variable | From the credentials |
 | --- | --- |
 | `S3_BUCKET` | `bucketName` |
-| `S3_ENDPOINT` | `endpoint` |
+| `S3_ENDPOINT` | `endpoint` (`https://storage.railway.app`) |
 | `S3_ACCESS_KEY_ID` | `accessKeyId` |
 | `S3_SECRET_ACCESS_KEY` | `secretAccessKey` |
-| `S3_REGION` | `region` |
+| `S3_REGION` | `region` (`auto` when unset) |
 | `S3_URL_STYLE` | `urlStyle` (`virtual-hosted` is read as `virtual`; or `path`) |
+| `S3_FORCE_PATH_STYLE` | Optional. `true` is the same as `S3_URL_STYLE=path`, for guides that name it so. |
 
-Railway Buckets are private, so files are served through the server at `/media/...`, cached by browsers for a year. Any S3-compatible store works the same way (S3, R2, MinIO); set `S3_PUBLIC_URL` when it has a public address. A half-set bucket (S3_BUCKET without the endpoint or keys) stops the server at start with the missing names.
+With virtual-hosted addressing (the default) the server reaches files at `https://<bucket>.storage.railway.app/<key>`; with path style, at `https://storage.railway.app/<bucket>/<key>`. Use whichever `urlStyle` the credentials give.
+
+Railway Buckets are private, so files are served through the server at `/media/...`, cached by browsers for a year; leave `S3_PUBLIC_URL` unset. Any S3-compatible store works the same way (S3, R2, MinIO); set `S3_PUBLIC_URL` when it has a public address, and let it serve only `*.webp` files and video originals (SVGs, PDFs and raster originals always go through `/media`). A half-set bucket (`S3_BUCKET` without the endpoint or keys) no longer stops the server: uploads are refused with the missing names instead.
+
+A volume works too: mount one on `server` and set `MEDIA_DIR` to its path. In production, uploads are only kept in a folder when `MEDIA_DIR` names it.
 
 ## Client addresses
 

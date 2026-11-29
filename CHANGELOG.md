@@ -13,8 +13,12 @@
   mark its subject, and crops keep it in view. A filter lists the images still missing alt text.
 - In the page editor, every image has Upload and Library buttons, and you can drop an image file
   straight onto the page to place it where you let go.
-- Replace a file and every page shows the new one. A file in use says which pages show it, and
-  can't be deleted until it's taken off them.
+- Replace a file and every page shows the new one. A file in use says where it shows (pages,
+  answers, downloads, forms, authors, even an agent's suggestion waiting for you), and can't be
+  deleted until it's taken off them.
+- On your live site, uploads need somewhere lasting to keep them: a bucket or a storage volume.
+  Until one is set, the Media page and Admin → Setup say what to set, and the rest of the site
+  runs as usual.
 - Connected agents can list your images and write missing alt text, once you turn that on in
   Admin → Agents.
 - Try it: Admin → Media
