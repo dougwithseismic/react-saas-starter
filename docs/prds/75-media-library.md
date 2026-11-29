@@ -57,7 +57,7 @@ placeholder, colour, revision, uploaded by), after forms' `0043_form-builder`.
 - Storage: `modules/media/storage.ts`, an S3 adapter signed with `aws4fetch` (`S3_BUCKET`,
   `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`
   `virtual|path`, optional `S3_PUBLIC_URL`) or disk (`MEDIA_DIR`, default `.data/media`). A
-  half-set bucket fails at start. Keys are `<id>/<revision>/<file>`, checked against one pattern.
+  half-set bucket refuses uploads with the missing names; the server still starts. Keys are `<id>/<revision>/<file>`, checked against one pattern.
 - Uploads: raw body (`POST /api/admin/media?filename&folder`, replace `PUT /{id}/file`), outside
   the 1 MB app limit, 100 MB route limit. Type by magic bytes (JPEG, PNG, WebP, AVIF, GIF, SVG,
   PDF, MP4, WebM; HEIC, MOV, TIFF, Office files and others refused by name with what to do).
@@ -117,6 +117,15 @@ After review (PR #57):
   rendition without metadata.
 - Replace removes the old revision's files after 10 minutes (an in-process timer; deleting the
   asset removes them at once; a restart in between leaves them in storage, unreachable).
+
+Production (2026-11-30): live as 3ce74b3 (PR #57), web and server deployed from main. A Railway
+Bucket `media` in `ams` (next to the services in europe-west4) is wired to `server` by variable
+references (`${{media.BUCKET}}` and the rest), so no key was copied. From inside the production
+container a signed PUT, GET, DELETE round trip answered 200, 200 ("ok"), 204, then 404.
+`/api/admin/media` answers 401 signed out; for the demo viewer Admin → Media renders empty ("No
+files yet") and Admin → Setup shows Media storage "Done, In a bucket", with no page errors.
+Railway's credentials call the URL style `virtual-host`, which crashed the env parser before
+merge; both `virtual-host` and `virtual-hosted` now read as `virtual`.
 
 Open:
 - Part B (forms' private file field) is next; uploads are all public for now.
