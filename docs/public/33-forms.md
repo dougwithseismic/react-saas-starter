@@ -1,0 +1,49 @@
+---
+title: Forms
+summary: Build forms with steps and show/hide rules in Admin, drop them on any page, and work every answer in an inbox with the page, campaign and first visit it came from.
+section: Your site
+updated: 2026-11-29
+---
+
+Admin → Forms builds the forms your site needs: contact, lead capture, demo requests, job applications, feedback, RSVPs. Forms can have several steps and rules that show or hide questions. You don't need a form tool, and answers stay in your own database.
+
+## Build a form
+
+1. Go to Admin → Forms and choose **New form**. Pick a template (Contact, Lead capture, Demo request, Newsletter, Job application, Feedback with NPS, Event RSVP) or start blank.
+2. The **Build** tab shows the form as visitors will see it. Click any question to edit it on the right. Add questions from the palette; each new one goes in after the one you selected.
+3. Split long forms into **steps**. Visitors get a progress bar or numbered steps, and can go back without losing their answers.
+4. Add **rules** to show a question or a whole step only when an earlier answer matches. For example, show "Company size" only when "I'm buying for" is "A team". A hidden question is never required, and anything sent for it is dropped.
+5. Choose **Publish**. Edits save as you go, but visitors only see them when you publish again, so you can work on a live form safely.
+
+On the forms list, tick several forms to close, reopen, duplicate or delete them at once. Each form's menu also has **Rename**.
+
+Question types: short and long text, email, phone, number, web address, dropdown, single and multiple choice, a consent checkbox, date, rating (good for NPS), and hidden fields filled from a link (`?plan=pro`) or a fixed value. Headings and paragraphs break a form up.
+
+## Put it on a page
+
+In the page editor, open **Insert** and add a **Form** block, then choose your form in its settings. Pick a card or plain layout and a light or dark tone to suit the section. The form is in the page's HTML, so it loads instantly and search engines see it.
+
+## What happens when someone sends it
+
+- The server checks every answer against the published form. Visitors see the same messages under each question before they send.
+- They see your thank-you message, or go to a page you choose, like `/thanks`.
+- The answer lands in the form's **Submissions** inbox with the page they were on, the referring site, the campaign tags and ad click ids, the page they first landed on, the tests they were in, their device and country, and their account if they were signed in.
+
+**Spam protection is always on.** A field only bots can see, a check that the form wasn't sent faster than a person could, and a daily cap per form. Add Cloudflare Turnstile keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) on the server for an invisible human check as well. Suspect answers are kept under **Spam**, never deleted, so you can restore a real one.
+
+## Work the inbox
+
+The Submissions tab lists answers newest first. New ones are bold.
+
+- Filter by Inbox, Starred, New, Archived or Spam, choose a date range, and search across the answers.
+- Open one to see every answer and where they came from. It's marked read when you open it.
+- Select several to mark them read, star, archive, file as spam or delete.
+- Choose **Add** to file a lead from a call or an email yourself, and **Edit answers** on an open one to fix a typo or fill in what you learned later. Every question is there and none is required, but what you type must be valid (a real email, a number in range). Answers you add say who added them and aren't counted in Results.
+- Use the keyboard: `j` and `k` to move, `s` to star, `e` to archive and move on, `u` for unread, `/` to search.
+- **Export CSV** downloads the rows you're looking at, with a column per question and the source columns.
+
+## See how it converts
+
+The **Results** tab shows how many visitors saw the form, started it and sent it, for the last 7, 30 or 90 days. It shows conversion from seeing it and finishing once started, answers each day, and the sources the answers came from. Multi-step forms show where people stop between steps.
+
+Admins aren't counted, so test it signed out. To test a change against the form, choose **Submitted a form** as an A/B test's goal and pick the form. See [A/B and bandit tests](/docs/ab-and-bandit-tests).

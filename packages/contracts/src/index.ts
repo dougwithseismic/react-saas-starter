@@ -56,6 +56,7 @@ export * from "./countries.js";
 export * from "./docs.js";
 export * from "./experiment-templates.js";
 export * from "./experiments.js";
+export * from "./forms.js";
 export * from "./handbook.js";
 export * from "./languages.js";
 export * from "./layout.js";

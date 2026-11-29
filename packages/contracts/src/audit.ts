@@ -71,6 +71,17 @@ export const auditActions = {
   "webhook.secret_rolled": "Rolled a webhook's secret",
   "webhook.test_sent": "Sent a test webhook",
   "webhook.redelivered": "Redelivered a webhook",
+  // Forms (PRD 73).
+  "form.created": "Created a form",
+  "form.updated": "Edited a form",
+  "form.published": "Published a form",
+  "form.closed": "Closed a form",
+  "form.reopened": "Reopened a form",
+  "form.duplicated": "Duplicated a form",
+  "form.deleted": "Deleted a form",
+  "form.submissions_updated": "Updated form submissions",
+  "form.submission_added": "Added a form submission by hand",
+  "form.submission_edited": "Edited a form submission",
   "page_rule.created": "Showed a variant to an audience",
   "page_rule.removed": "Stopped showing a variant to an audience",
   "experiment.created": "Created an experiment",
@@ -162,6 +173,8 @@ export const auditTargetTypes = [
   "download",
   // Outbound webhooks (PRD 67).
   "webhook",
+  // Forms (PRD 73).
+  "form",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

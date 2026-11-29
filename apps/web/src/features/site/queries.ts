@@ -17,6 +17,7 @@ import {
   previewFromSearch,
   referrerHost,
 } from "../experiments/runtime";
+import { formIdsIn, publicFormOptions } from "../forms/api";
 
 export type SiteResult = (SitePage & { missing: boolean }) | null;
 
@@ -109,5 +110,11 @@ export async function loadSite(
     await queryClient
       .ensureQueryData(personaliseOptions(data.page.slug))
       .catch(() => undefined);
+  // The page's forms render with it; a missing one leaves its block empty.
+  await Promise.all(
+    formIdsIn(data?.page?.content).map((id) =>
+      queryClient.ensureQueryData(publicFormOptions(id)).catch(() => undefined),
+    ),
+  );
   return data;
 }

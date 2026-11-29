@@ -1,0 +1,501 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  analyticsWindowSchema,
+  formCreateSchema,
+  formDetailSchema,
+  formListSchema,
+  formResultsSchema,
+  formSubmitInputSchema,
+  formSubmitResultSchema,
+  formUpdateSchema,
+  okSchema,
+  publicFormSchema,
+  submissionBulkSchema,
+  submissionListQuerySchema,
+  submissionListSchema,
+  submissionSchema,
+  submissionWriteSchema,
+} from "@repo/contracts";
+import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
+import { publicFormLimit } from "../audience/routes.js";
+import type { Auth } from "../auth/auth.js";
+import { type CountryHeader, visitorCountry } from "../experiments/country.js";
+import { visitorId } from "../experiments/visitor.js";
+import type { Forms } from "./service.js";
+
+const tags = ["Forms"];
+const adminTags = ["Forms admin"];
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const notFound = { 404: errorResponse("Form not found") };
+const formParam = z.object({
+  formId: z.string().min(1).max(200),
+});
+const submissionParam = formParam.extend({
+  submissionId: z.string().min(1).max(200),
+});
+const publicParam = z.object({
+  form: z
+    .string()
+    .min(1)
+    .max(200)
+    .openapi({ description: "The form's id or slug" }),
+});
+const exportQuery = submissionListQuerySchema.omit({
+  page: true,
+  pageSize: true,
+});
+
+export function formRoutes(
+  auth: Auth,
+  forms: Forms,
+  {
+    limits = publicFormLimit,
+    countryHeader,
+  }: { limits?: typeof publicFormLimit; countryHeader?: CountryHeader } = {},
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/forms/:form/submissions", rateLimit(limits));
+  app.use("/admin/forms", requireAdmin(auth));
+  app.use("/admin/forms/*", requireAdmin(auth));
+
+  const adminRoute = <P extends string>(
+    method: "get" | "post" | "patch" | "delete",
+    path: P,
+  ) => ({ method, path, tags: adminTags, security: signedIn }) as const;
+
+  return (
+    app
+      // Public: what Form blocks read and post to.
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/forms/{form}",
+          tags,
+          request: { params: publicParam },
+          responses: {
+            200: {
+              description:
+                "A form as visitors see it: the published definition (null while it is a draft) and its status. Public.",
+              content: json(publicFormSchema),
+            },
+            ...notFound,
+          },
+        }),
+        async (c) =>
+          c.json(await forms.publicForm(c.req.valid("param").form), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/forms/{form}/submissions",
+          tags,
+          request: {
+            params: publicParam,
+            body: { required: true, content: json(formSubmitInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Checks the answers against the published form. `ok: false` carries a message per field key. Suspected spam (the honeypot, a form sent too fast, a failed Turnstile check or the daily limit) is answered like a success and stored as spam. Public.",
+              content: json(formSubmitResultSchema),
+            },
+            400: errorResponse("The request is not valid"),
+            409: errorResponse("The form isn't taking answers right now"),
+            429: errorResponse("Too many forms sent from this address"),
+            ...notFound,
+          },
+        }),
+        async (c) => {
+          const headers = c.req.raw.headers;
+          const session = await requestSession(c, auth);
+          const result = await forms.submit(
+            c.req.valid("param").form,
+            c.req.valid("json"),
+            {
+              visitorId: visitorId(headers.get("cookie")),
+              userId: session?.user.id ?? null,
+              userEmail: session?.user.email ?? null,
+              userAgent: headers.get("user-agent"),
+              country: await visitorCountry(headers, countryHeader),
+              ip: headers.get(CLIENT_IP_HEADER),
+            },
+          );
+          return c.json(result, 200);
+        },
+      )
+
+      // Admin: build, publish and work the inbox.
+      .openapi(
+        createRoute({
+          ...adminRoute("get", "/admin/forms"),
+          responses: {
+            200: {
+              description:
+                "Every form, most recently edited first, with submission counts",
+              content: json(formListSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json({ forms: await forms.list() }, 200),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("post", "/admin/forms"),
+          request: {
+            body: { required: true, content: json(formCreateSchema) },
+          },
+          responses: {
+            201: {
+              description: "Creates a draft form from a template",
+              content: json(formDetailSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await forms.create(c.req.valid("json"), c.get("session").user.id),
+            201,
+          ),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("get", "/admin/forms/{formId}"),
+          request: { params: formParam },
+          responses: {
+            200: {
+              description:
+                "A form's draft and published definitions and the pages showing it",
+              content: json(formDetailSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json(await forms.get(c.req.valid("param").formId), 200),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("patch", "/admin/forms/{formId}"),
+          request: {
+            params: formParam,
+            body: { required: true, content: json(formUpdateSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Saves the name, slug or draft. Visitors keep the published version until Publish.",
+              content: json(formDetailSchema),
+            },
+            409: errorResponse(
+              "Someone else saved first, or the slug is taken",
+            ),
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await forms.update(
+              c.req.valid("param").formId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("delete", "/admin/forms/{formId}"),
+          request: { params: formParam },
+          responses: {
+            200: {
+              description: "Deletes the form and every submission it has",
+              content: json(okSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          await forms.remove(c.req.valid("param").formId);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("post", "/admin/forms/{formId}/publish"),
+          request: { params: formParam },
+          responses: {
+            200: {
+              description: "Copies the draft live",
+              content: json(formDetailSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await forms.publish(c.req.valid("param").formId), 200),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("post", "/admin/forms/{formId}/close"),
+          request: { params: formParam },
+          responses: {
+            200: {
+              description:
+                "Stops taking answers; the block shows the closed message",
+              content: json(formDetailSchema),
+            },
+            409: errorResponse("The form was never published"),
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await forms.close(c.req.valid("param").formId), 200),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("post", "/admin/forms/{formId}/reopen"),
+          request: { params: formParam },
+          responses: {
+            200: {
+              description: "Takes answers again",
+              content: json(formDetailSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await forms.reopen(c.req.valid("param").formId), 200),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("post", "/admin/forms/{formId}/duplicate"),
+          request: { params: formParam },
+          responses: {
+            201: {
+              description: "Copies the form's draft into a new draft form",
+              content: json(formDetailSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await forms.duplicate(
+              c.req.valid("param").formId,
+              c.get("session").user.id,
+            ),
+            201,
+          ),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("get", "/admin/forms/{formId}/submissions"),
+          request: { params: formParam, query: submissionListQuerySchema },
+          responses: {
+            200: {
+              description:
+                "Submissions newest first. `status` inbox is new and read; `q` searches every answer.",
+              content: json(submissionListSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await forms.submissions(
+              c.req.valid("param").formId,
+              c.req.valid("query"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("get", "/admin/forms/{formId}/submissions/export"),
+          request: { params: formParam, query: exportQuery },
+          responses: {
+            200: {
+              description:
+                "The filtered submissions as CSV: one column per field, then where each came from",
+              content: { "text/csv": { schema: z.string() } },
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { formId } = c.req.valid("param");
+          const body = await forms.csv(formId, c.req.valid("query"));
+          const day = new Date().toISOString().slice(0, 10);
+          c.header("content-type", "text/csv; charset=utf-8");
+          c.header(
+            "content-disposition",
+            `attachment; filename="form-submissions-${day}.csv"`,
+          );
+          c.header("cache-control", "no-store");
+          return c.body(body, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("post", "/admin/forms/{formId}/submissions"),
+          request: {
+            params: formParam,
+            body: { required: true, content: json(submissionWriteSchema) },
+          },
+          responses: {
+            201: {
+              description:
+                "Adds a submission an admin typed in, from a call or an email. No answer is required, but each one given must be valid. It fires no event and isn't sent on.",
+              content: json(submissionSchema),
+            },
+            400: errorResponse("An answer isn't valid, or none was given"),
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { user } = c.get("session");
+          return c.json(
+            await forms.addSubmission(
+              c.req.valid("param").formId,
+              c.req.valid("json"),
+              { id: user.id, name: user.name },
+            ),
+            201,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute(
+            "patch",
+            "/admin/forms/{formId}/submissions/{submissionId}",
+          ),
+          request: {
+            params: submissionParam,
+            body: { required: true, content: json(submissionWriteSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Replaces a submission's answers, checked like an admin's new one, and notes who changed them.",
+              content: json(submissionSchema),
+            },
+            400: errorResponse("An answer isn't valid, or none was given"),
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { formId, submissionId } = c.req.valid("param");
+          const { user } = c.get("session");
+          return c.json(
+            await forms.editSubmission(
+              formId,
+              submissionId,
+              c.req.valid("json"),
+              { id: user.id, name: user.name },
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute(
+            "get",
+            "/admin/forms/{formId}/submissions/{submissionId}",
+          ),
+          request: { params: submissionParam },
+          responses: {
+            200: {
+              description: "One submission. Opening a new one marks it read.",
+              content: json(submissionSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { formId, submissionId } = c.req.valid("param");
+          return c.json(await forms.submission(formId, submissionId), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("post", "/admin/forms/{formId}/submissions/bulk"),
+          request: {
+            params: formParam,
+            body: { required: true, content: json(submissionBulkSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Marks, stars, archives, flags or deletes several submissions",
+              content: json(z.object({ updated: z.number().int() })),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await forms.bulk(c.req.valid("param").formId, c.req.valid("json")),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("get", "/admin/forms/{formId}/results"),
+          request: {
+            params: formParam,
+            query: z.object({
+              days: z.string().optional().openapi({ example: "30" }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "Views, starts, each step's completions, submissions per day and top sources over 7, 30 or 90 days",
+              content: json(formResultsSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await forms.results(
+              c.req.valid("param").formId,
+              analyticsWindowSchema.parse(c.req.valid("query").days),
+            ),
+            200,
+          ),
+      )
+  );
+}

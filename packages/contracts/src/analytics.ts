@@ -38,6 +38,7 @@ export const analyticsCategories = {
   billing: "Billing",
   affiliate: "Affiliates",
   audience: "Audience",
+  form: "Forms",
 } as const;
 export type AnalyticsCategory = keyof typeof analyticsCategories;
 
@@ -48,8 +49,9 @@ type Definition = {
   category: AnalyticsCategory;
   // Whether an experiment can count it as a conversion.
   goal: boolean;
-  // What a goal step can narrow it by: the page's path, or the link's address.
-  goalFilter?: "path" | "href";
+  // What a goal step can narrow it by: the page's path, or the property of
+  // that name (the link's address, the form, PRD 73).
+  goalFilter?: "path" | "href" | "form";
   // Properties kept with the event. Anything else is dropped.
   properties: readonly string[];
 };
@@ -281,8 +283,48 @@ export const analyticsEvents = {
     // download: the download's slug.
     properties: ["download"],
   },
+  // Forms (PRD 73), sent by the Form block with the form's id.
+  form_viewed: {
+    label: "Saw a form",
+    description:
+      "A Form block came into view. Sent once per form per page view.",
+    source: "client",
+    category: "form",
+    goal: true,
+    goalFilter: "form",
+    properties: ["form"],
+  },
+  form_started: {
+    label: "Started a form",
+    description:
+      "A visitor typed or picked their first answer in a form. Sent once per form per page view.",
+    source: "client",
+    category: "form",
+    goal: true,
+    goalFilter: "form",
+    properties: ["form"],
+  },
+  form_step_completed: {
+    label: "Finished a form step",
+    description:
+      "A visitor passed a step of a multi-step form with Next. Sent with the step's id.",
+    source: "client",
+    category: "form",
+    goal: false,
+    properties: ["form", "step"],
+  },
 
   // Server: facts the server is sure of.
+  "form.submitted": {
+    label: "Submitted a form",
+    description:
+      "The server accepted a form's answers. Suspected spam is never counted.",
+    source: "server",
+    category: "form",
+    goal: true,
+    goalFilter: "form",
+    properties: ["form"],
+  },
   "account.created": {
     label: "Signed up",
     description: "An account was created.",
@@ -562,6 +604,13 @@ export const goalStepSchema = z
       !step.filter ||
       step.filter.value.startsWith("/"),
     { message: "Start the path with /", path: ["filter", "value"] },
+  )
+  .refine(
+    (step) =>
+      analyticsEventDefinition(step.name)?.goalFilter !== "form" ||
+      !step.filter ||
+      step.filter.op === "equals",
+    { message: "Pick one form", path: ["filter", "op"] },
   );
 export type GoalStep = z.infer<typeof goalStepSchema>;
 
@@ -579,25 +628,36 @@ export function stepMatches(
 ) {
   if (step.name !== event.name) return false;
   if (!step.filter) return true;
+  // "path" narrows by the page; any other filter names the property.
   const field = analyticsEventDefinition(step.name)?.goalFilter;
   const value =
-    field === "path"
-      ? event.path
-      : field === "href"
-        ? event.properties?.href
-        : null;
+    field === "path" ? event.path : field ? event.properties?.[field] : null;
   if (typeof value !== "string") return false;
   return step.filter.op === "equals"
     ? value === step.filter.value
     : value.startsWith(step.filter.value);
 }
 
-/** How a goal reads in a sentence: "Signed up or Clicked a link to /pricing". */
-export function describeGoal(goal: EventGoal) {
+/** Does any step pick a form, so its label needs the forms' names? */
+export const goalNamesForms = (goal: EventGoal) =>
+  goal.events.some(
+    (step) => analyticsEventDefinition(step.name)?.goalFilter === "form",
+  );
+
+/**
+ * How a goal reads in a sentence: "Signed up or Clicked a link to /pricing".
+ * `formNames` turns a form step's id into its name.
+ */
+export function describeGoal(
+  goal: EventGoal,
+  formNames: Record<string, string> = {},
+) {
   const steps = goal.events.map((step) => {
     const definition = analyticsEventDefinition(step.name);
     const label = definition?.label ?? step.name;
     if (!step.filter) return label;
+    if (definition?.goalFilter === "form")
+      return `${label} “${formNames[step.filter.value] ?? step.filter.value}”`;
     const where = definition?.goalFilter === "href" ? "to" : "on";
     const how = step.filter.op === "equals" ? "" : "anything under ";
     return `${label} ${where} ${how}${step.filter.value}`;

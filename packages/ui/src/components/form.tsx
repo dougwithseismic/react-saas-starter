@@ -1,5 +1,5 @@
 import { OTPInput, type SlotProps } from "input-otp";
-import { Check, Eye, EyeOff } from "lucide-react";
+import { Check, Eye, EyeOff, Minus } from "lucide-react";
 import {
   Checkbox as CheckboxPrimitive,
   Label as LabelPrimitive,
@@ -317,13 +317,21 @@ export function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer inline-flex size-3.5 shrink-0 items-center justify-center rounded-[4px] bg-(--fr-checkbox) shadow-(--fr-checkbox-shadow) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:bg-tint data-[state=checked]:shadow-none",
+        "group peer inline-flex size-3.5 shrink-0 items-center justify-center rounded-[4px] bg-(--fr-checkbox) shadow-(--fr-checkbox-shadow) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:bg-tint data-[state=indeterminate]:bg-tint data-[state=checked]:shadow-none data-[state=indeterminate]:shadow-none",
         className,
       )}
       {...props}
     >
       <CheckboxPrimitive.Indicator className="text-white">
-        <Check className="size-2.5" strokeWidth={3.5} />
+        {/* Some picked: a dash, not a tick. */}
+        <Check
+          className="size-2.5 group-data-[state=indeterminate]:hidden"
+          strokeWidth={3.5}
+        />
+        <Minus
+          className="hidden size-2.5 group-data-[state=indeterminate]:block"
+          strokeWidth={3.5}
+        />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

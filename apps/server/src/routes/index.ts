@@ -49,6 +49,8 @@ import {
   createExperiments,
   type Experiments,
 } from "../modules/experiments/service.js";
+import { formRoutes } from "../modules/forms/routes.js";
+import { createForms, type Forms } from "../modules/forms/service.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { pageEditRoutes } from "../modules/pages/edit-routes.js";
@@ -103,6 +105,7 @@ export function apiRoutes(
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
     pageRules = createPageRules(db),
     webhooks = createWebhooks(db),
+    forms = createForms(db, { events }),
     seoSources = [],
   }: {
     pages?: Pages;
@@ -118,6 +121,7 @@ export function apiRoutes(
     alerts?: Alerts;
     pageRules?: PageRules;
     webhooks?: Webhooks;
+    forms?: Forms;
     // Public content listed outside these routes (the docs), so agents'
     // drafts may link to it.
     seoSources?: SeoSource[];
@@ -212,6 +216,7 @@ export function apiRoutes(
       ),
     )
     .route("/api", audienceRoutes(auth, audience))
+    .route("/api", formRoutes(auth, forms, { countryHeader }))
     .route(
       "/api",
       agentToolRoutes(

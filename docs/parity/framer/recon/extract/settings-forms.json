@@ -1,18 +1,95 @@
 {
   "source": "Framer editor Settings > Forms (view=settings:forms), measured via getComputedStyle 2026-11-29",
   "settingsNav": {
-    "groups": { "Site": ["General","Skills","Connectors","Automations","Performance","Versions","Usage","Forms","Plans","Code"], "Hosting": ["Domains","Multi-site","Headers","Redirects","Firewall","Files"], "Page": "the page tree; per-page settings: Metadata (Title, URL, Description with CMS variables), Search engines (index), Site search (include), Social preview 1200x630" },
-    "groupLabel": { "fontSize": "12px", "weight": 450, "color": "rgb(255,255,255)", "paddingLeft": 5 },
-    "item": { "height": 30, "radius": 8, "paddingLeft": 15, "color": "rgb(153,153,153)", "active": { "bg": "rgb(31,31,31)", "color": "rgb(255,255,255)" }, "width": 239 }
+    "groups": {
+      "Site": [
+        "General",
+        "Skills",
+        "Connectors",
+        "Automations",
+        "Performance",
+        "Versions",
+        "Usage",
+        "Forms",
+        "Plans",
+        "Code"
+      ],
+      "Hosting": [
+        "Domains",
+        "Multi-site",
+        "Headers",
+        "Redirects",
+        "Firewall",
+        "Files"
+      ],
+      "Page": "the page tree; per-page settings: Metadata (Title, URL, Description with CMS variables), Search engines (index), Site search (include), Social preview 1200x630"
+    },
+    "groupLabel": {
+      "fontSize": "12px",
+      "weight": 450,
+      "color": "rgb(255,255,255)",
+      "paddingLeft": 5
+    },
+    "item": {
+      "height": 30,
+      "radius": 8,
+      "paddingLeft": 15,
+      "color": "rgb(153,153,153)",
+      "active": { "bg": "rgb(31,31,31)", "color": "rgb(255,255,255)" },
+      "width": 239
+    }
   },
   "page": { "contentWidth": 720, "title": "Forms" },
   "sectionTitle": { "fontSize": "13px", "weight": 550, "lineHeight": "18.2px" },
-  "card": { "bg": "rgba(255,255,255,0.03)", "border": "1px rgba(255,255,255,0.03)", "radius": 15, "layout": "flex column", "rowTitle": { "fontSize": "12px", "weight": 450, "lineHeight": "16.8px" }, "rowDescription": { "fontSize": "12px", "color": "rgb(153,153,153)", "lineHeight": "16.8px" } },
-  "badge": { "text": "Upgrade", "fontSize": "10px", "lineHeight": "12px", "color": "rgb(0,153,255)" },
-  "button": { "bg": "rgba(255,255,255,0.06)", "radius": 8, "height": 30, "paddingInline": 10, "fontSize": "12px" },
+  "card": {
+    "bg": "rgba(255,255,255,0.03)",
+    "border": "1px rgba(255,255,255,0.03)",
+    "radius": 15,
+    "layout": "flex column",
+    "rowTitle": { "fontSize": "12px", "weight": 450, "lineHeight": "16.8px" },
+    "rowDescription": {
+      "fontSize": "12px",
+      "color": "rgb(153,153,153)",
+      "lineHeight": "16.8px"
+    }
+  },
+  "badge": {
+    "text": "Upgrade",
+    "fontSize": "10px",
+    "lineHeight": "12px",
+    "color": "rgb(0,153,255)"
+  },
+  "button": {
+    "bg": "rgba(255,255,255,0.06)",
+    "radius": 8,
+    "height": 30,
+    "paddingInline": 10,
+    "fontSize": "12px"
+  },
   "toggle": { "width": 30, "height": 20, "radius": 10 },
-  "formsFeatures": ["Campaign tracking (paid): UTM tags and Google Ads click IDs added to submissions", "Google account: send form data to a Google Sheet"],
-  "editorModes": ["Canvas ⌥1","CMS ⌥2","Localization ⌥3","Analytics ⌥4","Settings ⌥5","Quick actions ⌘K"],
-  "breakpoints": ["Desktop 1920","Laptop 1919–1440","Tablet 1439–810","Phone"],
-  "assetsPanel": ["Components (5)","Text Styles","Link Styles","Colors","code files (.tsx)"]
+  "formsFeatures": [
+    "Campaign tracking (paid): UTM tags and Google Ads click IDs added to submissions",
+    "Google account: send form data to a Google Sheet"
+  ],
+  "editorModes": [
+    "Canvas ⌥1",
+    "CMS ⌥2",
+    "Localization ⌥3",
+    "Analytics ⌥4",
+    "Settings ⌥5",
+    "Quick actions ⌘K"
+  ],
+  "breakpoints": [
+    "Desktop 1920",
+    "Laptop 1919–1440",
+    "Tablet 1439–810",
+    "Phone"
+  ],
+  "assetsPanel": [
+    "Components (5)",
+    "Text Styles",
+    "Link Styles",
+    "Colors",
+    "code files (.tsx)"
+  ]
 }

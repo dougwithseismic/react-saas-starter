@@ -1,0 +1,223 @@
+---
+title: Forms
+summary: Admin → Forms builds forms with steps and show/hide rules, the Form block puts them on any page, the server validates and files every answer with where it came from, and each form has an inbox and results.
+area: Product
+order: 36
+---
+
+## What it does
+
+An admin builds a form at Admin → Forms (`/admin/forms`). They pick a template or start blank,
+add fields, split them into steps, and set rules that show or hide a field or a whole step.
+Publish puts the form live. Then, in the page editor, they insert a **Form** block and choose the
+form. Visitors fill it in on the live page. Each answer lands in the form's inbox with the page,
+campaign, first touch and tests the visitor came through. The form's Results tab shows how many
+visitors saw it, started it and sent it.
+
+| Tab | What it's for |
+| --- | --- |
+| Build | the outline of steps and fields, a live preview to click on, and the inspector for the selected field or step |
+| Submissions | the inbox: filter, search, star, archive, mark spam, bulk actions, the detail drawer and CSV export |
+| Results | views, starts, sends, conversion, where people stop between steps, each day, and sources |
+| Settings | slug, button words, what happens after sending, the daily cap, the closed message and where the form is used |
+
+The three fixed forms (signup, contact and download, see [Audience](audience)) still exist. This
+page is for the forms admins build themselves.
+
+## How it works
+
+### The definition
+
+A form is a definition: `{ steps, settings }`, typed and validated by `formDefinitionSchema` in
+`packages/contracts/src/forms.ts`.
+
+- **Steps** each have an `id`, an optional title and description, `fields`, and an optional
+  `showIf` rule.
+- **Fields** each have a short stable `id` and a `key`, which names the field's column in answers
+  and the CSV. They also have a `type`, `label`, placeholder, help, `required`, `width` (`full` or
+  `half`), type-specific options and an optional `showIf`.
+- **Field types**: short text, email, phone, number, URL, long text, select, radio, checkboxes,
+  checkbox (consent), date, rating (1–5 by default; set the range for NPS), hidden (filled from a URL parameter or a fixed
+  value), and two content items, heading and paragraph, that take no answer.
+- **Rules**: `showIf` is `{ match: "all" | "any", conditions: [{ field, op, value? }] }`, with the
+  ops equals, not equals, contains, is filled, is empty, greater than and less than.
+  `formVisibility` works out what is showing. A hidden field is never required, and the server
+  drops any value posted for it. A step hidden by a rule is skipped.
+- **Limits** live in `formLimits`: 10 steps, 60 fields, 50 options and 10 conditions; 1,000
+  characters for short text and 10,000 for long text.
+
+`checkFormAnswers` is the one validator. The renderer runs it before sending and the submit route
+runs it on the server, so the messages a visitor sees match what the server would say.
+
+### Draft and live
+
+The builder edits `forms.draft`. Autosave sends one `PATCH` 0.6 seconds after the last change,
+and the header shows Saving… and then Saved. Publish copies the draft to `forms.published`
+and sets the status to `live`. A live form keeps taking answers on its published version while
+its draft changes. The button reads "Publish changes" until the next Publish.
+
+The menu has Close and Reopen. A closed form shows its closed message in place of the fields.
+Undo and redo (⌘Z, ⇧⌘Z) cover the session's edits; typing in one field counts as one step.
+
+A field's `key` follows its label (`formFieldKey`) until the form is first published. After that
+it's fixed, because changing it starts a new column in answers and exports. The inspector says
+which applies.
+
+### The Form block
+
+The block is in the page editor's Insert tab. It's registered in `features/site/registry.ts`,
+with its code in `features/site/blocks/form.tsx`. Its settings pick the form, a card or plain
+layout and a light or dark tone. With no form chosen, it shows a picker.
+
+On the live site the loader prefetches the published definition (`GET /api/forms/{form}`), so the
+form is in the server-rendered HTML and then hydrates. `features/forms/renderer.tsx` draws it.
+The builder's preview and the template gallery use the same renderer.
+
+The renderer styles its own controls under `.fm`. The site reset in `pages.css` skips them with
+`:where(input, select, textarea):not(.fm *)`. Without that, the reset's higher specificity wiped
+the form's input styles on live pages but not in the builder.
+
+### Submitting
+
+`POST /api/forms/{form}/submissions` takes `{ answers, elapsedMs, honeypot?, turnstileToken?,
+context }`. `{form}` is the id or the slug, so other sites and scripts can post to the slug. The
+route:
+
+1. Rate-limits by IP. The IP is used as a salted hash and never stored.
+2. Loads the published definition and refuses if the form isn't live.
+3. Runs `checkFormAnswers` and answers `400` with field errors, keyed by field id.
+4. Checks for spam. Suspect answers are kept with `status = 'spam'` and a reason, and the
+   visitor still sees success. The reasons:
+   - the hidden honeypot field was filled;
+   - the form was sent less than 1.5 seconds after it showed (`formLimits.fillMs`);
+   - Turnstile failed (only when `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set);
+   - the form is over its daily cap, 500 a day by default and set in Settings.
+5. Stores the answers with their context, and for real answers records the `form.submitted`
+   event and calls the `forms.onSubmitted` listeners.
+
+Spam returns `{ ok: true, id: null }` and fires no event or listener.
+
+The context on every answer:
+
+- the page path and title, and the referrer;
+- the visit's UTM tags (`source`, `medium`, `campaign`, `term`, `content`) and ad click ids
+  (`gclid`, `fbclid`, `msclkid`);
+- the visitor's first touch (see [Analytics](analytics));
+- locale, device and country when known;
+- each running test's variant for the visitor;
+- the signed-in user, if any.
+
+### Inbox
+
+Submissions (`?tab=submissions`) lists `form_submissions` newest first.
+
+- **Filters**, each with a count: Inbox (new and read), Starred, New, Archived, Spam, All. A date
+  range (any time, or the last 7, 30 or 90 days) and a search across the answers. Filter, range,
+  search, page and the open answer are in the URL.
+- **Columns**: the first three answer fields, the source (campaign, referrer or "Direct") and when
+  it arrived. New answers are bold with a dot.
+- **Keyboard**: `j`/`k` move, `x` selects, `s` stars, `e` archives (or restores) and moves on,
+  `u` marks unread, `/` searches and Esc closes.
+- **The drawer** has every answer formatted for its type, then "Where they came from", and the
+  spam reason for spam. Opening an answer marks it read and refreshes the counts.
+- **Bulk actions**: mark read or unread, star, archive, spam or not spam, and delete, which asks
+  first.
+- **Add by hand** (the Add button) files a lead from a call or an email:
+  `POST /admin/forms/{formId}/submissions` with `{ answers }`. **Edit answers** in the drawer
+  corrects one: `PATCH /admin/forms/{formId}/submissions/{submissionId}`. Both show every answer
+  field, hidden ones included, whatever the rules say. Both check with `checkAdminAnswers`: no
+  field is required, but each filled answer must be valid for its type, and at least one must be
+  filled. The editor (`admin/answer-editor.tsx`) runs the same check before sending.
+  - An added answer is stored as read with `context.addedBy` and no visit context. It fires no
+    event and no `forms.onSubmitted` listener, and Results leave it out, so it can't inflate
+    conversion or sources.
+  - An edit keeps answers for keys no longer in the form, sets `context.editedBy`, and refreshes
+    the search columns. The drawer shows "Added by" and "Edited" rows.
+- **Export** downloads the filtered set as CSV
+  (`GET /admin/forms/{formId}/submissions/export`), up to 10,000 rows. It has one column per field
+  key, then the context columns.
+
+The forms list shows each form's new count. Tick forms (or the header box for all) to close the
+live ones, reopen the closed ones, duplicate them as drafts or delete them; Esc clears the pick.
+Each row's menu has Rename, Duplicate, Close or Reopen, and Delete. The admin sidebar has a Forms
+entry.
+
+### Results
+
+`GET /admin/forms/{formId}/results?days=7|30|90` counts distinct visitors from the analytics
+events the block sends: `form_viewed` (once per form per page view, when it scrolls into sight),
+`form_started` (the first answer typed or picked) and `form_step_completed`. It also counts
+non-spam answers, leaving out those an admin added by hand.
+
+Conversion is `sentAfterView / views` and Finished is `sentAfterStart / starts`. `sentAfterView`
+counts visitors who sent the form *and* were seen viewing it in the window. That way an answer
+posted by a script or an admin, which has no view, can't push the rate over 100%. The last step
+of "Where people stop" uses `sentAfterStart` for the same reason.
+
+The analytics endpoint drops events from bots, signed-in admins and impersonated sessions (see
+[Analytics](analytics)). So views and starts stay at zero while you test signed in as an admin.
+Test signed out, or in a private window.
+
+### Tests
+
+`form.submitted` is in the analytics registry with `goalFilter: "form"`. An experiment's goal
+builder offers "Submitted a form" with a picker for any form or one form, so "submitted form X"
+counts a conversion for the visitor's variant. See [Experiments](experiments).
+
+## Where it lives
+
+- Contract: `packages/contracts/src/forms.ts`, holding the schemas, rules, `checkFormAnswers`,
+  `formatFormValue`, templates and the admin DTOs.
+- Database: `packages/db/src/schema/forms.ts`.
+  - `forms` holds the slug, name, status, `draft`, `published` and `publishedAt`.
+  - `form_submissions` holds `data` jsonb, `context` jsonb, status, starred, `email` for search,
+    the spam reason and when it was created.
+  - Migration `0043_form-builder.sql`.
+- Server: `apps/server/src/modules/forms/`. `routes.ts` holds the public definition and submit
+  routes, plus the admin routes behind `requireAdmin`. `service.ts` holds CRUD, publish, submit,
+  inbox, export, results and `onSubmitted`.
+- Web, in `apps/web/src/features/forms/`:
+  - `renderer.tsx` and `forms.css`;
+  - `api.ts`, the query options;
+  - `search.ts`, the URL state;
+  - `admin/`: list, new (template gallery), form (the full-screen editor shell), builder,
+    inspector, draft and save, submissions, results and settings.
+- Site block: `apps/web/src/features/site/blocks/form.tsx`, plus its field in `site/kit/fields.tsx`.
+- Routes: `/admin/forms` and `/admin/forms/new` sit inside the admin shell. `/admin/forms/$formId`
+  is full-screen, like the page editor, with its own `TooltipProvider`.
+- Audit: the `form.*` actions in `modules/audit/actions.ts`.
+
+## Change it
+
+- **A new field type**: add it to `formFieldTypes` and `formFieldTypeInfo`. Handle it in
+  `checkFormAnswers`, `formatFormValue`, the renderer and the inspector. Add a unit test in
+  `apps/server/tests/unit/forms.test.ts`.
+- **A new template**: add a definition to `formTemplates`. The gallery renders it from the
+  contract.
+- **React to an answer** (email, Slack, a webhook, a CRM): register a listener with
+  `forms.onSubmitted` in `app.ts`. Don't add work to the submit route itself. PRD 74 builds the
+  destinations on this hook.
+- **A new rule op**: add it to `formRuleOps`, `formRuleOpLabels` and `ruleHolds`, and to
+  `formRuleOpTakesValue` if it needs a value.
+
+## Rules
+
+- The server validates every answer against the published definition. Never trust the client's
+  checks.
+- Hidden fields' values are dropped on the server, not just hidden in the browser.
+- Spam is kept and filed, never thrown away, and the visitor always sees success.
+- Never store the raw IP.
+- Admin routes check the user's role on the server (`requireAdmin`). Every admin write is audited.
+- Once a form is published, a field's key only changes when an admin changes it.
+
+## Check it
+
+- `pnpm --filter @repo/server test -- forms` runs the contract unit tests and the integration
+  test. The integration test (with `TEST_DATABASE_URL`) covers create, publish, submit,
+  validation, honeypot spam, the inbox, adding and editing by hand, CSV and results.
+- By hand:
+  1. Create a form from the Contact template and publish it.
+  2. Put a Form block on a page and publish the page.
+  3. Signed out, open the page, send it empty (errors under fields), then send it filled in.
+  4. Check the answer arrives as new with its source, the Results tab counts the view, the start
+     and the send, and the CSV has a column per field.

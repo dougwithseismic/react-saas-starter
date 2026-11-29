@@ -15,6 +15,7 @@ import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
 import { Alternatives, Comparison } from "./blocks/compare";
+import { Form } from "./blocks/form";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
 import { pageBlocks } from "./blocks/pages";
@@ -50,6 +51,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   SolutionPoints: SolutionPoints as UserComponent<never>,
   DemoSteps: DemoSteps as UserComponent<never>,
   SolutionCards: SolutionCards as UserComponent<never>,
+  // Forms (PRD 73)
+  Form: Form as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
@@ -65,6 +68,14 @@ function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
 export function templateProps(name: SiteBlockName): Record<string, unknown> {
   // The template's articles are whole guides; a new one starts as a skeleton.
   if (name === "Article") return structuredClone(articleStarter);
+  if (name === "Form")
+    return {
+      layout: "split",
+      tone: "light",
+      kicker: "Get in touch",
+      title: "Tell us what you need",
+      text: "A few questions, and we'll come back to you within a working day.",
+    };
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);
     if (!spec) continue;

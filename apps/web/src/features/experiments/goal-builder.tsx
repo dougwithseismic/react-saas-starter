@@ -13,9 +13,12 @@ import {
   describeGoal,
   type EventExperimentGoal,
   type GoalStep,
+  goalNamesForms,
 } from "@repo/contracts";
 import { Button, Input, Segmented, SegmentedItem } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
+import { formsOptions, useFormNames } from "../forms/api";
 
 const selectClass =
   "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active) disabled:opacity-60";
@@ -42,6 +45,8 @@ export function goalProblem(goal: EventExperimentGoal) {
     if (step.name === "page_viewed" && !step.filter)
       return "Choose which page counts: any page view would convert everyone.";
     if (!step.filter) continue;
+    if (field === "form" && !step.filter.value)
+      return "Choose which form counts, or count any form.";
     if (!step.filter.value.trim())
       return "Give each page or link a value, or remove its filter.";
     if (field === "path" && !step.filter.value.startsWith("/"))
@@ -111,7 +116,10 @@ function StepRow({
           {definition.description}
         </span>
       )}
-      {field && (
+      {field === "form" && (
+        <FormFilter step={step} onChange={onChange} disabled={disabled} />
+      )}
+      {(field === "path" || field === "href") && (
         <div className="grid grid-cols-[auto_1fr] items-center gap-2">
           <select
             aria-label={field === "path" ? "Which pages" : "Which links"}
@@ -169,6 +177,49 @@ function StepRow({
   );
 }
 
+/** Which form a form event counts for: any, or one from Admin → Forms. */
+function FormFilter({
+  step,
+  onChange,
+  disabled,
+}: {
+  step: GoalStep;
+  onChange: (step: GoalStep) => void;
+  disabled?: boolean;
+}) {
+  const forms = useQuery(formsOptions);
+  const list = forms.data?.forms ?? [];
+  const value = step.filter?.value ?? "";
+  return (
+    <select
+      aria-label="Which form"
+      className={`${selectClass} bg-background`}
+      value={value}
+      disabled={disabled || forms.isPending}
+      onChange={(event) =>
+        onChange(
+          event.target.value
+            ? {
+                name: step.name,
+                filter: { op: "equals", value: event.target.value },
+              }
+            : { name: step.name },
+        )
+      }
+    >
+      <option value="">Any form</option>
+      {value && !list.some((form) => form.id === value) && !forms.isPending && (
+        <option value={value}>A deleted form</option>
+      )}
+      {list.map((form) => (
+        <option key={form.id} value={form.id}>
+          {form.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function GoalBuilder({
   goal,
   onChange,
@@ -184,6 +235,7 @@ export function GoalBuilder({
       events: goal.events.map((item, at) => (at === index ? step : item)),
     });
   const problem = goalProblem(goal);
+  const formNames = useFormNames(goalNamesForms(goal));
   return (
     <div className="grid gap-2.5">
       {goal.events.length > 1 && (
@@ -243,7 +295,7 @@ export function GoalBuilder({
         }
       >
         {problem ??
-          `Counts a visitor who, after seeing the test: ${describeGoal(goal)}.`}
+          `Counts a visitor who, after seeing the test: ${describeGoal(goal, formNames)}.`}
       </span>
     </div>
   );

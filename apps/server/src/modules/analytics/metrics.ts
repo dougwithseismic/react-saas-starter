@@ -48,7 +48,9 @@ export function stepCondition(step: GoalStep): SQL {
   const parts: SQL[] = [sql`e.name = ${step.name}`];
   const field = analyticsEventDefinition(step.name)?.goalFilter;
   if (step.filter && field) {
-    const column = field === "path" ? sql`e.path` : sql`e.properties->>'href'`;
+    // "path" narrows by the page; any other filter names the property.
+    const column =
+      field === "path" ? sql`e.path` : sql`e.properties->>${field}`;
     parts.push(
       step.filter.op === "equals"
         ? sql`${column} = ${step.filter.value}`

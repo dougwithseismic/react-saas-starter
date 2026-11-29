@@ -1,15 +1,79 @@
 {
   "source": "Framer editor CMS mode (⌥2), collection 'Dark Portfolio Single' (9 items), measured via getComputedStyle 2026-11-29",
-  "leftPanel": { "tabs": ["Collections", "Fields", "Plugins"], "tab": { "height": 30, "radius": 8, "paddingInline": 10, "active": "bg rgb(31,31,31) white", "inactive": "rgb(153,153,153)" }, "collectionItem": { "height": 30, "radius": 8, "paddingLeft": 15, "activeBg": "rgb(31,31,31)", "count": "right-aligned item count" }, "add": "+ Add..." },
-  "toolbar": ["add item +", "sort", "filter", "search", "column settings (right)"],
+  "leftPanel": {
+    "tabs": ["Collections", "Fields", "Plugins"],
+    "tab": {
+      "height": 30,
+      "radius": 8,
+      "paddingInline": 10,
+      "active": "bg rgb(31,31,31) white",
+      "inactive": "rgb(153,153,153)"
+    },
+    "collectionItem": {
+      "height": 30,
+      "radius": 8,
+      "paddingLeft": 15,
+      "activeBg": "rgb(31,31,31)",
+      "count": "right-aligned item count"
+    },
+    "add": "+ Add..."
+  },
+  "toolbar": [
+    "add item +",
+    "sort",
+    "filter",
+    "search",
+    "column settings (right)"
+  ],
   "grid": {
-    "headerCell": { "height": 50, "padding": 10, "fontSize": "13px", "weight": 450, "color": "rgb(102,102,102)", "bg": "rgb(17,17,17)" },
-    "cell": { "height": 51, "padding": 10, "fontSize": "13px", "color": "rgb(153,153,153)", "borderBottom": "1px rgb(33,33,33)", "bg": "rgb(17,17,17)" },
+    "headerCell": {
+      "height": 50,
+      "padding": 10,
+      "fontSize": "13px",
+      "weight": 450,
+      "color": "rgb(102,102,102)",
+      "bg": "rgb(17,17,17)"
+    },
+    "cell": {
+      "height": 51,
+      "padding": 10,
+      "fontSize": "13px",
+      "color": "rgb(153,153,153)",
+      "borderBottom": "1px rgb(33,33,33)",
+      "bg": "rgb(17,17,17)"
+    },
     "secondaryText": "rgb(102,102,102) (slug column)",
     "columns": ["checkbox", "Title", "Status", "Slug", "...fields"],
-    "statusPill": { "text": "Live ▾", "height": 20, "radius": 5, "paddingLeft": 5, "paddingRight": 3, "gap": 1, "fontSize": "12px", "color": "rgb(0,153,255)", "bg": "rgba(0,153,255,0.08)" }
+    "statusPill": {
+      "text": "Live ▾",
+      "height": 20,
+      "radius": 5,
+      "paddingLeft": 5,
+      "paddingRight": 3,
+      "gap": 1,
+      "fontSize": "12px",
+      "color": "rgb(0,153,255)",
+      "bg": "rgba(0,153,255,0.08)"
+    }
   },
-  "automationsSeen": ["Weekly analytics email (visitors, top pages, form submissions vs last week)", "Form notification to Slack with a short lead summary", "Deploy notification to Slack", "Site audit: typos, broken links, SEO issues, emailed"],
-  "connectorsSeen": ["Notion","Ahrefs","Typefully","Profound","Loops","Slack","BigQuery","Google Analytics","Google Sheets","Google Cloud Resource Manager","Google Docs"],
+  "automationsSeen": [
+    "Weekly analytics email (visitors, top pages, form submissions vs last week)",
+    "Form notification to Slack with a short lead summary",
+    "Deploy notification to Slack",
+    "Site audit: typos, broken links, SEO issues, emailed"
+  ],
+  "connectorsSeen": [
+    "Notion",
+    "Ahrefs",
+    "Typefully",
+    "Profound",
+    "Loops",
+    "Slack",
+    "BigQuery",
+    "Google Analytics",
+    "Google Sheets",
+    "Google Cloud Resource Manager",
+    "Google Docs"
+  ],
   "versions": "list of published versions (author, time) with restore; publish permission gated"
 }
