@@ -96,8 +96,8 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
   assistant mentions, checklist to Admin map) (live 2026-11-29, 3d36b17, migration 0019)
 - [x] PRD 39 — Long-form writing: an Article block with Markdown in the page editor (live 2026-11-29,
   1657c38, no migration)
-- [~] PRD 40 — Public product docs at `/docs` on the site, from `docs/public/` (building since
-  2026-11-29, lead, ports 5400/5401, DBs `starter_docs_*`; the API reference moves to `/docs/api`)
+- [x] PRD 40 — Public product docs at `/docs` on the site, from `docs/public/`; the API reference
+  moved to `/docs/api` (live 2026-11-29, 95f5a96 + fixes e975c49 and 3405a54, no migration)
 - [ ] PRD 42 — Follow-up sequence: a Loops event on confirm with the source, "Email me this" on
   tools (emails need the Loops template ids, see Needs you)
 
@@ -107,6 +107,8 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 - [x] Results: export a test's daily numbers as CSV
 - [ ] The first link click after a cold load of a server-rendered page can leave the router
   pending, so the title and canonical stay on the old page until the next click (PRD 33 notes)
+- [ ] Flaky e2e: `[mobile] experiments.spec.ts:498` "compare shows two variants side by side"
+  failed once on CI (element not found) and passed on the rerun of the same commit (2026-11-29)
 
 ## Parking lot
 
