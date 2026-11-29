@@ -3,11 +3,13 @@ import {
   type BillingSummary,
   entitlementsFor,
   isPaymentFailing,
+  isPerSeat,
   type PaidPlanId,
   paidPlanIdSchema,
   paidPlanIds,
   plans,
   resolvePlan,
+  seatCheckoutMessage,
   stripeLocale,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
@@ -19,6 +21,7 @@ import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { missingBillingSettings, planPrices } from "./config.js";
 import type { BillingHooks } from "./hooks.js";
 import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
+import { createSeats } from "./seats.js";
 import {
   type BillingGateway,
   createStripeClient,
@@ -72,6 +75,9 @@ export function createBilling(
   const gateway = stripe
     ? (options.gateway ?? createStripeGateway(stripe))
     : null;
+  // Seats follow members on a per-seat plan (PRD 63). Without keys changes
+  // are recorded and nothing is sent.
+  const seats = createSeats(db, { enabled, gateway, prices, logger });
   const billingUrl = (organizationId: string) =>
     `${env.APP_ORIGIN}/organisations/${encodeURIComponent(organizationId)}/billing`;
 
@@ -200,6 +206,7 @@ export function createBilling(
 
   return {
     enabled,
+    seats,
     // The plan rules for an organisation, for gating features in other modules.
     async entitlements(organizationId: string) {
       const { current } = await organizationSubscriptions(db, organizationId);
@@ -233,6 +240,7 @@ export function createBilling(
         purchasable: enabled
           ? paidPlanIds.filter((id) => prices[id].length > 0)
           : [],
+        seats: await seats.summary(organizationId, plan, current),
       };
     },
     async startCheckout(
@@ -258,6 +266,15 @@ export function createBilling(
           message:
             "This organisation already has a subscription. Change plans in the billing portal.",
         });
+      // A per-seat plan starts with a seat for each member, up to its cap.
+      const quantity = isPerSeat(plan)
+        ? await seats.checkoutQuantity(organizationId)
+        : 1;
+      const cap = entitlementsFor(plan).seats;
+      if (isPerSeat(plan) && cap !== null && quantity > cap)
+        throw new HTTPException(409, {
+          message: seatCheckoutMessage(plan, quantity),
+        });
       let customer = await customerId(organizationId);
       if (!customer) {
         const created = await stripeCall(() =>
@@ -280,6 +297,7 @@ export function createBilling(
           organizationId,
           userId: user.id,
           plan,
+          quantity,
           trialDays: rows.length === 0 ? plans[plan].trialDays : 0,
           successUrl: `${billingUrl(organizationId)}?checkout=success`,
           cancelUrl: `${billingUrl(organizationId)}?checkout=cancelled`,

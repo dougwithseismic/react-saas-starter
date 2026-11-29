@@ -42,6 +42,16 @@ const summary = (overrides: Partial<BillingSummary> = {}): BillingSummary => ({
   hasBillingAccount: false,
   trialAvailable: true,
   purchasable: ["pro", "team"],
+  seats: {
+    pricing: "flat",
+    used: 1,
+    invited: 0,
+    limit: 1,
+    enforced: true,
+    paid: null,
+    gaveUp: false,
+    lastChange: null,
+  },
   ...overrides,
 });
 const pro = (overrides: Partial<BillingSummary> = {}) =>
@@ -82,6 +92,108 @@ async function withRouter(ui: ReactNode) {
 }
 
 describe("billing page", () => {
+  it("shows owners seats used against a flat plan's limit", () => {
+    details(
+      pro({
+        seats: {
+          pricing: "flat",
+          used: 4,
+          invited: 1,
+          limit: 5,
+          enforced: true,
+          paid: null,
+          gaveUp: false,
+          lastChange: null,
+        },
+      }),
+    );
+    expect(screen.getByText("4 of 5 seats used")).toBeVisible();
+    expect(screen.getByText(/1 open invitation holds a seat/)).toBeVisible();
+    expect(screen.getByText(/Every seat is taken/)).toBeVisible();
+  });
+  it("shows seats used and paid on a per-seat plan, with a change on its way", () => {
+    details(
+      pro({
+        plan: "team",
+        entitlements: entitlementsFor("team"),
+        subscription: subscription({ plan: "team" }),
+        seats: {
+          pricing: "perSeat",
+          used: 4,
+          invited: 0,
+          limit: 100,
+          enforced: true,
+          paid: 3,
+          gaveUp: false,
+          lastChange: {
+            seats: 4,
+            state: "requested",
+            at: "2026-11-29T10:00:00.000Z",
+          },
+        },
+      }),
+    );
+    expect(screen.getByText("4 seats used · 3 paid")).toBeVisible();
+    expect(
+      screen.getByText(/A change to 4 seats has gone to Stripe/),
+    ).toBeVisible();
+    expect(screen.queryByText(/Every seat is taken/)).toBeNull();
+  });
+  it("shows a failed seat change on a flat plan, and says plainly when billing gave up", () => {
+    const flat = {
+      pricing: "flat" as const,
+      used: 2,
+      invited: 0,
+      limit: 5,
+      enforced: true,
+      paid: null,
+      gaveUp: false,
+      lastChange: {
+        seats: 1,
+        state: "failed" as const,
+        at: "2026-11-29T10:00:00.000Z",
+      },
+    };
+    const { unmount } = render(
+      <BillingDetails
+        summary={pro({ seats: flat })}
+        invoices={{ retry: vi.fn() }}
+        onCheckout={vi.fn()}
+        onPortal={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(/Stripe didn't take the change to 1 seat/),
+    ).toBeVisible();
+    unmount();
+    details(pro({ seats: { ...flat, gaveUp: true } }));
+    expect(
+      screen.getByText(
+        /couldn't update your seats in Stripe after several tries/,
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/It's sent again shortly/)).toBeNull();
+  });
+  it("says seat changes are only recorded while billing is off", () => {
+    details(
+      summary({
+        enabled: false,
+        purchasable: [],
+        seats: {
+          pricing: "flat",
+          used: 3,
+          invited: 0,
+          limit: 1,
+          enforced: false,
+          paid: null,
+          gaveUp: false,
+          lastChange: null,
+        },
+      }),
+    );
+    expect(screen.getByText(/invitations aren't limited/)).toBeVisible();
+    expect(screen.queryByText(/Every seat is taken/)).toBeNull();
+  });
   it("lets an owner or admin start Checkout, with a trial on the first subscription", async () => {
     const { onCheckout } = details(summary());
     expect(screen.getByRole("article", { name: "Free" })).toHaveAttribute(

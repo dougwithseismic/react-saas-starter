@@ -16,6 +16,8 @@ export interface BillingGateway {
     organizationId: string;
     userId: string;
     plan: PaidPlanId;
+    // Seats on a per-seat plan (the member count), 1 on a flat plan.
+    quantity: number;
     trialDays: number;
     successUrl: string;
     cancelUrl: string;
@@ -33,6 +35,18 @@ export interface BillingGateway {
   // The promotion codes behind an invoice's discounts (PRD 45). Webhook
   // payloads carry only the discounts' ids.
   invoicePromotionCodes(invoiceId: string): Promise<string[]>;
+  // Asks Stripe to bill a subscription's plan item for this many seats,
+  // prorated (PRD 63). Stripe confirms the new quantity through the webhook.
+  // Optional so a fake without it records seat changes and sends nothing.
+  updateSeats?(input: {
+    subscriptionId: string;
+    // The plan's subscription item; null looks up the item on priceId.
+    itemId: string | null;
+    // The plan's price. No other item on the subscription is changed.
+    priceId: string;
+    quantity: number;
+    idempotencyKey: string;
+  }): Promise<void>;
 }
 
 // The Stripe calls coupon codes make (PRD 45), for the affiliate module.
@@ -95,7 +109,7 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         mode: "subscription",
         customer: input.customerId,
         client_reference_id: input.organizationId,
-        line_items: [{ price: input.priceId, quantity: 1 }],
+        line_items: [{ price: input.priceId, quantity: input.quantity }],
         allow_promotion_codes: true,
         metadata,
         subscription_data: {
@@ -156,6 +170,31 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         expand: ["discounts"],
       });
       return promotionCodesOf(invoice.discounts) ?? [];
+    },
+    async updateSeats({
+      subscriptionId,
+      itemId,
+      priceId,
+      quantity,
+      idempotencyKey,
+    }) {
+      let item = itemId;
+      if (!item) {
+        const subscription =
+          await stripe.subscriptions.retrieve(subscriptionId);
+        item =
+          subscription.items.data.find((entry) => entry.price.id === priceId)
+            ?.id ?? null;
+      }
+      if (!item) throw new Error("Subscription has no item on the plan price");
+      await stripe.subscriptions.update(
+        subscriptionId,
+        {
+          items: [{ id: item, quantity }],
+          proration_behavior: "create_prorations",
+        },
+        { idempotencyKey },
+      );
     },
   };
 }

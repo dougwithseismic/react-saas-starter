@@ -1,10 +1,11 @@
+import { seatLimitCode } from "@repo/contracts";
 import { Button, ConfirmAction, Feedback, Panel } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { analytics } from "../../lib/analytics";
-import { authClient, unwrap } from "../../lib/auth-client";
+import { ApiError, authClient, unwrap } from "../../lib/auth-client";
 import { sessionOptions } from "../auth/queries";
 import { organisationSearch } from "./search";
 export default function OrganisationsPage() {
@@ -64,6 +65,12 @@ export default function OrganisationsPage() {
       (member) => member.user.id === session.data?.user.id,
     )?.role,
     manager = role === "owner" || role === "admin";
+  // An invitation past the plan's seats (PRD 63) shows by the invite form,
+  // with the way to Billing.
+  const seatsFull =
+    mutation.error instanceof ApiError && mutation.error.code === seatLimitCode
+      ? mutation.error.message
+      : null;
   const invitationId = new URLSearchParams(window.location.search).get(
     "invitation",
   );
@@ -73,7 +80,10 @@ export default function OrganisationsPage() {
         <h1>Organisations</h1>
         <p>Your people and their access, in one place.</p>
       </div>
-      <Feedback error={mutation.error?.message} notice={notice} />
+      <Feedback
+        error={seatsFull ? undefined : mutation.error?.message}
+        notice={notice}
+      />
       {invitationId && (
         <p className="feedback">
           You followed an invitation. Verify your email, then accept the
@@ -318,6 +328,17 @@ export default function OrganisationsPage() {
               </div>
             </Panel>
             <Panel title="Invite someone">
+              {seatsFull && (
+                <div className="feedback error" role="alert">
+                  <p>{seatsFull}</p>
+                  <Link
+                    to="/organisations/$organisationId/billing"
+                    params={{ organisationId: org.id }}
+                  >
+                    See plans in Billing
+                  </Link>
+                </div>
+              )}
               {manager ? (
                 <form
                   onSubmit={(event) => {

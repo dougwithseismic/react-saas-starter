@@ -2,7 +2,7 @@
 // the page says what billing actually charges. Plans are billed monthly only,
 // so the reference's monthly/yearly toggle becomes two pills stating the
 // billing period and the trial on paid plans.
-import { type Plan, plans } from "../../billing.js";
+import { type Plan, plans, priceParts } from "../../billing.js";
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
@@ -12,7 +12,7 @@ import { facts, img } from "./common.js";
 const more: Record<string, string> = {
   free: "Every account and organisation feature, with room for a few projects.",
   pro: "More seats and projects, API access and a free trial to start.",
-  team: "The most seats, no project limit, an audit log and priority support.",
+  team: "A price that follows your team's size, no project limit, an audit log and priority support.",
 };
 
 const featureLabels = {
@@ -23,10 +23,15 @@ const featureLabels = {
 
 function planCard(plan: Plan) {
   const { seats, projects, features } = plan.entitlements;
+  const perSeat = plan.pricing === "perSeat";
   const lines = [
     seats === null
-      ? "Unlimited seats"
-      : `${seats} ${seats === 1 ? "seat" : "seats"}`,
+      ? perSeat
+        ? "Billed per seat"
+        : "Unlimited seats"
+      : perSeat
+        ? `Billed per seat, up to ${seats}`
+        : `${seats} ${seats === 1 ? "seat" : "seats"}`,
     projects === null ? "Unlimited projects" : `Up to ${projects} projects`,
     ...features.map((feature) => featureLabels[feature]),
   ];
@@ -44,8 +49,8 @@ function planCard(plan: Plan) {
   return {
     name: plan.name,
     text: `${plan.description} ${more[plan.id] ?? ""}`.trim(),
-    price: plan.price.replace(" a month", ""),
-    unit: "/month",
+    price: priceParts(plan).amount,
+    unit: priceParts(plan).unit,
     cta: {
       label: plan.trialDays > 0 ? "Start free trial" : "Start for free",
       href: sitemap.signUp,

@@ -15,11 +15,15 @@ The starter ships three plans as a starting point:
 | --- | --- | --- | --- | --- | --- |
 | Free | $0 | None | 1 | 3 | None |
 | Pro | $19 a month | 14 days | 5 | 25 | API access |
-| Team | $49 a month | 14 days | 25 | No limit | API access, priority support, audit log |
+| Team | $10 a seat a month | 14 days | Up to 100, billed per seat | No limit | API access, priority support, audit log |
 
 Plans, their descriptions, trial lengths and entitlements live in `packages/contracts/src/billing.ts`, which both the API and the web app read. The price there is a label for your pricing page. The amount actually charged comes from the Stripe price, and Checkout shows it. The trial applies to an organisation's first subscription.
 
-> Entitlements are defined and served to your code, but the starter doesn't enforce them yet. The seat and project limits are examples for your app to apply where it creates seats or projects. Check them on the server.
+A plan is either flat or priced per seat. A per-seat plan's Checkout charges for every member (and is refused if the team is already past the plan's cap), and adding or removing a member changes the subscription's quantity in Stripe, prorated. The quantity shown as paid is the one Stripe confirms through the webhook. Only the plan's current per-seat price follows the team: subscribers kept on an older flat price stay on it unchanged.
+
+While billing is on, seats are enforced: members and open invitations each take one, and a new invitation past the plan's seats is refused with a message pointing to a plan with more. Invitations sent earlier can still be accepted, unless a move to a plan with fewer seats leaves no seat for them: then the newest open invitations are cancelled. Owners see seats used and paid on the billing page, and are told plainly if Stripe kept refusing a seat change. Without Stripe keys nothing is limited, and seat changes are recorded so they can reach Stripe later.
+
+> The project limit and features are defined and served to your code, but the starter doesn't enforce them. Apply them where your app creates projects. Check them on the server.
 
 ## Connect Stripe
 

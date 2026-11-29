@@ -260,12 +260,18 @@
     margin: 0;
   }
   .plan-name,
-  .plan-price {
+  .plan-price,
+  .seat-count {
     color: var(--foreground);
     font-weight: var(--fr-font-weight-bold);
   }
-  .plan-name {
+  .plan-name,
+  .seat-count {
     font-size: 16px;
+  }
+  .seats {
+    display: grid;
+    gap: 12px;
   }
   .plan-features {
     margin: 0;

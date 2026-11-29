@@ -20,10 +20,17 @@ export const entitlementsSchema = z.object({
   features: z.array(z.enum(featureIds)),
 });
 export type Entitlements = z.infer<typeof entitlementsSchema>;
+// How a plan charges (PRD 63). A flat plan costs the same for any team up to
+// its seat limit. A per-seat plan charges for each member: checkout sends the
+// member count as the quantity, and joining or leaving changes it in Stripe,
+// prorated. Its `seats` entitlement is a cap (null for none).
+export const planPricings = ["flat", "perSeat"] as const;
+export type PlanPricing = (typeof planPricings)[number];
 export type Plan = {
   id: PlanId;
   name: string;
   description: string;
+  pricing: PlanPricing;
   price: string;
   // Free trial for an organisation's first subscription. 0 turns it off.
   trialDays: number;
@@ -34,6 +41,7 @@ export const plans = {
     id: "free",
     name: "Free",
     description: "For trying the app on your own.",
+    pricing: "flat",
     price: "$0",
     trialDays: 0,
     entitlements: { seats: 1, projects: 3, features: [] },
@@ -42,6 +50,7 @@ export const plans = {
     id: "pro",
     name: "Pro",
     description: "For small teams doing real work.",
+    pricing: "flat",
     price: "$19 a month",
     trialDays: 14,
     entitlements: { seats: 5, projects: 25, features: ["apiAccess"] },
@@ -50,10 +59,11 @@ export const plans = {
     id: "team",
     name: "Team",
     description: "For growing teams that need more control.",
-    price: "$49 a month",
+    pricing: "perSeat",
+    price: "$10 a seat a month",
     trialDays: 14,
     entitlements: {
-      seats: 25,
+      seats: 100,
       projects: null,
       features: ["apiAccess", "prioritySupport", "auditLog"],
     },
@@ -128,6 +138,92 @@ export function withinLimit(
   return max === null || count <= max;
 }
 
+export function isPerSeat(plan: PlanId) {
+  return plans[plan].pricing === "perSeat";
+}
+// The price label without its period, for pricing cards that print the
+// period beside it: "$10" and "/seat/month".
+export function priceParts(plan: Plan) {
+  return {
+    amount: plan.price.replace(/ a (seat a )?month$/, ""),
+    unit: plan.pricing === "perSeat" ? "/seat/month" : "/month",
+  };
+}
+
+// Seats (PRD 63). Members and open invitations both take a seat, so an
+// invitation can't be sent past the plan's limit and accepted later.
+export const seatLimitCode = "SEAT_LIMIT_REACHED";
+// The first plan with more seats than this one, to point an owner at.
+export function roomierPlan(plan: PlanId): PlanId | null {
+  const seats = plans[plan].entitlements.seats;
+  if (seats === null) return null;
+  return (
+    planIds.find((id) => {
+      const more = plans[id].entitlements.seats;
+      return more === null || more > seats;
+    }) ?? null
+  );
+}
+// Why an invitation was refused, and what the owner can do about it.
+export function seatLimitMessage(plan: PlanId) {
+  const { name, entitlements } = plans[plan];
+  const seats = entitlements.seats ?? 0;
+  const count = `${seats} ${seats === 1 ? "seat" : "seats"}`;
+  const next = roomierPlan(plan);
+  return next
+    ? `${name} includes ${count}, and every one is taken by a member or an open invitation. Upgrade to ${plans[next].name} in Billing to invite more people.`
+    : `${name} includes up to ${count}, and every one is taken by a member or an open invitation. Remove a member or cancel an invitation to invite someone new.`;
+}
+// Why a per-seat checkout was refused: the organisation has more members
+// than the plan bills for.
+export function seatCheckoutMessage(plan: PlanId, members: number) {
+  const { name, entitlements } = plans[plan];
+  const seats = entitlements.seats ?? 0;
+  return `${name} bills up to ${seats} ${seats === 1 ? "seat" : "seats"}, and this organisation has ${members} members. Remove members until there are ${seats} or fewer, then choose ${name} again.`;
+}
+
+// A member change as billing recorded it. "recorded": nothing was sent to
+// Stripe (billing is off, the organisation isn't on a per-seat price, or a
+// newer change replaced it before it was sent). "requested": the new
+// quantity went to Stripe, which confirms it through the webhook. "failed":
+// Stripe refused or couldn't be reached; the next change or the sweep sends
+// the count again.
+export const seatChangeStates = ["recorded", "requested", "failed"] as const;
+export type SeatChangeState = (typeof seatChangeStates)[number];
+export const seatChangeReasons = [
+  "member_added",
+  "member_removed",
+  "reconcile",
+] as const;
+export type SeatChangeReason = (typeof seatChangeReasons)[number];
+export const seatSummarySchema = z.object({
+  pricing: z.enum(planPricings),
+  // Members now.
+  used: z.number().int().nonnegative(),
+  // Open invitations, each holding a seat until accepted, cancelled or expired.
+  invited: z.number().int().nonnegative(),
+  // The plan's seat limit, or a per-seat plan's cap; null for none.
+  limit: z.number().int().positive().nullable(),
+  // false while billing is off: invitations aren't limited then, because no
+  // plan can be bought.
+  enforced: z.boolean(),
+  // Seats Stripe has confirmed on a per-seat subscription; null otherwise.
+  paid: z.number().int().nonnegative().nullable(),
+  // true once Stripe refused the seat count so many times in a row that
+  // billing stopped retrying: the bill may not match the team until a
+  // member change gets through.
+  gaveUp: z.boolean(),
+  // The latest member change billing recorded.
+  lastChange: z
+    .object({
+      seats: z.number().int().nonnegative(),
+      state: z.enum(seatChangeStates),
+      at: z.string(),
+    })
+    .nullable(),
+});
+export type SeatSummary = z.infer<typeof seatSummarySchema>;
+
 export const billingSubscriptionSchema = z.object({
   plan: planIdSchema.nullable(),
   status: z.string(),
@@ -154,6 +250,7 @@ export const billingSummarySchema = z.object({
   trialAvailable: z.boolean(),
   // Paid plans with a configured Stripe price.
   purchasable: z.array(paidPlanIdSchema),
+  seats: seatSummarySchema,
 });
 export const checkoutInputSchema = z.object({
   plan: paidPlanIdSchema,

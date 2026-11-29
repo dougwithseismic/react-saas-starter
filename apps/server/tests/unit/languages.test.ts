@@ -361,6 +361,7 @@ test("Checkout opens in the visitor's language, or lets Stripe choose", async ()
     organizationId: "org_1",
     userId: "user_1",
     plan: "pro" as const,
+    quantity: 1,
     trialDays: 0,
     successUrl: "https://example.com/ok",
     cancelUrl: "https://example.com/no",

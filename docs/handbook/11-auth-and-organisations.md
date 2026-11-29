@@ -115,6 +115,14 @@ user's affiliate row before the user row goes; if that fails, the account stays.
 
 - Hooks capture an `organization.*` analytics event for create, update, delete, member and
   invitation changes.
+- Seats (PRD 63): while billing is on, a new invitation past the plan's seats is refused with
+  403 `SEAT_LIMIT_REACHED` and an upgrade message (`beforeCreateInvitation`, rechecked in
+  `afterCreateInvitation`, which cancels any sent at the same moment past the last free seat).
+  Invitations already sent can be accepted, unless billing cancelled them because the plan
+  dropped to fewer seats (oldest kept). Member changes record a seat change and, on the
+  per-seat price, ask Stripe for the new count.
+  `createOrganizationPlugin` takes billing's `seats` (through `createAuth`'s `options.seats`);
+  see [Billing](billing).
 - `beforeDeleteOrganization` refuses to delete an organisation with an open subscription
   ("Cancel this organisation's subscription in billing before deleting it.").
 - Invitation emails are sent only when `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` are

@@ -253,6 +253,8 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       organizationId: org.id,
       userId: owner.id,
       plan: "pro",
+      // Pro is flat: one of it, whatever the team's size.
+      quantity: 1,
       trialDays: 14,
       successUrl: `http://localhost:4300/organisations/${org.id}/billing?checkout=success`,
       cancelUrl: `http://localhost:4300/organisations/${org.id}/billing?checkout=cancelled`,

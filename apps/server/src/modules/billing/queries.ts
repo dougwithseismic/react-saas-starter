@@ -1,12 +1,13 @@
 import { isEntitled, isOpen } from "@repo/contracts";
 import { type Database, desc, eq, schema } from "@repo/db";
+import type { BillingTransaction } from "./hooks.js";
 
 export type SubscriptionRow = typeof schema.subscriptions.$inferSelect;
 
 // The organisation's subscriptions, newest first, with the one that decides
 // its plan: the live one, or else the latest so the page can say what ended.
 export async function organizationSubscriptions(
-  db: Database,
+  db: Database | BillingTransaction,
   organizationId: string,
 ) {
   const rows = await db

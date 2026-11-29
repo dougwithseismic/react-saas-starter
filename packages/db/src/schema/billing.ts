@@ -1,4 +1,12 @@
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { organization } from "./organizations.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -26,6 +34,11 @@ export const subscriptions = pgTable(
     // Plan id from packages/contracts, or null for a price not in the config.
     plan: text("plan"),
     status: text("status").notNull(),
+    // The item on the plan's price and its quantity as Stripe confirmed it:
+    // the seats paid for on a per-seat price (PRD 63). Other items, such as
+    // add-ons, aren't stored.
+    stripeItemId: text("stripe_item_id"),
+    quantity: integer("quantity"),
     cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false).notNull(),
     cancelAt: at("cancel_at"),
     canceledAt: at("canceled_at"),
@@ -56,3 +69,30 @@ export const billingEvents = pgTable("billing_events", {
   stripeCreatedAt: at("stripe_created_at").notNull(),
   processedAt: at("processed_at").defaultNow().notNull(),
 });
+
+// Member changes as billing saw them (PRD 63): the seat count after the
+// change, and whether it went to Stripe. Rows are kept
+// with Stripe keys unset too, so the count can sync once billing is on. The
+// quantity Stripe confirms is on `subscriptions`, written by the webhook.
+export const seatChanges = pgTable(
+  "seat_changes",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    // The quantity asked of Stripe: the members after the change on a
+    // per-seat price, 1 when a flat price is set back to one seat, and the
+    // members when nothing is sent.
+    seats: integer("seats").notNull(),
+    // member_added, member_removed or reconcile.
+    reason: text("reason").notNull(),
+    // recorded, requested or failed (seatChangeStates in packages/contracts).
+    state: text("state").notNull(),
+    subscriptionId: text("subscription_id"),
+    // The clock when the row is written, not when its transaction began, so
+    // the order follows the per-organisation lock the rows are written under.
+    createdAt: at("created_at").default(sql`clock_timestamp()`).notNull(),
+  },
+  (t) => [index("seat_changes_org_idx").on(t.organizationId, t.createdAt)],
+);

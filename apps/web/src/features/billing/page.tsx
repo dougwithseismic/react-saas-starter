@@ -9,7 +9,7 @@ import {
   planIds,
   plans,
 } from "@repo/contracts";
-import { Button, Feedback, Panel } from "@repo/ui";
+import { Button, Feedback, Panel, Progress } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +23,7 @@ import {
   formatMoney,
   invoiceStatus,
   paymentProblem,
+  seatStatus,
   subscriptionStatus,
 } from "./copy";
 import { billingOptions, billingPath, invoicesOptions } from "./queries";
@@ -175,9 +176,11 @@ export function BillingDetails({
           <p>{subscriptionStatus(summary)}</p>
         </div>
         <ul className="plan-features">
-          {entitlementLines(summary.entitlements).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
+          {entitlementLines(summary.entitlements, summary.seats.pricing).map(
+            (line) => (
+              <li key={line}>{line}</li>
+            ),
+          )}
         </ul>
         {!canManage ? (
           <p className="helper">Only owners and admins can change the plan.</p>
@@ -194,6 +197,7 @@ export function BillingDetails({
           )
         )}
       </Panel>
+      {canManage && <SeatsPanel summary={summary} />}
       {canManage && (
         <Panel title="Invoices">
           {!enabled ? (
@@ -272,9 +276,11 @@ export function BillingDetails({
                   <p className="plan-price">{item.price}</p>
                   <p>{item.description}</p>
                   <ul className="plan-features">
-                    {entitlementLines(entitlementsFor(id)).map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
+                    {entitlementLines(entitlementsFor(id), item.pricing).map(
+                      (line) => (
+                        <li key={line}>{line}</li>
+                      ),
+                    )}
                   </ul>
                   {id === plan ? (
                     <p className="plan-badge">Current plan</p>
@@ -288,5 +294,36 @@ export function BillingDetails({
         </Panel>
       </section>
     </div>
+  );
+}
+
+// Seats used against what the plan allows and, on a per-seat plan, what
+// Stripe bills for (PRD 63). Owners and admins see it.
+function SeatsPanel({ summary }: { summary: BillingSummary }) {
+  const status = seatStatus(summary);
+  return (
+    <Panel title="Seats">
+      <div className="seats" data-testid="seats">
+        <p className="seat-count">{status.headline}</p>
+        {status.share !== null && (
+          <Progress
+            value={status.share}
+            label={status.headline}
+            tone={status.full ? "warning" : "tint"}
+          />
+        )}
+        <ul className="plan-features">
+          {status.lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        {status.full && (
+          <p className="helper">
+            Every seat is taken. Choose a plan with more seats below to invite
+            more people.
+          </p>
+        )}
+      </div>
+    </Panel>
   );
 }
