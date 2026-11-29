@@ -158,6 +158,18 @@ Built in this order; migrations from 0030.
 - [x] PRD 61 — Country targeting for variants and bandits (live 2026-11-29, d201623, PR #41, migration 0032)
 - [~] PRD 62 — Refunds take revenue back out of tests (building since 2026-11-29, builder agent in its own worktree; migration 0034 if needed, after PRD 60's 0033; test DB starter_refund_test, WEB_PORT 6100)
 
+### Wave: sell to teams, switch in an afternoon (planned 2026-11-29)
+
+Table stakes for B2B buyers, the agent growth loop, and an easy way in. Migrations from 0035.
+Lanes: 63 waits for 62 (both billing); 65 and 66 are independent of billing and each other; 64
+touches auth only; 67 touches a new integrations module.
+
+- [ ] PRD 63 — Per-seat billing (after PRD 62)
+- [ ] PRD 64 — Single sign-on for teams
+- [ ] PRD 65 — Agents suggest the next test
+- [ ] PRD 66 — Agents import your existing marketing site
+- [ ] PRD 67 — Outbound webhooks
+
 ## UX
 
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms

@@ -65,6 +65,16 @@ pages are data, so a buyer replaces copy and images in the editor rather than in
    by country).
 4. Refunds don't take revenue back out of revenue bandits (PRD 53's limit).
 
+## Next gaps (planned as PRDs 63–67, 2026-11-29)
+
+1. Seats are plan limits only and there's no SSO: B2B buyers check for both (gap 6, unparked;
+   built against Stripe fixtures so it works once keys are set).
+2. Agents can run tests but nothing tells them what to test next; we hold the funnel, revenue
+   and test history, so the server can rank opportunities and the agent drafts the test.
+3. Switching still means rebuilding the old site by hand; the buyer's agent can import it into
+   our blocks as drafts.
+4. No outbound webhooks for Zapier, Make or the buyer's own systems (growth tools all have them).
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog
