@@ -36,6 +36,23 @@ export const sitemap = {
     alternatives: "/alternatives",
   },
   customers: { thisSite: "/customers/this-site" },
+  // Use-case and integration pages (PRD 55)
+  useCases: "/use-cases",
+  useCase: {
+    pricingTests: "/use-cases/pricing-page-tests",
+    affiliateLaunch: "/use-cases/affiliate-launch",
+    agentGrowth: "/use-cases/agent-run-growth",
+    onboarding: "/use-cases/self-serve-onboarding",
+  },
+  integrations: "/integrations",
+  integration: {
+    stripe: "/integrations/stripe",
+    slack: "/integrations/slack",
+    mcp: "/integrations/mcp-clients",
+    railway: "/integrations/railway",
+  },
+  /** The sign-in page offers the read-only demo login. */
+  demo: "/sign-in",
   affiliates: "/affiliates",
   contact: "/contact",
   faqs: "/contact#faqs",

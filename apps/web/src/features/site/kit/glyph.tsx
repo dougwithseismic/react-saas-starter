@@ -1,9 +1,12 @@
 import {
   BarChart3,
+  Bell,
   BookOpen,
+  Bot,
   Code2,
   CreditCard,
   Database,
+  FlaskConical,
   Globe,
   Handshake,
   Layers,
@@ -14,8 +17,10 @@ import {
   Mail,
   PenTool,
   Rocket,
+  Server,
   ShieldCheck,
   Sparkles,
+  SquareTerminal,
   Users,
   Zap,
 } from "lucide-react";
@@ -67,6 +72,12 @@ export const featureIcons = {
   book: BookOpen,
   sparkles: Sparkles,
   help: LifeBuoy,
+  // Use-case and integration pages (PRD 55)
+  bell: Bell,
+  bot: Bot,
+  flask: FlaskConical,
+  server: Server,
+  terminal: SquareTerminal,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

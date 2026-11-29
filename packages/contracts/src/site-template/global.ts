@@ -67,6 +67,71 @@ export const navProps = {
       },
     },
     {
+      label: "Solutions",
+      href: sitemap.useCases,
+      kicker: "Solutions",
+      intro:
+        "What teams run on the starter, and the services it connects to, each with a demo to try.",
+      more: "All use cases",
+      items: [
+        {
+          label: "Pricing page tests",
+          text: "Split and bandit tests, scored on revenue.",
+          icon: "chart",
+          href: sitemap.useCase.pricingTests,
+        },
+        {
+          label: "Affiliate launch",
+          text: "Commissions paid from Stripe invoices.",
+          icon: "handshake",
+          href: sitemap.useCase.affiliateLaunch,
+        },
+        {
+          label: "Agent-run growth",
+          text: "Your agent runs tests; you approve.",
+          icon: "bot",
+          href: sitemap.useCase.agentGrowth,
+        },
+        {
+          label: "Self-serve onboarding",
+          text: "From sign-up to first payment.",
+          icon: "users",
+          href: sitemap.useCase.onboarding,
+        },
+        {
+          label: "Stripe",
+          text: "Checkout, the portal and the webhook.",
+          icon: "card",
+          href: sitemap.integration.stripe,
+        },
+        {
+          label: "Slack",
+          text: "Alerts when something needs you.",
+          icon: "bell",
+          href: sitemap.integration.slack,
+        },
+        {
+          label: "Claude Code and MCP",
+          text: "Connect your agent in one command.",
+          icon: "terminal",
+          href: sitemap.integration.mcp,
+        },
+        {
+          label: "Railway",
+          text: "The whole product in one click.",
+          icon: "server",
+          href: sitemap.integration.railway,
+        },
+      ],
+      feature: {
+        tag: "Integrations",
+        title: "The services it connects to",
+        text: "Stripe, Slack, MCP clients and Railway, already wired.",
+        image: img("step-4", "A person working at a standing desk"),
+        href: sitemap.integrations,
+      },
+    },
+    {
       label: "Resources",
       href: sitemap.guides,
       kicker: "Resources",
@@ -91,6 +156,12 @@ export const navProps = {
           text: "From a fresh clone to a live URL.",
           icon: "rocket",
           href: sitemap.guide.deploy,
+        },
+        {
+          label: "Free tools",
+          text: "Calculators for pricing, revenue and test sizes.",
+          icon: "zap",
+          href: sitemap.tools,
         },
         {
           label: "Docs",
@@ -165,7 +236,6 @@ export const navProps = {
         href: sitemap.contact,
       },
     },
-    { label: "Tools", href: sitemap.tools },
     { label: "Pricing", href: sitemap.pricing },
     { label: "Changelog", href: sitemap.changelog },
   ],
@@ -190,6 +260,7 @@ export const footerProps = {
         { label: "About", href: sitemap.about },
         { label: "Guides", href: sitemap.guides },
         { label: "Customers", href: sitemap.customers.thisSite },
+        { label: "Use cases", href: sitemap.useCases },
         { label: "Compare", href: sitemap.compare.diy },
         { label: "Contact", href: sitemap.contact },
         { label: "Pricing", href: sitemap.pricing },
@@ -205,6 +276,7 @@ export const footerProps = {
         { label: "Affiliates", href: sitemap.feature.affiliates },
         { label: "Admin panel", href: sitemap.feature.adminPanel },
         { label: "Page editor", href: sitemap.feature.pageEditor },
+        { label: "Integrations", href: sitemap.integrations },
       ],
     },
     {

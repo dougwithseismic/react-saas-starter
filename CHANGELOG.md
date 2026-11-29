@@ -2,6 +2,17 @@
 
 ## 2026-11-29
 
+### Use-case and integration pages (PRD 55) · New
+- The site template now has pages for what people run on the starter: pricing page tests, an
+  affiliate launch, agent-run growth and self-serve onboarding. There are also pages for the
+  services it connects to: Stripe, Slack, Claude Code and other MCP clients, and Railway.
+- Each page sets out what you get, links to the matching docs, answers the common questions, and
+  walks you through trying it in the read-only demo.
+- A new Solutions menu in the header lists all eight, and the footer links to both index pages.
+  Search engines get the steps and related pages as structured data, and every page is in the
+  sitemap. Free tools now sit in the Resources menu.
+- Try it: open /use-cases/pricing-page-tests, click Try it in the demo, then Open the demo.
+
 ### Addresses ending in a slash go to the real page · Fixed
 - Opening a site address with a slash at the end, like /pricing/, now takes you to /pricing
   instead of showing an empty page. Search engines see one address per page, and a missing page

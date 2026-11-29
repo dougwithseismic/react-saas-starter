@@ -1,5 +1,6 @@
 // The inner pages of the site template: about, features and their details,
-// pricing, guides, the blog, contact, legal and the not-found page.
+// pricing, guides, the blog, comparisons, use cases and integrations,
+// contact, legal and the not-found page.
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
 import { articleGuidePages } from "./pages/articles.js";
@@ -20,6 +21,11 @@ import { featurePages, featuresPage } from "./pages/features.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
 import { partnersPage } from "./pages/partners.js";
 import { pricingPage } from "./pages/pricing.js";
+import {
+  integrationsPage,
+  solutionPages,
+  useCasesPage,
+} from "./pages/solutions.js";
 
 export const innerPages: TemplatePage[] = [
   aboutPage,
@@ -35,6 +41,9 @@ export const innerPages: TemplatePage[] = [
   comparisonPage,
   alternativesPage,
   storyPage,
+  useCasesPage,
+  integrationsPage,
+  ...solutionPages,
   changelogPage,
   contactPage,
   termsPage,

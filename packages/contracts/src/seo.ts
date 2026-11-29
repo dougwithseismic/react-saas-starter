@@ -331,6 +331,68 @@ export function faqItems(content: Content) {
   return items;
 }
 
+const textOf = (value: unknown) =>
+  typeof value === "string" ? value.trim() : "";
+
+/**
+ * Structured data for the use-case and integration blocks (PRD 55): a
+ * "Try it in the demo" block (DemoSteps) is a HowTo with its steps, and a
+ * list of solution cards (SolutionCards) is an ItemList of the pages it
+ * links to. Blocks with no steps or no linked cards add nothing.
+ */
+export function solutionStructuredData(
+  content: Content,
+  origin: string,
+  pageUrl: string,
+) {
+  const data: Record<string, unknown>[] = [];
+  for (const node of walk(content)) {
+    const props = node.props;
+    if (node.type.resolvedName === "DemoSteps") {
+      const steps = (Array.isArray(props.steps) ? props.steps : [])
+        .map((step) => (step ?? {}) as Record<string, unknown>)
+        .map((step) => ({ name: textOf(step.title), text: textOf(step.text) }))
+        .filter((step) => step.name || step.text);
+      if (steps.length === 0) continue;
+      data.push({
+        "@context": "https://schema.org",
+        "@type": "HowTo",
+        name: textOf(props.title) || "Try it in the demo",
+        ...(textOf(props.text) ? { description: textOf(props.text) } : {}),
+        url: pageUrl,
+        step: steps.map((step, index) => ({
+          "@type": "HowToStep",
+          position: index + 1,
+          name: step.name || step.text,
+          text: step.text || step.name,
+        })),
+      });
+    }
+    if (node.type.resolvedName === "SolutionCards") {
+      const items = (Array.isArray(props.cards) ? props.cards : [])
+        .map((card) => (card ?? {}) as Record<string, unknown>)
+        .map((card) => {
+          const link = (card.link ?? {}) as Record<string, unknown>;
+          return { name: textOf(card.title), href: textOf(link.href) };
+        })
+        .filter((card) => card.name && card.href.startsWith("/"));
+      if (items.length === 0) continue;
+      data.push({
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        ...(textOf(props.title) ? { name: textOf(props.title) } : {}),
+        itemListElement: items.map((item, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: item.name,
+          url: absoluteUrl(origin, item.href),
+        })),
+      });
+    }
+  }
+  return data;
+}
+
 function priceNumber(price: string) {
   const match = /([\d.]+)/.exec(price.replaceAll(",", ""));
   return match ? match[1] : "0";
@@ -412,6 +474,13 @@ export function sitePageStructuredData(input: SitePageInput) {
         priceCurrency: "USD",
       })),
     });
+  data.push(
+    ...solutionStructuredData(
+      input.content,
+      origin,
+      absoluteUrl(origin, pagePath(input.slug)),
+    ),
+  );
   return data;
 }
 

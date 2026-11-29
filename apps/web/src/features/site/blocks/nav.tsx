@@ -449,7 +449,7 @@ function SiteNavView({ links = [] }: NavProps) {
         >
           <nav
             aria-label="Main"
-            className="site-wrap grid h-[98px] grid-cols-[340px_1fr_340px] items-center @max-[1280px]/page:flex @max-[1280px]/page:justify-between @max-[810px]/page:h-20"
+            className="site-wrap grid h-[98px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center @max-[1280px]/page:flex @max-[1280px]/page:justify-between @max-[810px]/page:h-20"
             style={{
               boxShadow: light
                 ? "inset 0 -1px 0 var(--line-soft)"
