@@ -88,6 +88,7 @@ test("experiments start and stop on schedule", {
     assert.deepEqual(await experiments.runSchedule(), {
       started: 0,
       stopped: 0,
+      stoppedTests: [],
       waiting: 0,
     });
     clock = t0 + 40 * 24 * hour;
@@ -99,6 +100,7 @@ test("experiments start and stop on schedule", {
     assert.deepEqual(await experiments.runSchedule(), {
       started: 1,
       stopped: 0,
+      stoppedTests: [],
       waiting: 0,
     });
     assert.equal((await experiments.get(launch.id)).status, "running");
@@ -117,6 +119,7 @@ test("experiments start and stop on schedule", {
     assert.deepEqual(await experiments.runSchedule(), {
       started: 0,
       stopped: 0,
+      stoppedTests: [],
       waiting: 1,
     });
     assert.deepEqual(await flagsOf(blocked.id), []);

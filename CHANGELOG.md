@@ -2,6 +2,16 @@
 
 ## 2026-11-29
 
+### Get a Slack message when something needs you (PRD 48) · New
+- Paste a Slack webhook (or any https:// webhook) and hear about the moments that matter: a test
+  with a winner ready to call, a test that reached its end date, a new affiliate application, and
+  a customer's failed payment.
+- Each alert links straight to the right admin screen and goes out once. Switch off any you don't
+  want.
+- Failed sends are retried for a few hours; anything that still didn't arrive shows why, with a
+  button to try again.
+- Try it: Admin → Alerts.
+
 ### See what's left to set up before you can sell (PRD 47) · New
 - A checklist of everything the product needs switched on: payments, emails, sign-in, the
   marketing site, search and agents. Each says whether it's done, needed or optional, what it

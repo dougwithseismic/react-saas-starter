@@ -5,6 +5,11 @@ import { readEnvironment } from "./config/env.js";
 import { withClientIp } from "./lib/client-ip.js";
 import { createLogger } from "./lib/logger.js";
 import { createAffiliates } from "./modules/affiliates/service.js";
+import {
+  alertReadyTests,
+  alertStoppedTests,
+} from "./modules/alerts/producers.js";
+import { createAlerts } from "./modules/alerts/service.js";
 import { createAnalytics } from "./modules/analytics/analytics.js";
 import { createAttribution } from "./modules/analytics/attribution.js";
 import { createEventStore } from "./modules/analytics/store.js";
@@ -32,7 +37,19 @@ pool.on("error", (error) => {
 });
 const events = createEventStore(db, { logger });
 const analytics = createAnalytics(env, logger, events);
-const affiliates = createAffiliates(db, env, { analytics, logger });
+// Admin alerts (PRD 48) to Slack or a webhook, raised by the work below.
+const alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger });
+const affiliates = createAffiliates(db, env, {
+  analytics,
+  logger,
+  onApplication: ({ affiliateId, name }) =>
+    void alerts.enqueue("affiliate.applied", {
+      key: `affiliate.applied:${affiliateId}:${Date.now()}`,
+      title: `${name} applied to be an affiliate`,
+      body: "Their application is waiting for your decision.",
+      url: "/admin/affiliates?tab=applications",
+    }),
+});
 const experiments = createExperiments(db, {
   logger,
   appOrigin: env.APP_ORIGIN,
@@ -41,7 +58,12 @@ const attribution = createAttribution(db, { logger });
 const billing = createBilling(db, env, {
   analytics,
   logger,
-  hooks: combineHooks(affiliates.hooks, experiments.hooks, attribution.hooks),
+  hooks: combineHooks(
+    affiliates.hooks,
+    experiments.hooks,
+    attribution.hooks,
+    alerts.hooks,
+  ),
 });
 const app = createApp(
   db,
@@ -54,6 +76,7 @@ const app = createApp(
   events,
   undefined,
   attribution,
+  alerts,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -137,9 +160,14 @@ digests.unref();
 // Scheduled starts and stops (PRD 43), every five minutes.
 async function runSchedule() {
   try {
-    const done = await experiments.runSchedule();
+    const { stoppedTests, ...done } = await experiments.runSchedule();
     if (done.started || done.stopped)
       logger.info(done, "Experiment schedule applied");
+    await alertStoppedTests(
+      alerts,
+      stoppedTests,
+      new Date().toISOString().slice(0, 10),
+    );
   } catch (error) {
     logger.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
@@ -167,6 +195,33 @@ async function sweepCoupons() {
 void sweepCoupons();
 const sweeps = setInterval(sweepCoupons, 5 * 60 * 1000);
 sweeps.unref();
+// Admin alerts: post what's due (retries included) every minute, and look
+// for tests ready to call every hour.
+async function deliverAlerts() {
+  try {
+    await alerts.deliver();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Delivering admin alerts failed; the next run retries",
+    );
+  }
+}
+const alertDelivery = setInterval(deliverAlerts, 60 * 1000);
+alertDelivery.unref();
+async function watchReadyTests() {
+  try {
+    await alertReadyTests(alerts, experiments);
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Checking for tests ready to call failed",
+    );
+  }
+}
+void watchReadyTests();
+const readyTests = setInterval(watchReadyTests, 60 * 60 * 1000);
+readyTests.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
@@ -176,6 +231,8 @@ async function shutdown() {
   clearInterval(digests);
   clearInterval(schedule);
   clearInterval(sweeps);
+  clearInterval(alertDelivery);
+  clearInterval(readyTests);
   server.close(async () => {
     await analytics.shutdown();
     await pool.end();

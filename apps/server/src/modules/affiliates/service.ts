@@ -93,6 +93,8 @@ export type AffiliatesOptions = {
   // Stripe promotion codes for coupon codes (PRD 45). By default the Stripe
   // client when billing is configured; null turns codes off.
   promotions?: PromotionGateway | null;
+  // Told about each application that waits for a decision (admin alerts).
+  onApplication?: (application: { affiliateId: string; name: string }) => void;
 };
 export type Affiliates = ReturnType<typeof createAffiliates>;
 
@@ -1118,8 +1120,13 @@ export function createAffiliates(
       if (written) {
         if (invite || group.applications === "auto")
           await settle(written, "approve", null);
-        else
+        else {
           background(() => notifier.newApplication(person.name || "Someone"));
+          options.onApplication?.({
+            affiliateId: written,
+            name: person.name || "Someone",
+          });
+        }
       }
       return this.overview(userId);
     },

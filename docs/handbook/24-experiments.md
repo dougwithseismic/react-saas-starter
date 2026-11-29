@@ -106,7 +106,9 @@ year, no personal data. It stores one row per experiment and visitor in
 **How a winner is suggested.** `suggestedWinnerId` is set when every arm taking traffic has at
 least `minVisitors` (100) and one of them has a chance to be best of at least
 `experimentLimits.winnerChance` (0.95). The admin still completes the test and chooses the
-winner. The complete dialog preselects the suggestion.
+winner; when Admin → Alerts is set up, the hourly `watchReadyTests` job posts once per test the
+dashboard flags as ready, and `runSchedule` posts when a test reaches its end date (see
+[the admin panel](22-admin-panel.md)). The complete dialog preselects the suggestion.
 
 **Results by audience** (`segments()` in `service.ts`,
 `GET /api/admin/experiments/{id}/segments?segment=device|source`, PRD 44). The same

@@ -1,5 +1,6 @@
 export * from "./affiliates.js";
 export * from "./agent-tools.js";
+export * from "./alerts.js";
 export * from "./analytics.js";
 export * from "./answers.js";
 export * from "./audience.js";

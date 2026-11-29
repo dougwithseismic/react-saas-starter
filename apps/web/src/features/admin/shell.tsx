@@ -27,6 +27,7 @@ import {
 } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Bell,
   BookOpen,
   Bot,
   Building2,
@@ -68,6 +69,8 @@ export const adminSections = [
   },
   { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
   { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
+  // Admin alerts (PRD 48)
+  { to: "/admin/alerts", label: "Alerts", icon: Bell, count: null },
   // Answers library (PRD 34)
   {
     to: "/admin/answers",

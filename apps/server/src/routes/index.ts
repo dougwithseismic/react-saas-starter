@@ -13,6 +13,8 @@ import {
 import type { Affiliates } from "../modules/affiliates/service.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { createAgentTools } from "../modules/agent-tools/service.js";
+import { alertRoutes } from "../modules/alerts/routes.js";
+import { type Alerts, createAlerts } from "../modules/alerts/service.js";
 import {
   type Attribution,
   createAttribution,
@@ -77,6 +79,7 @@ export function apiRoutes(
     redirects = publishedRedirects([pages, answers]),
     audience = createAudience(db, env, { logger: createLogger(env) }),
     attribution = createAttribution(db),
+    alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -88,6 +91,7 @@ export function apiRoutes(
     answers?: Answers;
     audience?: Audience;
     attribution?: Attribution;
+    alerts?: Alerts;
   } = {},
 ) {
   return new OpenAPIHono<AppEnv>()
@@ -101,6 +105,7 @@ export function apiRoutes(
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", auditRoutes(auth, audit))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
+    .route("/api", alertRoutes(auth, alerts))
     .route(
       "/api",
       pageRoutes(auth, pages, site, redirects, {

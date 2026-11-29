@@ -4,6 +4,7 @@ import {
   adminSubscriptionListSchema,
   adminUserDetailSchema,
   adminUserListSchema,
+  alertSettingsSchema,
   auditListSchema,
   handbookListSchema,
   handbookPageSchema,
@@ -58,6 +59,12 @@ export const setupOptions = queryOptions({
   queryKey: [...adminKey, "setup"],
   queryFn: ({ signal }) =>
     api("/api/admin/setup", setupChecklistSchema, signal),
+});
+
+export const alertsOptions = queryOptions({
+  queryKey: [...adminKey, "alerts"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/alerts", alertSettingsSchema, signal),
 });
 
 export const auditOptions = (search: Omit<AuditSearch, "selected">) =>

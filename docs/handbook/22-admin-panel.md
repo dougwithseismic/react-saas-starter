@@ -13,6 +13,7 @@ place an admin can:
 - see counts across the product (users, organisations, paying subscriptions, affiliates, pages,
   experiments);
 - see what's set up and what's left (Admin → Setup, below);
+- get a Slack or webhook message when something needs them (Admin → Alerts, below);
 - search users, see their organisations and sessions, and make another user an admin;
 - act as a user to see what they see (impersonation), ban and unban them, and end one or all of
   their sessions;
@@ -249,6 +250,33 @@ the panel. To add an item, push one more `add({...})` in `checklist()` with a ha
 heading (`headingId` turns a heading into its anchor), and cover it in
 `apps/server/tests/integration/setup.test.ts`.
 
+**Alerts.** Admin → Alerts (`features/admin/alerts.tsx`, `/admin/alerts`) posts the moments that
+need an admin to one Slack incoming webhook or any HTTPS webhook. Until a webhook is saved nothing
+is queued. Four events, each on until it's switched off (`muted` in `alert_settings`):
+
+| Event | Raised by | Sent once per |
+| --- | --- | --- |
+| `experiment.ready` | the hourly `watchReadyTests` job, for tests the dashboard flags as a winner | test |
+| `experiment.stopped` | `runSchedule`, when a test reaches its end date | test and day |
+| `affiliate.applied` | `createAffiliates`' `onApplication`, after a new application | application |
+| `payment.failed` | billing's `invoicePaymentFailed` listener, after the webhook commits | invoice |
+
+`createAlerts` (`modules/alerts/service.ts`) queues each alert in `alert_deliveries` under a unique
+`key`, so the same moment never goes out twice, and posts it at once. Slack gets `{ text }` in its
+mrkdwn (`&`, `<` and `>` escaped); any other address gets `{ event, title, body, url, text }`. Each
+post times out after 8 seconds and doesn't follow redirects. A failure waits 1 minute, 5 minutes,
+30 minutes, then 2 hours, and after five attempts the delivery is **failed**, with the webhook's
+answer in `lastError`. The `deliverAlerts` job (every minute, in `index.ts`) picks up what's due;
+a row is claimed for five minutes before it's posted, so two replicas don't both send it. Queueing
+never throws: an alert can't fail the work that raised it.
+
+The webhook URL is a secret: the API only returns it masked (host, then the last four characters),
+the audit log redacts `webhookUrl`, and local or private hosts are refused. The page saves the
+switches as they change, sends a test (`POST /api/admin/alerts/test`), lists the last 20
+deliveries, and retries a failed one (`POST /api/admin/alerts/deliveries/{id}/retry`). To add an
+event, add it to `alertEvents` in `packages/contracts/src/alerts.ts`, call `alerts.enqueue` with a
+stable key where it happens, and cover it in `apps/server/tests/integration/alerts.test.ts`.
+
 **Full-window screens.** The page editor (`/admin/pages/$pageId/edit`) and the variant editor
 (`/admin/experiments/$experimentId/variants/$variantId/edit`) sit outside the shell, each
 wrapped in `AdminGate`.
@@ -272,8 +300,9 @@ wrapped in `AdminGate`.
 - `apps/server/src/modules/admin/service.ts`: `createAdmin(db)`: overview, lists, user detail, `setRole`.
 - `apps/server/src/modules/setup/`: the setup checklist (`service.ts`, `routes.ts`), with its DTOs
   in `packages/contracts/src/setup.ts`.
-- `apps/server/src/modules/setup/`: the setup checklist (`service.ts`, `routes.ts`), with its DTOs
-  in `packages/contracts/src/setup.ts`.
+- `apps/server/src/modules/alerts/`: admin alerts (`service.ts`, `producers.ts`, `routes.ts`), with
+  DTOs and the event list in `packages/contracts/src/alerts.ts`, and the `alert_settings` and
+  `alert_deliveries` tables in `packages/db/src/schema/alerts.ts` (migration `0025_admin-alerts.sql`).
 - `apps/server/src/routes/index.ts`: mounts every module under `/api`.
 - `packages/contracts/src/admin.ts`: `userRoles`, `adminListQuerySchema` and every admin DTO.
 - `packages/db/src/schema/auth.ts`: the `user` table with `role`.
@@ -283,7 +312,7 @@ wrapped in `AdminGate`.
 - `apps/web/src/features/admin/list.tsx`: toolbar, pager, rows, inspector.
 - `apps/web/src/features/admin/search.ts`: URL search schemas.
 - `apps/web/src/features/admin/queries.ts`: TanStack Query options and `adminKey`.
-- `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`, `setup.tsx`: the screens.
+- `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`, `setup.tsx`, `alerts.tsx`: the screens.
 - `packages/ui`: the primitives and Framer chrome (`TopBar`, `SidePanel`, `PanelSection`, `PanelRow`, `Table`).
 
 ## Change it
