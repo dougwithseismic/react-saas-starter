@@ -40,6 +40,7 @@ const NewExperimentPage = lazy(
 const AdminAgentsPage = lazy(() => import("../features/admin/agents"));
 const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
 const AdminAuditPage = lazy(() => import("../features/admin/audit"));
+const AdminSetupPage = lazy(() => import("../features/admin/setup"));
 const AdminSiteSettingsPage = lazy(
   () => import("../features/admin/site-settings"),
 );
@@ -602,6 +603,11 @@ const adminAgents = createRoute({
   component: AdminAgentsPage,
   validateSearch: (search) => adminListSearch.parse(search),
 });
+const adminSetup = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "setup",
+  component: AdminSetupPage,
+});
 const adminAudit = createRoute({
   getParentRoute: () => adminRoute,
   path: "audit",
@@ -790,6 +796,7 @@ const routeTree = root.addChildren([
     adminDocsPage,
     adminAgents,
     adminAudit,
+    adminSetup,
     adminSite,
     adminAnswers,
     adminAudience,

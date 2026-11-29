@@ -195,7 +195,8 @@ Separate `api.` and `mcp.` hosts are optional; "Use a custom domain on Railway" 
 ## 12. Switch on the extras
 
 Each one is off until its variables are set on `server` in Railway (or in `apps/server/.env`
-locally), and each takes a redeploy or a restart:
+locally), and each takes a redeploy or a restart. Admin → Setup shows which are on, what's still
+needed before you can sell, and the next step for each:
 
 | Turn on | What you set | Where it's explained |
 | --- | --- | --- |

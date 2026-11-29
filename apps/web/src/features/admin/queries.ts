@@ -11,6 +11,7 @@ import {
   pageListSchema,
   pageRedirectListSchema,
   pageSchema,
+  setupChecklistSchema,
   siteSettingsSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -51,6 +52,13 @@ export const userOptions = (id: string) =>
         signal,
       ),
   });
+
+/** Admin → Setup (PRD 47): what's set up and what's left. */
+export const setupOptions = queryOptions({
+  queryKey: [...adminKey, "setup"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/setup", setupChecklistSchema, signal),
+});
 
 export const auditOptions = (search: Omit<AuditSearch, "selected">) =>
   queryOptions({
