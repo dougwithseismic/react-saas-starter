@@ -347,7 +347,9 @@ export const variantResultSchema = z.object({
   share: z.number(),
   // Revenue bandits only (PRD 53): first payments net of tax in the test's
   // currency, in its smallest unit, and that over visitors. best and
-  // beatControl are then about revenue per visitor.
+  // beatControl are then about revenue per visitor. payers: visitors with
+  // revenue left after refunds (PRD 62).
+  payers: z.number().int().optional(),
   revenue: z.number().int().optional(),
   revenuePerVisitor: z.number().optional(),
 });
@@ -370,6 +372,12 @@ export const experimentResultsSchema = z.object({
   // Revenue bandits: the currency most payers paid in, which revenue is
   // counted in (lowercase ISO code); null before anyone paid.
   currency: z.string().nullable().optional(),
+  // Revenue bandits (PRD 62): what refunds and lost chargebacks took back
+  // out of the booked payments in that currency, net of tax like revenue,
+  // and how many payments they touched. Revenue is already net of it.
+  refunds: z
+    .object({ payments: z.number().int(), amount: z.number().int() })
+    .optional(),
 });
 export type ExperimentResults = z.infer<typeof experimentResultsSchema>;
 

@@ -40,7 +40,8 @@ how many finished tests shipped a variant, and a "Needs a decision" list.
 A multi-armed bandit has two more choices (PRD 53). **Reward**: Conversions (the goal) or
 Revenue, the money each new customer's first payment brings in after tax, read from billing. A
 revenue bandit sends more visitors to the variant that earns the most per visitor, and its
-results add revenue and revenue per visitor. **Learn per**: Everyone, Device, Source or Country
+results add revenue and revenue per visitor. Refunds and lost chargebacks come back out of that
+revenue (PRD 62), and the results say how much they took. **Learn per**: Everyone, Device, Source or Country
 (PRD 61). A contextual bandit learns a best variant for each device (or each source, or each
 country) once that audience has enough visitors, and the results say "Best for phones: Variant B". Fixed splits always count
 conversions for everyone.
@@ -124,9 +125,39 @@ revenue per visitor instead (`sampleRevenuePerVisitor`): a payment rate p from B
 exponential with rate λ ~ Gamma(2 + payers, m + revenue). The prior Gamma(2, m), with m the
 order value pooled over the arms (`orderValuePrior`, 1 before anyone paid), expects the pooled
 mean and weighs about one order. Payers and revenue come from `experiment_assignments.revenue`
-and `currency`, in the test's currency: the one most of its payers paid in (ties
+and `currency`, in the test's currency: the one most of its booked payments were in (ties
 alphabetically). Payers in another currency still convert but add no revenue, so their arm is
 judged as if they hadn't paid. With `conversions` nothing changes from before.
+
+**Refunds** (PRD 62). Revenue is net of refunds and lost chargebacks, so a refunded payment
+can't win a revenue bandit traffic. The experiments `invoiceRefunded` listener finds the
+payment through `experiment_assignments.revenue_invoice_id` and its row in
+`experiment_payments` (one per booked invoice: the amount paid, the net booked, and what
+refunds and chargebacks took), and sets every assignment it was booked on to the same share of
+the net amount as is left of the amount paid (`netAfterRefunds` in `refunds.ts`), floored at
+zero. Refunds include tax, so refunding a whole $24 payment removes the $20 booked. Stripe
+reports a charge's refunds as a running total, so the largest seen wins (`afterRefund`): the
+same event twice, or an older one arriving late, changes nothing, and a second partial refund
+takes only its own part. A lost chargeback counts like a refund of the disputed amount (a
+chargeback in another currency than the payment as the whole payment); a won one takes
+nothing. A refund for an invoice with no row yet is held (`paid_at` null, with the refund's
+currency) when the organisation is unknown to billing, or known and one of its members has an
+assignment a first payment could still book (`bookable`: in a running revenue test, not yet
+booked, made before the organisation first subscribed). Otherwise it writes nothing, so a
+refund of a renewal or of a customer in no revenue test changes nothing. When the payment
+arrives, `creditRevenue` books what the held refund left (a held chargeback in another currency
+counts as the whole payment) and turns the row into the payment's; if the payment books nothing
+(no assignment to book, or nothing left after tax), the held row is deleted. Paid and refund
+handling both take a lock per invoice (`pg_advisory_xact_lock(62, …)`), so the two events
+arriving at once can't miss each other. This mirrors the affiliate commission rules without
+sharing code, so neither changes the other.
+
+**Payer decision.** A payer is an assignment with revenue above zero. A fully refunded first
+payment leaves revenue at 0: that visitor counts as one who didn't pay (in the payment rate and
+the order value), so refunds can't inflate either. The row stays booked, so a later payment
+from the same customer doesn't book the test again, and its payment still counts towards the
+test's currency, so refunds never switch it. The conversion (the subscribe goal) stays: a
+refund takes money back, not the sign-up.
 
 **Context** (`experiments.context`, `device`, `source`, `country` or null, PRD 53 and 61;
 `chooseInContext`). Assign reads the totals of the visitor's own audience (assignments with the
@@ -142,7 +173,7 @@ the whole test (by weight while the whole test warms up). One dimension at a tim
 | Uplift | `(rate − controlRate) / controlRate`; null for the control or a zero control rate |
 | Chance to beat the control, chance to be best | Monte Carlo, 20,000 draws over the Beta posteriors (`chances`). Arms at weight 0 are left out |
 | Share | The weight; for a running bandit past warm-up, the arm's chance to be best |
-| Revenue, revenue per visitor | Revenue bandits only: first payments net of tax in the test's currency (minor units), and that over visitors. Uplift, the chances and the suggested winner then compare revenue per visitor; the rate and its interval stay the conversion rate. `results.currency` names the currency |
+| Revenue, revenue per visitor | Revenue bandits only: first payments net of tax and of refunds in the test's currency (minor units), and that over visitors. Uplift, the chances and the suggested winner then compare revenue per visitor; the rate and its interval stay the conversion rate. `results.currency` names the currency; `results.refunds` (`payments`, `amount`) is what refunds and lost chargebacks took back out, and the page says "Refunds and chargebacks took $49.00 (after tax) back out of 2 payments" when it isn't zero. Each arm's `payers` is in the results too |
 | Sample ratio mismatch | Chi-square test of visitors against weights (`sampleRatioPValue`, `chiSquareTail`) |
 
 **How a winner is suggested.** `suggestedWinnerId` is set when every arm taking traffic has at
@@ -404,6 +435,10 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `packages/db/drizzle/0022_assignment-device.sql`: `experiment_assignments.device`.
 - `packages/db/drizzle/0028_revenue-bandits.sql`: `experiments.reward` and `context`,
   `experiment_assignments.source`, `revenue` (bigint, minor units) and `currency`.
+- `packages/db/drizzle/0033_refunds-in-tests.sql`: `experiment_payments` and
+  `experiment_assignments.revenue_invoice_id` (PRD 62).
+- `apps/server/src/modules/experiments/refunds.ts`: `afterRefund` and `netAfterRefunds`; the
+  listener (`refundRevenue`) and `refundsOf` are in `service.ts`.
 - `apps/web/src/features/experiments/schedule.tsx`: `ScheduleFields` (start and stop, length chips) and the datetime-local helpers.
 - `packages/db/drizzle/0021_scheduled-experiments.sql`: `experiments.starts_at` and `ends_at`.
 - `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
@@ -500,7 +535,8 @@ code. The four older goal types are kept only for tests made before; don't add m
   currency on one assignment per organisation and test (`creditRevenue`: the earliest made
   before the organisation's first subscription), in the same savepoint. A later invoice, a
   renewal of a customer who subscribed before seeing the test, or a second member or device
-  never adds to it.
+  never adds to it. Its refund listener only takes refunds and lost chargebacks back out of
+  what it booked (PRD 62), in its own savepoint, and never throws either.
 - Every `/api/admin/experiments` route goes through `requireAdmin`.
 - Templates find their target on the server, against the published page, never from the
   browser's copy. A page without the target is refused, not given an unchanged Variant B.
@@ -513,7 +549,8 @@ pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/experiment-templates.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/revenue-bandits.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/countries.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts tests/integration/country-targeting.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/refunds-in-tests.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts tests/integration/experiment-revenue.test.ts tests/integration/experiment-refunds.test.ts tests/integration/country-targeting.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
@@ -533,6 +570,22 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   arms and a thin audience following the whole test; `leaderId` per group; and first-invoice
   revenue net of tax through the signed `invoice.paid` fixture (a renewal changes nothing, a
   payer in another currency adds no revenue).
+- `refunds-in-tests.test.ts` covers `afterRefund` (running totals, a late older event, fully
+  refunded, chargebacks), `netAfterRefunds` (the net share, the floor at zero) and the refund
+  listener never failing the webhook.
+- `experiment-refunds.test.ts` (database) sends signed `invoice.paid`, `charge.refunded` and
+  `charge.dispute.closed` fixtures: a full refund returns the assignment to 0 and the variant's
+  revenue drops by it, its `payers` drop by one in the results and by device while conversions
+  and the currency stay (and a later payment doesn't book it again); the same refund
+  redelivered, or resent under another event id, changes revenue once; two partial refunds take
+  both; a won chargeback takes nothing and a lost one everything; refunds of a renewal and of a
+  customer in no test record nothing; a refund and a chargeback together, or a refund above the
+  amount paid, floor at 0; a refund before its payment is held and booked net, for an
+  organisation unknown to billing and a known one with a bookable assignment, but not for a
+  known one assigned only after subscribing; a held refund is dropped when its payment books
+  nothing; a held chargeback in another currency takes the whole payment; paid and refunded
+  events for one invoice sent at once, in either order, end at the same net revenue; and
+  results' revenue and `refunds` match the rows.
 - `experiment-segments.test.ts` splits a running test by device and by source (desktop from
   search, phones from social, older visitors unknown), checks the totals, conversions and that
   each group's chances sum to one, a thin group isn't readable, and 404 for an unknown test.
@@ -565,7 +618,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   starts, and drops its stop from the Setup panel; and that By audience names different leaders,
   hides the chance for a thin group, and keeps Source in the address across a reload; that a bandit
   sends Reward: Revenue and Learn per: Source from the New experiment page; and that a revenue
-  bandit shows revenue per visitor, "Best for phones: Variant B" and its settings read-only; that
+  bandit shows revenue per visitor, "Best for phones: Variant B" and its settings read-only, and
+  notes refunds only when there are some; that
 results by country add small countries up as Other countries, name the leader per country, and
 show a variant to a country found by typing (by code or name), then stop it; and that with no
 header the country view links to Site settings. Every test runs at

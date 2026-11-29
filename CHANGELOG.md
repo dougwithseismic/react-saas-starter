@@ -2,6 +2,18 @@
 
 ## 2026-11-29
 
+### Refunds take revenue back out of tests (PRD 62) · Improved
+- When a customer's first payment is refunded or lost to a chargeback, the revenue it brought
+  a test comes back out, so a bandit that rewards revenue can't be steered by payments that
+  didn't stick.
+- Partial refunds take back their share, a full refund takes it all, and revenue never goes
+  below zero. A customer whose payment was fully refunded no longer counts as having paid.
+- The test's results say how much refunds and chargebacks took back out, like "Refunds and
+  chargebacks took $49.00 (after tax) back out of 2 payments." The figures above it are already
+  net of them.
+- Try it: refund a first payment from a customer in a revenue test in your Stripe dashboard,
+  then open the test's results.
+
 ### Country targeting for tests and bandits (PRD 61) · New
 - Name your host's country header in Admin → Site settings → Countries, with one click for
   Cloudflare, Vercel or Amazon CloudFront. The card checks your own request and says whether
