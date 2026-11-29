@@ -56,6 +56,15 @@ pages are data, so a buyer replaces copy and images in the editor rather than in
 6. Seats exist only as plan limits (no Stripe seat quantity or meters); no SSO. Parked: B2B
    buyers check for it, but it is a billing change that needs Stripe keys live first.
 
+## Next gaps (planned as PRDs 58–62, 2026-11-29)
+
+1. Agents can test and translate copy but not simply edit it, or write answers and articles; no
+   rival starter lets an agent work across the marketing site, so this deepens the wedge.
+2. Answers, docs and comparisons are one language only (PRD 54's limit).
+3. Targeting by device and source, not country (Framer, Webflow Optimize and GrowthBook target
+   by country).
+4. Refunds don't take revenue back out of revenue bandits (PRD 53's limit).
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog
