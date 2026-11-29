@@ -99,6 +99,36 @@ export const auditRules: AuditRule[] = [
     target: { type: "user", actor: true },
     everyone: true,
   },
+  // An organisation's single sign-on (PRD 64), by its owners. The client
+  // secret is dropped from the details like any credential.
+  {
+    method: "PUT",
+    path: "/api/organizations/{organizationId}/sso",
+    action: "organization.sso_saved",
+    target: { type: "organization", param: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/organizations/{organizationId}/sso",
+    action: "organization.sso_removed",
+    target: { type: "organization", param: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/organizations/{organizationId}/sso/verify-domain",
+    action: "organization.sso_domain_verified",
+    target: { type: "organization", param: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "PUT",
+    path: "/api/organizations/{organizationId}/sso/require",
+    action: "organization.sso_required_changed",
+    target: { type: "organization", param: "organizationId" },
+    everyone: true,
+  },
   // Pages.
   {
     method: "POST",

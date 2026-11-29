@@ -44,6 +44,9 @@ const messages: Record<string, string> = {
     "Not while impersonating: sign-in, billing and deletion stay with the account's owner.",
   SESSION_NOT_FRESH:
     "For your security, sign in again (within the last day) to add a passkey.",
+  SSO_REQUIRED:
+    "Your organisation signs in with single sign-on. Choose “Sign in with SSO” and use your work email.",
+  OWNER_REQUIRED: "Only the organisation's owners can manage single sign-on.",
   YOU_CANNOT_BAN_YOURSELF: "You can't ban yourself.",
   YOU_CANNOT_IMPERSONATE_ADMINS: "Admins can't be impersonated.",
 };

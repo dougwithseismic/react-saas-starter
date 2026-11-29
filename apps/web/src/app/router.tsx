@@ -54,6 +54,7 @@ const PageEditor = lazy(() => import("../features/editor/editor"));
 // Preloaded by the router, so a server-rendered page swaps in already drawn.
 const SiteView = lazyRouteComponent(() => import("../features/site/page"));
 const BillingPage = lazy(() => import("../features/billing/page"));
+const SsoPage = lazy(() => import("../features/sso/page"));
 const AuthForm = lazy(() =>
   import("../features/auth/forms").then((module) => ({
     default: module.AuthForm,
@@ -549,6 +550,11 @@ const billing = createRoute({
   component: BillingPage,
   validateSearch: (search) => billingSearch.parse(search),
 });
+const sso = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/organisations/$organisationId/sso",
+  component: SsoPage,
+});
 const affiliates = createRoute({
   getParentRoute: () => protectedRoute,
   path: "/affiliates",
@@ -841,6 +847,7 @@ const routeTree = root.addChildren([
     account,
     organisations,
     billing,
+    sso,
     affiliates,
     invitation,
   ]),

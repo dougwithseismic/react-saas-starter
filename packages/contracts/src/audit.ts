@@ -22,6 +22,12 @@ export const auditActions = {
   // Anyone's personal access tokens for the MCP endpoint (PRD 46).
   "user.token_created": "Made an access token",
   "user.token_revoked": "Revoked an access token",
+  // An organisation owner's single sign-on settings (PRD 64).
+  "organization.sso_saved": "Saved single sign-on settings",
+  "organization.sso_removed": "Removed single sign-on",
+  "organization.sso_domain_verified": "Verified the single sign-on domain",
+  "organization.sso_required_changed":
+    "Turned required single sign-on on or off",
   "page.template_installed": "Installed the site template",
   "page.created": "Created a page",
   "page.updated": "Edited a page",
@@ -114,6 +120,7 @@ export const auditActionSchema = z.enum(auditActionIds);
 
 export const auditTargetTypes = [
   "user",
+  "organization",
   "session",
   "page",
   "experiment",

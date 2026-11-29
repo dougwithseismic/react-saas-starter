@@ -49,6 +49,7 @@ export function createAudit(
   const {
     auditLog,
     user,
+    organization,
     pages,
     experiments,
     affiliates,
@@ -72,6 +73,13 @@ export function createAudit(
         return row
           ? { label: row.email, state: { role: row.role, banned: row.banned } }
           : null;
+      }
+      case "organization": {
+        const [row] = await db
+          .select({ name: organization.name, slug: organization.slug })
+          .from(organization)
+          .where(eq(organization.id, id));
+        return row ? { label: row.name, state: { slug: row.slug } } : null;
       }
       case "page": {
         const [row] = await db

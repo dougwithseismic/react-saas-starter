@@ -2,6 +2,25 @@
 
 ## 2026-11-29
 
+### Single sign-on for teams (PRD 64) · New
+- Organisation owners can connect their identity provider (Okta, Google Workspace, Microsoft
+  Entra or any OpenID Connect provider), so people with the organisation's email domain sign
+  in through it.
+- The settings show the redirect URI to paste into the provider, with a copy button. The
+  client secret stays on the server: it's never shown again, and saving without it keeps it.
+- Prove you own the domain with a DNS TXT record before anyone is sent to your provider.
+- The sign-in page has "Sign in with SSO": enter a work email and go straight to your
+  organisation's sign-in page. Newcomers join the organisation as members on their first
+  sign-in.
+- Turn on Require SSO and people with your domain can only sign in or sign up through your
+  provider: no password, email link, passkey, Google or GitHub, and anyone already signed in is
+  signed out. Owners keep every way in, so a problem with the provider can't lock you out.
+- Your provider can only sign people in at your verified domain, and signing in through it
+  marks their email verified. An account someone registered with your domain's address but
+  never verified loses its password when the real owner signs in with SSO.
+- Every change is in the audit log.
+- Try it: Organisation settings → Single sign-on.
+
 ### Promote any variant of a finished test · Improved
 - A finished test gets a Promote button that makes one version the page itself, so every
   visitor sees it. The winner is offered first, and you can promote any variant, even when the

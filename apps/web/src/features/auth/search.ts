@@ -12,6 +12,8 @@ export const authSearch = z.object({
   // Better Auth's reset and callback links.
   token: z.string().max(500).optional().catch(undefined),
   error: z.string().max(200).optional().catch(undefined),
+  // "Sign in with SSO" (PRD 64), so a provider's error lands back on it.
+  method: z.enum(["sso"]).optional().catch(undefined),
 });
 
 export const redirectSearch = z.object({
