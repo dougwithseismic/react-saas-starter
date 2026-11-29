@@ -181,7 +181,6 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 | --- | --- | --- | --- | --- | --- |
 | A | 73 → 74 | `modules/forms`, `features/forms`, Form block, `contracts/forms.ts` | 5800/5801 | `starter_form_*` | 0043 |
 | B | 75 | `modules/media`, `features/media`, image field upload, Image primitive srcset | 6400/6401 | `starter_media_*` | 0044 |
-| C | 76 | `modules/collections`, `features/collections`, Collection List block, field bindings | 6500/6501 | `starter_cms_*` | 0045 |
 | D | 77 → 78 | `editor/*` shortcuts and selection, site styles, components | later | later | later |
 | E | 79 | primitives states, overlays, embeds, `kit/motion` | later | later | none |
 | F | 80 → 81 → 82 | `modules/seo`, pages panel, site settings, versions, automations | later | later | later |
@@ -189,7 +188,6 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 - [~] PRD 73 — Form builder, submissions inbox and form results (building since 2026-11-29, lead; migration 0043, ports 5800/5801, `starter_form_*`)
 - [ ] PRD 74 — Form destinations: per-form webhooks, email, Slack, auto-replies, audience sync, agent tools (after 73)
 - [~] PRD 75 — Media library and uploads; part B adds file fields to forms (building since 2026-11-29, builder; migration 0044, ports 6400/6401, `starter_media_*`)
-- [~] PRD 76 — CMS collections, part A (building since 2026-11-29, builder; migration 0045, ports 6500/6501, `starter_cms_*`)
 - [ ] PRD 77 — Site styles (colours, text styles, fonts) and editor speed (copy/paste, multi-select, zoom, shortcuts)
 - [ ] PRD 78 — Reusable components with variants (after 77)
 - [ ] PRD 79 — Interactions, overlays with triggers, slideshows, embeds
@@ -232,4 +230,8 @@ so it follows 68.
   f841e24, PR #36)
 
 ## Parking lot
+
+- PRD 76 — CMS collections: parked 2026-11-29 by the user ("cms collections i dont know if i
+  really give a shit about it because we're building properly like... developers"). Content
+  types stay in code; the PRD stays on file in case that changes.
 

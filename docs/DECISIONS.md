@@ -47,6 +47,8 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   for everything". Framer's editor is the design reference for the editor and admin tools
   (measured with carbon-copy techniques; recon in `docs/parity/framer/recon/`). The wave
   (PRDs 73–83) goes ahead of PRDs 70–72.
+- No CMS collections (user, 2026-11-29: "we're building properly like... developers"). Content
+  types are built in code by the buyer's developers; PRD 76 is parked.
 
 ## Architecture and conventions
 
