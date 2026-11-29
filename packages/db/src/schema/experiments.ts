@@ -117,8 +117,14 @@ export const experimentAssignments = pgTable(
     // The organisation's first paid invoice net of tax, in the currency's
     // smallest unit, for revenue bandits (PRD 53). bigint, so a large
     // invoice in a zero-decimal currency fits.
+    // Refunds and lost chargebacks take it back out (PRD 62), floored at
+    // zero; a fully refunded payment leaves 0, which no longer counts as a
+    // payer but keeps the test from booking another.
     revenue: bigint("revenue", { mode: "number" }),
     currency: text("currency"),
+    // The invoice that paid it (PRD 62), so a refund finds what it booked;
+    // null before PRD 62 and for assignments that never paid.
+    revenueInvoiceId: text("revenue_invoice_id"),
     assignedAt: at("assigned_at").defaultNow().notNull(),
     convertedAt: at("converted_at"),
   },
@@ -140,8 +146,31 @@ export const experimentAssignments = pgTable(
     index("experiment_assignments_visitor_idx")
       .on(t.visitorId)
       .where(sql`${t.userId} is null`),
+    // A refund finding the assignments its invoice paid for.
+    index("experiment_assignments_invoice_idx")
+      .on(t.revenueInvoiceId)
+      .where(sql`${t.revenueInvoiceId} is not null`),
   ],
 );
+
+// The first payments revenue tests booked, and what refunds and lost
+// chargebacks have taken from each since (PRD 62), one row per invoice.
+// Stripe reports a charge's refunds as a running total, so the largest seen
+// wins and a redelivered or out-of-order event changes nothing. A refund
+// heard before its payment is kept here (paid_at null) until the paid
+// event books it. Amounts are in the currency's smallest unit; amount_paid
+// includes tax and net is what the tests booked, so a refund takes back
+// net × taken / amount_paid.
+export const experimentPayments = pgTable("experiment_payments", {
+  invoiceId: text("invoice_id").primaryKey(),
+  amountPaid: bigint("amount_paid", { mode: "number" }).default(0).notNull(),
+  net: bigint("net", { mode: "number" }).default(0).notNull(),
+  currency: text("currency"),
+  refunded: bigint("refunded", { mode: "number" }).default(0).notNull(),
+  disputed: bigint("disputed", { mode: "number" }).default(0).notNull(),
+  paidAt: at("paid_at"),
+  refundedAt: at("refunded_at"),
+});
 
 // When each scheduled job last ran (PRD 26 part B), so a job that runs once a
 // day claims its day with one conditional update, however many replicas or

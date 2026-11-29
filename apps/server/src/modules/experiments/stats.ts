@@ -283,6 +283,7 @@ export type ArmResult = {
   beatControl: number | null;
   best: number;
   share: number;
+  payers?: number;
   revenue?: number;
   revenuePerVisitor?: number;
 };
@@ -350,7 +351,11 @@ export function armResults(
       best: best[index] as number,
       share: shares[index] as number,
       ...(reward === "revenue"
-        ? { revenue: arm.revenue ?? 0, revenuePerVisitor: perVisitor(arm) }
+        ? {
+            payers: arm.payers ?? 0,
+            revenue: arm.revenue ?? 0,
+            revenuePerVisitor: perVisitor(arm),
+          }
         : {}),
     };
   });

@@ -183,6 +183,8 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
   const money = (minor: number, precise = false) =>
     currency ? formatMoney(minor, currency, precise) : "—";
   const revenue = data.variants.reduce((sum, v) => sum + (v.revenue ?? 0), 0);
+  // Refunds and lost chargebacks already taken out of revenue (PRD 62).
+  const refunds = data.refunds;
   return (
     <div className="grid gap-5">
       {isSampleData(experiment.id) && (
@@ -483,6 +485,14 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             {currency ? `, in ${currency.toUpperCase()}` : ""}. Payments in
             another currency count as conversions but not as revenue. Uplift and
             the chances compare revenue per visitor.
+          </p>
+        )}
+        {revenueTest && currency && refunds && refunds.amount > 0 && (
+          <p className="text-(--fr-text-muted) leading-[1.6]">
+            Refunds and chargebacks took {money(refunds.amount)} (after tax)
+            back out of {refunds.payments}{" "}
+            {refunds.payments === 1 ? "payment" : "payments"}. The revenue shown
+            is what's left.
           </p>
         )}
       </section>

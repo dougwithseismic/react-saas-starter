@@ -40,6 +40,7 @@ import {
   type Database,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -56,8 +57,14 @@ import type { Logger } from "../../lib/logger.js";
 import { visitorSource } from "../analytics/attribution.js";
 import { stepCondition } from "../analytics/metrics.js";
 import { cleanHref, type StoredEvent } from "../analytics/store.js";
-import type { BillingHooks, BillingTransaction } from "../billing/hooks.js";
+import type {
+  BillingHooks,
+  BillingTransaction,
+  InvoicePaid,
+  InvoiceRefunded,
+} from "../billing/hooks.js";
 import { groupCountries } from "./country.js";
+import { afterRefund, netAfterRefunds, nothingTaken } from "./refunds.js";
 import {
   type Arm,
   armResults,
@@ -100,6 +107,7 @@ const {
   experiments,
   experimentVariants: variants,
   experimentAssignments: assignments,
+  experimentPayments: payments,
   firstTouches,
 } = schema;
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -285,8 +293,13 @@ export function createExperiments(
   // Visitors, conversions and (for revenue bandits, PRD 53) payers and
   // revenue per variant, in one query. Revenue counts in one currency per
   // test: the one most of its payers paid in (ties alphabetically). Payers
-  // in another currency still convert, but add no revenue. With `segment`,
-  // the same sums for that audience come back too, in the same query.
+  // in another currency still convert, but add no revenue. A payer is an
+  // assignment with revenue left: one whose payment was fully refunded
+  // (PRD 62) keeps 0 and counts as a visitor who didn't pay, though its
+  // payment still counts towards the currency, so refunds never switch it.
+  // With
+  // `segment`, the same sums for that audience come back too, in the same
+  // query.
   async function sumsOf(ids: string[], segment?: SQL) {
     const byExperiment = new Map<
       string,
@@ -297,7 +310,7 @@ export function createExperiments(
       }
     >();
     if (!ids.length) return byExperiment;
-    const paid = isNotNull(assignments.revenue);
+    const paid = gt(assignments.revenue, 0);
     const where = (filter: SQL | undefined) =>
       filter ? sql`filter (where ${filter})` : sql``;
     const sums = (filter?: SQL) => ({
@@ -317,6 +330,10 @@ export function createExperiments(
         experimentId: assignments.experimentId,
         variantId: assignments.variantId,
         currency: assignments.currency,
+        booked:
+          sql<number>`count(*) filter (where ${isNotNull(assignments.revenue)})`.mapWith(
+            Number,
+          ),
         all: sums(),
         segment: sums(segment ?? sql`false`),
       })
@@ -329,11 +346,11 @@ export function createExperiments(
       );
     const payersIn = new Map<string, Map<string, number>>();
     for (const row of rows) {
-      if (!row.currency || !row.all.payers) continue;
+      if (!row.currency || !row.booked) continue;
       const byCurrency = payersIn.get(row.experimentId) ?? new Map();
       byCurrency.set(
         row.currency,
-        (byCurrency.get(row.currency) ?? 0) + row.all.payers,
+        (byCurrency.get(row.currency) ?? 0) + row.booked,
       );
       payersIn.set(row.experimentId, byCurrency);
     }
@@ -567,7 +584,11 @@ export function createExperiments(
         share: arm.share,
         ...(arm.revenuePerVisitor === undefined
           ? {}
-          : { revenue: arm.revenue, revenuePerVisitor: arm.revenuePerVisitor }),
+          : {
+              payers: arm.payers,
+              revenue: arm.revenue,
+              revenuePerVisitor: arm.revenuePerVisitor,
+            }),
       };
     });
   }
@@ -630,8 +651,34 @@ export function createExperiments(
       variants: variantResults(arms, list),
       daily,
       suggestedWinnerId,
-      ...(experiment.reward === "revenue" ? { currency } : {}),
+      ...(experiment.reward === "revenue"
+        ? { currency, refunds: await refundsOf(id, currency) }
+        : {}),
     };
+  }
+
+  // What refunds and lost chargebacks took back out of a revenue test's
+  // booked payments (PRD 62), in the currency its revenue counts in.
+  async function refundsOf(id: string, currency: string | null) {
+    if (!currency) return { payments: 0, amount: 0 };
+    const [row] = await db
+      .select({
+        payments: count(),
+        amount:
+          sql<number>`coalesce(sum(${payments.net} - ${assignments.revenue}), 0)`.mapWith(
+            Number,
+          ),
+      })
+      .from(assignments)
+      .innerJoin(payments, eq(payments.invoiceId, assignments.revenueInvoiceId))
+      .where(
+        and(
+          eq(assignments.experimentId, id),
+          eq(assignments.currency, currency),
+          sql`${assignments.revenue} < ${payments.net}`,
+        ),
+      );
+    return { payments: row?.payments ?? 0, amount: row?.amount ?? 0 };
   }
 
   // Results split by device, by where visitors first came from (PRD 44) or
@@ -647,7 +694,7 @@ export function createExperiments(
       reward === "revenue"
         ? ((await sumsOf([id])).get(id)?.currency ?? null)
         : null;
-    const paid = sql`${assignments.revenue} is not null and ${assignments.currency} = ${currency ?? ""}`;
+    const paid = sql`${assignments.revenue} > 0 and ${assignments.currency} = ${currency ?? ""}`;
     const counts = {
       visitors: count(),
       conversions: count(assignments.convertedAt),
@@ -1115,14 +1162,43 @@ export function createExperiments(
   // who sees a test and then renews adds nothing, and a team or a visitor on
   // two devices is counted once. An organisation with no subscription
   // stored yet (Stripe sends events in any order) is new.
+  // When an organisation first subscribed, as stored; null for one Stripe
+  // hasn't told us about yet, which counts as new.
+  const subscribedAtOf = (organizationId: string) =>
+    sql`(select min(${schema.subscriptions.createdAt}) from ${schema.subscriptions} where ${schema.subscriptions.organizationId} = ${organizationId})`;
+  // The assignments a first payment could still book: in a running revenue
+  // test and made before the organisation first subscribed.
+  const bookable = (organizationId: string) => {
+    const subscribedAt = subscribedAtOf(organizationId);
+    return and(
+      eq(experiments.status, "running"),
+      eq(experiments.reward, "revenue"),
+      sql`(${subscribedAt} is null or ${assignments.assignedAt} <= ${subscribedAt})`,
+    );
+  };
+  // A refund held for a payment that turned out to book nothing.
+  async function dropHeld(executor: Executor, invoiceId: string) {
+    await executor
+      .delete(payments)
+      .where(and(eq(payments.invoiceId, invoiceId), isNull(payments.paidAt)));
+  }
+
   async function creditRevenue(
     executor: Executor,
-    event: { organizationId: string; currency: string },
+    event: Pick<
+      InvoicePaid,
+      "organizationId" | "currency" | "invoiceId" | "amountPaid" | "paidAt"
+    >,
     userIds: string[],
     net: number,
   ) {
-    const { subscriptions } = schema;
-    const subscribedAt = sql`(select min(${subscriptions.createdAt}) from ${subscriptions} where ${subscriptions.organizationId} = ${event.organizationId})`;
+    await lockPayment(executor, event.invoiceId);
+    // A refund or chargeback Stripe delivered before this payment.
+    const [early] = await executor
+      .select()
+      .from(payments)
+      .where(eq(payments.invoiceId, event.invoiceId))
+      .limit(1);
     const credited = executor
       .select({ id: assignments.experimentId })
       .from(assignments)
@@ -1139,9 +1215,7 @@ export function createExperiments(
       .where(
         and(
           inArray(assignments.userId, userIds),
-          eq(experiments.status, "running"),
-          eq(experiments.reward, "revenue"),
-          sql`(${subscribedAt} is null or ${assignments.assignedAt} <= ${subscribedAt})`,
+          bookable(event.organizationId),
           notInArray(assignments.experimentId, credited),
         ),
       )
@@ -1150,10 +1224,25 @@ export function createExperiments(
         asc(assignments.assignedAt),
         asc(assignments.id),
       );
-    if (!firsts.length) return;
-    await executor
+    if (!firsts.length) return dropHeld(executor, event.invoiceId);
+    const currency = event.currency.toLowerCase();
+    // A held chargeback in another currency than the invoice counts as the
+    // whole payment, as it would have once booked.
+    const foreign = early?.currency != null && early.currency !== currency;
+    const taken = early
+      ? {
+          refunded: Math.min(early.refunded, event.amountPaid),
+          disputed:
+            foreign && early.disputed > 0 ? event.amountPaid : early.disputed,
+        }
+      : nothingTaken;
+    const booked = await executor
       .update(assignments)
-      .set({ revenue: net, currency: event.currency.toLowerCase() })
+      .set({
+        revenue: netAfterRefunds(net, event.amountPaid, taken),
+        currency,
+        revenueInvoiceId: event.invoiceId,
+      })
       .where(
         and(
           inArray(
@@ -1162,7 +1251,105 @@ export function createExperiments(
           ),
           isNull(assignments.revenue),
         ),
-      );
+      )
+      .returning({ id: assignments.id });
+    if (!booked.length) return dropHeld(executor, event.invoiceId);
+    const paid = {
+      amountPaid: event.amountPaid,
+      net,
+      currency,
+      ...taken,
+      paidAt: event.paidAt,
+    };
+    await executor
+      .insert(payments)
+      .values({ invoiceId: event.invoiceId, ...paid })
+      .onConflictDoUpdate({ target: payments.invoiceId, set: paid });
+  }
+
+  // The paid and refunded events for one invoice can arrive together. A
+  // lock per invoice, held to the end of the webhook's transaction, makes
+  // the second wait for the first, so neither misses the other.
+  async function lockPayment(executor: Executor, invoiceId: string) {
+    await executor.execute(
+      sql`select pg_advisory_xact_lock(62, hashtext(${invoiceId}))`,
+    );
+  }
+
+  // A refund or lost chargeback takes the same share of the net amount back
+  // out of every assignment its payment was booked on (PRD 62), floored at
+  // zero, in tests running or finished. One heard before its payment is
+  // held until the paid event books it (or drops it, if it books nothing),
+  // unless the organisation is known and none of its members has an
+  // assignment a first payment could still book: then no test will count
+  // the payment, and the refund changes nothing.
+  async function refundRevenue(executor: Executor, event: InvoiceRefunded) {
+    await lockPayment(executor, event.invoiceId);
+    const [payment] = await executor
+      .select()
+      .from(payments)
+      .where(eq(payments.invoiceId, event.invoiceId))
+      .for("update")
+      .limit(1);
+    if (!payment) {
+      if (event.organizationId) {
+        const [open] = await executor
+          .select({ id: assignments.id })
+          .from(assignments)
+          .innerJoin(
+            schema.member,
+            eq(schema.member.userId, assignments.userId),
+          )
+          .innerJoin(experiments, eq(experiments.id, assignments.experimentId))
+          .where(
+            and(
+              eq(schema.member.organizationId, event.organizationId),
+              bookable(event.organizationId),
+              isNull(assignments.revenue),
+            ),
+          )
+          .limit(1);
+        if (!open) return;
+      }
+      await executor
+        .insert(payments)
+        .values({
+          invoiceId: event.invoiceId,
+          ...afterRefund(nothingTaken, event, event.amount),
+          currency: event.currency.toLowerCase(),
+          refundedAt: event.refundedAt,
+        })
+        .onConflictDoNothing();
+      return;
+    }
+    const base = payment.paidAt ? payment.amountPaid : event.amount;
+    // A chargeback in another currency than the payment can't be compared,
+    // so it counts as the whole payment.
+    const foreign =
+      event.reason === "chargeback" &&
+      payment.currency !== null &&
+      event.currency.toLowerCase() !== payment.currency;
+    const next = afterRefund(
+      payment,
+      foreign ? { ...event, amountRefunded: base } : event,
+      base,
+    );
+    if (
+      next.refunded === payment.refunded &&
+      next.disputed === payment.disputed
+    )
+      return;
+    await executor
+      .update(payments)
+      .set({ ...next, refundedAt: event.refundedAt })
+      .where(eq(payments.invoiceId, event.invoiceId));
+    if (!payment.paidAt) return;
+    await executor
+      .update(assignments)
+      .set({
+        revenue: netAfterRefunds(payment.net, payment.amountPaid, next),
+      })
+      .where(eq(assignments.revenueInvoiceId, event.invoiceId));
   }
 
   const hooks: BillingHooks = {
@@ -1186,6 +1373,7 @@ export function createExperiments(
             const net = Math.max(0, event.amountPaid - event.tax);
             if (userIds.length && net > 0)
               await creditRevenue(savepoint, event, userIds, net);
+            else await dropHeld(savepoint, event.invoiceId);
           });
         } catch (error) {
           logger.warn(
@@ -1194,6 +1382,24 @@ export function createExperiments(
               errorName: error instanceof Error ? error.name : "Error",
             },
             "Counting the subscribe goal failed; the payment was recorded",
+          );
+        }
+      },
+    ],
+    invoiceRefunded: [
+      // Refunds and lost chargebacks come back out of revenue tests (PRD
+      // 62). In a savepoint and never throws, like the paid listener.
+      async (event, tx) => {
+        try {
+          await tx.transaction((savepoint) => refundRevenue(savepoint, event));
+        } catch (error) {
+          logger.warn(
+            {
+              eventId: event.eventId,
+              invoiceId: event.invoiceId,
+              errorName: error instanceof Error ? error.name : "Error",
+            },
+            "Taking a refund out of test revenue failed; the refund was recorded",
           );
         }
       },

@@ -687,6 +687,46 @@ test("a revenue bandit shows money per visitor and the best variant per device",
   ).toBeChecked();
 });
 
+test("a revenue test notes the refunds taken back out of its revenue", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  const test = {
+    ...experiment("running"),
+    allocation: "bandit",
+    reward: "revenue",
+  };
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: test }),
+  );
+  const [control, variant] = results.variants;
+  let refunds = { payments: 2, amount: 4900 };
+  await page.route("**/api/admin/experiments/exp_1/results", (route) =>
+    route.fulfill({
+      json: {
+        ...results,
+        currency: "usd",
+        refunds,
+        variants: [
+          { ...control, revenue: 3000, revenuePerVisitor: 3000 / 320 },
+          { ...variant, revenue: 8000, revenuePerVisitor: 8000 / 320 },
+        ],
+      },
+    }),
+  );
+  await page.goto("/admin/experiments/exp_1");
+  await expect(
+    page.getByText(
+      "Refunds and chargebacks took $49.00 (after tax) back out of 2 payments. The revenue shown is what's left.",
+    ),
+  ).toBeVisible();
+  // No refunds, no line.
+  refunds = { payments: 0, amount: 0 };
+  await page.reload();
+  await expect(page.getByText("for revenue per visitor")).toBeVisible();
+  await expect(page.getByText(/Refunds and chargebacks took/)).toHaveCount(0);
+});
+
 test("a draft whose variant is still the page asks before starting", async ({
   page,
 }) => {
