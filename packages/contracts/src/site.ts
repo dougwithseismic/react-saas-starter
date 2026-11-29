@@ -66,6 +66,22 @@ export const siteBlockNames = [
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
 /**
+ * How many items a block's lists hold: the editor's "Add" stops here and
+ * `import_page` refuses more (PRD 66).
+ */
+export const blockListLimits = {
+  StatsRow: { items: 4 },
+  FeatureGrid: { items: 9 },
+  SolutionPoints: { items: 6 },
+  SolutionCards: { cards: 8 },
+  ProcessSteps: { steps: 8 },
+  Testimonials: { items: 8 },
+  LogoWall: { items: 13 },
+  FaqList: { items: 20 },
+  LegalText: { sections: 20 },
+} as const satisfies Partial<Record<SiteBlockName, Record<string, number>>>;
+
+/**
  * How many case studies (CustomerStory blocks) on a page still wait for the
  * client's approval. A page with any can't be published (PRD 37).
  */
@@ -130,3 +146,19 @@ export function slugFromPath(path: string) {
   const slug = path.replace(/^\/+|\/+$/g, "").toLowerCase();
   return slug === "" ? homeSlug : slug;
 }
+/**
+ * A path as the server's router reads it: percent-escapes decoded, so
+ * "/%C3%BCber-uns" and "/über-uns" are one address. Like Hono, it keeps "%25"
+ * as it is, and leaves a malformed escape alone.
+ */
+export function decodedPath(path: string) {
+  try {
+    return decodeURI(path.replace(/%25/g, "%2525"));
+  } catch {
+    return path;
+  }
+}
+// Paths the API and its reference own (deploy/Caddyfile's @backend sends them
+// to the server); never a page, and never an old address that redirects.
+export const backendPath =
+  /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)|^\/(answers|changelog)\/rss\.xml$/i;

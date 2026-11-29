@@ -165,6 +165,13 @@ export const auditRules: AuditRule[] = [
     action: "page.deleted",
     target: { type: "page", param: "pageId" },
   },
+  // Imported pages (PRD 66): the old site's address redirects to the page.
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/import-redirect",
+    action: "page.import_redirected",
+    target: { type: "page", param: "pageId" },
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

@@ -2,6 +2,21 @@
 
 ## 2026-11-29
 
+### Bring your existing site over with an agent (PRD 66) · New
+- Moving from Framer, Webflow or WordPress? Your agent, like Claude Code, reads your current
+  site and rebuilds each page here from the site's blocks. No AI model runs on our side.
+- Admin → Pages has Import with an agent: enter your current site to get a prompt to copy and
+  the command that connects Claude Code.
+- Every page arrives as an unpublished draft marked Imported, with its words, links and images
+  as they were. An address already in use, by a page or a redirect, is refused, so nothing
+  already on your site changes.
+- The editor lists images that still load from your old site or its image host (Webflow,
+  Framer or WordPress), so you can replace them before you publish.
+- Once a page is reviewed, Redirect the old address in its details sends visitors from the old
+  path, like /company/about-us, to the new page as soon as it's published.
+- The import follows the import_page tool's Off, Approval or On setting in Admin → Agents.
+- Try it: Admin → Pages → Import with an agent.
+
 ### Per-seat pricing that follows your team (PRD 63) · New
 - A plan can now be priced per seat. The example Team plan is $10 a seat a month: Checkout
   charges for everyone already in the organisation, and each person who joins or leaves

@@ -1,4 +1,4 @@
-import { appPaths } from "@repo/contracts";
+import { appPaths, backendPath } from "@repo/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
@@ -27,9 +27,8 @@ type Deps = {
   redirects?: (path: string) => Promise<string | null>;
 };
 
-// Paths the API and its reference own; never rendered as pages. The public
-// docs at /docs are pages (PRD 40); only /docs/api is the API's.
-const backendPath = /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)/;
+// Paths the API and its reference own (`backendPath`) are never rendered as
+// pages. The public docs at /docs are pages (PRD 40); only /docs/api is the API's.
 const appPath = new RegExp(`^/(${appPaths.join("|")})(/|$)`);
 // Parameters no page reads: campaign tracking, and referral codes the
 // browser picks up from the address itself.

@@ -7,6 +7,7 @@
  * LogoWall: a ruled heading over a 5-column grid of text marks with a
  * corner label, a description on hover, and a dark call-to-action cell.
  */
+import { blockListLimits } from "@repo/contracts";
 import { useState } from "react";
 import {
   EImage,
@@ -280,7 +281,7 @@ export const Testimonials = defineBlock(TestimonialsView, {
         source: "Where the answer comes from",
         icon: "layers",
       }),
-      max: 8,
+      max: blockListLimits.Testimonials.items,
     },
   ],
 });
@@ -391,7 +392,7 @@ export const LogoWall = defineBlock(LogoWallView, {
         { type: "text", key: "text", label: "On hover" },
       ],
       make: () => ({ label: "Tool", name: "Name", text: "What it does here." }),
-      max: 13,
+      max: blockListLimits.LogoWall.items,
     },
     textField("ctaText", "Closing text"),
     { type: "link", key: "cta", label: "Button" },

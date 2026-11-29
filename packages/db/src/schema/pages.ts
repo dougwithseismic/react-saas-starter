@@ -31,6 +31,9 @@ export const pages = pgTable("pages", {
   // When an agent drafted this page (an article, PRD 59). Cleared once a
   // person edits or publishes it.
   agentDraftedAt: at("agent_drafted_at"),
+  // The old site's address an agent imported this page from (PRD 66).
+  // Kept after publishing, for the redirect from the old address.
+  importedFrom: text("imported_from"),
   createdAt: at("created_at").defaultNow().notNull(),
   // Moves on draft edits only, so publishing does not look like a change.
   updatedAt: at("updated_at").defaultNow().notNull(),

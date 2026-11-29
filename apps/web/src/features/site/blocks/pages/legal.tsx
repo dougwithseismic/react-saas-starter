@@ -4,6 +4,7 @@
  * and closing paragraphs). NotFound, from its 404 page: a centred heading, a
  * line and a button in the middle of the screen.
  */
+import { blockListLimits } from "@repo/contracts";
 import { ELink, EText, Reveal } from "../../kit/editable";
 import { defineBlock } from "../../kit/ui";
 import {
@@ -144,7 +145,7 @@ export const LegalText = defineBlock(LegalTextView, {
         bullets: [],
         after: [],
       }),
-      max: 20,
+      max: blockListLimits.LegalText.sections,
     },
   ],
 });

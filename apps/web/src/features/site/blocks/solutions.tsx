@@ -6,6 +6,7 @@
  * DemoSteps is a HowTo and SolutionCards an ItemList in the page's
  * structured data (solutionStructuredData in packages/contracts).
  */
+import { blockListLimits } from "@repo/contracts";
 import { ArrowUpRight } from "lucide-react";
 import {
   ELink,
@@ -284,7 +285,7 @@ export const SolutionPoints = defineBlock(SolutionPointsView, {
         title: "A point",
         text: "Why it matters.",
       }),
-      max: 6,
+      max: blockListLimits.SolutionPoints.items,
     },
   ],
 });
@@ -563,7 +564,7 @@ export const SolutionCards = defineBlock(SolutionCardsView, {
         text: "What it's about.",
         link: { label: "Read more", href: "/" },
       }),
-      max: 8,
+      max: blockListLimits.SolutionCards.cards,
     },
   ],
 });

@@ -6,6 +6,7 @@
  * "Joined" removes the padding between neighbours so they read as one
  * section, as in the reference.
  */
+import { blockListLimits } from "@repo/contracts";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import {
@@ -175,7 +176,7 @@ export const ProcessSteps = defineBlock(ProcessStepsView, {
         checks: [{ text: "A point" }],
         image: { src: "/site/step-1.webp", alt: "" },
       }),
-      max: 8,
+      max: blockListLimits.ProcessSteps.steps,
     },
     joinedField,
   ],
@@ -372,7 +373,7 @@ export const FaqList = defineBlock(FaqListView, {
         textField("answer", "Answer"),
       ],
       make: () => ({ question: "A new question?", answer: "Its answer." }),
-      max: 20,
+      max: blockListLimits.FaqList.items,
     },
     { type: "toggle", key: "joined", label: "Join the section above" },
   ],

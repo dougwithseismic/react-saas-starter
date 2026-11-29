@@ -36,6 +36,11 @@ import { post, remove } from "../../lib/api";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { formatDate } from "../billing/copy";
 import { PageAudiences } from "../experiments/audience-rules";
+import {
+  ImportedBadge,
+  ImportedFrom,
+  ImportWithAgentDialog,
+} from "./import-site";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
 import { PageTranslations } from "./page-translations";
 import { adminKey, pageRulesOptions, pagesKey, pagesOptions } from "./queries";
@@ -51,8 +56,13 @@ export function slugify(title: string) {
 }
 
 export function PageStatus({ page }: { page: PageSummary }) {
-  // An agent's draft_article page, until a person edits or publishes it.
-  const agent = page.draftedByAgent && <DraftedByAgent short />;
+  // An agent's draft_article page, until a person edits or publishes it;
+  // a page an agent imported from the old site (PRD 66) says so instead.
+  const agent = page.importedFrom ? (
+    <ImportedBadge from={page.importedFrom} />
+  ) : (
+    page.draftedByAgent && <DraftedByAgent short />
+  );
   if (page.status === "draft")
     return (
       <span className="flex items-center gap-2">
@@ -213,6 +223,9 @@ function PageInspector({
           {page.publishedAt ? formatDate(page.publishedAt) : "—"}
         </Fact>
       </PanelSection>
+      {page.importedFrom && (
+        <ImportedFrom page={{ ...page, importedFrom: page.importedFrom }} />
+      )}
       <PageAudiencesSection pageId={page.id} />
       <PageTranslations page={page} />
       <PanelSection title="Actions">
@@ -339,6 +352,7 @@ export default function AdminPagesPage() {
           }
         >
           <InstallTemplate />
+          <ImportWithAgentDialog />
           <NewPageDialog />
         </ListToolbar>
         <div className="min-h-0 flex-1 overflow-auto">
@@ -359,9 +373,15 @@ export default function AdminPagesPage() {
               <TableBody>
                 {list.data && pages.length === 0 && (
                   <EmptyRow columns={4}>
-                    {term
-                      ? "No pages match."
-                      : "No pages yet. Create one to start building."}
+                    {term ? (
+                      "No pages match."
+                    ) : (
+                      <span className="grid justify-items-center gap-3">
+                        No pages yet. Create one to start building, or bring
+                        your current site over.
+                        <ImportWithAgentDialog variant="primary" />
+                      </span>
+                    )}
                   </EmptyRow>
                 )}
                 {pages.map((page) => (

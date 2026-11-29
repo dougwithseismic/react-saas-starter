@@ -1,4 +1,5 @@
 import {
+  decodedPath,
   homeSlug,
   hreflangLinks,
   localisedPath,
@@ -61,7 +62,8 @@ export function publishedRedirects(
     current.map.catch(() => {
       if (last === current) last = null;
     });
-    return (await current.map).get(path) ?? null;
+    // Hono decodes the server's paths; the app's /api/pages/moved may not.
+    return (await current.map).get(decodedPath(path)) ?? null;
   };
   /** Forgets the redirects, after an admin change. */
   const clear = () => {

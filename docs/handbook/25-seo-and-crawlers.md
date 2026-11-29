@@ -52,6 +52,9 @@ at the page. A draft that was never published records nothing. A new page create
 address takes it over (the redirect is dropped), and deleting a page drops its redirects. The
 editor says so under the Address field before you save, and Admin → Site settings lists every
 redirect with a button to stop one.
+An imported page (PRD 66) adds its old site's path the same way: "Redirect the old address" in
+the page's details in Admin → Pages (`POST /api/admin/pages/{pageId}/import-redirect`, `redirectImport`)
+writes a `page_redirects` row, which answers once the page is published (see [Agent tools](agent-tools)).
 
 Structured data by page:
 
@@ -112,7 +115,7 @@ the styles and the dehydrated query cache.
 - `settings.ts` reads and saves the settings row (memoised for 10 seconds, reset on save);
   `settings-routes.ts` is the admin API: `GET`/`PUT /api/admin/site/settings`,
   `GET /api/admin/site/redirects`, `DELETE /api/admin/site/redirects?from=/old-path`.
-- The catch-all looks up a redirect (trailing slash ignored) before rendering and answers `301`
+- The catch-all looks up a redirect (trailing slash ignored, percent-escapes decoded by `decodedPath`, so `/%C3%BCber-uns` and `/über-uns` match, as does `/api/pages/moved`) before rendering and answers `301`
   with `Cache-Control: max-age=3600`. Then any other public address ending in `/` (not `/` itself,
   not the app's own paths) answers `301` to the same address without it, keeping the query:
   `/pricing/` → `/pricing`, `/fr/` → `/fr` (a language's home), `/nope/` → `/nope`, which is the
@@ -216,7 +219,7 @@ compare; links stay the original's addresses.
   `ogLocale`, `pageAlternates`, `hreflangLinks`.
 - `apps/server/src/modules/seo/`: renderer, routes, files, sources, share cards (`og.ts`).
 - `apps/server/src/modules/pages/service.ts`: `publishedPages()`, redirects recorded on rename
-  (`update`), `redirects()`, `redirectMap()`, `removeRedirect()`.
+  (`update`), `redirectImport()` (PRD 66), `redirects()`, `redirectMap()`, `removeRedirect()`.
 - `packages/db/src/schema/pages.ts`: `pageRedirects`, `siteSettings`.
 - `packages/contracts/src/seo.ts`: `siteSettingsInputSchema`, `siteSettingsSchema`,
   `pageRedirectSchema`, `publicSiteSchema` (what `/api/pages` sends the site as `site`).

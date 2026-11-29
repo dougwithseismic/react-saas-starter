@@ -4,6 +4,7 @@
  * the dark list section (the reference's open roles) and a grid of six
  * feature cards under a filling heading.
  */
+import { blockListLimits } from "@repo/contracts";
 import type { CSSProperties } from "react";
 import { EImage, ELink, EText, Line, Reveal } from "../../kit/editable";
 import { FeatureIconView } from "../../kit/glyph";
@@ -97,7 +98,7 @@ export const StatsRow = defineBlock(StatsRowView, {
         { type: "text", key: "text", label: "Text", multiline: true },
       ],
       make: () => ({ value: "10", text: "What this number counts." }),
-      max: 4,
+      max: blockListLimits.StatsRow.items,
     },
     { type: "toggle", key: "spaced", label: "Space above" },
   ],
@@ -351,7 +352,7 @@ export const FeatureGrid = defineBlock(FeatureGridView, {
         title: "New card",
         text: "What it does.",
       }),
-      max: 9,
+      max: blockListLimits.FeatureGrid.items,
     },
     { type: "text", key: "text", label: "Text below", multiline: true },
     { type: "link", key: "primary", label: "Main button" },
