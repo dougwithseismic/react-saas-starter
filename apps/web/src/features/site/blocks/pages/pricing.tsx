@@ -7,7 +7,17 @@
  * billing period and the trial instead of switching anything. One plan can
  * be highlighted with a label ("Most popular"): its card is outlined and its
  * button stays lime. The pricing-layout experiment template turns it on.
+ *
+ * A card names its billing plan ("plan": "team", or matched by its name when
+ * it has none). Its price, unit, seat and project lines and trial line are
+ * then filled in from billing.ts as it renders (pricingBindings), so the page
+ * always says what billing charges; the editor shows them as set by billing.
  */
+import {
+  plans as billingPlans,
+  planIds,
+  pricingBindings,
+} from "@repo/contracts";
 import { ELink, EText, Line, Reveal } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
 import { defineBlock } from "../../kit/ui";
@@ -21,6 +31,8 @@ export type PricingPlansProps = {
   pill?: string;
   chip?: string;
   plans?: {
+    /** The billing plan the card shows: a plan id, "none", or unset to match by name. */
+    plan?: string;
     name?: string;
     text?: string;
     price?: string;
@@ -38,6 +50,7 @@ export type PricingPlansProps = {
 
 function PricingPlansView({ plans = [], featured = 0 }: PricingPlansProps) {
   const odd = plans.length % 2 === 1;
+  const bound = pricingBindings({ plans });
   return (
     <Section className={cx("bg-white", PAD_Y)}>
       <div className={WRAP}>
@@ -95,11 +108,13 @@ function PricingPlansView({ plans = [], featured = 0 }: PricingPlansProps) {
                   <p className="mt-4 flex items-baseline gap-2">
                     <EText
                       path={`plans.${i}.price`}
+                      bound={bound[`plans.${i}.price`]}
                       className="t-h1"
                       style={{ lineHeight: 1.1 }}
                     />
                     <EText
                       path={`plans.${i}.unit`}
+                      bound={bound[`plans.${i}.unit`]}
                       className="t-body"
                       style={{ color: "var(--deep)" }}
                     />
@@ -110,38 +125,45 @@ function PricingPlansView({ plans = [], featured = 0 }: PricingPlansProps) {
                     className="pages-btn-full pages-btn-phone mt-[17px]"
                   />
                   <ul className="mt-[43px] flex flex-col">
-                    {(plan.features ?? []).map((_, j) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: features have no ids
-                      <li key={j} className="flex flex-col">
-                        {j > 0 && (
-                          <Line className="-mx-[19px] mt-3 mb-[14px]" />
-                        )}
-                        <span className="flex items-center gap-3">
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 16 16"
-                            width={16}
-                            height={16}
-                            className="flex-none"
-                            style={{ color: "var(--deep)" }}
-                          >
-                            <path
-                              d="M3 8.5l3.2 3L13 4.5"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
+                    {(plan.features ?? []).map((_, j) => {
+                      const path = `plans.${i}.features.${j}.text`;
+                      // A line billing says no longer applies (a trial on a
+                      // plan without one) isn't shown.
+                      if (bound[path] === "") return null;
+                      return (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: features have no ids
+                        <li key={j} className="flex flex-col">
+                          {j > 0 && (
+                            <Line className="-mx-[19px] mt-3 mb-[14px]" />
+                          )}
+                          <span className="flex items-center gap-3">
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 16 16"
+                              width={16}
+                              height={16}
+                              className="flex-none"
+                              style={{ color: "var(--deep)" }}
+                            >
+                              <path
+                                d="M3 8.5l3.2 3L13 4.5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            <EText
+                              path={path}
+                              bound={bound[path]}
+                              className="t-body"
+                              style={{ color: "var(--muted)" }}
                             />
-                          </svg>
-                          <EText
-                            path={`plans.${i}.features.${j}.text`}
-                            className="t-body"
-                            style={{ color: "var(--muted)" }}
-                          />
-                        </span>
-                      </li>
-                    ))}
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ))}
@@ -183,6 +205,16 @@ const fields: Field[] = [
     label: "Plans",
     title: "name",
     fields: [
+      {
+        type: "choice",
+        key: "plan",
+        label: "Billing plan",
+        options: [
+          ["__none", "Match name"],
+          ...planIds.map((id): [string, string] => [id, billingPlans[id].name]),
+          ["none", "Not linked"],
+        ],
+      },
       { type: "text", key: "name", label: "Name" },
       { type: "text", key: "text", label: "Description", multiline: true },
       { type: "text", key: "price", label: "Price" },
@@ -224,4 +256,5 @@ const fields: Field[] = [
 export const PricingPlans = defineBlock(PricingPlansView, {
   label: "Pricing plans",
   fields,
+  bound: pricingBindings,
 });

@@ -64,6 +64,7 @@ export * from "./opportunities.js";
 export * from "./page-edits.js";
 export * from "./page-rules.js";
 export * from "./pages.js";
+export * from "./plan-facts.js";
 export * from "./sample-data.js";
 export * from "./section-tests.js";
 export * from "./seo.js";

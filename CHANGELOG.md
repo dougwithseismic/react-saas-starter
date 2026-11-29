@@ -2,6 +2,19 @@
 
 ## 2026-11-29
 
+### The pricing page always shows today's prices · Fixed
+- The pricing page showed Team at $49 a month with 25 seats after Team moved to $10 a seat a
+  month for up to 100 seats. Its plan cards now take their price, seats, projects and trial
+  straight from your plans every time the page loads, so a price change shows everywhere
+  without editing a page.
+- The home page's question "Which plans does billing come with?" now names the current
+  prices too, and so does what search engines read about your plans. Answers you wrote
+  yourself are kept as they are.
+- In the page editor, a plan card's price and limits are marked as coming from billing and
+  can't be typed over; its name, description and button still edit as before. Choose "Not
+  linked" under Billing plan to write a card by hand.
+- Try it: open /pricing and check the Team card says $10 /seat/month.
+
 ### Pages open without flashing · Fixed
 - Signed-in admins saw the site redraw itself several times as it opened, replaying every entrance. It now draws once, and the Edit page toolbar appears beside it.
 - Opening the site no longer fades the whole page out and back in. Moving between pages keeps its cross-fade.

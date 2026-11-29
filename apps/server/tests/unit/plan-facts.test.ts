@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  livePlanProps,
+  pageText,
+  planLines,
+  plans,
+  pricingBindings,
+  pricingCardPlan,
+  resolvePlanTokens,
+  siteTemplate,
+  templateContent,
+  textFields,
+} from "@repo/contracts";
+
+test("plan tokens fill in from billing.ts and leave anything else as typed", () => {
+  assert.equal(
+    resolvePlanTokens(
+      "Team is {plan.team.price} ({plan.team.amount}{plan.team.unit}) for up to {plan.team.seats} seats, {plan.team.projects} projects.",
+    ),
+    "Team is $10 a seat a month ($10/seat/month) for up to 100 seats, unlimited projects.",
+  );
+  assert.equal(
+    resolvePlanTokens(
+      "{plans.count} plans; {plan.pro.name} has a {plan.pro.trialDays}-day trial",
+    ),
+    "3 plans; Pro has a 14-day trial",
+  );
+  // Unknown plans and fields, and other braces, stay as they are.
+  assert.equal(
+    resolvePlanTokens("{plan.gold.price} {plan.team.colour} {brand}"),
+    "{plan.gold.price} {plan.team.colour} {brand}",
+  );
+});
+
+test("a pricing card follows its plan id, or the plan its name matches", () => {
+  assert.equal(pricingCardPlan({ plan: "pro", name: "Starter" }), "pro");
+  assert.equal(pricingCardPlan({ name: " team " }), "team");
+  assert.equal(pricingCardPlan({ name: "TEAM" }), "team");
+  assert.equal(pricingCardPlan({ name: "Enterprise" }), null);
+  assert.equal(pricingCardPlan({ plan: "none", name: "Team" }), null);
+});
+
+// The Team card as a page installed before per-seat billing (PRD 63) saved it.
+const storedTeam = {
+  name: "Team",
+  text: "For growing teams that need more control.",
+  price: "$49",
+  unit: "/month",
+  features: [
+    { text: "25 seats" },
+    { text: "Unlimited projects" },
+    { text: "Priority support" },
+    { text: "14-day free trial" },
+    { text: "Our own line" },
+  ],
+};
+
+test("a stored card without a plan id shows billing.ts's price and limits", () => {
+  assert.deepEqual(pricingBindings({ plans: [storedTeam] }), {
+    "plans.0.price": "$10",
+    "plans.0.unit": "/seat/month",
+    "plans.0.features.0.text": "Billed per seat, up to 100",
+    "plans.0.features.1.text": "Unlimited projects",
+    "plans.0.features.3.text": "14-day free trial",
+  });
+  const live = livePlanProps("PricingPlans", { plans: [storedTeam] }) as {
+    plans: (typeof storedTeam)[];
+  };
+  assert.equal(live.plans[0]?.price, "$10");
+  assert.equal(live.plans[0]?.unit, "/seat/month");
+  assert.deepEqual(
+    live.plans[0]?.features.map((feature) => feature.text),
+    [
+      "Billed per seat, up to 100",
+      "Unlimited projects",
+      "Priority support",
+      "14-day free trial",
+      "Our own line",
+    ],
+  );
+  // The stored props are left as they are.
+  assert.equal(storedTeam.price, "$49");
+  // An unlinked card keeps everything it says.
+  assert.deepEqual(
+    pricingBindings({ plans: [{ ...storedTeam, plan: "none" }] }),
+    {},
+  );
+});
+
+test("a plan without a trial drops a stored trial line", () => {
+  assert.equal(planLines({ ...plans.pro, trialDays: 0 }).trial, null);
+  assert.deepEqual(
+    pricingBindings({
+      plans: [{ name: "Free", features: [{ text: "14-day free trial" }] }],
+    })["plans.0.features.0.text"],
+    "",
+  );
+  const live = livePlanProps("PricingPlans", {
+    plans: [{ name: "Free", features: [{ text: "14-day free trial" }] }],
+  }) as { plans: { features: unknown[] }[] };
+  assert.deepEqual(live.plans[0]?.features, []);
+});
+
+const template = (slug: string) => {
+  const page = siteTemplate.find((entry) => entry.slug === slug);
+  assert.ok(page, slug);
+  return templateContent(page) as Record<
+    string,
+    { type: { resolvedName: string }; props: Record<string, unknown> }
+  >;
+};
+
+test("the template's pricing cards name their plans and agree with billing.ts", () => {
+  const pricing = Object.values(template("pricing")).find(
+    (node) => node.type.resolvedName === "PricingPlans",
+  );
+  const cards = pricing?.props.plans as { plan: string }[];
+  assert.deepEqual(
+    cards.map((card) => card.plan),
+    ["free", "pro", "team"],
+  );
+  const live = livePlanProps("PricingPlans", pricing?.props ?? {});
+  assert.deepEqual(live.plans, pricing?.props.plans);
+});
+
+test("template text names plan facts as tokens, filled in for readers", () => {
+  const home = template("home");
+  const faq = Object.values(home).find(
+    (node) => node.type.resolvedName === "FaqList",
+  );
+  const items = (faq?.props.items ?? []) as { answer: string }[];
+  const answer = items[1]?.answer;
+  assert.equal(
+    answer,
+    "Free at {plan.free.price}, Pro at {plan.pro.price} and Team at {plan.team.price}, as an example. You change their names, prices and limits in one file.",
+  );
+  const text = pageText(home as never);
+  assert.match(
+    text,
+    /Free at \$0, Pro at \$19 a month and Team at \$10 a seat a month, as an example\./,
+  );
+  assert.doesNotMatch(text, /\{plans?\./);
+  // Translators get the token itself, to keep.
+  assert.ok(
+    textFields(home as never).some((field) =>
+      field.text.includes("{plan.team.price}"),
+    ),
+  );
+});

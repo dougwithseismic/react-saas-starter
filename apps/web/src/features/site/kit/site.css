@@ -413,6 +413,14 @@
     content: attr(data-placeholder);
     opacity: 0.4;
   }
+  /* Text filled in from billing.ts: shown as it is, not editable here. */
+  .site[data-editor] [data-bound] {
+    cursor: default;
+    text-decoration: underline dotted
+      color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: from-font;
+  }
 
   @container page (max-width: 1279.98px) {
     .site > * {

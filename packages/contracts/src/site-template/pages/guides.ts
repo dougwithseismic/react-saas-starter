@@ -2,7 +2,6 @@
 // in this codebase, naming the files involved; the figures come from the
 // code (billing.ts, site.ts, pages.ts) and deploy/RAILWAY.md.
 import { templateDownload } from "../../audience.js";
-import { plans } from "../../billing.js";
 import { pageLimits } from "../../pages.js";
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
@@ -124,7 +123,7 @@ const guides: Guide[] = [
     ],
     stats: [
       {
-        value: String(Object.keys(plans).length),
+        value: "{plans.count}",
         text: "Plans in the template to start from: Free, Pro and Team.",
       },
       {

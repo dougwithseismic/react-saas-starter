@@ -8,6 +8,7 @@ import { useNode } from "@craftjs/core";
 import {
   answerOutline,
   countWords,
+  hasPlanTokens,
   isSafeUrl,
   markdownText,
   pageLimits,
@@ -27,8 +28,16 @@ import {
   SelectValue,
   Textarea,
 } from "@repo/ui";
-import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight, Lock, Trash2 } from "lucide-react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { getPath, markdownFieldId, setPath } from "./editable";
 import { featureIconOptions } from "./glyph";
 
@@ -93,6 +102,13 @@ export const siteImages = [
 type Props = Record<string, unknown>;
 
 const none = "__none";
+
+/**
+ * The prop paths the selected block fills in itself (a pricing card's price
+ * from billing.ts), with the text it shows. Their fields are read-only.
+ */
+const BoundContext = createContext<Record<string, string>>({});
+const useBound = (path: string) => useContext(BoundContext)[path];
 
 function usePath<T>(path: string) {
   const { value, actions } = useNode((node) => ({
@@ -162,14 +178,59 @@ function TextField({
 }) {
   const id = useId();
   const [value, setValue] = usePath<string>(path);
+  const bound = useBound(path);
+  if (bound !== undefined)
+    return <BoundField id={id} label={label} text={bound} />;
   return (
     <PropertyRow label={label} htmlFor={id}>
-      <DraftInput
-        id={id}
-        value={value ?? ""}
-        multiline={multiline}
-        onCommit={(next) => setValue(next, 0)}
-      />
+      <div className="grid w-full gap-1">
+        <DraftInput
+          id={id}
+          value={value ?? ""}
+          multiline={multiline}
+          onCommit={(next) => setValue(next, 0)}
+        />
+        {hasPlanTokens(value ?? "") && (
+          <p className="text-[11px] text-(--fr-text-muted)">
+            Plan figures in braces are filled in from billing.ts.
+          </p>
+        )}
+      </div>
+    </PropertyRow>
+  );
+}
+
+/** A field the block fills in from billing.ts: shown, not edited. */
+function BoundField({
+  id,
+  label,
+  text,
+}: {
+  id: string;
+  label: string;
+  text: string;
+}) {
+  return (
+    <PropertyRow label={label} htmlFor={id}>
+      <div className="grid w-full gap-1" data-bound-field>
+        <div className="relative">
+          <Input
+            id={id}
+            value={text || "Not shown"}
+            readOnly
+            aria-readonly
+            aria-describedby={`${id}-note`}
+            className="cursor-default pr-6 text-(--fr-text-muted)"
+          />
+          <Lock
+            aria-hidden
+            className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-2 size-3 text-(--fr-text-muted)"
+          />
+        </div>
+        <p id={`${id}-note`} className="text-[11px] text-(--fr-text-muted)">
+          {text ? "From billing.ts" : "From billing.ts: this plan has none"}
+        </p>
+      </div>
     </PropertyRow>
   );
 }
@@ -434,6 +495,7 @@ function ListField({
   path: string;
 }) {
   const [items = [], setItems] = usePath<Props[]>(path);
+  const bound = useContext(BoundContext);
   const [open, setOpen] = useState<number | null>(null);
   const full = field.max !== undefined && items.length >= field.max;
   function move(from: number, to: number) {
@@ -459,7 +521,9 @@ function ListField({
     >
       {items.map((item, index) => {
         const name =
-          (field.title && (getPath(item, field.title) as string)) ||
+          (field.title &&
+            (bound[`${path}.${index}.${field.title}`] ??
+              (getPath(item, field.title) as string))) ||
           `${field.label} ${index + 1}`;
         const expanded = open === index;
         return (
@@ -626,22 +690,25 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
 export function SchemaSettings({
   title,
   fields,
+  bound,
 }: {
   title: string;
   fields: Field[];
+  bound?: (props: Props) => Record<string, string>;
 }) {
+  const { props } = useNode((node) => ({ props: node.data.props as Props }));
   const own = (field: Field) =>
     field.type === "list" || field.type === "markdown";
   const plain = fields.filter((field) => !own(field));
   const lists = fields.filter(own);
   return (
-    <>
+    <BoundContext.Provider value={bound ? bound(props) : {}}>
       {plain.length > 0 && (
         <PanelSection title={title}>
           <Fields fields={plain} />
         </PanelSection>
       )}
       <Fields fields={lists} />
-    </>
+    </BoundContext.Provider>
   );
 }

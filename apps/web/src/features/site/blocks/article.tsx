@@ -5,7 +5,11 @@
  * beside the text on wide screens, folded above it on narrower ones.
  */
 import { useNode } from "@craftjs/core";
-import { answerOutline, readingMinutes } from "@repo/contracts";
+import {
+  answerOutline,
+  readingMinutes,
+  resolvePlanTokens,
+} from "@repo/contracts";
 import type { MouseEvent } from "react";
 import { AnswerMarkdown } from "../../answers/markdown";
 import { OnThisPage } from "../../answers/outline";
@@ -35,7 +39,8 @@ function ArticleView({
 }: ArticleProps) {
   const editing = useEditing();
   const { id } = useNode();
-  const body = markdown.trim();
+  // Plan tokens ("{plan.team.price}") read from billing.ts, as in all site text.
+  const body = resolvePlanTokens(markdown.trim());
   const outline = contents ? answerOutline(body) : [];
   const aside = outline.length > 1;
 
