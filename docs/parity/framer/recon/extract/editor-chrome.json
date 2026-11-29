@@ -1,9 +1,48 @@
 {
   "source": "Framer editor, project WithSeismic.com (archived, read-only), measured via DOM getComputedStyle in Chrome 2026-11-29, viewport 2056x1147 @2x",
-  "font": { "family": "\"Inter Variable UI\", Inter, system-ui", "size": "12px", "weight": 450, "tabLineHeight": "14.4px" },
-  "colors": { "chrome": "rgb(17,17,17)", "panelBorder": "rgb(33,33,33)", "activeTabBg": "rgb(31,31,31)", "text": "rgb(255,255,255)", "muted": "rgb(153,153,153)", "dim": "rgb(102,102,102)", "primary": "Publish button blue (see screenshot)" },
-  "topBar": { "height": 50, "position": "fixed", "centre": "project name 12px/30px + branch chip 'main'", "right": ["avatar", "preview", "Invite", "Publish"], "left": ["Canvas menu", "insert +", "frame", "text", "vector"] },
-  "leftPanel": { "width": 260, "borderRight": "1px rgb(33,33,33)", "tabs": ["Pages", "Layers", "Assets"], "tab": { "height": 30, "radius": 8, "paddingLeft": 10, "activeBg": "rgb(31,31,31)", "inactiveColor": "rgb(153,153,153)" }, "body": "search, Design entry, Pages tree with folders, CMS collection pages with item counts, 'Draft' badge 10px rgb(102,102,102)", "paddingLeft": 10 },
-  "rightPanel": { "width": 260, "tabs": ["Agent", "Style"], "agent": "chat thread with model picker and 'Current branch' footer" },
-  "canvas": { "breadcrumb": "collection page > CMS item dropdown", "bottomToolbar": ["select", "hand", "comment", "theme", "zoom 50%"] }
+  "font": {
+    "family": "\"Inter Variable UI\", Inter, system-ui",
+    "size": "12px",
+    "weight": 450,
+    "tabLineHeight": "14.4px"
+  },
+  "colors": {
+    "chrome": "rgb(17,17,17)",
+    "panelBorder": "rgb(33,33,33)",
+    "activeTabBg": "rgb(31,31,31)",
+    "text": "rgb(255,255,255)",
+    "muted": "rgb(153,153,153)",
+    "dim": "rgb(102,102,102)",
+    "primary": "Publish button blue (see screenshot)"
+  },
+  "topBar": {
+    "height": 50,
+    "position": "fixed",
+    "centre": "project name 12px/30px + branch chip 'main'",
+    "right": ["avatar", "preview", "Invite", "Publish"],
+    "left": ["Canvas menu", "insert +", "frame", "text", "vector"]
+  },
+  "leftPanel": {
+    "width": 260,
+    "borderRight": "1px rgb(33,33,33)",
+    "tabs": ["Pages", "Layers", "Assets"],
+    "tab": {
+      "height": 30,
+      "radius": 8,
+      "paddingLeft": 10,
+      "activeBg": "rgb(31,31,31)",
+      "inactiveColor": "rgb(153,153,153)"
+    },
+    "body": "search, Design entry, Pages tree with folders, CMS collection pages with item counts, 'Draft' badge 10px rgb(102,102,102)",
+    "paddingLeft": 10
+  },
+  "rightPanel": {
+    "width": 260,
+    "tabs": ["Agent", "Style"],
+    "agent": "chat thread with model picker and 'Current branch' footer"
+  },
+  "canvas": {
+    "breadcrumb": "collection page > CMS item dropdown",
+    "bottomToolbar": ["select", "hand", "comment", "theme", "zoom 50%"]
+  }
 }
