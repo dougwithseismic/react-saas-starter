@@ -150,7 +150,9 @@ Built on `claude/shad-cm-admin-craft-editor-293df1`, on top of PRD 21.
   names and weights without trees, so neither overwrites the other.
 
 ### Open
-- Layers doesn't list a Split test's arms as children yet; arms are reached from the canvas
-  tabs. PRD 23 (nestable layout primitives) reworks Layers.
+- ~~Layers doesn't list a Split test's arms as children yet.~~ Done 2026-11-29 (202f2c0): Layers
+  lists linked canvases first, names each arm after its variant, and selecting an arm or a block
+  inside one shows that arm's tab. Covered by the desktop e2e "Layers lists a split test's arms";
+  the deployed bundle carries it (checked without an admin sign-in).
 - Results recompute on every request (Monte Carlo included); fine at this scale, cache if a
   test gets very large.

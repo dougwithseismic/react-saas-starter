@@ -35,7 +35,7 @@ The starter is the product: a buyer clones it and has a sellable SaaS.
 - [x] PRD 19 — Affiliates
 - [x] PRD 20 — Admin panel and page editor
 - [x] PRD 21 — Editable marketing site
-- [~] PRD 22 — Experiments (pushed 2026-11-28; Layers doesn't list Split test arms yet)
+- [x] PRD 22 — Experiments (pushed 2026-11-28; Split test arms in Layers live 2026-11-29, 202f2c0)
 - [x] PRD 23 — Nestable layout primitives in the site editor
 - [x] PRD 24 — Public changelog page and "what's new" marker
 - [x] PRD 25 — Experiment templates: one-click tests for the hero headline, the primary call to
@@ -109,8 +109,12 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
   pending, so the title and canonical stay on the old page until the next click (PRD 33 notes;
   doesn't reproduce 2026-11-29 after pages render with their query: 7 cold-load first clicks across
   home, pricing, answers, tools, changelog and docs all moved title, canonical and content)
-- [ ] Flaky e2e: `[mobile] experiments.spec.ts:498` "compare shows two variants side by side"
-  failed once on CI (element not found) and passed on the rerun of the same commit (2026-11-29)
+- [x] Flaky e2e: `[mobile] experiments.spec.ts:498` "compare shows two variants side by side"
+  failed once on CI (element not found) and passed on the rerun of the same commit (2026-11-29;
+  the preview frames get 15 s, 1877ed0)
+- [~] Flaky e2e: `[mobile] tools.spec.ts:82` "typing updates the result and replaces the URL" kept
+  `daily=4000` without `variants=3` once on CI; tool address writes are now chained (PR #21), not
+  reproduced locally, so watch for a repeat
 
 ## Parking lot
 
