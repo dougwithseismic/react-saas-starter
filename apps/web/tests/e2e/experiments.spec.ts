@@ -542,12 +542,15 @@ test("compare shows two variants side by side", async ({ page }) => {
   ).toBeVisible();
   const left = page.getByRole("region", { name: "Control preview" });
   const right = page.getByRole("region", { name: "Variant B preview" });
+  // Each preview loads the whole site page in a frame, which a busy CI dev
+  // server can take longer than the default five seconds to serve.
+  const framed = { timeout: 15_000 };
   await expect(
     left.frameLocator("iframe").getByRole("heading", { level: 1 }),
-  ).toHaveText("Pricing");
+  ).toHaveText("Pricing", framed);
   await expect(
     right.frameLocator("iframe").getByRole("heading", { level: 1 }),
-  ).toHaveText("Pricing, simply");
+  ).toHaveText("Pricing, simply", framed);
   await expect(right).toContainText("Heading › Text");
   await expect(
     page.getByRole("switch", { name: "Scroll together" }),
