@@ -606,6 +606,14 @@ export const groupSlugSchema = z
     /^[a-z0-9][a-z0-9-]{1,39}$/,
     "Use 2 to 40 lowercase letters, digits or -, starting with a letter or digit",
   );
+// Coupon codes (PRD 45). A group's discount for codes its members make: a
+// percentage off, for a number of months (null: every payment). null on the
+// group means members can't make codes.
+export const couponDiscountSchema = z.object({
+  percentOff: z.number().int().min(1).max(100),
+  months: z.number().int().min(1).max(36).nullable(),
+});
+export type CouponDiscount = z.infer<typeof couponDiscountSchema>;
 export const groupSettingsSchema = z.object({
   name: z.string().trim().min(1, "Name the group").max(80),
   description: z.string().trim().max(500),
@@ -615,6 +623,7 @@ export const groupSettingsSchema = z.object({
   applications: groupApplicationModeSchema,
   landingPath: sitePathSchema,
   maxLinks: z.number().int().min(0).max(100),
+  couponDiscount: couponDiscountSchema.nullable(),
 });
 export type GroupSettings = z.infer<typeof groupSettingsSchema>;
 export const createGroupSchema = groupSettingsSchema.partial().extend({
@@ -631,6 +640,7 @@ export const affiliateGroupSchema = groupRefSchema.extend({
   applications: groupApplicationModeSchema,
   landingPath: z.string(),
   maxLinks: z.number().int(),
+  couponDiscount: couponDiscountSchema.nullable(),
   isDefault: z.boolean(),
   archivedAt: z.string().nullable(),
   // Affiliates in the group now, by status that counts (not closed).
@@ -708,3 +718,49 @@ export const publicProgramSchema = z.object({
     .nullable(),
 });
 export type PublicProgram = z.infer<typeof publicProgramSchema>;
+
+// A code a customer types at checkout, like ADA20: a Stripe promotion code on
+// the group's coupon. Paying with it credits the affiliate, even without a
+// referral cookie, and it beats one. Codes are stored upper case; customers
+// can type them in any case.
+export const couponCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{3,20}$/, "Use 3 to 20 letters or digits");
+// Codes one affiliate may have, active or not.
+export const couponLimit = 5;
+export const affiliateCouponSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  // The discount when the code was made; a later change to the group's
+  // discount applies to new codes.
+  discount: couponDiscountSchema,
+  active: z.boolean(),
+  // Organisations whose attribution came from the code.
+  customers: z.number().int(),
+  createdAt: z.string(),
+  deactivatedAt: z.string().nullable(),
+});
+export type AffiliateCoupon = z.infer<typeof affiliateCouponSchema>;
+export const couponListSchema = z.object({
+  coupons: z.array(affiliateCouponSchema),
+  // The discount a new code gets; null when the group has codes turned off.
+  discount: couponDiscountSchema.nullable(),
+  limit: z.number().int(),
+  // False while Stripe isn't set up, so codes can't be made yet.
+  available: z.boolean(),
+});
+export type CouponList = z.infer<typeof couponListSchema>;
+export const createCouponSchema = z.object({ code: couponCodeSchema });
+export type CreateCoupon = z.infer<typeof createCouponSchema>;
+export const updateCouponSchema = z.object({ active: z.boolean() });
+export type UpdateCoupon = z.infer<typeof updateCouponSchema>;
+
+/** "20% off for 3 months", "20% off every payment", "20% off the first payment". */
+export function describeDiscount(discount: CouponDiscount) {
+  const off = `${discount.percentOff}% off`;
+  if (discount.months === null) return `${off} every payment`;
+  if (discount.months === 1) return `${off} the first payment`;
+  return `${off} for ${discount.months} months`;
+}

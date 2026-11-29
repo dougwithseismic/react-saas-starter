@@ -51,6 +51,14 @@ export const affiliateGroups = pgTable(
     landingPath: text("landing_path").default("/").notNull(),
     // How many short links a member may make themselves.
     maxLinks: integer("max_links").default(10).notNull(),
+    // The discount on coupon codes members make (PRD 45); null: no codes.
+    couponDiscount: jsonb("coupon_discount").$type<{
+      percentOff: number;
+      months: number | null;
+    }>(),
+    // The Stripe coupon for that discount, made with the first code and
+    // cleared when the discount changes (Stripe coupons can't change).
+    stripeCouponId: text("stripe_coupon_id"),
     isDefault: boolean("is_default").default(false).notNull(),
     archivedAt: at("archived_at"),
     createdAt: at("created_at").defaultNow().notNull(),
@@ -146,8 +154,9 @@ export const affiliateSignups = pgTable(
   (t) => [index("affiliate_signups_affiliate_idx").on(t.affiliateId)],
 );
 
-// An organisation's attribution, written once when it is created and never
-// changed. The key allows one per organisation.
+// An organisation's attribution, written when it is created. Only a coupon
+// code on its first paid invoice replaces it (PRD 45). The key allows one
+// per organisation.
 export const affiliateReferrals = pgTable(
   "affiliate_referrals",
   {
@@ -161,8 +170,13 @@ export const affiliateReferrals = pgTable(
     referredUserId: text("referred_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
-    // signup (the creator signed up with the link) or cookie.
+    // signup (the creator signed up with the link), cookie, or coupon (the
+    // first paid invoice used an affiliate's code, PRD 45).
     source: text("source").notNull(),
+    // The code, for a coupon attribution.
+    couponId: text("coupon_id").references(() => affiliateCoupons.id, {
+      onDelete: "set null",
+    }),
     // The campaign tag of the link, copied onto each commission.
     tag: text("tag"),
     // Set when an admin reverses the referral over a fraud flag: its unpaid
@@ -172,7 +186,10 @@ export const affiliateReferrals = pgTable(
     firstPaidAt: at("first_paid_at"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
-  (t) => [index("affiliate_referrals_affiliate_idx").on(t.affiliateId)],
+  (t) => [
+    index("affiliate_referrals_affiliate_idx").on(t.affiliateId),
+    index("affiliate_referrals_coupon_idx").on(t.couponId),
+  ],
 );
 
 // Payouts a person made outside the app (bank, PayPal, Wise) and recorded.
@@ -451,4 +468,32 @@ export const affiliateInvites = pgTable(
     revokedAt: at("revoked_at"),
   },
   (t) => [index("affiliate_invites_email_idx").on(t.email)],
+);
+
+// Coupon codes (PRD 45): a Stripe promotion code on the affiliate's group's
+// coupon. Paying an invoice with one attributes the organisation to the
+// affiliate. Codes are never deleted, so a code can't pass to someone else.
+export const affiliateCoupons = pgTable(
+  "affiliate_coupons",
+  {
+    id: text("id").primaryKey(),
+    affiliateId: text("affiliate_id")
+      .notNull()
+      .references(() => affiliates.id, { onDelete: "cascade" }),
+    // Upper case.
+    code: text("code").notNull().unique(),
+    stripePromotionCodeId: text("stripe_promotion_code_id").notNull().unique(),
+    stripeCouponId: text("stripe_coupon_id").notNull(),
+    // The group's discount when the code was made.
+    discount: jsonb("discount")
+      .$type<{ percentOff: number; months: number | null }>()
+      .notNull(),
+    active: boolean("active").default(true).notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    deactivatedAt: at("deactivated_at"),
+  },
+  (t) => [index("affiliate_coupons_affiliate_idx").on(t.affiliateId)],
 );

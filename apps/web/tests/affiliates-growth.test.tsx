@@ -25,6 +25,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useMutation: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  // Panels that load their own data (coupon codes) stay empty here.
+  useQuery: () => ({ data: undefined }),
 }));
 
 const days = ["2026-11-26", "2026-11-27", "2026-11-28"];

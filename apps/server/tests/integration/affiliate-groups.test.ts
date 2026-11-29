@@ -86,6 +86,9 @@ test("affiliate groups: rates, join links, invites and short links", {
     async findInvoiceForPayment(paymentIntentId) {
       return paymentInvoices.get(paymentIntentId) ?? null;
     },
+    async invoicePromotionCodes() {
+      return [];
+    },
   };
   const affiliates = createAffiliates(db, env, {
     terms: { ...affiliateTerms, payoutMinimums: {} },

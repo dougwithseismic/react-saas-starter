@@ -92,6 +92,9 @@ test("affiliates refer, earn, get approved and get paid", {
     async findInvoiceForPayment(paymentIntentId) {
       return paymentInvoices.get(paymentIntentId) ?? null;
     },
+    async invoicePromotionCodes() {
+      return [];
+    },
   };
   const logged: unknown[][] = [];
   const logger = {

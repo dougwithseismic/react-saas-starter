@@ -150,6 +150,23 @@ async function runSchedule() {
 void runSchedule();
 const schedule = setInterval(runSchedule, 5 * 60 * 1000);
 schedule.unref();
+// Coupon codes of affiliates no longer approved are turned off in Stripe
+// (PRD 45). A decision does this at once; this catches account deletions
+// and calls Stripe refused.
+async function sweepCoupons() {
+  try {
+    const done = await affiliates.sweepCoupons();
+    if (done) logger.info({ done }, "Turned off coupon codes");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Turning off coupon codes failed; the next run retries",
+    );
+  }
+}
+void sweepCoupons();
+const sweeps = setInterval(sweepCoupons, 5 * 60 * 1000);
+sweeps.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
@@ -158,6 +175,7 @@ async function shutdown() {
   clearInterval(pruning);
   clearInterval(digests);
   clearInterval(schedule);
+  clearInterval(sweeps);
   server.close(async () => {
     await analytics.shutdown();
     await pool.end();

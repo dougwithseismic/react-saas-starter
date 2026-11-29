@@ -33,6 +33,7 @@ const groupRow = (overrides: Record<string, unknown> = {}) => ({
   applications: "review",
   landingPath: "/",
   maxLinks: 10,
+  couponDiscount: null,
   isDefault: true,
   archivedAt: null,
   members: 1,
@@ -448,6 +449,36 @@ test("an approved affiliate reads their dashboard, builds a tagged link and turn
     saved = route.request().postDataJSON();
     return route.fulfill({ json: saved });
   });
+  const couponRequests: { method: string; body: unknown }[] = [];
+  const couponCard = {
+    id: "coupon_1",
+    code: "ADA20",
+    discount: { percentOff: 20, months: 3 },
+    customers: 0,
+    createdAt: "2026-11-29T00:00:00.000Z",
+  };
+  const couponList = (coupons: unknown[]) => ({
+    coupons,
+    discount: { percentOff: 20, months: 3 },
+    limit: 5,
+    available: true,
+  });
+  await page.route("**/api/affiliates/me/coupons**", (route) => {
+    const method = route.request().method();
+    if (method === "GET") return route.fulfill({ json: couponList([]) });
+    const body = route.request().postDataJSON();
+    couponRequests.push({ method, body });
+    const active = method === "POST" ? true : body.active;
+    return route.fulfill({
+      json: couponList([
+        {
+          ...couponCard,
+          active,
+          deactivatedAt: active ? null : couponCard.createdAt,
+        },
+      ]),
+    });
+  });
   await page.goto("/affiliates");
   await expect(page.getByText("Last 30 days")).toBeVisible();
   await expect(page.getByText("120", { exact: true })).toBeVisible();
@@ -467,6 +498,33 @@ test("an approved affiliate reads their dashboard, builds a tagged link and turn
   await expect(page.getByText("Email settings saved.")).toBeVisible();
   expect(saved).toEqual({ decisions: true, commissions: true, payouts: false });
   await expect(page.getByLabel("When I'm paid")).not.toBeChecked();
+  // A coupon code for a podcast: suggested from the affiliate's code, made,
+  // then turned off.
+  expect(couponRequests).toEqual([]);
+  const coupons = page.getByRole("region", { name: "Coupon codes" });
+  await expect(coupons.getByLabel("Your first code")).toHaveValue("ADA20");
+  await expect(
+    coupons.getByText(
+      /Customers type ADA20 at checkout for 20% off for 3 months/,
+    ),
+  ).toBeVisible();
+  await coupons.getByRole("button", { name: "Make code" }).click();
+  await expect(coupons.getByText("ADA20 works at checkout now.")).toBeVisible();
+  await expect(coupons.getByLabel("Another code")).toHaveAttribute(
+    "placeholder",
+    "ADAPOD",
+  );
+  const card = coupons.getByRole("listitem", { name: "ADA20" });
+  await expect(
+    card.getByText(/20% off for 3 months · 0 customers/),
+  ).toBeVisible();
+  await card.getByRole("switch", { name: "ADA20 works at checkout" }).click();
+  await expect(coupons.getByText("Code turned off.")).toBeVisible();
+  await expect(card.getByText("Turned off")).toBeVisible();
+  expect(couponRequests).toEqual([
+    { method: "POST", body: { code: "ADA20" } },
+    { method: "PATCH", body: { active: false } },
+  ]);
 });
 
 test("an admin reads the program overview, dismisses a flag and sets a custom rate", async ({
@@ -580,6 +638,27 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
     };
     return route.fulfill({ json: detail() });
   });
+  // Her podcast code, which an admin can see and turn off.
+  await page.route(`**/api/admin/affiliates/${ada.id}/coupons`, (route) =>
+    route.fulfill({
+      json: {
+        coupons: [
+          {
+            id: "coupon_1",
+            code: "ADAPOD",
+            discount: { percentOff: 15, months: null },
+            active: true,
+            customers: 4,
+            createdAt: "2026-11-20T00:00:00.000Z",
+            deactivatedAt: null,
+          },
+        ],
+        discount: { percentOff: 15, months: null },
+        limit: 5,
+        available: true,
+      },
+    }),
+  );
 
   await page.goto("/admin/affiliates");
   await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
@@ -602,6 +681,13 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
   await expect(page.getByText("Rate saved.")).toBeVisible();
   await expect(page.getByText("(their own)")).toBeVisible();
   await expect(page.getByText(/by Grace/).first()).toBeVisible();
+  const card = page
+    .getByRole("region", { name: "Coupon codes" })
+    .getByRole("listitem", { name: "ADAPOD" });
+  await expect(
+    card.getByText(/15% off every payment · 4 customers/),
+  ).toBeVisible();
+  await expect(card.getByRole("switch")).toBeChecked();
 });
 
 test("a join link shows the group's terms and applies to that group", async ({
@@ -694,6 +780,7 @@ test("an admin makes a group and lands on its own address", async ({
     members: 0,
     rate: { commissionPercent: 30, commissionMonths: null },
     applications: "auto",
+    couponDiscount: { percentOff: 20, months: 3 },
     joinLink: "http://127.0.0.1:4300/affiliates?group=creators",
     effective: {
       commissionPercent: 30,
@@ -713,6 +800,7 @@ test("an admin makes a group and lands on its own address", async ({
         applications: "auto",
         landingPath: "/",
         maxLinks: 10,
+        couponDiscount: { percentOff: 20, months: 3 },
       });
       made = true;
       return route.fulfill({
@@ -738,11 +826,17 @@ test("an admin makes a group and lands on its own address", async ({
   await page.getByLabel(/Its own rate/).check();
   await page.getByLabel("Percent of each payment").fill("30");
   await page.getByLabel(/Months per customer/).fill("");
+  await page.getByLabel(/Members can make coupon codes/).check();
+  await page.getByLabel("Percent off for the customer").fill("20");
+  await page.getByLabel(/Months it lasts/).fill("3");
   await page.getByLabel("How people join").selectOption("auto");
   await page.getByRole("button", { name: "Make group" }).click();
   await expect(page).toHaveURL(/tab=groups&group=g_creators/);
   await expect(page.getByRole("heading", { name: "Creators" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Copy join link" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/codes give 20% off for 3 months/).first(),
   ).toBeVisible();
 });

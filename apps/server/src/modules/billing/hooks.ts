@@ -20,6 +20,8 @@ export type InvoicePaid = {
   currency: string;
   billingReason: string | null;
   paidAt: Date;
+  // Stripe promotion code ids on the invoice's discounts (PRD 45).
+  promotionCodes?: string[];
 };
 
 // Money taken back from an invoice's payment: a refund, or a chargeback the

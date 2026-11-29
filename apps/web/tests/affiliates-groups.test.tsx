@@ -242,6 +242,7 @@ const group = (overrides: Partial<AffiliateGroup>): AffiliateGroup => ({
   applications: "review",
   landingPath: "/",
   maxLinks: 10,
+  couponDiscount: null,
   isDefault: true,
   archivedAt: null,
   members: 1,

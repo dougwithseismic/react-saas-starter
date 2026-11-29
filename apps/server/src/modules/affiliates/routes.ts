@@ -13,6 +13,8 @@ import {
   affiliateOverviewSchema,
   applicationListSchema,
   commissionQuerySchema,
+  couponListSchema,
+  createCouponSchema,
   createGroupSchema,
   createInviteSchema,
   createLinkSchema,
@@ -40,6 +42,7 @@ import {
   setGroupSchema,
   setRateSchema,
   statementSchema,
+  updateCouponSchema,
   updateGroupSchema,
   updateLinkSchema,
 } from "@repo/contracts";
@@ -73,6 +76,7 @@ const flagParams = z.object({ flagId: z.string().min(1).max(200) });
 const groupParams = z.object({ groupId: z.string().min(1).max(200) });
 const inviteParams = z.object({ inviteId: z.string().min(1).max(200) });
 const linkParams = z.object({ linkId: z.string().min(1).max(200) });
+const couponParams = z.object({ couponId: z.string().min(1).max(200) });
 const affiliateLinkParams = affiliateParams.merge(linkParams);
 const groupFilter = z.object({ group: z.string().min(1).max(200).optional() });
 const archiveSchema = z.object({ archived: z.boolean() });
@@ -445,6 +449,93 @@ export function affiliateRoutes(
           await affiliates.deleteOwnLink(
             c.get("session").user.id,
             c.req.valid("param").linkId,
+          ),
+          200,
+        ),
+    )
+    // Coupon codes (PRD 45).
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/affiliates/me/coupons",
+        tags: ["Affiliates"],
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The affiliate's coupon codes, how many customers each brought, and the discount a new code gets",
+            content: json(couponListSchema),
+          },
+          401: error("Authentication required"),
+          404: error("Not applied yet"),
+        },
+      }),
+      async (c) =>
+        c.json(await affiliates.ownCoupons(c.get("session").user.id), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/affiliates/me/coupons",
+        tags: ["Affiliates"],
+        security: signedIn,
+        request: {
+          body: { content: json(createCouponSchema), required: true },
+        },
+        responses: {
+          201: {
+            description:
+              "Made a coupon code in Stripe on the group's discount; a customer who pays with it is credited to the affiliate",
+            content: json(couponListSchema),
+          },
+          400: error("Not 3 to 20 letters or digits"),
+          401: error("Authentication required"),
+          403: error("Not an approved affiliate"),
+          404: error("Not applied yet"),
+          409: error(
+            "The code is taken, the limit is reached, or the group has codes turned off",
+          ),
+          502: error("Stripe didn't answer"),
+          503: error("Stripe isn't set up"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.createOwnCoupon(
+            c.get("session").user.id,
+            c.req.valid("json").code,
+          ),
+          201,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/affiliates/me/coupons/{couponId}",
+        tags: ["Affiliates"],
+        security: signedIn,
+        request: {
+          params: couponParams,
+          body: { content: json(updateCouponSchema), required: true },
+        },
+        responses: {
+          200: {
+            description: "Turned the code on or off in Stripe",
+            content: json(couponListSchema),
+          },
+          401: error("Authentication required"),
+          403: error("Not an approved affiliate"),
+          404: error("No such code"),
+          502: error("Stripe didn't answer"),
+          503: error("Stripe isn't set up"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.updateOwnCoupon(
+            c.get("session").user.id,
+            c.req.valid("param").couponId,
+            c.req.valid("json").active,
           ),
           200,
         ),
@@ -1048,6 +1139,100 @@ export function affiliateRoutes(
             c.req.valid("param").affiliateId,
             c.req.valid("json").groupId,
             adminId(c.get("actor")),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/{affiliateId}/coupons",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { params: affiliateParams },
+        responses: {
+          200: {
+            description:
+              "The affiliate's coupon codes, how many customers each brought, and the discount a new code gets",
+            content: json(couponListSchema),
+          },
+          ...adminErrors,
+          404: error("No such affiliate"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.adminCoupons(c.req.valid("param").affiliateId),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/affiliates/{affiliateId}/coupons",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: affiliateParams,
+          body: { content: json(createCouponSchema), required: true },
+        },
+        responses: {
+          201: {
+            description:
+              "Made a coupon code in Stripe for the affiliate on their group's discount",
+            content: json(couponListSchema),
+          },
+          400: error("Not 3 to 20 letters or digits"),
+          ...adminErrors,
+          404: error("No such affiliate"),
+          409: error(
+            "The code is taken, the limit is reached, the affiliate isn't approved, or the group has codes turned off",
+          ),
+          502: error("Stripe didn't answer"),
+          503: error("Stripe isn't set up"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.createAdminCoupon(
+            c.req.valid("param").affiliateId,
+            c.req.valid("json").code,
+            adminId(c.get("actor")),
+          ),
+          201,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/admin/affiliates/{affiliateId}/coupons/{couponId}",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: {
+          params: affiliateParams.extend(couponParams.shape),
+          body: { content: json(updateCouponSchema), required: true },
+        },
+        responses: {
+          200: {
+            description: "Turned the affiliate's code on or off in Stripe",
+            content: json(couponListSchema),
+          },
+          ...adminErrors,
+          404: error("No such code"),
+          409: error("The affiliate isn't approved"),
+          502: error("Stripe didn't answer"),
+          503: error("Stripe isn't set up"),
+        },
+      }),
+      async (c) =>
+        c.json(
+          await affiliates.updateAdminCoupon(
+            c.req.valid("param").affiliateId,
+            c.req.valid("param").couponId,
+            c.req.valid("json").active,
           ),
           200,
         ),

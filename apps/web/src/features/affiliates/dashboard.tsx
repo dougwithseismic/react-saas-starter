@@ -23,7 +23,9 @@ import {
 } from "@repo/ui";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { formatCount as count, formatDate, formatMoney } from "./copy";
+import { CouponsPanel } from "./coupons";
 import { CopyButton, type LinkHandlers, LinksPanel } from "./links";
+import { ownCouponsPath } from "./queries";
 
 export const percentOf = (share: number | null) =>
   share === null ? "—" : `${Math.round(share * 1000) / 10}%`;
@@ -402,6 +404,7 @@ export function GrowthDashboard({
           {...links}
         />
       )}
+      {link && <CouponsPanel basePath={ownCouponsPath} code={code} />}
       <section className="wide">
         <Panel title="Campaign tags">
           <TagTable tags={dashboard.tags} />

@@ -43,6 +43,8 @@ export const auditActions = {
   "affiliate.link_created": "Created a referral link",
   "affiliate.link_updated": "Edited a referral link",
   "affiliate.link_deleted": "Deleted a referral link",
+  "affiliate.coupon_created": "Created a coupon code",
+  "affiliate.coupon_updated": "Turned a coupon code on or off",
   "affiliate_group.created": "Created a group",
   "affiliate_group.updated": "Edited a group",
   "affiliate_group.made_default": "Made a group the default",

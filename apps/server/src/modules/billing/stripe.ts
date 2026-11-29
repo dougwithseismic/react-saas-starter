@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Invoice, PaidPlanId } from "@repo/contracts";
 import Stripe from "stripe";
 
@@ -27,6 +28,43 @@ export interface BillingGateway {
   // The invoice a payment intent paid, or null for a payment that wasn't
   // for an invoice. Used to match refunds to invoices.
   findInvoiceForPayment(paymentIntentId: string): Promise<string | null>;
+  // The promotion codes behind an invoice's discounts (PRD 45). Webhook
+  // payloads carry only the discounts' ids.
+  invoicePromotionCodes(invoiceId: string): Promise<string[]>;
+}
+
+// The Stripe calls coupon codes make (PRD 45), for the affiliate module.
+export interface PromotionGateway {
+  // A coupon for a group's discount; months null runs on every payment.
+  createCoupon(input: {
+    groupId: string;
+    name: string;
+    percentOff: number;
+    months: number | null;
+  }): Promise<string>;
+  createPromotionCode(input: {
+    couponId: string;
+    code: string;
+    affiliateId: string;
+  }): Promise<string>;
+  setPromotionCodeActive(id: string, active: boolean): Promise<void>;
+}
+
+type InvoiceDiscount = Stripe.Invoice["discounts"][number];
+/**
+ * Promotion code ids on discounts Stripe sent expanded; null when any
+ * discount is only an id, so the invoice must be fetched to know.
+ */
+export function promotionCodesOf(
+  discounts: InvoiceDiscount[] | null | undefined,
+): string[] | null {
+  const codes: string[] = [];
+  for (const discount of discounts ?? []) {
+    if (typeof discount === "string") return null;
+    const code = discount.promotion_code;
+    if (code) codes.push(typeof code === "string" ? code : code.id);
+  }
+  return codes;
 }
 
 export function createStripeClient(secretKey: string) {
@@ -108,6 +146,56 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
       const invoice = payments.data[0]?.invoice;
       if (!invoice) return null;
       return typeof invoice === "string" ? invoice : invoice.id;
+    },
+    async invoicePromotionCodes(invoiceId) {
+      const invoice = await stripe.invoices.retrieve(invoiceId, {
+        expand: ["discounts"],
+      });
+      return promotionCodesOf(invoice.discounts) ?? [];
+    },
+  };
+}
+
+const fingerprint = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+
+export function createStripePromotions(stripe: Stripe): PromotionGateway {
+  return {
+    async createCoupon({ groupId, name, percentOff, months }) {
+      const params: Stripe.CouponCreateParams = {
+        name,
+        percent_off: percentOff,
+        // One month is the first payment, on a monthly or a yearly plan.
+        ...(months === null
+          ? { duration: "forever" as const }
+          : months === 1
+            ? { duration: "once" as const }
+            : { duration: "repeating" as const, duration_in_months: months }),
+        metadata: { affiliateGroupId: groupId },
+      };
+      // Keyed on everything sent, so a retry reuses the coupon and a renamed
+      // group or a changed discount never trips over an earlier key.
+      const coupon = await stripe.coupons.create(params, {
+        idempotencyKey: `affiliate-coupon-${groupId}-${fingerprint(params)}`,
+      });
+      return coupon.id;
+    },
+    async createPromotionCode({ couponId, code, affiliateId }) {
+      const params: Stripe.PromotionCodeCreateParams = {
+        promotion: { type: "coupon", coupon: couponId },
+        code,
+        // Codes bring new customers: one who has paid before can't use one,
+        // so a code never credits an affiliate with an existing customer.
+        restrictions: { first_time_transaction: true },
+        metadata: { affiliateId },
+      };
+      const promotion = await stripe.promotionCodes.create(params, {
+        idempotencyKey: `affiliate-code-${affiliateId}-${code}-${fingerprint(params)}`,
+      });
+      return promotion.id;
+    },
+    async setPromotionCodeActive(id, active) {
+      await stripe.promotionCodes.update(id, { active });
     },
   };
 }

@@ -72,6 +72,9 @@ test("experiments assign visitors, count goals, report and apply winners", {
     async findInvoiceForPayment() {
       return null;
     },
+    async invoicePromotionCodes() {
+      return [];
+    },
   };
   const billing = createBilling(db, env, {
     analytics,

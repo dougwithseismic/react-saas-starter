@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+### Creators can share a coupon code where links don't work (PRD 45) · New
+- Podcasters and video creators can make a code like ADA20. Listeners type it at checkout, get
+  the group's discount, and the sale is credited to the creator, no link or cookie needed.
+- The first code is suggested from your name; each code shows how many customers used it and
+  can be turned off with a switch.
+- Admins choose each group's discount and see every affiliate's codes. Codes stop working by
+  themselves when an affiliate is suspended or leaves.
+- Try it: Affiliates → Coupon codes. Admins: Admin → Affiliates → Groups → a group's settings.
+
 ### See a test's results by device and by where visitors came from (PRD 44) · New
 - A test that wins on desktop and loses on phones looks flat overall. Results now split by
   device and by source (search, social, other sites, direct), with the same numbers as the whole

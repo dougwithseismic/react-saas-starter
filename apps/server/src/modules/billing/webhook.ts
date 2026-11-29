@@ -28,6 +28,8 @@ type Context = {
   // The invoice a refunded or disputed charge paid, looked up before the
   // transaction.
   refundedInvoiceId?: string | null;
+  // A paid invoice's promotion codes, looked up before the transaction.
+  promotionCodes?: string[];
   captures: Capture[];
   afterCommit: Array<() => void>;
   hookContext: BillingHookContext;
@@ -48,7 +50,10 @@ const actor = (organizationId: string, metadata?: Stripe.Metadata | null) =>
 export async function applyStripeEvent(
   db: Database,
   event: Stripe.Event,
-  options: Pick<Context, "prices" | "hooks" | "logger" | "refundedInvoiceId">,
+  options: Pick<
+    Context,
+    "prices" | "hooks" | "logger" | "refundedInvoiceId" | "promotionCodes"
+  >,
 ): Promise<{
   applied: boolean;
   captures: Capture[];
@@ -293,6 +298,7 @@ async function invoicePaid(context: Context, invoice: Stripe.Invoice) {
     currency: invoice.currency,
     billingReason: invoice.billing_reason ?? null,
     paidAt: date(invoice.status_transitions?.paid_at) ?? context.at,
+    promotionCodes: context.promotionCodes ?? [],
   };
   for (const listener of context.hooks.invoicePaid ?? [])
     await listener(paid, context.tx, context.hookContext);

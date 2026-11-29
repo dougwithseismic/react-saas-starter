@@ -3,6 +3,7 @@ import type {
   AffiliateGroup,
   AffiliateTerms,
   CommissionRate,
+  CouponDiscount,
   CreateGroup,
   GroupRef,
   UpdateGroup,
@@ -33,6 +34,9 @@ const conflict = (message: string) => new HTTPException(409, { message });
 // Every affiliate is in one. Rates are kept as a history, like an
 // affiliate's own rate, because commissions use the rate as it stood when
 // the invoice was paid.
+const sameDiscount = (a: CouponDiscount | null, b: CouponDiscount | null) =>
+  a?.percentOff === b?.percentOff && a?.months === b?.months;
+
 export function createGroups(
   db: Database,
   options: { terms: AffiliateTerms; now: () => Date; appOrigin: string },
@@ -140,6 +144,7 @@ export function createGroups(
       applications: row.applications,
       landingPath: row.landingPath,
       maxLinks: row.maxLinks,
+      couponDiscount: row.couponDiscount,
       isDefault: row.isDefault,
       archivedAt: row.archivedAt?.toISOString() ?? null,
       members,
@@ -258,6 +263,13 @@ export function createGroups(
             applications: input.applications,
             landingPath: input.landingPath,
             maxLinks: input.maxLinks,
+            couponDiscount: input.couponDiscount,
+            // Stripe coupons can't change: the next code makes a new one,
+            // and codes made before keep their discount.
+            ...(input.couponDiscount !== undefined &&
+            !sameDiscount(row.couponDiscount, input.couponDiscount)
+              ? { stripeCouponId: null }
+              : {}),
           })
           .where(eq(schema.affiliateGroups.id, id));
         if (input.rate !== undefined && !sameRate(row.rate, input.rate))
