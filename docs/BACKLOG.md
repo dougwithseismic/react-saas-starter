@@ -150,7 +150,7 @@ Built in this order; migrations from 0030.
 
 - [x] PRD 58 — Agents propose page edits, reviewed as a diff in the editor (live 2026-11-29, a74f2a9, PR #38, migration 0030)
 - [x] PRD 59 — Agents draft answers and articles (live 2026-11-29, 3a21b06, PR #40; migration 0031)
-- [ ] PRD 60 — Translate answers, docs and comparisons
+- [~] PRD 60 — Translate answers, docs and comparisons (building since 2026-11-29, builder agent in its own worktree; migration 0033 if needed, after PRD 61's 0032; test DB starter_tr_test, WEB_PORT 6000)
 - [~] PRD 61 — Country targeting for variants and bandits (building since 2026-11-29, builder agent in its own worktree; migration 0032 if needed, regenerated after PRD 59; test DB starter_geo_test, WEB_PORT 5900)
 - [ ] PRD 62 — Refunds take revenue back out of tests
 
