@@ -335,8 +335,8 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   `trialDays`; `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in;
   unknown tokens show as typed. `EText` shows them filled in, and as typed once you
   double-click to edit; the Style panel shows the token with a note. The template uses them for
-  the home FAQ's prices, the trial-day stats and the plan counts. Translators keep them
-  (`translationInstructions` says so).
+  the FAQ's prices (pricing, features, partners, contact), the trial-day stats and the plan
+  counts. Translators keep them (`translationInstructions` says so).
 - **Pricing cards.** A `PricingPlans` card has a `plan` prop (`free`, `pro`, `team`). The
   card's price, unit, seat and project lines and trial line then come from billing
   (`pricingBindings`): the stored values are ignored, and a trial line on a plan without a

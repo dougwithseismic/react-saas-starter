@@ -232,7 +232,16 @@ export function EText({
   }
 
   function commit() {
-    const next = ref.current?.innerText ?? "";
+    const element = ref.current;
+    let next = "";
+    if (element) {
+      // innerText keeps typed line breaks but applies text-transform, so an
+      // uppercase heading would save in capitals; read it with that off.
+      const transform = element.style.textTransform;
+      element.style.textTransform = "none";
+      next = element.innerText;
+      element.style.textTransform = transform;
+    }
     setValue(multiline ? next : next.replace(/\n+/g, " ").trim());
     setEditing(false);
   }

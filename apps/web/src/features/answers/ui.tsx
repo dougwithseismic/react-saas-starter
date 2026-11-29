@@ -26,8 +26,12 @@ import "./answers.css";
 /** Where "Ask a question" goes: the site's contact page. */
 export const contactHref: string = sitemap.contact;
 
-/** Section rhythm for pages without a dark hero (the docs use it). */
-export const TOP = "pt-24 @max-[1280px]/page:pt-16 @max-[810px]/page:pt-10";
+/**
+ * Section rhythm for pages without a dark hero (the docs use it). The header
+ * floats over the page, so the top leaves its space (--nav-space) first.
+ */
+export const TOP =
+  "pt-[calc(var(--nav-space)+40px)] @max-[1280px]/page:pt-[calc(var(--nav-space)+24px)] @max-[810px]/page:pt-[calc(var(--nav-space)+8px)]";
 export const BOTTOM =
   "pb-[132px] @max-[1280px]/page:pb-24 @max-[810px]/page:pb-16";
 
