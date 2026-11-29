@@ -8,6 +8,8 @@ import {
   isTestableSection,
   notFoundSlug,
   pageContentSchema,
+  pageEditInputSchema,
+  pageEditInstructions,
   pagePath,
   pageRuleAudiences,
   pageRuleCreateSchema,
@@ -37,6 +39,7 @@ import type { Auth } from "../auth/auth.js";
 import type { Billing } from "../billing/service.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Handbook } from "../handbook/service.js";
+import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
 import type { PageRules } from "../personalisation/service.js";
@@ -57,6 +60,8 @@ export type AgentToolServices = {
   pages: Pages;
   // Page translations (PRD 54): agents translate, the server calls no model.
   translations: PageTranslations;
+  // Copy edits agents propose for review in the editor (PRD 58).
+  pageEdits: PageEdits;
   pageRules: PageRules;
   // The handbook in `docs/handbook`; its tools answer 503 without one.
   handbook?: Handbook;
@@ -84,6 +89,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     experiments,
     pages,
     translations,
+    pageEdits,
     pageRules,
   } = services;
   const language = (code: string) => ({
@@ -284,13 +290,14 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         );
       },
     }),
-    // Agents write the site's copy (PRD 54, PRD 57): they read a page's
-    // words, then save a translation's draft or propose a section test.
+    // Agents write the site's copy (PRD 54, PRD 57, PRD 58): they read a
+    // page's words, then save a translation's draft, propose a section test
+    // or propose an edit.
     defineTool({
       name: "get_page_text",
       title: "Get page text",
       description:
-        "Returns a site page's words, field by field (key, label, text). Without a language, or with the default one, it returns the page's sections (sectionId, label, fields) for writing a test with propose_section_test. With one of the site's other languages it returns every field for translating, with the existing translation's text where there is one, the translation's status and baseUpdatedAt to send back with save_page_translation. Find pages with list_site_pages; the header, footer and not-found page need their pageId.",
+        "Returns a site page's words, field by field (key, label, text). Without a language, or with the default one, it returns the page's sections (sectionId, label, fields) and baseUpdatedAt, for editing the copy with propose_page_edit or writing a test with propose_section_test. With one of the site's other languages it returns every field for translating, with the existing translation's text where there is one, the translation's status and baseUpdatedAt to send back with save_page_translation. Find pages with list_site_pages; the header, footer and not-found page need their pageId.",
       audience: "admin",
       input: pageTextInputSchema,
       annotations: readOnly,
@@ -319,14 +326,17 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           path: addressed ? pagePath(page.slug) : null,
         };
         if (!input.language || input.language === site.defaultLanguage) {
-          // The draft is what a test wraps; the header and footer aren't tested.
-          const { content } = await pages.get(page.id);
+          // The draft is what a test wraps and an edit changes; the header
+          // and footer have no sections.
+          const { content, updatedAt } = await pages.get(page.id);
           return {
             page: about,
             language: language(site.defaultLanguage),
             defaultLanguage: language(site.defaultLanguage),
             siteLanguages: site.languages.map(language),
-            instructions: sectionTestInstructions,
+            // Sent back with propose_page_edit.
+            baseUpdatedAt: updatedAt,
+            instructions: `${pageEditInstructions} ${sectionTestInstructions}`,
             sections: sitePartSlugs.includes(page.slug)
               ? []
               : pageSections(content),
@@ -369,6 +379,35 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           translation,
           editor: `/admin/pages/${encodeURIComponent(input.pageId)}/edit?language=${input.language}`,
           message: `Saved ${input.fields.length} field${input.fields.length === 1 ? "" : "s"} to the ${language(input.language).name} draft. Nothing is published until a person publishes it in the editor.`,
+        };
+      },
+    }),
+    // Agent-written copy edits (PRD 58): stored for review, never applied.
+    defineTool({
+      name: "propose_page_edit",
+      title: "Propose a page edit",
+      description:
+        "Proposes new text for some fields of a site page's sections, by the keys and baseUpdatedAt get_page_text returned, with a short note for the reviewer. Only text changes: blocks, links and images stay as they are, and a field whose Markdown link or web addresses differ from the original's is refused. Nothing on the page changes: a person reviews the edit as a diff in the editor and accepts all, some or none of it, then publishes. Refused with CONFLICT when the page changed since get_page_text; read it again and redo the edit. A newer edit for the same page replaces one still waiting.",
+      audience: "admin",
+      input: pageEditInputSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        const edit = await pageEdits.propose(session.user.id, input);
+        const count = edit.fields.length;
+        const sections = new Set(edit.fields.map((field) => field.sectionId))
+          .size;
+        return {
+          edit: {
+            id: edit.id,
+            status: edit.status,
+            fields: edit.fields.map(({ key, label, sectionId }) => ({
+              key,
+              label,
+              sectionId,
+            })),
+          },
+          editor: `/admin/pages/${encodeURIComponent(edit.pageId)}/edit`,
+          message: `Proposed ${count} change${count === 1 ? "" : "s"} in ${sections} section${sections === 1 ? "" : "s"} of "${edit.page.title}". Nothing changes until a person accepts them in the editor and publishes the page.`,
         };
       },
     }),

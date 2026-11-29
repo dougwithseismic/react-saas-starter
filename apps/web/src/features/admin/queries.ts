@@ -9,6 +9,7 @@ import {
   handbookListSchema,
   handbookPageSchema,
   handbookSearchSchema,
+  pageEditListSchema,
   pageListSchema,
   pageRedirectListSchema,
   pageRuleListSchema,
@@ -148,6 +149,21 @@ export const translationOptions = (pageId: string, language: string) =>
     queryKey: [...pagesKey, pageId, "translations", language],
     queryFn: ({ signal }) =>
       api(translationPath(pageId, language), pageTranslationSchema, signal),
+  });
+
+/** Copy edits agents proposed (PRD 58): waiting ones, for one page or all. */
+export const pageEditsKey = [...adminKey, "page-edits"] as const;
+export const pageEditsOptions = (pageId?: string) =>
+  queryOptions({
+    queryKey: [...pageEditsKey, pageId ?? "all"],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/page-edits?${new URLSearchParams(
+          pageId ? { pageId, status: "pending", limit: "1" } : { limit: "20" },
+        )}`,
+        pageEditListSchema,
+        signal,
+      ),
   });
 
 export const handbookOptions = queryOptions({

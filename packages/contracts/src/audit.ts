@@ -37,6 +37,9 @@ export const auditActions = {
   "page.translation_published": "Published a translation",
   "page.translation_unpublished": "Unpublished a translation",
   "page.translation_deleted": "Deleted a translation",
+  // Agents' page edits (PRD 58).
+  "page.edit_accepted": "Accepted an agent's page edit",
+  "page.edit_declined": "Declined an agent's page edit",
   "alerts.settings_updated": "Changed the admin alerts",
   "alerts.test_sent": "Sent a test alert",
   "alerts.delivery_retried": "Retried an alert",

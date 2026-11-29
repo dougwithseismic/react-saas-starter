@@ -19,26 +19,16 @@ export const OverlayContext = createContext<{
 } | null>(null);
 
 /**
- * Framer's selection chrome, drawn in screen space so it stays 1px at any
- * zoom: a tint outline, and for the selection an 18px label above it.
+ * Keeps an element on the overlay layer over a block's box as the canvas
+ * scrolls, zooms and resizes, so its outline stays 1px at any zoom.
  */
-function NodeBox({
-  dom,
-  name,
-  Icon,
-  selected,
-}: {
-  dom: HTMLElement;
-  name: string;
-  Icon: LucideIcon;
-  selected: boolean;
-}) {
+export function useOverlayBox(dom: HTMLElement | null) {
   const overlay = useContext(OverlayContext);
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const layer = overlay?.layer.current;
     const viewport = overlay?.viewport.current;
-    if (!layer || !viewport) return;
+    if (!layer || !viewport || !dom) return;
     let frame = 0;
     const place = () => {
       cancelAnimationFrame(frame);
@@ -74,6 +64,25 @@ function NodeBox({
       clearInterval(timer);
     };
   }, [dom, overlay]);
+  return ref;
+}
+
+/**
+ * Framer's selection chrome, drawn in screen space so it stays 1px at any
+ * zoom: a tint outline, and for the selection an 18px label above it.
+ */
+function NodeBox({
+  dom,
+  name,
+  Icon,
+  selected,
+}: {
+  dom: HTMLElement;
+  name: string;
+  Icon: LucideIcon;
+  selected: boolean;
+}) {
+  const ref = useOverlayBox(dom);
   return (
     <div
       ref={ref}

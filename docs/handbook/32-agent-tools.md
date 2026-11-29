@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -26,7 +26,7 @@ reads or writes.
 
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
-`save_page_translation`, `propose_section_test`) are off until an admin
+`save_page_translation`, `propose_section_test`, `propose_page_edit`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -39,12 +39,12 @@ text and a goal (`signup` or `subscribe`; a button test counts its clicks);
 `set_experiment_status` starts, pauses or completes it; `get_experiment_results` reads it; and
 `show_variant_to_audience` shows a finished test's variant to one device or source (PRD 49).
 
-Agents write the site's copy; the server never calls a model and needs no model key. Two tools
+Agents write the site's copy; the server never calls a model and needs no model key. These tools
 read and write it.
 
 `get_page_text` (`{ pageId }` or `{ path }`, and optionally `language`) reads a page. Without a
 language, or with the default one, it returns the page, the site's languages, short instructions
-for writing a test and the draft's `sections`: each top-level section as `{ sectionId, label,
+for editing the copy and writing a test, the draft's `baseUpdatedAt`, and its `sections`: each top-level section as `{ sectionId, label,
 fields }`, its text fields as `{ key, label, text }` (no alt text, roles or placeholders; up to 40
 per section). With one of the site's other languages it returns the page, the
 site's languages, the translation's status and `baseUpdatedAt` (null before there is one), short
@@ -70,6 +70,32 @@ test: a person reviews it, publishes the page and starts it (or an agent through
 `set_experiment_status`, when that's on). It returns the experiment with its variants and the
 `editor` and `results` paths. The editor's "Test with an agent" panel hands over the prompt,
 watches for the draft and offers "Review and start" (see [Site editor](site-editor)).
+
+`propose_page_edit` (PRD 58; `{ pageId, baseUpdatedAt, edits: [{ sectionId, fields: [{ key, text
+}] }], note }`, up to 20 sections) suggests new copy for a page and changes nothing on it: no
+draft, no published content. `baseUpdatedAt` is the one `get_page_text` returned and `note` is a
+sentence or two for the reviewer. The edit is stored in `page_edits` with each field's text as the
+agent read it (`before`) and the new text, and waits for an admin. It answers 400 `INVALID_INPUT`
+naming keys that aren't text in that section (the same walker as `propose_section_test`), repeated
+keys, fields whose link addresses moved (the shared `sameLinks` guard), site parts (the header,
+footer and not-found page), and an edit where no text changes (unchanged fields are dropped); 404
+for a missing page or section; and 409 `CONFLICT` when the draft changed since `baseUpdatedAt`
+(read the page again). A page has one waiting edit at a time: a newer one marks the older
+`replaced`. Proposing raises an `agent.proposed` alert linking to the editor.
+
+The review happens in the editor (see [Site editor](site-editor)): `POST
+/api/admin/pages/:pageId/edits/:editId/accept` (`{ keys?, force? }`) and `.../decline` (`{ keys?
+}`), both admin-only and audited (`page.edit_accepted`, `page.edit_declined`), take all waiting
+fields or the listed keys. Accepting writes only those fields into the draft through
+`pages.update` with the draft's `updatedAt`, so it meets the same concurrency check as autosave,
+and answers the saved page. When the draft moved since the agent read it, accepting answers 409
+`CONFLICT` and changes nothing; `force: true` (the editor's "Accept anyway") then applies the
+fields whose text still matches `before`, and a field whose text changed is always refused. Each
+accept moves the edit's base on to the saved draft, so the rest stay acceptable. The edit ends
+`accepted`, `partial` (some declined) or `declined`. `GET /api/admin/page-edits` (`pageId?`,
+`status?`, `limit`) lists them with the current text of each waiting field and whether the edit is
+`stale`; Admin → Agents lists waiting ones beside the proposals, and the overview's
+`pendingProposals` counts them. The editor's "Edit copy with an agent" panel hands over the prompt.
 
 ## How it works
 
@@ -244,6 +270,14 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   `clientTools`, `useWebMcp`.
 - `apps/web/src/features/agent-tools/queries.ts`: list and admin queries, `callAgentTool`.
 - `apps/web/src/features/admin/agents.tsx`: Admin → Agents.
+- `packages/contracts/src/page-edits.ts`: `propose_page_edit`'s input, the edit DTOs, the
+  accept and decline bodies and `wordDiff`, the editor's word diff (PRD 58).
+- `packages/db/src/schema/pages.ts`: `page_edits` (migration
+  `packages/db/drizzle/0030_page-edits.sql`).
+- `apps/server/src/modules/pages/edits.ts` and `edit-routes.ts`: proposing, listing, accepting
+  and declining page edits.
+- `apps/web/src/features/editor/page-edits.tsx`: the review card over the canvas and the "Edit
+  copy with an agent" panel.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
 
@@ -355,4 +389,11 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   `curl -s localhost:4301/api/agent/tools` lists the public tools, and
   `curl -s -X POST localhost:4301/api/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
   returns them over MCP.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/page-edits.test.ts` and
+  `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/page-edits.test.ts`:
+  `propose_page_edit`'s modes (off, Approval, On), its refusals, the draft unchanged until an
+  accept, partial accepts and declines, 409 on a stale page and `force`, replaced edits and audit
+  rows.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/page-edits.spec.ts`: the review card
+  with the API stubbed, on desktop and mobile.
 - `pnpm verify` from the repo root.

@@ -13,7 +13,7 @@ import {
 import type { Affiliates } from "../modules/affiliates/service.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { createAgentTools } from "../modules/agent-tools/service.js";
-import { alertProposal } from "../modules/alerts/producers.js";
+import { alertPageEdit, alertProposal } from "../modules/alerts/producers.js";
 import { alertRoutes } from "../modules/alerts/routes.js";
 import { type Alerts, createAlerts } from "../modules/alerts/service.js";
 import {
@@ -47,6 +47,8 @@ import {
 } from "../modules/experiments/service.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
+import { pageEditRoutes } from "../modules/pages/edit-routes.js";
+import { createPageEdits } from "../modules/pages/edits.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
 import { translationRoutes } from "../modules/pages/translation-routes.js";
@@ -107,6 +109,10 @@ export function apiRoutes(
   const translations = createPageTranslations(db, {
     languages: () => siteSettings.current(),
   });
+  // Copy edits agents propose, reviewed in the editor (PRD 58).
+  const pageEdits = createPageEdits(db, pages, {
+    onPropose: (edit) => alertPageEdit(alerts, edit),
+  });
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
@@ -128,6 +134,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", translationRoutes(auth, translations))
+    .route("/api", pageEditRoutes(auth, pageEdits))
     .route(
       "/api",
       siteSettingsRoutes(auth, siteSettings, site, pages, [pages, answers]),
@@ -160,6 +167,7 @@ export function apiRoutes(
             experiments,
             pages,
             translations,
+            pageEdits,
             pageRules,
             handbook,
           },

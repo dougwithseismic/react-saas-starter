@@ -43,6 +43,26 @@ export async function alertStoppedTests(
     });
 }
 
+/** An agent proposed copy edits to a page (PRD 58). */
+export async function alertPageEdit(
+  alerts: Alerts,
+  edit: {
+    id: string;
+    pageId: string;
+    page: { title: string };
+    fields: unknown[];
+    user: { email: string } | null;
+  },
+) {
+  const count = edit.fields.length;
+  await alerts.enqueue("agent.proposed", {
+    key: `agent.page_edit:${edit.id}`,
+    title: `An agent suggested edits to “${edit.page.title}”`,
+    body: `${edit.user?.email ?? "An agent"} suggested ${count} change${count === 1 ? "" : "s"}. Review them in the editor; nothing changes until you accept.`,
+    url: `/admin/pages/${encodeURIComponent(edit.pageId)}/edit`,
+  });
+}
+
 /** An agent's call waits for an admin's approval (PRD 51). */
 export async function alertProposal(
   alerts: Alerts,

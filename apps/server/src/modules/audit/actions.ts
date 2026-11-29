@@ -183,6 +183,19 @@ export const auditRules: AuditRule[] = [
     action: "page.translation_deleted",
     target: { type: "page", param: "pageId" },
   },
+  // Agents' page edits (PRD 58): accepting writes the page's draft.
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/edits/{editId}/accept",
+    action: "page.edit_accepted",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/edits/{editId}/decline",
+    action: "page.edit_declined",
+    target: { type: "page", param: "pageId" },
+  },
   // Admin alerts (PRD 48).
   {
     method: "PUT",

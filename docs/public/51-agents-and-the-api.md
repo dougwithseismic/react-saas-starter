@@ -13,11 +13,11 @@ Agents can use your app through tools instead of scraping pages. A remote agent,
 | --- | --- |
 | Anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | Any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, and three tools that read your internal handbook |
+| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, and three tools that read your internal handbook |
 
 Audiences nest: a signed-in user also gets the public tools, and an admin gets all of them. Viewers get the admin tools that read, never the ones that write.
 
-Tools that read are on by default. Tools that write (`decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `save_page_translation` and `propose_section_test`) are off until an admin changes them at Admin → Agents. Each has three modes:
+Tools that read are on by default. Tools that write (`decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `save_page_translation`, `propose_section_test` and `propose_page_edit`) are off until an admin changes them at Admin → Agents. Each has three modes:
 
 - **Off**: the tool isn't listed and can't be called.
 - **Approval**: an agent's call is checked, then waits as a proposal. An admin sees its input at Admin → Agents and approves it, which runs it as that admin, or declines it with a reason. A proposal not decided in 7 days expires. The agent can read the outcome with `get_proposal`.
@@ -30,6 +30,7 @@ Only admins can call tools that write, and each call that writes is recorded in 
 - **Run tests.** `create_experiment` drafts a page test from one change (the headline, the call to action or the pricing layout) with the agent's own text for Variant B and a goal. `set_experiment_status` starts, pauses or completes it, `get_experiment_results` reads it, and `show_variant_to_audience` keeps showing a finished test's variant to one device or traffic source. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
 - **Translate pages.** `get_page_text` returns a page's text, field by field, in the default language and any translation so far. The agent writes the translation and `save_page_translation` saves it into the translation's draft. It never publishes; an admin reviews and publishes the translation in the editor.
 - **Write test variants.** `get_page_text` on the default language also returns each section's id and text. The agent writes up to four variants of a section, and `propose_section_test` saves them as a draft split test on that section. It never starts the test; an admin reviews and starts it.
+- **Edit your copy.** The agent rewrites any of a page's text and `propose_page_edit` sends it with a short note. Nothing on the page changes: the editor shows the suggestion as a diff, old text above new, and an admin accepts all of it, some fields, or none. Accepted text goes into the draft, to publish as usual. If the page changed since the agent read it, the editor says so and only accepts fields that still read as the agent saw them. Links stay as they are. Waiting edits are also listed at Admin → Agents.
 
 ## Connect an agent
 

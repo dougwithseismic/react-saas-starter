@@ -1,5 +1,5 @@
 /*
- * Handing work to a connected agent (PRD 54, PRD 57). The server calls no
+ * Handing work to a connected agent (PRD 54, PRD 57, PRD 58). The server calls no
  * model: an agent such as Claude Code connects over MCP with a personal
  * access token and calls the tools. These pieces show whether the tool that
  * saves the work is on, a prompt to paste, and the connect command.
@@ -16,6 +16,14 @@ const modeLabel = {
   approval: { text: "Needs approval", variant: "neutral" },
   off: { text: "Off", variant: "label" },
 } as const;
+
+/** "lead with the price" → " Lead with the price.", to end a prompt. */
+export function asSentence(instruction: string) {
+  const text = instruction.trim();
+  if (!text) return "";
+  const capital = text.charAt(0).toUpperCase() + text.slice(1);
+  return ` ${/[.!?]$/.test(capital) ? capital : `${capital}.`}`;
+}
 
 /** A tool's mode and the MCP endpoint, from Admin → Agents' list. */
 export function useAgentTool(name: string) {
