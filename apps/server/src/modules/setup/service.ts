@@ -10,7 +10,6 @@ import {
 } from "@repo/contracts";
 import { type Database, desc, eq, schema, sql } from "@repo/db";
 import type { Environment } from "../../config/env.js";
-import { defaultWriterModel } from "../experiments/writer.js";
 
 type SetupEnv = Pick<
   Environment,
@@ -38,8 +37,6 @@ type SetupEnv = Pick<
   | "DEMO_EMAIL"
   | "DEMO_PASSWORD"
   | "MCP_URL"
-  | "ANTHROPIC_API_KEY"
-  | "ANTHROPIC_MODEL"
 >;
 
 /** A value is set when it isn't empty (price ids parse to a list). */
@@ -61,37 +58,57 @@ export function createSetup(db: Database, env: SetupEnv) {
       userId: string,
       role: string | null = "admin",
     ): Promise<SetupChecklist> {
-      const [migrations, passkeys, lastEvent, home, settings] =
-        await Promise.all([
-          db
-            .execute<{ n: number }>(
-              sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
-            )
-            .then((result) => Number(result.rows[0]?.n ?? 0))
-            .catch(() => null),
-          db
-            .select({ id: schema.passkey.id })
-            .from(schema.passkey)
-            .where(eq(schema.passkey.userId, userId))
-            .limit(1),
-          db
-            .select({ type: schema.billingEvents.type })
-            .from(schema.billingEvents)
-            .orderBy(desc(schema.billingEvents.processedAt))
-            .limit(1),
-          db
-            .select({ publishedAt: schema.pages.publishedAt })
-            .from(schema.pages)
-            .where(eq(schema.pages.slug, "home"))
-            .limit(1),
-          db
-            .select({
-              googleVerification: schema.siteSettings.googleVerification,
-            })
-            .from(schema.siteSettings)
-            .where(eq(schema.siteSettings.id, "site"))
-            .limit(1),
-        ]);
+      const [
+        migrations,
+        passkeys,
+        lastEvent,
+        home,
+        settings,
+        agentToken,
+        mcpCall,
+      ] = await Promise.all([
+        db
+          .execute<{ n: number }>(
+            sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
+          )
+          .then((result) => Number(result.rows[0]?.n ?? 0))
+          .catch(() => null),
+        db
+          .select({ id: schema.passkey.id })
+          .from(schema.passkey)
+          .where(eq(schema.passkey.userId, userId))
+          .limit(1),
+        db
+          .select({ type: schema.billingEvents.type })
+          .from(schema.billingEvents)
+          .orderBy(desc(schema.billingEvents.processedAt))
+          .limit(1),
+        db
+          .select({ publishedAt: schema.pages.publishedAt })
+          .from(schema.pages)
+          .where(eq(schema.pages.slug, "home"))
+          .limit(1),
+        db
+          .select({
+            googleVerification: schema.siteSettings.googleVerification,
+          })
+          .from(schema.siteSettings)
+          .where(eq(schema.siteSettings.id, "site"))
+          .limit(1),
+        // An agent is connected once an admin has an access token, or an
+        // agent has called a tool over MCP (calls are kept 30 days).
+        db
+          .select({ id: schema.apikey.id })
+          .from(schema.apikey)
+          .innerJoin(schema.user, eq(schema.user.id, schema.apikey.referenceId))
+          .where(eq(schema.user.role, "admin"))
+          .limit(1),
+        db
+          .select({ id: schema.agentToolCalls.id })
+          .from(schema.agentToolCalls)
+          .where(eq(schema.agentToolCalls.source, "mcp"))
+          .limit(1),
+      ]);
 
       const items: SetupItem[] = [];
       const add = (item: SetupItem) => items.push(item);
@@ -345,19 +362,23 @@ export function createSetup(db: Database, env: SetupEnv) {
           : "Point a subdomain at the web service and set MCP_URL.",
         handbook: guide("Connect an MCP client", "agent-tools"),
       });
-      const writer = set(env.ANTHROPIC_API_KEY);
+      const connected = agentToken.length > 0 || mcpCall.length > 0;
       add({
-        id: "variant-writer",
+        id: "agent",
         group: "Agents",
-        title: "AI-written test variants",
-        status: writer ? "done" : "optional",
-        detail: writer
-          ? `On (${env.ANTHROPIC_MODEL ?? defaultWriterModel})`
-          : "Off",
+        title: "Connect an agent",
+        status: connected ? "done" : "optional",
+        detail: connected
+          ? mcpCall.length
+            ? "An agent has called a tool"
+            : "An admin has an access token"
+          : "No agent yet",
         unlocks:
-          "Write variants of a section in the editor and test them in one step.",
-        step: writer ? null : "Set ANTHROPIC_API_KEY on the server.",
-        handbook: guide("Write variants with AI", "site-editor"),
+          "Your own agent, such as Claude Code, writes test variants and translations for you to review.",
+        step: connected
+          ? null
+          : "Create a token in Account → Tokens and add the MCP server to your agent.",
+        handbook: guide("Connect an MCP client", "agent-tools"),
       });
 
       return {

@@ -300,9 +300,11 @@ export const pageTextInputSchema = z
       .max(300)
       .optional()
       .describe('The page\'s address, e.g. "/pricing" (see list_site_pages)'),
-    language: siteLanguageCodeSchema.describe(
-      "The language to translate into: one of the site's other languages",
-    ),
+    language: siteLanguageCodeSchema
+      .optional()
+      .describe(
+        "The language to translate into, one of the site's other languages; leave it out (or give the default language) to read the page's sections for writing a test",
+      ),
   })
   .strict()
   .refine((value) => value.pageId || value.path, {

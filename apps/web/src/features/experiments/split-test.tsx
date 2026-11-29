@@ -6,6 +6,7 @@
 import { Element, type UserComponent, useEditor, useNode } from "@craftjs/core";
 import { controlKey } from "@repo/contracts";
 import {
+  Button,
   PanelSection,
   PropertyRow,
   Select,
@@ -16,6 +17,7 @@ import {
   SeriesSwatch,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { FlaskConical } from "lucide-react";
 import {
   createContext,
@@ -207,6 +209,19 @@ function SplitTestSettings() {
               : "The test has started; visitors see one arm each."
             : "Each variant of the test becomes an arm you build here."}
       </p>
+      {current?.status === "draft" && (
+        <div className="px-2.5 pt-2">
+          <Button asChild variant="secondary" className="w-full">
+            <Link
+              to="/admin/experiments/$experimentId"
+              params={{ experimentId: current.id }}
+            >
+              <FlaskConical />
+              Review and start
+            </Link>
+          </Button>
+        </div>
+      )}
     </PanelSection>
   );
 }

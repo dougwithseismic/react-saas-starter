@@ -118,6 +118,59 @@ test("Admin → Setup says what's done and what's left, without secrets", {
     assert.equal(readyItem("stripe")?.step, null);
     assert.equal(readyItem("passkey")?.status, "optional");
 
+    // "Connect an agent" is done once an admin has an access token or an
+    // agent has called a tool over MCP. Checked in a transaction that's
+    // rolled back, so other tests' tokens and calls don't count.
+    const rollback = new Error("rollback");
+    await db
+      .transaction(async (tx) => {
+        const scoped = tx as unknown as typeof db;
+        const agentItem = async () =>
+          (await createSetup(scoped, env).checklist(admin.id)).items.find(
+            (entry) => entry.id === "agent",
+          );
+        await tx
+          .delete(schema.agentToolCalls)
+          .where(eq(schema.agentToolCalls.source, "mcp"));
+        await tx.delete(schema.apikey);
+        const none = await agentItem();
+        assert.equal(none?.status, "optional");
+        assert.equal(none?.title, "Connect an agent");
+        assert.match(none?.step ?? "", /Account → Tokens/);
+        // A member's token doesn't count; an admin's does.
+        const at = new Date();
+        const token = (referenceId: string) => ({
+          id: crypto.randomUUID(),
+          referenceId,
+          key: crypto.randomUUID(),
+          createdAt: at,
+          updatedAt: at,
+        });
+        await tx.insert(schema.apikey).values(token(member.id));
+        assert.equal((await agentItem())?.status, "optional");
+        await tx.insert(schema.apikey).values(token(admin.id));
+        const withToken = await agentItem();
+        assert.equal(withToken?.status, "done");
+        assert.equal(withToken?.step, null);
+        await tx.delete(schema.apikey);
+        await tx.insert(schema.agentToolCalls).values({
+          id: crypto.randomUUID(),
+          tool: "get_page_text",
+          userId: admin.id,
+          audience: "admin",
+          source: "mcp",
+          ok: true,
+          durationMs: 3,
+        });
+        assert.equal((await agentItem())?.detail, "An agent has called a tool");
+        throw rollback;
+      })
+      .catch((error: unknown) => {
+        if (error !== rollback) throw error;
+      });
+    // Nothing in Setup mentions a model key.
+    assert.ok(!/anthropic|model key|api key for/i.test(text));
+
     // A read-only viewer is never told a passkey is needed.
     const viewer = await createSetup(db, env).checklist(admin.id, "viewer");
     assert.equal(

@@ -204,16 +204,35 @@ export function createPages(
       if (!row) throw new Error("The page was not created");
       return detail(row);
     },
-    async update(actorId: string, id: string, input: PageUpdate) {
+    async update(
+      actorId: string,
+      id: string,
+      { baseUpdatedAt, ...input }: PageUpdate,
+    ) {
       await checkLanguagePrefix(input.slug);
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
-            .select({ slug: pages.slug, publishedAt: pages.publishedAt })
+            .select({
+              slug: pages.slug,
+              publishedAt: pages.publishedAt,
+              updatedAt: pages.updatedAt,
+            })
             .from(pages)
             .where(eq(pages.id, id))
             .for("update");
           if (!before) return [];
+          // Saved elsewhere since this editor loaded it (an agent's split
+          // test, another tab): refused, so nothing is lost silently.
+          if (
+            baseUpdatedAt &&
+            new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
+          )
+            throw new HTTPException(409, {
+              message:
+                "This page changed elsewhere since you opened it. Reload to see it.",
+              cause: { code: "CONFLICT" },
+            });
           const moved = input.slug && input.slug !== before.slug;
           if (moved && input.slug) {
             // The new address is this page's now, not an old one's.

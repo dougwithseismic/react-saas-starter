@@ -129,6 +129,8 @@ marketer can't edit, and the affiliate program you promised a partner. This star
   support it. Tools that write are off until an admin turns them on, and inputs are never stored.
 - Admin → Agents shows 30-day usage and recent calls, and lets you switch tools on or off,
   reword what agents are told, or run any tool yourself.
+- Your own agent writes test variants and translations: the editor hands it a prompt, and it
+  saves a draft for you to review.
 
 ### The handbook
 - [`docs/handbook`](docs/handbook/00-start-here.md) explains every part: what it does, how it

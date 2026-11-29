@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `write_variants`, `get_page_text`, `save_page_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -26,7 +26,7 @@ reads or writes.
 
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
-`save_page_translation`) are off until an admin
+`save_page_translation`, `propose_section_test`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -39,16 +39,14 @@ text and a goal (`signup` or `subscribe`; a button test counts its clicks);
 `set_experiment_status` starts, pauses or completes it; `get_experiment_results` reads it; and
 `show_variant_to_audience` shows a finished test's variant to one device or source (PRD 49).
 
-`write_variants` (PRD 52) rewrites text with Claude: it takes a section's text as `fields`
-(`key`, `label`, `text`), an optional `instruction` and a `count` (1 to 4), and returns named
-variants that rewrite the same keys, with a one-line rationale each. It changes nothing, so it
-counts as reading and is on by default, but it is a paid call: it sets `viewers: false` (viewers
-get 403 `FORBIDDEN`) and a `limit` of 30 an hour per admin (429 `RATE_LIMITED`), a server without
-`ANTHROPIC_API_KEY` answers 503 `TOOL_ERROR` saying so, and a reply with nothing new is 409
-`CONFLICT`. The editor's "Test with AI" panel calls it (see [Site editor](site-editor)).
+Agents write the site's copy; the server never calls a model and needs no model key. Two tools
+read and write it.
 
-The translation tools (PRD 54) let a connected agent translate a site page; the server calls no
-model for it. `get_page_text` (`{ pageId }` or `{ path }`, plus `language`) returns the page, the
+`get_page_text` (`{ pageId }` or `{ path }`, and optionally `language`) reads a page. Without a
+language, or with the default one, it returns the page, the site's languages, short instructions
+for writing a test and the draft's `sections`: each top-level section as `{ sectionId, label,
+fields }`, its text fields as `{ key, label, text }` (no alt text, roles or placeholders; up to 40
+per section). With one of the site's other languages it returns the page, the
 site's languages, the translation's status and `baseUpdatedAt` (null before there is one), short
 instructions, and the page's text as `fields`: `key` (`<node id>:<prop path>`, or `@title` and
 `@description`), `label`, `text` in the default language and `translated`, the current
@@ -59,6 +57,19 @@ page doesn't have and any field whose Markdown link or image addresses differ fr
 and 409 `CONFLICT` when the translation changed since `baseUpdatedAt` (read it again and merge).
 The editor's "Translate with an agent" panel hands over the prompt and the connect command (see
 [Site editor](site-editor)).
+
+`propose_section_test` (PRD 57; `{ pageId, sectionId, variants: [{ name, fields: [{ key, text
+}] }], goal?, allocation?, name? }`, 1 to 4 variants) drafts a one-section A/B test: it creates a
+draft block experiment with one named arm per variant through `experiments.create` (the same path
+the editor used in PRD 52) and wraps the section in the page's draft in a split test, the original
+as the control, each later arm a copy with that variant's text. Fields left out keep the original.
+It answers 400 `INVALID_INPUT` naming keys that aren't text in that section, fields whose link
+addresses moved, repeated names (or "Control"), and a page too full to take the arms; 404 for a
+missing page or a section that isn't on the page or is already in a test. It never starts the
+test: a person reviews it, publishes the page and starts it (or an agent through
+`set_experiment_status`, when that's on). It returns the experiment with its variants and the
+`editor` and `results` paths. The editor's "Test with an agent" panel hands over the prompt,
+watches for the draft and offers "Review and start" (see [Site editor](site-editor)).
 
 ## How it works
 

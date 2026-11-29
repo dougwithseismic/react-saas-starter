@@ -77,12 +77,13 @@ import {
   translationsOptions,
   translationsPath,
 } from "../admin/queries";
-import { VariantWriterPanel } from "../experiments/variant-writer";
+import { TestWithAgent } from "../experiments/test-with-agent";
 import { SiteContext } from "../site/kit/editable";
 import { primitives, upgradeContent } from "../site/primitives";
 import {
   type Changes,
   isTyping,
+  noteDraft,
   type Persist,
   SaveStatus,
   useAutosave,
@@ -284,6 +285,7 @@ function PageDetails({
         input,
         "PATCH",
       );
+      noteDraft(saved);
       queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
     },
     onSuccess: () => {
@@ -433,7 +435,7 @@ function StylePanel({
         !variant &&
         !translation &&
         !sitePartSlugs.includes(page.slug) && (
-          <VariantWriterPanel
+          <TestWithAgent
             key={selected.id}
             page={page}
             sectionId={selected.id}
@@ -788,7 +790,11 @@ function EditorChrome({
         }
         end={
           <>
-            <SaveStatus state={autosave.state} error={autosave.error} />
+            <SaveStatus
+              state={autosave.state}
+              error={autosave.error}
+              reload={autosave.reload}
+            />
             <Tooltip content={preview ? "Back to editing (Esc)" : "Preview"}>
               <Button
                 variant="ghost"

@@ -41,4 +41,45 @@ way (`get_page_text`, `save_page_translation`).
 
 ## Implementation Notes
 
-(after shipping)
+- Contracts: `section-tests.ts` replaces `variant-writer.ts`. It holds the section walker
+  (`pageSections`, `sectionFields`, `sectionLabel`, `isTestableSection`, using the shared
+  `text-fields.ts` walker with alt text, media, roles and placeholders skipped), `wrapInSplitTest`
+  and `splitTestFor` (moved from the web app), `sectionTestInputSchema` (1–4 variants of 1–40
+  fields, text up to 2000 characters, optional `goal`, `allocation` and `name`) and the
+  instructions `get_page_text` hands agents. The `SplitTest` node now records the section it
+  wraps in `custom.section`, since the arms' copies get fresh ids.
+- Server: `get_page_text` without a language, or with the default one, returns the draft's
+  top-level sections (`{ sectionId, label, fields }`; none for the shared header and footer);
+  with another language it is PRD 54's translation read, unchanged. `propose_section_test`
+  (admin, write tool, off by default) checks that the section is on the page and not already in
+  a test, refuses keys that aren't text in that section, link or image address changes
+  (`sameLinks`) and duplicate or "Control" names, then creates the draft through
+  `experiments.create` (block kind, one arm per variant, default name "<section> on <page>"),
+  wraps the section in the page's draft and saves it with `pages.update`. If the page save
+  fails, the experiment is removed. It returns the experiment and the editor and results paths.
+  Approval mode queues it like any write tool, and the generic `agent_tool.called` audit entry
+  covers it, so no new audit rule.
+- Removed: `modules/experiments/writer.ts`, the `write_variants` tool, `@anthropic-ai/sdk`,
+  `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL` and the "AI-written test variants" Setup item. Setup's
+  "Connect an agent" (Agents group, optional) is done when an admin has a personal access token
+  or a tool call has come in over MCP. The registry's `viewers` and per-tool `limit` options
+  stay, though no tool uses them now.
+- Web: `features/agent-tools/agent-handoff.tsx` holds the shared pieces (tool mode with a link to
+  Admin → Agents, copyable prompt, folded "Connect Claude Code"), used by "Translate with an
+  agent" and the new "Test with an agent" (`features/experiments/test-with-agent.tsx`). The
+  prompt asks for 3 variants and names the section's label, id and the page path, plus the
+  admin's instruction. While the panel is open it refetches experiments every 5 seconds; when a
+  new block draft for the page appears and the page's draft has its split test for this section,
+  the canvas loads that draft and selects the test, whose settings offer "Review and start"
+  (also shown for any draft split test).
+- Concurrency: page draft saves take an optional `baseUpdatedAt`; the editor's autosave sends
+  the `updatedAt` it last loaded or saved, and the server answers 409 `CONFLICT` (under the row
+  lock) when the draft moved, for example because an agent drafted a test meanwhile. Autosave
+  then stops and the editor offers Reload, keeping the person's edits until they choose it, so a
+  stale tab can no longer drop the split test and orphan its experiment. Clients that don't send
+  the field save as before. `HTTPException` can now carry an error code in `cause`.
+- Tests: unit (`agent-tools.test.ts`: sections, the create call and wrapped arms, refusals, the
+  5-variant cap, cleanup on a failed save), integration (`section-tests.test.ts` end to end with
+  Approval and the stale editor save refused; `setup.test.ts` for "Connect an agent"), web unit
+  (`section-tests.test.ts`) and e2e (`experiments.spec.ts`, the panel and a mocked draft landing;
+  `admin.spec.ts`, the changed-elsewhere notice and Reload).

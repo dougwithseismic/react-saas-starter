@@ -106,7 +106,7 @@ test("only words are read for translating, and they go back to the same props", 
     ],
   );
   assert.equal(fields[0]?.label, "Hero title");
-  // The variant writer leaves image descriptions alone; translations don't.
+  // Section tests leave image descriptions alone; translations don't.
   assert.ok(
     !textFields(tree, { skip: ["alt", "image"] }).some((field) =>
       field.key.includes("alt"),

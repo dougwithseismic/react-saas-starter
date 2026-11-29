@@ -2,6 +2,19 @@
 
 ## 2026-11-29
 
+### Agents write your test variants (PRD 57) · Improved
+- Test variants now come from the agent you already use, like Claude Code, instead of a model key
+  on your server. Select a section in the editor, say what to try ("lead with the price") and
+  copy the prompt into your agent.
+- The agent rewrites the section's text and saves a draft split test, with the original as the
+  control. Links, images and layout stay as they are, and nothing runs until you start it.
+- The draft shows up in the editor while you wait, with "Review and start".
+- If the page changes while you have it open in the editor, for example because an agent added
+  a test, the editor stops saving and offers to reload instead of saving over it. Your edits stay
+  until you choose.
+- Setup now asks you to connect an agent instead of adding a model key.
+- Try it: Admin → Pages, open a page, select its hero, then Test with an agent.
+
 ### Serve your site in more languages (PRD 54) · New
 - Add languages in Site settings, then translate any page by hand in the editor, or hand it to
   an agent like Claude Code: it reads the page and saves a draft for you to check and publish.

@@ -1,5 +1,10 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
-import { type PageContent, starterPageContent } from "@repo/contracts";
+import {
+  type PageContent,
+  type SerializedTree,
+  starterPageContent,
+  wrapInSplitTest,
+} from "@repo/contracts";
 
 // The API is stubbed: these runs prove the experiment screens and how the
 // public site shows variants. Assignment, counting and the statistics are
@@ -1587,7 +1592,7 @@ test("a visitor in an audience sees its content on first load", async ({
   expect(asked).toEqual([{ slug: "pricing", referrer: null }]);
 });
 
-test("Test with AI rewrites a section and turns it into a split test", async ({
+test("Test with an agent hands over a prompt and shows the draft test when it lands", async ({
   page,
 }) => {
   test.skip(
@@ -1610,78 +1615,26 @@ test("Test with AI rewrites a section and turns it into a split test", async ({
     linkedNodes: {},
     parent: resolvedName === "Page" ? null : "ROOT",
   });
+  const content = {
+    ROOT: block("Page", {}, ["headline"]),
+    headline: block("Heading", { text: "Start your trial", level: 1 }),
+  } as PageContent;
   const draft = {
     id: "page_ai",
-    slug: "home",
-    title: "Home",
+    slug: "pricing",
+    title: "Pricing",
     description: "",
     status: "draft",
     hasUnpublishedChanges: true,
     publishedAt: null,
     updatedAt: now,
     updatedBy: "user_e2e",
-    content: {
-      ROOT: block("Page", {}, ["headline"]),
-      headline: block("Heading", { text: "Start your trial", level: 1 }),
-    } as PageContent,
+    content,
   };
-  await page.route("**/api/admin/pages", (route) =>
-    route.fulfill({ json: { pages: [draft] } }),
-  );
-  await page.route(`**/api/admin/pages/${draft.id}`, (route) =>
-    route.fulfill({ json: draft }),
-  );
-  await page.route("**/api/admin/setup", (route) =>
-    route.fulfill({
-      json: {
-        done: 1,
-        missing: 0,
-        items: [
-          {
-            id: "variant-writer",
-            group: "Agents",
-            title: "AI-written test variants",
-            status: "done",
-            detail: "On (claude-opus-5-5)",
-            unlocks: "Variants written for you in the editor.",
-            step: null,
-            handbook: {
-              slug: "site-editor",
-              heading: "write-variants-with-ai",
-            },
-          },
-        ],
-      },
-    }),
-  );
-  const writes: { input: Record<string, unknown> }[] = [];
-  await page.route("**/api/agent/tools/write_variants", (route) => {
-    writes.push(route.request().postDataJSON());
-    return route.fulfill({
-      json: {
-        ok: true,
-        result: {
-          model: "claude-opus-5-5",
-          variants: [
-            {
-              name: "Outcome first",
-              rationale: "Leads with what they get.",
-              fields: [{ key: "headline:text", text: "Launch this week" }],
-            },
-            {
-              name: "Shorter",
-              rationale: "Two words.",
-              fields: [{ key: "headline:text", text: "Try it" }],
-            },
-          ],
-        },
-      },
-    });
-  });
-  const created: Record<string, unknown>[] = [];
   const made = {
     ...experiment("draft"),
     id: "exp_ai",
+    name: "Heading on Pricing",
     kind: "block",
     pageId: draft.id,
     variants: [
@@ -1695,12 +1648,57 @@ test("Test with AI rewrites a section and turns it into a split test", async ({
       },
     ],
   };
-  await page.route("**/api/admin/experiments", (route) => {
-    if (route.request().method() !== "POST")
-      return route.fulfill({ json: { experiments: [] } });
-    created.push(route.request().postDataJSON());
-    return route.fulfill({ status: 201, json: made });
-  });
+  // What propose_section_test leaves behind: the draft test, and the page's
+  // draft with the section wrapped in its arms.
+  let landed = false;
+  const wrapped = wrapInSplitTest(
+    content as unknown as SerializedTree,
+    "headline",
+    {
+      id: made.id,
+      arms: made.variants.map(({ key, name }) => ({ key, name })),
+    },
+    [{ fields: [{ key: "headline:text", text: "Launch this week" }] }],
+  ).tree;
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) =>
+    route.fulfill({
+      json: landed ? { ...draft, content: wrapped } : draft,
+    }),
+  );
+  await page.route("**/api/admin/agent-tools", (route) =>
+    route.fulfill({
+      json: {
+        tools: [
+          {
+            name: "propose_section_test",
+            title: "Propose a section test",
+            description: "Drafts a one-section test.",
+            audience: "admin",
+            inputSchema: { type: "object" },
+            annotations: { readOnlyHint: false, destructiveHint: false },
+            enabled: false,
+            mode: "off",
+            writes: true,
+            defaultDescription: "Drafts a one-section test.",
+            descriptionOverride: null,
+            calls: 0,
+            errors: 0,
+            lastCalledAt: null,
+            updatedAt: null,
+          },
+        ],
+        days: 30,
+        mcpPath: "/api/mcp",
+        mcpUrl: null,
+      },
+    }),
+  );
+  await page.route("**/api/admin/experiments", (route) =>
+    route.fulfill({ json: { experiments: landed ? [made] : [] } }),
+  );
   await page.route("**/api/admin/experiments/exp_ai", (route) =>
     route.fulfill({ json: made }),
   );
@@ -1710,31 +1708,38 @@ test("Test with AI rewrites a section and turns it into a split test", async ({
     .getByRole("heading", { level: 1, name: "Start your trial" })
     .click();
   const panel = page.locator('[data-slot="panel-section"]', {
-    has: page.getByRole("heading", { name: "Test with AI" }),
+    has: page.getByRole("heading", { name: "Test with an agent" }),
   });
-  await expect(panel).toContainText("Rewrites the 1 bit of text");
+  await expect(panel).toBeVisible();
+  // The admin's instruction goes into the prompt, with the page and section.
   await panel.getByPlaceholder(/What to try/).fill("lead with the outcome");
-  await panel.getByRole("radio", { name: "2" }).click();
-  await panel.getByRole("button", { name: "Write variants" }).click();
-
-  const written = panel.getByRole("list", { name: "Written variants" });
-  await expect(written.getByText("Launch this week")).toBeVisible();
-  expect(writes[0]?.input).toMatchObject({
-    fields: [{ key: "headline:text", text: "Start your trial" }],
-    instruction: "lead with the outcome",
-    count: 2,
+  await expect(panel).toContainText(
+    "Use get_page_text, then propose_section_test, to write 3 variants of the Heading section (id headline) on /pricing. Lead with the outcome.",
+  );
+  await expect(
+    panel.getByRole("button", { name: "Copy the prompt" }),
+  ).toBeVisible();
+  // The tool is off: the panel says where to turn it on.
+  await expect(
+    panel.getByRole("link", { name: "Admin → Agents" }),
+  ).toBeVisible();
+  await panel.getByText("Connect Claude Code").click();
+  await expect(
+    panel.getByRole("button", { name: "Copy the Claude Code command" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("test-with-agent.png"),
   });
-  // Both are picked; leave out the second.
-  await written.getByRole("checkbox", { name: /Shorter/ }).click();
-  await panel.getByRole("button", { name: "Test 1 variant" }).click();
 
-  await expect(page.getByRole("tab", { name: "Outcome first" })).toBeVisible();
-  expect(created[0]).toMatchObject({
-    kind: "block",
-    pageId: draft.id,
-    arms: ["Outcome first"],
-    goal: { type: "events" },
+  // The agent drafts the test; the open panel picks it up and the canvas
+  // shows its arms, with the way to review and start it.
+  landed = true;
+  await expect(page.getByRole("tab", { name: "Outcome first" })).toBeVisible({
+    timeout: 15_000,
   });
+  await expect(
+    page.getByRole("link", { name: "Review and start" }),
+  ).toHaveAttribute("href", "/admin/experiments/exp_ai");
   await page.getByRole("tab", { name: "Outcome first" }).click();
   await expect(
     page.locator('[data-block="split-test"]').getByText("Launch this week"),

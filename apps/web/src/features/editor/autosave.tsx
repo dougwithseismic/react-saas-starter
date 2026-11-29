@@ -1,6 +1,6 @@
 import { useEditor } from "@craftjs/core";
 import { type Page, pageSchema } from "@repo/contracts";
-import { cn } from "@repo/ui";
+import { Button, cn } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   type RefObject,
@@ -10,9 +10,12 @@ import {
   useState,
 } from "react";
 import { post } from "../../lib/api";
+import { ApiError } from "../../lib/auth-client";
 import { pageOptions, pagesKey } from "../admin/queries";
 
-export type SaveState = "saved" | "pending" | "saving" | "error";
+// "conflict": the draft was saved elsewhere since this tab loaded it, so
+// autosave has stopped until the person reloads.
+export type SaveState = "saved" | "pending" | "saving" | "error" | "conflict";
 export type Changes = (serialize: () => string) => void;
 
 export function isTyping(target: EventTarget | null) {
@@ -22,6 +25,16 @@ export function isTyping(target: EventTarget | null) {
     (element.isContentEditable ||
       ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName))
   );
+}
+
+// The draft's updatedAt each page was last loaded or saved at in this tab.
+// Autosave sends it, so a stale tab can't overwrite a draft that changed
+// elsewhere (an agent's split test); the server answers CONFLICT instead.
+const draftBase = new Map<string, string>();
+
+/** Records a draft this tab now holds: after saving it or loading it again. */
+export function noteDraft(page: Pick<Page, "id" | "updatedAt">) {
+  draftBase.set(page.id, page.updatedAt);
 }
 
 /** Writes a serialized tree somewhere other than the page's draft. */
@@ -38,16 +51,26 @@ export function useAutosave(
   persist?: Persist,
 ) {
   const queryClient = useQueryClient();
-  const { query } = useEditor();
+  const { actions, query } = useEditor();
   const [state, setState] = useState<SaveState>("saved");
   const [error, setError] = useState<string | null>(null);
   const baseline = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const inflight = useRef<Promise<void> | null>(null);
+  const conflict = useRef(false);
+  // The draft the canvas was loaded from.
+  const loadedAt = useRef(page.updatedAt);
+  useEffect(() => {
+    noteDraft({ id: page.id, updatedAt: loadedAt.current });
+  }, [page.id]);
 
   const save = useCallback(async (): Promise<void> => {
     clearTimeout(timer.current);
     if (inflight.current) await inflight.current;
+    // Nothing more is saved over a draft that changed elsewhere; the edits
+    // stay on the canvas until the person reloads.
+    if (conflict.current)
+      throw new Error("This page changed elsewhere. Reload to see it.");
     const content = query.serialize();
     if (content === baseline.current) {
       setState("saved");
@@ -61,9 +84,10 @@ export function useAutosave(
         : post(
             `/api/admin/pages/${encodeURIComponent(page.id)}`,
             pageSchema,
-            { content: tree },
+            { content: tree, baseUpdatedAt: draftBase.get(page.id) },
             "PATCH",
           ).then((saved) => {
+            noteDraft(saved);
             queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
             void queryClient.invalidateQueries({
               queryKey: pagesKey,
@@ -77,8 +101,14 @@ export function useAutosave(
         setState(query.serialize() === content ? "saved" : "pending");
       })
       .catch((cause: Error) => {
-        setError(cause.message);
-        setState("error");
+        if (cause instanceof ApiError && cause.code === "CONFLICT") {
+          conflict.current = true;
+          setError(null);
+          setState("conflict");
+        } else {
+          setError(cause.message);
+          setState("error");
+        }
         throw cause;
       })
       .finally(() => {
@@ -101,6 +131,7 @@ export function useAutosave(
         return;
       }
       if (content === baseline.current) return;
+      if (conflict.current) return;
       setState("pending");
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void save().catch(() => undefined), 800);
@@ -117,16 +148,37 @@ export function useAutosave(
     return () => window.removeEventListener("beforeunload", warn);
   }, [state]);
 
-  return { state, error, save };
+  /** Drops this tab's edits for the draft as it is now on the server. */
+  const reload = useCallback(async () => {
+    clearTimeout(timer.current);
+    if (inflight.current) await inflight.current;
+    const latest = await queryClient.fetchQuery({
+      ...pageOptions(page.id),
+      staleTime: 0,
+    });
+    noteDraft(latest);
+    conflict.current = false;
+    actions.deserialize(JSON.stringify(latest.content));
+    baseline.current = query.serialize();
+    setError(null);
+    setState("saved");
+  }, [actions, page.id, query, queryClient]);
+
+  return { state, error, save, reload };
 }
 
 export function SaveStatus({
   state,
   error,
+  reload,
 }: {
   state: SaveState;
   error: string | null;
+  /** Offered when the draft changed elsewhere. */
+  reload?: () => Promise<void>;
 }) {
+  if (state === "conflict")
+    return <ChangedElsewhere reload={reload} className="px-1.25" />;
   const text = {
     saved: "Saved",
     pending: "Unsaved changes",
@@ -142,6 +194,45 @@ export function SaveStatus({
       )}
     >
       {text}
+    </span>
+  );
+}
+
+/**
+ * The draft was saved elsewhere since this tab loaded it: autosave has
+ * stopped, and the person's edits stay until they reload.
+ */
+export function ChangedElsewhere({
+  reload,
+  className,
+}: {
+  reload?: () => Promise<void>;
+  className?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <span className={cn("flex min-w-0 items-center gap-2", className)}>
+      {/* Phones have room for the button only, as with the save status. */}
+      <span
+        role="status"
+        className="truncate text-(--fr-text-muted) max-lg:sr-only"
+      >
+        This page changed elsewhere (an agent may have added a test).
+      </span>
+      {reload && (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="shrink-0"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void reload().finally(() => setBusy(false));
+          }}
+        >
+          Reload
+        </Button>
+      )}
     </span>
   );
 }
