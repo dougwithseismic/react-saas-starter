@@ -39,6 +39,7 @@ import {
   Handshake,
   Inbox,
   LayoutGrid,
+  ListChecks,
   MessageCircleQuestion,
   ScrollText,
   Users,
@@ -51,6 +52,7 @@ import { overviewOptions } from "./queries";
 
 export const adminSections = [
   { to: "/admin", label: "Overview", icon: LayoutGrid, count: null },
+  { to: "/admin/setup", label: "Setup", icon: ListChecks, count: null },
   { to: "/admin/users", label: "Users", icon: Users, count: "users" },
   {
     to: "/admin/organisations",

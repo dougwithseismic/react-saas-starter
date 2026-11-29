@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { SetupChecklist } from "@repo/contracts";
+import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { createApp } from "../../src/app.js";
+import { readEnvironment } from "../../src/config/env.js";
+import { createAuth } from "../../src/modules/auth/auth.js";
+import { createSetup } from "../../src/modules/setup/service.js";
+
+const secrets = {
+  STRIPE_SECRET_KEY: "sk_test_setupchecklistsecret123",
+  STRIPE_WEBHOOK_SECRET: "whsec_setupchecklistsecret456",
+  LOOPS_API_KEY: "loops_setupchecklistsecret789",
+  GITHUB_CLIENT_SECRET: "github_setupchecklistsecret000",
+};
+
+test("Admin → Setup says what's done and what's left, without secrets", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+    ...secrets,
+    STRIPE_PRICE_PRO: "price_pro",
+    LOOPS_RESET_PASSWORD_TEMPLATE_ID: "tpl_reset",
+    LOOPS_VERIFY_EMAIL_TEMPLATE_ID: "tpl_verify",
+    GITHUB_CLIENT_ID: "github-id",
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const analytics = { capture() {}, identify() {}, async shutdown() {} };
+  const auth = createAuth(db, env, analytics);
+  const app = createApp(db, auth, env);
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const users: string[] = [];
+
+  async function account(name: string) {
+    const response = await auth.api.signUpEmail({
+      body: {
+        email: `${name}-${suffix}@example.com`,
+        name,
+        password: "correct-horse-battery-staple",
+      },
+      asResponse: true,
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json();
+    users.push(result.user.id);
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    return { cookie, id: result.user.id as string };
+  }
+  const get = (cookie?: string) =>
+    app.request("/api/admin/setup", { headers: cookie ? { cookie } : {} });
+
+  try {
+    assert.equal((await get()).status, 401);
+    const member = await account("setup-member");
+    assert.equal((await get(member.cookie)).status, 403);
+
+    const admin = await account("setup-admin");
+    await db
+      .update(schema.user)
+      .set({ role: "admin" })
+      .where(eq(schema.user.id, admin.id));
+    const response = await get(admin.cookie);
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    for (const [name, value] of Object.entries(secrets))
+      assert.ok(!text.includes(value), `${name} leaked into the checklist`);
+    const checklist: SetupChecklist = JSON.parse(text);
+    const item = (id: string) => {
+      const found = checklist.items.find((entry) => entry.id === id);
+      assert.ok(found, `no ${id} item`);
+      return found;
+    };
+
+    assert.equal(item("database").status, "done");
+    assert.match(item("database").detail, /^\d+ migrations applied$/);
+    // A fresh admin has no passkey, and the step-up is on by default.
+    assert.equal(item("passkey").status, "missing");
+    assert.equal(item("stripe").status, "missing");
+    assert.equal(item("stripe").detail, "Test mode · 1 of 2 prices");
+    assert.equal(item("email").status, "missing");
+    assert.equal(item("email").detail, "2 of 3 templates");
+    assert.equal(item("social").status, "done");
+    assert.equal(item("social").detail, "GitHub");
+    assert.equal(item("demo").status, "optional");
+    assert.equal(item("mcp").status, "optional");
+    for (const entry of checklist.items) {
+      assert.ok(entry.unlocks.length > 0, `${entry.id} says what it unlocks`);
+      assert.ok(entry.handbook, `${entry.id} links to the handbook`);
+      if (entry.status === "done") continue;
+      assert.ok(entry.step, `${entry.id} says what to do`);
+    }
+    assert.equal(
+      checklist.missing,
+      checklist.items.filter((entry) => entry.status === "missing").length,
+    );
+
+    // With everything required set, a live key and an https address.
+    const ready = await createSetup(db, {
+      ...env,
+      NODE_ENV: "production",
+      APP_ORIGIN: "http://example.com",
+      STRIPE_SECRET_KEY: "sk_live_x",
+      STRIPE_PRICE_TEAM: ["price_team"],
+      ADMIN_PASSKEY_STEP_UP: "off",
+    }).checklist(admin.id);
+    const readyItem = (id: string) =>
+      ready.items.find((entry) => entry.id === id);
+    assert.equal(readyItem("origin")?.status, "missing");
+    assert.equal(readyItem("stripe")?.status, "done");
+    assert.equal(readyItem("stripe")?.detail, "Live mode · 2 of 2 prices");
+    assert.equal(readyItem("stripe")?.step, null);
+    assert.equal(readyItem("passkey")?.status, "optional");
+
+    // A read-only viewer is never told a passkey is needed.
+    const viewer = await createSetup(db, env).checklist(admin.id, "viewer");
+    assert.equal(
+      viewer.items.find((entry) => entry.id === "passkey")?.status,
+      "optional",
+    );
+  } finally {
+    if (users.length)
+      await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await pool.end();
+  }
+});

@@ -2,6 +2,14 @@
 
 ## 2026-11-29
 
+### See what's left to set up before you can sell (PRD 47) · New
+- A checklist of everything the product needs switched on: payments, emails, sign-in, the
+  marketing site, search and agents. Each says whether it's done, needed or optional, what it
+  unlocks and what to do next, with a link to the guide.
+- Keys and secrets only show as set or not, and Stripe says whether it's in test or live mode.
+- The overview points you to it while anything needed is left.
+- Try it: Admin → Setup.
+
 ### Connect Claude Code or Cursor with an access token (PRD 46) · New
 - Make a token in your account and agents outside the browser can use the app's tools as you, no
   copying cookies out of developer tools.

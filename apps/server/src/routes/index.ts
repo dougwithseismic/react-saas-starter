@@ -57,6 +57,8 @@ import {
   type SiteInfo,
   siteInfo,
 } from "../modules/seo/sources.js";
+import { setupRoutes } from "../modules/setup/routes.js";
+import { createSetup } from "../modules/setup/service.js";
 export function apiRoutes(
   db: Database,
   auth: Auth,
@@ -98,6 +100,7 @@ export function apiRoutes(
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", auditRoutes(auth, audit))
+    .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route(
       "/api",
       pageRoutes(auth, pages, site, redirects, {

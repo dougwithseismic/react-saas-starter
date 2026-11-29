@@ -1,9 +1,43 @@
-import { SettingsCard, SettingsPage } from "@repo/ui";
+import { ProgressRing, SettingsCard, SettingsPage } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { dashboardOptions } from "../experiments/queries";
-import { overviewOptions } from "./queries";
+import { overviewOptions, setupOptions } from "./queries";
+
+/** Shown while Admin → Setup has something left that's needed. */
+function SetupLink() {
+  const setup = useQuery(setupOptions);
+  if (!setup.data?.missing) return null;
+  const { done, missing, items } = setup.data;
+  return (
+    <Link
+      to="/admin/setup"
+      className="flex items-center gap-3 rounded-xl border border-(--fr-card-border) bg-card p-3.25 text-foreground no-underline shadow-card hover:bg-button hover:no-underline"
+    >
+      <ProgressRing
+        value={(done / Math.max(items.length, 1)) * 100}
+        size={36}
+        label={`${done} of ${items.length} set up`}
+      />
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="font-[550]">
+          {missing === 1
+            ? "Finish setting up: one thing left"
+            : `Finish setting up: ${missing} things left`}
+        </span>
+        <span className="truncate text-(--fr-text-muted)">
+          {items
+            .filter((item) => item.status === "missing")
+            .map((item) => item.title)
+            .join(", ")}
+        </span>
+      </span>
+      <ChevronRight aria-hidden className="size-4 text-(--fr-text-muted)" />
+    </Link>
+  );
+}
 
 function ExperimentsCard() {
   const dashboard = useQuery(dashboardOptions);
@@ -85,6 +119,7 @@ export default function AdminOverviewPage() {
           <QueryError error={overview.error} retry={() => overview.refetch()} />
         ) : (
           <>
+            <SetupLink />
             <SettingsCard
               title="People"
               className="grid-cols-3 max-sm:grid-cols-1"

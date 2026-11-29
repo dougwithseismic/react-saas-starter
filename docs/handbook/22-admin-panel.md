@@ -12,6 +12,7 @@ place an admin can:
 
 - see counts across the product (users, organisations, paying subscriptions, affiliates, pages,
   experiments);
+- see what's set up and what's left (Admin → Setup, below);
 - search users, see their organisations and sessions, and make another user an admin;
 - act as a user to see what they see (impersonation), ban and unban them, and end one or all of
   their sessions;
@@ -220,7 +221,33 @@ returns every page, and `features/admin/pages.tsx` filters by `q` in the browser
 **Overview.** `features/admin/overview.tsx` shows People, Revenue and Content cards from
 `/api/admin/overview`, each figure linking to its section. Its Experiments card reads
 `GET /api/admin/experiments/dashboard`: running tests, tests flagged `winner` ("Ready to call")
-and visitors in tests over the dashboard window.
+and visitors in tests over the dashboard window. Above the cards, a "Finish setting up" link
+shows while Admin → Setup has anything needed left.
+
+**Setup checklist.** Admin → Setup (`features/admin/setup.tsx`, `/admin/setup`) lists every piece a
+buyer has to switch on, grouped as Basics, Payments, Email, Sign-in, Site and Agents. Each item is
+**done**, **needed** (the product isn't sellable without it) or **optional**, and says what it
+unlocks, the next step, and links to the handbook section that explains it. The summary at the top
+counts what's done and names the one thing to do next. `GET /api/admin/setup`
+(`modules/setup/service.ts`) works it out on each request, read-only, from the server's
+environment and the database:
+
+| Item | Needed when | Read from |
+| --- | --- | --- |
+| Your address | production without `https://` | `APP_ORIGIN` |
+| Database | the migrations table can't be read | `drizzle.__drizzle_migrations` |
+| Your passkey | the admin looking has none and the step-up is on | `passkey`, `ADMIN_PASSKEY_STEP_UP` |
+| Stripe | no secret key, or fewer than two prices (test or live comes from the key's prefix) | `STRIPE_*` |
+| Stripe webhook | no signing secret, or no event has arrived yet | `STRIPE_WEBHOOK_SECRET`, `billing_events` |
+| Account emails | no Loops key, or a missing reset, verify or invitation template | `LOOPS_*` |
+| Marketing site | the home page isn't installed or published | `pages` (`slug = 'home'`) |
+
+Optional: audience emails, the magic link, Google and GitHub, the demo login, the Search Console
+tag (`site_settings`), PostHog and `MCP_URL`. Keys and secrets are only ever reported as set or
+not, never their values, and nothing calls Stripe or Loops. Viewers can read it like the rest of
+the panel. To add an item, push one more `add({...})` in `checklist()` with a handbook slug and
+heading (`headingId` turns a heading into its anchor), and cover it in
+`apps/server/tests/integration/setup.test.ts`.
 
 **Full-window screens.** The page editor (`/admin/pages/$pageId/edit`) and the variant editor
 (`/admin/experiments/$experimentId/variants/$variantId/edit`) sit outside the shell, each
@@ -243,6 +270,10 @@ wrapped in `AdminGate`.
 - `apps/web/src/features/admin/impersonation-banner.tsx`: the banner while acting as someone.
 - `apps/server/src/modules/admin/routes.ts`: admin routes, OpenAPI definitions, guarded paths.
 - `apps/server/src/modules/admin/service.ts`: `createAdmin(db)`: overview, lists, user detail, `setRole`.
+- `apps/server/src/modules/setup/`: the setup checklist (`service.ts`, `routes.ts`), with its DTOs
+  in `packages/contracts/src/setup.ts`.
+- `apps/server/src/modules/setup/`: the setup checklist (`service.ts`, `routes.ts`), with its DTOs
+  in `packages/contracts/src/setup.ts`.
 - `apps/server/src/routes/index.ts`: mounts every module under `/api`.
 - `packages/contracts/src/admin.ts`: `userRoles`, `adminListQuerySchema` and every admin DTO.
 - `packages/db/src/schema/auth.ts`: the `user` table with `role`.
@@ -252,7 +283,7 @@ wrapped in `AdminGate`.
 - `apps/web/src/features/admin/list.tsx`: toolbar, pager, rows, inspector.
 - `apps/web/src/features/admin/search.ts`: URL search schemas.
 - `apps/web/src/features/admin/queries.ts`: TanStack Query options and `adminKey`.
-- `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`: the screens.
+- `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`, `setup.tsx`: the screens.
 - `packages/ui`: the primitives and Framer chrome (`TopBar`, `SidePanel`, `PanelSection`, `PanelRow`, `Table`).
 
 ## Change it
