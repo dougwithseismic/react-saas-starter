@@ -467,6 +467,14 @@ export type ExperimentSegmentResults = z.infer<
   typeof experimentSegmentResultsSchema
 >;
 
+// Promote one variant of a completed test (left out: the winner).
+export const experimentApplyRequestSchema = z
+  .object({ variantId: z.string().min(1).max(100).optional() })
+  .strict();
+export type ExperimentApplyRequest = z.infer<
+  typeof experimentApplyRequestSchema
+>;
+
 export const experimentApplySchema = z.object({
   pageId: z.string(),
   pageSlug: z.string(),

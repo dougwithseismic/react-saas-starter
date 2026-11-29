@@ -1007,6 +1007,44 @@ test("experiments assign visitors, count goals, report and apply winners", {
       "Landing",
     );
 
+    // Promoting names the variant. An unknown one is a 404, a bad body a
+    // 400, and a running test has to be completed first. A page test's
+    // control is the page itself, so promoting it writes nothing.
+    const promote = (id: string, body: unknown) =>
+      call("POST", `/api/admin/experiments/${id}/apply`, {
+        cookie: admin.cookie,
+        body,
+      });
+    await ok(await promote(headline.id, { variantId: "nope" }), 404);
+    await ok(await promote(headline.id, { variantId: 5 }), 400);
+    await ok(await promote(headline.id, { winner: "b" }), 400);
+    await ok(await promote(allB.id, { variantId: allB.variants[1]?.id }), 409);
+    await ok(
+      await promote(headline.id, { variantId: headline.variants[0]?.id }),
+    );
+    const keptControl = await ok<{ content: PageContent; updatedAt: string }>(
+      await call("GET", `/api/admin/pages/${landing.id}`, {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.deepEqual(keptControl.content, variantContent);
+    assert.equal(keptControl.updatedAt, afterApply.updatedAt);
+    // Promote and publish: visitors get B's headline.
+    await ok(await promote(headline.id, { variantId: winnerB }));
+    await ok(
+      await call("POST", `/api/admin/pages/${landing.id}/publish`, {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.equal(
+      (
+        await ok<{ page: { content: PageContent } }>(
+          await call("GET", `/api/pages?path=/${landing.slug}`),
+        )
+      ).page.content.heading?.props.text,
+      "Ship it today",
+    );
+
     // A block experiment: a Split test block on another page, with a
     // sign-up goal counted from the cookie when the account is made.
     const blockPage = await newPage("Blocks", false);

@@ -2,6 +2,16 @@
 
 ## 2026-11-29
 
+### Promote any variant of a finished test · Improved
+- A finished test gets a Promote button that makes one version the page itself, so every
+  visitor sees it. The winner is offered first, and you can promote any variant, even when the
+  test ended without a clear winner.
+- When the result is weak it says so first, like "New headline has a 69% chance to be the best,
+  below the 95% we suggest a winner at."
+- Promote and publish makes it live in one step. If the page has other unpublished changes, the
+  variant goes into the draft so you can review them together.
+- Try it: Admin → Experiments → a completed test → Promote….
+
 ### Agents suggest the next test (PRD 65) · New
 - Admin → Experiments now lists Opportunities: what to test next and why, ranked from your own
   traffic, sign-ups and finished tests. No AI model runs on our side.

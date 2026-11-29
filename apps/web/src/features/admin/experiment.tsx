@@ -60,6 +60,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Rocket,
   Trash2,
   Trophy,
   X,
@@ -93,6 +94,7 @@ import {
   resultsCsvName,
 } from "../experiments/export";
 import { GoalBuilder, goalProblem } from "../experiments/goal-builder";
+import { PromoteDialog, type Promoted } from "../experiments/promote";
 import {
   count,
   durationCopy,
@@ -233,8 +235,10 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             {suggested.uplift !== null &&
               `, ${signedPercent(suggested.uplift)} against the control`}
             {isSampleData(experiment.id)
-              ? ". In your own copy, you would apply it from here."
-              : ". You can complete the test and apply it."}
+              ? ". In your own copy, you would promote it from here."
+              : experiment.status === "completed"
+                ? ". Use Promote to make it the page."
+                : ". You can complete the test and promote it."}
           </span>
         ) : experiment.status === "draft" ? (
           <span>Results appear here once the test is running.</span>
@@ -251,6 +255,8 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             No clear winner yet.{" "}
             {leader &&
               `${leader.name} leads with a ${percent(leader.best, 0)} chance to be best; a winner is suggested at ${percent(experimentLimits.winnerChance, 0)}.`}
+            {experiment.status === "completed" &&
+              " You can still promote any variant with Promote."}
           </span>
         )}
       </div>
@@ -1248,9 +1254,11 @@ export default function ExperimentPage() {
     enabled: !!experiment,
   });
   const [completing, setCompleting] = useState(false);
+  const [promoting, setPromoting] = useState(false);
+  const [promoted, setPromoted] = useState<Promoted | null>(null);
   const [confirmingStart, setConfirmingStart] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const { act, apply, duplicate, destroy, error } = useExperimentMutations({
+  const { act, duplicate, destroy, error } = useExperimentMutations({
     onDuplicated: (copy) =>
       void navigate({
         to: "/admin/experiments/$experimentId",
@@ -1350,14 +1358,10 @@ export default function ExperimentPage() {
               Complete
             </Button>
           )}
-          {experiment.status === "completed" && experiment.winnerVariantId && (
-            <Button
-              disabled={apply.isPending || apply.isSuccess}
-              onClick={() => apply.mutate(experimentId)}
-            >
-              {apply.isSuccess
-                ? "Applied to the draft"
-                : "Apply winner to page"}
+          {experiment.status === "completed" && (
+            <Button onClick={() => setPromoting(true)}>
+              <Rocket />
+              Promote…
             </Button>
           )}
           <DropdownMenu>
@@ -1412,21 +1416,33 @@ export default function ExperimentPage() {
         </div>
         <div className="min-h-0 flex-1 p-5 min-[1100px]:overflow-y-auto">
           <div className="mx-auto grid max-w-[960px] gap-5">
-            {apply.isSuccess && (
+            {promoted && (
               <div
                 role="status"
                 className="flex flex-wrap items-center gap-2.5 rounded-(--fr-radius) bg-tint-dimmed p-3"
               >
-                The winning variant is now the page's draft. Review it and
-                publish when you're ready.
+                {promoted.published
+                  ? `${promoted.variantName} is live: every visitor to ${page.data?.title ?? "the page"} sees it now.`
+                  : `${promoted.variantName} is now the page's draft. Review it and publish when you're ready.`}
                 <Button asChild className="ml-auto">
-                  <Link
-                    to="/admin/pages/$pageId/edit"
-                    params={{ pageId: experiment.pageId }}
-                  >
-                    <Pencil />
-                    Open the draft
-                  </Link>
+                  {promoted.published ? (
+                    <a
+                      href={pagePath(promoted.pageSlug)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink />
+                      View the page
+                    </a>
+                  ) : (
+                    <Link
+                      to="/admin/pages/$pageId/edit"
+                      params={{ pageId: promoted.pageId }}
+                    >
+                      <Pencil />
+                      Open the draft
+                    </Link>
+                  )}
                 </Button>
               </div>
             )}
@@ -1449,6 +1465,14 @@ export default function ExperimentPage() {
         onComplete={(winnerVariantId) =>
           run({ action: "complete", winnerVariantId })
         }
+      />
+      <PromoteDialog
+        experiment={experiment}
+        results={results.data}
+        page={page.data}
+        open={promoting}
+        onOpenChange={setPromoting}
+        onPromoted={setPromoted}
       />
       <StartAnywayDialog
         experiment={experiment}
