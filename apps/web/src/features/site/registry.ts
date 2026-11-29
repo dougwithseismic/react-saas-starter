@@ -5,11 +5,13 @@
  */
 import type { UserComponent } from "@craftjs/core";
 import {
+  articleStarter,
   type BlockSpec,
   type SiteBlockName,
   siteTemplate,
 } from "@repo/contracts";
 import { AnswerCards } from "../answers/block";
+import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
 import { Alternatives, Comparison } from "./blocks/compare";
@@ -35,6 +37,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   Comparison: Comparison as UserComponent<never>,
   Alternatives: Alternatives as UserComponent<never>,
   CustomerStory: CustomerStory as UserComponent<never>,
+  // Long-form writing (PRD 39)
+  Article: Article as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
@@ -48,6 +52,8 @@ function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
 
 /** The content a section starts with when added from the Insert tab: the template's. */
 export function templateProps(name: SiteBlockName): Record<string, unknown> {
+  // The template's articles are whole guides; a new one starts as a skeleton.
+  if (name === "Article") return structuredClone(articleStarter);
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);
     if (!spec) continue;

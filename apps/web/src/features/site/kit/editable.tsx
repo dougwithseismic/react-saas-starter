@@ -76,6 +76,10 @@ export function setPath(target: Props, path: string, value: unknown) {
   if (last !== undefined) node[last] = value;
 }
 
+/** The id of a block's Markdown box in the Style panel, so the canvas can focus it. */
+export const markdownFieldId = (node: string, path: string) =>
+  `markdown-${node}-${path.replaceAll(".", "-")}`;
+
 /** A prop of the current block by path, and a setter for it. */
 export function useBlockProp<T>(path: string) {
   const { value, actions } = useNode((node) => ({

@@ -48,6 +48,21 @@ refused. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`lega
 with a 301 to the new one; the editor says so under the Address field, and the redirects are
 listed in Admin → Site settings (see 25-seo-and-crawlers).
 
+**Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
+case study written as Markdown rather than assembled from sections. Its props are `kicker`,
+`title` (the page's `h1`), `lead`, `markdown` and two switches, `contents` and `readingTime` (both
+on unless set to false). The Style panel's `markdown` field (`MarkdownField` in `kit/fields.tsx`)
+is a full-width box in its own section; it commits a quarter of a second after each pause and on
+blur, so the canvas shows the text as it's typed and each pause is one undo step. Under the box it
+counts words, minutes and sections. Double-clicking the body on the canvas focuses the box. The
+body renders with the answers' `AnswerMarkdown` (GitHub tables and lists, `skipHtml`, internal
+links through the router), so it is in the server's first response like every block; `##` and `###`
+get the ids `answerOutline` lists. With two or more headings, "On this page" (`OnThisPage` in
+`features/answers/outline.tsx`) sits beside the text from 1280px and folds above it below that. A
+`markdown` prop may hold `pageLimits.markdown` (60,000) characters; every other string keeps
+`pageLimits.string`. The template's `guides/write-an-article` and `guides/get-found` use it
+(`site-template/pages/articles.ts`).
+
 **Shared header and footer.** The pages `site-header` and `site-footer` (`siteParts`) are
 drawn around every public page. They are edited like other pages but have no address of their
 own. The page's root `Page` block has a `nav` prop: `light` (header on white) or `transparent`
@@ -91,7 +106,7 @@ render.
 | --- | --- | --- |
 | Page (1) | `Page`, the root | `apps/web/src/features/site/primitives/index.tsx`, settings in `features/editor/settings.tsx` |
 | Primitives (10) | `Section`, `Stack`, `Grid`, `Text`, `Heading`, `Button`, `Image`, `Icon`, `Divider`, `Spacer` | `apps/web/src/features/site/primitives/` |
-| Site sections (42) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` and `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)) | `apps/web/src/features/site/blocks/` |
+| Site sections (43) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
 `resolver` in `features/site/resolver.ts` joins them: `primitives`, `siteResolver` from
@@ -365,7 +380,8 @@ Use this when a section is plain layout, so editors can select and restyle its p
 - A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
   `resolver` (`apps/web/src/features/site/resolver.ts`). Removing a name breaks every saved page
   that uses it, including a section block that now has a preset.
-- Text is plain text, never HTML. Links and images must pass `isSafeUrl`.
+- Text is plain text, never HTML. An Article's `markdown` is Markdown, rendered only through
+  `AnswerMarkdown`, which drops raw HTML. Links and images must pass `isSafeUrl`.
 - Styles go through the `style` buckets and `compileStyles`, never inline style props. New style
   properties go in `styleKeys`; new tags in `primitiveTags`. Values must pass
   `isSafeStyleValue`.
@@ -393,6 +409,8 @@ pnpm --filter @repo/server exec tsx --test tests/unit/changelog.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/admin.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
+pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
+pnpm --filter @repo/web exec vitest run tests/article.test.tsx
 pnpm --filter @repo/server site:reset
 ```
 

@@ -1,0 +1,181 @@
+// Guides written with the Article block (PRD 39): long-form Markdown with
+// "On this page". One explains the block itself; the other is the monthly
+// search and assistant check from the handbook's content roadmap page.
+import { pageLimits } from "../../pages.js";
+import type { TemplatePage } from "../build.js";
+import { homeProps } from "../home.js";
+import { sitemap } from "../sitemap.js";
+import { img } from "./common.js";
+
+type Card = {
+  tag: string;
+  image: { src: string; alt: string };
+  title: string;
+  text: string;
+  link: { label: string; href: string };
+};
+
+type ArticleGuide = {
+  slug: string;
+  card: Card;
+  description: string;
+  lead: string;
+  markdown: string;
+};
+
+const writing: ArticleGuide = {
+  slug: "guides/write-an-article",
+  card: {
+    tag: "Writing",
+    image: img("talk", "A woman pinning shapes to a glass wall"),
+    title: "Write a long post in the page editor",
+    text: "Type Markdown in the Style panel and watch it set on the page, with a contents list built from your headings.",
+    link: { label: "Read guide", href: sitemap.guide.writeArticle },
+  },
+  description:
+    "Write a guide or blog post as Markdown in the page editor with the Article block: headings, lists, tables, images and a contents list.",
+  lead: "Most of a site is built from sections. A guide or a long post is prose, and it's easier to write as text than to assemble from blocks. The Article block takes Markdown and shows it formatted as you type.",
+  markdown: `## Add the block
+
+1. Open the page in Admin → Pages and choose the Insert tab.
+2. Under Sections, drag **Article** onto the page, or click it to add it at the end.
+3. Select it. The Style panel shows the kicker, the title and the lead, two switches, and a large box for the article itself.
+
+The title is the page's main heading, so use one Article per page.
+
+## Write in Markdown
+
+Markdown is plain text with a few marks for structure:
+
+| Type | To get |
+| --- | --- |
+| \`## Getting started\` | a section, listed under "On this page" |
+| \`### Before you begin\` | a part of a section, indented in that list |
+| \`**bold**\` and \`*italic*\` | emphasis |
+| \`- item\` or \`1. step\` | a list |
+| \`> a quote\` | a pull quote |
+| \`[pricing](/pricing)\` | a link; addresses on this site open without a reload |
+| \`![a desk](/site/desk.webp)\` | an image, with its alt text in the brackets |
+
+Code goes between two lines of three backticks. HTML is never shown, so a pasted \`<script>\` stays text and does nothing. An article holds up to ${pageLimits.markdown.toLocaleString("en-GB")} characters, around ${(Math.round(pageLimits.markdown / 6 / 100) * 100).toLocaleString("en-GB")} words.
+
+## On this page
+
+Once the article has two sections, a list of them sits beside the text on wide screens and folds above it on phones. The section being read is marked as the reader scrolls. Turn it off with the **On this page** switch when a short piece doesn't need it.
+
+Under the box, the panel counts the words, the minutes to read and the sections, so you can see the shape of a piece while you write it.
+
+## Publish
+
+**Publish** puts it live like any other change. The page is served as HTML in the first response, so search engines and assistants read the whole article without running a script, and its text is listed in \`llms-full.txt\`.
+
+> Write the answer first. A reader who stops after the first paragraph should still leave with what they came for.`,
+};
+
+const found: ArticleGuide = {
+  slug: "guides/get-found",
+  card: {
+    tag: "Growth",
+    image: img("step-2", "Two colleagues pointing at a laptop screen"),
+    title: "Get found by search engines and assistants",
+    text: "Verify the site in Search Console, read it beside your own numbers and check what assistants say about you.",
+    link: { label: "Read guide", href: sitemap.guide.getFound },
+  },
+  description:
+    "The monthly check for search and AI assistants: verify the site in Google Search Console, compare it with the content report and ask the assistants.",
+  lead: "Buyers find products two ways now: a search engine, and an assistant that answers their question and cites a few pages. The starter does the technical part. This is the check to run once a month.",
+  markdown: `## What's already done
+
+Every published page is served as HTML, with its title, description and share image in the head. The sitemap, \`robots.txt\` and \`llms.txt\` are built from what's published, and robots lets the assistants' crawlers in by default. Renaming a page or an answer keeps its old address working with a permanent redirect.
+
+## Verify the site in Search Console
+
+1. In Google Search Console, add a **Domain** property for your domain.
+2. Copy the \`google-site-verification=…\` value it gives you.
+3. At your DNS host, add a TXT record with that value on the root of the domain. On Cloudflare: DNS → Records → Add record, type TXT, name \`@\`.
+4. Click **Verify**, then submit \`/sitemap.xml\` under Sitemaps.
+
+Leave the record in place: removing it unverifies the property. If you'd rather not touch DNS, add a URL-prefix property, choose the HTML tag method and paste the tag into Admin → Site settings → Google Search Console.
+
+## Read it beside your own numbers
+
+Once a month, open Performance → Search results by page in Search Console and put it next to Admin → Analytics → Content:
+
+- **Impressions but few clicks:** the title and description don't win the click. Rewrite them.
+- **Clicks but no sign-ups:** the page doesn't lead anywhere. Give it a clearer next step.
+- **Falling:** the content report flags a page that now brings in half the new visitors it did. Refresh it.
+
+## Ask the assistants
+
+Ask ChatGPT, Claude, Gemini and Perplexity the same questions in a fresh chat with memory off:
+
+1. What's the best way to do the job your product does, for the people you sell to?
+2. What are the alternatives to your best-known competitor?
+3. Your product or that competitor: which should I pick?
+
+Note whether the product is named, whether what's said is right, and which pages are cited.
+
+### What to do with the answers
+
+- **Not named:** the topic needs an answer page or a comparison that gives the plain answer in its first paragraph.
+- **Named but wrong:** fix the page it cites, or publish one that says it plainly. Assistants pick changes up as they recrawl, usually within weeks.
+- **Named and right:** note the page it cited and give that page a stronger next step.`,
+};
+
+const guides = [writing, found];
+
+/** What a new Article starts with from the Insert tab: a short skeleton. */
+export const articleStarter = {
+  kicker: "Guide",
+  title: "The article's title",
+  lead: "A sentence or two that tells the reader what they'll get from it.",
+  markdown: `## The first section
+
+Give the answer first, then the detail. **Bold** marks what matters, and [links](/pricing) open other pages.
+
+- A point worth listing
+- And another
+
+## The second section
+
+> A line worth quoting.`,
+};
+
+/** The cards for the guides index. */
+export const articleGuideCards: Card[] = guides.map((guide) => guide.card);
+
+/** The home page's guide cards, for "You might also like". */
+const homeCards = ((homeProps("CaseCards").cards ?? []) as Card[]).filter(
+  (card) => card.link.href.startsWith(`${sitemap.guides}/`),
+);
+
+export const articleGuidePages: TemplatePage[] = guides.map((guide) => ({
+  slug: guide.slug,
+  title: guide.card.title,
+  description: guide.description,
+  nav: "light",
+  sections: [
+    {
+      block: "Article",
+      props: {
+        kicker: "Guide",
+        title: guide.card.title,
+        lead: guide.lead,
+        markdown: guide.markdown,
+      },
+    },
+    {
+      block: "RelatedCards",
+      props: {
+        variant: "guides",
+        title: "You might also like",
+        cards: [
+          ...guides.filter((other) => other !== guide).map((g) => g.card),
+          ...homeCards,
+        ].slice(0, 3),
+        posts: [],
+      },
+    },
+    { block: "LetsTalk", props: homeProps("LetsTalk") },
+  ],
+}));
