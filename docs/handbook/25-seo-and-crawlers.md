@@ -94,8 +94,11 @@ the styles and the dehydrated query cache.
   own folder, or `WEB_SSR_ENTRY`) and fetches the built `index.html` and `.vite/manifest.json`
   from `WEB_TEMPLATE_URL`, so asset names always match what the web service serves. It writes the
   head, styles, HTML and `<script id="__SSR__">` into the template. Templates are cached for 10
-  seconds and rendered pages for 60 (up to 300 addresses). A render that throws answers the plain
-  shell and logs the error.
+  seconds and rendered pages for 60 (up to 300 addresses). A page renders with its query string
+  (a search, a calculator's inputs), minus tracking and referral parameters (`utm_*`, `gclid`,
+  `fbclid`, `ref`, `via` and the like, see `pageUrl` in `routes.ts`), so the first response matches
+  what the browser hydrates. Only addresses without a query are cached. A render that throws answers
+  the plain shell and logs the error.
 - `routes.ts` serves the four files and a catch-all for page requests. The catch-all only answers
   requests carrying `X-Render-Request` (Caddy adds it), marks everything it answers with
   `X-Render: on`, and answers `X-Render: off` when `WEB_TEMPLATE_URL` is unset.

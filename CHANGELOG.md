@@ -2,6 +2,12 @@
 
 ## 2026-11-29
 
+### Search and calculator links open with their results (PRD 40) · Fixed
+- Opening a link to an answers or docs search now shows its results straight away, instead of the
+  full list.
+- A shared calculator link opens with the numbers it was shared with.
+- Try it: /docs?q=webhook or /answers?q=stripe.
+
 ### Read the docs without signing in (PRD 40) · New
 - Public docs explain every part of the product, from running it locally to billing, the page
   editor, tests, affiliates and the admin panel, grouped by section.
