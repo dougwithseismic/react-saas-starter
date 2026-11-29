@@ -1,11 +1,10 @@
 /*
  * The site's look inside the admin: forms preview in the template's fonts,
- * colours and buttons, exactly as a Form block shows them.
+ * colours and buttons, exactly as a Form block shows them. Inter comes with
+ * the UI package and Tanker with the kit's stylesheet.
  */
 import { cn } from "@repo/ui";
 import type { CSSProperties, ReactNode } from "react";
-import "@fontsource-variable/dm-sans";
-import "@fontsource-variable/rethink-sans";
 import "../../site/kit/site.css";
 
 export function SiteFrame({
