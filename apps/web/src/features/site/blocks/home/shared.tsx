@@ -1,155 +1,196 @@
 /*
- * Pieces the home sections share: the section gutter and rhythm measured
- * from the reference, the light and dark tones, the "▪ label" kicker in both
- * tones, the 64px heading that fills with colour as it scrolls, the grey
- * frame the reference sets its card grids in, and common Style panel fields.
+ * Pieces the home sections share: the rolling counter, the title with the
+ * Explore stamp, scroll progress and keyframes for scroll-linked motion, a
+ * timer that rotates tabs, the white/near-black tone and common Style panel
+ * fields.
  */
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
-import { EText, useEditing } from "../../kit/editable";
+import { resolvePlanTokens } from "@repo/contracts";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { ExploreStamp, Wipe } from "../../kit/brand";
+import {
+  EText,
+  useBlockProp,
+  useEditing,
+  useInViewRef,
+} from "../../kit/editable";
 import type { Field } from "../../kit/fields";
 import { prefersReducedMotion } from "../../kit/motion";
 import "./home.css";
 
 /**
- * The reference's section gutter: 40px on desktop, 32px on tablets and 20px
- * on phones (the header alone keeps 20px on tablets, as the kit's
- * .site-wrap does).
+ * A counter whose digits roll into place once it is in view (the reference's
+ * "Home Count On View"): each digit is a column of 0-9 that slides 2s on
+ * cubic-bezier(0.784, 0.325, 0.222, 0.98), alternately down and up, and
+ * anything else ("+", "%") stays put. Plan tokens are filled in first; in the
+ * editor it is plain editable text.
  */
-export const WRAP = "site-wrap @max-[1280px]/page:px-8 @max-[810px]/page:px-5";
-/** Section padding: 132px desktop, 96px tablet, 64px phone. */
-export const PAD_Y =
-  "py-[132px] @max-[1280px]/page:py-24 @max-[810px]/page:py-16";
-
-export type Tone = "light" | "dark";
-
-/** Colours of a section in each tone. */
-export const tones = {
-  light: {
-    bg: "#ffffff",
-    text: "var(--ink)",
-    muted: "var(--muted)",
-    line: "var(--line)",
-    frame: "var(--line)",
-    card: "#ffffff",
-    kicker: "var(--muted)",
-    fillFrom: "var(--fog)",
-    fillTo: "var(--ink)",
-  },
-  dark: {
-    bg: "var(--deep)",
-    text: "#ffffff",
-    muted: "var(--fog)",
-    line: "var(--deep-2)",
-    frame: "var(--deep-2)",
-    card: "var(--deep)",
-    kicker: "var(--lime)",
-    fillFrom: "var(--muted)",
-    fillTo: "#ffffff",
-  },
-} as const;
-export const toneOf = (tone?: string) =>
-  tones[tone === "dark" ? "dark" : "light"];
-
-/** "▪ Label" in the section's tone (lime on dark, as the reference). */
-export function HomeKicker({
+export function RollNumber({
   path,
-  tone = "light",
-  className,
-  align = "start",
-}: {
-  path: string;
-  tone?: Tone;
-  className?: string;
-  align?: "start" | "end";
-}) {
-  return (
-    <EText
-      path={path}
-      as="p"
-      placeholder="Label"
-      className={[
-        "site-kicker t-body",
-        align === "end" ? "flex-row-reverse justify-start" : "",
-        className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
-      style={{ color: toneOf(tone).kicker }}
-    />
-  );
-}
-
-/** The 64px statement heading whose letters fill with colour on scroll. */
-export function FillHeading({
-  path,
-  tone = "light",
-  as = "h2",
   className,
   style,
 }: {
   path: string;
-  tone?: Tone;
-  as?: "h1" | "h2" | "h3";
   className?: string;
   style?: CSSProperties;
 }) {
-  const t = toneOf(tone);
+  const editing = useEditing();
+  const [value] = useBlockProp<string>(path);
+  const ref = useInViewRef<HTMLSpanElement>(!editing);
+  const text = resolvePlanTokens(typeof value === "string" ? value : "");
+  if (editing)
+    return (
+      <EText path={path} className={className} style={style} placeholder="00" />
+    );
+  if (!text) return null;
+  let digit = 0;
   return (
-    <EText
-      path={path}
-      as={as}
-      effect="fill"
-      fill={{ from: t.fillFrom, to: t.fillTo }}
-      className={["t-h1", className].filter(Boolean).join(" ")}
-      style={{ color: t.fillTo, ...style }}
-    />
+    <span className={className} style={style}>
+      <span className="sr-only">{text}</span>
+      <span ref={ref} aria-hidden="true" className="home-roll">
+        {[...text].map((char, i) => {
+          if (!/\d/.test(char))
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the text is static
+              <span key={i} className="home-roll-char">
+                {char}
+              </span>
+            );
+          const forward = digit++ % 2 === 0;
+          const column = forward
+            ? [char, ..."0123456789"]
+            : [..."0123456789", char];
+          return (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: the text is static
+              key={i}
+              className="home-roll-col"
+              data-dir={forward ? "forward" : "reverse"}
+            >
+              {column.map((d, j) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the digits are static
+                <span key={j}>{d}</span>
+              ))}
+            </span>
+          );
+        })}
+      </span>
+    </span>
   );
 }
 
 /**
- * The reference's card grid frame: a 2px grey border that is 12px deep at
- * the bottom, 4px corners, 2px gutters between the cards inside.
+ * A section title set line by line (line breaks kept), wiped in, with the
+ * Explore stamp on the end of its last line: the reference's
+ * "section-title-block" (80px either side and below, inside the wipe's clip,
+ * so the stamp isn't cut off).
  */
-export function CardFrame({
-  tone = "light",
-  className,
-  style,
-  children,
+export function StampTitle({
+  title = "title",
+  explore = "explore",
+  wipe = "#fff",
+  dark = false,
 }: {
-  tone?: Tone;
-  className?: string;
-  style?: CSSProperties;
-  children: ReactNode;
+  title?: string;
+  explore?: string;
+  wipe?: string;
+  dark?: boolean;
 }) {
   return (
-    <div
-      className={["rounded-[4px] px-[2px] pt-[2px] pb-3", className ?? ""].join(
-        " ",
-      )}
-      style={{ background: toneOf(tone).frame, ...style }}
-    >
-      {children}
+    <div className="home-stamp-head">
+      <Wipe wipe={wipe} className="home-stamp-wipe">
+        <h2
+          className="home-stamp-title t-h2"
+          style={{ color: dark ? "var(--off-white)" : "var(--neutral)" }}
+        >
+          <EText path={title} multiline />
+          <span className="home-stamp-anchor">
+            <ExploreStamp path={explore} className="home-stamp" />
+          </span>
+        </h2>
+      </Wipe>
     </div>
   );
 }
 
-/** Strings of a list item, for the noArrayIndexKey cases. */
-export type Item = Record<string, unknown>;
+/**
+ * Scroll progress through an element, as Webflow's "while scrolling in view"
+ * measures it: 0 when its top enters the bottom of the window, 1 when its
+ * bottom leaves the top. `smoothing` (0-99) eases towards the target each
+ * frame, as ix2 does. Calls back on every change; nothing runs in the editor
+ * or with reduced motion.
+ */
+export function useScrollProgress<T extends HTMLElement>(
+  onProgress: (progress: number, element: T) => void,
+  smoothing = 0,
+) {
+  const editing = useEditing();
+  const ref = useRef<T | null>(null);
+  const saved = useRef(onProgress);
+  saved.current = onProgress;
+  useEffect(() => {
+    if (editing || prefersReducedMotion()) return;
+    let frame = 0;
+    let current = -1;
+    const target = () => {
+      const element = ref.current;
+      if (!element) return 0;
+      const box = element.getBoundingClientRect();
+      const span = box.height + window.innerHeight;
+      return Math.min(1, Math.max(0, (window.innerHeight - box.top) / span));
+    };
+    const tick = () => {
+      frame = 0;
+      const element = ref.current;
+      if (!element) return;
+      const goal = target();
+      const factor = 1 - Math.min(0.99, Math.max(0, smoothing / 100));
+      const next =
+        current < 0 || factor >= 1 ? goal : current + (goal - current) * factor;
+      const settled = Math.abs(goal - next) < 0.0005;
+      current = settled ? goal : next;
+      saved.current(current, element);
+      if (!settled) frame = requestAnimationFrame(tick);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    schedule();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [editing, smoothing]);
+  return ref;
+}
+
+/** A value between keyframes at the given progress, held at either end. */
+export function keyframe(
+  progress: number,
+  frames: [at: number, value: number][],
+): number {
+  const first = frames[0];
+  const last = frames.at(-1);
+  if (!first || !last) return 0;
+  if (progress <= first[0]) return first[1];
+  if (progress >= last[0]) return last[1];
+  for (let i = 1; i < frames.length; i++) {
+    const [at, value] = frames[i] as [number, number];
+    const [prevAt, prevValue] = frames[i - 1] as [number, number];
+    if (progress <= at)
+      return (
+        prevValue + ((value - prevValue) * (progress - prevAt)) / (at - prevAt)
+      );
+  }
+  return last[1];
+}
+
+/** A section's colour: white or near-black. */
+export type Tone = "light" | "dark";
 
 // Style panel fields used across the home sections.
-export const linkFields: Field[] = [
-  { type: "text", key: "label", label: "Label" },
-  { type: "href", key: "href", label: "Link to" },
-];
-export const toneField: Field = {
-  type: "choice",
-  key: "tone",
-  label: "Tone",
-  options: [
-    ["light", "Light"],
-    ["dark", "Dark"],
-  ],
-};
 export const anchorField: Field = {
   type: "text",
   key: "anchor",
@@ -211,33 +252,4 @@ export function useRotation(count: number, ms: number) {
       setRun((current) => current + 1);
     },
   };
-}
-
-/** The gap between a section's heading and its content: 64 / 48 / 40. */
-export const SECTION_GAP =
-  "gap-16 @max-[1280px]/page:gap-12 @max-[810px]/page:gap-10";
-
-/** "▪ Label" over the filling 64px statement, 952px wide (796 on tablets). */
-export function SectionTitle({
-  tone = "light",
-  kicker = "kicker",
-  title = "title",
-  className,
-}: {
-  tone?: Tone;
-  kicker?: string;
-  title?: string;
-  className?: string;
-}) {
-  return (
-    <div
-      className={[
-        "flex max-w-[952px] flex-col gap-3 @max-[1280px]/page:max-w-[796px] @max-[1280px]/page:gap-2 @max-[810px]/page:gap-1.5",
-        className ?? "",
-      ].join(" ")}
-    >
-      <HomeKicker path={kicker} tone={tone} />
-      <FillHeading path={title} tone={tone} />
-    </div>
-  );
 }

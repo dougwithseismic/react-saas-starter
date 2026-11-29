@@ -254,25 +254,48 @@ function SegmentRow({
   );
 }
 
+// The site's palette (kit/site.css): the neutrals and orange, then the
+// pastel card fills. Older pages' values (var(--ink), var(--lime)…) are
+// aliases of these, so they still resolve.
 const colors: Preset[] = [
-  ["var(--ink)", "Ink"],
-  ["var(--ink-2)", "Ink 2"],
-  ["var(--muted)", "Muted"],
-  ["var(--fog)", "Fog"],
-  ["var(--line)", "Line"],
-  ["var(--deep)", "Deep teal"],
-  ["var(--deep-2)", "Teal"],
-  ["var(--lime)", "Lime"],
-  ["var(--paper)", "Paper"],
-  ["var(--mint)", "Mint"],
+  ["var(--neutral)", "Black"],
+  ["var(--secondary)", "Charcoal"],
+  ["var(--faq)", "Graphite"],
+  ["var(--dark-text)", "Text"],
+  ["var(--light-text)", "Light text"],
+  ["var(--grey)", "Grey"],
+  ["var(--stroke)", "Stroke"],
+  ["var(--card)", "Card"],
+  ["var(--off-white)", "Off-white"],
   ["#ffffff", "White"],
+  ["var(--primary)", "Orange"],
+  ["var(--primary-2)", "Orange (hover)"],
+  ["var(--sky)", "Sky"],
+  ["var(--mint)", "Mint"],
+  ["var(--rose)", "Rose"],
+  ["var(--lemon)", "Lemon"],
+  ["var(--peach)", "Peach"],
+  ["var(--pink)", "Pink"],
+  ["var(--leaf)", "Leaf"],
+  ["var(--ice)", "Ice"],
+  ["var(--apricot)", "Apricot"],
+  ["var(--pistachio)", "Pistachio"],
+  ["var(--lilac)", "Lilac"],
+  ["var(--sand)", "Sand"],
+  ["var(--cyan)", "Cyan"],
   ["transparent", "None"],
 ];
-const spaces: Preset[] = [0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 96, 132].map(
-  (n) => [String(n), `${n}`],
-);
+// The reference's size steps, then its rhythm, which changes per tier.
+const spaces: Preset[] = [
+  ...[0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80].map(
+    (n) => [String(n), `${n}`] as Preset,
+  ),
+  ["var(--title-gap)", "Title gap (50)"],
+  ["var(--global-gap)", "Global gap (80)"],
+  ["var(--section-gap)", "Section gap (100)"],
+];
 const gutter: Preset[] = [
-  ["gutter", "Gutter (40/32/20)"],
+  ["gutter", "Gutter (16, 0 from 1280)"],
   ["wrap", "Site container"],
   ...spaces,
 ];
@@ -281,8 +304,10 @@ const sizes: Preset[] = [
   ["fit-content", "Fit content"],
   ["auto", "Auto"],
 ];
+// The type scale's sizes at the base tier (heading 1 is 100, 130 from 1440):
+// the Style presets on Text and Heading follow every tier.
 const fontSizes: Preset[] = [
-  12, 14, 16, 18, 20, 22, 24, 28, 36, 44, 48, 56, 64, 72, 84, 104, 144,
+  12, 14, 16, 18, 22, 26, 32, 40, 50, 60, 80, 100, 130,
 ].map((n) => [String(n), `${n}`]);
 const flexAlign: [string, ReactNode, string][] = [
   ["flex-start", "Start", "Start"],
@@ -606,7 +631,39 @@ function TypeSection() {
   );
 }
 
-const capitalise = (word: string) => word[0]?.toUpperCase() + word.slice(1);
+/** What each motion looks like, in the reference's terms. */
+const motionLabels: Record<(typeof motionTypes)[number], string> = {
+  appear: "Slide up on load",
+  "appear-zoom": "Settle on load",
+  "appear-grow": "Grow on load",
+  reveal: "Slide up into view",
+  grow: "Grow into view",
+  fade: "Fade into view",
+  wipe: "Wipe into view",
+  line: "Draw line",
+  zoom: "Zoom on scroll",
+  "zoom-out": "Zoom out on scroll",
+};
+/** The type presets (kit/site.css .t-*), named for what they're for. */
+const presetLabels: Record<(typeof typePresets)[number], string> = {
+  display: "Display (404)",
+  hero: "Hero title",
+  h1: "Heading 1",
+  h2: "Heading 2",
+  h3: "Heading 3",
+  h4: "Heading 4",
+  h5: "Heading 5",
+  h6: "Heading 6",
+  "stat-lg": "Big number",
+  stat: "Number",
+  step: "Step label",
+  lg: "Large text",
+  body: "Body",
+  sm: "Small text",
+  tag: "Tag",
+  btn: "Button text",
+  kicker: "• Label",
+};
 const motionField: Field[] = [
   {
     type: "choice",
@@ -615,8 +672,7 @@ const motionField: Field[] = [
     options: [
       ["__none", "None"],
       ...motionTypes.map(
-        (type) =>
-          [type, capitalise(type.replace("-", " "))] as [string, string],
+        (type) => [type, motionLabels[type]] as [string, string],
       ),
     ],
   },
@@ -645,7 +701,7 @@ function contentFields(name: string, hasImage: boolean): Field[] {
           options: [
             ["__none", "None"],
             ...typePresets.map(
-              (preset) => [preset, capitalise(preset)] as [string, string],
+              (preset) => [preset, presetLabels[preset]] as [string, string],
             ),
           ],
         },
@@ -670,14 +726,15 @@ function contentFields(name: string, hasImage: boolean): Field[] {
           key: "variant",
           label: "Style",
           options: [
-            ["dark", "Dark pill"],
-            ["light", "Light pill"],
+            ["accent", "Orange"],
+            ["dark", "Black"],
+            ["light", "Off-white"],
             ["outline-dark", "Outline on light"],
             ["outline-light", "Outline on dark"],
             ["link", "Text link"],
           ],
         },
-        { type: "toggle", key: "arrow", label: "Arrow", fallback: true },
+        { type: "toggle", key: "arrow", label: "Arrow", fallback: false },
       ];
     case "Image":
       return [

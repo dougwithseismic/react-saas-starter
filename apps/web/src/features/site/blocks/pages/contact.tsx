@@ -1,10 +1,18 @@
 /*
- * The contact section, measured from the reference's "Free Consultation" on
- * its contact page: a card on the left (image, heading, a line of text and
- * contact links) and the form on the right in the grey frame. The form posts
- * to the server, which stores the enquiry and emails the owner
- * (features/audience/contact-form.tsx).
+ * The contact section, measured from the reference's contact page: the form
+ * (features/audience/contact-form.tsx, which posts to the server, stores the
+ * enquiry and emails the owner) beside an image on 8px corners with a grey
+ * rim, 56px apart at 1440; under them the contact cards in a row, 100px
+ * down at 1440: a Tanker heading over a bold link, the first set left, the
+ * last right and any middle one centred. The form slides in, the image
+ * settles from 1.3 and the cards slide in 0.2s apart. Below 992 the image
+ * goes and the form takes the width; below 480 the cards go two to a row,
+ * centred.
+ *
+ * Pages saved with the earlier design keep their heading and text (no
+ * longer drawn) and their contact icons (not drawn either).
  */
+import type { CSSProperties } from "react";
 import {
   ContactForm,
   type ContactFormProps,
@@ -18,93 +26,72 @@ import {
   useEditing,
 } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
-import { Glyph, type GlyphName } from "../../kit/glyph";
 import { defineBlock } from "../../kit/ui";
-import { cx, Frame, imageField, linkFields, Section, WRAP } from "./shared";
+import { imageField, linkFields, Section, WRAP } from "./shared";
 
 type Image = { src?: string; alt?: string };
 export type ContactIntroProps = ContactFormProps & {
   image?: Image;
+  /** The earlier design's card heading and text, no longer drawn. */
   title?: string;
   text?: string;
-  contacts?: { icon?: string; label?: string; href?: string }[];
+  contacts?: { icon?: string; title?: string; label?: string; href?: string }[];
   formTitle?: string;
 };
 
-const contactIcons: GlyphName[] = [
-  "mail",
-  "phone",
-  "location",
-  "document",
-  "device",
-];
 function ContactIntroView(props: ContactIntroProps) {
   const { contacts = [] } = props;
   const editing = useEditing();
-
+  const last = contacts.length - 1;
   return (
-    <Section className="bg-white">
-      <div
-        className={cx(
-          WRAP,
-          "flex items-stretch justify-between gap-10 pb-[120px] @max-[1280px]/page:pb-20 @max-[810px]/page:flex-col @max-[810px]/page:items-stretch @max-[810px]/page:pb-14",
-        )}
-      >
-        <Reveal className="flex w-[340px] flex-none flex-col @max-[1280px]/page:w-[234px] @max-[810px]/page:w-full">
+    <Section className="pages-contact">
+      <div className={WRAP}>
+        <div className="pages-contact-main">
+          <Reveal className="min-w-0">
+            <ContactForm editing={editing} {...props} />
+          </Reveal>
           <EImage
             path="image"
             reveal="zoom"
-            eager
-            className="h-[445px] w-full rounded-[2px] @max-[1280px]/page:h-[256px] @max-[810px]/page:h-[383px]"
+            className="pages-contact-img pages-shrink"
+            imgClassName="pages-contact-photo"
           />
-          <EText
-            path="title"
-            as="h2"
-            multiline
-            className="t-h5 mt-6"
-            style={{ color: "var(--deep)" }}
-          />
-          <EText
-            path="text"
-            as="p"
-            multiline
-            className="t-body mt-5"
-            style={{ color: "var(--muted)" }}
-          />
-          <ul className="mt-auto flex flex-col gap-1.5 pt-9 @max-[810px]/page:pt-7">
-            {contacts.map((item, i) => {
-              const icon = contactIcons.includes(item.icon as GlyphName)
-                ? (item.icon as GlyphName)
-                : "mail";
-              return (
+        </div>
+        {contacts.length > 0 && (
+          <ul
+            className="pages-contact-cards"
+            style={
+              {
+                "--pages-contact-cols": Math.min(contacts.length, 3),
+              } as CSSProperties
+            }
+          >
+            {contacts.map((item, i) => (
+              <Reveal
+                as="li"
                 // biome-ignore lint/suspicious/noArrayIndexKey: contacts have no ids
-                <li key={i}>
-                  <SiteLink
-                    href={item.href ?? ""}
-                    className="inline-flex items-center gap-2.5 transition-opacity hover:opacity-70"
-                    style={{ color: "var(--ink-2)" }}
-                  >
-                    <Glyph name={icon} size={24} />
-                    <EText path={`contacts.${i}.label`} className="t-btn" />
-                  </SiteLink>
-                </li>
-              );
-            })}
+                key={i}
+                delay={i * 0.2}
+                className={`pages-contact-card ${
+                  i === 0 ? "is-left" : i === last ? "is-right" : "is-center"
+                }`}
+              >
+                <EText
+                  path={`contacts.${i}.title`}
+                  as="h3"
+                  className="t-h5 mb-1"
+                  style={{ color: "var(--neutral)" }}
+                />
+                <SiteLink
+                  href={item.href ?? ""}
+                  className="pages-contact-link t-body"
+                >
+                  <EText path={`contacts.${i}.label`} />
+                </SiteLink>
+              </Reveal>
+            ))}
           </ul>
-        </Reveal>
-        <Reveal
-          delay={0.1}
-          className="w-[664px] min-w-0 @max-[1280px]/page:w-[608px] @max-[810px]/page:w-full"
-        >
-          <Frame>
-            <div
-              className="flex flex-col gap-8 rounded-[2px] bg-white p-12 @max-[1280px]/page:gap-6 @max-[1280px]/page:p-7 @max-[810px]/page:gap-5 @max-[810px]/page:p-6"
-              style={{ color: "var(--ink)" }}
-            >
-              <ContactForm editing={editing} {...props} />
-            </div>
-          </Frame>
-        </Reveal>
+        )}
       </div>
     </Section>
   );
@@ -112,30 +99,18 @@ function ContactIntroView(props: ContactIntroProps) {
 
 const fields: Field[] = [
   imageField("image", "Image"),
-  { type: "text", key: "title", label: "Heading", multiline: true },
-  { type: "text", key: "text", label: "Text", multiline: true },
   {
     type: "list",
     key: "contacts",
-    label: "Contact links",
-    title: "label",
-    fields: [
-      {
-        type: "choice",
-        key: "icon",
-        label: "Icon",
-        options: [
-          ["mail", "Email"],
-          ["phone", "Phone"],
-          ["location", "Address"],
-          ["document", "Document"],
-          ["device", "Device"],
-        ],
-      },
-      ...linkFields,
-    ],
-    make: () => ({ icon: "mail", label: "hello@example.com", href: "" }),
-    max: 4,
+    label: "Contact cards",
+    title: "title",
+    fields: [{ type: "text", key: "title", label: "Heading" }, ...linkFields],
+    make: () => ({
+      title: "Say hello",
+      label: "hello@example.com",
+      href: "mailto:hello@example.com",
+    }),
+    max: 3,
   },
   { type: "text", key: "formTitle", label: "Form heading" },
   { type: "text", key: "nameLabel", label: "Name label" },

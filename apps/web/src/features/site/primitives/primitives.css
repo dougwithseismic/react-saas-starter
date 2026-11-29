@@ -97,7 +97,7 @@
     font-size: 13px;
     line-height: 1.5;
     text-align: center;
-    color: #0b242799;
+    color: #11111199;
     pointer-events: none;
     user-select: none;
   }
@@ -114,7 +114,7 @@
     color: var(--muted);
     background: repeating-linear-gradient(
       45deg,
-      #0b242710 0 10px,
+      #11111110 0 10px,
       transparent 10px 20px
     );
   }

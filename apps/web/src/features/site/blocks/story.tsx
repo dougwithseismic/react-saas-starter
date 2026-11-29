@@ -1,14 +1,16 @@
 /*
- * A case study (PRD 37): the client and the facts about them, the result in
- * big figures, then the problem, what was done and the result as chapters,
- * and the client's own words. "Client approved" keeps it private: the server
- * refuses to publish a page holding a story without it, and the editor says
- * why at the top of the block.
+ * A case study (PRD 37), as the reference's blog post: the dark hero with the
+ * client, the title and the facts about them, then the image, the result in
+ * big figures on pricing-card fills, the problem, what was done and the
+ * result as chapters, and the client's own words. "Client approved" keeps
+ * it private: the server refuses to publish a page holding a story without
+ * it, and the editor says why at the top of the block.
  */
 import { ShieldAlert } from "lucide-react";
 import { EImage, EText, Reveal, useEditing } from "../kit/editable";
 import { defineBlock } from "../kit/ui";
-import { Chip, cx, Frame, PAD_B, Section, WRAP } from "./pages/shared";
+import { HeroBadge, Section } from "./pages/shared";
+import "./marketing.css";
 
 export type CustomerStoryProps = {
   approved?: boolean;
@@ -22,6 +24,14 @@ export type CustomerStoryProps = {
   quote?: { text?: string; name?: string; role?: string };
 };
 
+/** The pricing cards' fills for the figures: mint, near-black, rose. */
+const statFills = [
+  "var(--mint)",
+  "var(--neutral)",
+  "var(--rose)",
+  "var(--sky)",
+];
+
 function CustomerStoryView({
   approved = false,
   image,
@@ -33,185 +43,157 @@ function CustomerStoryView({
   const editing = useEditing();
   return (
     <Section className="bg-white">
-      <div
-        className={cx(
-          WRAP,
-          "pt-24 @max-[1280px]/page:pt-[54px] @max-[810px]/page:pt-12",
-          PAD_B,
-        )}
-      >
-        {editing && !approved && (
-          <div
-            role="status"
-            className="t-sm mb-10 flex items-start gap-3 rounded-[4px] px-5 py-4"
-            style={{
-              background: "#fff6dc",
-              color: "var(--ink)",
-              boxShadow: "inset 0 0 0 1px #f1d98b",
-            }}
-          >
-            <ShieldAlert aria-hidden size={18} className="mt-px shrink-0" />
-            <span>
-              Waiting for the client's approval. This page can't be published
-              until <strong>Client approved</strong> is on in this block's
-              settings, so nothing goes public before they agree.
-            </span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-[minmax(0,1fr)_320px] items-end gap-x-[109px] gap-y-10 @max-[1280px]/page:grid-cols-[minmax(0,1fr)_280px] @max-[1280px]/page:gap-x-14 @max-[810px]/page:grid-cols-1">
-          <div className="flex flex-col items-start gap-5">
-            <Reveal>
-              <Chip path="client" tone="lime" />
-            </Reveal>
-            <EText
-              path="title"
-              as="h1"
-              multiline
-              className="t-h1"
-              style={{ color: "var(--deep)" }}
-            />
+      <div className="pages-hero">
+        <div className="site-wrap">
+          {editing && !approved && (
+            <div
+              role="status"
+              className="t-sm mx-auto mb-10 flex max-w-[760px] items-start gap-3 rounded-[8px] px-5 py-4 text-left"
+              style={{ background: "var(--lemon)", color: "var(--neutral)" }}
+            >
+              <ShieldAlert aria-hidden size={18} className="mt-px shrink-0" />
+              <span>
+                Waiting for the client's approval. This page can't be published
+                until <strong>Client approved</strong> is on in this block's
+                settings, so nothing goes public before they agree.
+              </span>
+            </div>
+          )}
+          <div className="mk-hero-wrap site-appear site-appear-grow">
+            <EText path="client" as="p" className="mk-crumbs" />
+            <div className="mk-hero-title">
+              <EText path="title" as="h1" multiline className="t-hero" />
+              <HeroBadge />
+            </div>
             <EText
               path="summary"
               as="p"
               multiline
-              className="t-lg max-w-[720px]"
-              style={{ color: "var(--muted)" }}
+              className="t-lg mk-hero-text"
             />
+            {facts.length > 0 && (
+              <div className="mk-hero-facts w-full">
+                <div className="mk-rule" data-plain="" />
+                <dl className="mk-facts">
+                  {facts.map((_, i) => (
+                    <Reveal
+                      // biome-ignore lint/suspicious/noArrayIndexKey: facts have no ids
+                      key={i}
+                      delay={0.1 * i}
+                      className="mk-fact"
+                    >
+                      <EText
+                        path={`facts.${i}.label`}
+                        as="dt"
+                        className="t-h5"
+                      />
+                      <EText
+                        path={`facts.${i}.value`}
+                        as="dd"
+                        className="t-body"
+                      />
+                    </Reveal>
+                  ))}
+                </dl>
+              </div>
+            )}
           </div>
-          {facts.length > 0 && (
-            <dl className="flex flex-col">
-              {facts.map((_, i) => (
-                <div
-                  // biome-ignore lint/suspicious/noArrayIndexKey: facts have no ids
-                  key={i}
-                  className="flex items-baseline justify-between gap-6 py-3"
-                  style={{ borderTop: "1px solid var(--line)" }}
-                >
-                  <EText
-                    path={`facts.${i}.label`}
-                    as="dt"
-                    className="t-sm"
-                    style={{ color: "var(--muted)" }}
-                  />
-                  <EText
-                    path={`facts.${i}.value`}
-                    as="dd"
-                    className="t-body text-right font-medium"
-                  />
-                </div>
-              ))}
-            </dl>
-          )}
         </div>
+      </div>
 
-        {(editing || image?.src) && (
-          <EImage
-            path="image"
-            reveal="zoom"
-            eager
-            className="mt-12 h-[560px] w-full rounded-[2px] @max-[1280px]/page:mt-10 @max-[1280px]/page:h-[460px] @max-[810px]/page:mt-8 @max-[810px]/page:h-[280px]"
-          />
-        )}
+      <div className="mk-section">
+        <div className="site-wrap">
+          <div className="mk-post">
+            {(editing || image?.src) && (
+              <EImage path="image" reveal="zoom" className="mk-post-image" />
+            )}
 
-        {stats.length > 0 && (
-          <Reveal className="mt-12 @max-[810px]/page:mt-8">
-            <Frame deep>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-[2px]">
-                {stats.map((_, i) => (
-                  <div
-                    // biome-ignore lint/suspicious/noArrayIndexKey: figures have no ids
+            {stats.length > 0 && (
+              <div className="mk-stats">
+                {stats.map((_, i) => {
+                  const fill = statFills[i % statFills.length];
+                  const dark = fill === "var(--neutral)";
+                  return (
+                    <Reveal
+                      // biome-ignore lint/suspicious/noArrayIndexKey: figures have no ids
+                      key={i}
+                      delay={0.1 * i}
+                      className="mk-stat"
+                      style={{
+                        background: fill,
+                        color: dark ? "var(--off-white)" : "var(--neutral)",
+                      }}
+                    >
+                      <EText
+                        path={`stats.${i}.value`}
+                        as="p"
+                        effect="count"
+                        className="t-stat-lg"
+                      />
+                      <EText
+                        path={`stats.${i}.text`}
+                        as="p"
+                        multiline
+                        className="t-body"
+                        style={{
+                          color: dark
+                            ? "var(--light-text)"
+                            : "var(--dark-text)",
+                        }}
+                      />
+                    </Reveal>
+                  );
+                })}
+              </div>
+            )}
+
+            {chapters.length > 0 && (
+              <div className="mk-chapters">
+                {chapters.map((_, i) => (
+                  <Reveal
+                    // biome-ignore lint/suspicious/noArrayIndexKey: chapters have no ids
                     key={i}
-                    className="flex min-h-[200px] flex-col justify-between gap-6 rounded-[2px] p-6"
-                    style={{ background: "var(--deep-2)", color: "#fff" }}
                   >
                     <EText
-                      path={`stats.${i}.value`}
-                      as="p"
-                      effect="count"
-                      className="t-stat-lg @max-[1280px]/page:text-[72px]"
-                      style={{ color: "var(--lime)" }}
+                      path={`chapters.${i}.title`}
+                      as="h2"
+                      className="t-h4"
                     />
                     <EText
-                      path={`stats.${i}.text`}
+                      path={`chapters.${i}.text`}
                       as="p"
                       multiline
-                      className="t-body"
-                      style={{ color: "#ffffffb3" }}
+                      className="t-body whitespace-pre-line"
                     />
-                  </div>
+                  </Reveal>
                 ))}
               </div>
-            </Frame>
-          </Reveal>
-        )}
+            )}
 
-        {chapters.length > 0 && (
-          <div className="mt-[120px] flex flex-col @max-[1280px]/page:mt-20 @max-[810px]/page:mt-14">
-            {chapters.map((_, i) => (
-              <Reveal
-                // biome-ignore lint/suspicious/noArrayIndexKey: chapters have no ids
-                key={i}
-                className="grid grid-cols-[320px_minmax(0,1fr)] gap-x-[109px] gap-y-3 py-10 @max-[1280px]/page:grid-cols-[280px_minmax(0,1fr)] @max-[1280px]/page:gap-x-14 @max-[810px]/page:grid-cols-1 @max-[810px]/page:py-8"
-                style={{ borderTop: "1px solid var(--line)" }}
-              >
-                <div className="flex items-baseline gap-4">
-                  <span
-                    aria-hidden
-                    className="t-sm tabular-nums"
-                    style={{ color: "var(--muted)" }}
-                  >
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <EText
-                    path={`chapters.${i}.title`}
-                    as="h2"
-                    className="t-h4"
-                  />
-                </div>
-                <EText
-                  path={`chapters.${i}.text`}
-                  as="p"
-                  multiline
-                  className="t-lg whitespace-pre-line"
-                  style={{ color: "var(--muted)" }}
-                />
+            {(editing || quote?.text) && (
+              <Reveal className="mt-10">
+                <figure className="mk-quote">
+                  <blockquote>
+                    <EText
+                      path="quote.text"
+                      as="p"
+                      multiline
+                      className="t-h4"
+                    />
+                  </blockquote>
+                  <figcaption className="flex flex-col gap-1">
+                    <EText path="quote.name" className="t-h6" />
+                    <EText
+                      path="quote.role"
+                      className="t-body"
+                      style={{ color: "var(--disable)" }}
+                    />
+                  </figcaption>
+                </figure>
               </Reveal>
-            ))}
+            )}
           </div>
-        )}
-
-        {(editing || quote?.text) && (
-          <Reveal className="mt-16 @max-[810px]/page:mt-10">
-            <figure
-              className="flex flex-col gap-8 rounded-[4px] p-12 @max-[1280px]/page:p-9 @max-[810px]/page:px-[22px] @max-[810px]/page:py-7"
-              style={{ background: "var(--paper)" }}
-            >
-              <span
-                aria-hidden
-                className="block h-1.5 w-12 rounded-full"
-                style={{ background: "var(--lime)" }}
-              />
-              <blockquote>
-                <EText
-                  path="quote.text"
-                  as="p"
-                  multiline
-                  className="t-h3 max-w-[960px]"
-                  style={{ color: "var(--deep)" }}
-                />
-              </blockquote>
-              <figcaption className="flex flex-col gap-1">
-                <EText path="quote.name" className="t-body font-medium" />
-                <EText
-                  path="quote.role"
-                  className="t-sm"
-                  style={{ color: "var(--muted)" }}
-                />
-              </figcaption>
-            </figure>
-          </Reveal>
-        )}
+        </div>
       </div>
     </Section>
   );

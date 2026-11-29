@@ -1,5 +1,10 @@
 /*
- * The answers library (PRD 34) on the site template's tokens (kit/site.css).
+ * The answers library (PRD 34) on the site template's tokens (kit/site.css),
+ * in the reference's blog language: the dark hero (pages.css's band, with
+ * marketing.css's hero pieces) holding the black search field, the blog's
+ * Tanker tabs for topics, rows on dashed rules, the short answer on a pastel
+ * card, the blog post's rich text (Tanker headings, Inter at 16/24) and a
+ * near-black next-step card.
  * Everything is scoped to .site so the editor's live preview, which wraps
  * the same components in .site, looks the same as the public page.
  */
@@ -7,20 +12,28 @@
   .site.answers {
     min-height: calc(100dvh - 98px);
   }
+  /* A page that is only its hero (not found): the band fills the height. */
+  .site.answers:has(> .pages-hero:only-child) {
+    display: flex;
+    flex-direction: column;
+  }
+  .site.answers > .pages-hero:only-child {
+    flex: 1;
+  }
 
-  /* Search: a 56px pill with the icon inside. */
+  /* Search: the contact form's field, 56px tall with the icon inside. */
   .site .answers-search {
     position: relative;
     display: flex;
     align-items: center;
     height: 56px;
-    border: 1px solid var(--line);
-    border-radius: 100px;
-    background: #fff;
-    transition: border-color 0.2s var(--ease-tween);
+    border: 1px solid var(--card);
+    border-radius: var(--radius);
+    background: var(--field);
+    transition: border-color 0.3s var(--ease-out-quad);
   }
   .site .answers-search:focus-within {
-    border-color: var(--ink);
+    border-color: var(--neutral);
   }
   .site .answers-search input {
     flex: 1;
@@ -32,163 +45,246 @@
     background: transparent;
     font: inherit;
     font-size: 18px;
-    color: var(--ink);
+    line-height: 27px;
+    color: var(--neutral);
   }
   .site .answers-search input::placeholder {
-    color: var(--muted);
-    opacity: 0.8;
+    color: var(--grey);
+    opacity: 1;
   }
   .site .answers-search input::-webkit-search-cancel-button {
     display: none;
   }
+  .site .answers-search-icon {
+    color: var(--grey);
+  }
+  .site .answers-search-clear {
+    border-radius: var(--radius);
+    color: var(--neutral);
+    transition: background-color 0.3s var(--ease-out-quad);
+  }
+  .site .answers-search-clear:hover {
+    background: var(--card);
+  }
+  /* On the dark hero: the blog newsletter's black field. */
+  .site .answers-search[data-dark] {
+    border-color: #000;
+    background: #000;
+  }
+  .site .answers-search[data-dark]:focus-within {
+    border-color: var(--light-text);
+  }
+  .site .answers-search[data-dark] input {
+    color: var(--off-white);
+  }
+  .site .answers-search[data-dark] input::placeholder {
+    color: var(--light-text);
+  }
+  .site .answers-search[data-dark] .answers-search-icon {
+    color: var(--light-text);
+  }
+  .site .answers-search[data-dark] .answers-search-clear {
+    color: var(--off-white);
+  }
+  .site .answers-search[data-dark] .answers-search-clear:hover {
+    background: var(--secondary);
+  }
 
-  /* Topic chips: outlined pills; the current one is filled. */
+  /* Topic tags: the blog's tabs, Tanker on whitesmoke, the current orange. */
+  .site .answers-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 50px;
+  }
   .site .answers-chip {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
-    padding: 0 14px;
-    border: 1px solid var(--line);
-    border-radius: 100px;
-    font-size: 14px;
-    color: var(--ink);
+    padding: 12px 20px;
+    border-radius: var(--radius);
+    background: var(--card);
+    font-family: var(--font-display);
+    font-size: 18px;
+    line-height: 21.6px;
+    text-transform: uppercase;
+    color: var(--neutral);
     white-space: nowrap;
     transition:
-      background-color 0.2s var(--ease-tween),
-      border-color 0.2s var(--ease-tween);
+      background-color 0.3s var(--ease-out-quad),
+      color 0.3s var(--ease-out-quad);
   }
   .site .answers-chip:hover {
-    border-color: var(--ink);
+    background: var(--peach);
   }
   .site .answers-chip[data-active] {
-    background: var(--ink-2);
-    border-color: var(--ink-2);
-    color: var(--lime);
+    background: var(--primary);
+    color: var(--off-white);
   }
   .site .answers-chip .answers-count {
-    font-size: 12px;
-    color: var(--muted);
+    font-family: var(--font-body);
+    font-size: 13px;
+    color: var(--disable);
   }
   .site .answers-chip[data-active] .answers-count {
-    color: inherit;
-    opacity: 0.7;
+    color: rgba(254, 254, 254, 0.8);
   }
 
-  /* Rows: a hairline between, the question in display type. */
+  /* Rows: a dashed rule between, the question in Tanker. */
   .site .answers-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 40px;
     padding: 28px 0;
-    border-top: 1px solid var(--line);
-    color: var(--ink);
+    border-top: 1px dashed var(--stroke);
+    color: var(--neutral);
   }
   .site .answers-row:last-child {
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px dashed var(--stroke);
   }
   .site .answers-row .answers-question {
-    transition: color 0.2s var(--ease-tween);
+    transition: color 0.3s var(--ease-out-quad);
   }
   .site .answers-row:hover .answers-question {
-    color: var(--deep-2);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
+    color: var(--primary);
+  }
+  .site .answers-line {
+    color: var(--dark-text);
+  }
+  /* The blog card's line: the topic, a dot, the date, in grey. */
+  .site .answers-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding-top: 4px;
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--disable);
+    white-space: nowrap;
+  }
+  .site .answers-row .answers-meta {
+    align-self: start;
+  }
+  .site .answers-meta .mk-crumbs-dot {
+    background: var(--disable);
   }
   .site .answers-row mark {
-    background: var(--lime);
-    color: inherit;
     border-radius: 2px;
+    background: var(--peach);
+    color: inherit;
   }
 
-  /* The short answer: what search results and assistants quote. */
+  /* The short answer, which search results and assistants quote: a sky card. */
   .site .answers-short {
-    border-left: 3px solid var(--lime);
-    background: var(--mint);
-    border-radius: 0 4px 4px 0;
+    border-radius: var(--radius);
+    background: var(--sky);
+    padding: 32px;
+    color: var(--neutral);
+  }
+  .site .answers-short-text {
+    margin-top: 12px;
   }
 
-  /* The body: Markdown at reading size. */
+  /* The body: the blog post's rich text. */
   .site .answer-body {
-    font-size: 18px;
-    line-height: 1.6;
-    letter-spacing: -0.01em;
-    color: var(--muted);
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--dark-text);
   }
   .site .answer-body > * + * {
-    margin-top: 20px;
+    margin-top: 16px;
   }
   .site .answer-body h2,
   .site .answer-body h3 {
     position: relative;
     font-family: var(--font-display);
-    color: var(--ink);
-    scroll-margin-top: 120px;
+    font-weight: 400;
+    text-transform: uppercase;
+    color: var(--neutral);
+    scroll-margin-top: calc(var(--nav-space, 118px) + 16px);
   }
   .site .answer-body h2 {
-    margin-top: 48px;
-    font-size: 30px;
-    line-height: 1.15;
-    letter-spacing: -0.04em;
+    margin-top: 40px;
+    font-size: 32px;
+    line-height: 43.2px;
   }
   .site .answer-body h3 {
     margin-top: 32px;
-    font-size: 22px;
-    font-weight: 500;
-    line-height: 1.2;
-    letter-spacing: -0.03em;
+    font-size: 26px;
+    line-height: 35.1px;
   }
   .site .answer-body > :first-child {
     margin-top: 0;
   }
   .site .answer-body strong {
     font-weight: 600;
-    color: var(--ink);
+    color: var(--secondary);
   }
   .site .answer-body a {
-    color: var(--ink);
+    font-weight: 600;
+    color: var(--secondary);
     text-decoration: underline;
-    text-decoration-color: var(--fog);
+    text-decoration-color: var(--stroke);
     text-underline-offset: 3px;
+    transition: text-decoration-color 0.3s var(--ease-out-quad);
   }
   .site .answer-body a:hover {
-    text-decoration-color: var(--ink);
+    text-decoration-color: var(--primary);
   }
+  /* Lists: the pricing cards' 8px squares. */
   .site .answer-body ul,
   .site .answer-body ol {
-    padding-left: 24px;
-  }
-  .site .answer-body ul {
-    list-style: disc;
+    margin-block: 20px;
+    padding-left: 28px;
   }
   .site .answer-body ol {
     list-style: decimal;
   }
+  .site .answer-body ul > li {
+    position: relative;
+  }
+  .site .answer-body ul > li::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: -20px;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--secondary);
+  }
   .site .answer-body li + li {
     margin-top: 8px;
   }
-  .site .answer-body li::marker {
-    color: var(--ink);
+  .site .answer-body ol > li::marker {
+    font-family: var(--font-display);
+    color: var(--neutral);
   }
   .site .answer-body blockquote {
-    padding-left: 20px;
-    border-left: 2px solid var(--line);
-    color: var(--ink);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 24px 32px;
+    font-family: var(--font-display);
+    font-size: 26px;
+    line-height: 35.1px;
+    text-transform: uppercase;
+    color: var(--neutral);
   }
   .site .answer-body code {
     padding: 2px 6px;
     border-radius: 4px;
-    background: var(--paper);
-    font-size: 0.85em;
-    color: var(--ink);
+    background: var(--card);
+    font-size: 0.875em;
+    color: var(--neutral);
   }
   .site .answer-body pre {
     overflow-x: auto;
     padding: 16px 20px;
-    border-radius: 4px;
-    background: var(--deep);
-    color: #fff;
+    border-radius: var(--radius);
+    background: var(--neutral);
+    color: var(--off-white);
     font-size: 15px;
     line-height: 1.5;
   }
@@ -199,11 +295,11 @@
   }
   .site .answer-body img {
     max-width: 100%;
-    border-radius: 4px;
+    border-radius: var(--radius);
   }
   .site .answer-body hr {
     border: 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px dashed var(--stroke);
   }
   .site .answer-table {
     overflow-x: auto;
@@ -216,44 +312,49 @@
   .site .answer-body th,
   .site .answer-body td {
     padding: 12px 16px 12px 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px dashed var(--stroke);
     text-align: left;
     vertical-align: top;
   }
   .site .answer-body th {
-    font-weight: 500;
-    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 28.8px;
+    text-transform: uppercase;
+    color: var(--neutral);
   }
 
-  /* "On this page": the current section is ink, with a lime tick. */
+  /* "On this page": the current section near-black, on an orange rule. */
   .site .answers-toc a {
     display: block;
     padding: 6px 0 6px 14px;
-    border-left: 1px solid var(--line);
-    color: var(--muted);
+    border-left: 1px solid var(--stroke);
+    color: var(--disable);
     transition:
-      color 0.2s var(--ease-tween),
-      border-color 0.2s var(--ease-tween);
+      color 0.3s var(--ease-out-quad),
+      border-color 0.3s var(--ease-out-quad);
   }
   .site .answers-toc a:hover {
-    color: var(--ink);
+    color: var(--neutral);
   }
   .site .answers-toc a[data-depth="3"] {
     padding-left: 28px;
   }
   .site .answers-toc a[data-current] {
-    border-left: 2px solid var(--ink);
+    border-left: 2px solid var(--primary);
     padding-left: 13px;
-    color: var(--ink);
+    color: var(--neutral);
   }
   .site .answers-toc a[data-current][data-depth="3"] {
     padding-left: 27px;
   }
 
-  /* The Article block's "On this page", folded above the text below 1280px. */
+  /* The Article block's "On this page", folded above the text below 992px. */
   .site .article-fold {
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 0 20px;
   }
   .site .article-fold > summary {
     display: flex;
@@ -261,7 +362,11 @@
     justify-content: space-between;
     gap: 16px;
     padding: 14px 0;
-    font-weight: 500;
+    font-family: var(--font-display);
+    font-size: 18px;
+    line-height: 28.8px;
+    text-transform: uppercase;
+    color: var(--neutral);
     list-style: none;
     cursor: pointer;
   }
@@ -277,7 +382,7 @@
     border-right: 1.5px solid currentColor;
     border-bottom: 1.5px solid currentColor;
     transform: translateY(-2px) rotate(45deg);
-    transition: transform 0.2s var(--ease-tween);
+    transition: transform 0.3s var(--ease-out-quad);
   }
   .site .article-fold[open] > summary::after {
     transform: translateY(2px) rotate(-135deg);
@@ -286,17 +391,323 @@
     padding-bottom: 16px;
   }
 
-  @container page (max-width: 809.98px) {
-    .site .answer-body {
-      font-size: 16px;
+  /* An author's or a reader's next step: the reference's cards. */
+  .site .answers-card {
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+
+  /* The hero: the inner pages' dark band (pages.css), the breadcrumb over
+     the title. Flat in the editor's preview, which has no header over it. */
+  .site .answers-hero-flat {
+    padding-top: var(--pages-hero-pad-top);
+  }
+  .site .answers-hero-crumbs + .mk-hero-title {
+    margin-top: var(--pages-hero-title-gap);
+  }
+  .site .answers-hero-search {
+    width: 100%;
+    max-width: 760px;
+    margin-top: var(--pages-hero-actions-gap);
+    text-align: left;
+  }
+  .site .answers-byline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: var(--pages-hero-actions-gap);
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--light-text);
+  }
+  .site .answers-byline-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    text-align: left;
+  }
+  .site .answers-byline-name {
+    font-weight: 600;
+    color: var(--off-white);
+    transition: color 0.3s var(--ease-out-quad);
+  }
+  .site .answers-byline-name:hover {
+    color: var(--primary);
+  }
+  .site .answers-author-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .site .answers-hero-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 24px;
+    margin-top: var(--pages-hero-text-gap);
+    font-weight: 600;
+  }
+  .site .answers-hero-links a {
+    color: var(--off-white);
+    text-decoration: underline;
+    text-decoration-color: rgba(254, 254, 254, 0.3);
+    text-underline-offset: 4px;
+    transition: text-decoration-color 0.3s var(--ease-out-quad);
+  }
+  .site .answers-hero-links a:hover {
+    text-decoration-color: var(--primary);
+  }
+  /* Initials on a pink tile, in Tanker; a photo on the same 8px corners. */
+  .site .answers-avatar {
+    flex: none;
+    border-radius: var(--radius);
+    background: var(--pink);
+    font-family: var(--font-display);
+    line-height: 1;
+    color: var(--neutral);
+  }
+
+  /* Under the hero: the list in a 960px column. */
+  .site .answers-column {
+    max-width: 960px;
+    margin-inline: auto;
+  }
+  .site .answers-tally {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--disable);
+  }
+  .site .answers-rss {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.3s var(--ease-out-quad);
+  }
+  .site .answers-rss:hover {
+    color: var(--primary);
+  }
+  .site .answers-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    border-top: 1px dashed var(--stroke);
+    padding-block: 48px;
+    color: var(--neutral);
+  }
+  .site .answers-empty > div:last-child:not(:first-child) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .site .answers-list-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  /* An answer's page, below the hero. */
+  .site .answers-fold {
+    margin-top: 32px;
+  }
+  .site .answers-body-wrap {
+    margin-top: 40px;
+  }
+  .site .answers-sources {
+    margin-top: 40px;
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--neutral);
+  }
+  .site .answers-sources ol {
+    display: grid;
+    gap: 6px;
+    margin-top: 12px;
+    padding-left: 20px;
+    list-style: decimal;
+  }
+  .site .answers-sources a,
+  .site .answers-more {
+    font-weight: 600;
+    color: var(--secondary);
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 3px;
+    transition: text-decoration-color 0.3s var(--ease-out-quad);
+  }
+  .site .answers-sources a:hover,
+  .site .answers-more:hover {
+    text-decoration-color: var(--primary);
+  }
+  .site .answers-filed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 40px;
+    color: var(--disable);
+  }
+  .site .answers-gap {
+    margin-top: 48px;
+  }
+  .site .answers-author {
+    display: flex;
+    gap: 20px;
+    margin-top: 48px;
+    padding: 32px;
+  }
+  .site .answers-more {
+    align-self: flex-start;
+    margin-top: 4px;
+  }
+
+  /* The next step: near-black on 12px corners, the orange button. */
+  .site .answers-next {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    border-radius: var(--radius-s);
+    background: var(--neutral);
+    padding: 40px;
+    color: var(--off-white);
+  }
+  .site .answers-next .site-kicker {
+    color: var(--light-text);
+  }
+  .site .answers-next-text {
+    max-width: 560px;
+    margin-top: 12px;
+  }
+  .site .answers-next-btn {
+    min-width: 210px;
+    margin-top: 32px;
+  }
+
+  /* AnswerCards: the blog's cards, on whitesmoke without a picture. */
+  .site .answers-cards-link {
+    margin-top: 32px;
+  }
+  .site .answers-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .site .answers-cards[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .site .answers-cards[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .site .answers-post {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: 12px;
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 32px;
+    color: var(--neutral);
+    transition: background-color 0.3s var(--ease-out-quad);
+  }
+  .site .answers-post:hover {
+    background: var(--peach);
+  }
+  .site .answers-post .answers-meta {
+    padding-top: 0;
+  }
+  .site .answers-post-more {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 12px;
+  }
+  .site .answers-post-more svg {
+    transition: transform 0.4s var(--ease-out-quad);
+  }
+  .site .answers-post:hover .answers-post-more svg {
+    transform: rotate(45deg);
+  }
+
+  @container page (max-width: 991.98px) {
+    .site .answers-cards:not([data-count="1"]) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .site .answer-body h2 {
-      font-size: 24px;
-      margin-top: 36px;
+    .site .answers-chips {
+      margin-bottom: 40px;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .site .answers-cards:not([data-count="1"]) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .site .answers-chips {
+      gap: 8px;
+      margin-bottom: 32px;
+    }
+    .site .answers-short,
+    .site .answers-author,
+    .site .answers-post {
+      padding: 24px;
+    }
+    .site .answers-next {
+      padding: 32px 24px;
+    }
+    .site .answers-author {
+      flex-direction: column;
+      gap: 16px;
     }
     .site .answers-row {
       grid-template-columns: minmax(0, 1fr);
       padding: 20px 0;
+    }
+    .site .answer-body blockquote {
+      padding: 20px;
+      font-size: 22px;
+      line-height: 29.7px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .site .answers-short,
+    .site .answers-author,
+    .site .answers-post {
+      padding: 16px;
+    }
+    .site .answers-next {
+      border-radius: var(--radius);
+      padding: 24px 16px;
+    }
+    .site .answers-next-btn {
+      width: 100%;
+    }
+    .site .answers-chip {
+      padding: 10px 14px;
+      font-size: 16px;
+    }
+    .site .answers-byline {
+      flex-direction: column;
+    }
+    .site .answers-byline-text {
+      align-items: center;
+      text-align: center;
+    }
+    .site .answer-body h2 {
+      font-size: 25px;
+      line-height: 33.75px;
+    }
+    .site .answer-body h3 {
+      font-size: 22px;
+      line-height: 29.7px;
     }
   }
 }

@@ -51,11 +51,13 @@ function SharePreview({
   description: string;
   image: string;
 }) {
-  const card: CSSProperties = {
-    background:
-      "radial-gradient(circle at 100% 0%, #263e42 0%, #001c21 60%) #001c21",
-    color: "#f7f7f5",
+  // The server's card (seo/og.ts) at a 24.5px em: near-black, the orange
+  // mark and button, Tanker capitals over Inter.
+  const display: CSSProperties = {
+    fontFamily: '"Tanker", "Arial", sans-serif',
+    textTransform: "uppercase",
   };
+  const size = title.length > 44 ? 2.9 : title.length > 24 ? 3.6 : 4.5;
   return (
     <figure className="m-0 grid max-w-110 gap-2 border-(--fr-card-border) border-l-[3px] pl-3">
       <figcaption className="grid gap-0.5">
@@ -76,24 +78,33 @@ function SharePreview({
       ) : (
         <div
           aria-hidden
-          style={card}
-          className="flex aspect-[1200/630] w-full flex-col justify-between rounded-lg px-[6%] py-[5%] text-[clamp(6px,1.6vw,9px)]"
+          className="flex aspect-[1200/630] w-full flex-col justify-between rounded-lg bg-[#111111] px-[4.67%] py-[4%] text-[#fefefe] text-[clamp(6px,1.6vw,9px)]"
         >
-          <span className="flex items-center gap-[0.8em] text-[1.4em]">
-            <span className="size-[0.9em] rounded-full bg-[#cef79e]" />
-            {name}
+          <span className="flex items-center gap-[0.65em]">
+            <span className="grid size-[1.8em] place-items-center rounded-full bg-[#ff5600]">
+              <span className="size-[0.6em] bg-[#1e1e1e]" />
+            </span>
+            <span style={display} className="text-[1.4em] leading-none">
+              {name}
+            </span>
           </span>
           <span className="grid gap-[1em]">
-            <span className="font-[500] text-[4.4em] leading-none tracking-[-0.05em]">
+            <span
+              style={{ ...display, fontSize: `${size}em` }}
+              className="leading-[0.95]"
+            >
               {title}
             </span>
-            <span className="line-clamp-2 text-[#ced3d3] text-[1.5em] leading-[1.35]">
+            <span className="line-clamp-2 text-[#a3a3a3] text-[1.15em] leading-[1.4]">
               {description}
             </span>
           </span>
-          <span className="flex items-center justify-between border-[#263e42] border-t pt-[1.2em] text-[#ced3d3] text-[1.2em]">
+          <span className="flex items-center justify-between rounded-[0.33em] bg-[#1e1e1e] py-[0.65em] pr-[0.65em] pl-[1em] text-[#b7b7b7]">
             {window.location.host}
-            <span className="rounded-full bg-[#cef79e] px-[1em] py-[0.4em] text-[#001c21]">
+            <span
+              style={display}
+              className="rounded-[0.16em] bg-[#ff5600] px-[1.45em] py-[0.55em] text-[#fefefe] text-[0.9em] leading-none"
+            >
               Read more
             </span>
           </span>

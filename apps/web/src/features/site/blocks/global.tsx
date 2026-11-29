@@ -4,6 +4,7 @@
  * The header and its mega menu are in nav.tsx.
  */
 import { EmailForm } from "../../audience/email-form";
+import { Wordmark } from "../kit/brand";
 import {
   ELink,
   EText,
@@ -13,11 +14,11 @@ import {
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { LanguageSwitcher } from "../kit/languages";
-import { Ticker } from "../kit/motion";
 import { SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
 
 import { signup } from "./audience";
+import "./footer.css";
 
 export { SiteNav } from "./nav";
 
@@ -46,24 +47,40 @@ function SiteFooterView({
   socials = [],
   columns = [],
   ticker = "",
+  credit = "",
 }: FooterProps) {
   const editing = useEditing();
-  const cell = "border-(--line-soft) p-[34px] @max-[810px]/page:p-5";
   return (
-    <Block
-      as="footer"
-      className="bg-(--deep) pt-20 pb-10 text-white @max-[810px]/page:pt-10"
-    >
+    <Block as="footer" className="site-footer">
       <div className="site-wrap">
-        <div className="border border-(--line-soft)">
-          <div className="grid grid-cols-[minmax(0,1.73fr)_repeat(3,minmax(0,1fr))] @max-[1280px]/page:grid-cols-3 @max-[810px]/page:grid-cols-1">
-            <div
-              className={`${cell} flex flex-col @max-[1280px]/page:col-span-3 @max-[1280px]/page:border-b @max-[810px]/page:col-span-1`}
-            >
+        <div className="site-footer-grid">
+          {columns.map((column, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: columns have no ids
+            <div key={index} className="site-footer-card">
+              <EText
+                path={`columns.${index}.title`}
+                as="h2"
+                className="site-footer-name t-h5"
+              />
+              <ul className="site-footer-menu">
+                {(column.links ?? []).map((_, l) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
+                  <li key={l}>
+                    <ELink
+                      path={`columns.${index}.links.${l}`}
+                      className="site-footer-link"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div className="site-footer-wrap">
+            <div className="site-footer-card">
               <EText
                 path="newsletterTitle"
                 as="h2"
-                className="t-lg text-(--lime)"
+                className="site-footer-name t-h5"
               />
               <EmailForm
                 tone="dark"
@@ -72,72 +89,44 @@ function SiteFooterView({
                 placeholder="Email"
                 buttonText={newsletterButton}
                 send={signup(newsletterSource, newsletterNote)}
-                className="mt-9"
+                className="w-full"
                 note={
                   <EText
                     path="newsletterNote"
                     as="p"
-                    className="t-sm mt-8 text-[#ffffffb3]"
+                    className="t-sm mt-4 text-(--light-text)"
                   />
                 }
               />
-              <ul className="mt-auto flex gap-6 pt-14 @max-[1280px]/page:pt-8">
+            </div>
+            {socials.length > 0 && (
+              <ul className="site-footer-socials">
                 {socials.map((social, index) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                   <li key={index}>
                     <SiteLink
                       href={social.href ?? ""}
                       aria-label={social.label}
-                      className="block opacity-90 transition-opacity hover:opacity-100"
+                      className="site-footer-social"
                     >
-                      <SocialMark icon={social.icon} />
+                      <SocialMark icon={social.icon} size={32} />
                     </SiteLink>
                   </li>
                 ))}
               </ul>
-            </div>
-            {columns.map((column, index) => (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: columns have no ids
-                key={index}
-                className={`${cell} border-l @max-[810px]/page:border-t @max-[810px]/page:border-l-0 ${index === 0 ? "@max-[1280px]/page:border-l-0" : ""}`}
-              >
-                <EText
-                  path={`columns.${index}.title`}
-                  as="h2"
-                  className="t-lg text-(--lime)"
-                />
-                <ul className="mt-6 grid gap-[14px]">
-                  {(column.links ?? []).map((_, l) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
-                    <li key={l}>
-                      <ELink
-                        path={`columns.${index}.links.${l}`}
-                        className="t-body inline-block transition-colors hover:text-(--lime)"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+            )}
           </div>
-          <div className={`${cell} border-t`}>
-            <Ticker className="select-none">
-              <span
-                className="t-display whitespace-nowrap pr-[0.3em]"
-                style={{ color: "var(--deep-2)" }}
-              >
-                {ticker}
-              </span>
-            </Ticker>
-          </div>
-          <div
-            className={`${cell} t-body flex items-center justify-between gap-4 border-t py-[30px] @max-[810px]/page:flex-col @max-[810px]/page:items-start`}
-          >
-            <EText path="copyright" as="p" />
-            <LanguageSwitcher />
-            <EText path="credit" as="p" className="text-[#ffffffb3]" />
-          </div>
+        </div>
+        <Wordmark text={ticker} className="site-footer-mark" />
+        <div className="site-footer-legal">
+          <EText path="copyright" />
+          {(credit || editing) && (
+            <>
+              <span aria-hidden="true" className="site-footer-dot" />
+              <EText path="credit" />
+            </>
+          )}
+          <LanguageSwitcher className="site-footer-languages" />
         </div>
       </div>
     </Block>
@@ -159,7 +148,7 @@ export const SiteFooter = defineBlock(SiteFooterView, {
       label: "Signup button (for screen readers)",
     },
     { type: "text", key: "newsletterSource", label: "Signup source tag" },
-    { type: "text", key: "ticker", label: "Ticker" },
+    { type: "text", key: "ticker", label: "Wordmark" },
     { type: "text", key: "copyright", label: "Copyright" },
     { type: "text", key: "credit", label: "Credit" },
     {

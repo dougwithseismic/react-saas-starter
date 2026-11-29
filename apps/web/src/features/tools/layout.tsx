@@ -1,21 +1,85 @@
 /*
  * The frame every tools page shares: the site's header and footer, the
  * site's look, and the Book a call section from the contact page, carrying
- * what the page adds to the booking notes. The frame is built once per site
- * load, so typing into a tool re-renders only the tool.
+ * what the page adds to the booking notes. Every tools page opens on the
+ * inner pages' dark hero, so the header floats over it ("transparent": no
+ * spacer under the bar). The frame is built once per site load, so typing
+ * into a tool re-renders only the tool.
  */
 import { buildContent, type PageContent } from "@repo/contracts";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 import { BookingContext } from "../site/blocks/book-call";
+import { HeroBadge } from "../site/blocks/pages/shared";
 import { SiteContext } from "../site/kit/editable";
 import { Content } from "../site/page";
 import { type SiteResult, siteOptions } from "../site/queries";
 import { templateProps } from "../site/registry";
 import { toolSitePath } from "./routes";
+import "../site/blocks/marketing.css";
 import "./tools.css";
 
-const part = { nav: "light", part: true } as const;
+const part = { nav: "transparent", part: true } as const;
+
+/** A button's label, rolling up to a copy of itself in hover (the kit's). */
+export function Roll({ children }: { children: string }) {
+  return (
+    <span className="site-roll">
+      <span className="site-roll-inner">
+        <span>{children}</span>
+        <span aria-hidden="true">{children}</span>
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The tools pages' hero: the inner pages' dark band, with the breadcrumb
+ * (links, then where this page is, dot-separated), the Tanker title and the
+ * mark after it, a line of text and anything under them.
+ */
+export function ToolsHero({
+  trail = [],
+  current,
+  title,
+  titleClass = "t-hero",
+  lead,
+  children,
+}: {
+  trail?: { name: string; to: string }[];
+  current: string;
+  title: string;
+  titleClass?: string;
+  lead?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="pages-hero">
+      <div className="site-wrap">
+        <div className="mk-hero-wrap site-appear site-appear-grow">
+          <nav aria-label="Breadcrumb">
+            <ol className="mk-crumbs">
+              {trail.map((crumb) => (
+                <li key={crumb.to} className="flex items-center gap-2">
+                  <Link to={crumb.to}>{crumb.name}</Link>
+                  <span aria-hidden="true" className="mk-crumbs-dot" />
+                </li>
+              ))}
+              <li aria-current="page">{current}</li>
+            </ol>
+          </nav>
+          <div className="mk-hero-title tools-hero-title">
+            <h1 className={titleClass}>{title}</h1>
+            <HeroBadge />
+          </div>
+          {lead && <p className="t-lg mk-hero-text">{lead}</p>}
+          {children}
+        </div>
+      </div>
+    </header>
+  );
+}
 
 /** A published part (header, footer, a section) outside a stored page. */
 function Part({ content }: { content: PageContent }) {

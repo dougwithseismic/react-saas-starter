@@ -1,8 +1,10 @@
 /*
- * The header every public page shares, kept in the "site-header" page. A
- * 98px bar (80px on phones) with the logo in a 340px block, centred links and
- * the call to action on the right; it hides while scrolling down and comes
- * back, on white, while scrolling up.
+ * The header every public page shares, kept in the "site-header" page: the
+ * reference's floating bar (the Brandfluencer template), a #1e1e1e card with 8px
+ * corners inside the container, 20px from the top (24 from 1440, 28 from
+ * 1920, 16 below 992). The logo on the left, grey Tanker links in the middle
+ * that turn off-white on hover, the orange button on the right. It slides
+ * away while scrolling down and comes back while scrolling up.
  *
  * A link with items opens a mega menu under the bar: an intro with a link to
  * the section's index page, a grid of items with icons and a featured card.
@@ -13,7 +15,7 @@
  */
 import { sitemap } from "@repo/contracts";
 import { useRouterState } from "@tanstack/react-router";
-import { ChevronDown, Menu, Plus, X } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import {
   type FocusEvent,
   type PointerEvent,
@@ -75,22 +77,19 @@ const isChangelog = (href = "") => href.split("#")[0] === sitemap.changelog;
 const OPEN_DELAY = 70;
 const CLOSE_DELAY = 200;
 
-function Brand({ light }: { light: boolean }) {
+/** The mark (an orange disc round a square) and the name in Tanker. */
+function Brand() {
   return (
-    <span className="flex items-center gap-2.5">
+    <span className="flex h-[34px] items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="grid size-8 place-items-center rounded-full transition-colors duration-300"
-        style={{ background: light ? "#fff" : "var(--ink-2)" }}
+        className="grid size-[30px] place-items-center rounded-full bg-(--primary)"
       >
-        <span
-          className="size-2.5 transition-colors duration-300"
-          style={{ background: light ? "var(--ink-2)" : "var(--lime)" }}
-        />
+        <span className="size-2.5 bg-(--secondary)" />
       </span>
       <EText
         path="brand"
-        className="whitespace-nowrap font-medium text-[20px] tracking-[-0.04em]"
+        className="whitespace-nowrap text-(--off-white) text-[24px] uppercase leading-none tracking-[0.01em] @max-[480px]/page:text-[20px]"
         style={{ fontFamily: "var(--font-display)" }}
       />
     </span>
@@ -110,7 +109,7 @@ function NewDot() {
 
 function NewTag() {
   return (
-    <span className="t-tag rounded-[2px] bg-(--lime) px-1.5 py-0.5 font-medium text-(--ink) leading-[1.2]">
+    <span className="t-tag rounded-[4px] bg-(--primary) px-1.5 py-0.5 text-(--off-white) leading-[1.2]">
       New
     </span>
   );
@@ -118,7 +117,12 @@ function NewTag() {
 
 /** The current page's mark beside a drawer row. */
 function CurrentMark() {
-  return <span aria-hidden="true" className="size-1.5 shrink-0 bg-(--lime)" />;
+  return (
+    <span
+      aria-hidden="true"
+      className="size-1.5 shrink-0 rounded-full bg-(--primary)"
+    />
+  );
 }
 
 /** One menu's contents in the desktop panel. */
@@ -135,28 +139,28 @@ function MenuContent({
   const base = `links.${index}`;
   const feature = link.feature;
   return (
-    <div className="site-wrap grid grid-cols-[300px_minmax(0,1fr)_minmax(0,380px)] gap-10 py-10">
-      <div className="nav-rise flex flex-col border-(--line) border-r pr-10">
+    <div className="grid grid-cols-[260px_minmax(0,1fr)_minmax(0,320px)] gap-8 p-8">
+      <div className="nav-rise flex flex-col border-(--stroke) border-r pr-8">
         <EText
           path={`${base}.kicker`}
           as="p"
           placeholder="Label"
-          className="site-kicker t-sm text-(--muted)"
+          className="t-h4 text-(--neutral)"
         />
         <EText
           path={`${base}.intro`}
           as="p"
           multiline
           placeholder="A line about this section"
-          className="t-h5 mt-5 text-(--ink-2)"
+          className="t-body mt-3 text-(--dark-text)"
         />
         {(link.more || link.href) && (
           <SiteLink
             href={link.href ?? ""}
-            className="group/more t-btn mt-auto inline-flex items-center gap-3 self-start pt-10 text-(--ink-2)"
+            className="group/more t-btn mt-auto inline-flex items-center gap-3 self-start pt-10 text-(--neutral)"
           >
             <EText path={`${base}.more`} placeholder="See all" />
-            <span className="grid size-8 place-items-center rounded-full bg-(--ink-2) text-white transition-colors duration-300 group-hover/more:bg-(--lime) group-hover/more:text-(--ink-2)">
+            <span className="grid size-8 place-items-center rounded-full bg-(--neutral) text-(--off-white) transition-colors duration-[400ms] group-hover/more:bg-(--primary)">
               <Glyph
                 name="arrowUpRight"
                 size={14}
@@ -172,13 +176,13 @@ function MenuContent({
           <li key={i} className="nav-rise" style={{ "--i": i + 1 } as never}>
             <SiteLink
               href={item.href ?? ""}
-              className="group/item flex gap-4 rounded-[6px] p-4 transition-colors duration-300 hover:bg-(--paper)"
+              className="group/item flex gap-4 rounded-(--radius) p-3.5 transition-colors duration-[400ms] hover:bg-(--card)"
             >
-              <span className="grid size-11 shrink-0 place-items-center rounded-[4px] border border-(--line) bg-white text-(--ink-2) transition-colors duration-300 group-hover/item:border-(--lime) group-hover/item:bg-(--lime)">
+              <span className="grid size-11 shrink-0 place-items-center rounded-(--radius) bg-(--card) text-(--neutral) transition-colors duration-[400ms] group-hover/item:bg-(--primary) group-hover/item:text-(--off-white)">
                 <FeatureIconView name={item.icon ?? ""} size={20} />
               </span>
               <span className="min-w-0 pt-0.5">
-                <span className="flex items-center gap-2 font-medium text-(--ink-2) text-[16px] leading-[1.2]">
+                <span className="t-h6 flex items-center gap-2 text-(--neutral) leading-[1.35]">
                   <EText path={`${base}.items.${i}.label`} />
                   {news && isChangelog(item.href) && <NewTag />}
                   <Glyph
@@ -191,7 +195,7 @@ function MenuContent({
                   path={`${base}.items.${i}.text`}
                   as="span"
                   placeholder="A short description"
-                  className="t-sm mt-1.5 block text-(--muted)"
+                  className="t-sm mt-1 block text-(--dark-text)"
                 />
               </span>
             </SiteLink>
@@ -201,14 +205,14 @@ function MenuContent({
       {feature && (
         <SiteLink
           href={feature.href ?? ""}
-          className="nav-rise group/feat relative flex min-h-[300px] flex-col justify-end overflow-hidden rounded-[6px] bg-(--deep) p-6 text-white"
+          className="nav-rise group/feat relative flex min-h-[300px] flex-col justify-end overflow-hidden rounded-(--radius) bg-(--neutral) p-6 text-(--off-white)"
           style={{ "--i": 2 } as never}
         >
           <span className="absolute inset-0">
             <EImage
               path={`${base}.feature.image`}
               className="h-full w-full"
-              imgClassName="transition-transform duration-[900ms] ease-(--ease-out-soft) group-hover/feat:scale-[1.06]"
+              imgClassName="transition-transform duration-[900ms] ease-(--ease-out-quad) group-hover/feat:scale-[1.1]"
             />
           </span>
           <span
@@ -216,17 +220,17 @@ function MenuContent({
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(to top, var(--deep) 8%, #001c21b3 45%, #001c2100 80%)",
+                "linear-gradient(to top, #111111 8%, #111111b3 45%, #11111100 80%)",
             }}
           />
-          <span className="absolute top-5 right-5 grid size-9 place-items-center rounded-full bg-(--lime) text-(--ink-2) transition-transform duration-500 ease-(--ease-tween) group-hover/feat:rotate-45">
+          <span className="absolute top-5 right-5 grid size-9 place-items-center rounded-full bg-(--primary) text-(--off-white) transition-transform duration-500 ease-(--ease-out-quad) group-hover/feat:rotate-45">
             <Glyph name="arrowUpRight" size={16} />
           </span>
           <span className="relative">
             <EText
               path={`${base}.feature.tag`}
               placeholder="Tag"
-              className="t-tag inline-block rounded-[2px] bg-[#ffffff1f] px-2 py-1 font-medium text-(--lime) backdrop-blur-sm"
+              className="t-tag inline-block rounded-[4px] bg-[#ffffff1f] px-2 py-1 text-(--primary) backdrop-blur-sm"
             />
             <EText
               path={`${base}.feature.title`}
@@ -238,7 +242,7 @@ function MenuContent({
               path={`${base}.feature.text`}
               as="span"
               placeholder="A line about it"
-              className="t-sm mt-2 block text-[#ffffffb3]"
+              className="t-sm mt-2 block text-(--light-text)"
             />
           </span>
         </SiteLink>
@@ -255,7 +259,6 @@ function SiteNavView({ links = [] }: NavProps) {
   const id = useId();
 
   const [hidden, setHidden] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   // The phone and tablet drawer, and which of its menus is unfolded.
   const [open, setOpen] = useState(false);
   const [unfolded, setUnfolded] = useState<number | null>(null);
@@ -284,7 +287,6 @@ function SiteNavView({ links = [] }: NavProps) {
     let last = window.scrollY;
     const onScroll = () => {
       const y = window.scrollY;
-      setScrolled(y > 10);
       if (Math.abs(y - last) < 4) return;
       setHidden(y > last && y > 120);
       last = y;
@@ -407,9 +409,6 @@ function SiteNavView({ links = [] }: NavProps) {
   }
 
   const menuOpen = active !== null;
-  // White text over a dark hero at the top; dark on white everywhere else.
-  const light = nav === "transparent" && !scrolled && !open && !menuOpen;
-  const pillColor = light ? "#ffffff1f" : "#0d272c0d";
 
   return (
     <>
@@ -417,354 +416,350 @@ function SiteNavView({ links = [] }: NavProps) {
         <div
           aria-hidden="true"
           className="nav-backdrop fixed inset-0 z-40"
-          data-open={menuOpen || undefined}
-          onPointerDown={() => show(null)}
+          data-open={menuOpen || open || undefined}
+          onPointerDown={() => {
+            show(null);
+            setOpen(false);
+          }}
         />
       )}
       <Block
         as="header"
-        className="z-50 w-full"
+        className={
+          hidden && !open && !menuOpen
+            ? "nav-header nav-header-hidden z-50 w-full"
+            : "nav-header z-50 w-full"
+        }
         style={{
           position: fixed ? "fixed" : "relative",
           top: 0,
           left: 0,
-          transform:
-            hidden && !open && !menuOpen ? "translateY(-100%)" : "none",
-          transition:
-            "transform 0.45s var(--ease-tween), background-color 0.3s var(--ease-tween), color 0.3s var(--ease-tween)",
-          background: light ? "transparent" : "#fff",
-          color: light ? "#fff" : "var(--ink-2)",
         }}
       >
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: hover intent for the menus inside */}
-        <div
-          ref={(element) => {
-            headerRef.current = element;
-          }}
-          onPointerLeave={(event) => isMouse(event) && hideSoon()}
-          onPointerEnter={(event) =>
-            isMouse(event) && window.clearTimeout(closeTimer.current)
-          }
-          onBlur={onBlur}
-        >
-          <nav
-            aria-label="Main"
-            className="site-wrap grid h-[98px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center @max-[1280px]/page:flex @max-[1280px]/page:justify-between @max-[810px]/page:h-20"
-            style={{
-              boxShadow: light
-                ? "inset 0 -1px 0 var(--line-soft)"
-                : "inset 0 -1px 0 var(--line)",
+        <div className="site-wrap">
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: hover intent for the menus inside */}
+          <div
+            ref={(element) => {
+              headerRef.current = element;
             }}
+            className="relative"
+            onPointerLeave={(event) => isMouse(event) && hideSoon()}
+            onPointerEnter={(event) =>
+              isMouse(event) && window.clearTimeout(closeTimer.current)
+            }
+            onBlur={onBlur}
           >
-            <SiteLink href="/" aria-label="Home" className="justify-self-start">
-              <Brand light={light} />
-            </SiteLink>
-            <ul
-              ref={listRef}
-              className="relative flex items-center justify-center gap-1 @max-[1280px]/page:hidden"
-              onPointerLeave={(event) => isMouse(event) && setHovered(null)}
-            >
-              <span
-                aria-hidden="true"
-                className="nav-pill pointer-events-none absolute top-1/2 h-10 rounded-full"
-                data-show={pill ? true : undefined}
-                style={{
-                  left: pill?.left ?? 0,
-                  width: pill?.width ?? 0,
-                  background: pillColor,
-                }}
-              />
-              {links.map((link, index) => {
-                const current = isMenuActive(pathname, link);
-                const dot = news && !hasMenu(link) && isChangelog(link.href);
-                const label = (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="size-1 bg-(--lime) transition-opacity duration-300"
-                      style={{ opacity: current ? 1 : 0 }}
-                    />
+            <nav aria-label="Main" className="nav-bar">
+              <SiteLink
+                href="/"
+                aria-label="Home"
+                className="justify-self-start"
+              >
+                <Brand />
+              </SiteLink>
+              <ul
+                ref={listRef}
+                className="relative flex items-center justify-center gap-1 @max-[1280px]/page:hidden"
+                onPointerLeave={(event) => isMouse(event) && setHovered(null)}
+              >
+                <span
+                  aria-hidden="true"
+                  className="nav-pill pointer-events-none absolute top-1/2 h-10 rounded-(--radius)"
+                  data-show={pill ? true : undefined}
+                  style={{ left: pill?.left ?? 0, width: pill?.width ?? 0 }}
+                />
+                {links.map((link, index) => {
+                  const current = isMenuActive(pathname, link);
+                  const dot = news && !hasMenu(link) && isChangelog(link.href);
+                  const label = (
                     <span className="relative">
                       <EText path={`links.${index}.label`} />
                       {dot && <NewDot />}
                     </span>
-                  </>
-                );
-                const itemClass =
-                  "relative flex h-10 items-center gap-1.5 rounded-full px-4 font-medium text-[16px] leading-[1.1]";
-                return (
-                  <li
+                  );
+                  const itemClass = "nav-link";
+                  return (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
+                      key={index}
+                      ref={(element) => {
+                        itemRefs.current[index] = element;
+                      }}
+                      onPointerEnter={(event) => {
+                        if (!isMouse(event)) return;
+                        setHovered(index);
+                        if (hasMenu(link)) showSoon(index);
+                        else if (active !== null) hideSoon();
+                      }}
+                    >
+                      {hasMenu(link) ? (
+                        <button
+                          type="button"
+                          ref={(element) => {
+                            triggerRefs.current[index] = element;
+                          }}
+                          aria-expanded={active === index}
+                          aria-controls={`${id}-menu-${index}`}
+                          data-current={current || undefined}
+                          className={itemClass}
+                          onClick={() => onTriggerClick(index)}
+                          onKeyDown={(event) => {
+                            if (event.key !== "ArrowDown") return;
+                            event.preventDefault();
+                            show(index);
+                            focusFirstItem(index);
+                          }}
+                        >
+                          {label}
+                          <ChevronDown
+                            aria-hidden="true"
+                            size={20}
+                            strokeWidth={1.75}
+                            className="nav-chevron"
+                          />
+                        </button>
+                      ) : (
+                        <SiteLink
+                          href={link.href ?? ""}
+                          aria-current={current ? "page" : undefined}
+                          data-current={current || undefined}
+                          className={itemClass}
+                        >
+                          {label}
+                        </SiteLink>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="flex items-center justify-end gap-3.5">
+                <span className="@max-[992px]/page:hidden">
+                  <ELink path="cta" variant="accent" />
+                </span>
+                <button
+                  type="button"
+                  aria-label={open ? "Close menu" : "Open menu"}
+                  aria-expanded={open}
+                  aria-controls={`${id}-drawer`}
+                  onClick={() => setOpen(!open)}
+                  className="nav-burger hidden @max-[1280px]/page:flex"
+                  data-open={open || undefined}
+                >
+                  <span aria-hidden="true" />
+                  <span aria-hidden="true" />
+                  <span aria-hidden="true" />
+                </button>
+              </div>
+            </nav>
+
+            {/* The desktop mega menu, a card under the bar. */}
+            <div
+              className="nav-panel inset-x-0 top-full overflow-hidden rounded-(--radius) bg-white text-(--neutral) @max-[1280px]/page:hidden"
+              data-open={menuOpen || undefined}
+              // In the editor's canvas it takes room, so the frame shows it.
+              style={{
+                position: fixed ? "absolute" : "relative",
+                height: menuOpen ? panelHeight : 0,
+              }}
+            >
+              {links.map((link, index) =>
+                hasMenu(link) ? (
+                  <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                     key={index}
+                    id={`${id}-menu-${index}`}
                     ref={(element) => {
-                      itemRefs.current[index] = element;
+                      contentRefs.current[index] = element;
                     }}
-                    onPointerEnter={(event) => {
-                      if (!isMouse(event)) return;
-                      setHovered(index);
-                      if (hasMenu(link)) showSoon(index);
-                      else if (active !== null) hideSoon();
-                    }}
-                  >
-                    {hasMenu(link) ? (
-                      <button
-                        type="button"
-                        ref={(element) => {
-                          triggerRefs.current[index] = element;
-                        }}
-                        aria-expanded={active === index}
-                        aria-controls={`${id}-menu-${index}`}
-                        className={itemClass}
-                        onClick={() => onTriggerClick(index)}
-                        onKeyDown={(event) => {
-                          if (event.key !== "ArrowDown") return;
-                          event.preventDefault();
-                          show(index);
-                          focusFirstItem(index);
-                        }}
-                      >
-                        {label}
-                        <ChevronDown
-                          aria-hidden="true"
-                          size={15}
-                          strokeWidth={2}
-                          className="transition-transform duration-300 ease-(--ease-tween)"
-                          style={{
-                            transform:
-                              active === index ? "rotate(180deg)" : undefined,
-                            opacity: 0.6,
-                          }}
-                        />
-                      </button>
-                    ) : (
-                      <SiteLink
-                        href={link.href ?? ""}
-                        aria-current={current ? "page" : undefined}
-                        className={itemClass}
-                      >
-                        {label}
-                      </SiteLink>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="flex items-center justify-end gap-3.5">
-              <span className="@max-[810px]/page:hidden">
-                <ELink path="cta" variant={light ? "light" : "dark"} />
-              </span>
-              <button
-                type="button"
-                aria-label={open ? "Close menu" : "Open menu"}
-                aria-expanded={open}
-                aria-controls={`${id}-drawer`}
-                onClick={() => setOpen(!open)}
-                className="hidden size-10 place-items-center rounded-full transition-colors duration-300 hover:bg-[#0d272c0d] @max-[1280px]/page:grid"
-              >
-                <span className="nav-burger" data-open={open || undefined}>
-                  {open ? <X size={24} /> : <Menu size={24} />}
-                </span>
-              </button>
-            </div>
-          </nav>
-
-          {/* The desktop mega menu. */}
-          <div
-            className="nav-panel inset-x-0 top-full overflow-hidden bg-white text-(--ink-2) @max-[1280px]/page:hidden"
-            data-open={menuOpen || undefined}
-            // In the editor's canvas it takes room, so the frame shows it.
-            style={{
-              position: fixed ? "absolute" : "relative",
-              height: menuOpen ? panelHeight : 0,
-            }}
-          >
-            {links.map((link, index) =>
-              hasMenu(link) ? (
-                <div
-                  // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
-                  key={index}
-                  id={`${id}-menu-${index}`}
-                  ref={(element) => {
-                    contentRefs.current[index] = element;
-                  }}
-                  className="nav-menu absolute inset-x-0 top-0"
-                  data-active={active === index || undefined}
-                  data-side={
-                    active === null || active === index
-                      ? undefined
-                      : index < active
-                        ? "before"
-                        : "after"
-                  }
-                  inert={active !== index}
-                >
-                  <MenuContent link={link} index={index} news={news} />
-                </div>
-              ) : null,
-            )}
-          </div>
-
-          {/* The phone and tablet drawer. */}
-          {open && (
-            <div
-              id={`${id}-drawer`}
-              className="nav-drawer hidden bg-white text-(--ink-2) @max-[1280px]/page:block"
-              style={
-                fixed
-                  ? {
-                      position: "fixed",
-                      inset: "var(--nav-h) 0 0 0",
-                      overflowY: "auto",
-                      overscrollBehavior: "contain",
+                    className="nav-menu absolute inset-x-0 top-0"
+                    data-active={active === index || undefined}
+                    data-side={
+                      active === null || active === index
+                        ? undefined
+                        : index < active
+                          ? "before"
+                          : "after"
                     }
-                  : undefined
-              }
-            >
-              <div className="site-wrap flex min-h-full flex-col pt-2 pb-10">
-                <ul>
-                  {links.map((link, index) => {
-                    const expanded = unfolded === index;
-                    const row = "nav-drawer-row border-(--line) border-b";
-                    const style = { "--i": index } as never;
-                    if (!hasMenu(link))
+                    inert={active !== index}
+                  >
+                    <MenuContent link={link} index={index} news={news} />
+                  </div>
+                ) : null,
+              )}
+            </div>
+
+            {/* The phone and tablet menu: a dark card under the bar. */}
+            {open && (
+              <div
+                id={`${id}-drawer`}
+                className="nav-drawer hidden rounded-(--radius) bg-(--secondary) text-(--off-white) @max-[1280px]/page:block"
+                style={
+                  fixed
+                    ? {
+                        position: "absolute",
+                        insetInline: 0,
+                        top: "calc(100% + 8px)",
+                        maxHeight: "calc(100dvh - var(--nav-space) - 16px)",
+                        overflowY: "auto",
+                        overscrollBehavior: "contain",
+                      }
+                    : { marginTop: 8 }
+                }
+              >
+                <div className="flex flex-col px-5 pt-1 pb-6">
+                  <ul>
+                    {links.map((link, index) => {
+                      const expanded = unfolded === index;
+                      const row = "nav-drawer-row border-[#ffffff1a] border-b";
+                      const style = { "--i": index } as never;
+                      if (!hasMenu(link))
+                        return (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
+                          <li key={index} className={row} style={style}>
+                            <SiteLink
+                              href={link.href ?? ""}
+                              className="t-h4 flex items-center gap-3 py-4"
+                            >
+                              {isActive(pathname, link.href) && <CurrentMark />}
+                              {link.label}
+                              {news && isChangelog(link.href) && <NewTag />}
+                            </SiteLink>
+                          </li>
+                        );
                       return (
                         // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                         <li key={index} className={row} style={style}>
-                          <SiteLink
-                            href={link.href ?? ""}
-                            className="t-h3 flex items-center gap-3 py-5"
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-controls={`${id}-fold-${index}`}
+                            onClick={() => setUnfolded(expanded ? null : index)}
+                            className="t-h4 flex w-full items-center gap-3 py-4 text-left"
                           >
-                            {isActive(pathname, link.href) && <CurrentMark />}
-                            {link.label}
-                            {news && isChangelog(link.href) && <NewTag />}
-                          </SiteLink>
-                        </li>
-                      );
-                    return (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
-                      <li key={index} className={row} style={style}>
-                        <button
-                          type="button"
-                          aria-expanded={expanded}
-                          aria-controls={`${id}-fold-${index}`}
-                          onClick={() => setUnfolded(expanded ? null : index)}
-                          className="t-h3 flex w-full items-center gap-3 py-5 text-left"
-                        >
-                          {isMenuActive(pathname, link) && <CurrentMark />}
-                          <span className="flex-1">{link.label}</span>
-                          <span
-                            aria-hidden="true"
-                            className="grid size-9 place-items-center rounded-full border border-(--line) transition-[transform,background-color,border-color] duration-400 ease-(--ease-tween)"
+                            {isMenuActive(pathname, link) && <CurrentMark />}
+                            <span className="flex-1">{link.label}</span>
+                            <span
+                              aria-hidden="true"
+                              className="grid size-9 place-items-center rounded-full border border-[#ffffff26] transition-[transform,background-color,border-color] duration-[400ms] ease-(--ease-out-quad)"
+                              style={{
+                                transform: expanded
+                                  ? "rotate(45deg)"
+                                  : undefined,
+                                background: expanded
+                                  ? "var(--primary)"
+                                  : undefined,
+                                borderColor: expanded
+                                  ? "var(--primary)"
+                                  : undefined,
+                              }}
+                            >
+                              <Plus size={18} />
+                            </span>
+                          </button>
+                          <div
+                            id={`${id}-fold-${index}`}
+                            className="grid transition-[grid-template-rows] duration-500 ease-(--ease-out-quad)"
                             style={{
-                              transform: expanded ? "rotate(45deg)" : undefined,
-                              background: expanded ? "var(--lime)" : undefined,
-                              borderColor: expanded ? "var(--lime)" : undefined,
+                              gridTemplateRows: expanded ? "1fr" : "0fr",
                             }}
+                            inert={!expanded}
                           >
-                            <Plus size={18} />
-                          </span>
-                        </button>
-                        <div
-                          id={`${id}-fold-${index}`}
-                          className="grid transition-[grid-template-rows] duration-500 ease-(--ease-tween)"
-                          style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}
-                          inert={!expanded}
-                        >
-                          <div className="overflow-hidden">
-                            {link.intro && (
-                              <p className="t-body max-w-[520px] pb-4 text-(--muted)">
-                                {link.intro}
-                              </p>
-                            )}
-                            <ul className="grid grid-cols-2 gap-1 pb-4 @max-[810px]/page:grid-cols-1">
-                              {(link.items ?? []).map((item, i) => (
-                                // biome-ignore lint/suspicious/noArrayIndexKey: items have no ids
-                                <li key={i}>
-                                  <SiteLink
-                                    href={item.href ?? ""}
-                                    className="flex items-center gap-3.5 rounded-[6px] py-2.5 pr-2 transition-colors active:bg-(--paper)"
-                                  >
-                                    <span className="grid size-10 shrink-0 place-items-center rounded-[4px] bg-(--paper)">
-                                      <FeatureIconView
-                                        name={item.icon ?? ""}
-                                        size={18}
-                                      />
-                                    </span>
-                                    <span className="min-w-0">
-                                      <span className="flex items-center gap-2 font-medium text-[16px] leading-[1.2]">
-                                        {item.label}
-                                        {news && isChangelog(item.href) && (
-                                          <NewTag />
+                            <div className="overflow-hidden">
+                              {link.intro && (
+                                <p className="t-body max-w-[520px] pb-4 text-(--light-text)">
+                                  {link.intro}
+                                </p>
+                              )}
+                              <ul className="grid grid-cols-2 gap-1 pb-4 @max-[810px]/page:grid-cols-1">
+                                {(link.items ?? []).map((item, i) => (
+                                  // biome-ignore lint/suspicious/noArrayIndexKey: items have no ids
+                                  <li key={i}>
+                                    <SiteLink
+                                      href={item.href ?? ""}
+                                      className="flex items-center gap-3.5 rounded-(--radius) py-2.5 pr-2 transition-colors active:bg-[#ffffff0d]"
+                                    >
+                                      <span className="grid size-10 shrink-0 place-items-center rounded-(--radius) bg-[#ffffff0f] text-(--off-white)">
+                                        <FeatureIconView
+                                          name={item.icon ?? ""}
+                                          size={18}
+                                        />
+                                      </span>
+                                      <span className="min-w-0">
+                                        <span className="t-h6 flex items-center gap-2 leading-[1.35]">
+                                          {item.label}
+                                          {news && isChangelog(item.href) && (
+                                            <NewTag />
+                                          )}
+                                        </span>
+                                        {item.text && (
+                                          <span className="t-sm mt-0.5 block text-(--light-text)">
+                                            {item.text}
+                                          </span>
                                         )}
                                       </span>
-                                      {item.text && (
-                                        <span className="t-sm mt-0.5 block text-(--muted)">
-                                          {item.text}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </SiteLink>
-                                </li>
-                              ))}
-                            </ul>
-                            {link.feature?.title && (
-                              <SiteLink
-                                href={link.feature.href ?? ""}
-                                className="mb-4 flex items-center gap-4 rounded-[6px] bg-(--deep) p-2.5 pr-4 text-white @min-[810px]/page:max-w-[480px]"
-                              >
-                                {link.feature.image?.src && (
-                                  <img
-                                    src={link.feature.image.src}
-                                    alt={link.feature.image.alt ?? ""}
-                                    loading="lazy"
-                                    className="size-[72px] shrink-0 rounded-[4px] object-cover"
-                                  />
-                                )}
-                                <span className="min-w-0 flex-1">
-                                  {link.feature.tag && (
-                                    <span className="t-tag font-medium text-(--lime)">
-                                      {link.feature.tag}
-                                    </span>
+                                    </SiteLink>
+                                  </li>
+                                ))}
+                              </ul>
+                              {link.feature?.title && (
+                                <SiteLink
+                                  href={link.feature.href ?? ""}
+                                  className="mb-4 flex items-center gap-4 rounded-(--radius) bg-(--neutral) p-2.5 pr-4 text-(--off-white) @min-[810px]/page:max-w-[480px]"
+                                >
+                                  {link.feature.image?.src && (
+                                    <img
+                                      src={link.feature.image.src}
+                                      alt={link.feature.image.alt ?? ""}
+                                      loading="lazy"
+                                      className="size-[72px] shrink-0 rounded-(--radius) object-cover"
+                                    />
                                   )}
-                                  <span className="mt-1 block font-medium text-[16px] leading-[1.2]">
-                                    {link.feature.title}
+                                  <span className="min-w-0 flex-1">
+                                    {link.feature.tag && (
+                                      <span className="t-tag text-(--primary)">
+                                        {link.feature.tag}
+                                      </span>
+                                    )}
+                                    <span className="t-h6 mt-1 block leading-[1.35]">
+                                      {link.feature.title}
+                                    </span>
                                   </span>
-                                </span>
-                                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-(--lime) text-(--ink-2)">
+                                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-(--primary) text-(--off-white)">
+                                    <Glyph name="arrowUpRight" size={14} />
+                                  </span>
+                                </SiteLink>
+                              )}
+                              {link.href && link.more && (
+                                <SiteLink
+                                  href={link.href}
+                                  className="t-btn mb-6 inline-flex items-center gap-2 text-(--primary)"
+                                >
+                                  {link.more}
                                   <Glyph name="arrowUpRight" size={14} />
-                                </span>
-                              </SiteLink>
-                            )}
-                            {link.href && link.more && (
-                              <SiteLink
-                                href={link.href}
-                                className="t-btn mb-6 inline-flex items-center gap-2"
-                              >
-                                {link.more}
-                                <Glyph name="arrowUpRight" size={14} />
-                              </SiteLink>
-                            )}
+                                </SiteLink>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {/* The bar shows the button from 810px up. */}
-                <div
-                  className="nav-drawer-row mt-auto pt-10 @min-[810px]/page:hidden [&>a]:w-full [&>a]:justify-center"
-                  style={{ "--i": links.length } as never}
-                >
-                  <ELink path="cta" variant="dark" />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {/* The bar shows the button from 992px up. */}
+                  <div
+                    className="nav-drawer-row mt-6 @min-[992px]/page:hidden [&>a]:w-full [&>a]:justify-center"
+                    style={{ "--i": links.length } as never}
+                  >
+                    <ELink path="cta" variant="accent" />
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </Block>
       {/* On pages without a dark hero the content starts below the bar. */}
       {fixed && nav === "light" && (
-        <div aria-hidden="true" className="h-[98px] @max-[810px]/page:h-20" />
+        <div aria-hidden="true" style={{ height: "var(--nav-space)" }} />
       )}
     </>
   );

@@ -1,15 +1,19 @@
 /*
- * Comparison pages (PRD 37): "X vs Y" as a feature matrix with honest
- * verdicts per row and who should pick which, and "alternatives to Y" as a
- * ranked list with what each option is best for. Both stay whole in the
- * editor (no preset): the matrix filters itself on the published page.
+ * Comparison pages (PRD 37), in the reference's pricing-page language:
+ * "X vs Y" as a feature matrix whose two columns are plan cards (ours
+ * near-black, theirs whitesmoke) with honest verdicts per row and who should
+ * pick which, and "alternatives to Y" as ranked plan cards with what each
+ * option is best for. Both stay whole in the editor (no preset): the matrix
+ * filters itself on the published page.
  */
 import { Check, Minus, X } from "lucide-react";
 import { useState } from "react";
+import type { Tone } from "../kit/brand";
 import { ELink, EText, Reveal, useEditing } from "../kit/editable";
 import type { Field } from "../kit/fields";
-import { defineBlock, Kicker } from "../kit/ui";
-import { Chip, cx, Frame, PAD_Y, Section, WRAP } from "./pages/shared";
+import { defineBlock } from "../kit/ui";
+import { Section } from "./pages/shared";
+import { MarketingHead } from "./solutions";
 
 type Verdict = "yes" | "partly" | "no";
 const verdictOptions: [Verdict, string][] = [
@@ -80,20 +84,7 @@ export function tally(rows: Row[]) {
 function Mark({ verdict }: { verdict: Verdict }) {
   const Icon = { yes: Check, partly: Minus, no: X }[verdict];
   return (
-    <span
-      aria-hidden
-      className="grid size-7 shrink-0 place-items-center rounded-full"
-      style={
-        verdict === "yes"
-          ? { background: "var(--lime)", color: "var(--ink)" }
-          : verdict === "partly"
-            ? { background: "var(--fog)", color: "var(--ink)" }
-            : {
-                boxShadow: "inset 0 0 0 1px var(--line)",
-                color: "var(--muted)",
-              }
-      }
-    >
+    <span aria-hidden className="mk-mark" data-verdict={verdict}>
       <Icon size={15} strokeWidth={2.5} />
     </span>
   );
@@ -104,22 +95,17 @@ function Cell({
   side,
   verdict,
   text,
-  ours,
 }: {
   base: string;
   side: "us" | "them";
   verdict: Verdict;
   /** Custom words for the verdict, like "You write it". */
   text?: string;
-  ours?: boolean;
 }) {
   const editing = useEditing();
   const label = verdictOptions.find(([value]) => value === verdict)?.[1];
   return (
-    <td
-      className="flex items-center gap-3 px-6 py-5 @max-[810px]/page:px-4 @max-[810px]/page:py-4"
-      style={{ background: ours ? "var(--mint)" : "#fff" }}
-    >
+    <td data-side={side}>
       <Mark verdict={verdict} />
       {editing || text ? (
         <>
@@ -137,6 +123,9 @@ function Cell({
   );
 }
 
+/** The pricing page's card fills: ours near-black, the others pastel. */
+const planTones: Tone[] = ["mint", "rose", "sky", "lemon", "peach", "lilac"];
+
 function ComparisonView({
   us = "Us",
   them = "Them",
@@ -152,33 +141,17 @@ function ComparisonView({
       ({ row }) =>
         editing || !onlyDiff || verdictOf(row.us) !== verdictOf(row.them),
     );
-  const head =
-    "t-sm px-6 py-4 text-left font-medium @max-[810px]/page:px-4 @max-[810px]/page:py-3";
   const choices: [boolean, string][] = [
     [false, `All ${rows.length}`],
     [true, `Where they differ (${counts.differ})`],
   ];
 
   return (
-    <Section className="bg-white">
-      <div className={cx(WRAP, PAD_Y)}>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-6">
-          <div className="flex max-w-[760px] flex-col gap-5">
-            <Kicker path="kicker" />
-            <EText path="title" as="h2" multiline className="t-h2" />
-            <EText
-              path="text"
-              as="p"
-              multiline
-              className="t-lg"
-              style={{ color: "var(--muted)" }}
-            />
-          </div>
+    <Section className="mk-section bg-white">
+      <div className="site-wrap">
+        <MarketingHead>
           {!editing && counts.differ > 0 && counts.differ < rows.length && (
-            <fieldset
-              className="flex justify-self-end rounded-full p-1 @max-[810px]/page:justify-self-start"
-              style={{ boxShadow: "inset 0 0 0 1px var(--line)" }}
-            >
+            <fieldset className="mk-switch">
               <legend className="sr-only">Rows to show</legend>
               {choices.map(([value, label]) => (
                 <button
@@ -186,121 +159,103 @@ function ComparisonView({
                   type="button"
                   aria-pressed={onlyDiff === value}
                   onClick={() => setOnlyDiff(value)}
-                  className="t-sm rounded-full px-4 py-2 transition-colors"
-                  style={
-                    onlyDiff === value
-                      ? { background: "var(--deep)", color: "#fff" }
-                      : { color: "var(--muted)" }
-                  }
+                  className="t-h6"
                 >
                   {label}
                 </button>
               ))}
             </fieldset>
           )}
-        </div>
+        </MarketingHead>
 
-        <Reveal className="mt-12 @max-[810px]/page:mt-8">
-          <Frame>
-            <table
-              aria-label={`${us} compared with ${them}`}
-              className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-[2px] @max-[810px]/page:grid-cols-2"
-            >
-              <thead className="contents">
-                <tr className="contents">
-                  <th
-                    scope="col"
-                    className={cx(head, "bg-white @max-[810px]/page:hidden")}
-                    style={{ color: "var(--muted)" }}
-                  >
-                    Feature
-                  </th>
-                  <th
-                    scope="col"
-                    className={cx(head, "rounded-t-[2px]")}
-                    style={{ background: "var(--deep)", color: "var(--lime)" }}
-                  >
-                    <EText path="us" placeholder="Us" />
-                  </th>
-                  <th
-                    scope="col"
-                    className={cx(head, "rounded-t-[2px] bg-white")}
-                    style={{ color: "var(--ink)" }}
-                  >
-                    <EText path="them" placeholder="Them" />
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="contents">
-                {visible.map(({ row, index }) => {
-                  const base = `rows.${index}`;
-                  return (
-                    <tr key={base} className="contents">
-                      <th
-                        scope="row"
-                        className="flex flex-col justify-center gap-1 bg-white px-6 py-5 text-left font-normal @max-[810px]/page:col-span-2 @max-[810px]/page:px-4 @max-[810px]/page:pt-4 @max-[810px]/page:pb-2"
-                      >
-                        <EText
-                          path={`${base}.feature`}
-                          className="t-body font-medium"
-                        />
-                        <EText
-                          path={`${base}.note`}
-                          as="p"
-                          multiline
-                          className="t-sm"
-                          placeholder="Add a note"
-                          style={{ color: "var(--muted)" }}
-                        />
-                      </th>
-                      <Cell
-                        base={base}
-                        side="us"
-                        verdict={verdictOf(row.us)}
-                        text={row.usText}
-                        ours
+        <Reveal>
+          <table
+            aria-label={`${us} compared with ${them}`}
+            className="mk-matrix"
+          >
+            <thead className="contents">
+              <tr className="contents">
+                <th scope="col" data-feature="" className="t-h6">
+                  <span style={{ color: "var(--disable)" }}>Feature</span>
+                </th>
+                <th scope="col" data-side="us">
+                  <EText path="us" placeholder="Us" className="t-h4" />
+                </th>
+                <th scope="col" data-side="them">
+                  <EText path="them" placeholder="Them" className="t-h4" />
+                </th>
+              </tr>
+            </thead>
+            <tbody className="contents">
+              {visible.map(({ row, index }) => {
+                const base = `rows.${index}`;
+                return (
+                  <tr key={base} className="contents">
+                    <th scope="row" data-feature="">
+                      <EText path={`${base}.feature`} className="t-h6" />
+                      <EText
+                        path={`${base}.note`}
+                        as="p"
+                        multiline
+                        className="t-body"
+                        placeholder="Add a note"
                       />
-                      <Cell
-                        base={base}
-                        side="them"
-                        verdict={verdictOf(row.them)}
-                        text={row.themText}
-                      />
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </Frame>
+                    </th>
+                    <Cell
+                      base={base}
+                      side="us"
+                      verdict={verdictOf(row.us)}
+                      text={row.usText}
+                    />
+                    <Cell
+                      base={base}
+                      side="them"
+                      verdict={verdictOf(row.them)}
+                      text={row.themText}
+                    />
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </Reveal>
         {!editing && onlyDiff && (
-          <p className="t-sm mt-4" style={{ color: "var(--muted)" }}>
+          <p
+            className="t-body mt-6 text-center"
+            style={{ color: "var(--disable)" }}
+          >
             {differSummary(us, them, counts, rows.length)}
           </p>
         )}
 
         {picks.length > 0 && (
-          <div className="mt-12 grid grid-cols-2 gap-5 @max-[810px]/page:mt-8 @max-[810px]/page:grid-cols-1">
+          <div className="mk-plans mt-(--global-gap)" data-count={picks.length}>
             {picks.map((_, i) => (
               <Reveal
                 // biome-ignore lint/suspicious/noArrayIndexKey: picks have no ids
                 key={i}
-                delay={i * 0.08}
-                className="flex flex-col gap-3 rounded-[4px] p-8 @max-[810px]/page:p-6"
-                style={
-                  i === 0
-                    ? { background: "var(--deep)", color: "#fff" }
-                    : { background: "var(--paper)", color: "var(--ink)" }
-                }
+                delay={i * 0.1}
+                className="flex"
               >
-                <EText path={`picks.${i}.title`} as="h3" className="t-h5" />
-                <EText
-                  path={`picks.${i}.text`}
-                  as="p"
-                  multiline
-                  className="t-body"
-                  style={{ color: i === 0 ? "#ffffffb3" : "var(--muted)" }}
-                />
+                <div
+                  className="mk-plan w-full"
+                  data-plan={i === 0 ? "dark" : undefined}
+                  style={{
+                    background: i === 0 ? "var(--neutral)" : "var(--rose)",
+                  }}
+                >
+                  <div className="mk-plan-part">
+                    <EText path={`picks.${i}.title`} as="h3" className="t-h4" />
+                  </div>
+                  <div className="mk-plan-part">
+                    <EText
+                      path={`picks.${i}.text`}
+                      as="p"
+                      multiline
+                      className="t-lg mk-plan-text"
+                    />
+                  </div>
+                </div>
               </Reveal>
             ))}
           </div>
@@ -366,76 +321,73 @@ export type AlternativesProps = {
 };
 
 function AlternativesView({ items = [] }: AlternativesProps) {
+  let pastel = 0;
   return (
-    <Section className="bg-white">
-      <div className={cx(WRAP, PAD_Y)}>
-        <div className="flex max-w-[760px] flex-col gap-5">
-          <Kicker path="kicker" />
-          <EText path="title" as="h2" multiline className="t-h2" />
-          <EText
-            path="text"
-            as="p"
-            multiline
-            className="t-lg"
-            style={{ color: "var(--muted)" }}
-          />
-        </div>
-        <Reveal className="mt-12 @max-[810px]/page:mt-8">
-          <Frame>
-            <ol className="flex flex-col gap-[2px]">
-              {items.map((item, i) => (
-                <li
-                  // biome-ignore lint/suspicious/noArrayIndexKey: options have no ids
-                  key={i}
-                  className="grid grid-cols-[72px_minmax(0,1fr)_minmax(0,1.3fr)] items-start gap-x-8 gap-y-3 rounded-[2px] px-6 py-8 @max-[1280px]/page:grid-cols-[56px_minmax(0,1fr)] @max-[810px]/page:grid-cols-1 @max-[810px]/page:px-5 @max-[810px]/page:py-6"
-                  style={{ background: item.ours ? "var(--mint)" : "#fff" }}
+    <Section className="mk-section bg-white">
+      <div className="site-wrap">
+        <MarketingHead />
+        <ol className="mk-plans" data-count={items.length === 4 ? 2 : 3}>
+          {items.map((item, i) => {
+            const fill = item.ours
+              ? undefined
+              : planTones[pastel++ % planTones.length];
+            return (
+              <Reveal
+                as="li"
+                // biome-ignore lint/suspicious/noArrayIndexKey: options have no ids
+                key={i}
+                delay={0.1 * (i % 3)}
+                className="flex"
+              >
+                <div
+                  className="mk-plan w-full"
+                  data-plan={item.ours ? "dark" : undefined}
+                  style={{
+                    background: fill ? `var(--${fill})` : "var(--neutral)",
+                  }}
                 >
-                  <span
-                    aria-hidden
-                    className="t-h4 tabular-nums @max-[810px]/page:hidden"
-                    style={{ color: item.ours ? "var(--ink)" : "var(--fog)" }}
-                  >
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <div className="flex flex-col items-start gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <EText
-                        path={`items.${i}.name`}
-                        as="h3"
-                        className="t-h4"
-                      />
+                  <div className="mk-plan-part">
+                    <div className="mk-plan-head">
+                      <span
+                        aria-hidden
+                        className="t-h6 tabular-nums"
+                        style={{
+                          color: item.ours
+                            ? "var(--light-text)"
+                            : "var(--disable)",
+                        }}
+                      >
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
                       {item.ours && (
-                        <span
-                          className="t-tag rounded-[1px] px-1.5 py-1 leading-[1.2]"
-                          style={{
-                            background: "var(--lime)",
-                            color: "var(--ink)",
-                          }}
-                        >
-                          That's us
-                        </span>
+                        <span className="t-h6 mk-tag">That's us</span>
                       )}
                     </div>
-                    <Chip path={`items.${i}.bestFor`} />
+                    <EText path={`items.${i}.name`} as="h3" className="t-h4" />
+                    <EText
+                      path={`items.${i}.bestFor`}
+                      as="p"
+                      className="t-body mk-plan-sub"
+                    />
                   </div>
-                  <div className="flex flex-col items-start gap-4 @max-[1280px]/page:col-start-2 @max-[810px]/page:col-start-1">
+                  <div className="mk-plan-part">
                     <EText
                       path={`items.${i}.text`}
                       as="p"
                       multiline
-                      className="t-body"
-                      style={{ color: "var(--muted)" }}
+                      className="t-body mk-plan-text"
                     />
                     <ELink
                       path={`items.${i}.link`}
-                      className="t-body font-medium underline underline-offset-4"
+                      variant={item.ours ? "accent" : "dark"}
+                      className="mk-btn"
                     />
                   </div>
-                </li>
-              ))}
-            </ol>
-          </Frame>
-        </Reveal>
+                </div>
+              </Reveal>
+            );
+          })}
+        </ol>
       </div>
     </Section>
   );

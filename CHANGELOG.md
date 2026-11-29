@@ -2,6 +2,22 @@
 
 ## 2026-11-29
 
+### A new look for the whole public site · Improved
+- Every public page has a new design: near-black bands, an orange accent, tall Tanker
+  capitals for headings and Inter for text, pastel cards, and motion that slides, grows and
+  wipes in as you scroll.
+- The home page is rebuilt around seven bands: the hero, from clone to live product, the
+  modules inside, why build on it, the open-source stack, notes from building it, and answers
+  to the questions people ask before they build.
+- The header is a floating dark bar that keeps the mega menu; the footer is a set of dark cards
+  over the site's name.
+- Inner pages open with the same dark band, and the pricing, about, contact, blog, guides,
+  changelog, docs, answers, tools and comparison pages follow the new style.
+- Share cards for links on social media use the new look too.
+- In the page editor, every section keeps its fields, colours and motion, the Insert tab adds
+  the new blocks with their starting content, and the image picker has the new pictures.
+- Titles typed over two lines now break the same way on the published page as in the editor.
+
 ### Build your own forms, put them on any page and work the answers (PRD 73) · New
 - Admin → Forms builds any form: contact, lead capture, demo requests, job applications,
   feedback with NPS, RSVPs. Start from one of seven templates or a blank form.

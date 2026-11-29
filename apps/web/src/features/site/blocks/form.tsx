@@ -10,7 +10,7 @@ import { formOptions, publicFormOptions } from "../../forms/api";
 import { FormRenderer } from "../../forms/renderer";
 import { EText, Reveal, useEditing } from "../kit/editable";
 import { defineBlock, Kicker } from "../kit/ui";
-import { cx, Frame, PAD_Y, Section, WRAP } from "./pages/shared";
+import { cx, PAD_Y, Section, WRAP } from "./pages/shared";
 
 export type FormBlockProps = {
   /** A form from Admin → Forms. */
@@ -164,15 +164,13 @@ function FormView({
       <div className={cx(WRAP, PAD_Y)}>
         {layout === "card" ? (
           <Reveal className="mx-auto max-w-[720px]">
-            <Frame dark={dark}>
-              <div
-                className="flex flex-col gap-10 rounded-[2px] p-12 @max-[1280px]/page:p-8 @max-[810px]/page:gap-8 @max-[810px]/page:p-6"
-                style={{ background: dark ? "var(--ink-2)" : "#fff" }}
-              >
-                {heading}
-                {form}
-              </div>
-            </Frame>
+            <div
+              className="flex flex-col gap-10 rounded-(--radius) p-12 @max-[1280px]/page:p-8 @max-[810px]/page:gap-8 @max-[810px]/page:p-6"
+              style={{ background: dark ? "var(--ink-2)" : "#fff" }}
+            >
+              {heading}
+              {form}
+            </div>
           </Reveal>
         ) : (
           <Reveal className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start gap-16 @max-[1280px]/page:gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-8">

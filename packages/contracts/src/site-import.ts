@@ -83,15 +83,26 @@ const icon = z
   .optional()
   .describe(`One of: ${importIconNames.join(", ")}`);
 
-// What each PageHero variant shows (presets/page-hero.ts).
+// The pastel card fills (site kit brand.tsx).
+const cardTones = [
+  "sky",
+  "mint",
+  "rose",
+  "lemon",
+  "peach",
+  "pink",
+  "leaf",
+  "ice",
+  "apricot",
+  "pistachio",
+  "lilac",
+  "sand",
+  "cyan",
+  "card",
+  "dark",
+] as const;
+// PageHero's older layouts; every one now draws the same dark band.
 const heroVariants = ["plain", "center", "story", "split", "kicker"] as const;
-const heroShows = {
-  plain: ["title"],
-  center: ["image", "title", "compact"],
-  story: ["image", "title", "label", "text"],
-  split: ["image", "title", "text", "note"],
-  kicker: ["image", "kicker", "title", "text", "cta"],
-} as const satisfies Record<(typeof heroVariants)[number], readonly string[]>;
 
 type ImportBlock = {
   /** What the block is for, so the agent can pick it. */
@@ -103,39 +114,20 @@ type ImportBlock = {
 /** The blocks an imported page is built from, with their props and examples. */
 export const importBlocks = {
   PageHero: {
-    about: `The page's opening band. Each variant shows only some props: ${Object.entries(
-      heroShows,
-    )
-      .map(([variant, keys]) => `${variant} (${keys.join(", ")})`)
-      .join(
-        "; ",
-      )}. 'plain' is white; the others are dark over the image. Put text a variant doesn't show in the next section (IntroStatement).`,
+    about:
+      "The page's opening band: near-black, with an optional kicker line, the title, a line of text and a button, centred. An image, if given, sits behind it under a dark shade. Put anything longer in the next section (IntroStatement).",
     props: z
       .object({
-        variant: z.enum(heroVariants),
-        compact: z.boolean().optional(),
+        /** Accepted from older calls; the band looks the same for each. */
+        variant: z.enum(heroVariants).optional(),
         image,
         kicker: short(80),
         title: short(),
-        label: short(80),
         text: long(600),
-        note: short(),
         cta: link,
       })
-      .strict()
-      .superRefine((props, ctx) => {
-        // A prop the variant doesn't show would be lost without a word.
-        const shows: readonly string[] = heroShows[props.variant];
-        for (const key of Object.keys(props))
-          if (key !== "variant" && !shows.includes(key))
-            ctx.addIssue({
-              code: "custom",
-              path: [key],
-              message: `The ${props.variant} variant doesn't show ${key}; it shows ${shows.join(", ")}. Pick another variant or move it to the next section.`,
-            });
-      }),
+      .strict(),
     example: {
-      variant: "kicker",
       image: { src: "https://old-site.example/hero.jpg", alt: "Our team" },
       kicker: "Pricing",
       title: "Pricing that grows with you",
@@ -287,19 +279,20 @@ export const importBlocks = {
     },
   },
   Testimonials: {
-    about: "Quotes from customers, one at a time, with who said them.",
+    about:
+      "A row of pastel cards, each a short answer under the question it answers, with where the answer comes from and a link to it.",
     props: z
       .object({
-        tone: z.enum(["light", "dark"]).optional(),
         title: short(400),
-        text: long(600),
         items: list(
           z
             .object({
               quote: long(1000),
               question: short(),
               source: short(),
+              href: href.optional(),
               icon,
+              tone: z.enum(cardTones).optional(),
             })
             .strict(),
           blockListLimits.Testimonials.items,
@@ -307,8 +300,16 @@ export const importBlocks = {
       })
       .strict(),
     example: {
-      title: "What customers say",
-      items: [{ quote: "We launched in a week.", source: "Sam Lee, Acme" }],
+      title: "Asked before you buy",
+      items: [
+        {
+          question: "Can I cancel any time?",
+          quote: "Yes. Plans run month to month.",
+          source: "From the FAQs",
+          href: "/faq",
+          tone: "sky",
+        },
+      ],
     },
   },
   LogoWall: {
@@ -446,8 +447,15 @@ export const importBlocks = {
     },
   },
   LetsTalk: {
-    about: "A closing band with a big title, an image and one button.",
-    props: z.object({ image, title: short(400), cta: link }).strict(),
+    about:
+      "A closing card with a big title and one button: dark on near-black, or pale sky on white.",
+    props: z
+      .object({
+        title: short(400),
+        cta: link,
+        tone: z.enum(["dark", "sky"]).optional(),
+      })
+      .strict(),
     example: {
       title: "Let's talk",
       cta: { label: "Contact us", href: "/contact" },
@@ -595,11 +603,11 @@ export const importPageInputSchema = z
   });
 export type ImportPageInput = z.infer<typeof importPageInputSchema>;
 
-/** The header over a dark hero, else on white. */
+/** The header over a dark first band (a hero or legal text), else on white. */
 export function importNav(input: Pick<ImportPageInput, "nav" | "sections">) {
   if (input.nav) return input.nav;
-  const first = input.sections[0];
-  return first?.block === "PageHero" && first.props.variant !== "plain"
+  const first = input.sections[0]?.block;
+  return first === "PageHero" || first === "LegalText"
     ? "transparent"
     : "light";
 }

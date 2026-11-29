@@ -24,7 +24,7 @@ export function EmailResultButton({
   return (
     <button
       type="button"
-      className="tools-copy t-sm"
+      className="tools-copy"
       aria-expanded={open}
       aria-controls={open ? controls : undefined}
       onClick={onToggle}
@@ -64,10 +64,11 @@ export function EmailResultForm({
     return "sent" as const;
   }
   return (
-    <div id={id} className="aud-in mt-5 max-w-[560px]">
+    <div id={id} className="aud-in tools-email">
       <EmailForm
         tone="light"
         layout="pill"
+        className="mk-news-form mk-news-form-light mk-news-form-start"
         editing={false}
         label="Email address for your result"
         buttonText="Send it"
@@ -80,18 +81,9 @@ export function EmailResultForm({
           </>
         )}
         extra={
-          <label
-            htmlFor={optIn}
-            className="mt-4 flex cursor-pointer items-start gap-2.5"
-          >
-            <input
-              id={optIn}
-              type="checkbox"
-              name="optIn"
-              value="yes"
-              className="mt-[3px] size-4 flex-none rounded-[2px] accent-[color:var(--ink-2)]"
-            />
-            <span className="t-sm text-(--muted)">{consentLine}</span>
+          <label htmlFor={optIn} className="tools-email-check">
+            <input id={optIn} type="checkbox" name="optIn" value="yes" />
+            <span className="t-sm">{consentLine}</span>
           </label>
         }
       />

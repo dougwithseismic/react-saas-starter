@@ -1,0 +1,194 @@
+/*
+ * The footer, measured from the Brandfluencer template: four
+ * #1e1e1e cards on near-black (three link columns, then the signup card over
+ * the social tiles), the wordmark at a fifth of its strength, and the legal
+ * line centred under it. Sizes follow the reference's tiers.
+ */
+@layer components {
+  .site-footer {
+    background: var(--neutral);
+    padding-block: var(--global-gap) 64px;
+  }
+
+  .site-footer-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .site-footer-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .site-footer-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    height: 100%;
+    padding: 24px;
+    border: 1px solid var(--dark-text);
+    border-radius: var(--radius);
+    background: var(--secondary);
+  }
+  .site-footer-wrap > .site-footer-card {
+    height: auto;
+  }
+
+  .site-footer-name {
+    color: var(--off-white);
+  }
+
+  .site-footer-menu {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .site-footer-link,
+  .site-footer-legal {
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--silver);
+  }
+  .site-footer-link {
+    transition: color 0.4s;
+  }
+  .site-footer-link:hover {
+    color: var(--primary);
+  }
+
+  .site-footer-socials {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .site-footer-social {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 64px;
+    border-radius: var(--radius);
+    background: var(--secondary);
+    color: var(--light-text);
+    transition:
+      color 0.4s,
+      background-color 0.4s;
+  }
+  .site-footer-social:hover {
+    background: var(--primary);
+    color: var(--off-white);
+  }
+  .site-footer-social svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .site-footer-mark {
+    margin-block: 40px;
+    color: #fff;
+    opacity: 0.2;
+  }
+
+  .site-footer-legal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    row-gap: 8px;
+    text-align: center;
+  }
+  .site-footer-dot {
+    width: 4px;
+    height: 4px;
+    margin-inline: 8px;
+    border-radius: 4px;
+    background: var(--light-text);
+  }
+  .site-footer-languages {
+    margin-left: 24px;
+  }
+
+  @container page (min-width: 1440px) {
+    .site-footer {
+      padding-bottom: 72px;
+    }
+    .site-footer-card {
+      padding: 28px;
+    }
+  }
+  @container page (min-width: 1920px) {
+    .site-footer {
+      padding-bottom: 80px;
+    }
+    .site-footer-card {
+      padding: 32px;
+    }
+    .site-footer-social {
+      height: 72px;
+    }
+    .site-footer-social svg {
+      width: 40px;
+      height: 40px;
+    }
+    .site-footer-legal {
+      font-size: 16px;
+    }
+  }
+  @container page (max-width: 991.98px) {
+    .site-footer {
+      padding-bottom: 48px;
+    }
+    .site-footer-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .site-footer-mark {
+      margin-block: 32px;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .site-footer {
+      padding-bottom: 32px;
+    }
+    .site-footer-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .site-footer-mark {
+      margin-block: 24px;
+    }
+    .site-footer-link,
+    .site-footer-legal {
+      font-size: 16px;
+    }
+    .site-footer-languages {
+      flex-basis: 100%;
+      justify-content: center;
+      margin-left: 0;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .site-footer-grid,
+    .site-footer-wrap,
+    .site-footer-socials {
+      gap: 16px;
+    }
+    .site-footer-card {
+      gap: 16px;
+    }
+    .site-footer-name {
+      font-size: 18px;
+      line-height: 1.6;
+    }
+    .site-footer-social {
+      height: 48px;
+    }
+    .site-footer-social svg {
+      width: 24px;
+      height: 24px;
+    }
+  }
+}

@@ -125,8 +125,9 @@ test("the template's pricing cards name their plans and agree with billing.ts", 
 });
 
 test("template text names plan facts as tokens, filled in for readers", () => {
-  const home = template("home");
-  const faq = Object.values(home).find(
+  // The questions row lives on the pricing page (and features and partners).
+  const pricing = template("pricing");
+  const faq = Object.values(pricing).find(
     (node) => node.type.resolvedName === "FaqList",
   );
   const items = (faq?.props.items ?? []) as { answer: string }[];
@@ -135,7 +136,7 @@ test("template text names plan facts as tokens, filled in for readers", () => {
     answer,
     "Free at {plan.free.price}, Pro at {plan.pro.price} and Team at {plan.team.price}, as an example. You change their names, prices and limits in one file.",
   );
-  const text = pageText(home as never);
+  const text = pageText(pricing as never);
   assert.match(
     text,
     /Free at \$0, Pro at \$19 a month and Team at \$10 a seat a month, as an example\./,
@@ -143,7 +144,7 @@ test("template text names plan facts as tokens, filled in for readers", () => {
   assert.doesNotMatch(text, /\{plans?\./);
   // Translators get the token itself, to keep.
   assert.ok(
-    textFields(home as never).some((field) =>
+    textFields(pricing as never).some((field) =>
       field.text.includes("{plan.team.price}"),
     ),
   );

@@ -1351,7 +1351,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
     const titleOf = (content: PageContent | null | undefined) =>
       Object.values(content ?? {}).find((node) =>
         /Hero$/.test(node.type.resolvedName),
-      )?.props as { title?: string; primary?: { label?: string } } | undefined;
+      )?.props as { title?: string } | undefined;
     const sharper = await newExperiment({
       name: "Sharper headline",
       kind: "block",
@@ -1362,6 +1362,12 @@ test("experiments assign visitors, count goals, report and apply winners", {
     const [, sharperB] = sharper.variants;
     assert.equal(sharper.variants[0]?.content, null);
     assert.equal(titleOf(sharperB?.content)?.title, "Ship it this week");
+    // The home hero is a search box, so the page's main button is the first
+    // one down the page: the "Let's talk" under the stack's logos.
+    const ctaOf = (content: PageContent | null | undefined) =>
+      Object.values(content ?? {}).find(
+        (node) => node.type.resolvedName === "LogoWall",
+      )?.props as { cta?: { label?: string; href?: string } } | undefined;
     const button = await newExperiment({
       name: "Button label",
       kind: "page",
@@ -1369,10 +1375,10 @@ test("experiments assign visitors, count goals, report and apply winners", {
       goal: { type: "signup" },
       template: { id: "cta", text: "Try it free" },
     });
-    assert.equal(
-      titleOf(button.variants[1]?.content)?.primary?.label,
-      "Try it free",
-    );
+    assert.deepEqual(ctaOf(button.variants[1]?.content)?.cta, {
+      label: "Try it free",
+      href: "/contact",
+    });
     const buttonDetail = await ok<{ kind: string; goal: unknown }>(
       await call("GET", `/api/admin/experiments/${button.id}`, {
         cookie: admin.cookie,
@@ -1384,7 +1390,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
       type: "events",
       match: "any",
       events: [
-        { name: "link_clicked", filter: { op: "equals", value: "/sign-up" } },
+        { name: "link_clicked", filter: { op: "equals", value: "/contact" } },
       ],
     });
     // The home page has no pricing plans, so that template is refused.

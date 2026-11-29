@@ -1,8 +1,10 @@
 /*
  * Article (PRD 39): a guide, post or case study written as Markdown in the
- * page editor. The body renders with the answers' renderer (no raw HTML), on
- * the server like every block. Two or more headings add "On this page":
- * beside the text on wide screens, folded above it on narrower ones.
+ * page editor, laid out as the reference's blog post: the dark hero with the
+ * kicker and reading time, the title and the lead, then the text in a
+ * 1060px column. The body renders with the answers' renderer (no raw HTML),
+ * on the server like every block. Two or more headings add "On this page":
+ * beside the text on wide screens, folded above it below 992px.
  */
 import { useNode } from "@craftjs/core";
 import {
@@ -14,9 +16,10 @@ import type { MouseEvent } from "react";
 import { AnswerMarkdown } from "../../answers/markdown";
 import { OnThisPage } from "../../answers/outline";
 import "../../answers/answers.css";
-import { EText, markdownFieldId, Reveal, useEditing } from "../kit/editable";
-import { defineBlock, Kicker } from "../kit/ui";
-import { cx, Section, WRAP } from "./pages/shared";
+import { EText, markdownFieldId, useEditing } from "../kit/editable";
+import { defineBlock } from "../kit/ui";
+import { HeroBadge, Section } from "./pages/shared";
+import "./marketing.css";
 
 export type ArticleProps = {
   kicker?: string;
@@ -33,6 +36,7 @@ export type ArticleProps = {
 const markdownPath = "markdown";
 
 function ArticleView({
+  kicker,
   markdown = "",
   contents = true,
   readingTime = true,
@@ -56,94 +60,93 @@ function ArticleView({
 
   return (
     <Section className="bg-white">
-      <div
-        className={cx(
-          WRAP,
-          "pt-24 pb-24 @max-[1280px]/page:pt-16 @max-[1280px]/page:pb-16 @max-[810px]/page:pt-10 @max-[810px]/page:pb-14",
-        )}
-      >
-        {/* In the editor, links (the body's and "On this page") stay put. */}
-        <div
-          onClickCapture={editing ? stayInEditor : undefined}
-          className={cx(
-            "mx-auto",
-            aside
-              ? "grid max-w-[1120px] grid-cols-[minmax(0,720px)_220px] justify-between gap-16 @max-[1280px]/page:max-w-[720px] @max-[1280px]/page:grid-cols-1 @max-[1280px]/page:gap-0"
-              : "max-w-[720px]",
-          )}
-        >
-          <article className="min-w-0">
-            <Reveal>
-              <header>
-                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <Kicker path="kicker" />
-                  {readingTime && body && (
-                    <span className="t-sm" style={{ color: "var(--muted)" }}>
-                      {readingMinutes("", body)} min read
+      <header className="pages-hero">
+        <div className="site-wrap">
+          <div className="mk-hero-wrap site-appear site-appear-grow">
+            {(editing || kicker || (readingTime && body)) && (
+              <p className="mk-crumbs">
+                <EText path="kicker" placeholder="Kicker" />
+                {(editing || kicker) && readingTime && body && (
+                  <span aria-hidden="true" className="mk-crumbs-dot" />
+                )}
+                {readingTime && body && (
+                  <span>{readingMinutes("", body)} min read</span>
+                )}
+              </p>
+            )}
+            <div className="mk-hero-title">
+              <EText
+                path="title"
+                as="h1"
+                multiline
+                placeholder="Title"
+                className="t-hero"
+              />
+              <HeroBadge />
+            </div>
+            <EText
+              path="lead"
+              as="p"
+              multiline
+              placeholder="A sentence or two that sets the article up"
+              className="t-lg mk-hero-text"
+            />
+          </div>
+        </div>
+      </header>
+      <div className="mk-section">
+        <div className="site-wrap">
+          {/* In the editor, links (the body's and "On this page") stay put. */}
+          <div
+            onClickCapture={editing ? stayInEditor : undefined}
+            className="mk-article"
+            data-aside={aside || undefined}
+          >
+            <article className="min-w-0">
+              {aside && (
+                <details className="article-fold mk-article-fold">
+                  <summary>
+                    <span>
+                      On this page
+                      <span style={{ color: "var(--disable)" }}>
+                        {" "}
+                        · {outline.length} sections
+                      </span>
                     </span>
-                  )}
+                  </summary>
+                  <OnThisPage items={outline} bare />
+                </details>
+              )}
+              {body ? (
+                // biome-ignore lint/a11y/noStaticElementInteractions: an editor-only shortcut; the panel's Markdown box is the keyboard route
+                <div onDoubleClick={editing ? focusBox : undefined}>
+                  <AnswerMarkdown body={body} />
                 </div>
-                <EText
-                  path="title"
-                  as="h1"
-                  multiline
-                  placeholder="Title"
-                  className="t-h2 mt-4 @max-[810px]/page:text-[32px]"
-                  style={{ color: "var(--ink-2)" }}
-                />
-                <EText
-                  path="lead"
-                  as="p"
-                  multiline
-                  placeholder="A sentence or two that sets the article up"
-                  className="t-h5 mt-6 leading-[1.45]"
-                  style={{ color: "var(--muted)" }}
-                />
-              </header>
-            </Reveal>
+              ) : (
+                editing && (
+                  <button
+                    type="button"
+                    onDoubleClick={focusBox}
+                    className="t-body w-full rounded-[8px] border border-dashed px-6 py-10 text-left"
+                    style={{
+                      borderColor: "var(--stroke)",
+                      color: "var(--disable)",
+                    }}
+                  >
+                    Write the article in Markdown in the panel on the right; it
+                    shows here as you type. Double-click to start.
+                  </button>
+                )
+              )}
+            </article>
             {aside && (
-              <details className="article-fold mt-10 hidden @max-[1280px]/page:block">
-                <summary className="t-sm">
-                  <span>
-                    On this page
-                    <span style={{ color: "var(--muted)" }}>
-                      {" "}
-                      · {outline.length} sections
-                    </span>
-                  </span>
-                </summary>
-                <OnThisPage items={outline} bare />
-              </details>
+              <aside>
+                <div className="mk-article-aside">
+                  <OnThisPage items={outline} />
+                </div>
+              </aside>
             )}
-            {body ? (
-              // biome-ignore lint/a11y/noStaticElementInteractions: an editor-only shortcut; the panel's Markdown box is the keyboard route
-              <div
-                className="mt-12 @max-[810px]/page:mt-8"
-                onDoubleClick={editing ? focusBox : undefined}
-              >
-                <AnswerMarkdown body={body} />
-              </div>
-            ) : (
-              editing && (
-                <button
-                  type="button"
-                  onDoubleClick={focusBox}
-                  className="t-body mt-12 w-full rounded-[4px] border border-dashed px-6 py-10 text-left"
-                  style={{ borderColor: "var(--fog)", color: "var(--muted)" }}
-                >
-                  Write the article in Markdown in the panel on the right; it
-                  shows here as you type. Double-click to start.
-                </button>
-              )
-            )}
-          </article>
-          {aside && (
-            <aside className="@max-[1280px]/page:hidden">
-              <div className="sticky top-28">
-                <OnThisPage items={outline} />
-              </div>
-            </aside>
-          )}
+          </div>
         </div>
       </div>
     </Section>

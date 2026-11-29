@@ -109,6 +109,17 @@ export const siteImages = [
   "post-a",
   "post-b",
   "post-c",
+  "home-editor",
+  "home-answers",
+  "home-docs",
+  "home-experiments",
+  "home-admin",
+  "home-affiliates",
+  "home-agents",
+  "home-audience",
+  "page-404-about",
+  "page-404-features",
+  "page-404-blog",
 ].map((name) => `/site/${name}.webp`);
 
 type Props = Record<string, unknown>;

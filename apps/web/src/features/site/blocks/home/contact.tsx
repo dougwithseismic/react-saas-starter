@@ -1,179 +1,113 @@
 /*
- * ConsultForm (the reference's "Free Consultation"), PostCards ("Blog") and
- * LetsTalk ("Footer CTA"). ConsultForm: a darkened image behind a heading,
- * buttons and contact links, beside a white form in the grey frame; the form
- * posts to the server, which stores the enquiry and emails the owner
- * (features/audience/contact-form.tsx). PostCards: a 64px heading and three post cards (a
- * fourth shows only in the two-column tablet grid).
- * LetsTalk: 144px type that settles from twice its size over an image.
+ * ConsultForm, PostCards and LetsTalk.
+ *
+ * ConsultForm: the reference's contact page form as a section of its own. A
+ * centred heading (wiped in) and a line of text, then the form
+ * (features/audience/contact-form.tsx, which posts to the server, stores the
+ * enquiry and emails the owner) beside an image on 8px corners with a grey
+ * rim, 56px apart at 1440, then the contact cards 100px down: a Tanker
+ * heading over a bold underlined link, the first set left, the last right,
+ * a middle one centred. Below 992 the image goes; below 480 the cards go two
+ * to a row, centred.
+ *
+ * PostCards: the "Stories that inspire" band, three posts under a centred
+ * heading with the Explore stamp. LetsTalk: the closing call-to-action card.
  */
 
+import type { CSSProperties } from "react";
 import {
   ContactForm,
   type ContactFormProps,
   contactSuccessFields,
 } from "../../../audience/contact-form";
+import { SectionHead } from "../../kit/brand";
 import {
   EImage,
   ELink,
   EText,
-  Line,
   Reveal,
   SiteLink,
   useEditing,
 } from "../../kit/editable";
-import { Glyph, type GlyphName } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
-import { HomeKicker, PAD_Y, textField, titleField, WRAP } from "./shared";
+import { StampTitle, textField, titleField } from "./shared";
 
 type Link = { label?: string; href?: string };
 type Image = { src?: string; alt?: string };
 
 /* ------------------------------------------------------------------ */
 
-export type ConsultContact = { icon?: string; label?: string; href?: string };
+export type ConsultContact = {
+  title?: string;
+  label?: string;
+  href?: string;
+  /** The earlier design's icon, no longer drawn. */
+  icon?: string;
+};
 export type ConsultFormProps = ContactFormProps & {
   image?: Image;
-  kicker?: string;
   title?: string;
   text?: string;
-  primary?: Link;
-  secondary?: Link;
   contacts?: ConsultContact[];
   formTitle?: string;
+  /** The earlier design's label and buttons, no longer drawn. */
+  kicker?: string;
+  primary?: Link;
+  secondary?: Link;
 };
-
-const contactIcons: GlyphName[] = [
-  "mail",
-  "phone",
-  "location",
-  "document",
-  "device",
-];
-
-function ContactLink({ i, item }: { i: number; item: ConsultContact }) {
-  const icon = contactIcons.includes(item.icon as GlyphName)
-    ? (item.icon as GlyphName)
-    : "mail";
-  return (
-    <SiteLink
-      href={item.href ?? ""}
-      className="flex items-center gap-2.5 text-white transition-opacity hover:opacity-80"
-    >
-      <Glyph name={icon} size={24} />
-      <EText path={`contacts.${i}.label`} className="t-btn" />
-    </SiteLink>
-  );
-}
 
 function ConsultFormView(props: ConsultFormProps) {
   const { contacts = [] } = props;
   const editing = useEditing();
-
-  const [first, second, ...rest] = contacts;
+  const last = contacts.length - 1;
   return (
-    <Block
-      className="relative overflow-hidden text-white"
-      style={{ background: "var(--deep)" }}
-    >
-      <EImage path="image" style={{ position: "absolute", inset: 0 }} />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-55"
-        style={{ background: "var(--deep)" }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-45"
-        style={{
-          background:
-            "linear-gradient(90deg, #001c21 0%, rgba(0, 28, 33, 0) 66%)",
-        }}
-      />
-      <div className={`${WRAP} ${PAD_Y} relative`}>
-        <div className="mx-auto grid max-w-[1216px] grid-cols-[430fr_122fr_664fr] @max-[1280px]/page:grid-cols-[429fr_75fr_433fr] @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-12">
-          <div className="flex flex-col justify-between gap-10">
-            <div className="flex flex-col gap-6 @max-[810px]/page:gap-4">
-              <div className="flex flex-col gap-3 @max-[810px]/page:gap-1.5">
-                <HomeKicker path="kicker" tone="dark" />
-                <EText path="title" as="h2" multiline className="t-h2" />
-              </div>
-              <EText
-                path="text"
-                as="p"
-                multiline
-                className="t-lg @max-[810px]/page:text-[16px]"
-                style={{ color: "var(--fog)" }}
-              />
-              <div className="flex flex-wrap gap-4 @max-[810px]/page:gap-3">
-                <ELink path="primary" variant="light" className="home-btn" />
-                <ELink
-                  path="secondary"
-                  variant="outline-light"
-                  className="home-btn"
-                />
-              </div>
-            </div>
-            {contacts.length > 0 && (
-              <div className="flex flex-col @max-[1280px]/page:hidden">
-                <div className="flex items-start gap-8 pb-6">
-                  {first && <ContactLink i={0} item={first} />}
-                  {second && (
-                    <>
-                      <span
-                        aria-hidden="true"
-                        className="h-12 w-px"
-                        style={{ background: "rgba(219, 223, 223, 0.25)" }}
-                      />
-                      <ContactLink i={1} item={second} />
-                    </>
-                  )}
-                </div>
-                {rest.length > 0 && (
-                  <>
-                    <Line color="rgba(219, 223, 223, 0.25)" />
-                    <div className="flex flex-col gap-4 pt-6">
-                      {rest.map((item, j) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: contacts have no ids
-                        <ContactLink key={j} i={j + 2} item={item} />
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-            {/* Tablet and phone: one contact per row, ruled between. */}
-            {contacts.length > 0 && (
-              <ul className="hidden flex-col gap-4 @max-[1280px]/page:flex @max-[810px]/page:gap-3">
-                {contacts.map((item, i) => (
-                  <li
-                    // biome-ignore lint/suspicious/noArrayIndexKey: contacts have no ids
-                    key={i}
-                    className="flex flex-col gap-4 @max-[810px]/page:gap-3"
-                  >
-                    {i > 0 && <Line color="rgba(219, 223, 223, 0.25)" />}
-                    <ContactLink i={i} item={item} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div aria-hidden="true" className="@max-[810px]/page:hidden" />
-          <Reveal
-            className="rounded-[4px] px-[2px] pt-[2px] pb-3 @max-[810px]/page:pb-2"
-            style={{
-              background: "var(--line)",
-              boxShadow: "0 4px 22px rgba(31, 31, 21, 0.12)",
-            }}
-          >
-            <div
-              className="flex flex-col gap-8 rounded-[2px] bg-white p-12 @max-[1280px]/page:gap-6 @max-[1280px]/page:p-7 @max-[810px]/page:gap-5 @max-[810px]/page:p-6"
-              style={{ color: "var(--ink)" }}
-            >
-              <ContactForm editing={editing} {...props} />
-            </div>
+    <Block className="home-consult">
+      <div className="site-wrap">
+        <SectionHead />
+        <div className="home-consult-main">
+          <Reveal className="home-consult-form">
+            <ContactForm editing={editing} {...props} />
           </Reveal>
+          <div className="home-consult-media">
+            <Reveal kind="grow" className="home-consult-shrink">
+              <EImage path="image" className="home-consult-img" />
+            </Reveal>
+          </div>
         </div>
+        {contacts.length > 0 && (
+          <ul
+            className="home-consult-cards"
+            style={
+              {
+                "--home-consult-cols": Math.min(contacts.length, 3),
+              } as CSSProperties
+            }
+          >
+            {contacts.map((item, i) => (
+              <Reveal
+                as="li"
+                // biome-ignore lint/suspicious/noArrayIndexKey: contacts have no ids
+                key={i}
+                delay={i * 0.2}
+                className={`home-consult-card ${
+                  i === 0 ? "is-left" : i === last ? "is-right" : "is-center"
+                }`}
+              >
+                <EText
+                  path={`contacts.${i}.title`}
+                  as="h3"
+                  className="home-consult-card-title t-h5"
+                />
+                <SiteLink
+                  href={item.href ?? ""}
+                  className="home-consult-link t-body"
+                >
+                  <EText path={`contacts.${i}.label`} />
+                </SiteLink>
+              </Reveal>
+            ))}
+          </ul>
+        )}
       </div>
     </Block>
   );
@@ -182,35 +116,25 @@ function ConsultFormView(props: ConsultFormProps) {
 export const ConsultForm = defineBlock(ConsultFormView, {
   label: "Consult form",
   fields: [
-    { type: "image", key: "image", label: "Background" },
-    { type: "text", key: "kicker", label: "Label" },
     titleField,
     textField(),
-    { type: "link", key: "primary", label: "Main button" },
-    { type: "link", key: "secondary", label: "Second button" },
+    { type: "image", key: "image", label: "Image" },
     {
       type: "list",
       key: "contacts",
-      label: "Contacts",
-      title: "label",
+      label: "Contact cards",
+      title: "title",
       fields: [
-        {
-          type: "choice",
-          key: "icon",
-          label: "Icon",
-          options: [
-            ["mail", "Mail"],
-            ["phone", "Phone"],
-            ["location", "Location"],
-            ["document", "Document"],
-            ["device", "Device"],
-          ],
-        },
-        { type: "text", key: "label", label: "Label" },
+        { type: "text", key: "title", label: "Heading" },
+        { type: "text", key: "label", label: "Link text" },
         { type: "href", key: "href", label: "Link to" },
       ],
-      make: () => ({ icon: "mail", label: "New contact", href: "/contact" }),
-      max: 4,
+      make: () => ({
+        title: "Say hello",
+        label: "hello@example.com",
+        href: "mailto:hello@example.com",
+      }),
+      max: 3,
     },
     { type: "text", key: "formTitle", label: "Form heading" },
     { type: "text", key: "nameLabel", label: "Name label" },
@@ -250,81 +174,47 @@ export type PostCard = {
   text?: string;
   href?: string;
 };
-export type PostCardsProps = { title?: string; cta?: Link; posts?: PostCard[] };
+export type PostCardsProps = {
+  title?: string;
+  explore?: Link;
+  posts?: PostCard[];
+};
 
+/**
+ * PostCards: the reference's "Stories that inspire" band. A centred heading
+ * wiped in with the Explore stamp on its last line, over three posts: an
+ * image that zooms to 1.1 on hover, the date and tags in grey, and the title,
+ * which turns orange. Below 992px only the first two show, as there.
+ */
 function PostCardsView({ posts = [] }: PostCardsProps) {
-  /* As in CaseCards: a fourth post fills the two-column tablet grid only. */
   const editing = useEditing();
-  const tabletOnly = (i: number) => !editing && posts.length === 4 && i === 3;
   return (
-    <Block className="bg-white" style={{ color: "var(--ink)" }}>
-      <div
-        className={`${WRAP} ${PAD_Y} flex flex-col gap-12 @max-[1280px]/page:gap-9 @max-[810px]/page:gap-7`}
-      >
-        <div className="flex items-end justify-between gap-8 @max-[810px]/page:flex-col @max-[810px]/page:items-start @max-[810px]/page:gap-4">
-          <EText
-            path="title"
-            as="h2"
-            multiline
-            className="t-h1 max-w-[680px] !leading-[1.1] @max-[1280px]/page:max-w-[608px]"
-          />
-          <div className="flex-none pb-[13px] @max-[810px]/page:pb-0">
-            <ELink path="cta" variant="dark" className="home-btn" />
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-x-8 gap-y-12 @max-[1280px]/page:grid-cols-2 @max-[1280px]/page:gap-x-7 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-y-[60px]">
+    <Block className="home-post">
+      <div className="site-wrap">
+        <StampTitle />
+        <div className="home-post-list" data-all={editing || undefined}>
           {posts.map((post, i) => (
             <Reveal
               // biome-ignore lint/suspicious/noArrayIndexKey: posts have no ids
               key={i}
-              delay={(i % 3) * 0.1}
-              className={
-                tabletOnly(i)
-                  ? "hidden @max-[1280px]/page:block @max-[810px]/page:hidden"
-                  : undefined
-              }
+              className="home-post-item"
             >
-              <SiteLink
-                href={post.href ?? ""}
-                className="group flex flex-col gap-5"
-              >
-                <div className="relative h-[256px] overflow-hidden @max-[810px]/page:h-[230px]">
-                  <EImage
-                    path={`posts.${i}.image`}
-                    reveal="zoom"
-                    className="size-full transition-transform duration-700 group-hover:scale-[1.04]"
-                  />
-                  <div className="absolute bottom-2 left-2 flex gap-1.5">
-                    <EText
-                      path={`posts.${i}.date`}
-                      className="t-tag rounded-[1px] bg-white px-1.5 py-1"
-                      style={{ color: "var(--ink)" }}
-                    />
-                    <EText
-                      path={`posts.${i}.tags`}
-                      className="t-tag rounded-[1px] px-1.5 py-1"
-                      style={{
-                        background: "var(--ink-2)",
-                        color: "var(--lime)",
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-col gap-3">
+              <SiteLink href={post.href ?? ""} className="home-post-card">
+                <span className="home-post-media">
+                  <EImage path={`posts.${i}.image`} className="home-post-img" />
+                </span>
+                <span className="home-post-details">
+                  <span className="home-post-info t-body">
+                    <EText path={`posts.${i}.date`} />
+                    <span aria-hidden="true">-</span>
+                    <EText path={`posts.${i}.tags`} />
+                  </span>
                   <EText
                     path={`posts.${i}.title`}
                     as="h3"
-                    className="t-h4 max-w-[410px]"
-                    style={{ color: "var(--ink-2)" }}
+                    className="home-post-title t-h5"
                   />
-                  <EText
-                    path={`posts.${i}.text`}
-                    as="p"
-                    multiline
-                    className="t-body max-w-[389px]"
-                    style={{ color: "var(--muted)" }}
-                  />
-                </div>
+                </span>
               </SiteLink>
             </Reveal>
           ))}
@@ -338,7 +228,7 @@ export const PostCards = defineBlock(PostCardsView, {
   label: "Post cards",
   fields: [
     titleField,
-    { type: "link", key: "cta", label: "Button" },
+    { type: "link", key: "explore", label: "Explore stamp" },
     {
       type: "list",
       key: "posts",
@@ -349,7 +239,7 @@ export const PostCards = defineBlock(PostCardsView, {
         { type: "text", key: "date", label: "Date" },
         { type: "text", key: "tags", label: "Tags" },
         { type: "text", key: "title", label: "Title" },
-        textField(),
+        textField("text", "Summary (for the blog page)"),
         { type: "href", key: "href", label: "Link to" },
       ],
       make: () => ({
@@ -367,42 +257,44 @@ export const PostCards = defineBlock(PostCardsView, {
 
 /* ------------------------------------------------------------------ */
 
-export type LetsTalkProps = { image?: Image; title?: string; cta?: Link };
+export type LetsTalkProps = {
+  /** The old full-bleed design's photo; the card has none. */
+  image?: Image;
+  title?: string;
+  cta?: Link;
+  /** "dark": the dark card on near-black; "sky": the pale blue card on white. */
+  tone?: string;
+  joined?: boolean;
+};
 
-function LetsTalkView(_: LetsTalkProps) {
+function LetsTalkView({ tone, joined = false }: LetsTalkProps) {
+  const sky = tone === "sky";
   return (
     <Block
-      className="relative overflow-hidden text-white"
-      style={{ background: "var(--deep)" }}
+      className={[
+        "home-talk",
+        sky ? "home-talk-sky" : "home-talk-dark",
+        joined ? "home-talk-joined" : undefined,
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
-      <EImage
-        path="image"
-        reveal="zoom"
-        style={{ position: "absolute", inset: 0 }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-35"
-        style={{
-          background: "linear-gradient(rgba(0, 28, 33, 0) 0%, #001c21 41.27%)",
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background: "linear-gradient(rgba(0, 28, 33, 0) 45%, #001c21 100%)",
-        }}
-      />
-      <div className="relative flex h-svh min-h-[420px] flex-col items-center justify-center gap-8 overflow-hidden px-5 @max-[1280px]/page:h-[80svh] @max-[810px]/page:h-[70svh]">
-        <Reveal y={0} className="home-zoom-out">
-          <EText
-            path="title"
-            as="h2"
-            className="t-display whitespace-nowrap text-center"
-          />
+      <div className="site-wrap">
+        <Reveal className="home-talk-card">
+          <div className="home-talk-wrap">
+            <EText
+              path="title"
+              as="h2"
+              multiline
+              className="home-talk-title t-h3"
+            />
+            <ELink
+              path="cta"
+              variant={sky ? "dark" : "accent"}
+              className="home-talk-btn"
+            />
+          </div>
         </Reveal>
-        <ELink path="cta" variant="light" className="home-btn" />
       </div>
     </Block>
   );
@@ -411,8 +303,17 @@ function LetsTalkView(_: LetsTalkProps) {
 export const LetsTalk = defineBlock(LetsTalkView, {
   label: "Let's talk",
   fields: [
-    { type: "image", key: "image", label: "Background" },
-    { type: "text", key: "title", label: "Heading" },
+    { type: "text", key: "title", label: "Heading", multiline: true },
     { type: "link", key: "cta", label: "Button" },
+    {
+      type: "choice",
+      key: "tone",
+      label: "Colour",
+      options: [
+        ["dark", "Dark card on near-black"],
+        ["sky", "Sky card on white"],
+      ],
+    },
+    { type: "toggle", key: "joined", label: "Join the section above" },
   ],
 });

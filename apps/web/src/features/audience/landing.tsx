@@ -2,16 +2,21 @@
  * Where the audience emails' links land (PRD 35): /email/confirm,
  * /email/unsubscribe and /email/download. Each posts its token once, from an
  * effect (these pages are also rendered on the server), and shows one calm
- * card in the site's look. Unsubscribing happens on arrival, and the same
- * card offers to undo it.
+ * card in the site's look: the pricing cards' whitesmoke on 8px corners, a
+ * pastel icon tile, a Tanker title over Inter text and the orange button.
+ * Unsubscribing happens on arrival, and the same card offers to undo it.
  */
-import "@fontsource-variable/dm-sans";
-import "@fontsource-variable/rethink-sans";
 import "../site/kit/site.css";
 import "./audience.css";
 import { useMutation } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowDownToLine, ArrowRight, Link2Off, MailX } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowRight,
+  Check,
+  Link2Off,
+  MailX,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { analytics } from "../../lib/analytics";
 import { ApiError } from "../../lib/auth-client";
@@ -22,7 +27,7 @@ import {
   resubscribe,
   unsubscribe,
 } from "./api";
-import { SentMark, Spinner } from "./fields";
+import { Spinner } from "./fields";
 
 const confirmRoute = getRouteApi("/email/confirm");
 const unsubscribeRoute = getRouteApi("/email/unsubscribe");
@@ -47,57 +52,58 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div
       className="site @container/page flex min-h-dvh flex-col"
-      style={{ background: "var(--paper)", color: "var(--ink)" }}
+      style={{ background: "#fff", color: "var(--dark-text)" }}
     >
       <header className="site-wrap flex h-20 items-center">
         <Link
           to="/"
-          className="t-btn inline-flex items-center gap-2 transition-opacity hover:opacity-70"
-          style={{ color: "var(--ink-2)" }}
+          className="t-h6 inline-flex items-center gap-2 transition-colors hover:text-(--primary)"
+          style={{ color: "var(--neutral)" }}
         >
           <span
             aria-hidden="true"
-            className="size-2.5 rounded-[1px]"
-            style={{ background: "var(--ink-2)" }}
+            className="size-2.5 rounded-[2px]"
+            style={{ background: "var(--primary)" }}
           />
           Back to the site
         </Link>
       </header>
       <main
         id="main-content"
-        className="flex flex-1 items-start justify-center px-5 pt-[8vh] pb-20"
+        className="flex flex-1 items-start justify-center px-4 pt-[8vh] pb-20"
       >
         <div
-          className="aud-in w-full max-w-[520px] rounded-[4px] px-[2px] pt-[2px] pb-3"
-          style={{ background: "var(--line)" }}
+          className="aud-in flex w-full max-w-[560px] flex-col items-start gap-5 rounded-(--radius) p-10 @max-[768px]/page:p-6 @max-[480px]/page:p-4"
+          style={{ background: "var(--card)" }}
+          aria-live="polite"
         >
-          <div
-            className="flex flex-col items-start gap-5 rounded-[2px] bg-white p-10 @max-[810px]/page:p-7"
-            aria-live="polite"
-          >
-            {children}
-          </div>
+          {children}
         </div>
       </main>
     </div>
   );
 }
 
-function Mark({ icon }: { icon: ReactNode }) {
+/** A pastel icon tile (the reference's 40px, 4px corners). */
+function Mark({ icon, fill }: { icon: ReactNode; fill: string }) {
   return (
     <span
       aria-hidden="true"
-      className="grid size-10 flex-none place-items-center rounded-full"
-      style={{ background: "var(--paper)", color: "var(--ink-2)" }}
+      className="grid size-10 flex-none place-items-center rounded-[4px]"
+      style={{ background: fill, color: "var(--neutral)" }}
     >
       {icon}
     </span>
   );
 }
 
+const Done = () => (
+  <Mark icon={<Check size={18} strokeWidth={2.5} />} fill="var(--leaf)" />
+);
+
 function Title({ children }: { children: ReactNode }) {
   return (
-    <h1 className="t-h4" style={{ color: "var(--ink-2)" }}>
+    <h1 className="t-h4" style={{ color: "var(--neutral)" }}>
       {children}
     </h1>
   );
@@ -105,7 +111,7 @@ function Title({ children }: { children: ReactNode }) {
 
 function Text({ children }: { children: ReactNode }) {
   return (
-    <p className="t-body" style={{ color: "var(--muted)" }}>
+    <p className="t-body" style={{ color: "var(--dark-text)" }}>
       {children}
     </p>
   );
@@ -115,7 +121,7 @@ function Address({ children }: { children: ReactNode }) {
   return (
     <strong
       className="aud-address font-medium"
-      style={{ color: "var(--ink-2)" }}
+      style={{ color: "var(--neutral)" }}
     >
       {children}
     </strong>
@@ -124,7 +130,10 @@ function Address({ children }: { children: ReactNode }) {
 
 function Working({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3" style={{ color: "var(--muted)" }}>
+    <div
+      className="flex items-center gap-3"
+      style={{ color: "var(--dark-text)" }}
+    >
       <Spinner size={18} />
       <p className="t-body">{children}</p>
     </div>
@@ -132,16 +141,12 @@ function Working({ children }: { children: ReactNode }) {
 }
 
 function HomeButton({
-  variant = "dark",
+  variant = "accent",
 }: {
-  variant?: "dark" | "outline-dark";
+  variant?: "accent" | "outline-dark";
 }) {
   return (
-    <Link
-      to="/"
-      className="site-btn t-btn mt-2 rounded-[32px]"
-      data-variant={variant}
-    >
+    <Link to="/" className="site-btn mt-2" data-variant={variant}>
       Go to the site
     </Link>
   );
@@ -150,11 +155,7 @@ function HomeButton({
 /** Back to the free tool's result the confirm link was sent with. */
 function ResultButton({ href }: { href: string }) {
   return (
-    <a
-      href={href}
-      className="site-btn t-btn mt-2 rounded-[32px]"
-      data-variant="dark"
-    >
+    <a href={href} className="site-btn mt-2" data-variant="accent">
       Open your result
       <ArrowRight size={16} aria-hidden="true" />
     </a>
@@ -169,7 +170,7 @@ function Broken({ error, what }: { error: unknown; what: string }) {
       (error.status === 404 || error.status === 400));
   return (
     <>
-      <Mark icon={<Link2Off size={18} />} />
+      <Mark icon={<Link2Off size={18} />} fill="var(--pink)" />
       <Title>
         {missing ? "This link doesn't work" : "Something went wrong"}
       </Title>
@@ -210,7 +211,7 @@ export function ConfirmPage() {
     <Shell>
       {status === "unsubscribed" ? (
         <>
-          <Mark icon={<MailX size={18} />} />
+          <Mark icon={<MailX size={18} />} fill="var(--rose)" />
           <Title>This address is unsubscribed</Title>
           <Text>
             <Address>{email}</Address> unsubscribed after this link was sent, so
@@ -220,7 +221,7 @@ export function ConfirmPage() {
         </>
       ) : (
         <>
-          <SentMark tone="light" />
+          <Done />
           <Title>You're subscribed</Title>
           <Text>
             Thanks for confirming. We'll write to <Address>{email}</Address>,
@@ -252,7 +253,7 @@ export function UnsubscribePage() {
   if (back.data?.status === "confirmed")
     return (
       <Shell>
-        <SentMark tone="light" />
+        <Done />
         <Title>Welcome back</Title>
         <Text>
           You're subscribed again, so <Address>{back.data.email}</Address> will
@@ -263,7 +264,7 @@ export function UnsubscribePage() {
     );
   return (
     <Shell>
-      <Mark icon={<MailX size={18} />} />
+      <Mark icon={<MailX size={18} />} fill="var(--rose)" />
       <Title>You're unsubscribed</Title>
       <Text>
         We won't email <Address>{leave.data.email}</Address> again. It's done,
@@ -281,7 +282,7 @@ export function UnsubscribePage() {
           onClick={() => back.mutate(token)}
           disabled={back.isPending}
           aria-busy={back.isPending || undefined}
-          className="site-btn t-btn rounded-[32px]"
+          className="site-btn"
           data-variant="outline-dark"
         >
           {back.isPending ? (
@@ -295,8 +296,8 @@ export function UnsubscribePage() {
         </button>
         <Link
           to="/"
-          className="t-btn underline decoration-1 underline-offset-4 transition-opacity hover:opacity-70"
-          style={{ color: "var(--ink-2)" }}
+          className="t-h6 underline decoration-1 underline-offset-4 transition-colors hover:text-(--primary)"
+          style={{ color: "var(--neutral)" }}
         >
           Go to the site
         </Link>
@@ -324,8 +325,8 @@ export function DownloadPage() {
   const external = /^https?:\/\//.test(url);
   return (
     <Shell>
-      <Mark icon={<ArrowDownToLine size={18} />} />
-      <p className="site-kicker t-body" style={{ color: "var(--muted)" }}>
+      <Mark icon={<ArrowDownToLine size={18} />} fill="var(--sky)" />
+      <p className="site-kicker t-body" style={{ color: "var(--dark-text)" }}>
         Your download
       </p>
       <Title>{title}</Title>
@@ -333,13 +334,13 @@ export function DownloadPage() {
       <a
         href={url}
         {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-        className="site-btn t-btn mt-2 rounded-[32px]"
-        data-variant="dark"
+        className="site-btn mt-2 max-w-full whitespace-normal text-left"
+        data-variant="accent"
       >
         <ArrowDownToLine size={16} aria-hidden="true" />
         Open {title}
       </a>
-      <p className="t-sm" style={{ color: "rgba(77, 96, 100, 0.75)" }}>
+      <p className="t-sm" style={{ color: "var(--dark-text)" }}>
         {confirmed
           ? "You're also subscribed, as you asked. Every email has a one-click unsubscribe link. "
           : ""}

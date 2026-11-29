@@ -128,7 +128,7 @@ type TextEffect = "fill" | "chars" | "count";
 export function EText({
   path,
   as: Tag = "span",
-  className,
+  className: classNameProp,
   style,
   multiline = false,
   placeholder = "Add text",
@@ -186,6 +186,10 @@ export function EText({
 
   if (!enabled) {
     if (!text) return null;
+    // Authored line breaks show as they do in the editor (kit/site.css).
+    const className = multiline
+      ? [classNameProp, "site-lines"].filter(Boolean).join(" ")
+      : classNameProp;
     if (effect === "fill")
       return (
         <FillText
@@ -228,7 +232,16 @@ export function EText({
   }
 
   function commit() {
-    const next = ref.current?.innerText ?? "";
+    const element = ref.current;
+    let next = "";
+    if (element) {
+      // innerText keeps typed line breaks but applies text-transform, so an
+      // uppercase heading would save in capitals; read it with that off.
+      const transform = element.style.textTransform;
+      element.style.textTransform = "none";
+      next = element.innerText;
+      element.style.textTransform = transform;
+    }
     setValue(multiline ? next : next.replace(/\n+/g, " ").trim());
     setEditing(false);
   }
@@ -236,7 +249,7 @@ export function EText({
     <Tag
       ref={mergeRefs(ref, rootRef)}
       {...attributes}
-      className={className}
+      className={classNameProp}
       style={{ ...style, whiteSpace: multiline ? "pre-line" : undefined }}
       contentEditable={editing ? "plaintext-only" : undefined}
       suppressContentEditableWarning
@@ -316,17 +329,46 @@ export function SiteLink({
 }
 
 export type LinkValue = { label?: string; href?: string };
-export type ButtonVariant = "light" | "dark" | "outline-light" | "outline-dark";
+export type ButtonVariant =
+  | "accent"
+  | "light"
+  | "dark"
+  | "outline-light"
+  | "outline-dark";
+
+/**
+ * A button's label in a 28px window over a copy of itself, which rolls up into
+ * view on hover (kit/site.css .site-roll). The copy is hidden from readers.
+ */
+export function RollLabel({
+  path,
+  placeholder,
+}: {
+  path: string;
+  placeholder?: string;
+}) {
+  const [value] = useBlockProp<string>(path);
+  const text = resolvePlanTokens(typeof value === "string" ? value : "");
+  return (
+    <span className="site-roll">
+      <span className="site-roll-inner">
+        <EText path={path} placeholder={placeholder} />
+        <span aria-hidden="true">{text}</span>
+      </span>
+    </span>
+  );
+}
 
 /**
  * A link kept in a prop as { label, href }. The label edits in place; the
- * address is set in the Style panel. As a button it is the template's pill.
+ * address is set in the Style panel. As a button it is the template's button,
+ * its label rolling on hover.
  */
 export function ELink({
   path,
   variant,
   className,
-  arrow = true,
+  arrow = false,
   children,
 }: {
   path: string;
@@ -343,13 +385,17 @@ export function ELink({
   return (
     <SiteLink
       href={value?.href ?? ""}
-      className={[pill ? "site-btn t-btn" : undefined, className]
+      className={[pill ? "site-btn" : undefined, className]
         .filter(Boolean)
         .join(" ")}
       data-variant={variant}
     >
       {children}
-      <EText path={`${path}.label`} placeholder="Link" />
+      {pill ? (
+        <RollLabel path={`${path}.label`} placeholder="Link" />
+      ) : (
+        <EText path={`${path}.label`} placeholder="Link" />
+      )}
       {pill && arrow && <ButtonArrow />}
     </SiteLink>
   );
@@ -407,7 +453,7 @@ export function EImage({
               height: "100%",
               minHeight: 120,
               background:
-                "repeating-linear-gradient(45deg, #0b242710 0 10px, transparent 10px 20px)",
+                "repeating-linear-gradient(45deg, #11111110 0 10px, transparent 10px 20px)",
             }}
           />
         )

@@ -37,7 +37,7 @@ your app to apply.
 The marketing site reads `plans` when a page renders, never a copy: pricing cards name their
 plan and `{plan.team.price}`-style tokens fill in prices, limits and trials in page text (see
 [Site editor](site-editor), "Plan prices and limits"). Change a plan here and the pricing page,
-the home FAQ and the pricing JSON-LD follow on the next deploy, with no page edit.
+the FAQ (on pricing, features, partners and contact) and the pricing JSON-LD follow on the next deploy, with no page edit.
 
 **Seats** (PRD 63, `modules/billing/seats.ts`). A flat plan costs the same for any team up to
 its `seats`. A per-seat plan (`pricing: "perSeat"`; Team in the example, $10 a seat up to 100)

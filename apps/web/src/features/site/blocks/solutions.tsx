@@ -1,18 +1,22 @@
 /*
- * Use-case and integration pages (PRD 55): an opening with the facts card,
- * the points that matter, "Try it in the demo" steps with the docs beside
- * them, and cards that link the pages together. They stay whole in the
- * editor (no preset), like the comparison blocks, and edit in place.
- * DemoSteps is a HowTo and SolutionCards an ItemList in the page's
- * structured data (solutionStructuredData in packages/contracts).
+ * Use-case and integration pages (PRD 55), in the reference's inner-page
+ * language: the dark hero with the facts under a dashed rule, the services
+ * page's pastel "what this includes" grid, the how-it-works steps (a rail
+ * that fills as you scroll, each step brightening as it is reached) with the
+ * docs under them, and case-study cards that link the pages together. They
+ * stay whole in the editor (no preset) and edit in place. DemoSteps is a
+ * HowTo and SolutionCards an ItemList in the page's structured data
+ * (solutionStructuredData in packages/contracts).
  */
 import { blockListLimits } from "@repo/contracts";
 import { ArrowUpRight } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
+import { type Tone, toneField, toneOf, Wipe } from "../kit/brand";
 import {
+  EImage,
   ELink,
   EText,
   getPath,
-  Line,
   Reveal,
   SiteLink,
   useBlockProp,
@@ -20,8 +24,10 @@ import {
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { FeatureIconView } from "../kit/glyph";
+import { prefersReducedMotion } from "../kit/motion";
 import { defineBlock, Kicker } from "../kit/ui";
-import { Chip, cx, FAINT, Frame, PAD_Y, Section, WRAP } from "./pages/shared";
+import { HeroBadge, Section } from "./pages/shared";
+import "./marketing.css";
 
 type Link = { label?: string; href?: string };
 const iconField = (key = "icon", label = "Icon"): Field => ({
@@ -29,147 +35,146 @@ const iconField = (key = "icon", label = "Icon"): Field => ({
   key,
   label,
 });
+const tone = (name: Tone) => ({ background: `var(--${name})` });
 
-/** A round icon: lime on deep teal, or deep teal on mint. */
-function Disc({
-  icon,
-  tone = "mint",
-  size = 48,
-  className,
+/**
+ * A section's centred head: an optional label, the heading a band of the
+ * section's colour wipes off, and a line of text. `children` go under it.
+ */
+export function MarketingHead({
+  kicker = "kicker",
+  title = "title",
+  text = "text",
+  dark = false,
+  wipe,
+  children,
 }: {
-  icon?: string;
-  tone?: "mint" | "lime" | "deep";
-  size?: number;
-  className?: string;
+  kicker?: string | false;
+  title?: string;
+  text?: string | false;
+  dark?: boolean;
+  /** The section's background, for the wipe. */
+  wipe?: string;
+  children?: ReactNode;
 }) {
-  const colours = {
-    mint: { background: "var(--mint)", color: "var(--deep)" },
-    lime: { background: "var(--lime)", color: "var(--deep)" },
-    deep: { background: "var(--deep-2)", color: "var(--lime)" },
-  }[tone];
   return (
-    <span
-      aria-hidden="true"
-      className={cx("grid shrink-0 place-items-center rounded-full", className)}
-      style={{ ...colours, width: size, height: size }}
-    >
-      <FeatureIconView name={icon ?? "layers"} size={Math.round(size / 2.2)} />
-    </span>
+    <div className="mk-head">
+      {kicker && <Kicker path={kicker} tone={dark ? "light" : "dark"} />}
+      <Wipe wipe={wipe ?? (dark ? "var(--neutral)" : "#fff")}>
+        <EText
+          path={title}
+          as="h2"
+          multiline
+          className="t-h2"
+          style={{ color: dark ? "var(--off-white)" : "var(--neutral)" }}
+        />
+      </Wipe>
+      {text && (
+        <EText
+          path={text}
+          as="p"
+          multiline
+          className="t-lg mk-head-text"
+          style={dark ? { color: "var(--light-text)" } : undefined}
+        />
+      )}
+      {children}
+    </div>
   );
 }
 
 // ---------------------------------------------------------------- Hero
 
 export type SolutionHeroProps = {
+  /** The page's name in the breadcrumb. */
   label?: string;
+  /** The breadcrumb's link back to the index. */
+  parent?: Link;
   title?: string;
   text?: string;
   cta?: Link;
   docs?: Link;
   icon?: string;
-  /** An integration's second icon, shown joined to the first. */
+  /** An integration's second icon, shown beside the first. */
   partnerIcon?: string;
   cardTitle?: string;
   facts?: { label?: string; value?: string }[];
 };
 
 function SolutionHeroView({
+  label,
+  parent,
   icon,
   partnerIcon,
   facts = [],
 }: SolutionHeroProps) {
   const editing = useEditing();
+  const crumbs = editing || Boolean(label || parent?.label);
   return (
-    <Section className="bg-white">
-      <div
-        className={cx(
-          WRAP,
-          "pt-[72px] @max-[1280px]/page:pt-12 @max-[810px]/page:pt-8",
-        )}
-      >
-        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-end gap-16 @max-[1280px]/page:grid-cols-1 @max-[1280px]/page:gap-12 @max-[810px]/page:gap-10">
-          <div className="flex flex-col items-start gap-6 @max-[810px]/page:gap-5">
-            <Chip path="label" tone="lime" />
-            <EText
-              path="title"
-              as="h1"
-              multiline
-              className="t-h1 max-w-[760px]"
-            />
-            <EText
-              path="text"
-              as="p"
-              multiline
-              className="t-lg max-w-[600px]"
-              style={{ color: "var(--muted)" }}
-            />
-            <div className="mt-2 flex flex-wrap gap-3 @max-[810px]/page:w-full @max-[810px]/page:flex-col">
-              <ELink
-                path="cta"
-                variant="dark"
-                className="@max-[810px]/page:justify-center"
-              />
-              <ELink
-                path="docs"
-                variant="outline-dark"
-                className="@max-[810px]/page:justify-center"
-              />
-            </div>
+    <Section className="pages-hero">
+      <div className="site-wrap">
+        <div className="mk-hero-wrap site-appear site-appear-grow">
+          {crumbs && (
+            <nav aria-label="Breadcrumb" className="mk-crumbs">
+              <ELink path="parent" />
+              {(editing || (parent?.label && label)) && (
+                <span aria-hidden="true" className="mk-crumbs-dot" />
+              )}
+              <EText path="label" placeholder="This page" />
+            </nav>
+          )}
+          <div className="mk-hero-title">
+            <EText path="title" as="h1" multiline className="t-hero" />
+            <HeroBadge />
           </div>
-
-          <Reveal>
-            <Frame deep>
-              <div
-                className="flex flex-col rounded-[2px] p-8 text-white @max-[810px]/page:p-6"
-                style={{ background: "var(--deep)" }}
-              >
-                <div className="flex items-center gap-4">
-                  <span className="flex">
-                    <Disc icon={icon} tone="lime" size={44} />
-                    {(partnerIcon || editing) && (
-                      <Disc
-                        icon={partnerIcon}
-                        tone="deep"
-                        size={44}
-                        className="-ml-3 ring-2 ring-(--deep)"
-                      />
-                    )}
+          <EText path="text" as="p" multiline className="t-lg mk-hero-text" />
+          <div className="mk-hero-actions">
+            <ELink path="cta" variant="accent" className="pages-hero-btn" />
+            <ELink
+              path="docs"
+              variant="outline-light"
+              className="pages-hero-btn"
+            />
+          </div>
+          {(facts.length > 0 || editing) && (
+            <div className="mk-hero-facts w-full">
+              <div className="mk-rule">
+                <span className="mk-hero-facts-head">
+                  <span className="mk-tile" style={tone("pink")}>
+                    <FeatureIconView name={icon || "layers"} size={24} />
                   </span>
+                  {(partnerIcon || editing) && (
+                    <span className="mk-tile" style={tone("leaf")}>
+                      <FeatureIconView name={partnerIcon || "card"} size={24} />
+                    </span>
+                  )}
                   <EText
                     path="cardTitle"
-                    className="t-body"
+                    className="t-h6"
                     placeholder="At a glance"
-                    style={{ color: "#ffffffb3" }}
                   />
-                </div>
-                <dl className="mt-8 flex flex-col @max-[810px]/page:mt-6">
-                  {facts.map((_, i) => (
-                    <div
-                      // biome-ignore lint/suspicious/noArrayIndexKey: facts have no ids
-                      key={i}
-                      className="flex flex-col"
-                    >
-                      {i > 0 && <Line color={FAINT} className="my-4" />}
-                      <div className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] gap-6 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-1">
-                        <EText
-                          path={`facts.${i}.label`}
-                          as="dt"
-                          className="t-sm"
-                          style={{ color: "#ffffff99" }}
-                        />
-                        <EText
-                          path={`facts.${i}.value`}
-                          as="dd"
-                          multiline
-                          className="t-body"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </dl>
+                </span>
               </div>
-            </Frame>
-          </Reveal>
+              <dl className="mk-facts">
+                {facts.map((_, i) => (
+                  <Reveal
+                    // biome-ignore lint/suspicious/noArrayIndexKey: facts have no ids
+                    key={i}
+                    delay={0.1 * i}
+                    className="mk-fact"
+                  >
+                    <EText path={`facts.${i}.label`} as="dt" className="t-h5" />
+                    <EText
+                      path={`facts.${i}.value`}
+                      as="dd"
+                      multiline
+                      className="t-body"
+                    />
+                  </Reveal>
+                ))}
+              </dl>
+            </div>
+          )}
         </div>
       </div>
     </Section>
@@ -179,14 +184,15 @@ function SolutionHeroView({
 export const SolutionHero = defineBlock(SolutionHeroView, {
   label: "Use case opening",
   fields: [
-    { type: "text", key: "label", label: "Label" },
+    { type: "link", key: "parent", label: "Breadcrumb link" },
+    { type: "text", key: "label", label: "Breadcrumb name" },
     { type: "text", key: "title", label: "Heading", multiline: true },
     { type: "text", key: "text", label: "Text", multiline: true },
     { type: "link", key: "cta", label: "Button" },
     { type: "link", key: "docs", label: "Second button" },
     iconField(),
     iconField("partnerIcon", "Second icon (integrations)"),
-    { type: "text", key: "cardTitle", label: "Card heading" },
+    { type: "text", key: "cardTitle", label: "Facts heading" },
     {
       type: "list",
       key: "facts",
@@ -208,57 +214,54 @@ export type SolutionPointsProps = {
   kicker?: string;
   title?: string;
   text?: string;
-  items?: { icon?: string; title?: string; text?: string }[];
+  items?: { icon?: string; title?: string; text?: string; tone?: Tone }[];
 };
 
+/** The includes grid's fills, in the reference's order. */
+const includeTones: Tone[] = [
+  "sky",
+  "apricot",
+  "rose",
+  "lemon",
+  "mint",
+  "peach",
+];
+
 function SolutionPointsView({ items = [] }: SolutionPointsProps) {
-  const pairs = items.length === 2 || items.length === 4;
   return (
-    <Section className="bg-white">
-      <div className={cx(WRAP, PAD_Y)}>
-        <div className="flex max-w-[760px] flex-col gap-5">
-          <Kicker path="kicker" />
-          <EText path="title" as="h2" multiline className="t-h2" />
-          <EText
-            path="text"
-            as="p"
-            multiline
-            className="t-lg"
-            style={{ color: "var(--muted)" }}
-          />
-        </div>
-        <Reveal className="mt-12 @max-[810px]/page:mt-8">
-          <Frame>
-            <ul
-              className={cx(
-                "grid gap-[2px] @max-[810px]/page:grid-cols-1",
-                pairs
-                  ? "grid-cols-2"
-                  : "grid-cols-3 @max-[1280px]/page:grid-cols-2",
+    <Section className="mk-section bg-white">
+      <div className="site-wrap">
+        <MarketingHead />
+        <ul className="mk-includes" data-count={items.length}>
+          {items.map((item, i) => (
+            <Reveal
+              as="li"
+              // biome-ignore lint/suspicious/noArrayIndexKey: points have no ids
+              key={i}
+              delay={0.1 * (i % 3)}
+              className="mk-include"
+              style={tone(
+                toneOf(
+                  item.tone,
+                  includeTones[i % includeTones.length] ?? "sky",
+                ),
               )}
             >
-              {items.map((item, i) => (
-                <li
-                  // biome-ignore lint/suspicious/noArrayIndexKey: points have no ids
-                  key={i}
-                  className="flex min-h-[260px] flex-col gap-4 rounded-[2px] bg-white p-8 @max-[810px]/page:min-h-0 @max-[810px]/page:p-6"
-                >
-                  <Disc icon={item.icon} />
-                  <div className="mt-auto flex flex-col gap-3 pt-8 @max-[810px]/page:pt-4">
-                    <EText path={`items.${i}.title`} as="h3" className="t-h4" />
-                    <EText
-                      path={`items.${i}.text`}
-                      as="p"
-                      multiline
-                      className="t-body"
-                      style={{ color: "var(--muted)" }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Frame>
-        </Reveal>
+              <span aria-hidden="true" className="mk-icon">
+                <FeatureIconView name={item.icon ?? "layers"} size={32} />
+              </span>
+              <div className="mk-include-text">
+                <EText path={`items.${i}.title`} as="h3" className="t-h5" />
+                <EText
+                  path={`items.${i}.text`}
+                  as="p"
+                  multiline
+                  className="t-lg"
+                />
+              </div>
+            </Reveal>
+          ))}
+        </ul>
       </div>
     </Section>
   );
@@ -279,6 +282,7 @@ export const SolutionPoints = defineBlock(SolutionPointsView, {
         iconField(),
         { type: "text", key: "title", label: "Heading" },
         { type: "text", key: "text", label: "Text", multiline: true },
+        toneField(),
       ],
       make: () => ({
         icon: "layers",
@@ -300,114 +304,166 @@ export type DemoStepsProps = {
   note?: string;
   docsTitle?: string;
   docs?: Link[];
-  steps?: { title?: string; text?: string }[];
+  steps?: { title?: string; text?: string; icon?: string }[];
 };
+
+/** The steps' discs, in the reference's order, and icons for steps without one. */
+const stepTones: Tone[] = ["pink", "leaf", "cyan", "apricot", "lilac"];
+const stepIcons = ["rocket", "flask", "chart", "sparkles", "zap", "layers"];
+
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+/**
+ * The reference's "Step Scroll Animation": over the middle of the list's
+ * time in view (15% to 75%), each rail fills in turn and the next step
+ * brightens from 10% as its rail fills. Smoothed a little, like the
+ * reference's. Off in the editor and with reduced motion, where every step
+ * shows in full.
+ */
+function useStepScroll(count: number) {
+  const ref = useRef<HTMLOListElement | null>(null);
+  const editing = useEditing();
+  useEffect(() => {
+    const list = ref.current;
+    if (!list || editing || count < 2 || prefersReducedMotion()) return;
+    const dashes = [...list.querySelectorAll<HTMLElement>("[data-step-dash]")];
+    const cards = [...list.querySelectorAll<HTMLElement>("[data-step-card]")];
+    const stops = Array.from(
+      { length: count },
+      (_, k) => 0.15 + (0.6 * k) / (count - 1),
+    );
+    const between = (p: number, from = 0, to = 1) =>
+      clamp01((p - from) / Math.max(0.0001, to - from));
+    const paint = (p: number) => {
+      dashes.forEach((dash, k) => {
+        dash.style.transform = `scaleY(${between(p, stops[k], stops[k + 1])})`;
+      });
+      cards.forEach((card, k) => {
+        if (k === 0) return;
+        const shown = between(p, stops[k - 1], stops[k]);
+        card.style.opacity = String(0.1 + 0.9 * shown);
+      });
+    };
+    const goal = () => {
+      const box = list.getBoundingClientRect();
+      const height = window.innerHeight;
+      return clamp01((height - box.top) / (height + box.height));
+    };
+    let shown = goal();
+    let frame = 0;
+    const tick = () => {
+      const target = goal();
+      shown += (target - shown) * 0.18;
+      if (Math.abs(target - shown) < 0.0005) shown = target;
+      paint(shown);
+      frame = shown === target ? 0 : requestAnimationFrame(tick);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    paint(shown);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      for (const dash of dashes) dash.style.transform = "";
+      for (const card of cards) card.style.opacity = "";
+    };
+  }, [count, editing]);
+  return ref;
+}
 
 function DocLink({ index }: { index: number }) {
   const editing = useEditing();
   const [link] = useBlockProp<Link>(`docs.${index}`);
   if (!editing && !link?.label) return null;
   return (
-    <SiteLink
-      href={link?.href ?? ""}
-      className="group/doc flex items-center justify-between gap-4 py-4 transition-colors hover:text-(--lime)"
-    >
-      <EText
-        path={`docs.${index}.label`}
-        className="t-body"
-        placeholder="Doc"
-      />
+    <SiteLink href={link?.href ?? ""} className="mk-doc">
+      <EText path={`docs.${index}.label`} className="t-lg" placeholder="Doc" />
       <ArrowUpRight
         aria-hidden="true"
-        size={18}
+        size={20}
         strokeWidth={1.75}
-        className="shrink-0 transition-transform duration-300 group-hover/doc:translate-x-0.5 group-hover/doc:-translate-y-0.5"
+        className="mk-arrow"
       />
     </SiteLink>
   );
 }
 
 function DemoStepsView({ docs = [], steps = [] }: DemoStepsProps) {
+  const list = useStepScroll(steps.length);
+  const editing = useEditing();
   return (
-    <Section
-      id="demo"
-      className="text-white"
-      style={{ background: "var(--deep)" }}
-    >
-      <div className={cx(WRAP, PAD_Y)}>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-20 @max-[1280px]/page:grid-cols-1 @max-[1280px]/page:gap-12">
-          <div className="flex flex-col items-start gap-5 self-start @min-[1280px]/page:sticky @min-[1280px]/page:top-32">
-            <Kicker path="kicker" tone="light" />
-            <EText path="title" as="h2" multiline className="t-h2" />
-            <EText
-              path="text"
-              as="p"
-              multiline
-              className="t-lg"
-              style={{ color: "#ffffffb3" }}
-            />
-            <ELink path="cta" variant="light" className="mt-3" />
+    <Section id="demo" className="mk-section bg-white">
+      <div className="site-wrap">
+        <MarketingHead>
+          <div className="mt-8 flex flex-col items-center gap-3 @max-[767px]/page:w-full">
+            <ELink path="cta" variant="accent" className="pages-hero-btn" />
             <EText
               path="note"
               as="p"
               multiline
-              className="t-sm"
-              style={{ color: "#ffffff80" }}
+              className="t-body max-w-[520px]"
+              style={{ color: "var(--disable)" }}
             />
-            {docs.length > 0 && (
-              <div className="mt-6 flex w-full flex-col">
-                <EText
-                  path="docsTitle"
-                  as="p"
-                  className="t-sm pb-2"
-                  placeholder="Read the docs"
-                  style={{ color: "var(--lime)" }}
-                />
-                {docs.map((_, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
-                  <div key={i} className="flex flex-col">
-                    <Line color={FAINT} />
-                    <DocLink index={i} />
-                  </div>
-                ))}
-                <Line color={FAINT} />
-              </div>
-            )}
           </div>
+        </MarketingHead>
 
-          <ol className="flex flex-col">
-            {steps.map((_, i) => (
-              <Reveal
-                as="li"
-                // biome-ignore lint/suspicious/noArrayIndexKey: steps have no ids
-                key={i}
-                delay={i * 0.06}
-                className="flex flex-col"
-              >
-                {i > 0 && <Line color={FAINT} />}
-                <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-6 py-9 @max-[810px]/page:grid-cols-[48px_minmax(0,1fr)] @max-[810px]/page:gap-4 @max-[810px]/page:py-7">
-                  <span
-                    aria-hidden="true"
-                    className="t-h3 tabular-nums"
-                    style={{ color: "var(--lime)" }}
-                  >
-                    {String(i + 1).padStart(2, "0")}
+        <ol ref={list} className="mk-steps">
+          {steps.map((step, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: steps have no ids
+            <li key={i} className="mk-step">
+              <div className="mk-step-rail">
+                <span
+                  aria-hidden="true"
+                  className="mk-step-icon"
+                  style={tone(stepTones[i % stepTones.length] ?? "pink")}
+                >
+                  <FeatureIconView
+                    name={
+                      step.icon || (stepIcons[i % stepIcons.length] ?? "layers")
+                    }
+                    size={48}
+                  />
+                </span>
+                {i < steps.length - 1 && (
+                  <span aria-hidden="true" className="mk-step-line">
+                    <span data-step-dash="" className="mk-step-dash" />
                   </span>
-                  <div className="flex flex-col gap-3 pt-1">
-                    <EText path={`steps.${i}.title`} as="h3" className="t-h5" />
-                    <EText
-                      path={`steps.${i}.text`}
-                      as="p"
-                      multiline
-                      className="t-body"
-                      style={{ color: "#ffffffb3" }}
-                    />
-                  </div>
-                </div>
-              </Reveal>
+                )}
+              </div>
+              <div data-step-card="" className="mk-step-card">
+                <p className="t-h6 mk-step-label">
+                  Step {String(i + 1).padStart(2, "0")}
+                </p>
+                <EText path={`steps.${i}.title`} as="h3" className="t-h3" />
+                <EText
+                  path={`steps.${i}.text`}
+                  as="p"
+                  multiline
+                  className="t-lg"
+                />
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        {(docs.length > 0 || editing) && (
+          <Reveal className="mk-docs">
+            <EText
+              path="docsTitle"
+              as="h3"
+              className="t-h5 mb-4"
+              placeholder="Read the docs"
+            />
+            {docs.map((_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
+              <DocLink key={i} index={i} />
             ))}
-          </ol>
-        </div>
+          </Reveal>
+        )}
       </div>
     </Section>
   );
@@ -429,6 +485,7 @@ export const DemoSteps = defineBlock(DemoStepsView, {
       fields: [
         { type: "text", key: "title", label: "Step" },
         { type: "text", key: "text", label: "Text", multiline: true },
+        iconField(),
       ],
       make: () => ({ title: "Open a screen", text: "What to look at there." }),
       max: 8,
@@ -461,79 +518,75 @@ export type SolutionCardsProps = {
     title?: string;
     text?: string;
     link?: Link;
+    image?: { src?: string; alt?: string };
+    tone?: Tone;
   }[];
 };
+
+const cardTones: Tone[] = ["sky", "apricot", "rose", "lemon", "mint", "peach"];
 
 function SolutionCard({ index }: { index: number }) {
   const [card] = useBlockProp<NonNullable<SolutionCardsProps["cards"]>[number]>(
     `cards.${index}`,
   );
   const href = String(getPath(card, "link.href") ?? "");
+  const fill = toneOf(card?.tone, cardTones[index % cardTones.length] ?? "sky");
   return (
-    <SiteLink
-      href={href}
-      className="group/card flex h-full min-h-[300px] flex-col gap-4 rounded-[2px] bg-white p-8 transition-colors duration-300 hover:bg-(--mint) @max-[810px]/page:min-h-0 @max-[810px]/page:p-6"
-    >
-      <span className="flex items-center justify-between gap-4">
-        <Disc icon={card?.icon} size={44} />
-        <Chip path={`cards.${index}.label`} />
+    <SiteLink href={href} className="mk-case">
+      <span className="mk-case-media" style={tone(fill)}>
+        {card?.image?.src ? (
+          <EImage path={`cards.${index}.image`} />
+        ) : (
+          <span aria-hidden="true" className="mk-icon">
+            <FeatureIconView name={card?.icon ?? "layers"} size={48} />
+          </span>
+        )}
+        <EText
+          path={`cards.${index}.label`}
+          className="t-h6 mk-case-label"
+          placeholder="Label"
+        />
       </span>
-      <span className="mt-auto flex flex-col gap-3 pt-10 @max-[810px]/page:pt-4">
+      <span className="mk-case-text">
         <EText path={`cards.${index}.title`} as="h3" className="t-h4" />
         <EText
           path={`cards.${index}.text`}
           as="p"
           multiline
           className="t-body"
-          style={{ color: "var(--muted)" }}
         />
-      </span>
-      <span className="t-body inline-flex items-center gap-1.5 font-medium">
-        <EText path={`cards.${index}.link.label`} placeholder="Read more" />
-        <ArrowUpRight
-          aria-hidden="true"
-          size={16}
-          strokeWidth={2}
-          className="transition-transform duration-300 group-hover/card:translate-x-0.5 group-hover/card:-translate-y-0.5"
-        />
+        <span className="mk-case-more t-h6">
+          <EText path={`cards.${index}.link.label`} placeholder="Read more" />
+          <ArrowUpRight
+            aria-hidden="true"
+            size={18}
+            strokeWidth={2}
+            className="mk-arrow"
+          />
+        </span>
       </span>
     </SiteLink>
   );
 }
 
 function SolutionCardsView({ cards = [] }: SolutionCardsProps) {
-  const four = cards.length === 4;
+  const cols = cards.length % 3 === 0 && cards.length % 2 !== 0 ? 3 : 2;
   return (
-    <Section className="bg-white">
-      <div className={cx(WRAP, PAD_Y)}>
-        <div className="flex max-w-[760px] flex-col gap-5">
-          <Kicker path="kicker" />
-          <EText path="title" as="h2" multiline className="t-h2" />
-          <EText
-            path="text"
-            as="p"
-            multiline
-            className="t-lg"
-            style={{ color: "var(--muted)" }}
-          />
-        </div>
-        <Reveal className="mt-12 @max-[810px]/page:mt-8">
-          <Frame>
-            <ul
-              className={cx(
-                "grid gap-[2px] @max-[1280px]/page:grid-cols-2 @max-[810px]/page:grid-cols-1",
-                four ? "grid-cols-4" : "grid-cols-3",
-              )}
+    <Section className="mk-section bg-white">
+      <div className="site-wrap">
+        <MarketingHead />
+        <ul className="mk-cases" data-cols={cols}>
+          {cards.map((_, i) => (
+            <Reveal
+              as="li"
+              // biome-ignore lint/suspicious/noArrayIndexKey: cards have no ids
+              key={i}
+              delay={0.1 * (i % cols)}
             >
-              {cards.map((_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: cards have no ids
-                <li key={i}>
-                  <SolutionCard index={i} />
-                </li>
-              ))}
-            </ul>
-          </Frame>
-        </Reveal>
+              <SolutionCard index={i} />
+            </Reveal>
+          ))}
+        </ul>
       </div>
     </Section>
   );
@@ -556,6 +609,13 @@ export const SolutionCards = defineBlock(SolutionCardsView, {
         { type: "text", key: "title", label: "Heading" },
         { type: "text", key: "text", label: "Text", multiline: true },
         { type: "link", key: "link", label: "Link" },
+        {
+          type: "image",
+          key: "image",
+          label: "Image (instead of the icon)",
+          optional: true,
+        },
+        toneField(),
       ],
       make: () => ({
         label: "Use case",

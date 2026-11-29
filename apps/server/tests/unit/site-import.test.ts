@@ -74,7 +74,7 @@ test("a section that doesn't fit its block is refused with the field path", () =
     /^sections\.0\.props: PageHero: .*subtitle/,
   );
   assert.match(
-    issue([{ block: "PageHero", props: { title: "No variant" } }]),
+    issue([{ block: "PageHero", props: { variant: "wide", title: "Hi" } }]),
     /^sections\.0\.props\.variant: PageHero: /,
   );
   assert.match(
@@ -87,13 +87,8 @@ test("a section that doesn't fit its block is refused with the field path", () =
     /^sections\.0\.props\.cta\.href: LetsTalk: Links start with/,
   );
   assert.match(
-    issue([
-      {
-        block: "PageHero",
-        props: { variant: "plain", title: "Hi", text: "Lost" },
-      },
-    ]),
-    /^sections\.0\.props\.text: PageHero: The plain variant doesn.t show text/,
+    issue([{ block: "PageHero", props: { title: "Hi", note: "Gone" } }]),
+    /^sections\.0\.props: PageHero: .*note/,
   );
   // Images are https only.
   assert.match(
@@ -256,4 +251,14 @@ test("list_blocks hands the agent each block's schema and example", async () => 
   assert.match(result.instructions, /import_page/);
   assert.doesNotMatch(result.instructions, /publish_|set_experiment_status/);
   assert.equal(registry.get("import_page")?.annotations.readOnlyHint, false);
+});
+
+test("an imported page gets the header over its dark first band", () => {
+  const nav = (block: string, props: Record<string, unknown> = {}) =>
+    importNav({ sections: [{ block, props }] } as never);
+  assert.equal(nav("PageHero"), "transparent");
+  assert.equal(nav("PageHero", { variant: "plain" }), "transparent");
+  assert.equal(nav("LegalText"), "transparent");
+  assert.equal(nav("FaqList"), "light");
+  assert.equal(importNav({ sections: [], nav: "light" } as never), "light");
 });

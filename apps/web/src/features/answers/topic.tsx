@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { LibraryView } from "./library-view";
 import { libraryOptions, topicOptions } from "./queries";
 import { AnswersFrame } from "./site-frame";
-import { Breadcrumbs, libraryCrumb } from "./ui";
+import { HeroCrumbs, libraryCrumb } from "./ui";
 
 const route = getRouteApi("/topics/$slug");
 
@@ -32,7 +32,7 @@ export default function TopicPage() {
           topic.description ||
           `Answers about ${topic.name.toLowerCase()}, newest first.`
         }
-        crumbs={<Breadcrumbs trail={[libraryCrumb]} />}
+        crumbs={<HeroCrumbs trail={[libraryCrumb]} current="Topic" />}
         q={q}
         onSearch={onSearch}
         answers={q ? (results.data?.answers ?? data.answers) : data.answers}

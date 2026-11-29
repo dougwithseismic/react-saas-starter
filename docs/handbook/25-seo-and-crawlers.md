@@ -126,9 +126,14 @@ the styles and the dehydrated query cache.
   rendered pages, by any admin change. A link followed inside the app never reaches the server's
   catch-all, so when a site page comes back missing, `loadSite` asks `GET /api/pages/moved?path=`
   and redirects the same way, keeping the query.
-- `og.ts` draws share cards: an element tree rendered to SVG by `satori` with the Rethink Sans and
-  DM Sans files from `@fontsource` (Latin, plus Latin Extended registered as a fallback family,
-  since satori reads one file per family name), then to PNG by `@resvg/resvg-js`. A card's words come from the
+- `og.ts` draws share cards in the site's look (#111 ground, the orange mark and button, Tanker
+  capitals over Inter): an element tree rendered to SVG by `satori`, then to PNG by
+  `@resvg/resvg-js`. Satori can't read woff2, so the server keeps its own Tanker woff in
+  `apps/server/assets/fonts/` (with its FFL licence; `og.ts` finds the folder from `src` or the
+  built `dist`) and takes Inter from `@fontsource/inter` (Latin, plus Latin Extended registered
+  as a fallback family, since satori reads one file per family name). The admin's link preview
+  (`SharePreview` in `features/admin/site-settings.tsx`) draws the same card in CSS; change both
+  together. A card's words come from the
   same `SeoSource` entries as the sitemap, so any content type with a source gets cards. Cards are
   cached in memory by a hash of their words (up to 200), which is also the `ETag`; an edit changes
   the words and so the card. The first card takes about a second while the libraries and fonts

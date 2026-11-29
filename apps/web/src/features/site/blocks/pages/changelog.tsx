@@ -1,10 +1,11 @@
 /*
  * ChangelogFeed: what has shipped, newest day first, read from CHANGELOG.md
- * through /api/changelog. Each day is a row: the date on the left (sticky on
- * wide screens) and its entries on the right, each with a kind chip, a
- * headline, its bullets and where to try it. The entries aren't editable
- * here: they're written with each change, so the page can't drift from what
- * shipped. The labels around them are.
+ * through /api/changelog, in the reference's card language: each day is the
+ * date in Tanker (sticky on wide screens) beside its entries, each a pastel
+ * card by kind (4px corners) with a dark kind tag, a Tanker headline, its
+ * bullets and where to try it; a dashed rule between days. The entries
+ * aren't editable here: they're written with each change, so the page can't
+ * drift from what shipped. The labels around them are.
  */
 import type { ChangelogEntry, ChangelogKind } from "@repo/contracts";
 import { latestChangelogDate } from "@repo/contracts";
@@ -14,9 +15,9 @@ import {
   changelogOptions,
   useMarkChangelogSeen,
 } from "../../../changelog/queries";
-import { EText, Line, Reveal, useEditing } from "../../kit/editable";
+import { EText, Reveal, useEditing } from "../../kit/editable";
 import { defineBlock } from "../../kit/ui";
-import { cx, PAD_B, Section, WRAP } from "./shared";
+import { cx, PAD_Y, Section, WRAP } from "./shared";
 
 export type ChangelogFeedProps = {
   tryLabel?: string;
@@ -24,10 +25,10 @@ export type ChangelogFeedProps = {
   error?: string;
 };
 
-const kindTone: Record<ChangelogKind, { background: string; color: string }> = {
-  New: { background: "var(--lime)", color: "var(--ink)" },
-  Improved: { background: "var(--ink-2)", color: "var(--lime)" },
-  Fixed: { background: "var(--line)", color: "var(--ink)" },
+const kindTone: Record<ChangelogKind, string> = {
+  New: "var(--mint)",
+  Improved: "var(--sky)",
+  Fixed: "var(--lemon)",
 };
 
 const longDate = (date: string) =>
@@ -56,36 +57,35 @@ function Inline({ text }: { text: string }) {
   );
 }
 
-function Entry({ entry }: { entry: ChangelogEntry }) {
+function Entry({ entry, index }: { entry: ChangelogEntry; index: number }) {
   return (
-    <article className="flex flex-col gap-4">
-      <div className="flex flex-col items-start gap-3">
-        <span
-          className="t-tag inline-block rounded-[1px] px-1.5 py-1 leading-[1.2]"
-          style={{ ...kindTone[entry.kind], letterSpacing: "0.02em" }}
-        >
-          {entry.kind}
-        </span>
-        <h3 className="t-h4" style={{ color: "var(--deep)" }}>
-          {entry.title}
-        </h3>
-      </div>
-      <div className="pages-prose">
-        <ul className="pages-bullets t-body flex flex-col gap-2 @max-[810px]/page:pl-[22px]">
-          {entry.points.map((point) => (
-            <li key={point}>
-              <Inline text={point} />
-            </li>
-          ))}
-        </ul>
-      </div>
+    <Reveal
+      as="article"
+      delay={Math.min(index, 3) * 0.2}
+      className="info-entry flex flex-col items-start gap-4 rounded-[4px] p-(--info-card-pad)"
+      style={{ background: kindTone[entry.kind], color: "var(--neutral)" }}
+    >
+      <span className="t-tag rounded-[4px] bg-(--neutral) px-2 py-1 text-(--off-white)">
+        {entry.kind}
+      </span>
+      <h3 className="t-h5">{entry.title}</h3>
+      <ul
+        className="t-body flex list-disc flex-col gap-2 pl-5"
+        style={{ color: "var(--dark-text)" }}
+      >
+        {entry.points.map((point) => (
+          <li key={point}>
+            <Inline text={point} />
+          </li>
+        ))}
+      </ul>
       {entry.tryIt && (
-        <p className="t-body" style={{ color: "var(--ink)" }}>
-          <EText path="tryLabel" className="font-medium" />{" "}
+        <p className="t-body">
+          <EText path="tryLabel" className="font-semibold" />{" "}
           <Inline text={entry.tryIt} />
         </p>
       )}
-    </article>
+    </Reveal>
   );
 }
 
@@ -98,8 +98,8 @@ function ChangelogFeedView(_: ChangelogFeedProps) {
   const days = data?.days ?? [];
 
   return (
-    <Section className="bg-white">
-      <div className={cx(WRAP, PAD_B)} style={{ color: "var(--muted)" }}>
+    <Section className={cx("bg-white", PAD_Y)}>
+      <div className={WRAP} style={{ color: "var(--dark-text)" }}>
         {isPending ? (
           <div className="min-h-[40vh]" aria-busy="true" />
         ) : isError || days.length === 0 ? (
@@ -111,24 +111,29 @@ function ChangelogFeedView(_: ChangelogFeedProps) {
         ) : (
           <ol className="flex flex-col" aria-label="Releases">
             {days.map((day, i) => (
-              <li key={day.date} className="flex flex-col">
-                {i > 0 && <Line className="my-16 @max-[810px]/page:my-10" />}
-                <Reveal className="grid grid-cols-[minmax(0,3fr)_minmax(0,7fr)] gap-10 @max-[1280px]/page:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-5">
-                  <div>
-                    <time
-                      dateTime={day.date}
-                      className="t-h5 sticky top-28 block"
-                      style={{ color: "var(--deep)" }}
-                    >
-                      {longDate(day.date)}
-                    </time>
-                  </div>
-                  <div className="flex flex-col gap-12 @max-[810px]/page:gap-9">
-                    {day.entries.map((entry) => (
-                      <Entry key={entry.title} entry={entry} />
-                    ))}
-                  </div>
+              <li
+                key={day.date}
+                className={cx(
+                  "grid grid-cols-(--info-day-cols) gap-x-10 gap-y-5",
+                  i > 0 &&
+                    "mt-(--info-day-gap) border-t border-dashed pt-(--info-day-gap)",
+                )}
+                style={{ borderColor: "#11111133" }}
+              >
+                <Reveal>
+                  <time
+                    dateTime={day.date}
+                    className="t-h4 sticky top-[calc(var(--nav-space)+24px)] block @max-[992px]/page:static"
+                    style={{ color: "var(--neutral)" }}
+                  >
+                    {longDate(day.date)}
+                  </time>
                 </Reveal>
+                <div className="flex flex-col gap-5">
+                  {day.entries.map((entry, j) => (
+                    <Entry key={entry.title} entry={entry} index={j} />
+                  ))}
+                </div>
               </li>
             ))}
           </ol>

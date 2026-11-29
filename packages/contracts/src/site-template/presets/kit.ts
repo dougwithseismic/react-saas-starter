@@ -115,11 +115,17 @@ export function text(value: string | undefined, options: TextOptions = {}) {
 }
 
 export type ButtonOptions = Common & {
-  variant?: "light" | "dark" | "outline-light" | "outline-dark" | "link";
-  /** The pill's sliding arrow (pills only, on by default). */
+  variant?:
+    | "accent"
+    | "light"
+    | "dark"
+    | "outline-light"
+    | "outline-dark"
+    | "link";
+  /** The button's arrow (off by default, as in the reference). */
   arrow?: boolean;
 };
-/** The site's pill button, or a plain text link with variant "link". */
+/** The site's button (orange unless a variant says otherwise), or a plain text link with variant "link". */
 export function button(
   link: { label?: string; href?: string } | undefined,
   options: ButtonOptions = {},
@@ -179,24 +185,18 @@ export function spacer(height: number, options: Common = {}) {
 
 /* Site fragments the presets share ------------------------------------ */
 
-/** The page gutter on one element: 40/32/20, centred within 1920px. */
+/** The site container on one element: 1172px centred (1352 from 1440). */
 export const wrap: StyleMap = { paddingInline: "wrap" };
-/** Section rhythm: 132px desktop, 96px tablet, 64px phone. */
-export const padY = sx(
-  { paddingTop: 132, paddingBottom: 132 },
-  { paddingTop: 96, paddingBottom: 96 },
-  { paddingTop: 64, paddingBottom: 64 },
-);
-export const padT = sx(
-  { paddingTop: 132 },
-  { paddingTop: 96 },
-  { paddingTop: 64 },
-);
-export const padB = sx(
-  { paddingBottom: 132 },
-  { paddingBottom: 96 },
-  { paddingBottom: 64 },
-);
+/**
+ * Section rhythm: the reference's section gap, which kit/site.css sets per
+ * tier (100px, 130 from 1440, 160 from 1920, 80/60 below).
+ */
+export const padY = sx({
+  paddingTop: "var(--section-gap)",
+  paddingBottom: "var(--section-gap)",
+});
+export const padT = sx({ paddingTop: "var(--section-gap)" });
+export const padB = sx({ paddingBottom: "var(--section-gap)" });
 
 /** A first-fold entrance (CSS, from first paint). */
 export const appear = (delay: number, y?: number): Motion =>
@@ -205,7 +205,7 @@ export const appear = (delay: number, y?: number): Motion =>
 export const reveal = (delay = 0, y?: number): Motion =>
   y === undefined ? { type: "reveal", delay } : { type: "reveal", delay, y };
 
-/** "▪ Label": the kicker above headings. */
+/** "• Label": the kicker above headings. */
 export function kicker(
   value: string | undefined,
   options: Omit<TextOptions, "preset"> & {
@@ -215,10 +215,10 @@ export function kicker(
   const { tone = "dark", style, ...rest } = options;
   const color =
     tone === "dark"
-      ? "var(--muted)"
+      ? "var(--disable)"
       : tone === "lime"
-        ? "var(--lime)"
-        : "#ffffffb3";
+        ? "var(--primary)"
+        : "var(--light-text)";
   return text(value, {
     name: "Label",
     tag: "p",

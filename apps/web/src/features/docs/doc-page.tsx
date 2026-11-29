@@ -82,7 +82,7 @@ export default function DocPage() {
               ]}
             />
             <header className="site-appear mt-6">
-              <h1 className="t-h2 @max-[810px]/page:text-[32px]">
+              <h1 className="t-h2 text-(--neutral) @max-[810px]/page:text-[32px]">
                 {doc.title}
               </h1>
               {doc.summary && (

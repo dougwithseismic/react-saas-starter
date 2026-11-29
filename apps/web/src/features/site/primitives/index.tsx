@@ -22,6 +22,7 @@ import { Check } from "lucide-react";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import {
   EText,
+  RollLabel,
   SiteLink,
   useBlockProp,
   useBlockRoot,
@@ -52,23 +53,36 @@ const cx = (...names: (string | false | undefined | null)[]) =>
 function useMotion(motion: Motion | undefined, block: string) {
   const enabled = useEditing();
   const type = motion?.type;
-  const watch = type === "reveal" || type === "line" || type === "zoom-out";
+  const watch =
+    type === "reveal" ||
+    type === "grow" ||
+    type === "fade" ||
+    type === "wipe" ||
+    type === "line" ||
+    type === "zoom-out";
   const ref = useInViewRef<HTMLElement>(watch && !enabled);
   const style: Record<string, string> = {};
   let className: string | undefined;
   let reveal: string | undefined;
-  if (type === "appear" || type === "appear-zoom") {
-    className =
-      type === "appear" ? "site-appear" : "site-appear site-appear-zoom";
+  if (type === "appear" || type === "appear-zoom" || type === "appear-grow") {
+    className = cx(
+      "site-appear",
+      type === "appear-zoom" && "site-appear-zoom",
+      type === "appear-grow" && "site-appear-grow",
+    );
     if (motion?.delay !== undefined)
       style["--appear-delay"] = `${motion.delay}s`;
     if (motion?.y !== undefined) style["--appear-y"] = `${motion.y}px`;
+  } else if (type === "wipe") {
+    // The heading stays put; a band of the section's colour slides off it.
+    className = "site-wipe";
   } else if (watch) {
-    reveal = type === "line" ? "line" : "";
+    reveal =
+      type === "line" ? "line" : type === "grow" || type === "fade" ? type : "";
     if (type === "zoom-out") className = "home-zoom-out";
     style["--reveal-delay"] = `${motion?.delay ?? 0}s`;
     if (type === "reveal") {
-      style["--reveal-y"] = `${motion?.y ?? 20}px`;
+      style["--reveal-y"] = `${motion?.y ?? 30}px`;
       style["--reveal-x"] = `${motion?.x ?? 0}px`;
     }
   }
@@ -124,7 +138,7 @@ export const Page: UserComponent<{
   color?: string;
   nav?: NavMode;
   children?: ReactNode;
-}> = ({ background = "#ffffff", color = "#0b2427", children }) => {
+}> = ({ background = "#ffffff", color = "#111111", children }) => {
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
   const empty = useEmptyInEditor();
@@ -162,7 +176,7 @@ export const Page: UserComponent<{
 };
 Page.craft = {
   displayName: "Page",
-  props: { background: "#ffffff", color: "#0b2427", nav: "light" },
+  props: { background: "#ffffff", color: "#111111", nav: "light" },
   rules: { canDrag: () => false },
 };
 
@@ -483,7 +497,13 @@ Heading.craft = { displayName: "Heading", props: { text: "Heading" } };
 export type ButtonProps = {
   label?: string;
   href?: string;
-  variant?: "light" | "dark" | "outline-light" | "outline-dark" | "link";
+  variant?:
+    | "accent"
+    | "light"
+    | "dark"
+    | "outline-light"
+    | "outline-dark"
+    | "link";
   arrow?: boolean;
   style?: Styles;
   motion?: Motion;
@@ -523,8 +543,8 @@ function legacyButton(raw: Props): ButtonProps {
 
 function ButtonLayer({
   href = "",
-  variant = "dark",
-  arrow = true,
+  variant = "accent",
+  arrow = false,
   style,
   motion,
 }: ButtonProps) {
@@ -539,17 +559,16 @@ function ButtonLayer({
     <SiteLink
       ref={mergeRefs(connect, move.ref)}
       href={isSafeUrl(href) ? href : ""}
-      className={cx(
-        "lp-button",
-        pill && "site-btn t-btn",
-        className,
-        move.className,
-      )}
+      className={cx("lp-button", pill && "site-btn", className, move.className)}
       data-variant={pill ? variant : undefined}
       style={move.style}
       {...move.attributes}
     >
-      <EText path="label" placeholder="Button" />
+      {pill ? (
+        <RollLabel path="label" placeholder="Button" />
+      ) : (
+        <EText path="label" placeholder="Button" />
+      )}
       {pill && arrow && <ButtonArrow />}
     </SiteLink>
   );

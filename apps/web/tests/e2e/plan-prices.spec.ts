@@ -112,9 +112,9 @@ for (const [label, change] of [
   });
 }
 
-test("the home FAQ names billing's prices", async ({ page }) => {
-  await publicSite(page, { "/": stored("home") });
-  await page.goto("/");
+test("the pricing FAQ names billing's prices", async ({ page }) => {
+  await publicSite(page, { "/pricing": stored("pricing") });
+  await page.goto("/pricing");
   await page
     .getByRole("button", { name: "Which plans does billing come with?" })
     .click();

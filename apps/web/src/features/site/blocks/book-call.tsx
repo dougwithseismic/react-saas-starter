@@ -1,20 +1,23 @@
 /*
- * "Book a call": a deep teal card whose button opens a Cal.com calendar in
- * the page. The booking link is the block's `href` setting. The notes field
- * of the booking is filled with the page the visitor booked from and, on a
- * tool page, the tool's result (BookingContext). With no link set, the button
- * is the contact fallback instead; a mailto: fallback carries the same notes.
+ * "Book a call", in the reference contact page's language: a whitesmoke card
+ * on 8px corners, a Tanker heading, the orange button, and the calendar in a
+ * white frame with the contact image's grey edge. The button opens a Cal.com
+ * calendar in the page; the booking link is the block's `href` setting. The
+ * notes field of the booking is filled with the page the visitor booked from
+ * and, on a tool page, the tool's result (BookingContext). With no link set,
+ * the button is the contact fallback instead; a mailto: fallback carries the
+ * same notes.
  */
 
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Check, X } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { analytics } from "../../../lib/analytics";
-import { EText, useBlockProp, useEditing } from "../kit/editable";
+import { EText, RollLabel, useBlockProp, useEditing } from "../kit/editable";
 import type { Field } from "../kit/fields";
-import { ButtonArrow } from "../kit/glyph";
 import { defineBlock, Kicker } from "../kit/ui";
-import { cx, Section, WRAP } from "./pages/shared";
+import { Section } from "./pages/shared";
+import "./marketing.css";
 
 /** What the page around the block adds to the booking: a tool's result. */
 export const BookingContext = createContext<{
@@ -85,38 +88,33 @@ function BookCallView({ fallback }: BookCallProps) {
       booking.slug ? { slug: booking.slug } : {},
     );
 
-  const buttonClass =
-    "site-btn t-btn @max-[810px]/page:w-full @max-[810px]/page:justify-center";
+  const buttonClass = "site-btn mk-btn mk-book-btn";
   return (
-    <Section className="bg-white">
-      <div
-        className={cx(
-          WRAP,
-          "pb-[132px] @max-[1280px]/page:pb-24 @max-[810px]/page:pb-16",
-        )}
-      >
-        <div
-          style={{ background: "var(--deep)", color: "#fff" }}
-          className="rounded-[4px] p-12 @max-[1280px]/page:p-9 @max-[810px]/page:px-[22px] @max-[810px]/page:py-7"
-        >
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-7">
-            <div className="flex max-w-[720px] flex-col gap-5">
-              <Kicker path="kicker" tone="light" />
-              <EText path="title" as="h2" multiline className="t-h2" />
+    <Section className="mk-book-section bg-white">
+      <div className="site-wrap">
+        <div className="mk-book">
+          <div className="mk-book-row">
+            <div className="mk-book-text">
+              <Kicker path="kicker" />
+              <EText
+                path="title"
+                as="h2"
+                multiline
+                className="t-h3 mk-book-title"
+              />
               <EText
                 path="text"
                 as="p"
                 multiline
-                className="t-lg"
-                style={{ color: "#ffffffb3" }}
+                className="t-lg mk-book-lead"
               />
             </div>
-            <div className="flex flex-col items-end gap-3 @max-[810px]/page:items-stretch">
+            <div className="mk-book-actions">
               {calendar || editing ? (
                 <button
                   type="button"
                   className={buttonClass}
-                  data-variant="light"
+                  data-variant="accent"
                   aria-expanded={open !== null}
                   onClick={() => {
                     if (editing || !calendar) return;
@@ -125,8 +123,7 @@ function BookCallView({ fallback }: BookCallProps) {
                     setOpen(calUrl(calendar, notes()));
                   }}
                 >
-                  <EText path="button" placeholder="Pick a time" />
-                  <ButtonArrow />
+                  <RollLabel path="button" placeholder="Pick a time" />
                 </button>
               ) : fallbackTo.startsWith("/") ? (
                 // A page on this site: no reload, and none at all on that page.
@@ -134,17 +131,19 @@ function BookCallView({ fallback }: BookCallProps) {
                   <Link
                     to={fallbackTo}
                     className={buttonClass}
-                    data-variant="light"
+                    data-variant="accent"
                     onClick={opened}
                   >
-                    <EText path="fallback.label" placeholder="Write to us" />
-                    <ButtonArrow />
+                    <RollLabel
+                      path="fallback.label"
+                      placeholder="Write to us"
+                    />
                   </Link>
                 )
               ) : (
                 <a
                   className={buttonClass}
-                  data-variant="light"
+                  data-variant="accent"
                   href={fallbackTo}
                   onClick={(event) => {
                     opened();
@@ -154,22 +153,17 @@ function BookCallView({ fallback }: BookCallProps) {
                     );
                   }}
                 >
-                  <EText path="fallback.label" placeholder="Write to us" />
-                  <ButtonArrow />
+                  <RollLabel path="fallback.label" placeholder="Write to us" />
                 </a>
               )}
               <EText
                 path="note"
                 as="p"
                 multiline
-                className="t-sm max-w-[300px] text-right @max-[810px]/page:max-w-none @max-[810px]/page:text-left"
-                style={{ color: "#ffffff80" }}
+                className="t-sm mk-book-note"
               />
               {booking.notes && (
-                <p
-                  className="t-sm flex max-w-[300px] items-start gap-2 text-right @max-[810px]/page:max-w-none @max-[810px]/page:text-left"
-                  style={{ color: "#ffffffb3" }}
-                >
+                <p className="t-sm mk-book-note mk-book-carry">
                   <Check aria-hidden size={14} className="mt-[3px] shrink-0" />
                   Your result comes with the request, so the call starts from
                   your numbers.
@@ -178,25 +172,20 @@ function BookCallView({ fallback }: BookCallProps) {
             </div>
           </div>
           {open && calendar && (
-            <div className="mt-10 @max-[810px]/page:mt-7">
-              <div className="flex items-center justify-between gap-4 pb-3">
+            <div className="mk-book-calendar">
+              <div className="mk-book-bar">
                 <a
                   href={open}
                   target="_blank"
                   rel="noreferrer"
-                  className="t-sm underline underline-offset-2"
-                  style={{ color: "#ffffffb3" }}
+                  className="t-sm mk-book-link"
                 >
                   Open the calendar in a new tab
                 </a>
                 <button
                   type="button"
                   aria-label="Close the calendar"
-                  className="grid size-9 place-items-center rounded-full"
-                  style={{
-                    color: "#fff",
-                    boxShadow: "inset 0 0 0 1px #ffffff33",
-                  }}
+                  className="mk-book-close"
                   onClick={() => setOpen(null)}
                 >
                   <X aria-hidden size={16} />
@@ -205,7 +194,7 @@ function BookCallView({ fallback }: BookCallProps) {
               <iframe
                 title="Book a call"
                 src={open}
-                className="block h-[720px] w-full rounded-[2px] border-0 bg-white @max-[810px]/page:h-[640px]"
+                className="mk-book-frame"
                 loading="lazy"
               />
             </div>

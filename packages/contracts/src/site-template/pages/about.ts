@@ -16,10 +16,7 @@ export const aboutPage: TemplatePage = {
     {
       block: "PageHero",
       props: {
-        variant: "story",
-        image: img("about", "Two colleagues walking through a bright atrium"),
-        title: "About Us",
-        label: "OUR STORY",
+        title: "The Story\nBehind The Starter",
         text: "React SaaS Starter began as the code every product kept rewriting: accounts, teams, billing and an admin panel. Now it is one open, tested starting point you can read from end to end.",
       },
     },
@@ -40,8 +37,8 @@ export const aboutPage: TemplatePage = {
     {
       block: "StatsRow",
       props: {
-        title: "Counted in the code, not claimed",
-        note: "Every figure below is read from the repository",
+        title: "Counted In The Code",
+        note: "Every figure below is read from the repository, not claimed.",
         items: [
           {
             value: facts.commission,
@@ -66,7 +63,7 @@ export const aboutPage: TemplatePage = {
       block: "ImageChart",
       props: {
         image: img("corridor", "People walking along a bright corridor"),
-        title: "Sample data: a chart card as your own dashboard might show it.",
+        title: "Sample data, for illustration only",
         icon: "chart",
         bars: [{ value: "86%" }, { value: "64%" }],
       },
@@ -76,14 +73,13 @@ export const aboutPage: TemplatePage = {
       props: {
         ...homeProps("TeamList"),
         kicker: "How it is organised",
-        title:
-          "One module for each job, each with its routes, types and tables in a known place.",
+        title: "One module\nfor each job",
       },
     },
     {
       block: "Careers",
       props: {
-        kicker: "Still on the list",
+        kicker: "Still On The List",
         title:
           "Help close the gaps we know about: each one is written down in the plan and open to anyone.",
         rows: [
@@ -94,20 +90,8 @@ export const aboutPage: TemplatePage = {
             link: { label: "Discuss", href: sitemap.contact },
           },
           {
-            title: "Drag to reorder layers",
-            area: "Page editor",
-            status: "Open",
-            link: { label: "Discuss", href: sitemap.contact },
-          },
-          {
             title: "Image upload",
             area: "Page editor",
-            status: "Open",
-            link: { label: "Discuss", href: sitemap.contact },
-          },
-          {
-            title: "Server-rendered public pages",
-            area: "Site",
             status: "Open",
             link: { label: "Discuss", href: sitemap.contact },
           },
@@ -123,7 +107,7 @@ export const aboutPage: TemplatePage = {
     {
       block: "FeatureGrid",
       props: {
-        kicker: "What guides the code",
+        kicker: "What Guides The Code",
         title:
           "A few rules that keep the starter easy to read, safe to change and ready to ship on the day you clone it.",
         items: [
@@ -157,8 +141,18 @@ export const aboutPage: TemplatePage = {
             title: "Ready to deploy",
             text: "A Railway template, or Docker Compose with Caddy on one HTTPS origin.",
           },
+          {
+            icon: "layers",
+            title: "One owner per state",
+            text: "TanStack Query holds server data, the URL holds navigation and Zustand only UI preferences.",
+          },
+          {
+            icon: "pen",
+            title: "Pages without a deploy",
+            text: "The marketing site is edited and published from the admin panel, with tests on any section.",
+          },
         ],
-        text: "Read the code before you commit to it: every module is small enough to understand in an afternoon.",
+        text: "Read The Code Before You Commit To It",
         primary: { label: "Start for free", href: sitemap.signUp },
         secondary: { label: "Pricing", href: sitemap.pricing },
       },

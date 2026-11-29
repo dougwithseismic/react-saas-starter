@@ -1,0 +1,227 @@
+/*
+ * The contact form (contact-form.tsx), measured from the reference's contact
+ * page form: Tanker labels 8px over #fafafa fields 48px tall (a 1px #f5f5f5
+ * stroke that turns #111 on focus, 8px radius, Inter 18 inside), rows 16px
+ * apart and pairs 20px apart, a 174px message box, a 24px checkbox, and the
+ * dark send button with the consent line beside it. Tiers follow the
+ * reference: 62px button at 1440 and up, 54px below, 46px full width under
+ * 768px; 56px fields and a 214px message box at 1920. The field rules
+ * carry `.site .aud-form` to outrank the blocks' own input resets.
+ */
+@layer components {
+  .aud-form {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  /* The form's own heading, when it has one. */
+  .aud-form-title {
+    margin-bottom: 24px;
+    color: var(--neutral);
+  }
+  .aud-form-title:empty {
+    display: none;
+  }
+  .aud-form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 20px;
+  }
+  .aud-form-item {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .aud-form-label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--neutral);
+  }
+  .site .aud-form .aud-form-field {
+    width: 100%;
+    height: 48px;
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px solid var(--card);
+    border-radius: var(--radius);
+    background: var(--field);
+    color: var(--dark-text);
+    font-family: var(--font-body);
+    font-size: 18px;
+    line-height: 27px;
+    outline: none;
+    transition: border-color 0.2s var(--ease-out-quad);
+  }
+  .site .aud-form .aud-form-field::placeholder {
+    color: var(--dark-text);
+    opacity: 1;
+  }
+  .site .aud-form .aud-form-field:focus,
+  .site .aud-form .aud-form-field:focus-visible {
+    border-color: var(--neutral);
+  }
+  .site .aud-form .aud-form-field[aria-invalid="true"] {
+    border-color: #b42318;
+  }
+  /* While sending: typed text stays, dimmed. */
+  .site .aud-form .aud-form-field[readonly] {
+    opacity: 0.6;
+  }
+  .site .aud-form .aud-form-area {
+    height: 174px;
+    resize: vertical;
+  }
+  .aud-form-select {
+    position: relative;
+  }
+  .site .aud-form-select .aud-form-field {
+    appearance: none;
+    padding-right: 44px;
+    cursor: pointer;
+  }
+  .aud-form-chevron {
+    position: absolute;
+    top: 50%;
+    right: 16px;
+    display: flex;
+    color: var(--neutral);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .aud-form-alert {
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: #fef3f2;
+    color: #b42318;
+  }
+
+  /* The send row: the button, then the consent line, 20px apart. */
+  .aud-form-send {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 20px;
+  }
+  .aud-form-consent {
+    min-width: 0;
+  }
+  .aud-form-check {
+    display: flex;
+    align-items: center;
+    gap: 0 12px;
+    cursor: pointer;
+  }
+  .aud-form-box {
+    position: relative;
+    display: grid;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+  }
+  .site .aud-form-box input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border: 1px solid var(--grey);
+    border-radius: 2px;
+    background: var(--field);
+    appearance: none;
+    cursor: pointer;
+    transition:
+      background-color 0.2s var(--ease-out-quad),
+      border-color 0.2s var(--ease-out-quad);
+  }
+  .site .aud-form-box input:checked {
+    border-color: var(--neutral);
+    background: var(--neutral);
+  }
+  .site .aud-form-box input:focus-visible {
+    outline: 2px solid var(--neutral);
+    outline-offset: 2px;
+  }
+  .site .aud-form-box input[aria-invalid="true"] {
+    border-color: #b42318;
+  }
+  .aud-form-box svg {
+    position: relative;
+    color: var(--off-white);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .site .aud-form-box input:checked + svg {
+    opacity: 1;
+  }
+  .aud-form-terms {
+    color: var(--dark-text);
+  }
+  .aud-form-terms-link {
+    display: inline-flex;
+    margin-left: -6px;
+    color: var(--secondary);
+  }
+  .site-btn.aud-form-submit {
+    flex: none;
+    justify-content: center;
+    padding-block: 12px;
+  }
+  .site:not([data-editor])
+    .aud-form-submit:hover
+    > .site-roll
+    .site-roll-inner {
+    transform: translateY(-100%);
+  }
+
+  @container page (min-width: 1440px) {
+    .site-btn.aud-form-submit {
+      padding-block: 16px;
+    }
+  }
+  @container page (min-width: 1920px) {
+    .site .aud-form .aud-form-field {
+      height: 56px;
+      padding-inline: 20px;
+    }
+    .site .aud-form .aud-form-area {
+      height: 214px;
+    }
+  }
+  @container page (max-width: 767.98px) {
+    .aud-form-row {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 20px;
+    }
+    .site .aud-form .aud-form-field {
+      font-size: 16px;
+      line-height: 24px;
+    }
+    /* Stacked, the consent reads before the full-width button. */
+    .aud-form-send {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 16px;
+    }
+    .aud-form-terms {
+      font-size: 14px;
+      line-height: 21px;
+    }
+    .site-btn.aud-form-submit {
+      padding-block: 8px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .aud-form-send {
+      gap: 12px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site .aud-form .aud-form-field,
+    .site .aud-form-box input {
+      transition: none;
+    }
+  }
+}

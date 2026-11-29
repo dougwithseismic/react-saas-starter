@@ -2,18 +2,21 @@
  * The contact form inside ConsultForm and ContactIntro (PRD 35). It posts to
  * the server, which stores the enquiry and emails the owner. Fields are
  * checked as the visitor leaves them and again on send; a failed send keeps
- * everything typed; a sent form says what happens next.
+ * everything typed; a sent form says what happens next. It looks like the
+ * reference's contact page form (contact-form.css): Tanker labels over pale
+ * grey fields, and the dark send button beside the consent line.
  */
 import { contactInputSchema } from "@repo/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { analytics } from "../../lib/analytics";
-import { EText, SiteLink } from "../site/kit/editable";
-import { ButtonArrow, Glyph } from "../site/kit/glyph";
+import { EText, RollLabel, SiteLink } from "../site/kit/editable";
+import { Glyph } from "../site/kit/glyph";
 import { prefersReducedMotion } from "../site/kit/motion";
 import { problem, sendEnquiry, useFormTimer } from "./api";
 import { FieldError, Honeypot, SentMark, Spinner } from "./fields";
+import "./contact-form.css";
 
 export type ContactFormProps = {
   nameLabel?: string;
@@ -53,11 +56,8 @@ const inputs: [Name, TextKey, TextKey, string, string][] = [
   ["website", "projectLabel", "projectPlaceholder", "text", "url"],
 ];
 
-const LABEL = "t-sm block";
-const LABEL_COLOR = { color: "rgba(77, 96, 100, 0.6)" };
-const INPUT =
-  "t-body h-[50px] w-full border-0 border-b bg-transparent py-4 pr-4 pl-0 outline-none transition-colors placeholder:text-[color:rgba(77,96,100,0.6)] focus:border-[color:var(--ink-2)] read-only:opacity-60";
-const RED = "#b42318";
+const LABEL = "aud-form-label t-h6";
+const INPUT = "aud-form-field";
 
 const shape = contactInputSchema.shape;
 /** The field's problem, or nothing. */
@@ -169,15 +169,18 @@ export function ContactForm({
           ref={heading}
           tabIndex={-1}
           className="t-h4 outline-none"
-          style={{ color: "var(--ink-2)" }}
+          style={{ color: "var(--neutral)" }}
         >
           {props.successTitle || `Thanks, ${first}. Your message is with us`}
         </h2>
-        <p className="t-body max-w-[460px]" style={{ color: "var(--muted)" }}>
+        <p
+          className="t-body max-w-[460px]"
+          style={{ color: "var(--dark-text)" }}
+        >
           {props.successText || "We reply within a working day."} We'll write to{" "}
           <strong
             className="aud-address font-medium"
-            style={{ color: "var(--ink-2)" }}
+            style={{ color: "var(--neutral)" }}
           >
             {sent.email}
           </strong>
@@ -192,7 +195,7 @@ export function ContactForm({
             setSent(undefined);
           }}
           className="t-sm underline decoration-1 underline-offset-4 transition-opacity hover:opacity-70"
-          style={{ color: "var(--ink-2)" }}
+          style={{ color: "var(--neutral)" }}
         >
           Send another message
         </button>
@@ -207,27 +210,19 @@ export function ContactForm({
           "aria-describedby": `${id}-${name}-error`,
         }
       : {};
-  const border = (name: Name) => ({
-    borderColor: errors[name] ? RED : "var(--line)",
-  });
   return (
     <>
-      <EText path="formTitle" as="h2" className="t-h4" />
-      <form
-        ref={form}
-        noValidate
-        onSubmit={submit}
-        className="relative flex flex-col gap-5 @max-[810px]/page:gap-4"
-      >
+      <EText path="formTitle" as="h2" className="aud-form-title t-h4" />
+      <form ref={form} noValidate onSubmit={submit} className="aud-form">
         <Honeypot />
-        <div className="grid grid-cols-2 gap-x-8 gap-y-5 @max-[1280px]/page:gap-x-6 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-4">
+        <div className="aud-form-row">
           {inputs.map(([name, label, placeholder, type, autoComplete]) => (
             <label
               key={name}
               htmlFor={`${id}-${name}`}
-              className="flex flex-col"
+              className="aud-form-item"
             >
-              <EText path={label} className={LABEL} style={LABEL_COLOR} />
+              <EText path={label} className={LABEL} />
               <input
                 id={`${id}-${name}`}
                 name={name}
@@ -238,7 +233,6 @@ export function ContactForm({
                 readOnly={pending}
                 placeholder={props[placeholder] ?? ""}
                 className={INPUT}
-                style={border(name)}
                 onBlur={(event) =>
                   revalidate(
                     name,
@@ -256,14 +250,13 @@ export function ContactForm({
           ))}
         </div>
         {topics.length > 0 && (
-          <div className="relative">
+          <div className="aud-form-select">
             <select
               name="topic"
               aria-label={props.topicLabel || "Topic"}
               disabled={editing || pending}
               defaultValue=""
-              className={`${INPUT} cursor-pointer appearance-none`}
-              style={{ borderColor: "var(--line)" }}
+              className={INPUT}
             >
               <option value="" disabled>
                 {props.topicLabel}
@@ -275,13 +268,13 @@ export function ContactForm({
                 </option>
               ))}
             </select>
-            <span className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2">
+            <span className="aud-form-chevron">
               <ChevronDown aria-hidden="true" size={18} />
             </span>
           </div>
         )}
-        <label htmlFor={`${id}-message`} className="flex flex-col">
-          <EText path="messageLabel" className={LABEL} style={LABEL_COLOR} />
+        <label htmlFor={`${id}-message`} className="aud-form-item">
+          <EText path="messageLabel" className={LABEL} />
           <textarea
             id={`${id}-message`}
             name="message"
@@ -289,8 +282,7 @@ export function ContactForm({
             readOnly={pending}
             maxLength={5000}
             placeholder={props.messagePlaceholder ?? ""}
-            className={`${INPUT} h-[124px] resize-none`}
-            style={border("message")}
+            className={`${INPUT} aud-form-area`}
             onBlur={(event) =>
               revalidate(
                 "message",
@@ -305,31 +297,35 @@ export function ContactForm({
           />
           <FieldError id={`${id}-message-error`}>{errors.message}</FieldError>
         </label>
-        <div className="flex flex-col gap-6 @max-[810px]/page:gap-4">
-          <div>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="terms"
-                disabled={editing}
-                className="size-4 flex-none rounded-[2px] accent-[color:var(--ink-2)]"
-                style={{ width: 16, height: 16 }}
-                onChange={(event) =>
-                  revalidate("terms", event.target.checked ? "on" : "", false)
-                }
-                {...describe("terms")}
-              />
-              <EText
-                path="consent"
-                className="t-sm"
-                style={{ color: "var(--muted)" }}
-              />
+        {mutation.isError && (
+          <p role="alert" className="aud-form-alert t-sm aud-in">
+            Your message wasn't sent. {problem(mutation.error)} Everything you
+            wrote is still here.
+          </p>
+        )}
+        {/* The consent comes first, so the keyboard reaches it before the
+            button; the row shows the button first, as the reference does. */}
+        <div className="aud-form-send">
+          <div className="aud-form-consent">
+            <label className="aud-form-check">
+              <span className="aud-form-box">
+                <input
+                  type="checkbox"
+                  name="terms"
+                  disabled={editing}
+                  onChange={(event) =>
+                    revalidate("terms", event.target.checked ? "on" : "", false)
+                  }
+                  {...describe("terms")}
+                />
+                <Check aria-hidden="true" size={16} strokeWidth={2.5} />
+              </span>
+              <EText path="consent" className="aud-form-terms t-body" />
               {props.termsHref && (
                 <SiteLink
                   href={props.termsHref}
                   aria-label="Read the terms"
-                  className="inline-flex"
-                  style={{ color: "var(--muted)" }}
+                  className="aud-form-terms-link"
                 >
                   <Glyph name="arrowUpRight" size={12} />
                 </SiteLink>
@@ -337,21 +333,11 @@ export function ContactForm({
             </label>
             <FieldError id={`${id}-terms-error`}>{errors.terms}</FieldError>
           </div>
-          {mutation.isError && (
-            <p
-              role="alert"
-              className="t-sm aud-in rounded-[2px] px-4 py-3"
-              style={{ background: "#fef3f2", color: RED }}
-            >
-              Your message wasn't sent. {problem(mutation.error)} Everything you
-              wrote is still here.
-            </p>
-          )}
           <button
             type="submit"
             aria-busy={pending || undefined}
             disabled={pending}
-            className="site-btn t-btn w-full justify-center rounded-[32px]"
+            className="site-btn aud-form-submit"
             data-variant="dark"
           >
             {pending ? (
@@ -360,10 +346,7 @@ export function ContactForm({
                 <span>Sending…</span>
               </>
             ) : (
-              <>
-                <EText path="submit" placeholder="Send" />
-                <ButtonArrow />
-              </>
+              <RollLabel path="submit" placeholder="Send" />
             )}
           </button>
         </div>

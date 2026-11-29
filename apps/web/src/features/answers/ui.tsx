@@ -1,7 +1,8 @@
 /*
- * The pieces the answers pages share: the byline avatar, list rows, topic
- * chips, breadcrumbs and the next-step card. Plain components with router
- * links and CSS-only motion, so they render the same on the server.
+ * The pieces the answers pages share, in the reference's blog language: the
+ * dark hero with its breadcrumb, the byline avatar, list rows, topic tags,
+ * and the next-step card. Plain components with router links and CSS-only
+ * motion, so they render the same on the server.
  */
 import {
   type AnswerCard,
@@ -15,18 +16,22 @@ import {
 } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { Fragment } from "react";
-import { Frame } from "../site/blocks/pages/shared";
-import { ButtonArrow } from "../site/kit/glyph";
+import { Fragment, type ReactNode } from "react";
+import { cx, HeroBadge } from "../site/blocks/pages/shared";
 import { formatDay } from "./format";
 import "../site/kit/site.css";
+import "../site/blocks/marketing.css";
 import "./answers.css";
 
 /** Where "Ask a question" goes: the site's contact page. */
 export const contactHref: string = sitemap.contact;
 
-/** Section rhythm for the answers pages: 96 / 64 / 40 at the top. */
-export const TOP = "pt-24 @max-[1280px]/page:pt-16 @max-[810px]/page:pt-10";
+/**
+ * Section rhythm for pages without a dark hero (the docs use it). The header
+ * floats over the page, so the top leaves its space (--nav-space) first.
+ */
+export const TOP =
+  "pt-[calc(var(--nav-space)+40px)] @max-[1280px]/page:pt-[calc(var(--nav-space)+24px)] @max-[810px]/page:pt-[calc(var(--nav-space)+8px)]";
 export const BOTTOM =
   "pb-[132px] @max-[1280px]/page:pb-24 @max-[810px]/page:pb-16";
 
@@ -38,7 +43,7 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase())
     .join("");
 
-/** The author's photo, or their initials on lime. */
+/** The author's photo, or their initials on a pastel tile. */
 export function Avatar({
   author,
   size = 44,
@@ -53,21 +58,15 @@ export function Avatar({
         alt=""
         width={size}
         height={size}
-        className="flex-none rounded-full object-cover"
+        className="answers-avatar object-cover"
         style={{ width: size, height: size }}
       />
     );
   return (
     <span
       aria-hidden="true"
-      className="flex flex-none items-center justify-center rounded-full font-medium"
-      style={{
-        width: size,
-        height: size,
-        background: "var(--lime)",
-        color: "var(--ink-2)",
-        fontSize: size * 0.36,
-      }}
+      className="answers-avatar flex items-center justify-center"
+      style={{ width: size, height: size, fontSize: size * 0.4 }}
     >
       {initials(author.name)}
     </span>
@@ -129,25 +128,18 @@ export function AnswerRow({
           <span className="answers-question t-h5">
             <Marked text={answer.question} words={words} />
           </span>
-          <span className="t-body" style={{ color: "var(--muted)" }}>
+          <span className="t-body answers-line">
             <Marked text={firstSentence(answer.shortAnswer)} words={words} />
           </span>
         </span>
-        <span
-          className="t-sm flex items-start gap-3 whitespace-nowrap pt-1 @max-[810px]/page:pt-0"
-          style={{ color: "var(--muted)" }}
-        >
+        <span className="answers-meta">
           {showTopic && topic && (
-            <span
-              className="t-tag rounded-[1px] px-1.5 py-1"
-              style={{ background: "var(--ink-2)", color: "var(--lime)" }}
-            >
-              {topic.name}
-            </span>
+            <>
+              <span>{topic.name}</span>
+              <span aria-hidden="true" className="mk-crumbs-dot" />
+            </>
           )}
-          <time dateTime={answer.updatedAt} className="pt-0.5">
-            {formatDay(answer.updatedAt)}
-          </time>
+          <time dateTime={answer.updatedAt}>{formatDay(answer.updatedAt)}</time>
         </span>
       </Link>
     </li>
@@ -166,7 +158,7 @@ export function TopicChips({
 }) {
   if (topics.length === 0) return null;
   return (
-    <nav aria-label="Topics" className="flex flex-wrap gap-2">
+    <nav aria-label="Topics" className="answers-chips">
       <Link
         to="/answers"
         className="answers-chip"
@@ -215,43 +207,116 @@ export function Breadcrumbs({
   );
 }
 
+/** The dark hero's breadcrumb: links, then where this page is, dot-separated. */
+export function HeroCrumbs({
+  trail,
+  current,
+}: {
+  trail: { name: string; to: string }[];
+  current?: string;
+}) {
+  return (
+    <nav aria-label="Breadcrumb">
+      <ol className="mk-crumbs">
+        {trail.map((crumb, i) => (
+          <li key={crumb.to} className="flex items-center gap-2">
+            {i > 0 && <span aria-hidden="true" className="mk-crumbs-dot" />}
+            <Link to={crumb.to}>{crumb.name}</Link>
+          </li>
+        ))}
+        {current && (
+          <li aria-current="page" className="flex items-center gap-2">
+            {trail.length > 0 && (
+              <span aria-hidden="true" className="mk-crumbs-dot" />
+            )}
+            {current}
+          </li>
+        )}
+      </ol>
+    </nav>
+  );
+}
+
+/**
+ * The answers pages' hero: the inner pages' dark band, with the breadcrumb,
+ * the Tanker title and the mark after it, a line of text and anything under
+ * them (the search, a byline). Flat in the editor's preview, which has no
+ * site header to leave room for.
+ */
+export function AnswersHero({
+  crumbs,
+  title,
+  titleClass = "t-hero",
+  lead,
+  children,
+  flat = false,
+}: {
+  crumbs?: ReactNode;
+  title: ReactNode;
+  titleClass?: string;
+  lead?: ReactNode;
+  children?: ReactNode;
+  flat?: boolean;
+}) {
+  return (
+    <header className={cx("pages-hero", flat && "answers-hero-flat")}>
+      <div className="site-wrap">
+        <div
+          className={cx(
+            "mk-hero-wrap",
+            !flat && "site-appear site-appear-grow",
+          )}
+        >
+          {crumbs && <div className="answers-hero-crumbs">{crumbs}</div>}
+          <div className="mk-hero-title">
+            <h1 className={titleClass}>{title}</h1>
+            <HeroBadge />
+          </div>
+          {lead && <p className="t-lg mk-hero-text">{lead}</p>}
+          {children}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** A button's label, rolling up to a copy of itself in hover (the kit's). */
+export function Roll({ children }: { children: string }) {
+  return (
+    <span className="site-roll">
+      <span className="site-roll-inner">
+        <span>{children}</span>
+        <span aria-hidden="true">{children}</span>
+      </span>
+    </span>
+  );
+}
+
 export const libraryCrumb = { name: "Answers", to: answersPath };
 export const topicCrumb = (topic: { name: string; slug: string }) => ({
   name: topic.name,
   to: topicPath(topic.slug),
 });
 
-/** Every answer ends somewhere: a lime card with one button. */
+/** Every answer ends somewhere: a near-black card with the orange button. */
 export function NextStepCard({ step }: { step: NextStep }) {
   const internal = step.href.startsWith("/") && !step.href.startsWith("//");
-  const label = (
-    <>
-      {step.label}
-      <ButtonArrow />
-    </>
-  );
-  const className =
-    "site-btn t-btn pages-cta-btn pages-btn-phone mt-5 self-start";
+  const label = <Roll>{step.label}</Roll>;
+  const className = "site-btn mk-btn answers-next-btn";
   return (
-    <Frame deep>
-      <aside
-        aria-label="Next step"
-        className="flex flex-col rounded-[2px] p-8 @max-[1280px]/page:p-6"
-        style={{ background: "var(--lime)", color: "var(--ink)" }}
-      >
-        <p className="site-kicker t-sm">Next step</p>
-        {step.text && <p className="t-h4 mt-3 max-w-[560px]">{step.text}</p>}
-        {internal ? (
-          <Link to={step.href} data-variant="dark" className={className}>
-            {label}
-          </Link>
-        ) : (
-          <a href={step.href} data-variant="dark" className={className}>
-            {label}
-          </a>
-        )}
-      </aside>
-    </Frame>
+    <aside aria-label="Next step" className="answers-next">
+      <p className="site-kicker t-body">Next step</p>
+      {step.text && <p className="t-h4 answers-next-text">{step.text}</p>}
+      {internal ? (
+        <Link to={step.href} data-variant="accent" className={className}>
+          {label}
+        </Link>
+      ) : (
+        <a href={step.href} data-variant="accent" className={className}>
+          {label}
+        </a>
+      )}
+    </aside>
   );
 }
 

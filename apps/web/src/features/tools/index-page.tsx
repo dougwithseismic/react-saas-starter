@@ -1,12 +1,14 @@
 /*
  * /tools: every free tool as a card that already shows an answer, worked out
  * from the tool's default inputs, so the visitor sees what they'll get before
- * they open it.
+ * they open it. The page opens on the inner pages' dark hero, its promises
+ * set out under a dashed rule; the cards are the case-study cards, the
+ * example answer standing in for the picture on a pastel panel.
  */
 import { toolsIndex } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
-import { ButtonArrow } from "../site/kit/glyph";
-import { ToolsLayout } from "./layout";
+import { ArrowUpRight, Calculator } from "lucide-react";
+import { ToolsHero, ToolsLayout } from "./layout";
 import { type Tool, toolPath, tools } from "./registry";
 
 const noBooking = {};
@@ -20,35 +22,41 @@ const promises = [
   ["Private", "Nothing you enter is stored or sent anywhere."],
 ] as const;
 
+/** The panels' pastels, in turn. */
+const fills = ["var(--sky)", "var(--apricot)", "var(--rose)", "var(--lemon)"];
+
 function ToolCard({ tool, index }: { tool: Tool; index: number }) {
   const input = tool.search.parse({});
   const result = tool.compute(input);
   const headline = tool.headline(input, result);
   return (
-    <Link to={toolPath(tool)} className="tools-card">
-      <div className="flex flex-col gap-5">
-        <span className="t-sm flex items-center justify-between text-(--muted)">
-          <span>{String(index + 1).padStart(2, "0")}</span>
-          <span>{tool.name}</span>
+    <Link to={toolPath(tool)} className="mk-case tools-card">
+      <span
+        className="mk-case-media tools-card-media"
+        style={{ background: fills[index % fills.length] }}
+      >
+        <span className="tools-example">
+          <span className="t-h6 tools-example-kicker">For example</span>
+          <span className="tools-example-value">{headline.value}</span>
+          <span className="t-h6 tools-example-label">{headline.label}</span>
         </span>
-        <h2 className="t-h3 max-w-[480px]">{tool.question}</h2>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <span className="t-tag uppercase text-(--muted)">For example</span>
-        <span className="font-(family-name:--font-display) text-[72px] leading-none tracking-[-0.06em] tabular-nums @max-[810px]/page:text-[56px]">
-          {headline.value}
+        <span className="t-h6 mk-case-label">
+          {String(index + 1).padStart(2, "0")} · {tool.name}
         </span>
-        <span className="t-h6 text-(--muted)">{headline.label}</span>
-      </div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <p className="t-body max-w-[360px] text-(--muted)">
-          {tool.description}
-        </p>
-        <span className="site-btn t-btn" data-variant="outline-dark">
+      </span>
+      <span className="mk-case-text tools-card-text">
+        <h2 className="t-h4">{tool.question}</h2>
+        <p className="t-body">{tool.description}</p>
+        <span className="mk-case-more t-h6">
           Try it with your numbers
-          <ButtonArrow />
+          <ArrowUpRight
+            aria-hidden="true"
+            size={18}
+            strokeWidth={2}
+            className="mk-arrow"
+          />
         </span>
-      </div>
+      </span>
     </Link>
   );
 }
@@ -56,31 +64,36 @@ function ToolCard({ tool, index }: { tool: Tool; index: number }) {
 export default function ToolsIndex() {
   return (
     <ToolsLayout booking={noBooking}>
-      <section className="site-wrap pt-16 pb-16 @max-[1280px]/page:pt-12 @max-[810px]/page:pt-8 @max-[810px]/page:pb-10">
-        <p className="site-kicker t-body mb-6 text-(--muted)">Free tools</p>
-        <h1 className="t-hero max-w-[1100px]">
-          Do the maths before you build.
-        </h1>
-        <p className="t-lg mt-8 max-w-[640px] text-(--muted) @max-[810px]/page:mt-5">
-          {toolsIndex.description}
-        </p>
-      </section>
-      <section className="site-wrap">
-        <div className="grid grid-cols-2 gap-[2px] rounded-[4px] bg-(--line) p-[2px] pb-3 @max-[1280px]/page:grid-cols-1">
-          {tools.map((tool, index) => (
-            <ToolCard key={tool.slug} tool={tool} index={index} />
-          ))}
+      <ToolsHero
+        trail={[{ name: "Home", to: "/" }]}
+        current="Free tools"
+        title="Do the maths before you build."
+        lead={toolsIndex.description}
+      >
+        <div className="mk-hero-facts w-full">
+          <div className="mk-rule">
+            <span className="mk-hero-facts-head">
+              <span className="mk-tile" style={{ background: "var(--pink)" }}>
+                <Calculator aria-hidden="true" size={22} strokeWidth={1.75} />
+              </span>
+              <span className="t-h6">Every tool is</span>
+            </span>
+          </div>
+          <dl className="mk-facts tools-facts">
+            {promises.map(([title, text]) => (
+              <div key={title} className="mk-fact">
+                <dt className="t-h5">{title}</dt>
+                <dd className="t-body">{text}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      </section>
-      <section className="site-wrap pt-16 pb-[132px] @max-[1280px]/page:pb-24 @max-[810px]/page:pt-10 @max-[810px]/page:pb-16">
-        <ul className="grid grid-cols-3 gap-10 @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-6">
-          {promises.map(([title, text]) => (
-            <li
-              key={title}
-              className="flex flex-col gap-2 border-(--line) border-t pt-5"
-            >
-              <span className="t-h6">{title}</span>
-              <span className="t-body text-(--muted)">{text}</span>
+      </ToolsHero>
+      <section className="mk-section site-wrap tools-index">
+        <ul className="mk-cases">
+          {tools.map((tool, index) => (
+            <li key={tool.slug}>
+              <ToolCard tool={tool} index={index} />
             </li>
           ))}
         </ul>

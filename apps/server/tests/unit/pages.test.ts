@@ -327,7 +327,10 @@ test("styles compile to one rule per breakpoint inside the page's container quer
     },
     ".x",
   );
-  assert.match(css, /\.x\{[^}]*padding-inline:max\(var\(--gutter\)/);
+  assert.match(
+    css,
+    /\.x\{[^}]*padding-inline:calc\(max\(0px, \(100% - var\(--container\)\) \/ 2\) \+ var\(--gutter\)\)/,
+  );
   assert.match(css, /gap:24px/);
   assert.match(css, /@container page \(max-width: 1279\.98px\)\{\.x\{gap:16px/);
   assert.match(

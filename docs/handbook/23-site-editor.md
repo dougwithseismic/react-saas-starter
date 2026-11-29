@@ -68,20 +68,29 @@ get the ids `answerOutline` lists. With two or more headings, "On this page" (`O
 
 **Shared header and footer.** The pages `site-header` and `site-footer` (`siteParts`) are
 drawn around every public page. They are edited like other pages but have no address of their
-own. The page's root `Page` block has a `nav` prop: `light` (header on white) or `transparent`
-(header over the hero).
+own. The header is a fixed dark bar floating inside the container, so every page either leaves
+room for it or puts it over a dark hero: the page's root `Page` block has a `nav` prop, `light`
+(a `--nav-space` spacer under the header) or `transparent` (the hero leaves
+`padding-top: var(--nav-space)` itself). The footer (`SiteFooter` in `blocks/global.tsx`,
+`blocks/footer.css`) is four dark cards (three link columns, then the release-notes signup over
+the social tiles), the `ticker` text as a watermark (`Wordmark` in `kit/brand.tsx`, fitted to
+the width from Tanker's metrics), and the copyright, credit and language switcher.
 
-**Header mega menu** (`SiteNav` in `features/site/blocks/nav.tsx`, motion in `blocks/nav.css`).
-Each entry in the header's `links` is a plain link unless it has `items`; then it opens a mega
-menu under the bar with three columns: the intro (`kicker`, `intro`, and `more`, the label of a
+**Header mega menu** (`SiteNav` in `features/site/blocks/nav.tsx`, bar and motion in
+`blocks/nav.css`). The bar is #1e1e1e with 8px corners, its links Tanker in grey that turn
+off-white on hover (the current page's link is white), the orange button on the right; it
+slides away while scrolling down and returns while scrolling up. Each entry in the header's
+`links` is a plain link unless it has `items`; then it opens a mega menu, a white card 8px
+under the bar, with three columns: the intro (`kicker`, `intro`, and `more`, the label of a
 link to the entry's own `href`), the items (`label`, `text`, `icon` from `featureIcons`, `href`)
 and an optional featured card (`feature.tag`, `title`, `text`, `image`, `href`). For visitors a
 menu opens on hover after 70ms, moves instantly to the next menu, slides between menus in the
 direction of travel, and closes 200ms after the pointer leaves the header, on Escape, on a
 click on the dimmed page and on navigation. Click and ArrowDown open it from the keyboard. In
 the full editor a click toggles a menu and it opens in the canvas, so its text edits in place;
-every field is also in the Style panel. Below 1280px the links become a full-height drawer
-where each menu folds open with its items and card. The changelog's "New" marker sits on the
+every field is also in the Style panel. Below 1280px the links fold into a dark card under the
+bar, opened by the orange menu button, where each menu folds open with its items and card; below
+992px the button moves into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
 **Validation.** Every save is checked by `pageContentSchema`:
@@ -127,13 +136,14 @@ shared by the web and the server:
   are the names PRD 23 added to `pageComponentNames`; the rest were already basic blocks.
 - `style`: up to four buckets, `desktop`, `tablet`, `phone` and `hover` (`Styles`). Tablet
   inherits desktop and phone inherits tablet. Values are numbers (pixels for lengths) or short
-  CSS strings. `paddingInline: "wrap"` is the site container (`wrapPadding`): the gutter,
-  centred within 1920px, with the background still full-bleed.
+  CSS strings. `paddingInline: "wrap"` is the site container (`wrapPadding`): content centred
+  in `--container` with `--gutter` inside it, the background still full-bleed.
 - `primitiveTags`: the tags each type may render as, the first being the default.
 - `typePresets` (the site's type scale, `display` … `tag`, plus `btn` and `kicker`),
-  `buttonVariants`, `motionTypes` (`appear`, `appear-zoom`, `reveal`, `line`, `zoom`,
-  `zoom-out`) and `textEffects` (`fill`, `chars`, `count`). Motion never runs in the editor,
-  and reduced motion turns it off.
+  `buttonVariants` (`accent`, the orange default, `light`, `dark`, `outline-light`,
+  `outline-dark`, `link`), `motionTypes` (`appear`, `appear-zoom` and `appear-grow` on load;
+  `reveal`, `grow`, `fade` and `wipe` into view; `line`, `zoom`, `zoom-out`) and `textEffects`
+  (`fill`, `chars`, `count`). Motion never runs in the editor, and reduced motion turns it off.
 - `compileStyles(styles, selector)`: one CSS rule per bucket, tablet and phone inside
   `@container page` queries at 1280 and 810.
 
@@ -150,14 +160,14 @@ tree. The public renderer and both editors run it on load.
 **Section presets.** Many site sections are plain layout, so they are stored as trees of
 primitives rather than as one block. `packages/contracts/src/site-template/presets/` holds a
 `Preset` per converted section: a function from the section's props to a `BlockSpec` tree built
-with the helpers in `presets/kit.ts` and `presets/pages-kit.ts` (`section`, `stack`, `grid`,
+with the helpers in `presets/kit.ts` and `presets/info-kit.ts` (`section`, `stack`, `grid`,
 `text`, `button`, `sx`, `merge` …). `expand(spec)` in `site-template/build.ts` swaps a block for
 its preset's tree, or returns it unchanged. `buildContent` and the Insert tab both call it, so a
-converted section looks the same from the template and from Insert. 14 sections have presets:
-`PageHero`, six home sections (`presets/group-home.ts`) and seven inner-page sections
-(`presets/group-pages.ts`). The other 21 stay whole blocks because their behaviour isn't layout
-yet: the nav menu, tabs, the FAQ accordion, tickers, carousels, forms, and cards whose hover
-changes a child. Old section blocks stay registered, so pages saved with them keep rendering.
+converted section looks the same from the template and from Insert. 10 sections have presets:
+`PageHero`, two home sections (`IntroStatement` and `ImageCallout`, `presets/group-home.ts`) and
+seven inner-page sections (`presets/group-pages.ts`). The others stay whole blocks because their
+behaviour isn't layout yet: the nav menu, tabs, the FAQ accordion, tickers, the sticky
+scroll-linked rows, carousels, forms, and cards whose hover changes a child. Old section blocks stay registered, so pages saved with them keep rendering.
 
 **Site section blocks.** Each is a component wrapped by `defineBlock(View, { label, fields })`
 from `features/site/kit/ui.tsx`. Content lives in nested props. Inline-edit components read and
@@ -191,7 +201,7 @@ its first use in the site template.
 - primitive Style panel (`PrimitivePanel` in `features/editor/layout-panel.tsx`): edits the
   bucket for the width on screen, read from `BreakpointContext` (Desktop, Tablet, Phone). A value
   set at a smaller breakpoint shows an override dot and a reset. It offers presets for spacing,
-  the section rhythm (132/96/64), site colours and the type scale, and accepts any custom value.
+  the section gap (`var(--section-gap)`, which follows the reference's tiers), site colours and the type scale, and accepts any custom value.
   An old-style layer is converted to styles on its first edit;
 - inserting: drag onto the canvas, or click to add into the selected container (sections go
   after the selected section; loose layers go into the last section);
@@ -257,15 +267,52 @@ header, and "What's new" in the app sidebar, show a "New" marker while the lates
 30 days old and newer than the `changelogSeen` date `useUiStore` keeps in this browser. Opening
 the page sets it (`features/changelog/queries.ts`).
 
-**Theme.** The site's design tokens are CSS variables on `.site` in `features/site/kit/site.css`
-(`--ink`, `--deep`, `--lime`, `--paper`, `--font-body`, `--font-display`, easing curves). Fonts
-are DM Sans and Rethink Sans from Fontsource, imported in `registry.ts`. Breakpoints are
-container queries on the page (`@container/page`, 1280 and 810), so the editor's widths show the
-real layouts. The admin and editor chrome use separate tokens in `packages/ui/src/tokens.css`.
+**Theme.** The site's design system is measured from the Brandfluencer Webflow template (its
+layout, type scale, colours and motion; none of its photos, logos or copy) and lives in
+`features/site/kit/site.css`, scoped to `.site`:
+
+- Colours: `--primary` (#ff5600, `--primary-2` on hover), `--neutral` (#111), `--secondary`
+  (#1e1e1e), `--off-white`, `--dark-text`, `--light-text`, `--grey`, `--stroke`, `--card`, and
+  the pastel card fills (`--sky`, `--mint`, `--rose`, `--lemon`, `--peach`, `--pink`, `--leaf`,
+  `--ice`, `--apricot`, `--pistachio`, `--lilac`, `--sand`, `--cyan`). The old names (`--ink`,
+  `--deep`, `--lime`, `--paper`…) are aliases, so older pages still resolve.
+- Type: Tanker (headings, buttons, labels; uppercase) and Inter (text). Tanker is self-hosted
+  from `kit/fonts/` under the Free Font License (`Tanker-FFL.txt`); Inter comes with the app's
+  base styles. The `.t-*` classes are the scale: `.t-h1` 100px (130 from 1440, 160 from 1920,
+  70/44/34 below 992/768/480), `.t-h2` 80, `.t-h3` 50, `.t-h4` 32, `.t-h5` 26, `.t-h6` 18,
+  `.t-lg` 18, `.t-body` 16, `.t-sm` 14, `.t-display` 400 for the 404.
+- Tiers: the type scale, `--container` (1172; 1352 from 1440, 1632 from 1920; 768, 630 and 430
+  below), `--gutter` (16, 0 from 1280), `--section-gap`, `--global-gap`, `--title-gap`,
+  `--nav-pad` and `--nav-space` change at the reference's widths (1920, 1440, 991, 767, 479),
+  as container queries on the page, so the editor's frames show the real layouts. The Style
+  panel's Tablet and Phone buckets stay at 1280 and 810.
+- Buttons: `.site-btn` with `data-variant`, 8px corners, Tanker 18px; the label rolls up on
+  hover (`RollLabel` in `kit/editable.tsx`).
+- Motion: the reference's curves (`--ease-out-quad`, `--ease-in-out`, `--ease-out`,
+  `--ease-out-expo`); slide (30px, 0.75s), grow (from 0.75, 1s), fade and the title wipe
+  (`.site-wipe`, a band of the section's colour sliding off over 1.5s). Shared pieces are in
+  `kit/brand.tsx`: `SectionHead`, `Wipe`, `ExploreStamp`, `Wordmark`, and `tones`/`toneField`
+  for a card's pastel fill. `ExploreStamp` is the round "Explore" disc: on hover or focus it
+  turns orange and its label gives way to an arrow; from 991px down it shrinks to 64px (48 from
+  767) and shows only the arrow.
+- Line breaks: a multiline `EText` keeps the author's line breaks on the published page as in
+  the editor (the zero-specificity `.site-lines` class, `white-space: pre-line`), so a title
+  typed over two lines breaks there.
+- Forms: the contact and signup forms share `features/audience/contact-form.css`
+  (`.site .aud-form`): grey underlined fields, Tanker labels, the orange button.
+
+Site resets use `:where(.site)`, so any component class overrides them. The admin and editor
+chrome use separate tokens in `packages/ui/src/tokens.css`.
 
 **Template.** `packages/contracts/src/site-template/` holds the 26 template pages (the header and footer included) as data:
 `global.ts` (header and footer props, `brand`), `home.ts`, `inner.ts` and `pages/*.ts`. Pages
-list sections by name with their content. `buildContent` (`build.ts`) runs each through `expand`
+list sections by name with their content. The home page follows the reference's seven bands
+(`HomeHero`, `ProcessSteps`, `TeamList`, `ValueMosaic`, `LogoWall`, `PostCards`,
+`Testimonials`); the home blocks it no longer shows sit in `home.ts`'s `library`, which
+`homeProps` reads for inner pages that reuse them and `templateProps` reads for the Insert
+tab. Inner pages open with `PageHero`, always the dark band (its old `variant`s are kept but
+draw the same thing), with an optional kicker and an image behind it under a dark shade, so
+every page sets `nav: "transparent"` (an imported page gets it from `importNav` too). `buildContent` (`build.ts`) runs each through `expand`
 and turns the result into a node tree, so converted sections are stored as primitives. `sitemap.ts` lists every address
 so links point at real pages. Two ways to load it:
 
@@ -288,8 +335,8 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   `trialDays`; `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in;
   unknown tokens show as typed. `EText` shows them filled in, and as typed once you
   double-click to edit; the Style panel shows the token with a note. The template uses them for
-  the home FAQ's prices, the trial-day stats and the plan counts. Translators keep them
-  (`translationInstructions` says so).
+  the FAQ's prices (pricing, features, partners, contact), the trial-day stats and the plan
+  counts. Translators keep them (`translationInstructions` says so).
 - **Pricing cards.** A `PricingPlans` card has a `plan` prop (`free`, `pro`, `team`). The
   card's price, unit, seat and project lines and trial line then come from billing
   (`pricingBindings`): the stored values are ignored, and a trial line on a plan without a
@@ -366,7 +413,7 @@ translate like any page here.
 - `apps/web/src/features/changelog/queries.ts`: `changelogOptions`, `useChangelogNews`, `useMarkChangelogSeen`.
 - `packages/contracts/src/site-template/`: the template pages, `build.ts` (`BlockSpec`, `Preset`, `expand`, `buildContent`), `sitemap`.
 - `packages/contracts/src/plan-facts.ts`: `resolvePlanTokens`, `hasPlanTokens`, `planLines`, `pricingCardPlan`, `pricingBindings`, `livePlanProps` (plan facts filled in from `billing.ts`).
-- `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `pages-kit.ts` (tree builders), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
+- `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `info-kit.ts` (tree builders; `info-kit.ts` holds the about, legal and 404 presets' shared heading, pastels and icon tiles), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
 - `packages/db/src/schema/pages.ts`: the `pages` table.
 - `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public) and `/api/admin/pages/*` (admin).
 - `apps/server/src/modules/pages/service.ts`: list, create, update, publish, unpublish, remove, `site`, `installTemplate`.
@@ -376,8 +423,9 @@ translate like any page here.
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `style.ts` (`useStyleClass`), `primitives.css`.
 - `apps/web/src/features/site/registry.ts`: `siteResolver`, `templateProps`, fonts and CSS.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
+- `apps/web/src/features/site/blocks/global.tsx` and `footer.css`: the footer (`SiteFooter`).
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.
-- `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `glyph.tsx`, `social.tsx`, `site.css`.
+- `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `brand.tsx`, `glyph.tsx`, `social.tsx`, `site.css`, `fonts/`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.
 - `apps/web/src/features/admin/pages.tsx`: Admin → Pages list, new page dialog, inspector, template install.
 - `packages/contracts/src/languages.ts`: `siteLanguages`, `languageTag`, `stripeLocale`, `localisedPath`, `splitLanguage`, `ogLocale`, `pageAlternates`, `hreflangLinks`, the languages and translation DTOs, `translationLimits`, `translationInstructions`.
@@ -427,11 +475,11 @@ Use this when a section is plain layout, so editors can select and restyle its p
 
 1. Write `packages/contracts/src/site-template/presets/<name>.ts` exporting a `Preset`: a
    function from the section's props to a `BlockSpec` tree. Build it with `section`, `stack`,
-   `grid`, `text`, `button` and `sx` from `presets/kit.ts` (and `presets/pages-kit.ts` for inner
+   `grid`, `text`, `button` and `sx` from `presets/kit.ts` (and `presets/info-kit.ts` for inner
    pages). `sx(desktop, tablet, phone, hover)` writes the style buckets; tablet and phone list
    only what changes. Give each layer a `name` so Layers reads well. Use site tokens
-   (`var(--ink)`, type presets, `paddingInline: "wrap"`, the 132/96/64 rhythm) where the block
-   used them.
+   (`var(--neutral)`, type presets, `paddingInline: "wrap"`, `padY`/`padT`/`padB` for the
+   section gap) where the block used them.
 2. Register it under the block's name in `presets/group-home.ts` or `presets/group-pages.ts`
    (or directly in `presets/index.ts`).
 3. Keep the old block registered in `siteBlockNames` and its `blocks/` index. Saved pages that
@@ -458,10 +506,13 @@ Use this when a section is plain layout, so editors can select and restyle its p
 
 ### Change the theme
 
-1. Colours, fonts and easing: edit the variables on `.site` in
+1. Colours, fonts, sizes and easing: edit the variables on `.site` (and its tiers) in
    `apps/web/src/features/site/kit/site.css`.
-2. Fonts: add the Fontsource package with `pnpm --filter @repo/web add <pkg>@latest`, import it
-   in `features/site/registry.ts`, and set `--font-body` or `--font-display`.
+2. Fonts: self-host the files in `features/site/kit/fonts/` with their licence and an
+   `@font-face` in `site.css`, or add a Fontsource package with
+   `pnpm --filter @repo/web add <pkg>@latest` and import it in `features/site/registry.ts`;
+   then set `--font-body` or `--font-display`. The footer's `Wordmark` measures Tanker, so
+   update its metrics table if you change the display face.
 3. A page's fill and text colour: select nothing, then use the Page settings (`PageSettingsPanel`
    in `features/editor/settings.tsx`).
 4. Brand name, navigation and footer links: `packages/contracts/src/site-template/global.ts`

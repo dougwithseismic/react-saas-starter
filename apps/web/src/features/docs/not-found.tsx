@@ -13,7 +13,7 @@ export function DocsNotFound() {
           <p className="site-kicker t-sm" style={{ color: "var(--muted)" }}>
             Not found
           </p>
-          <h1 className="t-h1 mt-5 @max-[810px]/page:text-[40px]">
+          <h1 className="t-h1 mt-5 text-(--neutral) @max-[810px]/page:text-[40px]">
             That doc isn't here
           </h1>
           <p

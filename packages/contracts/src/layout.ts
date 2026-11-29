@@ -108,9 +108,13 @@ export type StyleMap = Partial<Record<StyleKey, StyleValue>>;
 export type Styles = Partial<Record<Breakpoint | "hover", StyleMap>>;
 const styleBuckets = new Set<string>([...breakpoints, "hover"]);
 
-/** The site container on one element: the gutter, centred within 1920px. */
+/**
+ * The site container on one element: content centred in the container width
+ * (1172px, 1352 from 1440, 1632 from 1920; 768/630/430 below), with the
+ * gutter (16px, 0 from 1280) inside it. kit/site.css sets both per tier.
+ */
 export const wrapPadding =
-  "max(var(--gutter), calc((100% - 1920px) / 2 + var(--gutter)))";
+  "calc(max(0px, (100% - var(--container)) / 2) + var(--gutter))";
 
 // Short CSS values only: words, numbers, units, colours, var(), calc(),
 // gradients. No url() or other ways to load things, and nothing that could
@@ -187,6 +191,7 @@ export const typePresets = [
 export type TypePreset = (typeof typePresets)[number];
 
 export const buttonVariants = [
+  "accent",
   "light",
   "dark",
   "outline-light",
@@ -197,7 +202,11 @@ export const buttonVariants = [
 export const motionTypes = [
   "appear",
   "appear-zoom",
+  "appear-grow",
   "reveal",
+  "grow",
+  "fade",
+  "wipe",
   "line",
   "zoom",
   "zoom-out",

@@ -1,36 +1,31 @@
 /*
- * ImageCallout (the reference's "CTA"), Testimonials and LogoWall (the two
- * halves of its "Testimonials" section). ImageCallout: a full-bleed image
- * that settles from 1.2x with a lime card and a dark button bar in its lower
- * right corner. Testimonials: a title with arrows, a large quote mark and a
- * 36px quote that appears letter by letter, with its source below.
- * LogoWall: a ruled heading over a 5-column grid of text marks with a
- * corner label, a description on hover, and a dark call-to-action cell.
+ * ImageCallout (an image band in the reference's language), Testimonials
+ * (its "Hear from" band of pastel cards) and LogoWall (the "Built with" grid
+ * of dark tiles). ImageCallout: a rounded photo that settles into place with
+ * a near-black card on its lower right.
  */
 import { blockListLimits } from "@repo/contracts";
-import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { useRef } from "react";
+import {
+  type Tone as BrandTone,
+  toneField as brandToneField,
+  toneOf as brandToneOf,
+  Wipe,
+} from "../../kit/brand";
 import {
   EImage,
   ELink,
   EText,
-  Line,
   type LinkValue,
   Reveal,
   SiteLink,
   useBlockProp,
   useEditing,
 } from "../../kit/editable";
-import { ButtonArrow, FeatureIconView, Glyph } from "../../kit/glyph";
+import { FeatureIconView, Glyph } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
-import {
-  HomeKicker,
-  type Tone,
-  textField,
-  titleField,
-  toneField,
-  toneOf,
-  WRAP,
-} from "./shared";
+import { keyframe, textField, titleField, useScrollProgress } from "./shared";
 
 type Link = { label?: string; href?: string };
 type Image = { src?: string; alt?: string };
@@ -45,67 +40,63 @@ export type ImageCalloutProps = {
   cta?: Link;
 };
 
+// The reference's trust icons, in its order: pink, green, lilac, orange.
+const calloutTones = [
+  "var(--pink)",
+  "var(--leaf)",
+  "var(--lilac)",
+  "var(--primary)",
+  "var(--peach)",
+];
+
+/**
+ * An image band: a full-width photo on 8px corners that settles from 1.2x as
+ * it comes into view, with a near-black card on its lower right holding
+ * pastel icon tiles, a Tanker title, a line and the orange button. On phones
+ * the card sits under the photo.
+ */
 function ImageCalloutView({ icons = [] }: ImageCalloutProps) {
   const editing = useEditing();
   const [cta] = useBlockProp<LinkValue>("cta");
   return (
-    <Block
-      className="relative overflow-hidden bg-white"
-      style={{ color: "var(--ink)" }}
-    >
-      <div className="absolute inset-0 @max-[810px]/page:bottom-auto @max-[810px]/page:h-[440px]">
-        <EImage path="image" reveal="zoom" className="size-full" />
-      </div>
-      <div className="relative flex h-[800px] items-end justify-end pr-10 @max-[1280px]/page:h-[680px] @max-[1280px]/page:pr-8 @max-[810px]/page:h-auto @max-[810px]/page:px-5 @max-[810px]/page:pt-[165px]">
-        <Reveal
-          className="flex w-[384px] flex-col @max-[1280px]/page:w-[312px] @max-[810px]/page:w-full"
-          style={{ background: "var(--ink-2)" }}
-        >
-          <div
-            className="flex flex-col gap-4 p-10 @max-[1280px]/page:p-8 @max-[810px]/page:p-6"
-            style={{ background: "var(--lime)" }}
-          >
+    <Block className="home-callout">
+      <div className="site-wrap">
+        <div className="home-callout-band">
+          <div className="home-callout-media">
+            <EImage path="image" reveal="zoom" className="home-callout-img" />
+          </div>
+          <Reveal className="home-callout-card">
             {icons.length > 0 && (
-              <div className="flex h-10">
+              <div className="home-callout-icons">
                 {icons.slice(0, 5).map((item, i) => (
-                  <Reveal
+                  <span
                     // biome-ignore lint/suspicious/noArrayIndexKey: icons have no ids
                     key={i}
-                    x={-24 * i}
-                    y={0}
-                    delay={0.2}
-                    className="grid size-10 flex-none place-items-center rounded-full"
-                    style={{
-                      marginLeft: i === 0 ? 0 : -16,
-                      background: "var(--ink-2)",
-                      color: "var(--lime)",
-                      boxShadow: "0 0 0 2px var(--lime)",
-                      zIndex: icons.length - i,
-                    }}
+                    className="home-callout-icon"
+                    style={{ background: calloutTones[i] }}
                   >
-                    <FeatureIconView name={item.icon ?? "layers"} size={18} />
-                  </Reveal>
+                    <FeatureIconView name={item.icon ?? "layers"} size={24} />
+                  </span>
                 ))}
               </div>
             )}
-            <EText path="title" as="h2" multiline className="t-h4" />
+            <EText
+              path="title"
+              as="h2"
+              multiline
+              className="home-callout-title t-h4"
+            />
             <EText
               path="text"
               as="p"
               multiline
-              className="t-body"
-              style={{ color: "var(--ink)" }}
+              className="home-callout-text t-body"
             />
-          </div>
-          <SiteLink
-            href={cta?.href ?? ""}
-            data-variant="dark"
-            className="site-btn t-btn flex h-[60px] w-full items-center justify-center gap-3 rounded-none px-7"
-          >
-            <EText path="cta.label" placeholder="Button" />
-            {(editing || cta?.label) && <ButtonArrow />}
-          </SiteLink>
-        </Reveal>
+            {(editing || cta?.label) && (
+              <ELink path="cta" variant="accent" className="home-callout-btn" />
+            )}
+          </Reveal>
+        </div>
       </div>
     </Block>
   );
@@ -135,151 +126,186 @@ export type TestimonialItem = {
   quote?: string;
   question?: string;
   source?: string;
+  href?: string;
   icon?: string;
+  tone?: string;
 };
 export type TestimonialsProps = {
-  tone?: Tone;
   title?: string;
-  text?: string;
   items?: TestimonialItem[];
+  /** Kept from the earlier design; not shown. */
+  tone?: string;
+  text?: string;
 };
 
-function TestimonialsView({ tone = "light", items = [] }: TestimonialsProps) {
-  const t = toneOf(tone);
-  const dark = tone === "dark";
-  const [index, setIndex] = useState(0);
-  const count = items.length;
-  const current = count ? Math.min(index, count - 1) : 0;
-  const step = (by: number) =>
-    setIndex((current + by + count) % Math.max(1, count));
-  const arrow = dark ? "#fff" : "var(--ink-2)";
+// The reference's card fills, in order: sky, rose, mint, lemon, apricot.
+const reviewTones: BrandTone[] = ["sky", "rose", "mint", "lemon", "apricot"];
+
+// a-50: the row slides from 8vw to -82vw while the block's scroll progress
+// runs from 18% to 78%, smoothed at 85.
+const reviewFrames: [number, number][] = [
+  [0.18, 8],
+  [0.78, -82],
+];
+
+/**
+ * Testimonials: the reference's "Hear from" band. On wide screens the block
+ * is one and a half widths tall and its content sticks under the header,
+ * while the row of pastel cards slides sideways with the scroll. Below 992px
+ * (and with reduced motion, and in the editor) the row scrolls by itself,
+ * with two round arrows under it. Each card quotes an answer, the question
+ * it answers and a link to where the answer comes from.
+ */
+function TestimonialsView({ items = [] }: TestimonialsProps) {
+  const track = useRef<HTMLDivElement | null>(null);
+  const row = useRef<HTMLDivElement | null>(null);
+  const block = useScrollProgress<HTMLDivElement>((progress, element) => {
+    const target = row.current;
+    if (!target) return;
+    const width = element.offsetWidth;
+    if (width < 992) {
+      target.style.transform = "";
+      return;
+    }
+    const x = (keyframe(progress, reviewFrames) * width) / 100;
+    target.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
+  }, 85);
+  const step = (by: number) => {
+    const element = track.current;
+    const card = element?.querySelector<HTMLElement>(".home-review-slide");
+    if (!element || !card) return;
+    element.scrollBy({ left: by * card.offsetWidth, behavior: "smooth" });
+  };
   return (
-    <Block style={{ background: t.bg, color: t.text }}>
-      <div
-        className={`${WRAP} grid grid-cols-[340fr_340fr_680fr] pt-[72px] pb-[120px] @max-[1280px]/page:grid-cols-[287fr_75fr_574fr] @max-[1280px]/page:pb-[72px] @max-[810px]/page:grid-cols-1 @max-[810px]/page:gap-[50px] @max-[810px]/page:pt-16 @max-[810px]/page:pb-12`}
-      >
-        <div className="flex flex-col justify-between gap-3">
-          <div className="flex flex-col gap-3">
-            <EText path="title" as="h2" className="t-h4" />
-            <EText
-              path="text"
-              as="p"
-              multiline
-              className="t-lg @max-[810px]/page:text-[16px]"
-              style={{ color: t.muted }}
-            />
+    <Block className="home-review">
+      <div ref={block} className="home-review-block">
+        <div className="home-review-sticky">
+          <div className="site-wrap home-review-head">
+            <Wipe>
+              <EText
+                path="title"
+                as="h2"
+                multiline
+                className="home-review-title t-h2"
+              />
+            </Wipe>
           </div>
-          {count > 1 && (
-            <div className="flex gap-2">
+          <Reveal kind="fade" className="home-review-cards">
+            <div ref={track} className="home-review-track">
+              <div ref={row} className="home-review-row">
+                {items.map((item, i) => (
+                  <div
+                    // biome-ignore lint/suspicious/noArrayIndexKey: quotes have no ids
+                    key={i}
+                    className="home-review-slide"
+                  >
+                    <ReviewCard
+                      index={i}
+                      item={item}
+                      tone={brandToneOf(
+                        item.tone,
+                        reviewTones[i % reviewTones.length] ?? "sky",
+                      )}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Reveal>
+          {items.length > 1 && (
+            <div className="home-review-arrows">
               {[-1, 1].map((by) => (
                 <button
                   key={by}
                   type="button"
                   aria-label={by < 0 ? "Previous" : "Next"}
                   onClick={() => step(by)}
-                  className="grid size-14 cursor-pointer place-items-center rounded-full transition-opacity hover:opacity-80 @max-[810px]/page:size-11"
-                  style={{
-                    background: arrow,
-                    color: dark ? "var(--ink-2)" : "#fff",
-                  }}
+                  className="home-review-arrow"
                 >
-                  <Glyph name={by < 0 ? "arrowLeft" : "arrowRight"} size={24} />
+                  <ChevronRight
+                    aria-hidden="true"
+                    size={20}
+                    strokeWidth={2}
+                    style={by < 0 ? { transform: "scaleX(-1)" } : undefined}
+                  />
                 </button>
               ))}
             </div>
           )}
-        </div>
-        <div className="flex justify-center pt-[7px] @max-[810px]/page:hidden">
-          <span style={{ color: dark ? "var(--deep-2)" : "var(--line)" }}>
-            <Glyph
-              name="quote"
-              size={75}
-              className="@max-[1280px]/page:size-[60px]"
-            />
-          </span>
-        </div>
-        <div className="grid">
-          {items.map((_, i) => (
-            <div
-              // biome-ignore lint/suspicious/noArrayIndexKey: quotes have no ids
-              key={i}
-              aria-hidden={i !== current}
-              className="home-fade flex flex-col justify-between gap-24 [grid-area:1/1] @max-[1280px]/page:gap-[72px] @max-[810px]/page:gap-8"
-              style={{
-                opacity: i === current ? 1 : 0,
-                pointerEvents: i === current ? undefined : "none",
-              }}
-            >
-              {i === current ? (
-                <EText
-                  key={`q${current}`}
-                  path={`items.${i}.quote`}
-                  as="blockquote"
-                  multiline
-                  effect="chars"
-                  className="t-h3"
-                />
-              ) : (
-                <EText
-                  path={`items.${i}.quote`}
-                  as="blockquote"
-                  multiline
-                  className="t-h3"
-                />
-              )}
-              <div className="flex items-end gap-5 @max-[810px]/page:gap-4">
-                <span
-                  className="grid size-[120px] flex-none place-items-center rounded-[6px]"
-                  style={{ background: "var(--deep)", color: "var(--lime)" }}
-                >
-                  <FeatureIconView
-                    name={items[i]?.icon ?? "layers"}
-                    size={40}
-                  />
-                </span>
-                <div className="flex flex-col gap-1">
-                  <EText
-                    path={`items.${i}.question`}
-                    className="t-h6 @max-[810px]/page:text-[18px]"
-                    style={{ fontFamily: "var(--font-display)" }}
-                  />
-                  <EText
-                    path={`items.${i}.source`}
-                    className="t-sm"
-                    style={{ color: t.muted }}
-                  />
-                </div>
-              </div>
-            </div>
-          ))}
         </div>
       </div>
     </Block>
   );
 }
 
+function ReviewCard({
+  index,
+  item,
+  tone,
+}: {
+  index: number;
+  item: TestimonialItem;
+  tone: BrandTone;
+}) {
+  const editing = useEditing();
+  const base = `items.${index}`;
+  const source = (
+    <EText path={`${base}.source`} className="home-review-source t-body" />
+  );
+  return (
+    <figure className="home-review-card" data-tone={tone}>
+      <span aria-hidden="true" className="home-review-icon">
+        <Glyph name="quote" size={48} />
+      </span>
+      <EText
+        path={`${base}.quote`}
+        as="blockquote"
+        multiline
+        className="home-review-text"
+      />
+      <figcaption className="home-review-info">
+        <span aria-hidden="true" className="home-review-image">
+          <FeatureIconView name={item.icon ?? "help"} size={20} />
+        </span>
+        <span className="home-review-details">
+          <EText path={`${base}.question`} className="home-review-author" />
+          {item.href && !editing ? (
+            <SiteLink href={item.href} className="home-review-link">
+              {source}
+            </SiteLink>
+          ) : (
+            source
+          )}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
 export const Testimonials = defineBlock(TestimonialsView, {
   label: "Testimonials",
   fields: [
-    toneField,
-    { type: "text", key: "title", label: "Heading" },
-    textField(),
+    titleField,
     {
       type: "list",
       key: "items",
-      label: "Quotes",
+      label: "Cards",
       title: "question",
       fields: [
-        textField("quote", "Quote"),
-        { type: "text", key: "question", label: "Name line" },
-        { type: "text", key: "source", label: "Detail line" },
+        textField("quote", "Answer"),
+        { type: "text", key: "question", label: "Question" },
+        { type: "text", key: "source", label: "Source" },
+        { type: "href", key: "href", label: "Source link" },
         { type: "icon", key: "icon", label: "Icon" },
+        brandToneField("tone", "Colour"),
       ],
       make: () => ({
-        quote: "A short, true statement.",
+        quote: "A short, true answer.",
         question: "A question?",
         source: "Where the answer comes from",
-        icon: "layers",
+        href: "/docs",
+        icon: "help",
+        tone: "sky",
       }),
       max: blockListLimits.Testimonials.items,
     },
@@ -288,88 +314,69 @@ export const Testimonials = defineBlock(TestimonialsView, {
 
 /* ------------------------------------------------------------------ */
 
-export type LogoItem = { label?: string; name?: string; text?: string };
+export type LogoItem = { name?: string; label?: string; text?: string };
 export type LogoWallProps = {
   title?: string;
   note?: string;
   items?: LogoItem[];
-  ctaText?: string;
   cta?: Link;
   joined?: boolean;
 };
 
+/**
+ * LogoWall: the second half of the reference's dark band. A "• Built with"
+ * label and a heading at heading 1 size, wiped in on near-black, over a grid
+ * of dark tiles that grow in, each naming a tool in grey type (no logos), and
+ * a last tile that links on: "Let's talk" beside a small round arrow.
+ */
 function LogoWallView({ items = [], joined = false }: LogoWallProps) {
+  const editing = useEditing();
+  const [cta] = useBlockProp<LinkValue>("cta");
+  const showCta = editing || Boolean(cta?.href);
   return (
-    <Block className="bg-white" style={{ color: "var(--ink)" }}>
-      <div
-        className={`${WRAP} ${joined ? "" : "pt-[132px] @max-[1280px]/page:pt-24 @max-[810px]/page:pt-16"} flex flex-col gap-12 pb-[115px] @max-[1280px]/page:gap-9 @max-[1280px]/page:pb-24 @max-[810px]/page:gap-7 @max-[810px]/page:pb-16`}
-      >
-        <div className="flex flex-col gap-6">
-          <Line />
-          <div className="grid grid-cols-2 items-center @max-[810px]/page:grid-cols-1">
-            <EText path="title" as="h2" className="t-h4" />
-            <HomeKicker
-              path="note"
-              align="end"
-              className="text-[14px] leading-[1.3] @max-[810px]/page:hidden"
-            />
-          </div>
-        </div>
-        <div
-          className="grid grid-cols-5 gap-[2px] rounded-[4px] px-[2px] pt-[2px] pb-3 @max-[1280px]/page:grid-cols-4 @max-[810px]/page:grid-cols-2 @max-[810px]/page:pb-2"
-          style={{ background: "var(--line)" }}
-        >
-          {items.map((_, i) => (
-            <div
-              // biome-ignore lint/suspicious/noArrayIndexKey: marks have no ids
-              key={i}
-              className="home-hover relative flex h-[168px] flex-col items-center justify-center overflow-hidden rounded-[2px] bg-white px-5 py-8 @max-[1280px]/page:h-[127px] @max-[1280px]/page:px-3 @max-[1280px]/page:py-[18px]"
-            >
-              <EText
-                path={`items.${i}.label`}
-                className="t-sm absolute top-3 right-3"
-                style={{ color: "var(--muted)" }}
-              />
-              <div className="home-mark flex flex-col items-center gap-2.5 text-center">
-                <EText
-                  path={`items.${i}.name`}
-                  className="font-medium text-[28px] leading-none tracking-[-0.05em] @max-[810px]/page:text-[22px]"
-                  style={{
-                    fontFamily: "var(--font-display)",
-                    color: "var(--ink-2)",
-                  }}
-                />
-                <EText
-                  path={`items.${i}.text`}
-                  as="p"
-                  className="home-mark-text t-sm max-w-[206px] font-medium"
-                  style={{ color: "var(--deep)" }}
-                />
-              </div>
-            </div>
-          ))}
-          <div
-            className="relative col-span-2 flex flex-col justify-between gap-[23px] overflow-hidden rounded-[2px] px-8 py-6 @max-[1280px]/page:col-span-4 @max-[1280px]/page:flex-row @max-[1280px]/page:items-center @max-[810px]/page:col-span-2 @max-[810px]/page:flex-col @max-[810px]/page:items-start @max-[810px]/page:px-6"
-            style={{ background: "var(--ink)" }}
-          >
-            <span
-              aria-hidden="true"
-              className="absolute -right-6 -bottom-16 opacity-90"
-              style={{ color: "var(--deep-2)" }}
-            >
-              <FeatureIconView name="globe" size={228} />
-            </span>
+    <Block className={joined ? "home-logos home-logos-joined" : "home-logos"}>
+      <div className="site-wrap">
+        <Reveal className="home-logos-info">
+          <EText path="note" className="home-logos-kicker site-kicker t-body" />
+        </Reveal>
+        <div className="home-logos-head">
+          <Wipe wipe="var(--neutral)">
             <EText
-              path="ctaText"
-              as="p"
+              path="title"
+              as="h2"
               multiline
-              className="t-h6 relative max-w-[477px] text-white"
-              style={{ fontFamily: "var(--font-display)" }}
+              className="home-logos-title t-h1"
             />
-            <div className="relative">
-              <ELink path="cta" variant="light" className="home-btn" />
-            </div>
-          </div>
+          </Wipe>
+        </div>
+        <div className="home-logos-grid">
+          {items.map((_, i) => (
+            <Reveal
+              // biome-ignore lint/suspicious/noArrayIndexKey: tiles have no ids
+              key={i}
+              kind="grow"
+              className="home-logo"
+            >
+              <EText path={`items.${i}.name`} className="home-logo-name" />
+            </Reveal>
+          ))}
+          {showCta && (
+            <Reveal kind="grow" className="home-logo-cell">
+              <SiteLink
+                href={cta?.href ?? ""}
+                className="home-logo home-logo-cta"
+              >
+                <EText
+                  path="cta.label"
+                  placeholder="Let's talk"
+                  className="t-btn"
+                />
+                <span aria-hidden="true" className="home-logo-arrow">
+                  <Glyph name="arrowUpRight" size={12} />
+                </span>
+              </SiteLink>
+            </Reveal>
+          )}
         </div>
       </div>
     </Block>
@@ -379,23 +386,18 @@ function LogoWallView({ items = [], joined = false }: LogoWallProps) {
 export const LogoWall = defineBlock(LogoWallView, {
   label: "Logo wall",
   fields: [
-    { type: "text", key: "title", label: "Heading" },
-    { type: "text", key: "note", label: "Note" },
+    { type: "text", key: "note", label: "Label" },
+    titleField,
     {
       type: "list",
       key: "items",
-      label: "Marks",
+      label: "Tiles",
       title: "name",
-      fields: [
-        { type: "text", key: "label", label: "Corner label" },
-        { type: "text", key: "name", label: "Name" },
-        { type: "text", key: "text", label: "On hover" },
-      ],
-      make: () => ({ label: "Tool", name: "Name", text: "What it does here." }),
+      fields: [{ type: "text", key: "name", label: "Name" }],
+      make: () => ({ name: "Tool" }),
       max: blockListLimits.LogoWall.items,
     },
-    textField("ctaText", "Closing text"),
-    { type: "link", key: "cta", label: "Button" },
+    { type: "link", key: "cta", label: "Last tile" },
     { type: "toggle", key: "joined", label: "Join the section above" },
   ],
 });

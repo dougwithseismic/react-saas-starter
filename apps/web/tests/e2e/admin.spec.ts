@@ -222,7 +222,8 @@ test("an admin edits a page in place, it saves itself, and publishes", async ({
       .click();
     await page.getByLabel("Label").fill("Start free");
     await page.getByLabel("Label").blur();
-    await expect(page.locator('[data-block="button"]')).toHaveText(
+    // The label rolls on hover over a copy hidden from readers.
+    await expect(page.locator('[data-block="button"]')).toHaveAccessibleName(
       "Start free",
     );
   }
