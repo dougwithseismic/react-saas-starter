@@ -311,6 +311,16 @@ test("the server says when it isn't rendering, and leaves other requests alone",
   assert.equal(api.headers.get("X-Render"), null);
 });
 
+test("public docs render as pages; only the API reference stays the API's", async () => {
+  const server = app(async () => result());
+  for (const path of ["/docs", "/docs/plans-and-billing"]) {
+    const response = await server.request(path, page);
+    assert.equal(response.headers.get("X-Render"), "on", path);
+  }
+  const reference = await server.request("/docs/api", page);
+  assert.equal(reference.headers.get("X-Render"), null);
+});
+
 test("the machine files are marked so the web service passes them through", async () => {
   const server = app(null);
   for (const path of [

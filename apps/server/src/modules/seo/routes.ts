@@ -27,8 +27,9 @@ type Deps = {
   redirects?: (path: string) => Promise<string | null>;
 };
 
-// Paths the API and its docs own; never rendered as pages.
-const backendPath = /^\/(api|docs|openapi\.json|health|r)(\/|$)/;
+// Paths the API and its reference own; never rendered as pages. The public
+// docs at /docs are pages (PRD 40); only /docs/api is the API's.
+const backendPath = /^\/(api|docs\/api|openapi\.json|health|r)(\/|$)/;
 const appPath = new RegExp(`^/(${appPaths.join("|")})(/|$)`);
 // Files and anything with an extension other than a page.
 const filePath = /\.[a-z0-9]{1,8}$/i;
