@@ -115,6 +115,15 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 - [~] PRD 46 — Personal access tokens for the MCP endpoint (Better Auth API keys)
   (building since 2026-11-29, lead, migration 0024)
 
+### Wave: tell the buyer what's left, and tell admins when it matters (planned 2026-11-29)
+
+Built by the lead, one at a time, in this order.
+
+- [~] PRD 47 — Setup checklist in the admin panel (building since 2026-11-29, lead, no migration)
+- [ ] PRD 48 — Alerts to Slack when something needs an admin (migration 0025)
+- [ ] PRD 49 — Show a variant to a segment without testing (migration 0026)
+- [ ] PRD 50 — Hydrate the server-rendered site instead of replacing it (no migration)
+
 ## UX
 
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
@@ -132,6 +141,3 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
 
 ## Parking lot
 
-- Slack an admin when a test is ready to call (the daily email shipped in PRD 26)
-- Personalisation rules (show a variant to a segment instead of testing)
-- Hydrate the server-rendered HTML instead of replacing it (after PRD 33 proves parity)
