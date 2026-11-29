@@ -131,16 +131,22 @@ export function seoRoutes(deps: Deps) {
     const off = () => c.body(null, 200, { "X-Render": "off" });
     // A file the web build doesn't have is missing, not a page.
     if (filePath.test(path)) return c.body("Not found", 404, answered);
-    // A renamed page's old address, before anything renders.
-    const moved = await deps.redirects?.(path.replace(/\/+$/, "") || "/");
-    if (moved) {
-      const query = new URL(c.req.url).search;
-      return c.body(null, 301, {
+    // The address without a trailing slash, and with one leading slash so
+    // `//host/` can't become a redirect to another site.
+    const clean = `/${path.replace(/^\/+|\/+$/g, "")}`;
+    const redirect = (to: string) =>
+      c.body(null, 301, {
         ...answered,
-        Location: `${moved}${query}`,
+        Location: `${to}${new URL(c.req.url).search}`,
         "Cache-Control": "public, max-age=3600",
       });
-    }
+    // A renamed page's old address, before anything renders.
+    const moved = await deps.redirects?.(clean);
+    if (moved) return redirect(moved);
+    // One address per page: /pricing/ answers 301 to /pricing (and /fr/ to
+    // /fr), never a second copy or an empty shell. The app's own paths
+    // are left to the app's router.
+    if (path !== clean && !appPath.test(path)) return redirect(clean);
     if (!deps.renderer.enabled) return off();
     const headers = {
       ...answered,

@@ -109,7 +109,11 @@ the styles and the dehydrated query cache.
   `settings-routes.ts` is the admin API: `GET`/`PUT /api/admin/site/settings`,
   `GET /api/admin/site/redirects`, `DELETE /api/admin/site/redirects?from=/old-path`.
 - The catch-all looks up a redirect (trailing slash ignored) before rendering and answers `301`
-  with `Cache-Control: max-age=3600`. Lookups are cached for ten seconds and cleared, with
+  with `Cache-Control: max-age=3600`. Then any other public address ending in `/` (not `/` itself,
+  not the app's own paths) answers `301` to the same address without it, keeping the query:
+  `/pricing/` → `/pricing`, `/fr/` → `/fr` (a language's home), `/nope/` → `/nope`, which is the
+  real 404. Each page has one address, and crawlers never get a second copy or the bare app shell.
+  Leading slashes collapse to one, so `//host/` can't redirect off the site. Lookups are cached for ten seconds and cleared, with
   rendered pages, by any admin change. A link followed inside the app never reaches the server's
   catch-all, so when a site page comes back missing, `loadSite` asks `GET /api/pages/moved?path=`
   and redirects the same way, keeping the query.

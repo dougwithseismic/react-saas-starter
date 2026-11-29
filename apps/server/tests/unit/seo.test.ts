@@ -479,6 +479,44 @@ test("a renamed page's old address answers 301 with the query kept, before any r
   assert.equal((await root.request("/pricing", page)).status, 200);
 });
 
+test("addresses with a trailing slash answer 301 to the address without it", async () => {
+  let renders = 0;
+  const server = app(async () => {
+    renders += 1;
+    return result();
+  });
+  const cases: [string, string][] = [
+    ["/pricing/", "/pricing"],
+    ["/answers/what-is-x/", "/answers/what-is-x"],
+    ["/nope/", "/nope"],
+    ["/fr/", "/fr"],
+    ["/fr/pricing/", "/fr/pricing"],
+    ["/pricing//", "/pricing"],
+    ["/pricing/?plan=pro&utm_source=x", "/pricing?plan=pro&utm_source=x"],
+    // Never to another site.
+    ["//evil.example/", "/evil.example"],
+  ];
+  for (const [from, to] of cases) {
+    const response = await server.request(from, page);
+    assert.equal(response.status, 301, from);
+    assert.equal(response.headers.get("Location"), to, from);
+    assert.equal(response.headers.get("X-Render"), "on");
+  }
+  assert.equal(renders, 0);
+  // The home page, the app's own paths, files and the API are left alone.
+  assert.equal((await server.request("/", page)).status, 200);
+  assert.equal((await server.request("/pricing", page)).status, 200);
+  const admin = await server.request("/admin/", page);
+  assert.equal(admin.status, 200);
+  assert.equal(admin.headers.get("Location"), null);
+  assert.equal((await server.request("/assets/app.js", page)).status, 404);
+  const api = await server.request("/api/health/", page);
+  assert.equal(api.status, 404);
+  assert.deepEqual(await api.json(), { error: "not found" });
+  // Requests that didn't come through the web service aren't pages.
+  assert.equal((await server.request("/pricing/")).status, 404);
+});
+
 test("site settings take a pasted Search Console tag and refuse unsafe images", () => {
   const base = {
     name: " Acme ",
