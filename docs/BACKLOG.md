@@ -87,6 +87,19 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
 - [x] PRD 38 — Measuring content: first touch, content report, funnels, stale pages (live
   2026-11-29, bf70554, migration 0018)
 
+### Wave: finish the content roadmap (gaps left after PRDs 33–38)
+
+Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, one at a time.
+
+- [~] PRD 41 — Content loose ends: 301s for answer, topic and author slugs, changelog RSS, falling
+  traffic in the stale flag, a next step on every answer, handbook recipes (Search Console DNS,
+  assistant mentions, checklist to Admin map) (building since 2026-11-29, lead, ports 5200/5201,
+  DBs `starter_loose_*`, migration 0019 if needed)
+- [ ] PRD 39 — Long-form writing: an Article block with Markdown in the page editor
+- [ ] PRD 40 — Public product docs at `/docs` on the site, from `docs/public/`
+- [ ] PRD 42 — Follow-up sequence: a Loops event on confirm with the source, "Email me this" on
+  tools (emails need the Loops template ids, see Needs you)
+
 ## UX
 
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
