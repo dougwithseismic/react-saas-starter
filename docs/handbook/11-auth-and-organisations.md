@@ -130,6 +130,9 @@ user's affiliate row before the user row goes; if that fails, the account stays.
   same link from the organisation page.
 - A database trigger (`protect_last_organisation_owner`, migration `0001_owner-guard.sql`)
   refuses to remove or demote an organisation's final owner.
+- Invitations, joins, removals, role changes, leaving, renaming and deleting are recorded in
+  the organisation's own audit log (PRD 68), which its owners and admins read on a plan with
+  `auditLog`; see [Admin panel](admin-panel), "Workspace audit log".
 
 **Single sign-on** (PRD 64) is Better Auth's `@better-auth/sso` plugin, OpenID Connect only
 (the plugin also does SAML; it isn't turned on). `ssoPlugin()` in
@@ -318,6 +321,7 @@ the form shows.
 | `/organisations` | signed in | organisations, members, invitations (`?organisationId=` selects one) |
 | `/invitations/$invitationId` | signed in | accept or reject one invitation |
 | `/organisations/$organisationId/sso` | owners | single sign-on: provider, domain proof, Require SSO (`features/sso/page.tsx`) |
+| `/organisations/$organisationId/audit` | owners and admins | the organisation's audit log, or the upgrade prompt without `auditLog` (`features/organisations/audit.tsx`) |
 | `/admin/*` | role `admin` | the admin panel |
 | `GET /api/me` | signed in | the current user without session credentials |
 | `GET /api/auth-methods` | anyone | which sign-in methods this deployment offers |

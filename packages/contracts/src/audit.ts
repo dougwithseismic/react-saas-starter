@@ -28,6 +28,18 @@ export const auditActions = {
   "organization.sso_domain_verified": "Verified the single sign-on domain",
   "organization.sso_required_changed":
     "Turned required single sign-on on or off",
+  // An organisation's members and settings, by its people (PRD 68).
+  "organization.member_invited": "Invited a member",
+  "organization.invitation_cancelled": "Cancelled an invitation",
+  "organization.member_joined": "Joined the organisation",
+  "organization.member_removed": "Removed a member",
+  "organization.member_role_changed": "Changed a member's role",
+  "organization.member_left": "Left the organisation",
+  "organization.updated": "Renamed or edited the organisation",
+  "organization.deleted": "Deleted the organisation",
+  // Recorded from Stripe's webhook, with Stripe as the actor (PRD 68).
+  "organization.plan_changed": "Changed the plan",
+  "organization.seats_changed": "Changed the number of seats",
   "page.template_installed": "Installed the site template",
   "page.created": "Created a page",
   "page.updated": "Edited a page",
@@ -129,6 +141,9 @@ export const auditActionSchema = z.enum(auditActionIds);
 export const auditTargetTypes = [
   "user",
   "organization",
+  // An organisation's members and invitations (PRD 68).
+  "member",
+  "invitation",
   "session",
   "page",
   "experiment",
@@ -168,6 +183,8 @@ export const auditEntrySchema = z.object({
   ipAddress: z.string().nullable(),
   userAgent: z.string().nullable(),
   requestId: z.string().nullable(),
+  // The workspace whose own log shows the entry (PRD 68).
+  organizationId: z.string().nullable().optional(),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
 
@@ -192,3 +209,66 @@ export type AuditList = z.infer<typeof auditListSchema>;
 export function auditActionLabel(action: string): string {
   return (auditActions as Record<string, string>)[action] ?? action;
 }
+
+/**
+ * An organisation's own audit log (PRD 68), for its owners and admins on a
+ * plan with the `auditLog` feature. These are the actions it shows, in the
+ * order the upgrade prompt lists them.
+ */
+export const workspaceAuditActions = [
+  "organization.member_invited",
+  "organization.invitation_cancelled",
+  "organization.member_joined",
+  "organization.member_removed",
+  "organization.member_role_changed",
+  "organization.member_left",
+  "organization.sso_saved",
+  "organization.sso_removed",
+  "organization.sso_domain_verified",
+  "organization.sso_required_changed",
+  "organization.plan_changed",
+  "organization.seats_changed",
+  "organization.updated",
+  "organization.deleted",
+] as const satisfies readonly AuditAction[];
+export type WorkspaceAuditAction = (typeof workspaceAuditActions)[number];
+// How far back the log reads. Entries are never deleted (the table is
+// append-only); older ones stay for platform admins.
+export const workspaceAuditDays = 365;
+export const workspaceAuditPageSize = 50;
+// The API's answer to an organisation whose plan has no audit log.
+export const upgradeRequiredCode = "UPGRADE_REQUIRED";
+// Stripe changes plans and seats; its entries carry this actor.
+export const stripeActorId = "stripe";
+
+export const workspaceAuditQuerySchema = z.object({
+  actor: z.string().trim().max(200).optional(),
+  action: z.enum(workspaceAuditActions).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type WorkspaceAuditQuery = z.infer<typeof workspaceAuditQuerySchema>;
+
+export const workspaceAuditEntrySchema = auditEntrySchema.pick({
+  id: true,
+  createdAt: true,
+  actorId: true,
+  actorEmail: true,
+  action: true,
+  targetType: true,
+  targetId: true,
+  targetLabel: true,
+  details: true,
+  ipAddress: true,
+  userAgent: true,
+});
+export type WorkspaceAuditEntry = z.infer<typeof workspaceAuditEntrySchema>;
+
+export const workspaceAuditListSchema = z.object({
+  entries: z.array(workspaceAuditEntrySchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  // Everyone with an entry in the window, for the actor filter.
+  actors: z.array(z.object({ id: z.string(), email: z.string() })),
+});
+export type WorkspaceAuditList = z.infer<typeof workspaceAuditListSchema>;

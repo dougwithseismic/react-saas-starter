@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adminStepUpMinutes, auditActionIds } from "@repo/contracts";
+import {
+  adminStepUpMinutes,
+  auditActionIds,
+  workspaceAuditActions,
+} from "@repo/contracts";
 import { createDatabase } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -94,6 +98,32 @@ test("rules resolve path parameters and use known actions", () => {
   );
   for (const rule of auditRules)
     assert.ok(auditActionIds.includes(rule.action));
+});
+
+test("workspace changes are recorded for everyone, with their organisation", () => {
+  // Stripe's webhook records plan and seat changes (modules/audit/billing.ts).
+  const fromStripe = [
+    "organization.plan_changed",
+    "organization.seats_changed",
+  ];
+  for (const action of workspaceAuditActions) {
+    if (fromStripe.includes(action)) continue;
+    const rules = auditRules.filter((rule) => rule.action === action);
+    assert.ok(rules.length, `${action} has no rule`);
+    for (const rule of rules) {
+      assert.ok(rule.everyone, `${action} is recorded for admins only`);
+      assert.ok(
+        rule.organization || rule.target?.type === "organization",
+        `${action} has no organisation`,
+      );
+    }
+  }
+  assert.equal(
+    matchRule("POST", "/api/auth/organization/update-member-role")?.rule.action,
+    "organization.member_role_changed",
+  );
+  // Switching organisation changes nothing worth recording.
+  assert.equal(matchRule("POST", "/api/auth/organization/set-active"), null);
 });
 
 test("the step-up covers admin writes and passkey changes, not reads or stopping", () => {

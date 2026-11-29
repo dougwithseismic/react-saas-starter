@@ -46,6 +46,7 @@ const formatWhen = (value: string) => when.format(new Date(value));
 // The action menu, grouped by what the actions change.
 const groups: { label: string; prefix: string[] }[] = [
   { label: "Users", prefix: ["user.", "impersonation."] },
+  { label: "Organisations", prefix: ["organization."] },
   { label: "Pages and site", prefix: ["page.", "site."] },
   { label: "Experiments", prefix: ["experiment."] },
   { label: "Affiliates", prefix: ["affiliate"] },
@@ -114,6 +115,9 @@ function EntryInspector({
           </span>
         </Fact>
         <Fact label="Request id">{entry.requestId ?? "—"}</Fact>
+        {entry.organizationId && (
+          <Fact label="Organisation">{entry.organizationId}</Fact>
+        )}
       </PanelSection>
       <div className="grid gap-1 p-2.5">
         {entry.targetId && (

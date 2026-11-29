@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
-import type {
-  AuditAction,
-  AuditEntry,
-  AuditListQuery,
-  AuditTargetType,
+import {
+  type AuditAction,
+  type AuditEntry,
+  type AuditListQuery,
+  type AuditTargetType,
+  auditActionLabel,
+  toCsv,
+  type WorkspaceAuditEntry,
+  type WorkspaceAuditQuery,
+  workspaceAuditActions,
+  workspaceAuditDays,
+  workspaceAuditPageSize,
 } from "@repo/contracts";
 import {
   and,
@@ -11,7 +18,9 @@ import {
   type Database,
   desc,
   eq,
+  gte,
   ilike,
+  inArray,
   or,
   type SQL,
   schema,
@@ -30,6 +39,8 @@ export type AuditRecord = {
   ipAddress?: string | null;
   userAgent?: string | null;
   requestId?: string | null;
+  // The workspace the change belongs to (PRD 68).
+  organizationId?: string | null;
 };
 
 // What a target looked like: a readable label and the fields a change to it
@@ -50,6 +61,8 @@ export function createAudit(
     auditLog,
     user,
     organization,
+    member,
+    invitation,
     pages,
     experiments,
     affiliates,
@@ -80,6 +93,21 @@ export function createAudit(
           .from(organization)
           .where(eq(organization.id, id));
         return row ? { label: row.name, state: { slug: row.slug } } : null;
+      }
+      case "member": {
+        const [row] = await db
+          .select({ email: user.email, role: member.role })
+          .from(member)
+          .innerJoin(user, eq(member.userId, user.id))
+          .where(eq(member.id, id));
+        return row ? { label: row.email, state: { role: row.role } } : null;
+      }
+      case "invitation": {
+        const [row] = await db
+          .select({ email: invitation.email, role: invitation.role })
+          .from(invitation)
+          .where(eq(invitation.id, id));
+        return row ? { label: row.email, state: { role: row.role } } : null;
       }
       case "page": {
         const [row] = await db
@@ -176,8 +204,111 @@ export function createAudit(
     }
   }
 
+  // One organisation's entries in the window, filtered (PRD 68).
+  function workspaceWhere(
+    organizationId: string,
+    query: Omit<WorkspaceAuditQuery, "page">,
+  ) {
+    const since = new Date(now().getTime() - workspaceAuditDays * 864e5);
+    const filters: SQL[] = [
+      eq(auditLog.organizationId, organizationId),
+      gte(auditLog.createdAt, since),
+      inArray(auditLog.action, [...workspaceAuditActions]),
+    ];
+    if (query.actor) filters.push(eq(auditLog.actorId, query.actor));
+    if (query.action) filters.push(eq(auditLog.action, query.action));
+    return and(...filters);
+  }
+  const workspaceColumns = {
+    id: auditLog.id,
+    createdAt: auditLog.createdAt,
+    actorId: auditLog.actorId,
+    actorEmail: auditLog.actorEmail,
+    action: auditLog.action,
+    targetType: auditLog.targetType,
+    targetId: auditLog.targetId,
+    targetLabel: auditLog.targetLabel,
+    details: auditLog.details,
+    ipAddress: auditLog.ipAddress,
+    userAgent: auditLog.userAgent,
+  };
+
   return {
     snapshot,
+
+    /** The user's role in an organisation, or null for a non-member. */
+    async memberRole(organizationId: string, userId: string) {
+      const [row] = await db
+        .select({ role: member.role })
+        .from(member)
+        .where(
+          and(
+            eq(member.organizationId, organizationId),
+            eq(member.userId, userId),
+          ),
+        );
+      return row?.role ?? null;
+    },
+
+    /** An organisation's own log, newest first, a page at a time. */
+    async workspace(organizationId: string, query: WorkspaceAuditQuery) {
+      const where = workspaceWhere(organizationId, query);
+      const [rows, [total], actors] = await Promise.all([
+        db
+          .select(workspaceColumns)
+          .from(auditLog)
+          .where(where)
+          .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+          .limit(workspaceAuditPageSize)
+          .offset((query.page - 1) * workspaceAuditPageSize),
+        db.select({ n: count() }).from(auditLog).where(where),
+        // Each actor once, by the email of their latest entry.
+        db
+          .selectDistinctOn([auditLog.actorId], {
+            id: auditLog.actorId,
+            email: auditLog.actorEmail,
+          })
+          .from(auditLog)
+          .where(workspaceWhere(organizationId, {}))
+          .orderBy(auditLog.actorId, desc(auditLog.createdAt)),
+      ]);
+      return {
+        entries: rows.map(
+          (row): WorkspaceAuditEntry => ({
+            ...row,
+            createdAt: row.createdAt.toISOString(),
+          }),
+        ),
+        total: total?.n ?? 0,
+        page: query.page,
+        pageSize: workspaceAuditPageSize,
+        actors: actors.sort((a, b) => a.email.localeCompare(b.email)),
+      };
+    },
+
+    /** The same entries, every page, as CSV. */
+    async workspaceCsv(
+      organizationId: string,
+      query: Omit<WorkspaceAuditQuery, "page">,
+    ) {
+      const rows = await db
+        .select(workspaceColumns)
+        .from(auditLog)
+        .where(workspaceWhere(organizationId, query))
+        .orderBy(desc(auditLog.createdAt), desc(auditLog.id));
+      return toCsv([
+        ["When", "Who", "Action", "Target", "IP address", "Browser", "Details"],
+        ...rows.map((row) => [
+          row.createdAt.toISOString(),
+          row.actorEmail,
+          auditActionLabel(row.action),
+          row.targetLabel ?? row.targetId,
+          row.ipAddress,
+          row.userAgent,
+          JSON.stringify(row.details),
+        ]),
+      ]);
+    },
 
     /**
      * Appends one entry. Runs after the change has been made, so a failure
@@ -199,6 +330,7 @@ export function createAudit(
           ipAddress: entry.ipAddress ?? null,
           userAgent: entry.userAgent ?? null,
           requestId: entry.requestId ?? null,
+          organizationId: entry.organizationId ?? null,
         });
       } catch (error) {
         logger?.error(

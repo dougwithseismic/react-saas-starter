@@ -11,13 +11,22 @@ export type TargetSource =
   | { type: AuditTargetType; fixed: string }
   | { type: AuditTargetType; actor: true };
 
+// Where the organisation a change belongs to comes from, for the workspace's
+// own log (PRD 68): the JSON body or the JSON response
+// (dots reach into it: "member.organizationId"). When none is found the
+// session's active organisation is used. A rule whose target is an
+// organisation needs none.
+export type OrganizationSource = { body: string } | { response: string };
+
 export type AuditRule = {
   method: Method;
   // OpenAPI-style, as the routes declare it: /api/admin/pages/{pageId}.
   path: string;
   action: AuditAction;
   target?: TargetSource;
-  // Recorded for every user, not just admins (personal access tokens).
+  organization?: OrganizationSource;
+  // Recorded for every user, not just admins (personal access tokens,
+  // organisation changes).
   everyone?: true;
 };
 
@@ -127,6 +136,70 @@ export const auditRules: AuditRule[] = [
     path: "/api/organizations/{organizationId}/sso/require",
     action: "organization.sso_required_changed",
     target: { type: "organization", param: "organizationId" },
+    everyone: true,
+  },
+  // An organisation's members and settings (PRD 68), through Better Auth's
+  // organization plugin, which decides who may make each change.
+  {
+    method: "POST",
+    path: "/api/auth/organization/invite-member",
+    action: "organization.member_invited",
+    target: { type: "invitation", response: "id" },
+    organization: { response: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/cancel-invitation",
+    action: "organization.invitation_cancelled",
+    target: { type: "invitation", body: "invitationId" },
+    organization: { response: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/accept-invitation",
+    action: "organization.member_joined",
+    target: { type: "invitation", body: "invitationId" },
+    organization: { response: "member.organizationId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/remove-member",
+    action: "organization.member_removed",
+    target: { type: "member", body: "memberIdOrEmail" },
+    organization: { response: "member.organizationId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/update-member-role",
+    action: "organization.member_role_changed",
+    target: { type: "member", body: "memberId" },
+    organization: { response: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/leave",
+    action: "organization.member_left",
+    target: { type: "user", actor: true },
+    organization: { body: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/update",
+    action: "organization.updated",
+    target: { type: "organization", response: "id" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/delete",
+    action: "organization.deleted",
+    target: { type: "organization", body: "organizationId" },
     everyone: true,
   },
   // Pages.

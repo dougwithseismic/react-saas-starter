@@ -2,6 +2,16 @@
 
 ## 2026-11-29
 
+### Teams get their own audit log (PRD 68) · New
+- Owners and admins on the Team plan now see who changed what in their organisation, when,
+  and from which address: invitations, people joining, leaving or being removed, role
+  changes, single sign-on settings, plan and seat changes, and renaming or deleting the
+  organisation.
+- Filter by person or action, and export the list as a CSV for a security review. The log
+  covers the last year.
+- On other plans the page shows what it would record and a button to upgrade. Members don't
+  see it.
+- Try it: organisation menu → Organisation settings → Audit log.
 ### Tabs left open through an update keep working · Fixed
 - A tab opened before we shipped an update used to show an empty page on its next click. It
   now reloads onto the new version by itself.

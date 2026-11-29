@@ -19,7 +19,8 @@ place an admin can:
 - search users, see their organisations and sessions, and make another user an admin;
 - act as a user to see what they see (impersonation), ban and unban them, and end one or all of
   their sessions;
-- read the audit log of every admin change (Admin → Audit);
+- read the audit log of every admin change (Admin → Audit), including each organisation's own
+  entries (see the workspace audit log below);
 - search organisations and see each one's members and plan;
 - read subscriptions as Stripe last reported them;
 - create, edit, publish and delete site pages, and translate them into the site's other
@@ -202,6 +203,8 @@ last on `/api/*`. After a successful write (status under 400) it records a row i
 - an admin's request matches a rule in `auditRules` (`modules/audit/actions.ts`): the rule
   names the action and where the target's id comes from (a path parameter, the body, the
   response, a fixed id or the admin themself);
+- anyone's request matches a rule marked `everyone` (access tokens, and organisation changes:
+  see the workspace audit log below);
 - an admin writes to an `/api/admin/*` path with no rule: recorded as `admin.request`;
 - the session is an impersonation: `impersonation.write`, or `user.impersonation_stopped` with
   when it started.
@@ -220,6 +223,41 @@ Admin → Audit (`features/admin/audit.tsx`) lists entries newest first. Search 
 admin's email, the target and the action; the action menu, target and admin filters live in the
 URL (`auditSearch`). The inspector shows the details and request, with links to everything done
 to the same record or by the same admin. The user inspector links to "Changes to this user".
+Entries that belong to an organisation show its id.
+
+**Workspace audit log** (PRD 68). The same table gives each organisation its own log, which is
+what the Team plan's `auditLog` feature sells. A row belongs to an organisation when its
+`organization_id` is set (migration `0041_workspace-audit.sql`, indexed with `created_at`):
+
+- A rule's `organization` says where the id comes from: the JSON body or the JSON response
+  (dots reach in, as in `member.organizationId`), falling back to the session's active
+  organisation. A rule whose target is an organisation (the single sign-on rules) uses the
+  target's id.
+- `everyone` rules cover Better Auth's organization endpoints under `/api/auth/organization/`:
+  `invite-member`, `cancel-invitation`, `accept-invitation` (member joined), `remove-member`,
+  `update-member-role` (details `from` and `to`), `leave`, `update` and `delete`. Better Auth
+  decides who may make each change; the log only records it.
+- Plan and seat changes come from Stripe's webhook: `syncSubscription` in
+  `modules/billing/webhook.ts` calls the billing hook `planChanged` when the plan or the seats
+  Stripe confirms on a per-seat plan change, and `auditBillingHooks` (`modules/audit/billing.ts`)
+  records `organization.plan_changed` or `organization.seats_changed` after the transaction
+  commits, with actor id `stripe` and email `Stripe`. `src/index.ts` and `createApp` wire it into
+  billing's listeners; tests that pass their own billing add it themselves.
+- Personal access tokens and platform webhooks are not workspace events.
+
+`GET /api/organizations/{organizationId}/audit` (`modules/audit/workspace.ts`) lists the
+actions in `workspaceAuditActions` (`packages/contracts/src/audit.ts`) from the last
+`workspaceAuditDays` (365) days, newest first, 50 a page, filtered by `actor` (a user id, or
+`stripe`) and `action`, with every actor in the window for the filter.
+`GET /api/organizations/{organizationId}/audit.csv` exports the same filtered entries. Both
+answer 403 to anyone who isn't an owner or admin of the organisation, and 403
+`UPGRADE_REQUIRED` when `billing.entitlements` lacks `auditLog`. Entries are never deleted (the
+trigger above), so nothing is pruned: older entries stay for platform admins.
+
+Organisation settings → Audit log (`/organisations/$organisationId/audit`,
+`features/organisations/audit.tsx`, shown to owners and admins) has the table (when, who,
+action, target, IP), the person and action filters in the URL (`workspaceAuditSearch`) and
+Export CSV. Without the feature it lists what the log records and links to billing.
 
 **The web check.** `AdminGate` in `apps/web/src/features/admin/shell.tsx` shows `AdminRefusal`
 unless `opensAdmin(session.user.role)`. For a viewer the top bar's badge reads "Read-only" and a
@@ -239,6 +277,7 @@ is shown. The server refuses every admin call from anyone else.
 | `GET /api/admin/organisations` | `adminOrganisationListSchema`, `q` matches name or slug; plan from the entitling subscription, else the latest |
 | `GET /api/admin/subscriptions` | `adminSubscriptionListSchema`, `q` matches organisation name, status or plan. Read only |
 | `GET /api/admin/audit` (`modules/audit`) | `auditListSchema`, newest first; `auditListQuerySchema` adds `action`, `targetType`, `targetId` and `actorId` |
+| `GET /api/organizations/{organizationId}/audit` (`modules/audit/workspace.ts`) | `workspaceAuditListSchema`, an organisation's log for its owners and admins on a plan with `auditLog`; `.csv` exports it |
 
 Better Auth's admin plugin adds, under `/api/auth/admin/`: `impersonate-user` (body
 `{ userId, reason }`), `stop-impersonating`, `ban-user`, `unban-user`, `revoke-user-session` and

@@ -35,6 +35,7 @@ import { type Audience, createAudience } from "../modules/audience/service.js";
 import { auditAgentToolWrites } from "../modules/audit/agent-tools.js";
 import { auditRoutes } from "../modules/audit/routes.js";
 import { type Audit, createAudit } from "../modules/audit/service.js";
+import { workspaceAuditRoutes } from "../modules/audit/workspace.js";
 import type { Auth } from "../modules/auth/auth.js";
 import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
@@ -158,6 +159,7 @@ export function apiRoutes(
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))
     .route("/api", auditRoutes(auth, audit))
+    .route("/api", workspaceAuditRoutes(auth, audit, billing))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", webhookRoutes(auth, webhooks))

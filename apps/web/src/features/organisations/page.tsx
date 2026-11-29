@@ -289,6 +289,15 @@ export default function OrganisationsPage() {
                     Single sign-on
                   </Link>
                 )}
+                {manager && (
+                  <Link
+                    className="button secondary"
+                    to="/organisations/$organisationId/audit"
+                    params={{ organisationId: org.id }}
+                  >
+                    Audit log
+                  </Link>
+                )}
                 <ConfirmAction
                   title="Leave organisation?"
                   description="You will lose access. Owners must leave another owner in place."

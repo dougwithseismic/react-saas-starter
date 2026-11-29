@@ -36,6 +36,7 @@ import {
 import { answersSource } from "./modules/answers/seo.js";
 import { createAnswers } from "./modules/answers/service.js";
 import { type Audience, createAudience } from "./modules/audience/service.js";
+import { auditBillingHooks } from "./modules/audit/billing.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
@@ -102,6 +103,7 @@ export function createApp(
   experiments.onFinished(webhooks.experimentFinished);
   audience.onEnquiry(webhooks.enquiryReceived);
   affiliates.onApproved(webhooks.affiliateApproved);
+  const audit = createAudit(db, { logger });
   const billing =
     givenBilling ??
     createBilling(db, env, {
@@ -112,6 +114,7 @@ export function createApp(
         attribution.hooks,
         alerts.hooks,
         webhooks.hooks,
+        auditBillingHooks(audit),
       ),
     });
   const app = new OpenAPIHono<AppEnv>();
@@ -150,7 +153,6 @@ export function createApp(
   // Admin changes: an impersonation can't touch sign-in, billing or
   // deletion; admin writes need a recent passkey; every change that goes
   // through is recorded in the audit log.
-  const audit = createAudit(db, { logger });
   app.use("/api/*", impersonationGuard(auth));
   app.use("/api/*", requirePasskeyStepUp(auth, db, env));
   app.use("/api/*", auditChanges(auth, audit));
