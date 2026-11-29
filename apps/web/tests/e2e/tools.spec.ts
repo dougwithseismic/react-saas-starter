@@ -99,6 +99,7 @@ test("typing updates the result and replaces the URL", async ({ page }) => {
   await expect(summary(page)).toContainText("At 4,000 visitors a day");
 
   await page.getByRole("radio", { name: "3" }).click();
+  await expect(page.getByRole("radio", { name: "3" })).toBeChecked();
   await expect(page).toHaveURL(/variants=3/);
   expect(await page.evaluate(() => history.length)).toBe(before);
 
