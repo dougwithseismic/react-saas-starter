@@ -1,12 +1,14 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   importRedirectSchema,
+  type MediaManifest,
   pageCreateSchema,
   pageListSchema,
   pageMovedSchema,
   pageSchema,
   pageSlugSchema,
   pageUpdateSchema,
+  type SitePage,
   sitePageSchema,
   slugFromPath,
   splitLanguage,
@@ -40,9 +42,12 @@ export function pageRoutes(
   redirects?: (path: string) => Promise<string | null>,
   {
     onTemplateInstall,
+    media,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
+    // The library assets a page shows (PRD 75), for srcset and alt text.
+    media?: (site: SitePage) => Promise<MediaManifest>;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -86,8 +91,16 @@ export function pageRoutes(
             pages.site(slug.data, { language: address.language }),
             site?.publicSite(),
           ]);
+          const assets = media ? await media(page) : {};
           c.header("Cache-Control", "public, max-age=60");
-          return c.json(info ? { ...page, site: info } : page, 200);
+          return c.json(
+            {
+              ...page,
+              ...(info ? { site: info } : {}),
+              ...(Object.keys(assets).length ? { media: assets } : {}),
+            },
+            200,
+          );
         },
       )
       .openapi(

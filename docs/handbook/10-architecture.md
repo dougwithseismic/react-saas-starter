@@ -42,7 +42,9 @@ others.
    when the socket peer is in `TRUSTED_PROXY_IPS`.
 4. `createApp` adds request IDs, request logging, secure headers, CORS for `APP_ORIGIN`, a 1 MB
    body limit and the error handler, then mounts `apiRoutes` from
-   `apps/server/src/routes/index.ts`.
+   `apps/server/src/routes/index.ts`. Media library uploads (`isUpload` in
+   `modules/media/routes.ts`) skip the 1 MB limit for their own 100 MB one, and files under
+   `/media/` may be embedded by other sites (`Cross-Origin-Resource-Policy: cross-origin`).
 5. `apiRoutes` mounts each module's routes: `/api/auth` (Better Auth), account, billing,
    affiliates, admin, pages, experiments and health.
 6. A module's routes check access with middleware (`authenticated` or `requireAdmin` in

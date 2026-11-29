@@ -38,6 +38,7 @@ import {
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { FeatureIconView, Glyph } from "../kit/glyph";
+import { MediaImg } from "../kit/media";
 import { Block, defineBlock } from "../kit/ui";
 import "./nav.css";
 
@@ -707,10 +708,10 @@ function SiteNavView({ links = [] }: NavProps) {
                                   className="mb-4 flex items-center gap-4 rounded-(--radius) bg-(--neutral) p-2.5 pr-4 text-(--off-white) @min-[810px]/page:max-w-[480px]"
                                 >
                                   {link.feature.image?.src && (
-                                    <img
+                                    <MediaImg
                                       src={link.feature.image.src}
                                       alt={link.feature.image.alt ?? ""}
-                                      loading="lazy"
+                                      sizes="72px"
                                       className="size-[72px] shrink-0 rounded-(--radius) object-cover"
                                     />
                                   )}

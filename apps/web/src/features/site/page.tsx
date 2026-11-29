@@ -12,7 +12,14 @@ import {
 } from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
@@ -24,6 +31,7 @@ import {
 import { ExperimentContext } from "../experiments/split-test";
 import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
+import { MediaContext } from "./kit/media";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
 import { resolver } from "./resolver";
@@ -106,38 +114,46 @@ export default function SiteView(): ReactNode {
     setSiteLanguage(translated && language ? language : null);
   }, [data, translated, language, setSiteLanguage]);
   useDocumentLanguage(language);
+  // Library images' sizes and placeholders, by id (PRD 75).
+  const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   const site = (
-    <ExperimentContext.Provider value={variants}>
-      {data.header && (
-        <SiteContext.Provider value={{ nav, part: true, languages, language }}>
-          <Content
-            key={`header-${language ?? ""}-${data.header.publishedAt}`}
-            content={data.header.content}
-          />
+    <MediaContext.Provider value={media}>
+      <ExperimentContext.Provider value={variants}>
+        {data.header && (
+          <SiteContext.Provider
+            value={{ nav, part: true, languages, language }}
+          >
+            <Content
+              key={`header-${language ?? ""}-${data.header.publishedAt}`}
+              content={data.header.content}
+            />
+          </SiteContext.Provider>
+        )}
+        <SiteContext.Provider value={{ nav, part: false, languages, language }}>
+          <main id="main-content">
+            <Content
+              key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
+              content={withoutSitePartBlocks(
+                pageVariant?.content ?? audience?.content ?? data.page.content,
+              )}
+            />
+          </main>
         </SiteContext.Provider>
-      )}
-      <SiteContext.Provider value={{ nav, part: false, languages, language }}>
-        <main id="main-content">
-          <Content
-            key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
-            content={withoutSitePartBlocks(
-              pageVariant?.content ?? audience?.content ?? data.page.content,
-            )}
-          />
-        </main>
-      </SiteContext.Provider>
-      {data.footer && (
-        <SiteContext.Provider value={{ nav, part: true, languages, language }}>
-          <Content
-            key={`footer-${language ?? ""}-${data.footer.publishedAt}`}
-            content={data.footer.content}
-          />
-        </SiteContext.Provider>
-      )}
-    </ExperimentContext.Provider>
+        {data.footer && (
+          <SiteContext.Provider
+            value={{ nav, part: true, languages, language }}
+          >
+            <Content
+              key={`footer-${language ?? ""}-${data.footer.publishedAt}`}
+              content={data.footer.content}
+            />
+          </SiteContext.Provider>
+        )}
+      </ExperimentContext.Provider>
+    </MediaContext.Provider>
   );
   // A variant preview shows the page as that variant's visitors see it;
   // the editing tools would edit the page itself, not the variant. A

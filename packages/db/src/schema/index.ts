@@ -9,6 +9,7 @@ export * from "./auth.js";
 export * from "./billing.js";
 export * from "./experiments.js";
 export * from "./forms.js";
+export * from "./media.js";
 export * from "./organizations.js";
 export * from "./page-rules.js";
 export * from "./pages.js";

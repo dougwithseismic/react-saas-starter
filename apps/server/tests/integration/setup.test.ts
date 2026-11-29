@@ -117,6 +117,21 @@ test("Admin → Setup says what's done and what's left, without secrets", {
     assert.equal(readyItem("stripe")?.detail, "Live mode · 2 of 2 prices");
     assert.equal(readyItem("stripe")?.step, null);
     assert.equal(readyItem("passkey")?.status, "optional");
+    // Uploads in production need a bucket or a folder on a volume.
+    assert.equal(item("media").status, "optional");
+    assert.equal(readyItem("media")?.status, "missing");
+    assert.match(readyItem("media")?.step ?? "", /S3_BUCKET.*MEDIA_DIR/);
+    const bucketed = await createSetup(db, {
+      ...env,
+      NODE_ENV: "production",
+      S3_BUCKET: "media",
+      S3_ENDPOINT: "https://storage.railway.app",
+      S3_ACCESS_KEY_ID: "id",
+      S3_SECRET_ACCESS_KEY: "secret",
+    }).checklist(admin.id);
+    const bucketItem = bucketed.items.find((entry) => entry.id === "media");
+    assert.equal(bucketItem?.status, "done");
+    assert.equal(bucketItem?.detail, "In a bucket");
 
     // "Connect an agent" is done once an admin has an access token or an
     // agent has called a tool over MCP. Checked in a transaction that's

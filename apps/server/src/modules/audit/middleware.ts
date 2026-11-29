@@ -199,6 +199,18 @@ export function auditChanges(auth: Auth, audit: Audit) {
     ) {
       const { url, ...rest } = details;
       details = { ...rest, host: URL.parse(url)?.host ?? null };
+    }
+    // An upload's body is the file: record its name, type and size.
+    else if (
+      plan.action === "media.uploaded" ||
+      plan.action === "media.replaced"
+    ) {
+      const asset = await readResponse();
+      details = {
+        filename: pick(asset, "filename"),
+        mime: pick(asset, "mime"),
+        bytes: Number(pick(asset, "bytes") ?? 0),
+      };
     } else if (
       plan.action === "impersonation.write" ||
       plan.action === "admin.request"

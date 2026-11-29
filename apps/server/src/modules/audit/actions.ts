@@ -428,6 +428,32 @@ export const auditRules: AuditRule[] = [
     action: "form.submissions_updated",
     target: { type: "form", param: "formId" },
   },
+  // The media library (PRD 75). Uploads aren't JSON, so their details come
+  // from the response (see middleware.ts).
+  {
+    method: "POST",
+    path: "/api/admin/media",
+    action: "media.uploaded",
+    target: { type: "media", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/media/{id}",
+    action: "media.updated",
+    target: { type: "media", param: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/media/{id}/file",
+    action: "media.replaced",
+    target: { type: "media", param: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/media/{id}",
+    action: "media.deleted",
+    target: { type: "media", param: "id" },
+  },
   // Personalisation (PRD 49).
   {
     method: "POST",

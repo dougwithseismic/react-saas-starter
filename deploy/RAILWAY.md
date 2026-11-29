@@ -99,6 +99,8 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`, `S3_FORCE_PATH_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, the site runs but uploads are refused ("Media storage isn't set up"), and the server logs a warning. |
+| `S3_PUBLIC_URL` | Optional. The bucket's public address or a CDN in front of it; pages then load WebP sizes and videos from there instead of through the server. Not for a Railway Bucket, which is private. |
 
 ## web
 
@@ -137,7 +139,7 @@ Variables:
 | --- | --- | --- |
 | `RAILWAY_DOCKERFILE_PATH` | `deploy/web.Dockerfile` | Dockerfile for the web image. |
 | `PORT` | `8080` | Caddy serves plain HTTP here; Railway terminates TLS. |
-| `API_UPSTREAM` | `${{server.RAILWAY_PRIVATE_DOMAIN}}:${{server.PORT}}` | Where Caddy proxies `/api`, `/docs/api`, `/openapi.json` and `/health`. |
+| `API_UPSTREAM` | `${{server.RAILWAY_PRIVATE_DOMAIN}}:${{server.PORT}}` | Where Caddy proxies `/api`, `/media`, `/docs/api`, `/openapi.json` and `/health`. |
 | `TRUSTED_PROXIES` | `0.0.0.0/0 ::/0` | Lets Caddy take the client address from Railway's `X-Real-IP`. See Client addresses. |
 
 Do not set `SITE_ADDRESS` on Railway. When it is unset, Caddy serves plain HTTP on `PORT` for any host name. The Compose deploy sets it to the public host so Caddy obtains certificates.
@@ -148,6 +150,28 @@ Optional, added after deploying. Both are compiled into the SPA, so redeploy `we
 | --- | --- |
 | `VITE_POSTHOG_PROJECT_KEY` | Public PostHog project key for browser events. |
 | `VITE_POSTHOG_HOST` | PostHog ingestion host. Defaults to `https://us.i.posthog.com`. |
+
+## Uploads
+
+The media library (Admin → Media, and Upload in the editor's image fields) needs a bucket on Railway: the container's disk is replaced on every deploy. Until one is set, the server starts and serves the site as usual, but uploads answer 503 "Media storage isn't set up", the Media page says storage needs setting up, and Admin → Setup lists "Media storage" as missing.
+
+Create a Railway Bucket in the project (`railway bucket create media --region ams`, next to the services) and point `server` at it with variable references, so no key is ever copied by hand:
+
+| Variable on `server` | Value |
+| --- | --- |
+| `S3_BUCKET` | `${{media.BUCKET}}` |
+| `S3_ENDPOINT` | `${{media.ENDPOINT}}` |
+| `S3_ACCESS_KEY_ID` | `${{media.ACCESS_KEY_ID}}` |
+| `S3_SECRET_ACCESS_KEY` | `${{media.SECRET_ACCESS_KEY}}` |
+| `S3_REGION` | `${{media.REGION}}` (`auto`) |
+| `S3_URL_STYLE` | Leave unset for a new bucket (virtual-hosted). `railway bucket credentials --bucket media --json` shows its `urlStyle`; set `path` only if it says so. `virtual-host` and `virtual-hosted` are both read as `virtual`. |
+| `S3_FORCE_PATH_STYLE` | Optional. `true` is the same as `S3_URL_STYLE=path`, for guides that name it so. |
+
+With virtual-hosted addressing (the default) the server reaches files at `https://<bucket>.<endpoint host>/<key>`, for example `https://media-abc123.t3.storageapi.dev/<key>`; with path style, at `<endpoint>/<bucket>/<key>`.
+
+Railway Buckets are private, so files are served through the server at `/media/...`, cached by browsers for a year; leave `S3_PUBLIC_URL` unset. Any S3-compatible store works the same way (S3, R2, MinIO); set `S3_PUBLIC_URL` when it has a public address, and let it serve only `*.webp` files and video originals (SVGs, PDFs and raster originals always go through `/media`). A half-set bucket (`S3_BUCKET` without the endpoint or keys) no longer stops the server: uploads are refused with the missing names instead.
+
+A volume works too: mount one on `server` and set `MEDIA_DIR` to its path. In production, uploads are only kept in a folder when `MEDIA_DIR` names it.
 
 ## Client addresses
 

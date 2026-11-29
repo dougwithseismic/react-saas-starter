@@ -215,6 +215,61 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.enum(["on", "off"]).default("off"),
   ),
+  // The media library (PRD 75). With S3_BUCKET set, uploads go to that
+  // S3-compatible bucket (Railway Buckets, S3, R2, MinIO) and the four
+  // settings before S3_REGION are needed. Unset, they're kept in MEDIA_DIR
+  // (.data/media when unset), which only suits development or a server with
+  // a persistent volume: in production, uploads are refused until S3_BUCKET
+  // or MEDIA_DIR is set (see mediaStorageStatus).
+  MEDIA_DIR: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  S3_BUCKET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  S3_ENDPOINT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
+  S3_ACCESS_KEY_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  S3_SECRET_ACCESS_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  S3_REGION: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).default("auto"),
+  ),
+  // `virtual` (bucket.endpoint/key, AWS's and Railway's default) or `path`
+  // (endpoint/bucket/key, for MinIO and some others).
+  S3_URL_STYLE: z.preprocess(
+    (value) =>
+      value === ""
+        ? undefined
+        : // Railway's credentials say `virtual-host`; some guides `virtual-hosted`.
+          value === "virtual-host" || value === "virtual-hosted"
+          ? "virtual"
+          : value,
+    z.enum(["virtual", "path"]).default("virtual"),
+  ),
+  // The same as S3_URL_STYLE=path, as some providers' guides name it.
+  S3_FORCE_PATH_STYLE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["true", "false"]).default("false"),
+  ),
+  // The bucket's public address (a CDN or the bucket's public URL), when it
+  // has one: pages then load the WebP sizes and videos from there. SVGs and
+  // PDFs always come through the API at /media/..., with its sandboxing
+  // headers, as everything does while this is unset.
+  S3_PUBLIC_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

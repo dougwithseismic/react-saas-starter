@@ -1,0 +1,231 @@
+import { createReadStream } from "node:fs";
+import { mkdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { Readable } from "node:stream";
+import type { MediaStorageStatus } from "@repo/contracts";
+import { AwsClient } from "aws4fetch";
+import type { Environment } from "../../config/env.js";
+
+/**
+ * Where uploaded files' bytes live (PRD 75): an S3-compatible bucket in
+ * production (Railway Buckets, S3, R2, MinIO), a folder on disk in
+ * development and tests. Keys are `<id>/<revision>/<file>`, checked against
+ * one pattern before either store sees them, so a key can never reach
+ * outside its asset's folder.
+ */
+export type MediaStorage = {
+  readonly kind: "disk" | "s3";
+  put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  /** The file's bytes (a range of them when asked), or null when missing. */
+  get(
+    key: string,
+    range?: { start: number; end: number },
+  ): Promise<ReadableStream<Uint8Array> | null>;
+  remove(keys: string[]): Promise<void>;
+};
+
+const keyPattern =
+  /^[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+
+export class MediaKeyError extends Error {}
+export function checkKey(key: string) {
+  if (!keyPattern.test(key))
+    throw new MediaKeyError(`Not a media storage key: ${key.slice(0, 80)}`);
+  return key;
+}
+
+/** Files in a folder, by default `.data/media` under the working directory. */
+export function diskStorage(dir: string): MediaStorage {
+  const root = resolve(dir);
+  const pathOf = (key: string) => {
+    const path = join(root, checkKey(key));
+    if (!path.startsWith(`${root}/`)) throw new MediaKeyError(key);
+    return path;
+  };
+  return {
+    kind: "disk",
+    async put(key, body) {
+      const path = pathOf(key);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, body);
+    },
+    async get(key, range) {
+      const path = pathOf(key);
+      const found = await stat(path).catch(() => null);
+      if (!found?.isFile()) return null;
+      return Readable.toWeb(
+        createReadStream(path, range),
+      ) as ReadableStream<Uint8Array>;
+    },
+    async remove(keys) {
+      const folders = new Set<string>();
+      for (const key of keys) {
+        const path = pathOf(key);
+        await rm(path, { force: true });
+        folders.add(dirname(path));
+      }
+      // The revision's folder, then the asset's, once empty.
+      for (const folder of folders)
+        for (const each of [folder, dirname(folder)])
+          await rmdir(each).catch(() => {});
+    },
+  };
+}
+
+export type S3Settings = {
+  endpoint: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  region: string;
+  /** `virtual` puts the bucket in the host name; `path` in the path. */
+  urlStyle: "virtual" | "path";
+};
+
+export class MediaStorageError extends Error {}
+
+/**
+ * A bucket over S3's REST API, signed with SigV4. `fetch` is swappable so
+ * tests check the requests without a network.
+ */
+export function s3Storage(
+  settings: S3Settings,
+  fetchImpl: (request: Request) => Promise<Response> = (request) =>
+    fetch(request),
+): MediaStorage {
+  const client = new AwsClient({
+    accessKeyId: settings.accessKeyId,
+    secretAccessKey: settings.secretAccessKey,
+    region: settings.region,
+    service: "s3",
+  });
+  const endpoint = new URL(settings.endpoint);
+  const urlOf = (key: string) => {
+    checkKey(key);
+    const base =
+      settings.urlStyle === "path"
+        ? `${endpoint.origin}/${encodeURIComponent(settings.bucket)}`
+        : `${endpoint.protocol}//${settings.bucket}.${endpoint.host}`;
+    return `${base}/${key}`;
+  };
+  const send = async (key: string, init: RequestInit) => {
+    const request = await client.sign(urlOf(key), init);
+    return fetchImpl(request);
+  };
+  const failed = async (response: Response, what: string) => {
+    const text = await response.text().catch(() => "");
+    const code = /<Code>([^<]+)<\/Code>/.exec(text)?.[1];
+    return new MediaStorageError(
+      `The bucket refused to ${what} (${response.status}${code ? ` ${code}` : ""})`,
+    );
+  };
+  return {
+    kind: "s3",
+    async put(key, body, contentType) {
+      const response = await send(key, {
+        method: "PUT",
+        body: body as Uint8Array<ArrayBuffer>,
+        headers: {
+          "content-type": contentType,
+          // Keys change with every revision, so a copy never goes stale.
+          "cache-control": "public, max-age=31536000, immutable",
+        },
+      });
+      if (!response.ok) throw await failed(response, "store a file");
+    },
+    async get(key, range) {
+      const response = await send(key, {
+        method: "GET",
+        headers: range ? { range: `bytes=${range.start}-${range.end}` } : {},
+      });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
+      if (!response.ok || !response.body)
+        throw await failed(response, "read a file");
+      return response.body;
+    },
+    async remove(keys) {
+      await Promise.all(
+        keys.map(async (key) => {
+          const response = await send(key, { method: "DELETE" });
+          await response.body?.cancel();
+          if (!response.ok && response.status !== 404)
+            throw await failed(response, "delete a file");
+        }),
+      );
+    },
+  };
+}
+
+type StorageEnv = Pick<
+  Environment,
+  | "NODE_ENV"
+  | "MEDIA_DIR"
+  | "S3_BUCKET"
+  | "S3_ENDPOINT"
+  | "S3_ACCESS_KEY_ID"
+  | "S3_SECRET_ACCESS_KEY"
+>;
+
+/** The bucket's settings missing while S3_BUCKET is set. */
+export function missingBucketSettings(env: StorageEnv) {
+  if (!env.S3_BUCKET) return [];
+  return (
+    ["S3_ENDPOINT", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const
+  ).filter((name) => !env[name]);
+}
+
+/** Where uploads are kept on disk when MEDIA_DIR isn't set. */
+export const defaultMediaDir = ".data/media";
+
+/**
+ * Whether uploads can be kept. A bucket needs its endpoint and keys; disk is
+ * fine in development and tests, but in production only once MEDIA_DIR is
+ * set, as a deploy's own disk is usually replaced by the next deploy. While
+ * it isn't ready, uploads are refused and the rest of the site carries on.
+ */
+export function mediaStorageStatus(env: StorageEnv): MediaStorageStatus {
+  if (env.S3_BUCKET) {
+    const missing = missingBucketSettings(env);
+    if (!missing.length) return { ready: true, kind: "s3", problem: null };
+    const one = missing.length === 1;
+    return {
+      ready: false,
+      kind: "s3",
+      problem: `S3_BUCKET is set but ${missing.join(", ")} ${one ? "isn't" : "aren't"}: set ${one ? "it" : "them"} on the server, or unset S3_BUCKET.`,
+    };
+  }
+  if (env.NODE_ENV === "production" && !env.MEDIA_DIR)
+    return {
+      ready: false,
+      kind: "disk",
+      problem:
+        "Set S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY on the server for a bucket (a Railway Bucket, S3 or R2), or MEDIA_DIR for a folder on a persistent volume.",
+    };
+  return { ready: true, kind: "disk", problem: null };
+}
+
+/**
+ * The bucket when S3_BUCKET is set with its endpoint and keys, otherwise the
+ * folder on disk (MEDIA_DIR, else .data/media), with whether uploads can be
+ * kept there.
+ */
+export function storageFromEnv(env: Environment): {
+  storage: MediaStorage;
+  status: MediaStorageStatus;
+} {
+  const status = mediaStorageStatus(env);
+  if (status.kind === "disk" || !status.ready)
+    return { storage: diskStorage(env.MEDIA_DIR ?? defaultMediaDir), status };
+  const storage = s3Storage({
+    endpoint: env.S3_ENDPOINT ?? "",
+    bucket: env.S3_BUCKET ?? "",
+    accessKeyId: env.S3_ACCESS_KEY_ID ?? "",
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY ?? "",
+    region: env.S3_REGION,
+    urlStyle: env.S3_FORCE_PATH_STYLE === "true" ? "path" : env.S3_URL_STYLE,
+  });
+  return { storage, status };
+}

@@ -1,0 +1,265 @@
+---
+title: Media library
+summary: Admin → Media and the editor's Upload and Library buttons put the business's own images, PDFs and videos on its pages, checked by their bytes, resized to WebP and served with srcset from a bucket or the server's disk.
+area: Product
+order: 37
+---
+
+## What it does
+
+Admins upload their own files and use them on the site without a deploy:
+
+- **Admin → Media** (`/admin/media`) lists every file in a grid or a list, with search (name and
+  alt text), a kind filter (images, videos, documents, with counts), "Missing alt text", and
+  folders. Drop files anywhere on the page or use Upload: each file shows straight away as a tile
+  with its progress, then "Making sizes…", and a refused file says why with Retry and Dismiss.
+- Selecting a file opens its details: the preview (click it to set the focal point, or focus it
+  and use the arrow keys), Copy address, open, download the original (admins only), alt text,
+  name, folder, type, size, the WebP sizes made, who uploaded it, **Used on** (every page,
+  answer, translation, download, form, author or setting that shows it, and agents' edits and
+  calls waiting for approval, each linking to its editor), Replace file and Delete. Delete is
+  offered only while nothing uses the file; otherwise the panel says to take it off those places
+  first. The file's changes link to the audit log.
+- Until storage is set up in production (see [Set up storage](#set-up-storage)), the page says
+  "Media storage needs setting up" with what to set, and offers no upload, drop or replace.
+  Files kept before still show, under a warning.
+- **Editor**: every image field (the Image layer, section images, a section's background) has
+  **Upload** and **Library** next to the template's images. Library opens a picker with search,
+  upload and a grid of images. Picking one stores the asset's address and clears the block's own
+  alt text, so the library's alt text shows (the Alt text field shows it as a placeholder; typing
+  there overrides it for that block).
+- **Dropping an image file on the canvas** uploads it and inserts an Image layer where it lands:
+  inside the container under the pointer, after the layer under it, or in a new Section when
+  dropped between sections. It arrives selected, with the file's aspect ratio and never wider
+  than the file.
+- Admin → Site settings' share image has "Choose from library".
+- Visitors get `srcset` and `sizes`, `width` and `height` (so the box is kept before the file
+  arrives), a blurred placeholder, and the focal point as `object-position`, in the server
+  render too. "Load first" still makes an image eager with `fetchpriority="high"`.
+
+Agents can find images without alt text and write it: `list_media` and `set_media_alt` (see
+[Agent tools](agent-tools)).
+
+## How it works
+
+**Upload.** The browser sends the file itself as the request body (`POST
+/api/admin/media?filename=…&folder=…`, `application/octet-stream`) through `XMLHttpRequest`, so it
+can report progress (`features/media/upload.ts`). Three files go at a time
+(`use-uploads.ts`). `app.ts` skips its 1 MB body limit for exactly these routes (`isUpload`);
+`readUpload` in `routes.ts` reads the body itself. The server then:
+
+1. refuses the upload with 503 `MEDIA_STORAGE_NOT_SET_UP` ("Media storage isn't set up", and what
+   to set) before reading a byte, when there's nowhere lasting to keep it (see Storage);
+2. refuses a `Content-Length` over 100 MB at once, and reads the type from the first 4 KB
+   (`modules/media/sniff.ts`), never the name or the type the browser claimed. It takes JPEG,
+   PNG, WebP, AVIF, GIF, SVG, PDF, MP4 and WebM, and names what it refuses ("a HEIC photo", "an
+   MP3 audio file", "a ZIP archive (or a Word, Excel or PowerPoint file)") with what to upload
+   instead (415). A PDF must start with `%PDF-` (after at most a byte-order mark and blank space);
+3. checks the size for that kind, images 20 MB, PDFs 25 MB, video 100 MB (413), from the
+   `Content-Length` before reading the rest, or while reading when there's none, with the same
+   message the browser shows before sending (`mediaSizeProblem` in contracts). With a length, the
+   body is read into one buffer of that size;
+4. refuses an SVG with scripts, event handlers, `<foreignObject>`, external references,
+   entities, elements with a namespace prefix (`<s:script>`) or character references inside a tag
+   (`href="jav&#97;script:…"`), rather than trying to clean it (`svgRefusal`, 415). An SVG is
+   served as it is, with a `Content-Security-Policy` that runs nothing;
+5. for raster images, decodes with `sharp` (`images.ts`), at most two images at a time
+   (`limitConcurrency`) so a burst of uploads can't exhaust memory: refuses more than 100 million
+   pixels, applies the EXIF rotation, and writes WebP at 320, 640, 960, 1280 and 1920 px wide that
+   are narrower than the image, plus one at the image's own width when it's under 1920 (never
+   upscaled). It stores a 16 px blurred WebP as a data URL and the dominant colour, for opaque
+   images only. An animated GIF or WebP gets one animated WebP at its own width (up to 1920),
+   every frame kept. An image sharp can't read is 422;
+6. writes the files under `<id>/<revision>/` (`original.<ext>` and `<width>.webp`) and inserts the
+   `media_assets` row. If a write or the insert fails, it waits for every write to settle, then
+   removes what was written.
+
+**Metadata.** Every WebP the library makes, animated ones too, carries no metadata (camera,
+location). Files served as they were uploaded keep theirs: SVG (comments, `<metadata>`), PDF (the
+author and the document info) and MP4 or WebM (tags, which a phone video may use for its
+location). Strip it before uploading when that matters. Raster originals, which keep everything,
+are never public.
+
+**Storage** (`modules/media/storage.ts`). With `S3_BUCKET` set, files go to that S3-compatible
+bucket, signed with `aws4fetch` (Railway Buckets, S3, R2, MinIO), at
+`https://<bucket>.<endpoint host>/<key>`, or `<endpoint>/<bucket>/<key>` with `S3_URL_STYLE=path`
+or `S3_FORCE_PATH_STYLE=true`. Otherwise they're kept on disk in `MEDIA_DIR` (`.data/media` under
+the server's working directory when unset). Both check every key against one pattern first, so a
+key can't reach outside its asset's folder. Tests use the disk store in a temporary folder.
+
+`mediaStorageStatus()` says whether uploads can be kept. In production (`NODE_ENV=production`)
+they need a complete bucket or an explicit `MEDIA_DIR` (a folder on a persistent volume): the
+server's own disk is replaced on every deploy. Without either, or with `S3_BUCKET` set but another
+`S3_*` setting missing, the server still starts and serves the site, logs a warning, and uploads
+and replacements answer 503 with what to set. `GET /api/admin/media` carries the same status as
+`storage` (`ready`, `kind`, `problem`) for the Media page, and Admin → Setup lists it as "Media
+storage".
+
+**Addresses.** An asset has three:
+
+- `url`, the canonical address pages keep: `/media/<id>/original.<ext>`. For raster images it
+  serves the largest WebP (never the original), so it doesn't name a width and replacing the file
+  with a smaller one never shrinks an embed. Replacing keeps it working: `/media/<id>/original.<any
+  extension>` answers with the current file, even after a JPEG is replaced by a PNG or an SVG.
+- `src`, the current file: the largest WebP or the original, with `?v=<revision>`. Replacing the
+  file changes the revision, so this can be cached for a year. With `S3_PUBLIC_URL` set, WebP
+  sizes and videos load from there (`S3_PUBLIC_URL/<key>`); SVGs and PDFs always go through
+  `/media`, which adds their sandboxing headers.
+- `thumb`, the 640 px rendition for previews.
+
+**Serving** (`GET /media/{id}/{file}`, public). `<width>.webp` serves the largest rendition no
+wider than the width asked for, so an address keeps working whatever sizes exist. A raster
+image's original is never served here (its largest WebP is): originals keep the uploaded bytes,
+metadata and all, and only admins can download them (`/api/admin/media/{id}/original`; viewers
+get 403). Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
+without it, 5 minutes. Video and PDFs answer Range requests. `HEAD` answers with the headers
+alone and never opens the file or the bucket stream (Hono runs the GET handler for HEAD and drops
+the body without closing it, so the handlers check `c.req.method`). Responses carry `nosniff` and
+`Cross-Origin-Resource-Policy: cross-origin`, so the files can be shown elsewhere. Caddy sends
+`/media/*` to the API, as Vite does in development.
+
+**Pages.** Content keeps only the canonical `url`. `GET /api/pages` adds `media`: by asset id,
+each library asset the page, header and footer point at, and the variants of its running tests
+and its audiences' content (which replace it in the browser), with `width`, `height`, `alt`,
+`focus`, `placeholder`, `color`, `src` and `srcset` (`media.siteManifest()` finds ids with
+`mediaIdsIn`). The site page puts it in `MediaContext` (`features/site/kit/media.tsx`), and
+`useMediaImage` turns an address into the `<img>` attributes. The Image layer, section images
+(`EImage`), backgrounds (`BoxImage`) and the navigation's feature card use it. Addresses from
+anywhere else render unchanged. `sizes` is `100vw` unless the caller passes its own: lazy
+backgrounds use `auto, 100vw` and the navigation card `72px`. `sizes="auto"` also gives an image
+a 300 × 150 size until it loads, so it's only safe where the box doesn't depend on the image.
+
+In the editor, `EditorMedia` (`features/media/editor-media.tsx`) collects the ids images ask for
+(`want`) and fetches them in one request (`GET /api/admin/media/manifest?ids=a,b`), so a picked or
+dropped image shows its sizes straight away. The live editor starts from the page's own `media`.
+
+**Usage.** `usages()` in `service.ts` searches every place an address can be stored: pages'
+drafts and published copies (the header and footer as "Site header" and "Site footer"), their
+translations, test variants, audience content, agents' page edits waiting for review, answers
+(text, next step, sources and an agent's pending revision) and their translations, the site's
+share image, downloads (address and description), forms (drafts and published copies: images,
+links and where they send people after), authors (photo, bio and links), and agents' tool calls
+waiting for approval (within their expiry). Delete answers 409 `MEDIA_IN_USE` naming them, and
+the panel lists the same places under Used on. Not searched: profile pictures and organisation
+logos (set by their owners), the audit log, analytics, alerts, and a translation's copy of its
+source answer.
+
+**Replace** (`PUT /api/admin/media/{id}/file`) takes a file of the same kind (409
+`MEDIA_KIND_MISMATCH` otherwise), writes it under a new revision and updates the row. Every page
+shows the new file at the same address. The old revision's files go 10 minutes later
+(`retireAfterMs`), so pages cached with direct bucket links keep working meanwhile; deleting the
+asset removes them at once. The timer lives in the server process, so a restart in between leaves
+those files in storage, unused and unreachable through `/media`.
+
+**Audit.** Uploads, edits, replacements and deletions are recorded as `media.uploaded`,
+`media.updated`, `media.replaced` and `media.deleted`. For uploads the log keeps the file's name,
+type and size, never its bytes.
+
+## Where it lives
+
+- `packages/contracts/src/media.ts`: kinds, accepted types, limits, rendition widths, the DTOs
+  (`MediaAsset`, `MediaList`, `MediaManifest`), `mediaIdOf`, `mediaIdsIn`, `mediaSizeProblem` and
+  the error codes.
+- `packages/db/src/schema/media.ts`: `media_assets` (migration `0044_media-library`): kind,
+  visibility (`public`, `private` for forms' file fields), filename, mime, bytes, width, height,
+  alt, focus, folder, renditions, placeholder, colour, revision, uploaded by.
+- `apps/server/src/modules/media/sniff.ts`: type detection and the SVG check.
+- `apps/server/src/modules/media/images.ts`: `sharp`: renditions, placeholder, colour.
+- `apps/server/src/modules/media/storage.ts`: the disk and S3 stores and the key pattern.
+- `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage,
+  manifests, signed links for private files, and reading a file for serving.
+- `apps/server/src/modules/media/routes.ts`: `/api/admin/media` (list, upload, `/manifest`,
+  `/{id}` read, update and delete, `/{id}/file` replace, `/{id}/original`) behind
+  `requireAdmin`, and the public `/media/{id}/{file}`.
+- `apps/server/src/config/env.ts`: `MEDIA_DIR` and the `S3_*` settings (`S3_FORCE_PATH_STYLE`
+  too); `index.ts` logs whether uploads can be kept, and `modules/setup/service.ts` lists it in
+  Admin → Setup.
+- `apps/web/src/features/media/`: the library page (`library.tsx`), details (`details.tsx`),
+  tiles, the file button and drop zone every upload shares (`tiles.tsx`), the picker
+  (`picker.tsx`), uploads (`upload.ts`, `use-uploads.ts`), queries and `EditorMedia`.
+- `apps/web/src/features/site/kit/media.tsx`: `MediaContext`, `useMediaImage`, `MediaImg`.
+- `apps/web/src/features/site/kit/fields.tsx`: the image field's Upload and Library.
+- `apps/web/src/features/editor/image-drop.tsx`: dropping image files on the canvas;
+  `imageElement` in `editor/blocks.tsx` builds the layer.
+
+## Change it
+
+### Take another file type
+
+1. Add it to `mediaTypes` in `packages/contracts/src/media.ts` with its kind, extension and label.
+2. Recognise its first bytes in `sniff.ts` (and remove it from the refusals if it's named there).
+3. If it's a raster image sharp reads, it gets renditions automatically; otherwise it's served as
+   it is. Check `Content-Type` and any `Content-Security-Policy` it needs in `routes.ts`.
+4. Add a case to `apps/server/tests/unit/media.test.ts`.
+
+### Change the sizes or limits
+
+Edit `mediaWidths` or `mediaLimits` in `packages/contracts/src/media.ts`. New widths apply to new
+uploads and replacements; existing files keep theirs and `/media/<id>/<width>.webp` still answers
+with the nearest smaller one.
+
+### Set up storage
+
+In production, set one of these on the server, then redeploy:
+
+- a bucket: `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, with
+  `S3_REGION` (default `auto`) and `S3_URL_STYLE` (`virtual`, the default, or `path`;
+  `S3_FORCE_PATH_STYLE=true` also means path). A Railway Bucket is private and S3-compatible: its
+  endpoint comes from the bucket (`https://t3.storageapi.dev` today), and production reads every
+  value through `${{media.…}}` variable references.
+  See `deploy/RAILWAY.md` (Uploads).
+- or `MEDIA_DIR`: a folder on a persistent volume.
+
+Admin → Setup shows "Media storage" as done once either is set.
+
+### Move files to a bucket
+
+Set the bucket's variables as above, then copy `MEDIA_DIR`'s folders into the bucket with the same
+keys (`<id>/<revision>/<file>`). Rows don't change.
+
+## Rules
+
+- Judge a file by its bytes. Never trust the extension or the browser's type, and never serve a
+  file with a type other than the one sniffed.
+- Refuse unsafe SVGs; don't sanitise them into something else.
+- Never serve a raster image's original publicly: it keeps the uploaded metadata (camera,
+  location). Only admins download originals. Never link an SVG or a PDF straight to the bucket:
+  `/media` adds the headers that keep them from running anything. If you set `S3_PUBLIC_URL`, the
+  bucket or CDN must serve only `*.webp` files and video originals (`original.mp4`,
+  `original.webm`): asset ids and revisions are public, so anything else it serves can be found.
+- Refuse uploads you can't keep: in production, never fall back to the server's own disk.
+- Pages store the canonical `url`, never `src` or a bucket address, so replacing a file and
+  moving storage don't touch page content.
+- Don't add `sizes="auto"` to an image whose box depends on the image.
+- Uploads and every other write are admin-only (`requireAdmin`; viewers are read-only) and
+  audited. Keep the upload routes in `isUpload` and reading through `readUpload`, so their own
+  limits apply before the body is read.
+- Tests never call a network store: use the disk store in a temporary folder.
+
+## Check it
+
+```sh
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/integration/media.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-media.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts
+```
+
+- `apps/server/tests/unit/media.test.ts`: type sniffing for every accepted and named type (a
+  PDF only from its first bytes), the SVG refusals (namespace prefixes and character references
+  too), rendition widths, upright and metadata-free renditions and animations, the disk store's
+  key check and ranges, the bucket store's signed requests (no network), the store and its status
+  chosen from the environment (production without a bucket or `MEDIA_DIR` refuses with 503;
+  Railway's virtual-hosted and path-style addresses), uploads refused by size before the rest is
+  read, `HEAD` opening no file, image work two at a time, and addresses found in page content.
+- `apps/server/tests/integration/media.test.ts`: against a database and a temporary folder: 401
+  and 403, upload with renditions and placeholder, the public file's headers, fallbacks and
+  `HEAD`, the original kept private and admin-only (viewers 403), refusals (415, 413, 422), list
+  filters, counts and storage status, alt text and focus, the manifest route, every kind of
+  reference blocking delete (pages, downloads, forms, authors, answer translations, pending agent
+  edits and calls), replace keeping the address and removing the old files after the delay, and
+  the audit entries. `tests/integration/setup.test.ts` covers the "Media storage" item. `tests/unit/agent-tools.test.ts` covers `list_media` and `set_media_alt`.
+- `apps/web/tests/ssr-media.test.tsx`: the server render's `srcset`, `width`, `height`, alt text,
+  focal point and placeholder.
+- `apps/web/tests/e2e/media.spec.ts`: with the API stubbed, uploading with progress and a refused
+  file, alt text saving, Used on blocking delete; the page without storage set up; picking a
+  library image in the editor; and a published page's image attributes.

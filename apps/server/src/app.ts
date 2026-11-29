@@ -59,6 +59,7 @@ import { createForms, type Forms } from "./modules/forms/service.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
+import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createPages } from "./modules/pages/service.js";
 import { createRenderer } from "./modules/seo/renderer.js";
 import { seoRoutes } from "./modules/seo/routes.js";
@@ -134,7 +135,15 @@ export function createApp(
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
   app.use("*", requestLog(logger));
-  app.use("*", secureHeaders());
+  // Library files (PRD 75) may be shown on other sites (a newsletter, a
+  // partner's page), so they allow cross-origin embedding.
+  const pageHeaders = secureHeaders();
+  const mediaHeaders = secureHeaders({
+    crossOriginResourcePolicy: "cross-origin",
+  });
+  app.use("*", (c, next) =>
+    (isMediaFile(c.req.path) ? mediaHeaders : pageHeaders)(c, next),
+  );
   app.use(
     "*",
     cors({
@@ -145,22 +154,23 @@ export function createApp(
       exposeHeaders: ["X-Request-Id"],
     }),
   );
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: 1024 * 1024,
-      onError: (c) =>
-        c.json(
-          {
-            error: {
-              code: "PAYLOAD_TOO_LARGE",
-              message: "Request exceeds 1 MB",
-              requestId: c.get("requestId"),
-            },
+  const smallBodies = bodyLimit({
+    maxSize: 1024 * 1024,
+    onError: (c) =>
+      c.json(
+        {
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "Request exceeds 1 MB",
+            requestId: c.get("requestId"),
           },
-          413,
-        ),
-    }),
+        },
+        413,
+      ),
+  });
+  // Uploads to the media library carry their own, larger limit.
+  app.use("*", (c, next) =>
+    isUpload(c.req.method, c.req.path) ? next() : smallBodies(c, next),
   );
   app.onError(errorHandler(logger));
   app.use("/api/*", readOnlyAccounts(auth));

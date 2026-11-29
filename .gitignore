@@ -40,3 +40,6 @@ yarn-error.log*
 playwright-report/
 test-results/
 dist-ssr
+
+# Uploads kept on disk in development (MEDIA_DIR)
+.data/

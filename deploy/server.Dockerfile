@@ -29,6 +29,10 @@ COPY --from=build --chown=node:node /workspace/docs/public ./docs/public
 # The public changelog page reads CHANGELOG.md at run time.
 COPY --from=build --chown=node:node /workspace/CHANGELOG.md ./CHANGELOG.md
 COPY --from=build --chown=node:node /workspace/apps/web/dist-ssr ./apps/web/dist-ssr
+# Uploads (PRD 75) go to the bucket when S3_BUCKET is set, or here when
+# MEDIA_DIR names it (with a volume mounted, as compose.yaml does). With
+# neither, production refuses uploads rather than lose them on redeploy.
+RUN mkdir -p .data/media && chown -R node:node .data
 USER node
 EXPOSE 4301
 CMD ["node", "apps/server/dist/index.mjs"]

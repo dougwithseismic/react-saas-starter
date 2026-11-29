@@ -1,0 +1,470 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  formatBytes,
+  mediaAssetSchema,
+  mediaErrorCodes,
+  mediaLimits,
+  mediaListQuerySchema,
+  mediaListSchema,
+  mediaManifestQuerySchema,
+  mediaManifestSchema,
+  mediaReplaceQuerySchema,
+  mediaSizeProblem,
+  mediaTypes,
+  mediaUpdateSchema,
+  mediaUploadQuerySchema,
+} from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import type { Auth } from "../auth/auth.js";
+import type { Media } from "./service.js";
+import { sniff } from "./sniff.js";
+
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const tags = ["Admin"];
+const idParams = z.object({ id: z.string().max(64) });
+const binary = {
+  "application/octet-stream": {
+    schema: { type: "string" as const, format: "binary" },
+  },
+};
+const fileErrors = {
+  413: errorResponse(
+    `Larger than its kind allows (images ${formatBytes(mediaLimits.bytes.image)}, PDFs ${formatBytes(mediaLimits.bytes.document)}, video ${formatBytes(mediaLimits.bytes.video)})`,
+  ),
+  415: errorResponse(
+    "Not a type the library takes, judged by the file's bytes, or an SVG with scripts or outside links",
+  ),
+  422: errorResponse("An image that couldn't be read"),
+  503: errorResponse(
+    "Media storage isn't set up (MEDIA_STORAGE_NOT_SET_UP): in production, set a bucket or MEDIA_DIR",
+  ),
+};
+
+/**
+ * Uploads send the file itself as the body (so the browser can report
+ * progress), which is why app.ts skips its 1 MB limit for exactly these;
+ * readUpload enforces the library's own.
+ */
+export function isUpload(method: string, path: string) {
+  return (
+    (method === "POST" && path === "/api/admin/media") ||
+    (method === "PUT" && /^\/api\/admin\/media\/[^/]+\/file$/.test(path))
+  );
+}
+const missing = (message = "File not found") =>
+  new HTTPException(404, { message, cause: { code: "NOT_FOUND" } });
+const tooLarge = (message: string) =>
+  new HTTPException(413, {
+    message,
+    cause: { code: mediaErrorCodes.tooLarge },
+  });
+const anySize = `Files can be up to ${formatBytes(mediaLimits.uploadBytes)} (images ${formatBytes(mediaLimits.bytes.image)}).`;
+
+// Enough of the start of a file to tell what it is (see sniff).
+const sniffBytes = 4096;
+
+/**
+ * Reads an upload's body, refusing it as early as its bytes allow. A
+ * Content-Length over the largest upload is refused before anything is
+ * read; once the first few kilobytes tell the file's type, one over that
+ * type's limit is refused before the rest is read, and a body sent without
+ * one stops at the limit. With a Content-Length, the bytes go straight into
+ * one buffer of that size rather than a copy per chunk.
+ */
+export async function readUpload(request: Request): Promise<Uint8Array> {
+  const length = request.headers.has("transfer-encoding")
+    ? null
+    : request.headers.get("content-length");
+  const declared = length === null ? Number.NaN : Number(length);
+  const known = Number.isSafeInteger(declared) && declared >= 0;
+  if (known && declared > mediaLimits.uploadBytes) throw tooLarge(anySize);
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let into: Uint8Array | null = null;
+  let total = 0;
+  let limit = mediaLimits.uploadBytes;
+  let overLimit = anySize;
+  let sniffed = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (into) {
+        if (total + value.length > into.length)
+          throw new HTTPException(400, {
+            message: "The body is longer than its Content-Length",
+          });
+        into.set(value, total);
+      } else chunks.push(value);
+      total += value.length;
+      if (!sniffed && total >= sniffBytes) {
+        sniffed = true;
+        const head = concat(chunks, total);
+        const type = sniff(head);
+        // Files the library doesn't take are refused, with the reason,
+        // once read (the service sniffs again).
+        if (type.ok) {
+          limit = mediaLimits.bytes[type.kind];
+          overLimit = `${mediaTypes[type.mime].label} files can be up to ${formatBytes(limit)}; this one is larger.`;
+          const problem = known ? mediaSizeProblem(type.mime, declared) : null;
+          if (problem) throw tooLarge(problem);
+        }
+        if (known && declared >= total) {
+          into = new Uint8Array(declared);
+          into.set(head);
+          chunks.length = 0;
+        }
+      }
+      if (total > limit) throw tooLarge(overLimit);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  }
+  if (into) return total === into.length ? into : into.subarray(0, total);
+  return concat(chunks, total);
+}
+
+function concat(chunks: Uint8Array[], total: number) {
+  if (chunks.length === 1 && chunks[0]) return chunks[0];
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
+}
+
+/** Public library files, which other sites may embed (see app.ts). */
+export const isMediaFile = (path: string) => path.startsWith("/media/");
+
+/** One `bytes=start-end` range within a file, or "invalid", or null for none. */
+export function parseRange(
+  header: string | undefined,
+  size: number,
+): { start: number; end: number } | "invalid" | null {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match || (!match[1] && !match[2])) return "invalid";
+  let start: number;
+  let end: number;
+  if (!match[1]) {
+    // The last N bytes.
+    start = Math.max(0, size - Number(match[2]));
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  }
+  if (start > end || start >= size) return "invalid";
+  return { start, end };
+}
+
+const year = "public, max-age=31536000, immutable";
+
+/** Admin → Media (PRD 75), and the public files at /media/<id>/<file>. */
+export function mediaRoutes(auth: Auth, media: Media) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/api/admin/media", requireAdmin(auth));
+  app.use("/api/admin/media/*", requireAdmin(auth));
+  return app
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/api/admin/media",
+        tags,
+        security: signedIn,
+        request: { query: mediaListQuerySchema },
+        responses: {
+          200: {
+            description:
+              "The library, newest first, with where each file is used, the folders and how many of each kind",
+            content: json(mediaListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await media.list(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/api/admin/media",
+        tags,
+        security: signedIn,
+        request: {
+          query: mediaUploadQuerySchema,
+          body: { required: true, content: binary },
+        },
+        responses: {
+          201: {
+            description:
+              "Uploads a file sent as the body. Images get WebP sizes, a placeholder and their dominant colour",
+            content: json(mediaAssetSchema),
+          },
+          ...fileErrors,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const query = c.req.valid("query");
+        // Before reading a byte, so nothing is buffered just to be refused.
+        media.assertWritable();
+        const asset = await media.upload(
+          c.get("session").user.id,
+          query,
+          await readUpload(c.req.raw),
+        );
+        return c.json(asset, 201);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/api/admin/media/manifest",
+        tags,
+        security: signedIn,
+        request: { query: mediaManifestQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Sizes, alt text and placeholders for the assets the editor's page points at, as the public page response carries them",
+            content: json(mediaManifestSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await media.manifestOf(c.req.valid("query").ids), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/api/admin/media/{id}",
+        tags,
+        security: signedIn,
+        request: { params: idParams },
+        responses: {
+          200: {
+            description: "One file, with everywhere it's used",
+            content: json(mediaAssetSchema),
+          },
+          404: errorResponse("Not in the library"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await media.get(c.req.valid("param").id), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: "/api/admin/media/{id}",
+        tags,
+        security: signedIn,
+        request: {
+          params: idParams,
+          body: { required: true, content: json(mediaUpdateSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Changes the alt text, focal point, folder or name. Pages pick up the alt text at once",
+            content: json(mediaAssetSchema),
+          },
+          404: errorResponse("Not in the library"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await media.update(c.req.valid("param").id, c.req.valid("json")),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/api/admin/media/{id}/file",
+        tags,
+        security: signedIn,
+        request: {
+          params: idParams,
+          query: mediaReplaceQuerySchema,
+          body: { required: true, content: binary },
+        },
+        responses: {
+          200: {
+            description:
+              "Replaces the file with one of the same kind. Its address, alt text and the pages using it stay; caches get the new file",
+            content: json(mediaAssetSchema),
+          },
+          404: errorResponse("Not in the library"),
+          409: errorResponse("A different kind of file, or replaced meanwhile"),
+          ...fileErrors,
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        media.assertWritable();
+        return c.json(
+          await media.replace(
+            c.req.valid("param").id,
+            c.req.valid("query").filename,
+            await readUpload(c.req.raw),
+          ),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/api/admin/media/{id}",
+        tags,
+        security: signedIn,
+        request: { params: idParams },
+        responses: {
+          204: { description: "Deletes the file and its sizes" },
+          404: errorResponse("Not in the library"),
+          409: errorResponse(
+            "A page, answer or the site settings use it (MEDIA_IN_USE); the message names them",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        await media.remove(c.req.valid("param").id);
+        return c.body(null, 204);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/api/admin/media/{id}/original",
+        tags,
+        security: signedIn,
+        request: { params: idParams },
+        responses: {
+          200: {
+            description:
+              "The file exactly as uploaded, metadata (a photo's location, say) and all, as a download. Admins only: viewers get 403",
+            content: binary,
+          },
+          404: errorResponse("Not in the library"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        if (c.get("session").user.role !== "admin")
+          throw new HTTPException(403, {
+            message:
+              "Only admins can download originals: they keep the file's metadata, such as where a photo was taken",
+          });
+        const found = await media.original(c.req.valid("param").id);
+        const headers = {
+          "Content-Type": found.mime,
+          "Content-Length": String(found.size),
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(found.row.filename)}`,
+          "Cache-Control": "private, no-store",
+        };
+        // Hono answers HEAD with this handler and drops the body without
+        // closing it, so a HEAD never opens the file.
+        if (c.req.method === "HEAD") return c.body(null, 200, headers);
+        const body = await media.read(found.key);
+        if (!body) throw missing("The stored file is missing");
+        return c.body(body, 200, headers);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/media/{id}/{file}",
+        tags: ["Site"],
+        request: {
+          params: z.object({
+            id: z.string().max(64),
+            file: z.string().max(40),
+          }),
+          query: z.object({
+            v: z.string().max(16).optional(),
+            exp: z.string().max(16).optional(),
+            sig: z.string().max(64).optional(),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "A library file. `original.<ext>`, the address pages store, gives an image's largest WebP size (so replacing it never shrinks an embed) and other files as uploaded (SVG, video, PDF); `<width>.webp` the largest WebP size no wider. With `?v=<revision>` it's cached for a year. HEAD answers with the headers alone",
+            content: {
+              "*/*": { schema: { type: "string" as const, format: "binary" } },
+            },
+          },
+          206: { description: "Part of a video, for a Range request" },
+          304: { description: "Not changed since the copy the browser has" },
+          404: errorResponse("No such file"),
+        },
+      }),
+      async (c) => {
+        const { id, file } = c.req.valid("param");
+        const query = c.req.valid("query");
+        const found = await media.open(id, file, query);
+        if (!found) throw missing();
+        const { row } = found;
+        const etag = `"${row.revision}-${found.file}"`;
+        const headers: Record<string, string> = {
+          "Content-Type": found.mime,
+          ETag: etag,
+          "Accept-Ranges": "bytes",
+          "Cache-Control":
+            row.visibility === "private"
+              ? "private, max-age=300"
+              : query.v === row.revision
+                ? year
+                : "public, max-age=300",
+        };
+        // An SVG opened on its own can't run anything or load anything.
+        if (found.mime === "image/svg+xml")
+          headers["Content-Security-Policy"] =
+            "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+        if (found.mime === "application/pdf")
+          headers["Content-Disposition"] =
+            `inline; filename*=UTF-8''${encodeURIComponent(row.filename)}`;
+        if (c.req.header("if-none-match") === etag)
+          return c.body(null, 304, headers);
+        const range = parseRange(c.req.header("range"), found.size);
+        if (range === "invalid")
+          return c.body(null, 416, {
+            ...headers,
+            "Content-Range": `bytes */${found.size}`,
+          });
+        const status = range ? 206 : 200;
+        if (range) {
+          headers["Content-Range"] =
+            `bytes ${range.start}-${range.end}/${found.size}`;
+          headers["Content-Length"] = String(range.end - range.start + 1);
+        } else headers["Content-Length"] = String(found.size);
+        // Hono answers HEAD with this handler and drops the body without
+        // closing it, so a HEAD never opens the file or the bucket stream.
+        if (c.req.method === "HEAD") return c.body(null, status, headers);
+        const body = await media.read(found.key, range ?? undefined);
+        if (!body) throw missing();
+        return c.body(body, status, headers);
+      },
+    );
+}

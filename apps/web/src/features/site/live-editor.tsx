@@ -68,6 +68,7 @@ import { Breadcrumb } from "../editor/layers";
 import { BreakpointContext } from "../editor/layout-panel";
 import { OverlayContext, RenderNode } from "../editor/overlay";
 import { resolver } from "../editor/panels";
+import { EditorMedia } from "../media/editor-media";
 import { SiteContext } from "./kit/editable";
 import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
@@ -121,12 +122,14 @@ export default function LiveSite({
   if (editing)
     return (
       <TooltipProvider delayDuration={400}>
-        <EditSession
-          fallback={visitorPage}
-          regions={regions}
-          nav={nav}
-          onDone={() => onEditing(false)}
-        />
+        <EditorMedia initial={data.media}>
+          <EditSession
+            fallback={visitorPage}
+            regions={regions}
+            nav={nav}
+            onDone={() => onEditing(false)}
+          />
+        </EditorMedia>
       </TooltipProvider>
     );
   const unpublished = pages.data.pages.some(

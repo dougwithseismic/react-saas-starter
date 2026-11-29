@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-11-30
+
+### Upload your own images, PDFs and videos (PRD 75) · New
+- Admin → Media holds your files. Drop them on the page or press Upload; each one shows its
+  progress, and a file that can't be used says why.
+- Images, PDFs and MP4 or WebM videos are checked by what they really are, not their names.
+  Images can be up to 20 MB, PDFs 25 MB and video 100 MB.
+- Every image gets smaller copies made for phones and laptops, so pages load the right size for
+  each screen and keep their space while it loads, with a soft blurred preview.
+- Add alt text once in the library and every page showing the image uses it. Click the image to
+  mark its subject, and crops keep it in view. A filter lists the images still missing alt text.
+- In the page editor, every image has Upload and Library buttons, and you can drop an image file
+  straight onto the page to place it where you let go.
+- Replace a file and every page shows the new one. A file in use says where it shows (pages,
+  answers, downloads, forms, authors, even an agent's suggestion waiting for you), and can't be
+  deleted until it's taken off them.
+- On your live site, uploads need somewhere lasting to keep them: a bucket or a storage volume.
+  Until one is set, the Media page and Admin → Setup say what to set, and the rest of the site
+  runs as usual.
+- Connected agents can list your images and write missing alt text, once you turn that on in
+  Admin → Agents.
+- Try it: Admin → Media
+
 ## 2026-11-29
 
 ### A new look for the whole public site · Improved

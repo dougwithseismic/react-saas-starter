@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
+import { mediaManifestSchema } from "./media.js";
 import { publicSiteSchema } from "./seo.js";
 import { reservedPaths, siteBlockNames, sitePartBlockNames } from "./site.js";
 
@@ -376,6 +377,9 @@ export const sitePageSchema = z.object({
   language: z.string().optional(),
   path: z.string().optional(),
   alternates: z.array(pageAlternateSchema).optional(),
+  // The library assets the page, header and footer show (PRD 75), by id:
+  // their sizes for srcset, alt text and blur placeholder.
+  media: mediaManifestSchema.optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 
