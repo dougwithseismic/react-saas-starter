@@ -179,8 +179,8 @@ Lanes: 68 owns `modules/audit` and workspace settings; 69 owns analytics and the
 owns billing; 71 owns account/workspace export; 72 owns a new status module. 71 exports 68's log,
 so it follows 68.
 
-- [~] PRD 68 — Workspace audit log for Team (building since 2026-11-29, lead; migration 0041 at merge; test DB starter_orgaudit, WEB_PORT 6812)
-- [ ] PRD 69 — Real-user speed per page and per variant, and a stylesheet guard
+- [~] PRD 68 — Workspace audit log for Team (building since 2026-11-29, builder agent; migration 0041 at merge; test DB starter_orgaudit, WEB_PORT 6812)
+- [~] PRD 69 — Real-user speed per page and per variant, and a stylesheet guard (building since 2026-11-29, builder agent; migration at merge; test DB starter_speed, WEB_PORT 6822)
 - [ ] PRD 70 — Usage-based billing (Stripe meters, test fixtures only)
 - [ ] PRD 71 — Export your data (account and workspace), after 68
 - [ ] PRD 72 — Public status page with incidents
