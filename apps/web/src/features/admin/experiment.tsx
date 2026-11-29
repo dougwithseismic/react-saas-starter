@@ -103,6 +103,7 @@ import {
   variantInputs,
 } from "../experiments/queries";
 import { ScheduleFields } from "../experiments/schedule";
+import { SegmentResults } from "../experiments/segments";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 
@@ -429,6 +430,8 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
           />
         </div>
       </section>
+
+      {measured && <SegmentResults experiment={experiment} />}
     </div>
   );
 }

@@ -97,6 +97,9 @@ export const experimentAssignments = pgTable(
     userId: text("user_id").references(() => user.id, {
       onDelete: "set null",
     }),
+    // desktop, phone or tablet, from the user agent at assignment (PRD 44);
+    // null for visitors assigned before it was recorded.
+    device: text("device"),
     assignedAt: at("assigned_at").defaultNow().notNull(),
     convertedAt: at("converted_at"),
   },

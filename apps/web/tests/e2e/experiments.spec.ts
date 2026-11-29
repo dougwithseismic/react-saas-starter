@@ -283,6 +283,12 @@ async function adminApi(page: BrowserPage, status: "draft" | "running") {
           : results,
     }),
   );
+  await page.route("**/api/admin/experiments/exp_1/segments*", (route) => {
+    const segment = new URL(route.request().url()).searchParams.get("segment");
+    return route.fulfill({
+      json: { experimentId: "exp_1", segment, groups: [] },
+    });
+  });
   await page.route("**/api/admin/experiments/exp_1/action", (route) => {
     const body = route.request().postDataJSON() as { action: string };
     actions.push(body);
@@ -409,6 +415,102 @@ test("a test can start and stop on a schedule", async ({ page, isMobile }) => {
   await expect(
     setup.getByText(/Runs until you stop it\. If the page/),
   ).toBeVisible();
+});
+
+test("results split by device show where the leaders differ", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  const arm = (
+    variantId: string,
+    visitors: number,
+    rate: number,
+    best: number,
+    uplift: number | null,
+  ) => ({
+    ...results.variants.find((variant) => variant.variantId === variantId),
+    visitors,
+    conversions: Math.round(visitors * rate),
+    rate,
+    best,
+    uplift,
+    beatControl: uplift === null ? null : best,
+  });
+  const groups = {
+    device: [
+      {
+        value: "desktop",
+        visitors: 400,
+        conversions: 40,
+        readable: true,
+        variants: [
+          arm("var_a", 200, 0.05, 0.03, null),
+          arm("var_b", 200, 0.15, 0.97, 2),
+        ],
+      },
+      {
+        value: "phone",
+        visitors: 220,
+        conversions: 16,
+        readable: true,
+        variants: [
+          arm("var_a", 110, 0.1, 0.9, null),
+          arm("var_b", 110, 0.045, 0.1, -0.55),
+        ],
+      },
+      {
+        value: "tablet",
+        visitors: 20,
+        conversions: 2,
+        readable: false,
+        variants: [
+          arm("var_a", 10, 0.1, 0.5, null),
+          arm("var_b", 10, 0.1, 0.5, 0),
+        ],
+      },
+    ],
+    source: [
+      {
+        value: "search",
+        visitors: 640,
+        conversions: 58,
+        readable: true,
+        variants: [
+          arm("var_a", 320, 0.06, 0.02, null),
+          arm("var_b", 320, 0.12, 0.98, 1),
+        ],
+      },
+    ],
+  };
+  const asked: string[] = [];
+  await page.route("**/api/admin/experiments/exp_1/segments*", (route) => {
+    const segment = new URL(route.request().url()).searchParams.get(
+      "segment",
+    ) as keyof typeof groups;
+    asked.push(segment);
+    return route.fulfill({
+      json: { experimentId: "exp_1", segment, groups: groups[segment] },
+    });
+  });
+  await page.goto("/admin/experiments/exp_1");
+  const audience = page.getByRole("region", { name: "By audience" });
+  await expect(audience.getByRole("status")).toContainText(
+    "Variant B on desktop (97% likely best), Control on phone (90% likely best)",
+  );
+  const tablet = audience.getByRole("region", { name: "Tablet" });
+  await expect(tablet.getByText(/Too few to call/)).toBeVisible();
+  await expect(tablet.getByRole("meter")).toHaveCount(0);
+  await expect(
+    audience.getByRole("region", { name: "Desktop" }).getByRole("meter"),
+  ).toHaveCount(2);
+  await audience.getByRole("radio", { name: "Source" }).click();
+  await expect(page).toHaveURL(/segment=source/);
+  await expect(audience.getByRole("region", { name: "Search" })).toBeVisible();
+  await expect(audience.getByRole("status")).toHaveCount(0);
+  expect([...new Set(asked)]).toEqual(["device", "source"]);
+  // The choice is in the address, so a reload keeps it.
+  await page.reload();
+  await expect(audience.getByRole("region", { name: "Search" })).toBeVisible();
 });
 
 test("a draft whose variant is still the page asks before starting", async ({

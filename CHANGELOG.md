@@ -2,6 +2,14 @@
 
 ## 2026-11-29
 
+### See a test's results by device and by where visitors came from (PRD 44) · New
+- A test that wins on desktop and loses on phones looks flat overall. Results now split by
+  device and by source (search, social, other sites, direct), with the same numbers as the whole
+  test.
+- When groups disagree, it says so in one line before you ship a variant to everyone.
+- A group with too few visitors says it can't be called yet instead of showing a confident chance.
+- Try it: open a running test in Admin → Experiments and scroll to By audience.
+
 ### Schedule a test to start and stop by itself (PRD 43) · New
 - Set a test to start on launch morning and stop after 7, 14 or 28 days, or after as long as the
   sample-size estimate says it needs. It runs the planned length with nobody watching the clock.

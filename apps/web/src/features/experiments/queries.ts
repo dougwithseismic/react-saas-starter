@@ -2,6 +2,7 @@ import {
   describeGoal,
   type Experiment,
   type ExperimentGoal,
+  type ExperimentSegment,
   type ExperimentStatus,
   type ExperimentVariant,
   type ExperimentVariantInput,
@@ -9,6 +10,7 @@ import {
   experimentListSchema,
   experimentResultsSchema,
   experimentSchema,
+  experimentSegmentResultsSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api, post } from "../../lib/api";
@@ -46,6 +48,22 @@ export const resultsOptions = (id: string, status: ExperimentStatus) =>
       api(`${experimentPath(id)}/results`, experimentResultsSchema, signal),
     // Running tests move; refresh while the page is open.
     refetchInterval: status === "running" ? 30_000 : false,
+  });
+
+export const segmentsOptions = (
+  id: string,
+  segment: ExperimentSegment,
+  status: ExperimentStatus,
+) =>
+  queryOptions({
+    queryKey: [...experimentsKey, id, "segments", segment],
+    queryFn: ({ signal }) =>
+      api(
+        `${experimentPath(id)}/segments?segment=${segment}`,
+        experimentSegmentResultsSchema,
+        signal,
+      ),
+    refetchInterval: status === "running" ? 60_000 : false,
   });
 
 /**
