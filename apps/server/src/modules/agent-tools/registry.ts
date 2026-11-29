@@ -31,6 +31,11 @@ export type AgentTool<
   audience: A;
   input: S;
   annotations: AgentToolAnnotations;
+  // Whether viewers may call it; by default, when it only reads. False for a
+  // read that costs money.
+  viewers?: boolean;
+  // Calls per signed-in user, on top of the limits every tool shares.
+  limit?: CallLimits;
   handler: (
     input: z.output<S>,
     context: AgentToolContext<A>,
@@ -115,3 +120,26 @@ export function createRegistry(tools: AgentTool[]) {
   };
 }
 export type AgentToolRegistry = ReturnType<typeof createRegistry>;
+
+export type CallLimits = { limit: number; windowMs: number };
+
+/** A fixed-window counter per key, in memory, like the rateLimit middleware. */
+export function windowCounter(limits: CallLimits, now: () => number) {
+  let windowStart = now();
+  let counts = new Map<string, number>();
+  return {
+    // Counts the call; returns seconds to wait when over the limit.
+    take(key: string): number | null {
+      const at = now();
+      if (at - windowStart >= limits.windowMs) {
+        windowStart = at;
+        counts = new Map();
+      }
+      const used = (counts.get(key) ?? 0) + 1;
+      counts.set(key, used);
+      return used > limits.limit
+        ? Math.max(1, Math.ceil((windowStart + limits.windowMs - at) / 1000))
+        : null;
+    },
+  };
+}

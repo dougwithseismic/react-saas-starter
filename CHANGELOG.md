@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+### Write test variants with AI, right in the editor (PRD 52) · New
+- Select a section, say what to try ("shorter", "lead with the price") and get up to four
+  rewrites of its text, each with a name and why it might win.
+- Tick the ones worth testing and one click turns the section into a split test, with the
+  original as the control. Links, images and layout stay exactly as they were.
+- Your API key stays on the server. Without one, the panel says how to switch it on.
+- Try it: open a page in the full editor, select a section, and use Test with AI in the Style
+  panel.
+
 ### Let agents run your tests, with you approving each change (PRD 51) · New
 - Any tool that changes something can now be set to Approval: an agent (Claude, Cursor or any MCP
   client) asks, you see exactly what it wants to do, and nothing happens until you approve.

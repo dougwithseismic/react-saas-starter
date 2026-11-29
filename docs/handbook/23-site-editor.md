@@ -372,6 +372,32 @@ Use this when a section is plain layout, so editors can select and restyle its p
 5. For layout changes (inserting blocks, moving layers, per-breakpoint styles), use the full
    editor from the toolbar's "Open in the full editor" button.
 
+### Write variants with AI
+
+The full editor can rewrite a section's text and turn the section into a split test in one go.
+
+1. Set `ANTHROPIC_API_KEY` on the server (and optionally `ANTHROPIC_MODEL`; the default is
+   `claude-opus-5-5`, with server-side fallbacks if it declines). Setup shows "AI-written test
+   variants" as done once the key is there. Without it the panel says so and links to Setup.
+2. Open a page in the full editor and select a section: a block that sits directly on the page,
+   not inside another one, and not already a split test. The header and footer parts don't offer
+   it.
+3. "Test with AI" in the Style panel lists how many bits of text the section has. Say what to try
+   ("shorter", "lead with the price"), or leave it empty, pick how many variants (1 to 4) and click
+   "Write variants".
+4. Each variant shows its name, why it might win and the text it changed. Untick the ones not
+   worth testing and click "Test N variants". The page gets a draft one-section test with the
+   original as the control, counting new accounts as the goal, and the section becomes a split
+   test with one arm per variant. Undo takes it back. Publish the page, then start the test.
+
+What it sends: only text props, keyed by node id and prop path (`sectionText` in
+`apps/web/src/features/experiments/variant-text.ts`); links, images, icons, names, prices and
+styles stay out. The server keeps only the keys it was sent, keeps the original where a rewrite is
+empty, drops variants that change nothing, and caps the count (`settle` in
+`apps/server/src/modules/experiments/writer.ts`). The call goes through the `write_variants` agent
+tool, so the key never reaches the browser, viewers can't use it, and each admin gets 30
+generations an hour.
+
 ## Rules
 
 - Visitors only ever get `published`. Never serve `content` from a public route.

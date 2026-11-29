@@ -10,6 +10,7 @@ import {
 } from "@repo/contracts";
 import { type Database, desc, eq, schema, sql } from "@repo/db";
 import type { Environment } from "../../config/env.js";
+import { defaultWriterModel } from "../experiments/writer.js";
 
 type SetupEnv = Pick<
   Environment,
@@ -37,6 +38,8 @@ type SetupEnv = Pick<
   | "DEMO_EMAIL"
   | "DEMO_PASSWORD"
   | "MCP_URL"
+  | "ANTHROPIC_API_KEY"
+  | "ANTHROPIC_MODEL"
 >;
 
 /** A value is set when it isn't empty (price ids parse to a list). */
@@ -341,6 +344,20 @@ export function createSetup(db: Database, env: SetupEnv) {
           ? null
           : "Point a subdomain at the web service and set MCP_URL.",
         handbook: guide("Connect an MCP client", "agent-tools"),
+      });
+      const writer = set(env.ANTHROPIC_API_KEY);
+      add({
+        id: "variant-writer",
+        group: "Agents",
+        title: "AI-written test variants",
+        status: writer ? "done" : "optional",
+        detail: writer
+          ? `On (${env.ANTHROPIC_MODEL ?? defaultWriterModel})`
+          : "Off",
+        unlocks:
+          "Write variants of a section in the editor and test them in one step.",
+        step: writer ? null : "Set ANTHROPIC_API_KEY on the server.",
+        handbook: guide("Write variants with AI", "site-editor"),
       });
 
       return {

@@ -555,3 +555,54 @@ test("tool calls are rate-limited per user and address, and old calls pruned", {
     await pool.end();
   }
 });
+
+test("a costly read can keep viewers out and have a limit of its own", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const name = `costly_probe_${randomInt(1e6, 9e6)}`;
+  let clock = Date.now();
+  const agentTools = createAgentTools(db, {} as AgentToolServices, {
+    now: () => new Date(clock),
+    tools: [
+      defineTool({
+        name,
+        title: "Costly probe",
+        description: "Costs money to read",
+        audience: "admin",
+        input: z.object({}).strict(),
+        annotations: { readOnlyHint: true, destructiveHint: false },
+        viewers: false,
+        limit: { limit: 2, windowMs: 3_600_000 },
+        handler: async () => ({ fine: true }),
+      }),
+    ],
+  });
+  const as = (role: string) => ({
+    session: { user: { id: `costly-${role}`, role }, session: {} } as never,
+    headers: new Headers(),
+    ip: "10.7.0.1",
+  });
+  try {
+    const listed = async (role: string) =>
+      (await agentTools.list(as(role))).some((tool) => tool.name === name);
+    assert.equal(await listed("admin"), true);
+    assert.equal(await listed("viewer"), false);
+    const viewer = await agentTools.call(as("viewer"), name, {}, "api");
+    assert.equal(!viewer.ok && viewer.status, 403);
+
+    const call = () => agentTools.call(as("admin"), name, {}, "api");
+    assert.equal((await call()).ok, true);
+    assert.equal((await call()).ok, true);
+    const over = await call();
+    assert.ok(!over.ok && over.code === "RATE_LIMITED" && over.status === 429);
+    assert.ok(over.retryAfter && over.retryAfter > 60);
+    clock += 3_600_000;
+    assert.equal((await call()).ok, true);
+  } finally {
+    await db
+      .delete(schema.agentToolCalls)
+      .where(eq(schema.agentToolCalls.tool, name));
+    await pool.end();
+  }
+});

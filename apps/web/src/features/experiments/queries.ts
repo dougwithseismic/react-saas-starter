@@ -11,6 +11,7 @@ import {
   experimentResultsSchema,
   experimentSchema,
   experimentSegmentResultsSchema,
+  variantKeys,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api, post } from "../../lib/api";
@@ -138,7 +139,7 @@ export function durationCopy(startedAt: string | null, endedAt: string | null) {
 }
 
 /** The series position of a variant, from its key (a is 0). */
-export const keyIndex = (key: string) => "abcdefgh".indexOf(key);
+export const keyIndex = (key: string) => variantKeys.indexOf(key);
 
 /** A scheduled start or stop in the admin's own time zone: "Mon 2 Dec, 09:00". */
 export const scheduleTime = (iso: string) =>
