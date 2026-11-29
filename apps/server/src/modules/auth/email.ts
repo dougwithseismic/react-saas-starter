@@ -14,7 +14,10 @@ export type TransactionalEmail = {
     | "download"
     | "enquiry"
     // A free tool's result (PRD 42).
-    | "toolResult";
+    | "toolResult"
+    // Forms (PRD 74): the team's notice and the auto-reply to the sender.
+    | "formNotification"
+    | "formReply";
   email: string;
   url: string;
   name: string;
@@ -53,6 +56,12 @@ function templateIds(
     enquiry: env.LOOPS_ENQUIRY_TEMPLATE_ID,
     toolResult:
       env.LOOPS_TOOL_RESULT_TEMPLATE_ID ?? env.LOOPS_DOWNLOAD_TEMPLATE_ID,
+    // The notice template shows the same subject, body, link and name.
+    formNotification:
+      env.LOOPS_FORM_NOTIFICATION_TEMPLATE_ID ??
+      env.LOOPS_NOTICE_TEMPLATE_ID ??
+      env.LOOPS_AFFILIATE_TEMPLATE_ID,
+    formReply: env.LOOPS_FORM_REPLY_TEMPLATE_ID,
   };
 }
 // Whether an email of this kind can be sent: the API key and its template

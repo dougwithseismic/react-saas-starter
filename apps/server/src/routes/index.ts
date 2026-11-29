@@ -49,6 +49,11 @@ import {
   createExperiments,
   type Experiments,
 } from "../modules/experiments/service.js";
+import { formDestinationRoutes } from "../modules/forms/destination-routes.js";
+import {
+  createDestinations,
+  type Destinations,
+} from "../modules/forms/destinations.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
 import type { Handbook } from "../modules/handbook/service.js";
@@ -115,6 +120,7 @@ export function apiRoutes(
       publicUrl: env.S3_PUBLIC_URL,
       logger: createLogger(env),
     }),
+    destinations = createDestinations(db, env, { webhooks, audience, alerts }),
     seoSources = [],
   }: {
     pages?: Pages;
@@ -133,6 +139,7 @@ export function apiRoutes(
     forms?: Forms;
     // The media library (PRD 75).
     media?: Media;
+    destinations?: Destinations;
     // Public content listed outside these routes (the docs), so agents'
     // drafts may link to it.
     seoSources?: SeoSource[];
@@ -230,6 +237,7 @@ export function apiRoutes(
     )
     .route("/api", audienceRoutes(auth, audience))
     .route("/api", formRoutes(auth, forms, { countryHeader }))
+    .route("/api", formDestinationRoutes(auth, destinations))
     .route(
       "/api",
       agentToolRoutes(
@@ -250,6 +258,7 @@ export function apiRoutes(
             handbook,
             answers,
             media,
+            forms,
             siteAddresses,
             origin: env.APP_ORIGIN,
           },

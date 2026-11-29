@@ -97,7 +97,7 @@ function definitionOf(value: unknown): FormDefinition {
 }
 
 /** What the inbox works against: the live form, else the draft. */
-const liveDefinition = (form: { published: unknown; draft: unknown }) =>
+export const liveDefinition = (form: { published: unknown; draft: unknown }) =>
   definitionOf(form.published ?? form.draft);
 
 /** An object without its empty values. */
@@ -129,6 +129,7 @@ export function createForms(
   } = {},
 ) {
   const listeners: FormSubmittedListener[] = [];
+  const removedListeners: ((formId: string) => Promise<void>)[] = [];
 
   async function row(id: string) {
     const [found] = await db
@@ -433,6 +434,44 @@ export function createForms(
     throw new FormError(400, field ? `${field.label}: ${message}` : message);
   }
 
+  /**
+   * Tells everyone who listens that an answer arrived: the stored
+   * `form.submitted` event (experiment goals) and the form's listeners
+   * (destinations and webhooks). Never throws.
+   */
+  async function announce(
+    form: FormSubmitted["form"],
+    entry: FormSubmitted["submission"] & {
+      visitorId: string | null;
+      userId: string | null;
+    },
+  ) {
+    void events?.enqueue([
+      {
+        name: "form.submitted",
+        source: "server",
+        visitorId: entry.visitorId,
+        userId: entry.userId,
+        sessionId: null,
+        path: entry.context.page,
+        referrer: entry.context.referrer,
+        properties: { form: form.id },
+        occurredAt: entry.createdAt,
+      },
+    ]);
+    const { visitorId: _visitor, userId: _user, ...submission } = entry;
+    for (const listener of listeners) {
+      try {
+        await listener({ form, submission });
+      } catch (error) {
+        logger?.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "A form submission listener failed",
+        );
+      }
+    }
+  }
+
   const toSubmission = (
     entry: typeof formSubmissions.$inferSelect,
   ): Submission => ({
@@ -457,6 +496,11 @@ export function createForms(
       listeners.push(listener);
     },
 
+    /** Hears a form being deleted, after it's gone. */
+    onRemoved(listener: (formId: string) => Promise<void>) {
+      removedListeners.push(listener);
+    },
+
     async list(): Promise<FormSummary[]> {
       const [rows, tallies] = await Promise.all([
         db.select().from(forms).orderBy(desc(forms.updatedAt)),
@@ -469,11 +513,16 @@ export function createForms(
       return detail(await row(id));
     },
 
-    async create(input: FormCreate, actorId: string | null) {
+    // An agent's draft (PRD 74) brings its own definition.
+    async create(
+      input: FormCreate,
+      actorId: string | null,
+      definition?: FormDefinition,
+    ) {
       return insertDraft(
         input.name,
         input.slug ?? input.name,
-        formTemplate(input.template).definition(),
+        definition ?? formTemplate(input.template).definition(),
         actorId,
       );
     },
@@ -531,6 +580,7 @@ export function createForms(
     async remove(id: string) {
       const form = await row(id);
       await db.delete(forms).where(eq(forms.id, form.id));
+      for (const listener of removedListeners) await listener(form.id);
     },
 
     /** What a Form block renders: the live definition, by id or slug. */
@@ -606,39 +656,18 @@ export function createForms(
       // Spam is kept for review but never counted or sent on.
       if (spamReason) return { ok: true, id: null };
 
-      void events?.enqueue([
+      await announce(
+        { id: form.id, name: form.name, slug: form.slug, definition },
         {
-          name: "form.submitted",
-          source: "server",
-          visitorId: meta.visitorId,
-          userId: meta.userId,
-          sessionId: null,
-          path: stored.page,
-          referrer: stored.referrer,
-          properties: { form: form.id },
-          occurredAt: createdAt,
-        },
-      ]);
-      const event: FormSubmitted = {
-        form: { id: form.id, name: form.name, slug: form.slug, definition },
-        submission: {
           id: submissionId,
           answers: check.values,
           context: stored,
           email,
           createdAt,
+          visitorId: meta.visitorId,
+          userId: meta.userId,
         },
-      };
-      for (const listener of listeners) {
-        try {
-          await listener(event);
-        } catch (error) {
-          logger?.warn(
-            { errorName: error instanceof Error ? error.name : "Error" },
-            "A form submission listener failed",
-          );
-        }
-      }
+      );
       return { ok: true, id: submissionId };
     },
 
@@ -793,6 +822,48 @@ export function createForms(
           .returning({ id: formSubmissions.id });
         return { updated: removed.length };
       }
+      if (input.action === "restore") {
+        // An answer the spam check caught goes out once when it's restored,
+        // as if it had just arrived. Claiming it in the UPDATE means two
+        // quick restores send it once; an admin's own spam flag never had
+        // `spamReason`, and it went out when it arrived.
+        const caught = await db
+          .update(formSubmissions)
+          .set({
+            status: "read",
+            context: sql`${formSubmissions.context} || jsonb_build_object('restoredAt', ${now().toISOString()}::text)`,
+          })
+          .where(
+            and(
+              where,
+              eq(formSubmissions.status, "spam"),
+              eq(formSubmissions.source, "visitor"),
+              sql`${formSubmissions.context}->>'spamReason' is not null`,
+              sql`${formSubmissions.context}->>'restoredAt' is null`,
+            ),
+          )
+          .returning();
+        const changed = await db
+          .update(formSubmissions)
+          .set({ status: "read" })
+          .where(where)
+          .returning({ id: formSubmissions.id });
+        const definition = liveDefinition(form);
+        for (const entry of caught)
+          await announce(
+            { id: form.id, name: form.name, slug: form.slug, definition },
+            {
+              id: entry.id,
+              answers: entry.answers,
+              context: entry.context as SubmissionContext,
+              email: entry.email,
+              createdAt: entry.createdAt,
+              visitorId: entry.visitorId,
+              userId: entry.userId,
+            },
+          );
+        return { updated: changed.length };
+      }
       const set: Partial<typeof formSubmissions.$inferInsert> =
         input.action === "star"
           ? { starred: true }
@@ -804,7 +875,6 @@ export function createForms(
                   new: "new",
                   archive: "archived",
                   spam: "spam",
-                  restore: "read",
                 }[input.action],
               };
       const changed = await db

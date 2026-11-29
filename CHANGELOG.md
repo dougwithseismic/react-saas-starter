@@ -2,6 +2,21 @@
 
 ## 2026-11-30
 
+### Send form answers to email, Slack, the newsletter or any app (PRD 74) · New
+- Each form has a Connect tab. Email each answer to the team, post a summary to Slack, send the
+  person an automatic reply, or add people who tick your consent box to the newsletter.
+- Subjects and replies can use the person's answers, like "Hi {{name}},". Every step has a test
+  button, so you see the email or Slack message before a real answer arrives.
+- Send answers to Zapier, Make, Google Sheets, HubSpot or your own server with a signed webhook,
+  scoped to one form or to every form. Send a sample so Zapier can learn the fields straight
+  away.
+- Open any answer to see where it went (sent, retrying, failed or skipped, and why) and resend a
+  failure with one click. Failures are retried for you.
+- Spam and answers you add yourself are never sent anywhere. Restore a real answer from Spam and
+  it goes out once.
+- Admin → Integrations webhooks can now pick which forms they hear.
+- Try it: Admin → Forms → open a form → Connect. Recipes: /docs/connect-forms
+
 ### Upload your own images, PDFs and videos (PRD 75) · New
 - Admin → Media holds your files. Drop them on the page or press Upload; each one shows its
   progress, and a file that can't be used says why.

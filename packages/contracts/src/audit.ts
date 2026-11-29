@@ -87,6 +87,12 @@ export const auditActions = {
   "media.updated": "Edited a file's details",
   "media.replaced": "Replaced a file",
   "media.deleted": "Deleted a file",
+  // Form destinations (PRD 74).
+  "form.destination_added": "Added a form destination",
+  "form.destination_updated": "Changed a form destination",
+  "form.destination_removed": "Removed a form destination",
+  "form.destination_tested": "Tested a form destination",
+  "form.delivery_retried": "Sent a form answer again",
   "page_rule.created": "Showed a variant to an audience",
   "page_rule.removed": "Stopped showing a variant to an audience",
   "experiment.created": "Created an experiment",

@@ -17,6 +17,7 @@ const endpoint = (
   url: "https://hooks.zapier.com/hooks/catch/123/abc/",
   description: "Zapier: new customers",
   events: ["user.signed_up", "payment.first"],
+  formIds: [],
   enabled: true,
   disabledReason: null,
   secretHint: "whsec_…6789",

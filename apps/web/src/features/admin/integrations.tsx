@@ -42,6 +42,8 @@ import {
   DropdownMenuTrigger,
   Field,
   Input,
+  Segmented,
+  SegmentedItem,
   SettingsCard,
   SettingsPage,
   Switch,
@@ -62,9 +64,10 @@ import { type FormEvent, useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { relativeTime } from "../account/shared";
-import { CopyBlock } from "../account/tokens";
 import { sessionOptions } from "../auth/queries";
+import { formsOptions, useFormNames } from "../forms/api";
 import { adminKey, webhookDeliveriesOptions, webhooksOptions } from "./queries";
+import { SecretReveal } from "./webhook-secret";
 
 const eventLabel = (type: string) =>
   type === webhookTestEvent
@@ -111,12 +114,25 @@ function EndpointForm({
   const [events, setEvents] = useState<WebhookEvent[]>(
     endpoint?.events ?? [...webhookEventIds],
   );
-  const [errors, setErrors] = useState<{ url?: string; events?: string }>({});
+  // form.submitted can hear every form or only some (PRD 74).
+  const [formIds, setFormIds] = useState<string[]>(endpoint?.formIds ?? []);
+  const [someForms, setSomeForms] = useState(Boolean(endpoint?.formIds.length));
+  const hearsForms = events.includes("form.submitted");
+  const forms = useQuery({
+    ...formsOptions,
+    enabled: hearsForms && someForms,
+  });
+  const [errors, setErrors] = useState<{
+    url?: string;
+    events?: string;
+    forms?: string;
+  }>({});
   const save = useMutation({
     mutationFn: (input: {
       url: string;
       description: string;
       events: WebhookEvent[];
+      formIds: string[];
     }) =>
       endpoint
         ? post(
@@ -135,10 +151,15 @@ function EndpointForm({
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (hearsForms && someForms && !formIds.length) {
+      setErrors({ forms: "Pick a form, or choose every form" });
+      return;
+    }
     const parsed = webhookEndpointCreateSchema.safeParse({
       url,
       description,
       events,
+      formIds: hearsForms && someForms ? formIds : [],
     });
     if (!parsed.success) {
       const next: typeof errors = {};
@@ -210,6 +231,60 @@ function EndpointForm({
           </p>
         )}
       </fieldset>
+      {hearsForms && (
+        <fieldset className="grid gap-2.5">
+          <legend className="mb-2 font-[550] text-foreground">
+            Which forms
+          </legend>
+          <Segmented
+            type="single"
+            aria-label="Which forms"
+            value={someForms ? "some" : "all"}
+            className="w-auto justify-self-start"
+            onValueChange={(next) => {
+              if (next) setSomeForms(next === "some");
+              if (errors.forms) setErrors({ ...errors, forms: undefined });
+            }}
+          >
+            <SegmentedItem value="all" className="whitespace-nowrap px-3">
+              Every form
+            </SegmentedItem>
+            <SegmentedItem value="some" className="whitespace-nowrap px-3">
+              Only these
+            </SegmentedItem>
+          </Segmented>
+          {someForms &&
+            (forms.data?.forms.length ? (
+              <div className="grid max-h-48 gap-2 overflow-auto">
+                {forms.data.forms.map((form) => (
+                  <CheckboxField
+                    key={form.id}
+                    label={form.name}
+                    checked={formIds.includes(form.id)}
+                    onCheckedChange={(on) => {
+                      setFormIds(
+                        on === true
+                          ? [...formIds, form.id]
+                          : formIds.filter((entry) => entry !== form.id),
+                      );
+                      if (errors.forms)
+                        setErrors({ ...errors, forms: undefined });
+                    }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="text-(--fr-text-muted)">
+                {forms.isPending ? "Loading forms…" : "No forms yet."}
+              </p>
+            ))}
+          {errors.forms && (
+            <p role="alert" className="text-destructive">
+              {errors.forms}
+            </p>
+          )}
+        </fieldset>
+      )}
       <DialogFooter>
         <Button type="button" variant="secondary" onClick={onCancel}>
           Cancel
@@ -219,38 +294,6 @@ function EndpointForm({
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-/** The signing secret, shown once. */
-function SecretReveal({
-  secret,
-  rolled,
-  onDone,
-}: {
-  secret: string;
-  rolled?: boolean;
-  onDone: () => void;
-}) {
-  return (
-    <section aria-label="Signing secret" className="grid gap-3">
-      <Alert tone="success" title="Copy the signing secret now">
-        {rolled
-          ? "The old secret has stopped working. "
-          : "Deliveries are signed with it. "}
-        This is the only time it's shown; if you lose it, roll a new one.
-      </Alert>
-      <CopyBlock value={secret} label="Copy the signing secret" />
-      <p className="text-(--fr-text-muted) leading-[1.6]">
-        Each POST carries an <code>X-Webhook-Signature</code> header,{" "}
-        <code>t=…,v1=…</code>: an HMAC-SHA256 of <code>t.body</code> with this
-        secret. Zapier and Make can skip the check; your own server should make
-        it.
-      </p>
-      <DialogFooter>
-        <Button onClick={onDone}>I've copied it</Button>
-      </DialogFooter>
-    </section>
   );
 }
 
@@ -266,6 +309,15 @@ function lastDeliveryText(endpoint: WebhookEndpoint) {
   const code = last.statusCode ? ` · ${last.statusCode}` : "";
   const label = statusBadge[last.status].label;
   return `${label}${code} · ${eventLabel(last.eventType)} · ${relativeTime(last.at)}`;
+}
+
+/** Which forms a form.submitted webhook hears. */
+function formScope(endpoint: WebhookEndpoint, names: Record<string, string>) {
+  if (!endpoint.formIds.length) return "Forms: every form";
+  const named = endpoint.formIds.map((id) => names[id]).filter(Boolean);
+  if (named.length === endpoint.formIds.length && named.length <= 3)
+    return `Forms: ${named.join(", ")}`;
+  return `Forms: ${endpoint.formIds.length} picked`;
 }
 
 function EndpointRow({
@@ -284,6 +336,7 @@ function EndpointRow({
 }) {
   const refresh = useRefresh();
   const navigate = useNavigate({ from: "/admin/integrations" });
+  const formNames = useFormNames(endpoint.formIds.length > 0);
   const [confirm, setConfirm] = useState<"roll" | "delete" | null>(null);
   const path = `/api/admin/webhooks/${encodeURIComponent(endpoint.id)}`;
   const toggle = useMutation({
@@ -352,6 +405,11 @@ function EndpointRow({
           >
             {endpoint.url}
           </span>
+          {endpoint.events.includes("form.submitted") && (
+            <span className="text-(--fr-text-muted)">
+              {formScope(endpoint, formNames)}
+            </span>
+          )}
           <span className="text-(--fr-text-muted)">
             {lastDeliveryText(endpoint)}
           </span>

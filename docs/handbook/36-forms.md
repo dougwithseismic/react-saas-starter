@@ -20,6 +20,7 @@ visitors saw it, started it and sent it.
 | Submissions | the inbox: filter, search, star, archive, mark spam, bulk actions, the detail drawer and CSV export |
 | Results | views, starts, sends, conversion, where people stop between steps, each day, and sources |
 | Settings | slug, button words, what happens after sending, the daily cap, the closed message and where the form is used |
+| Connect | where answers go next: email the team, Slack, an auto-reply, the newsletter and the form's webhooks, each with a test send |
 
 The three fixed forms (signup, contact and download, see [Audience](audience)) still exist. This
 page is for the forms admins build themselves.
@@ -142,6 +143,67 @@ live ones, reopen the closed ones, duplicate them as drafts or delete them; Esc 
 Each row's menu has Rename, Duplicate, Close or Reopen, and Delete. The admin sidebar has a Forms
 entry.
 
+### Connect (destinations)
+
+The Connect tab (PRD 74) sets where a form's answers go after they land in the inbox. There are
+two kinds of thing to connect, kept in different places:
+
+- **Destinations** (`form_destinations`, one row per step, up to 10 per form), with a `config`
+  jsonb whose `kind` is one of:
+  - `email`: every admin's address at send time (`admins`) and/or up to 10 addresses (`to`),
+    with a subject. Reply-to is the answer's email. Uses `LOOPS_FORM_NOTIFICATION_TEMPLATE_ID`,
+    or the notice template when that's unset.
+  - `slack`: the Admin → Alerts channel (`channel: "alerts"`) or the form's own incoming
+    webhook (`"own"`, with `url`). The URL is never returned whole; the DTO has `urlHint`.
+  - `reply`: a subject and body to the answer's email. At most one per address per form per
+    hour (`replyWindowMinutes`). Needs `LOOPS_FORM_REPLY_TEMPLATE_ID`.
+  - `newsletter`: the key of a checkbox field. A ticked box calls audience's `subscribe`, which
+    sends the double opt-in; an unticked one is skipped.
+  Subjects and the reply body take merge tags, filled by `fillFormTemplate`: `{{form}}` and
+  `{{<field key>}}`, formatted as people read them. An unknown key becomes empty.
+- **Webhooks** are ordinary outbound webhook endpoints (see [Outbound webhooks](webhooks))
+  subscribed to `form.submitted`, with `form_ids`. An endpoint added from Connect hears that form
+  only; one added in Admin → Integrations can hear every form (`formIds: []`) or a list. Connect
+  shows every endpoint that hears the form, with its scope.
+
+**When it fires.** `announce` in `forms/service.ts` runs the `onSubmitted` listeners for a
+visitor's non-spam answer. `destinations.onSubmitted` writes one `form_deliveries` row per enabled
+destination (unique on destination and submission, so it can't double up) and kicks the worker;
+webhooks' `formSubmitted` emits `form.submitted` keyed `form.submitted:<submissionId>`. Spam is
+never announced. Restoring an answer the spam check caught (`spamReason` set) announces it once:
+the restore claims it by setting `context.restoredAt` in the same UPDATE, so two quick restores
+send it once. An admin's own spam flag never had a `spamReason`, so restoring it sends nothing
+(it went out when it arrived). Answers added or edited by hand (`source = "admin"`) never fire.
+
+**The worker.** `destinations.kick()` runs on submit, after a retry, and every 60 seconds
+(`index.ts`). A run claims up to 25 due deliveries with `FOR UPDATE SKIP LOCKED`, a random
+`claim_token` and a 2-minute lease, and writes the result back only with that token, like the
+webhook outbox. Each kind's `send` returns `sent`, `failed` (retried after 1, 5, 30 and 120
+minutes, 5 tries in all) or `skipped` with a reason people can read ("Didn't tick the box",
+"No alerts channel yet", "Already replied to this address in the last hour"). A destination that's
+deleted or turned off before its delivery runs is skipped. Each destination keeps its
+`last_status`, `last_error` and `last_at` for the Connect list.
+
+**Tests and samples.** Send a test runs a destination now with the form's latest real answer, or
+made-up values when it has none (`sampleFor`; nothing is stored in `form_deliveries`), and returns
+the outcome. A test auto-reply goes to the admin who sent it, not the person who answered. Send a sample
+POSTs a `form.submitted` with `data.test: true` to one webhook; real deliveries carry
+`test: false`.
+
+**Sent to.** The inbox drawer lists `GET …/submissions/{id}/deliveries`: the form's destination
+deliveries and the webhook deliveries for that submission's event key, merged and labelled.
+Failed or skipped destination deliveries have Retry (`…/deliveries/{deliveryId}/retry`), which
+claims the delivery and makes one attempt in the request; a failure then follows the usual retry
+schedule. Webhook deliveries are redelivered from their log in Admin → Integrations. An email
+step that reaches some recipients and not others counts as sent and names who missed it, so a
+retry never sends anyone a second copy. The list polls
+every 3 seconds while something is still sending.
+
+**Setup.** `GET …/connect` returns the destinations, the webhooks and `setup` (whether email,
+the reply template, the newsletter and the alerts channel are configured), so the tab can warn
+before an admin adds a step that would only be skipped. Viewers get webhook addresses masked and
+no controls that change anything.
+
 ### Results
 
 `GET /admin/forms/{formId}/results?days=7|30|90` counts distinct visitors from the analytics
@@ -173,15 +235,21 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   - `form_submissions` holds `data` jsonb, `context` jsonb, status, starred, `email` for search,
     the spam reason and when it was created.
   - Migration `0043_form-builder.sql`.
+  - `form_destinations` and `form_deliveries` (PRD 74), plus `webhook_endpoints.form_ids`, in
+    migration `0045_form-destinations.sql`.
+- Destinations contract: `packages/contracts/src/form-destinations.ts` (kinds, limits, config
+  schemas, DTOs, `fillFormTemplate`, `formAnswerLines`).
 - Server: `apps/server/src/modules/forms/`. `routes.ts` holds the public definition and submit
   routes, plus the admin routes behind `requireAdmin`. `service.ts` holds CRUD, publish, submit,
-  inbox, export, results and `onSubmitted`.
+  inbox, export, results and `onSubmitted`. `destinations.ts` holds the destinations, their
+  worker and the Sent to list; `destination-routes.ts` holds the Connect routes.
 - Web, in `apps/web/src/features/forms/`:
   - `renderer.tsx` and `forms.css`;
   - `api.ts`, the query options;
   - `search.ts`, the URL state;
   - `admin/`: list, new (template gallery), form (the full-screen editor shell), builder,
-    inspector, draft and save, submissions, results and settings.
+    inspector, draft and save, submissions, results and settings, `connect.tsx` (the Connect
+    tab) and `sent-to.tsx` (the drawer's Sent to list).
 - Site block: `apps/web/src/features/site/blocks/form.tsx`, plus its field in `site/kit/fields.tsx`.
 - Routes: `/admin/forms` and `/admin/forms/new` sit inside the admin shell. `/admin/forms/$formId`
   is full-screen, like the page editor, with its own `TooltipProvider`.
@@ -194,9 +262,12 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   `apps/server/tests/unit/forms.test.ts`.
 - **A new template**: add a definition to `formTemplates`. The gallery renders it from the
   contract.
-- **React to an answer** (email, Slack, a webhook, a CRM): register a listener with
-  `forms.onSubmitted` in `app.ts`. Don't add work to the submit route itself. PRD 74 builds the
-  destinations on this hook.
+- **A new destination kind**: add it to `formDestinationKinds`, `formDestinationInfo` and the
+  config union in `form-destinations.ts`. Add its `send` (and sample) in `destinations.ts`, its
+  form in `connect.tsx` and its icon in `destinationIcons`, and cover it in
+  `form-destinations.test.ts`. Return `skipped` with a reason for anything that isn't a fault.
+- **Something else that reacts to an answer**: register a listener with `forms.onSubmitted` in
+  `app.ts`. Don't add work to the submit route itself.
 - **A new rule op**: add it to `formRuleOps`, `formRuleOpLabels` and `ruleHolds`, and to
   `formRuleOpTakesValue` if it needs a value.
 
@@ -209,12 +280,22 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
 - Never store the raw IP.
 - Admin routes check the user's role on the server (`requireAdmin`). Every admin write is audited.
 - Once a form is published, a field's key only changes when an admin changes it.
+- Destinations never send on the request path: queue a `form_deliveries` row and kick the worker.
+- Spam and answers added by hand are never sent anywhere. A restored spam answer goes once.
+- Never return a Slack or webhook URL whole except to admins on create; never put one in the
+  audit log. Webhook secrets are shown once.
 
 ## Check it
 
 - `pnpm --filter @repo/server test -- forms` runs the contract unit tests and the integration
   test. The integration test (with `TEST_DATABASE_URL`) covers create, publish, submit,
   validation, honeypot spam, the inbox, adding and editing by hand, CSV and results.
+- `apps/server/tests/integration/form-destinations.test.ts` (with `TEST_DATABASE_URL` and a
+  local receiver) covers every kind sending, skipping and retrying, the reply window, consent,
+  tests and samples, signed form webhooks scoped to forms, spam never sending, restore sending
+  once, hand-added answers never sending, Sent to and Retry, viewers and the audit entries.
+- `apps/web/tests/e2e/form-destinations.spec.ts`: the Connect tab, the drawer's Sent to and a
+  viewer's read-only view, with the API stubbed.
 - By hand:
   1. Create a form from the Contact template and publish it.
   2. Put a Form block on a page and publish the page.

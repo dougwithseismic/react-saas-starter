@@ -54,6 +54,17 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // Forms (PRD 74): the email to the team about a new answer (shows
+  // `subject`, `body`, `url`, `replyTo`; unset, the notice template is used)
+  // and the auto-reply to the person who sent it (`subject`, `body`, `name`).
+  LOOPS_FORM_NOTIFICATION_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  LOOPS_FORM_REPLY_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // The sign-in link email. Unset, the sign-in page doesn't offer it.
   LOOPS_MAGIC_LINK_TEMPLATE_ID: z.preprocess(
     (value) => (value === "" ? undefined : value),

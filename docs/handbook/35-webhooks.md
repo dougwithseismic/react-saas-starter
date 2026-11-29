@@ -1,6 +1,6 @@
 ---
 title: Outbound webhooks
-summary: Admin → Integrations sends sign-ups, first payments, finished tests, enquiries and approved affiliates to Zapier, Make or your own server, signed, retried for about a day and logged attempt by attempt.
+summary: Admin → Integrations sends sign-ups, first payments, finished tests, enquiries, approved affiliates and form answers to Zapier, Make or your own server, signed, retried for about a day and logged attempt by attempt.
 area: Product
 order: 35
 ---
@@ -19,6 +19,13 @@ business connects the product to the tools it already runs on: a Zapier "Catch H
 | `experiment.finished` | a test is completed, with or without a winner (a test paused at its end date isn't) | `experiments.onFinished` |
 | `enquiry.received` | the contact form sends an enquiry | `audience.onEnquiry` |
 | `affiliate.approved` | an admin approves an affiliate application | `affiliates.onApproved` |
+| `form.submitted` | a visitor sends one of the admin-built forms (not spam; once more if a caught answer is restored) | `forms.onSubmitted`, through `webhooks.formSubmitted` |
+
+An endpoint subscribed to `form.submitted` has a `formIds` list (`form_ids`, up to 50): empty
+means every form, otherwise only those. The endpoint form in Integrations asks "Which forms" when
+the event is ticked, and each row says which forms it hears. A form's Connect tab (see
+[Forms](forms)) adds an endpoint that hears that form only, and lists every endpoint that hears
+it.
 
 The page lists each endpoint with its events and the last delivery's result, turns it on or off,
 sends a test (`webhook.test`), and opens a log of its last 50 deliveries (`?endpoint=<id>`), each
@@ -52,6 +59,11 @@ so receivers can drop duplicates. `data` per event:
 - `experiment.finished`: `{ experiment: { id, name, kind, page: { id, slug, title }, visitors, conversions, startedAt, endedAt, winner: { id, key, name } | null } }`
 - `enquiry.received`: `{ enquiry: { id, name, email, company, website, topic, message, page, createdAt } }`
 - `affiliate.approved`: `{ affiliate: { id, userId, name, email, code, groupId, approvedAt } }`
+- `form.submitted`: `{ form: { id, name, slug }, submission: { id, answers, fields: [{ key, label, type, value }], context, createdAt }, test }`.
+  `answers` is each value as sent, by field key; `fields` is every question in order with the
+  value as people read it; `context` is the source data the inbox shows. `test` is `false`, and
+  `true` on a form's Send a sample. The event key is `form.submitted:<submissionId>`, so a
+  submission goes out once per endpoint.
 - `webhook.test`: `{ message, endpoint: { id, description } }`
 
 **Headers.**
@@ -60,6 +72,8 @@ so receivers can drop duplicates. `data` per event:
   endpoint's secret.
 - `X-Webhook-Id`: the event id.
 - `X-Webhook-Event`: the event type.
+- `X-Form-Submission-Id`: on `form.submitted` only, the submission's id, for receivers that
+  de-duplicate by answer rather than by event.
 - `Content-Type: application/json` and a `User-Agent` naming the app.
 
 **Verifying the signature (Node).** Check the raw body, before any JSON parsing, and refuse old
@@ -177,7 +191,8 @@ networks stay refused.
 - `packages/contracts/src/webhooks.ts`: the events (`webhookEvents`), limits, header names and
   every DTO.
 - `packages/db/src/schema/webhooks.ts`: `webhook_endpoints`, `webhook_events`,
-  `webhook_deliveries`, `webhook_attempts` (migration `0039_outbound-webhooks`).
+  `webhook_deliveries`, `webhook_attempts` (migration `0039_outbound-webhooks`); `form_ids`
+  came with `0045_form-destinations`.
 - `packages/db/drizzle/0040_payment-first-backfill.sql`: a custom migration that marks
   organisations that had already paid. Keep it after the schema migration if that one is
   regenerated.
@@ -193,6 +208,8 @@ networks stay refused.
 - `apps/server/src/modules/audit/actions.ts`: the `webhook.*` audit rules; the middleware logs
   only the URL's host.
 - `apps/web/src/features/admin/integrations.tsx`: the page.
+- `apps/server/src/modules/forms/destination-routes.ts`: a form's own webhooks
+  (`/api/admin/forms/{formId}/webhooks`, `/sample`) on top of this module.
 
 ## Change it
 

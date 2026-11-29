@@ -454,6 +454,50 @@ export const auditRules: AuditRule[] = [
     action: "media.deleted",
     target: { type: "media", param: "id" },
   },
+  // Form destinations (PRD 74). A form's webhook is made here and its secret
+  // is only in the response, which is never recorded.
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/destinations",
+    action: "form.destination_added",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/forms/{formId}/destinations/{destinationId}",
+    action: "form.destination_updated",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/forms/{formId}/destinations/{destinationId}",
+    action: "form.destination_removed",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/destinations/{destinationId}/test",
+    action: "form.destination_tested",
+    target: { type: "form", param: "formId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/webhooks",
+    action: "webhook.created",
+    target: { type: "webhook", response: "id" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/webhooks/{endpointId}/sample",
+    action: "webhook.test_sent",
+    target: { type: "webhook", param: "endpointId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/forms/{formId}/submissions/{submissionId}/deliveries/{deliveryId}/retry",
+    action: "form.delivery_retried",
+    target: { type: "form", param: "formId" },
+  },
   // Personalisation (PRD 49).
   {
     method: "POST",

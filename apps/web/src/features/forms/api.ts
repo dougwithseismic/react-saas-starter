@@ -5,9 +5,16 @@
  */
 import {
   type FormCreate,
+  type FormDestinationCreate,
+  type FormDestinationUpdate,
   type FormSubmitInput,
   type FormUpdate,
+  type FormWebhookCreate,
   formClickIdKeys,
+  formConnectSchema,
+  formDeliveryListSchema,
+  formDestinationSchema,
+  formDestinationTestSchema,
   formDetailSchema,
   formListSchema,
   formResultsSchema,
@@ -19,6 +26,8 @@ import {
   type SubmissionWrite,
   submissionListSchema,
   submissionSchema,
+  webhookDeliverySchema,
+  webhookEndpointCreatedSchema,
 } from "@repo/contracts";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -101,6 +110,68 @@ export const resultsOptions = (id: string, days: number) =>
   });
 
 export const formsQueryKey = formsKey;
+
+/** The Connect tab (PRD 74): destinations, webhooks and what's set up. */
+export const connectOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...formsKey, id, "connect"],
+    queryFn: ({ signal }) =>
+      api(`${path(id)}/connect`, formConnectSchema, signal),
+  });
+
+/** Where one answer went; polled while a first send is still on its way. */
+export const deliveriesOptions = (id: string, submissionId: string) =>
+  queryOptions({
+    queryKey: [...formsKey, id, "deliveries", submissionId],
+    queryFn: ({ signal }) =>
+      api(
+        `${path(id)}/submissions/${encodeURIComponent(submissionId)}/deliveries`,
+        formDeliveryListSchema,
+        signal,
+      ),
+    refetchInterval: (query) =>
+      query.state.data?.deliveries.some(
+        (item) => item.status === "pending" && !item.error,
+      )
+        ? 3_000
+        : false,
+  });
+
+const destinationPath = (id: string, destinationId: string) =>
+  `${path(id)}/destinations/${encodeURIComponent(destinationId)}`;
+export const addDestination = (id: string, input: FormDestinationCreate) =>
+  post(`${path(id)}/destinations`, formDestinationSchema, input);
+export const updateDestination = (
+  id: string,
+  destinationId: string,
+  input: FormDestinationUpdate,
+) =>
+  post(
+    destinationPath(id, destinationId),
+    formDestinationSchema,
+    input,
+    "PATCH",
+  );
+export const removeDestination = (id: string, destinationId: string) =>
+  remove(destinationPath(id, destinationId), okSchema);
+export const testDestination = (id: string, destinationId: string) =>
+  post(`${destinationPath(id, destinationId)}/test`, formDestinationTestSchema);
+export const addFormWebhook = (id: string, input: FormWebhookCreate) =>
+  post(`${path(id)}/webhooks`, webhookEndpointCreatedSchema, input);
+export const sampleFormWebhook = (id: string, endpointId: string) =>
+  post(
+    `${path(id)}/webhooks/${encodeURIComponent(endpointId)}/sample`,
+    webhookDeliverySchema,
+  );
+export const retryDelivery = (
+  id: string,
+  submissionId: string,
+  deliveryId: string,
+) =>
+  post(
+    `${path(id)}/submissions/${encodeURIComponent(submissionId)}/deliveries/${encodeURIComponent(deliveryId)}/retry`,
+    formDeliveryListSchema,
+  );
 
 export const createForm = (input: FormCreate) =>
   post("/api/admin/forms", formDetailSchema, input);

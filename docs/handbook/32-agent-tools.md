@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -27,7 +27,7 @@ reads or writes.
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
-`import_page`, `save_answer_translation`, `set_media_alt`) are off until an admin
+`import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -119,6 +119,17 @@ accept moves the edit's base on to the saved draft, so the rest stay acceptable.
 `status?`, `limit`) lists them with the current text of each waiting field and whether the edit is
 `stale`; Admin → Agents lists waiting ones beside the proposals, and the overview's
 `pendingProposals` counts them. The editor's "Edit copy with an agent" panel hands over the prompt.
+
+The form tools (PRD 74) read the forms admins build and their answers, and draft forms.
+`list_forms` lists every form with its status and answer counts. `get_form` (`{ formId }`) returns
+its questions, the pages that show it, the draft and live definitions and `updatedAt`.
+`list_form_submissions` (`{ formId, status?, q?, page?, pageSize? }`, at most 50 a page) returns
+answers newest first as "Question: answer" lines with their source; spam only with
+`status: "spam"`. `draft_form` (`{ name, template?, definition?, formId?, updatedAt? }`) creates a
+draft form from a template or a full definition, or with `formId` and `updatedAt` replaces an
+existing form's draft (409 `CONFLICT` when it changed since). It never publishes: the live form,
+if any, is unchanged until an admin publishes in Admin → Forms. In approval mode an admin sees the
+form an agent wants before it exists.
 
 The content tools (PRD 59) let an agent research and write answers and articles; nothing they
 write is published. `list_answers` (`{ filter?: all|drafts|published|agent|stale, q?, limit? }`)

@@ -13,6 +13,12 @@ import {
   type ExperimentAction,
   experimentTemplateIdSchema,
   experimentTemplates,
+  formAnswerLines,
+  formDefinitionSchema,
+  formFields,
+  formFieldTypes,
+  formLimits,
+  formTemplates,
   handbookSearchQuerySchema,
   handbookSlugSchema,
   importBlockNames,
@@ -20,6 +26,7 @@ import {
   importInstructions,
   importNav,
   importPageInputSchema,
+  isContentField,
   isTestableSection,
   mediaKinds,
   mediaLimits,
@@ -60,6 +67,7 @@ import type { Auth } from "../auth/auth.js";
 import type { Billing } from "../billing/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
+import type { Forms } from "../forms/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Media } from "../media/service.js";
 import type { PageEdits } from "../pages/edits.js";
@@ -96,6 +104,8 @@ export type AgentToolServices = {
   answers: Answers;
   // The media library (PRD 75): agents find images and write alt text.
   media: Media;
+  // The forms admins build (PRD 73): agents read answers and draft forms (PRD 74).
+  forms: Forms;
   // Every published address on the site (pages, answers, docs, tools), for
   // checking an agent draft's links.
   siteAddresses: () => Promise<ReadonlySet<string>>;
@@ -130,6 +140,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     pageRules,
     answers,
     media,
+    forms,
   } = services;
   // A full address, so an agent can fetch the image to describe it.
   const absolute = (path: string) =>
@@ -1168,6 +1179,197 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           message: asset.usedOn.length
             ? `Saved. ${asset.usedOn.length} page${asset.usedOn.length === 1 ? "" : "s"} showing it will use this alt text.`
             : "Saved. No page shows this image yet.",
+        };
+      },
+    }),
+
+    // Forms (PRD 74): agents read the forms and their answers, and draft
+    // forms. A draft never goes live; an admin publishes it in Admin → Forms.
+    defineTool({
+      name: "list_forms",
+      title: "List forms",
+      description:
+        "Lists the forms admins built in Admin → Forms: each form's id, name, slug, status (draft, live or closed), whether the draft has unpublished changes, answers in all and new, and when the last answer came in. Read one with get_form and its answers with list_form_submissions.",
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        const list = await forms.list();
+        return {
+          forms: list.map((form) => ({
+            id: form.id,
+            name: form.name,
+            slug: form.slug,
+            status: form.status,
+            unpublishedChanges: form.unpublished,
+            answers: form.submissions,
+            newAnswers: form.newSubmissions,
+            lastAnswerAt: form.lastSubmissionAt,
+            editor: `/admin/forms/${encodeURIComponent(form.id)}`,
+          })),
+        };
+      },
+    }),
+    defineTool({
+      name: "get_form",
+      title: "Get a form",
+      description:
+        "Returns one form by id (from list_forms): its questions in order (key, label, type, whether required, options), the pages that show it, the full draft and live definitions, and updatedAt to send back with draft_form when redrafting it.",
+      audience: "admin",
+      input: z.object({ formId: id("form") }).strict(),
+      annotations: readOnly,
+      async handler(input) {
+        const form = await forms.get(input.formId);
+        const definition = form.published ?? form.draft;
+        return {
+          id: form.id,
+          name: form.name,
+          slug: form.slug,
+          status: form.status,
+          unpublishedChanges: form.unpublished,
+          answers: form.submissions,
+          updatedAt: form.updatedAt,
+          questions: formFields(definition)
+            .filter((field) => !isContentField(field.type))
+            .map((field) => ({
+              key: field.key,
+              label: field.label,
+              type: field.type,
+              required: field.required ?? false,
+              ...(field.options?.length
+                ? { options: field.options.map((option) => option.label) }
+                : {}),
+            })),
+          pages: form.pages,
+          draft: form.draft,
+          published: form.published,
+          editor: `/admin/forms/${encodeURIComponent(form.id)}`,
+        };
+      },
+    }),
+    defineTool({
+      name: "list_form_submissions",
+      title: "List a form's answers",
+      description:
+        "Lists one form's answers, newest first, a page at a time: each answer's id, status, whether it's starred, email, when it came in, its answers as 'Question: answer' lines, and where it came from (page, referrer, campaign, country). Answers an admin typed in are marked. Spam is only listed with status spam.",
+      audience: "admin",
+      input: z
+        .object({
+          formId: id("form"),
+          status: z
+            .enum([
+              "inbox",
+              "all",
+              "starred",
+              "new",
+              "read",
+              "archived",
+              "spam",
+            ])
+            .default("inbox")
+            .describe("inbox: everything but archived and spam"),
+          q: z.string().trim().max(200).optional().describe("Words to find"),
+          page: z.number().int().min(1).max(10_000).default(1),
+          pageSize: z.number().int().min(1).max(50).default(25),
+        })
+        .strict(),
+      annotations: readOnly,
+      async handler(input) {
+        const list = await forms.submissions(input.formId, {
+          status: input.status,
+          q: input.q,
+          page: input.page,
+          pageSize: input.pageSize,
+        });
+        return {
+          total: list.total,
+          page: list.page,
+          pageSize: list.pageSize,
+          counts: list.counts,
+          submissions: list.submissions.map((submission) => ({
+            id: submission.id,
+            status: submission.status,
+            starred: submission.starred,
+            email: submission.email,
+            createdAt: submission.createdAt,
+            addedByAdmin: Boolean(submission.context.addedBy),
+            answers: formAnswerLines(list.fields, submission.answers),
+            source: {
+              page: submission.context.page,
+              referrer: submission.context.referrer,
+              utm: submission.context.utm,
+              country: submission.context.country,
+            },
+          })),
+        };
+      },
+    }),
+    defineTool({
+      name: "draft_form",
+      title: "Draft a form",
+      description: `Drafts a form: a new one, or, with the formId and updatedAt get_form returned, a new draft of an existing form. Start from a template (${formTemplates.map((template) => template.id).join(", ")}) or send a full definition: steps, each with fields (key, label, type, required, options, placeholder, help), plus settings. Field types: ${formFieldTypes.join(", ")}. Up to ${formLimits.fields} fields. Read a form with get_form to see the shape. Never publishes: visitors see nothing until an admin publishes it in Admin → Forms. Refused with CONFLICT when the form changed since get_form.`,
+      audience: "admin",
+      input: z
+        .object({
+          name: z.string().trim().min(1).max(120).describe("The form's name"),
+          template: z
+            .enum(
+              formTemplates.map((template) => template.id) as [
+                string,
+                ...string[],
+              ],
+            )
+            .optional()
+            .describe("A template to start from, for a new form"),
+          definition: formDefinitionSchema
+            .optional()
+            .describe("The whole form; wins over template"),
+          formId: id("form").optional().describe("To redraft an existing form"),
+          updatedAt: z
+            .string()
+            .optional()
+            .describe("From get_form, required with formId"),
+        })
+        .strict(),
+      annotations: writes,
+      async handler(input, { session }) {
+        if (input.formId) {
+          if (!input.updatedAt || !input.definition)
+            throw new AgentToolFailure(
+              "INVALID_INPUT",
+              "Redrafting a form needs its definition and the updatedAt get_form returned",
+              400,
+            );
+          const form = await forms.update(input.formId, {
+            name: input.name,
+            draft: input.definition,
+            updatedAt: input.updatedAt,
+          });
+          return {
+            form: {
+              id: form.id,
+              name: form.name,
+              status: form.status,
+              updatedAt: form.updatedAt,
+            },
+            editor: `/admin/forms/${encodeURIComponent(form.id)}`,
+            message: `Saved a new draft of "${form.name}". ${form.status === "live" ? "The live form hasn't changed: an admin publishes the draft in Admin → Forms." : "Nothing is live until an admin publishes it."}`,
+          };
+        }
+        const form = await forms.create(
+          { name: input.name, template: input.template },
+          session.user.id,
+          input.definition,
+        );
+        return {
+          form: {
+            id: form.id,
+            name: form.name,
+            status: form.status,
+            updatedAt: form.updatedAt,
+          },
+          editor: `/admin/forms/${encodeURIComponent(form.id)}`,
+          message: `Drafted "${form.name}" as a new form. Nothing is live until an admin publishes it in Admin → Forms and puts it on a page.`,
         };
       },
     }),

@@ -1,0 +1,270 @@
+import { z } from "zod";
+import {
+  type FormField,
+  formatFormValue,
+  formFieldKeySchema,
+} from "./forms.js";
+import {
+  webhookEndpointSchema,
+  webhookLimits,
+  webhookUrlSchema,
+} from "./webhooks.js";
+
+// Form destinations (PRD 74): where a form's submissions go the moment they
+// arrive. Webhooks are PRD 67's endpoints limited to the form; the rest are
+// kept per form and sent through a small queue with retries, so each answer
+// shows where it went.
+
+export const formDestinationKinds = [
+  "email",
+  "slack",
+  "reply",
+  "newsletter",
+] as const;
+export type FormDestinationKind = (typeof formDestinationKinds)[number];
+
+export const formDestinationInfo: Record<
+  FormDestinationKind,
+  { label: string; description: string }
+> = {
+  email: {
+    label: "Email the team",
+    description:
+      "Each answer in an email, with reply-to set to the person who sent it.",
+  },
+  slack: {
+    label: "Post to Slack",
+    description: "A short summary in a channel, with a link to the answer.",
+  },
+  reply: {
+    label: "Reply to the sender",
+    description:
+      "An email back to whoever filled it in, once spam is ruled out.",
+  },
+  newsletter: {
+    label: "Add to the newsletter",
+    description:
+      "People who tick your consent box get the double opt-in email.",
+  },
+};
+
+export const formDestinationLimits = {
+  perForm: 10,
+  recipients: 10,
+  subject: 200,
+  body: 5_000,
+  // An auto-reply goes to one address at most once per form in this window.
+  replyWindowMinutes: 60,
+  // Scheduled tries before a delivery is marked failed.
+  attempts: 5,
+} as const;
+
+const address = z.string().trim().toLowerCase().email("Enter an email address");
+const subject = z
+  .string()
+  .trim()
+  .min(1, "Write a subject")
+  .max(formDestinationLimits.subject);
+
+export const emailDestinationSchema = z.object({
+  kind: z.literal("email"),
+  // Every admin's address at send time, so the list stays current.
+  admins: z.boolean(),
+  to: z.array(address).max(formDestinationLimits.recipients),
+  subject,
+});
+export const slackDestinationSchema = z.object({
+  kind: z.literal("slack"),
+  // The channel set in Admin → Alerts, or this form's own webhook.
+  channel: z.enum(["alerts", "own"]),
+  // Left out when editing to keep the saved address.
+  url: webhookUrlSchema.optional(),
+});
+export const replyDestinationSchema = z.object({
+  kind: z.literal("reply"),
+  subject,
+  body: z
+    .string()
+    .trim()
+    .min(1, "Write the reply")
+    .max(formDestinationLimits.body),
+});
+export const newsletterDestinationSchema = z.object({
+  kind: z.literal("newsletter"),
+  // The checkbox that says they agreed to email.
+  field: formFieldKeySchema,
+});
+
+export const formDestinationConfigSchema = z
+  .discriminatedUnion("kind", [
+    emailDestinationSchema,
+    slackDestinationSchema,
+    replyDestinationSchema,
+    newsletterDestinationSchema,
+  ])
+  .superRefine((config, ctx) => {
+    if (config.kind === "email" && !config.admins && !config.to.length)
+      ctx.addIssue({
+        code: "custom",
+        message: "Send it to the admins or add an address",
+        path: ["to"],
+      });
+  });
+export type FormDestinationConfig = z.infer<typeof formDestinationConfigSchema>;
+export type FormDestinationConfigInput = z.input<
+  typeof formDestinationConfigSchema
+>;
+
+export const formDestinationCreateSchema = z.object({
+  config: formDestinationConfigSchema,
+  enabled: z.boolean().default(true),
+});
+export type FormDestinationCreate = z.input<typeof formDestinationCreateSchema>;
+
+export const formDestinationUpdateSchema = z
+  .object({
+    config: formDestinationConfigSchema.optional(),
+    enabled: z.boolean().optional(),
+  })
+  .refine(
+    (value) => value.config !== undefined || value.enabled !== undefined,
+    {
+      message: "Nothing to change",
+    },
+  );
+export type FormDestinationUpdate = z.input<typeof formDestinationUpdateSchema>;
+
+export const formDeliveryStatuses = [
+  "pending",
+  "sent",
+  "failed",
+  "skipped",
+] as const;
+export type FormDeliveryStatus = (typeof formDeliveryStatuses)[number];
+
+/** A Slack address is only ever shown by its host and last characters. */
+const savedConfigSchema = z.discriminatedUnion("kind", [
+  emailDestinationSchema,
+  slackDestinationSchema.omit({ url: true }).extend({
+    urlHint: z.string().nullable(),
+  }),
+  replyDestinationSchema,
+  newsletterDestinationSchema,
+]);
+
+export const formDestinationSchema = z.object({
+  id: z.string(),
+  formId: z.string(),
+  enabled: z.boolean(),
+  config: savedConfigSchema,
+  // The latest send or test: what happened, and why when it didn't go.
+  lastStatus: z.enum(["sent", "failed", "skipped"]).nullable(),
+  lastError: z.string().nullable(),
+  lastAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type FormDestination = z.infer<typeof formDestinationSchema>;
+
+export const formConnectSchema = z.object({
+  destinations: z.array(formDestinationSchema),
+  // Webhooks that hear this form: its own, and any that hear every form.
+  webhooks: z.array(webhookEndpointSchema),
+  // What the server can send right now, so the tab can say what's missing.
+  setup: z.object({
+    email: z.boolean(),
+    reply: z.boolean(),
+    newsletter: z.boolean(),
+    alertsChannel: z.boolean(),
+  }),
+});
+export type FormConnect = z.infer<typeof formConnectSchema>;
+
+export const formDestinationTestSchema = z.object({
+  status: z.enum(["sent", "failed", "skipped"]),
+  error: z.string().nullable(),
+  destination: formDestinationSchema,
+});
+export type FormDestinationTest = z.infer<typeof formDestinationTestSchema>;
+
+export const formWebhookCreateSchema = z.object({
+  url: webhookUrlSchema,
+  description: z.string().trim().max(webhookLimits.description).default(""),
+});
+export type FormWebhookCreate = z.input<typeof formWebhookCreateSchema>;
+
+/** Where one submission went: each destination, and each webhook. */
+export const formDeliverySchema = z.object({
+  id: z.string(),
+  kind: z.enum([...formDestinationKinds, "webhook"]),
+  label: z.string(),
+  status: z.enum(formDeliveryStatuses),
+  attempts: z.number().int(),
+  error: z.string().nullable(),
+  at: z.string(),
+  // A failed or skipped destination can be sent again from the inbox.
+  retryable: z.boolean(),
+});
+export type FormDelivery = z.infer<typeof formDeliverySchema>;
+
+export const formDeliveryListSchema = z.object({
+  deliveries: z.array(formDeliverySchema),
+});
+export type FormDeliveryList = z.infer<typeof formDeliveryListSchema>;
+
+/**
+ * Fills `{{key}}` with that field's answer as people read it, and `{{form}}`
+ * with the form's name. Unknown keys become empty, so a renamed field never
+ * leaves braces in an email.
+ */
+export function fillFormTemplate(
+  template: string,
+  {
+    formName,
+    fields,
+    answers,
+  }: {
+    formName: string;
+    fields: FormField[];
+    answers: Record<string, unknown>;
+  },
+) {
+  return template.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_, key) => {
+    if (key === "form") return formName;
+    const field = fields.find((item) => item.key === key);
+    return field ? formatFormValue(field, answers[key]) : "";
+  });
+}
+
+/** The answers as "Label: value" lines, skipping empty ones. */
+export function formAnswerLines(
+  fields: FormField[],
+  answers: Record<string, unknown>,
+) {
+  return fields
+    .map((field) => {
+      const value = formatFormValue(field, answers[field.key]);
+      return value ? `${field.label}: ${value}` : null;
+    })
+    .filter((line): line is string => line !== null);
+}
+
+/** How a destination reads in a list: "Email to admins", "Slack · alerts". */
+export function formDestinationLabel(config: FormDestination["config"]) {
+  switch (config.kind) {
+    case "email": {
+      const to = config.to.length;
+      if (config.admins)
+        return to ? `Email to admins and ${to} more` : "Email to admins";
+      return to === 1 ? `Email to ${config.to[0]}` : `Email to ${to} people`;
+    }
+    case "slack":
+      return config.channel === "alerts"
+        ? "Slack · alerts channel"
+        : `Slack · ${config.urlHint ?? "own channel"}`;
+    case "reply":
+      return "Reply to the sender";
+    case "newsletter":
+      return "Add to the newsletter";
+  }
+}
