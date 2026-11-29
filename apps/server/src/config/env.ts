@@ -70,6 +70,12 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // A free tool's result, emailed on request (PRD 42). Unset, the download
+  // template is used: both show `title`, `url` and `unsubscribeUrl`.
+  LOOPS_TOOL_RESULT_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   LOOPS_ENQUIRY_TEMPLATE_ID: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
@@ -80,7 +86,9 @@ export const environmentSchema = z.object({
     z.email().optional(),
   ),
   // Copy confirmed subscribers to the Loops audience (with their signup
-  // source as `source`), and unsubscribe them there when they leave.
+  // source as `source`), send Loops a `subscribed` event with the source when
+  // they confirm (to start a loop there), and unsubscribe them there when
+  // they leave.
   LOOPS_AUDIENCE_SYNC: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(["true", "false"]).default("false"),

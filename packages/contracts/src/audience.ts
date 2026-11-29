@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { adminListQuerySchema } from "./admin.js";
+import { toolSlugs } from "./tools.js";
 
 // The audience (PRD 35): email signups with double opt-in, enquiries from
 // the contact form, and downloads delivered by an emailed link. The site's
@@ -117,6 +118,17 @@ export const downloadRequestInputSchema = visitContextSchema.extend({
   ...botChecks,
 });
 export type DownloadRequestInput = z.input<typeof downloadRequestInputSchema>;
+
+// "Email me this" on a free tool (PRD 42): the tool and its inputs as they
+// are in the address. Ticking the consent box also signs the address up.
+export const toolResultEmailInputSchema = visitContextSchema.extend({
+  slug: z.enum(toolSlugs),
+  query: z.string().max(600).default(""),
+  email,
+  consent: text(500).optional(),
+  ...botChecks,
+});
+export type ToolResultEmailInput = z.input<typeof toolResultEmailInputSchema>;
 
 export const okSchema = z.object({ ok: z.literal(true) });
 

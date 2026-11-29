@@ -143,6 +143,40 @@ test("copy link copies the full result address", async ({
   );
 });
 
+test("email me this sends the result's inputs and can subscribe too", async ({
+  page,
+}) => {
+  await site(page);
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/audience/tools/email", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/tools/ab-test-sample-size?daily=500");
+  const toggle = page.getByRole("button", { name: "Email me this" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const field = page.getByRole("textbox", {
+    name: "Email address for your result",
+  });
+  await page.getByRole("button", { name: "Send it" }).click();
+  await expect(page.getByText("Enter a valid email address")).toBeVisible();
+  await field.fill("ada@example.com");
+  await page.getByRole("checkbox", { name: /new tools and guides/ }).check();
+  await page.screenshot({ path: test.info().outputPath("email-form.png") });
+  await page.getByRole("button", { name: "Send it" }).click();
+  await expect(page.getByText("On its way", { exact: true })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    slug: "ab-test-sample-size",
+    query: "rate=3&lift=20&daily=500&variants=2",
+    email: "ada@example.com",
+    consent: expect.stringContaining("new tools and guides"),
+  });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: test.info().outputPath("email-sent.png") });
+});
+
 test("without a booking link, the fallback carries the result", async ({
   page,
 }) => {

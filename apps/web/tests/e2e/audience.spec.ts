@@ -224,6 +224,26 @@ test.describe("the email links' pages", () => {
       "content",
       /noindex/,
     );
+    await expect(
+      page.getByRole("link", { name: "Go to the site" }),
+    ).toBeVisible();
+    // Sent with a tool's result: the next step is that result, and only a
+    // tool's address is ever followed.
+    await page.goto(
+      `/email/confirm?token=abcdefghijklmnopqrstuvwxyz&next=${encodeURIComponent("/tools/ab-test-sample-size?daily=500")}`,
+    );
+    await expect(
+      page.getByRole("link", { name: "Open your result" }),
+    ).toHaveAttribute("href", "/tools/ab-test-sample-size?daily=500");
+    await page.goto(
+      `/email/confirm?token=abcdefghijklmnopqrstuvwxyz&next=${encodeURIComponent("https://evil.example/tools/x")}`,
+    );
+    await expect(
+      page.getByRole("link", { name: "Go to the site" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open your result" }),
+    ).toHaveCount(0);
   });
 
   test("unsubscribing happens on arrival and can be undone", async ({

@@ -225,6 +225,16 @@ export const analyticsEvents = {
     goalFilter: "path",
     properties: ["slug"],
   },
+  tool_result_emailed: {
+    label: "Emailed a tool's result",
+    description:
+      "A visitor asked a free tool to email them the link to their result. Sent with the tool's slug and whether they also subscribed.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["slug", "subscribed"],
+  },
   booking_opened: {
     label: "Opened the booking calendar",
     description:
@@ -679,6 +689,7 @@ export const contentLimits = {
 /** Events that count as taking the next step on a page, beside a click to another page. */
 export const nextStepEvents = [
   "tool_used",
+  "tool_result_emailed",
   "booking_opened",
   "download_requested",
   "subscribed",

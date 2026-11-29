@@ -19,7 +19,8 @@ answer at once, and is shown a next step that depends on that answer. The starte
 
 `/tools` lists them, each card already showing an answer worked out from the tool's defaults.
 Nothing a visitor enters is stored: the inputs are the page's search params, so "Copy link"
-shares the exact result. Under every tool sits a **Book a call** section whose Cal.com booking
+shares the exact result. "Email me this" beside it opens one field in place and emails that link
+(see [Audience](audience)); an optional box also signs the address up. Under every tool sits a **Book a call** section whose Cal.com booking
 opens in the page with the tool's one-sentence result and the page address as booking notes.
 
 ## How it works
@@ -121,7 +122,9 @@ copy is the contact page's section, edited in the page editor.
 
 ## Rules
 
-- Nothing a visitor enters is stored or sent. Inputs live in the URL; `compute` is pure.
+- Nothing a visitor enters is stored or sent, unless they ask for the result by email: then
+  only the address is kept, and the inputs travel in the emailed link. `compute` is pure.
+- The tools page resets bare `input` and `button` styles; `.site-btn` buttons keep theirs.
 - Inputs write with `replace: true`. Never push history for a keystroke.
 - Every search param goes through `numberParam` (or another schema that never throws), so any link
   opens a working tool. The route keeps only the keys the address has; never write defaults into

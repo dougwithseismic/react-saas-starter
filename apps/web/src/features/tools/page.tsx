@@ -5,6 +5,7 @@
  * sentence; the next step depends on it. Inputs write back to the URL with
  * replace, so typing never stacks history and a copied link is the result.
  */
+import type { ToolSlug } from "@repo/contracts";
 import { Link, useMatch, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUp } from "lucide-react";
 import {
@@ -17,6 +18,11 @@ import {
 } from "react";
 import { analytics } from "../../lib/analytics";
 import { ButtonArrow } from "../site/kit/glyph";
+import {
+  EmailResultButton,
+  EmailResultForm,
+  useEmailResult,
+} from "./email-result";
 import { CopyLink } from "./kit";
 import { ToolsLayout } from "./layout";
 import { type Tool, toolBySlug, toolPath, viewOf } from "./registry";
@@ -138,14 +144,16 @@ function ToolPage({ tool }: { tool: Tool }) {
   const [inputsRef, inputsOnScreen] = useOnScreen<HTMLDivElement>();
   const barShown = inputsOnScreen && !heroOnScreen;
 
-  const link = () => {
-    // In the tool's own key order, so a result always has the same link.
-    const keys = Object.keys(tool.search.parse({}));
-    const params = new URLSearchParams(
-      keys.map((key) => [key, String(input[key])]),
-    );
-    return `${window.location.origin}${toolPath(tool)}?${params}`;
-  };
+  // In the tool's own key order, so a result always has the same link.
+  const query = () =>
+    new URLSearchParams(
+      Object.keys(tool.search.parse({})).map((key) => [
+        key,
+        String(input[key]),
+      ]),
+    ).toString();
+  const link = () => `${window.location.origin}${toolPath(tool)}?${query()}`;
+  const emailing = useEmailResult();
   const props = { input, result, set };
 
   return (
@@ -226,7 +234,19 @@ function ToolPage({ tool }: { tool: Tool }) {
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3 @max-[810px]/page:mt-6">
             <CopyLink href={link} />
+            <EmailResultButton
+              open={emailing.open}
+              controls={emailing.id}
+              onToggle={emailing.toggle}
+            />
           </div>
+          {emailing.open && (
+            <EmailResultForm
+              id={emailing.id}
+              slug={tool.slug as ToolSlug}
+              query={query}
+            />
+          )}
         </div>
 
         <div className="tools-layout-details">

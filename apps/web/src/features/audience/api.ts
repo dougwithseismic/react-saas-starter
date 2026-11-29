@@ -12,6 +12,7 @@ import {
   type SubscribeInput,
   subscribeResultSchema,
   subscriptionStateSchema,
+  type ToolResultEmailInput,
   type VisitContext,
 } from "@repo/contracts";
 import { useCallback, useEffect, useRef } from "react";
@@ -94,6 +95,9 @@ export const sendEnquiry = (input: ContactInput) =>
   post("/api/audience/contact", okSchema, input);
 export const requestDownload = (input: DownloadRequestInput) =>
   post("/api/audience/downloads/request", okSchema, input);
+
+export const emailToolResult = (input: ToolResultEmailInput) =>
+  post("/api/audience/tools/email", okSchema, input);
 
 export const confirmSubscription = (token: string) =>
   post("/api/audience/confirm", subscriptionStateSchema, { token });

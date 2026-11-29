@@ -2,6 +2,13 @@
 
 ## 2026-11-29
 
+### Email a tool's result to yourself (PRD 42) · New
+- Every free tool has "Email me this" beside Copy link: type your address and the link to your
+  exact result is in your inbox, ready to pick up later.
+- Tick the box to also get new tools and guides; the same email confirms that first.
+- New subscribers can now start a welcome sequence in Loops, which knows where they signed up.
+- Try it: any calculator under Free tools.
+
 ### A daily email when a test needs a decision (PRD 26) · New
 - Admins get one email a morning listing the tests that are ready to call, have a traffic split
   that's off, have run long with no clear winner, or are drafts left idle.

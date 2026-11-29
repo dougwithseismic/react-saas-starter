@@ -20,7 +20,11 @@ import {
   type SubscriberListQuery,
   type SubscriptionState,
   subscribeInputSchema,
+  type ToolResultEmailInput,
   toCsv,
+  toolPage,
+  toolResultEmailInputSchema,
+  toolResultPath,
 } from "@repo/contracts";
 import {
   and,
@@ -88,7 +92,8 @@ export function createAudience(
   {
     logger,
     sendEmail = createEmailSender(env),
-    // Loops' contacts API, for the optional audience sync. Tests pass a fake.
+    // Loops' contacts and events APIs, for the optional audience sync. Tests
+    // pass a fake.
     transport = fetch,
     now = () => new Date(),
   }: {
@@ -138,27 +143,24 @@ export function createAudience(
     }
   }
 
-  /** Calls Loops' contacts API, when the sync is on; never throws. */
-  async function contacts(
+  /** Calls Loops' contacts or events API, when the sync is on; never throws. */
+  async function loops(
     method: "PUT" | "POST",
-    path: "update" | "delete",
+    path: "contacts/update" | "contacts/delete" | "events/send",
     body: Record<string, unknown>,
   ) {
     if (!syncing) return;
     try {
-      const response = await transport(
-        `https://app.loops.so/api/v1/contacts/${path}`,
-        {
-          method,
-          signal: AbortSignal.timeout(10_000),
-          headers: {
-            authorization: `Bearer ${env.LOOPS_API_KEY}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify(body),
+      const response = await transport(`https://app.loops.so/api/v1/${path}`, {
+        method,
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          authorization: `Bearer ${env.LOOPS_API_KEY}`,
+          "content-type": "application/json",
         },
-      );
-      if (!response.ok) throw new Error("Loops refused the contact");
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(`Loops refused ${path}`);
     } catch (error) {
       logger.warn(
         { errorName: error instanceof Error ? error.name : "Error" },
@@ -168,13 +170,23 @@ export function createAudience(
   }
   /** Copies a subscriber's state to the Loops audience. */
   const sync = (email: string, subscribed: boolean, source?: string) =>
-    contacts("PUT", "update", {
+    loops("PUT", "contacts/update", {
       email,
       subscribed,
       ...(source ? { source } : {}),
     });
   /** Removes an erased subscriber from the Loops audience. */
-  const forget = (email: string) => contacts("POST", "delete", { email });
+  const forget = (email: string) => loops("POST", "contacts/delete", { email });
+  /**
+   * Tells Loops a subscriber just confirmed, with where they signed up, so a
+   * loop there can start a follow-up sequence from it (PRD 42).
+   */
+  const subscribed = (email: string, source: string) =>
+    loops("POST", "events/send", {
+      email,
+      eventName: "subscribed",
+      eventProperties: { source },
+    });
 
   async function byToken(purpose: "confirm" | "unsubscribe", token: string) {
     const column =
@@ -248,7 +260,9 @@ export function createAudience(
         .update(subscribers)
         .set({ status: "confirmed", confirmedAt: at, updatedAt: at })
         .where(eq(subscribers.id, row.id));
+      // The contact first, so the event finds it with its source.
       await sync(row.email, true, row.source);
+      await subscribed(row.email, row.source);
       return true;
     }
     return false;
@@ -545,6 +559,43 @@ export function createAudience(
           .update(downloadRequests)
           .set({ sentAt: now() })
           .where(eq(downloadRequests.id, requestId));
+    },
+
+    /**
+     * Emails a free tool's result (PRD 42): the link to the tool with the
+     * visitor's inputs. Ticking the consent box also signs the address up;
+     * then the link confirms the subscription first and goes on to the result.
+     */
+    async emailToolResult(raw: ToolResultEmailInput) {
+      const input = toolResultEmailInputSchema.parse(raw);
+      if (looksLikeBot(input, audienceLimits.signupFillMs)) return;
+      const source = `tool:${input.slug}`;
+      const row = await findOrCreate(input.email, { ...input, source });
+      const at = now();
+      const subscribing = Boolean(input.consent) && row.status !== "confirmed";
+      if (subscribing)
+        await db
+          .update(subscribers)
+          .set({
+            status: "pending",
+            consentText: input.consent,
+            consentAt: at,
+            unsubscribedAt: null,
+            updatedAt: at,
+          })
+          .where(eq(subscribers.id, row.id));
+      const path = toolResultPath(input.slug, input.query);
+      const link = links(row.id);
+      await deliver({
+        kind: "toolResult",
+        email: row.email,
+        name: "",
+        url: subscribing
+          ? `${link.confirm}&next=${encodeURIComponent(path)}`
+          : `${origin}${path}`,
+        title: toolPage(input.slug).title,
+        unsubscribeUrl: link.unsubscribe,
+      });
     },
 
     /** Opens a download from its emailed link and records the first open. */
