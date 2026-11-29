@@ -239,6 +239,11 @@ toolbar appear with "Edit page" and a link to the full editor. Editing turns hea
 footer into three Craft editors over their drafts, each autosaving. A floating card styles the
 selected block, with the same `Breadcrumb` and `BreakpointContext` as the full editor, and
 Publish publishes every part with unpublished changes.
+The visitor's page keeps one place in the React tree: `page.tsx` renders it first and the tools
+beside it, never around it, so the session, the tools' chunk and the page list arriving never
+redraw the page (a redraw replays every entrance animation). While editing, the visitor's page
+is left out and the editors take its place. The first load also skips the router's view
+transition (`router.shouldViewTransition = false` in `main.tsx`); navigations keep theirs.
 
 **Changelog** (PRD 24). The `/changelog` page shows `CHANGELOG.md` from the repo root, the file
 the team adds an entry to with each user-visible change, so there is one list. The server reads

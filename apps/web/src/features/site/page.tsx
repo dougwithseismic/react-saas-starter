@@ -12,7 +12,7 @@ import {
 } from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
 import {
@@ -83,6 +83,9 @@ export default function SiteView(): ReactNode {
   );
   const session = useQuery(sessionOptions);
   const admin = opensAdmin(session.data?.user.role);
+  // The address being edited in place, so leaving it ends the edit.
+  const [editingPath, setEditingPath] = useState<string | null>(null);
+  const editing = editingPath === pathname;
   // The page's language (PRD 54): `<html lang>` for the browser and screen
   // readers. A translation is remembered so checkout opens in it; the
   // default language clears it, so Stripe picks from the browser.
@@ -133,12 +136,26 @@ export default function SiteView(): ReactNode {
   // A variant preview shows the page as that variant's visitors see it;
   // the editing tools would edit the page itself, not the variant. A
   // translation is edited in the full editor, not in place.
-  if (!admin || previewFromSearch(search) || translated) return site;
+  const tools = admin && !previewFromSearch(search) && !translated;
+  // The page keeps one place in the tree whoever is looking: the admin tools
+  // render beside it, never around it. Wrapping it once the session, the
+  // tools' code or the page list arrived moved it, so React drew the whole
+  // page again each time and every entrance played over.
   return (
-    <Suspense fallback={site}>
-      <LiveSite key={pathname} data={data} nav={nav}>
-        {site}
-      </LiveSite>
-    </Suspense>
+    <>
+      {editing && tools ? null : site}
+      {tools && (
+        <Suspense fallback={null}>
+          <LiveSite
+            key={pathname}
+            data={data}
+            nav={nav}
+            page={site}
+            editing={editing}
+            onEditing={(on) => setEditingPath(on ? pathname : null)}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }
