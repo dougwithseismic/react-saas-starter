@@ -1,0 +1,245 @@
+/*
+ * Hydration (PRD 50). Each site template page is rendered with the real
+ * server entry (loaded through Vite's SSR loader, so no build is needed),
+ * written into the dev index.html the way the server's renderer does, and
+ * served to the browser. The browser must hydrate it: keep the server's
+ * elements and log no hydration error.
+ */
+import { fileURLToPath } from "node:url";
+import { expect, type Page, test } from "@playwright/test";
+import {
+  type Changelog,
+  headHtml,
+  type PublicPage,
+  type SitePage,
+  siteTemplate,
+  templateContent,
+} from "@repo/contracts";
+import react from "@vitejs/plugin-react";
+import { createServer, type ViteDevServer } from "vite";
+import type { RenderResult } from "../../src/entry-server";
+
+type Render = (input: {
+  url: string;
+  origin: string;
+  fetch: (path: string) => Promise<Response>;
+}) => Promise<RenderResult>;
+
+const webRoot = fileURLToPath(new URL("../..", import.meta.url));
+const now = "2026-11-01T00:00:00.000Z";
+// Today's entry, so the nav's "New" marker is due for a first-time visitor.
+const today = new Date().toISOString().slice(0, 10);
+const changelog: Changelog = {
+  days: [
+    {
+      date: today,
+      entries: [
+        {
+          title: "Something new",
+          kind: "New",
+          points: ["It works."],
+          tryIt: null,
+        },
+      ],
+    },
+  ],
+};
+let vite: ViteDevServer;
+let render: Render;
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  // Not the app's config: its `ssr.noExternal: true` (for the server
+  // bundle) would inline React's CommonJS, which the dev loader can't run.
+  vite = await createServer({
+    configFile: false,
+    root: webRoot,
+    plugins: [react()],
+    logLevel: "error",
+    appType: "custom",
+    server: { middlewareMode: true, hmr: false, ws: false },
+  });
+  ({ render } = (await vite.ssrLoadModule("/src/entry-server.tsx")) as {
+    render: Render;
+  });
+});
+test.afterAll(async () => {
+  await vite?.close();
+});
+
+const parts = new Set(["site-header", "site-footer"]);
+function published(slug: string): PublicPage | null {
+  const page = siteTemplate.find((entry) => entry.slug === slug);
+  if (!page) return null;
+  const content = templateContent(page);
+  // Changelog as a top-level link too, where the nav marks it "New".
+  for (const node of Object.values(content))
+    if (node.type.resolvedName === "SiteNav")
+      node.props.links = [
+        ...(node.props.links as object[]),
+        { label: "Changelog", href: "/changelog" },
+      ];
+  return {
+    slug,
+    title: page.title,
+    description: page.description,
+    content,
+    publishedAt: now,
+  };
+}
+
+/** What the API answers, to the server render and to the browser alike. */
+function answer(path: string, held = false): Response {
+  const url = new URL(path, "http://localhost");
+  if (url.pathname === "/api/pages") {
+    const address = url.searchParams.get("path") ?? "/";
+    const page = published(address === "/" ? "home" : address.slice(1));
+    if (!page)
+      return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
+    const body: SitePage = {
+      page,
+      header: published("site-header"),
+      footer: published("site-footer"),
+      experiments: [],
+      personalised: held,
+    };
+    return Response.json(body);
+  }
+  if (url.pathname === "/api/changelog") return Response.json(changelog);
+  if (url.pathname === "/api/site/personalise")
+    return Response.json({ ruleId: null, content: null });
+  if (url.pathname === "/api/auth/get-session")
+    return new Response("null", {
+      headers: { "Content-Type": "application/json" },
+    });
+  return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
+}
+
+function json(value: unknown) {
+  return JSON.stringify(value).replaceAll("<", "\\u003c");
+}
+
+/** The page as the server's renderer writes it (see seo/renderer.ts). */
+async function serverPage(
+  page: Page,
+  address: string,
+  origin: string,
+  held: boolean,
+) {
+  const result = await render({
+    url: address,
+    origin,
+    fetch: async (path) => answer(path, held),
+  });
+  const template = await (await page.request.get("/")).text();
+  const root = `<div id="root" data-ssr${result.holdMain ? " data-ssr-hold" : ""}>${result.html}</div>`;
+  return template
+    .replace(/<title>[\s\S]*?<\/title>/, "")
+    .replace(/<meta name="description"[^>]*>/, "")
+    .replace(
+      "</head>",
+      () =>
+        `${headHtml(result.head)}${result.css ? `<style data-layers-ssr>${result.css}</style>` : ""}</head>`,
+    )
+    .replace(/<div id="boot-loading"[^>]*><\/div>/, "")
+    .replace('<div id="root"></div>', () => root)
+    .replace(
+      "</body>",
+      () =>
+        `<script id="__SSR__" type="application/json">${json(result.state)}</script></body>`,
+    );
+}
+
+const addresses = siteTemplate
+  .filter((page) => !parts.has(page.slug) && page.slug !== "not-found")
+  .map((page) => (page.slug === "home" ? "/" : `/${page.slug}`));
+
+async function expectHydrated(
+  page: Page,
+  address: string,
+  baseURL: string,
+  { preferences, held = false }: { preferences?: object; held?: boolean } = {},
+) {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      /hydrat|didn't match|did not match|server rendered/i.test(message.text())
+    )
+      problems.push(message.text());
+  });
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    const response = answer(url.pathname + url.search, held);
+    await route.fulfill({
+      status: response.status,
+      contentType: "application/json",
+      body: await response.text(),
+    });
+  });
+  if (preferences)
+    await page.addInitScript(
+      (value) => {
+        localStorage.setItem("ui-preferences", value);
+      },
+      JSON.stringify({ state: preferences, version: 0 }),
+    );
+  const html = await serverPage(page, address, baseURL, held);
+  await page.route(
+    (url) => url.pathname === address,
+    (route) =>
+      route.request().resourceType() === "document"
+        ? route.fulfill({ contentType: "text/html", body: html })
+        : route.fallback(),
+  );
+  // The server's first element, noted before any script runs.
+  await page.addInitScript(() => {
+    document.addEventListener("readystatechange", () => {
+      if (document.readyState === "interactive")
+        (window as { ssrFirst?: Element | null }).ssrFirst =
+          document.getElementById("main-content") ??
+          document.querySelector("#root main");
+    });
+  });
+  await page.goto(address);
+  // The app has drawn once it removes the server's marker.
+  await expect(page.locator("#root")).not.toHaveAttribute("data-ssr", "");
+  expect(problems).toEqual([]);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as { ssrFirst?: Element | null }).ssrFirst?.isConnected ?? null,
+    ),
+  ).toBe(!held);
+}
+
+for (const address of addresses)
+  test(`${address} hydrates the server's HTML`, ({ page, baseURL }) =>
+    expectHydrated(page, address, baseURL as string));
+
+// Preferences only the browser knows (a theme, the changelog already read)
+// must not change what hydration draws.
+for (const address of ["/", "/changelog"])
+  test(`${address} hydrates for a returning visitor`, ({ page, baseURL }) =>
+    expectHydrated(page, address, baseURL as string, {
+      preferences: { theme: "dark", changelogSeen: today },
+    }));
+
+// A page that waits for the visitor's audience or variant differs from the
+// server's HTML by design, so it is replaced once instead of hydrated.
+test("a held page is replaced, not hydrated", async ({ page, baseURL }) => {
+  await expectHydrated(page, "/pricing", baseURL as string, { held: true });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+// After hydrating, links still move within the app, into lazily loaded
+// screens too.
+test("a hydrated page navigates in the app", async ({ page, baseURL }) => {
+  await expectHydrated(page, "/", baseURL as string);
+  await page.locator('footer a[href="/sign-in"]').first().click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("main h1").first()).toBeVisible();
+});

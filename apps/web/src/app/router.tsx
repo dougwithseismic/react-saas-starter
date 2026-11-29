@@ -181,7 +181,7 @@ import {
 import { onRemoteAuthChange } from "../lib/auth-events";
 import { routeHead } from "../lib/head";
 import { queryClient } from "../lib/query-client";
-import { isBrowser, siteOrigin } from "../lib/ssr";
+import { isBrowser, siteOrigin, useHydrated } from "../lib/ssr";
 import { useUiStore } from "../stores/ui-store";
 
 function Root() {
@@ -221,20 +221,17 @@ function Root() {
   }, [theme]);
   useEffect(() => onRemoteAuthChange(() => void router.invalidate()), []);
   // index.html shows a loading bar until the first screen is ready.
-  // A server-rendered page has been replaced by now: show any experiment.
+  // A server-rendered page is hydrated or replaced by now: show any
+  // experiment.
   useEffect(() => {
     document.getElementById("boot-loading")?.remove();
     const root = document.getElementById("root");
     root?.removeAttribute("data-ssr");
     root?.removeAttribute("data-ssr-hold");
-    // The router's head is in place now; the server's copy can go.
-    for (const tag of document.head.querySelectorAll("[data-ssr-head]"))
-      tag.remove();
   }, []);
   return (
     <>
-      {/* The server writes the first page's head itself (PRD 33). */}
-      {isBrowser && <HeadContent />}
+      <RouterHead />
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -245,6 +242,20 @@ function Root() {
       <AgentTools />
     </>
   );
+}
+/**
+ * The router's head tags. The server writes the first page's head itself
+ * (PRD 33), so these draw only after hydration, which must match the server's
+ * HTML; then the server's copy goes.
+ */
+function RouterHead() {
+  const hydrated = useHydrated();
+  useEffect(() => {
+    if (!hydrated) return;
+    for (const tag of document.head.querySelectorAll("[data-ssr-head]"))
+      tag.remove();
+  }, [hydrated]);
+  return hydrated ? <HeadContent /> : null;
 }
 /** Signed-in pages sit in the app shell; a lost session goes to sign-in. */
 function Protected() {

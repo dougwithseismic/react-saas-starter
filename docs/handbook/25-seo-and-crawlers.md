@@ -126,10 +126,24 @@ the styles and the dehydrated query cache.
 other path to the server. It serves the shell itself when the server answers `X-Render: off`,
 answers without `X-Render`, or is down (502–504), so the site never depends on the render.
 
-**The browser** (`main.tsx`) reads `__SSR__` into the query cache, removes the server's head
-tags (HeadContent takes over), waits for `router.load()` and then mounts with `createRoot`. The
-server HTML is replaced on the first commit, which already has its data, so there is no fetch
-and no blank frame. Hydrating instead of replacing is in the backlog's parking lot.
+**The browser** (`main.tsx`) reads `__SSR__` into the query cache, removes the shell's own head
+tags, waits for `router.load()` (the data is already cached, so nothing is fetched) and then
+hydrates with `hydrateRoot` (PRD 50): React adopts the server's HTML instead of drawing it again.
+Before hydrating it sets `router.ssr`, as TanStack's own hydration does, because the server draws
+the root route without its Suspense wrappers. What only the browser can draw waits for
+`useHydrated()` (`lib/ssr.ts`), which is false on the server and during hydration: the router's
+`HeadContent` (its JSON-LD script would otherwise differ) draws after hydration, then the server's
+`data-ssr-head` tags go. A held page (`data-ssr-hold`: a running test or an audience rule) differs
+from the server's HTML by design, so it is still replaced once with `createRoot`. If hydration
+finds a difference anyway, React logs it and draws that page afresh, which is what happened before.
+
+`tests/e2e/hydration.spec.ts` checks it: every template page is rendered with the real server
+entry (through Vite's SSR loader, so no build), written into the dev `index.html` the way
+`renderer.ts` does, and served to the browser, which must keep the server's `main` and log no
+hydration error. It also covers a returning visitor's stored preferences, a held page and
+navigating after hydration. A new block that draws differently in the browser (a date in the
+visitor's time zone, `window`, stored preferences) fails it: move that output behind
+`useHydrated()` or into an effect.
 
 Development is unchanged: Vite serves the SPA and the browser renders everything.
 

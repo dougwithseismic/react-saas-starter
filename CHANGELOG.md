@@ -2,6 +2,11 @@
 
 ## 2026-11-29
 
+### Site pages are ready to use sooner (PRD 50) · Improved
+- Pages arrive drawn by the server, and the browser now picks them up as they are instead of
+  drawing them a second time, so buttons and menus respond sooner, most of all on slower phones.
+- Try it: open any page of the site on a phone.
+
 ### Keep showing a variant to the audience it won (PRD 49) · New
 - When a finished test shows a variant won for phones, or for visitors from search, one click
   keeps showing it to just them. Everyone else gets the page as published.

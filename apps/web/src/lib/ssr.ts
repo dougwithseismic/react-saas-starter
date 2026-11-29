@@ -5,6 +5,7 @@
  * layer styles collected so far. In the browser it is always undefined.
  */
 import type { QueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 
 export type SsrContext = {
   queryClient: QueryClient;
@@ -32,4 +33,18 @@ export const isBrowser = typeof window !== "undefined";
 /** The site's origin, in the browser or during a server render. */
 export function siteOrigin(): string {
   return ssrContext()?.origin ?? (isBrowser ? window.location.origin : "");
+}
+
+const subscribe = () => () => {};
+/**
+ * False on the server and while the browser hydrates its HTML (PRD 50), true
+ * from the render after that, and from the start when nothing was hydrated.
+ * For output only the browser can draw, which hydration must not see.
+ */
+export function useHydrated() {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
 }

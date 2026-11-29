@@ -1,7 +1,7 @@
 import { hydrate, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { router } from "./app/router";
 import { queryClient } from "./lib/query-client";
 import "./app/styles.css";
@@ -18,22 +18,33 @@ if (state?.textContent) {
 }
 // The router keeps the head from here on. The shell's own title and
 // description go now; a rendered page's head stays until the app has drawn
-// its own (see Root), so the tab never goes without a title.
+// its own (see RouterHead), so the tab never goes without a title.
 for (const tag of document.head.querySelectorAll(
   'title:not([data-ssr-head]), meta[name="description"]:not([data-ssr-head])',
 ))
   tag.remove();
 
-function mount() {
-  createRoot(element as HTMLElement).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </StrictMode>,
-  );
-}
-// Over server-rendered HTML, load the route first so the swap happens once,
-// already drawn, instead of flashing a loading state.
-if (element.hasAttribute("data-ssr")) void router.load().finally(mount);
-else mount();
+const app = (
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </StrictMode>
+);
+
+// Over a page the server rendered, load the route first (its data is already
+// in the cache), then hydrate: React adopts the server's HTML instead of
+// drawing it again (PRD 50). A page whose main content waits for the visitor's
+// variant or audience (`data-ssr-hold`) differs from what the server drew, so
+// it is replaced instead, once, already drawn. Should hydration still find a
+// difference, React logs it and draws that page afresh, as before.
+if (element.hasAttribute("data-ssr")) {
+  const held = element.hasAttribute("data-ssr-hold");
+  // As TanStack's own hydration does: the server drew the root route without
+  // its Suspense wrappers, so the client must too.
+  if (!held) router.ssr = { manifest: undefined };
+  void router.load().finally(() => {
+    if (held) createRoot(element).render(app);
+    else hydrateRoot(element, app);
+  });
+} else createRoot(element).render(app);
