@@ -1,4 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import { apiReferencePath } from "@repo/contracts";
 import { Scalar } from "@scalar/hono-api-reference";
 import type { AppEnv } from "../../lib/context.js";
 import type { Auth } from "../auth/auth.js";
@@ -37,5 +38,6 @@ export function registerDocumentation(app: OpenAPIHono<AppEnv>, auth: Auth) {
   app.get("/openapi.json", async (c) =>
     c.json(await openApiDocument(app, auth)),
   );
-  app.get("/docs", Scalar({ url: "/openapi.json", theme: "default" }));
+  // /docs is the public product docs (PRD 40); the reference sits under it.
+  app.get(apiReferencePath, Scalar({ url: "/openapi.json", theme: "default" }));
 }

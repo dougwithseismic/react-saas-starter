@@ -94,7 +94,7 @@ pnpm dev
 
 This starts the web app and the API together. Open http://localhost:4300/health/ready: it says
 `{"status":"ready"}` once the API can reach the database. The API's reference is at
-http://localhost:4300/docs.
+http://localhost:4300/docs/api.
 
 Open http://localhost:4300/sign-up and create your account. Without Loops configured, no emails
 are sent, and you can sign in straight away.

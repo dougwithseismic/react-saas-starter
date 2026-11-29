@@ -116,7 +116,7 @@ export function referenceMarkdown(input: {
 
 ## API routes
 
-Every route in the OpenAPI document, grouped by tag. "Signed in" routes need a session cookie; admin routes also check the user's \`role\` on the server. The interactive reference is at \`/docs\` and the raw document at \`/openapi.json\`.
+Every route in the OpenAPI document, grouped by tag. "Signed in" routes need a session cookie; admin routes also check the user's \`role\` on the server. The interactive reference is at \`/docs/api\` and the raw document at \`/openapi.json\`.
 
 ${routesMarkdown(input.document)}
 

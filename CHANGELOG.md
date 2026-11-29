@@ -2,6 +2,16 @@
 
 ## 2026-11-29
 
+### Read the docs without signing in (PRD 40) · New
+- Public docs explain every part of the product, from running it locally to billing, the page
+  editor, tests, affiliates and the admin panel, grouped by section.
+- Search the docs and see each matching page with the line that matched; a result opens at the
+  section it's in. Press `/` on any doc to search.
+- Each doc has every other doc beside it, "On this page" on wide screens and links to the docs
+  before and after it. On phones both lists fold above the text.
+- The API reference moved to `/docs/api`.
+- Try it: `/docs`, or Docs in the site's Resources menu and footer.
+
 ### Write long posts in the page editor (PRD 39) · New
 - A new Article section takes Markdown: headings, lists, tables, quotes, links, images and code.
   The page shows it formatted as you type, and the panel counts the words and minutes to read.

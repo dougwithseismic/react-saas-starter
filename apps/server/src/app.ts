@@ -43,10 +43,12 @@ import { type Billing, createBilling } from "./modules/billing/service.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
+import { docsSource, publicDocsRoutes } from "./modules/docs/public-routes.js";
 import {
   openApiDocument,
   registerDocumentation,
 } from "./modules/docs/routes.js";
+import { createPublicDocs } from "./modules/docs/service.js";
 import {
   createExperiments,
   type Experiments,
@@ -211,6 +213,12 @@ export function createApp(
     logger,
   });
   app.route("/api", changelogRoutes(changelog));
+  // Public docs at /docs (PRD 40), from `docs/public`.
+  const publicDocs = createPublicDocs({
+    reload: env.NODE_ENV === "development",
+    logger,
+  });
+  app.route("/api", publicDocsRoutes(publicDocs));
   app.route(
     "/",
     changelogFeedRoutes(changelog, {
@@ -243,7 +251,12 @@ export function createApp(
     "/",
     seoRoutes({
       origin: env.APP_ORIGIN,
-      sources: [pagesSource(published), toolsSource(), answersSource(answers)],
+      sources: [
+        pagesSource(published),
+        toolsSource(),
+        answersSource(answers),
+        docsSource(publicDocs),
+      ],
       identity: site.identity,
       redirects,
       renderer,

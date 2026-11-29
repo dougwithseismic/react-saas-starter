@@ -344,4 +344,4 @@ the form shows.
   return path, missing reset token, password strength, which methods show, the two-factor
   step) and `admin.spec.ts`.
 - By hand: `pnpm dev`, open `http://localhost:4300/sign-up`, go through onboarding, then
-  `/dashboard`, `/account?tab=security` and `/organisations`. The API reference is at `/docs`.
+  `/dashboard`, `/account?tab=security` and `/organisations`. The API reference is at `/docs/api`.

@@ -36,7 +36,7 @@ export function parseFrontmatter(source: string) {
 }
 
 // Lines outside fenced code blocks, with their index.
-function proseLines(markdown: string) {
+export function proseLines(markdown: string) {
   const lines: { text: string; index: number }[] = [];
   let fence: string | null = null;
   markdown.split(/\r?\n/).forEach((text, index) => {
@@ -70,12 +70,19 @@ export function extractHeadings(markdown: string): HandbookHeading[] {
 // A matching line as readable text: no heading marks, list bullets, links'
 // targets or emphasis.
 function plainLine(line: string) {
-  return line
-    .replace(/^\s*(#{1,6}|[-*+]|\d+\.|>|\|)\s*/, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`|]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    line
+      .replace(/^\s*(#{1,6}|[-*+]|\d+\.|>|\|)\s*/, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      // A table row's cells, apart.
+      .replace(/\s*\|\s*$/, "")
+      .replace(/\s*\|\s*/g, " · ")
+      .replace(/[*`]/g, "")
+      // Underscores that mark emphasis go; ones inside a name (STRIPE_SECRET_KEY) stay.
+      .replace(/(^|[^\w])_+|_+(?=[^\w]|$)/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 function excerptAround(line: string, query: string) {
@@ -86,54 +93,70 @@ function excerptAround(line: string, query: string) {
   return `${at > 0 ? "…" : ""}${cut}${at + 160 < text.length ? "…" : ""}`;
 }
 
+/**
+ * Where `needle` (lower case) first appears in a page's Markdown: how many
+ * lines match, the readable line and the nearest heading above it.
+ */
+export function findMatches(markdown: string, needle: string) {
+  const lines = markdown.split(/\r?\n/);
+  let matches = 0;
+  let first: number | null = null;
+  lines.forEach((line, index) => {
+    if (!line.toLowerCase().includes(needle)) return;
+    matches += 1;
+    first ??= index;
+  });
+  let heading: HandbookHeading | null = null;
+  if (first !== null) {
+    const seen = new Map<string, number>();
+    for (const { text, index } of proseLines(markdown)) {
+      if (index > first) break;
+      const match = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
+      if (!match?.[1] || !match[2]) continue;
+      const label = match[2].trim();
+      const id = headingId(label, seen);
+      const depth = match[1].length;
+      if (depth === 2 || depth === 3)
+        heading = { depth, text: label.replace(/`/g, ""), id };
+    }
+  }
+  const excerpt =
+    first === null ? "" : excerptAround(lines[first] ?? "", needle);
+  return { matches, heading, excerpt };
+}
+
+/** Pages matching a query, title matches first, then by matching lines. */
+export function rankMatches<P extends { title: string; markdown: string }>(
+  pages: P[],
+  query: string,
+) {
+  const needle = query.toLowerCase();
+  const found: { page: P; found: ReturnType<typeof findMatches> }[] = [];
+  const scores = new Map<P, number>();
+  for (const page of pages) {
+    const result = findMatches(page.markdown, needle);
+    const inTitle = page.title.toLowerCase().includes(needle);
+    if (!result.matches && !inTitle) continue;
+    found.push({ page, found: result });
+    scores.set(page, (inTitle ? 1000 : 0) + result.matches);
+  }
+  return found
+    .sort((a, b) => (scores.get(b.page) ?? 0) - (scores.get(a.page) ?? 0))
+    .slice(0, 20);
+}
+
 export function searchPages(
   pages: HandbookPage[],
   query: string,
 ): HandbookSearchResult[] {
-  const needle = query.toLowerCase();
-  const results: (HandbookSearchResult & { score: number })[] = [];
-  for (const page of pages) {
-    const lines = page.markdown.split(/\r?\n/);
-    let matches = 0;
-    let first: number | null = null;
-    lines.forEach((line, index) => {
-      if (!line.toLowerCase().includes(needle)) return;
-      matches += 1;
-      first ??= index;
-    });
-    const inTitle = page.title.toLowerCase().includes(needle);
-    if (!matches && !inTitle) continue;
-    let heading: HandbookHeading | null = null;
-    if (first !== null) {
-      const seen = new Map<string, number>();
-      for (const { text, index } of proseLines(page.markdown)) {
-        if (index > first) break;
-        const match = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
-        if (!match?.[1] || !match[2]) continue;
-        const label = match[2].trim();
-        const id = headingId(label, seen);
-        const depth = match[1].length;
-        if (depth === 2 || depth === 3)
-          heading = { depth, text: label.replace(/`/g, ""), id };
-      }
-    }
-    results.push({
-      slug: page.slug,
-      title: page.title,
-      area: page.area,
-      heading,
-      excerpt:
-        first === null
-          ? page.summary
-          : excerptAround(lines[first] ?? "", needle) || page.summary,
-      matches,
-      score: (inTitle ? 1000 : 0) + matches,
-    });
-  }
-  return results
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 20)
-    .map(({ score: _score, ...result }) => result);
+  return rankMatches(pages, query).map(({ page, found }) => ({
+    slug: page.slug,
+    title: page.title,
+    area: page.area,
+    heading: found.heading,
+    excerpt: found.excerpt || page.summary,
+    matches: found.matches,
+  }));
 }
 
 export function parsePage(file: string, source: string): HandbookPage | null {
@@ -163,12 +186,17 @@ export function parsePage(file: string, source: string): HandbookPage | null {
 // directory, so it works from source (`apps/server/src`), from the build
 // (`apps/server/dist`) and in the container (`/workspace`).
 export function findHandbookDir(given?: string) {
+  return findDocsFolder("handbook", given);
+}
+
+/** `docs/<name>` in the repo or the container, or the given path. */
+export function findDocsFolder(name: string, given?: string) {
   if (given) return resolve(given);
   const starts = [dirname(fileURLToPath(import.meta.url)), process.cwd()];
   for (const start of starts) {
     let dir = start;
     for (let depth = 0; depth < 8; depth += 1) {
-      const candidate = join(dir, "docs", "handbook");
+      const candidate = join(dir, "docs", name);
       if (existsSync(candidate)) return candidate;
       const parent = dirname(dir);
       if (parent === dir) break;

@@ -15,7 +15,8 @@ export default defineConfig(({ mode }) => {
           target: env.API_URL || "http://localhost:4301",
           changeOrigin: false,
         },
-        "/docs": { target: env.API_URL || "http://localhost:4301" },
+        // The API reference; the rest of /docs is the site's.
+        "^/docs/api/?$": { target: env.API_URL || "http://localhost:4301" },
         // Affiliate short links redirect from the API, cookie and all.
         "/r/": { target: env.API_URL || "http://localhost:4301" },
         "/openapi.json": { target: env.API_URL || "http://localhost:4301" },
