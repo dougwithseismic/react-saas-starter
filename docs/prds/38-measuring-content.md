@@ -61,5 +61,11 @@ Built 2026-11-29 by the lead.
 - Tests: `tests/integration/measuring-content.test.ts`, `apps/web/tests/analytics-first-party.test.ts`
   (campaign tags), `apps/web/tests/e2e/content-report.spec.ts`.
 - Handbook: `docs/handbook/13-analytics.md`, "First touch and the content report".
+- Production (2026-11-29): merged as bf70554 (PR 13), web and server live at 23:58Z/23:59Z, 19
+  migrations applied. A tagged visit to `/compare/starter-vs-building-it-yourself?utm_source=autopilot-check&utm_campaign=prd38`
+  stored a `first_touches` row with that path and both tags (that row is the check's own visit).
+  `GET /api/admin/analytics/content` and `/first-touch` answer 401 signed out. The comparison
+  summary reads "The other one is the same on both." The Content view itself was checked in e2e
+  only; an admin signed in to production should open Admin → Analytics → Content once.
 - Open: visitors who signed up before this shipped, or on a browser the site never stored a page
   view from, have no first touch; the report fills in as new visitors arrive.

@@ -72,7 +72,7 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
 | C | PRD 35 | `modules/audience`, `features/audience`, signup/download/contact blocks | 4600/4601 | `starter_aud_*` | 0016 |
 | D | PRD 36 | `features/tools`, `BookCall` block | 4800/4801 | `starter_tool_*` | none |
 | E | PRD 37 | comparison and case study blocks, presets and template pages, the publish check for case study permission | 4900/4901 | `starter_cmp_*` | 0018 if needed |
-| F | PRD 38 | first touch capture and copy, `modules/analytics` content report, funnels, stale pages | 5100/5101 | `starter_meas_*` | 0019 |
+| F | PRD 38 | first touch capture and copy, `modules/analytics` content report, funnels, stale pages | 5100/5101 | `starter_meas_*` | 0018 |
 
 - [x] PRD 33 — A site crawlers and assistants can read: server-rendered HTML, true 404s, head
   tags and JSON-LD, robots, sitemap, llms.txt, site settings, slug redirects, share images
@@ -84,8 +84,8 @@ Lanes run side by side. Shared append-only registries (changelog, `reservedPaths
 - [x] PRD 36 — Free tools (sample-size and revenue calculators) and a booking block (live
   2026-11-28, 0a9a5ac)
 - [x] PRD 37 — Comparison pages and case studies (live 2026-11-29, 1a581fa)
-- [~] PRD 38 — Measuring content: first touch, content report, funnels, stale pages (building
-  since 2026-11-29, lead, lane F, migration 0018)
+- [x] PRD 38 — Measuring content: first touch, content report, funnels, stale pages (live
+  2026-11-29, bf70554, migration 0018)
 
 ## UX
 
