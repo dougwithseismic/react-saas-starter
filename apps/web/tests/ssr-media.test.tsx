@@ -17,7 +17,7 @@ function content(): PageContent {
   page.photo = {
     type: { resolvedName: "Image" },
     isCanvas: false,
-    props: { src: `/media/${id}/1920.webp`, alt: "" },
+    props: { src: `/media/${id}/original.jpg`, alt: "" },
     displayName: "Image",
     custom: {},
     hidden: false,
@@ -87,7 +87,7 @@ describe("library images in the server render", () => {
   it("renders the address as it is when the response has no entry", async () => {
     const { html } = await renderTeam(undefined);
     const tag = imageTag(html);
-    expect(tag).toContain(`src="/media/${id}/1920.webp"`);
+    expect(tag).toContain(`src="/media/${id}/original.jpg"`);
     expect(tag).not.toMatch(/srcset/i);
   });
 });

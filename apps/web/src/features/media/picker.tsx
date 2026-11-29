@@ -48,8 +48,14 @@ function PickerBody({
   const uploads = useUploads({ onUploaded: setChosen });
   const data = list.data;
   const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
+  // Uploads wait for a bucket or MEDIA_DIR in production; picking still works.
+  const uploadsOff = data ? !data.storage.ready : false;
   return (
-    <DropZone onFiles={uploads.add} className="grid min-h-0 gap-3">
+    <DropZone
+      onFiles={uploads.add}
+      disabled={uploadsOff}
+      className="grid min-h-0 gap-3"
+    >
       <div className="flex items-center gap-2">
         <SearchField
           aria-label="Search images"
@@ -58,16 +64,18 @@ function PickerBody({
           onChange={(event) => setText(event.target.value)}
           className="flex-1"
         />
-        <FileButton
-          variant="secondary"
-          multiple
-          accept={imageAccept}
-          inputLabel="Images to upload"
-          onFiles={uploads.add}
-        >
-          <Upload />
-          Upload
-        </FileButton>
+        {!uploadsOff && (
+          <FileButton
+            variant="secondary"
+            multiple
+            accept={imageAccept}
+            inputLabel="Images to upload"
+            onFiles={uploads.add}
+          >
+            <Upload />
+            Upload
+          </FileButton>
+        )}
       </div>
       <div className="h-[min(420px,55dvh)] overflow-auto rounded-(--fr-radius) bg-(--fr-input)/40 p-1.5">
         {list.isError ? (
@@ -79,9 +87,11 @@ function PickerBody({
             icon={<Images />}
             title={q ? "No images match" : "No images yet"}
             description={
-              q
-                ? "Try another word, or upload the image."
-                : "Drop an image here or upload one. It's sized for every screen."
+              uploadsOff
+                ? "Uploads are off until media storage is set up: see Admin → Setup."
+                : q
+                  ? "Try another word, or upload the image."
+                  : "Drop an image here or upload one. It's sized for every screen."
             }
             className="border-0"
           />

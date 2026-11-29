@@ -1,12 +1,14 @@
 /*
  * The selected file in Admin → Media: its preview with the focal point,
  * alt text, name and folder, where it's used, and replace, copy, download
- * and delete. Delete waits until no page uses the file.
+ * and delete. Delete waits until nothing uses the file. Viewers can look,
+ * but not download originals (they keep a photo's location).
  */
 import {
   type MediaAsset,
   type MediaFocus,
   type MediaUpdate,
+  type MediaUsage,
   mediaAcceptFor,
   mediaAssetSchema,
   mediaLimits,
@@ -24,6 +26,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  Bot,
+  ClipboardList,
   Copy,
   Download,
   ExternalLink,
@@ -31,6 +35,7 @@ import {
   Globe,
   MessageCircleQuestion,
   RefreshCw,
+  UserRound,
 } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -233,13 +238,18 @@ const usageIcon = {
   page: FileText,
   answer: MessageCircleQuestion,
   site: Globe,
-};
+  download: Download,
+  form: ClipboardList,
+  author: UserRound,
+  proposal: Bot,
+} satisfies Record<MediaUsage["type"], unknown>;
 
 export function MediaDetails({
   id,
   placeholder,
   folders,
   readOnly,
+  storageReady = true,
   onClose,
 }: {
   id: string;
@@ -247,6 +257,8 @@ export function MediaDetails({
   placeholder?: MediaAsset;
   folders: string[];
   readOnly: boolean;
+  /** False while uploads are off (no bucket or MEDIA_DIR in production). */
+  storageReady?: boolean;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -347,19 +359,21 @@ export function MediaDetails({
                 <ExternalLink />
               </a>
             </Button>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              aria-label="Download the original"
-            >
-              <a
-                href={`/api/admin/media/${encodeURIComponent(id)}/original`}
-                download
+            {!readOnly && (
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                aria-label="Download the original"
               >
-                <Download />
-              </a>
-            </Button>
+                <a
+                  href={`/api/admin/media/${encodeURIComponent(id)}/original`}
+                  download
+                >
+                  <Download />
+                </a>
+              </Button>
+            )}
           </div>
           <PanelSection title="Details">
             {data.kind === "image" && (
@@ -451,23 +465,34 @@ export function MediaDetails({
           </PanelSection>
           {!readOnly && (
             <div className="grid gap-2 border-border border-t p-2.5">
-              <FileButton
-                variant="secondary"
-                accept={mediaAcceptFor(data.kind)}
-                inputLabel="Replacement file"
-                loading={replace.isPending}
-                onFiles={([file]) => file && replace.mutate(file)}
-              >
-                <RefreshCw />
-                Replace file
-              </FileButton>
-              <p className="text-[11px] text-muted-foreground">
-                Keeps the address, so every page shows the new file.
-              </p>
+              {storageReady ? (
+                <>
+                  <FileButton
+                    variant="secondary"
+                    accept={mediaAcceptFor(data.kind)}
+                    inputLabel="Replacement file"
+                    loading={replace.isPending}
+                    onFiles={([file]) => file && replace.mutate(file)}
+                  >
+                    <RefreshCw />
+                    Replace file
+                  </FileButton>
+                  <p className="text-[11px] text-muted-foreground">
+                    Keeps the address, so every page shows the new file.
+                  </p>
+                </>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  Replacing is off until media storage is set up.
+                </p>
+              )}
               {data.usedOn.length ? (
                 <p className="text-[11px] text-muted-foreground">
                   To delete it, take it off the{" "}
-                  {data.usedOn.length === 1 ? "page" : "pages"} above first.
+                  {data.usedOn.every((usage) => usage.type === "page")
+                    ? "page"
+                    : "place"}
+                  {data.usedOn.length === 1 ? "" : "s"} above first.
                 </p>
               ) : (
                 <ConfirmAction

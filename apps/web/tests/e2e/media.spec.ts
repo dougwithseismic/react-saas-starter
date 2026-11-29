@@ -64,7 +64,7 @@ const asset = (
   })),
   placeholder,
   color: "#6a7b8c",
-  url: `/media/${id}/1920.webp`,
+  url: `/media/${id}/original.jpg`,
   src: `/media/${id}/1920.webp?v=0a1b2c3d`,
   thumb: `/media/${id}/320.webp?v=0a1b2c3d`,
   revision: "0a1b2c3d",
@@ -75,8 +75,12 @@ const asset = (
   ...overrides,
 });
 
-const listOf = (assets: MediaAsset[]): MediaList => ({
+const listOf = (
+  assets: MediaAsset[],
+  storage: MediaList["storage"] = { ready: true, kind: "disk", problem: null },
+): MediaList => ({
   assets,
+  storage,
   total: assets.length,
   page: 1,
   pageSize: 60,
@@ -307,6 +311,41 @@ test("an admin uploads files with progress, describes one, and can't delete a fi
   await expect(
     details.getByRole("button", { name: "Delete file" }),
   ).toHaveCount(0);
+});
+
+test("without a bucket or MEDIA_DIR in production, the library says so and offers no upload", async ({
+  page,
+}) => {
+  await signedInAdmin(page);
+  const problem =
+    "Set S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY on the server for a bucket (a Railway Bucket, S3 or R2), or MEDIA_DIR for a folder on a persistent volume.";
+  const storage = { ready: false, kind: "disk" as const, problem };
+  let assets: MediaAsset[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/admin/media",
+    (route) => route.fulfill({ json: listOf(assets, storage) }),
+  );
+
+  await page.goto("/admin/media");
+  await expect(
+    page.getByRole("heading", { name: "Media storage needs setting up" }),
+  ).toBeVisible();
+  await expect(page.getByText(problem)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Setup" })).toHaveAttribute(
+    "href",
+    "/admin/setup",
+  );
+  await expect(page.getByLabel("Files to upload")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Upload" })).toHaveCount(0);
+
+  // Files kept before still show, under a warning.
+  assets = [asset("e".repeat(32), { filename: "old.jpg" })];
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^old\.jpg/ })).toBeVisible();
+  await expect(
+    page.getByText("Uploads are off: media storage needs setting up"),
+  ).toBeVisible();
+  await expect(page.getByLabel("Files to upload")).toHaveCount(0);
 });
 
 test("an admin picks a library image for an Image layer in the editor", async ({

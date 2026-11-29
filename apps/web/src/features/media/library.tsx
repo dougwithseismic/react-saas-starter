@@ -13,6 +13,7 @@ import {
   mediaKinds,
 } from "@repo/contracts";
 import {
+  Alert,
   Badge,
   Button,
   EmptyState,
@@ -31,8 +32,8 @@ import {
   TableRow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Images, LayoutGrid, List, Upload } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { HardDrive, Images, LayoutGrid, List, Upload } from "lucide-react";
 import { QueryError } from "../../components/query-state";
 import { ListToolbar, Pager, SelectableRow } from "../admin/list";
 import type { MediaSearch } from "../admin/search";
@@ -82,11 +83,15 @@ export default function AdminMediaPage() {
   const selected = data?.assets.find((asset) => asset.id === search.selected);
   const empty =
     data && data.assets.length === 0 && uploads.pending.length === 0;
+  // In production, uploads wait for a bucket or a folder on a volume.
+  const storageProblem =
+    data && !data.storage.ready ? (data.storage.problem ?? "") : null;
+  const canUpload = !readOnly && storageProblem === null;
   return (
     <div className="flex min-h-0 flex-1">
       <DropZone
         onFiles={uploads.add}
-        disabled={readOnly}
+        disabled={!canUpload}
         className="flex min-w-0 flex-1 flex-col"
       >
         <ListToolbar
@@ -119,7 +124,7 @@ export default function AdminMediaPage() {
               <List />
             </SegmentedItem>
           </Segmented>
-          {!readOnly && (
+          {canUpload && (
             <FileButton
               multiple
               accept={mediaAccept}
@@ -222,10 +227,41 @@ export default function AdminMediaPage() {
             </Select>
           ) : null}
         </div>
+        {storageProblem !== null && !(empty && !filtered) && (
+          <Alert
+            tone="warning"
+            title="Uploads are off: media storage needs setting up"
+            className="m-2.5 mb-0 shrink-0"
+            action={
+              readOnly ? undefined : (
+                <Button variant="secondary" asChild>
+                  <Link to="/admin/setup">Open Setup</Link>
+                </Button>
+              )
+            }
+          >
+            {storageProblem}
+          </Alert>
+        )}
         <div className="min-h-0 flex-1 overflow-auto">
           {list.isError ? (
             <div className="p-5">
               <QueryError error={list.error} retry={() => list.refetch()} />
+            </div>
+          ) : empty && storageProblem !== null && !filtered ? (
+            <div className="p-5">
+              <EmptyState
+                icon={<HardDrive />}
+                title="Media storage needs setting up"
+                description={`Uploads are off until the server has somewhere lasting to keep them. ${storageProblem}`}
+                action={
+                  readOnly ? undefined : (
+                    <Button variant="secondary" asChild>
+                      <Link to="/admin/setup">Open Setup</Link>
+                    </Button>
+                  )
+                }
+              />
             </div>
           ) : empty ? (
             <div className="p-5">
@@ -373,6 +409,7 @@ export default function AdminMediaPage() {
             data?.folders.map((folder) => folder.name).filter(Boolean) ?? []
           }
           readOnly={readOnly}
+          storageReady={storageProblem === null}
           onClose={() =>
             void navigate({
               search: (prev) => ({ ...prev, selected: undefined }),
