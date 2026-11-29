@@ -150,7 +150,9 @@ The result (or the error, leaving the row `failed`) is stored and the write is a
 Declining stores an optional reason (up to 500 characters) and never runs the tool. A pending
 proposal older than 7 days reads as `expired` and can't be decided. `get_proposal` lets an agent
 read the outcome: admins see any proposal, others only their own (anything else is 404).
-Proposals are pruned after 30 days with the call log, since they hold inputs.
+Proposals are pruned after 30 days with the call log, since they hold inputs. A proposal whose
+id starts with `sample_` is the demo tour's sample data (PRD 56, see the admin panel page): it
+can't be approved or declined (409), and the screen labels it and disables both buttons.
 
 **Listing** (`service.list`) returns the tools the caller's audience may use that are enabled,
 with any description override applied. Disabled tools are never listed.

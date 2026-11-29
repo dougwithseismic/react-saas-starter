@@ -68,10 +68,61 @@ UPDATE "user" SET role = 'viewer' WHERE email = 'demo@example.com';
 ```
 
 Then set `DEMO_EMAIL` and `DEMO_PASSWORD` on the server, and the sign-in page shows that login
-with a "Sign in to the demo" button. `GET /api/demo-account` (`modules/demo/routes.ts`, public)
+with an "Open the demo" button. `GET /api/demo-account` (`modules/demo/routes.ts`, public)
 returns `{ account: { email, password } | null }`; it answers null unless both are set and the
 account's role is `viewer`, so pointing it at an admin, or promoting the demo account, shows
 nothing. The form is in `apps/web/src/features/auth/forms.tsx`.
+
+**The demo tour (PRD 56).** "Open the demo" signs in and lands on `/admin?tour=welcome` (or the
+`redirect` if there is one), which offers a five-step tour on the real screens: the home page in
+the editor (pointing at Publish), a new test from the headline template, a test's results, a
+proposal waiting in Admin → Agents, and a finish with "Clone and run it" and "Read the docs".
+The step is the root route's `?tour=` search param (`tourSearch` in
+`apps/web/src/features/tour/steps.ts`), so refresh, Back and a shared link resume it, and a step
+opened on another screen goes to its own. Screens that update their own search keep it; a plain
+link drops it, which pauses the tour. `TourHost` (rendered in the router's `Root`) shows it only
+to someone who can open the admin panel, after hydration, and lazy-loads `tour.tsx`. Each step
+finds its element by `data-tour` (`editor-publish` or `pages-list`, `experiment-template`,
+`experiment-verdict` or `experiments-list`, `agent-proposals`), rings it and places a
+`Coachmark` (`@repo/ui`) beside it in a Radix popover; phones get a bottom sheet, and an element
+that doesn't appear within 2 seconds gets a centred card. The card takes focus on each step; Esc
+skips, the arrow keys move, all only while focus is in the card, so the editor's own Esc still
+works. Zustand keeps only `tourResume`, the step it was left on, for the read-only banner's
+"Resume the tour" ("Take the tour" when there's none). `/sign-in?tour=edit` (the template home
+hero's "Take the tour", `sitemap.tour`) changes the demo box to "Take the two-minute tour" and
+starts at that step. The production home page is stored content, so its hero button is changed
+in the editor, not by the template.
+
+**Sample data for the tour.** Experiments, pages and agent proposals are site-wide, not per
+organisation, so the demo's numbers are rows with fixed `sample_` ids (`sampleTour` in
+`packages/contracts/src/sample-data.ts`) written by a script; the app only keeps them fresh:
+
+```sh
+# Dry run (the default): prints the rows and a per-day table, writes nothing.
+DATABASE_URL=... DEMO_EMAIL=demo@example.com pnpm --filter @repo/server demo:sample-data
+# Write them. Running it again inserts nothing; it only resets the proposal's clock.
+DATABASE_URL=... DEMO_EMAIL=demo@example.com pnpm --filter @repo/server demo:sample-data --apply
+# Take them away.
+DATABASE_URL=... pnpm --filter @repo/server demo:sample-data --remove
+```
+
+`--page <slug>` puts the test on another page (default `home`). `DEMO_EMAIL` must belong to a
+`viewer`, the same rule as `/api/demo-account`. It writes a completed page test, "Sample: Shorter
+hero headline" (Control against a new headline built with the headline template, no winner
+chosen), with 2,297 made-up visitors over 14 days (3.4% against 3.8% sign-ups, no revenue),
+and a pending `create_experiment` proposal from the demo account over MCP. It touches no
+organisation, user or page. A completed test isn't served to visitors and, with no winner, can't
+be applied; the server also refuses page rules from it and decisions on the sample proposal (409,
+`sampleDataCopy.refused`), and the admin panel labels both "Sample data" with a note and disables
+Approve and Decline. Proposals read as expired after 7 days, so once the seed is applied the
+server keeps the sample proposal pending by itself: `createSampleProposalRefresh` (started from
+`apps/server/src/index.ts`, checked every hour) resets its created time to 40 minutes ago once a
+UTC day, claiming the day with a conditional upsert on `job_runs` (`demo-sample-proposal`) as the
+flags email does. It only updates the row with the fixed sample id while it is pending: where the
+seed was never applied, or after `--remove`, it reads that one row and stops, with no insert and
+no `job_runs` row. Re-running `--apply` does the same reset. Delete the proposal and the tour
+still works, pointing at an empty list. The code is `apps/server/src/modules/demo/sample-data.ts`
+and `apps/server/scripts/demo-sample-data.ts`.
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
 Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` or
@@ -316,6 +367,11 @@ wrapped in `AdminGate`.
 - `apps/web/src/features/admin/list.tsx`: toolbar, pager, rows, inspector.
 - `apps/web/src/features/admin/search.ts`: URL search schemas.
 - `apps/web/src/features/admin/queries.ts`: TanStack Query options and `adminKey`.
+- `apps/web/src/features/tour/`: the demo tour (`steps.ts` pure step and URL logic, `host.tsx`,
+  `tour.tsx`); `packages/ui/src/components/coachmark.tsx` for the card.
+- `apps/server/src/modules/demo/sample-data.ts` and `apps/server/scripts/demo-sample-data.ts`:
+  the tour's sample data and its daily refresh; `packages/contracts/src/sample-data.ts` for its
+  ids and labels.
 - `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`, `setup.tsx`, `alerts.tsx`: the screens.
 - `packages/ui`: the primitives and Framer chrome (`TopBar`, `SidePanel`, `PanelSection`, `PanelRow`, `Table`).
 
@@ -422,6 +478,14 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 - `apps/server/tests/unit/audit.test.ts` needs no database: every admin write in the OpenAPI
   document has an audit rule and needs the step-up, and rule matching, the step-up window and
   `summarizeBody` behave.
+- `apps/server/tests/integration/demo-sample-data.test.ts` runs the sample-data seed twice
+  against the test database: the dry run writes nothing, the second apply inserts nothing, no
+  organisation, user, page or real test changes, and the guards refuse the sample rows. It also
+  runs the daily refresh: nothing (not even a `job_runs` row) before the seed, a reset of an old
+  pending proposal, once a UTC day, and a decided proposal left alone.
+- `apps/web/tests/tour.test.ts` covers the tour's steps, targets and URL parsing, and
+  `apps/web/tests/e2e/tour.spec.ts` runs the tour from "Open the demo" to the finish on desktop
+  and mobile, with Escape, Back, the arrow keys and resuming from the URL.
 - `apps/web/tests/e2e/admin.spec.ts` runs against a stubbed API on desktop and mobile. Stub
   `**/api/auth/get-session*` with a user whose `role` is `admin`. Admin pages that list pages
   (Pages, Experiments, the editors and on-page editing) need `/api/admin/pages` stubbed. The

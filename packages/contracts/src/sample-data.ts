@@ -1,0 +1,30 @@
+// Sample data for the demo tour (PRD 56). The seed script in
+// apps/server/scripts/demo-sample-data.ts writes one finished experiment and
+// one pending agent proposal under these ids, so re-running it adds nothing,
+// the screens can label them, and the server can keep them out of anything
+// that would change the live site.
+
+/** Every row the seed writes has an id that starts with this. */
+export const sampleDataPrefix = "sample_";
+
+export const sampleTour = {
+  experimentId: "sample_tour_headline_test",
+  controlVariantId: "sample_tour_headline_a",
+  variantId: "sample_tour_headline_b",
+  proposalId: "sample_tour_agent_proposal",
+} as const;
+
+/** True for a row the sample-data seed wrote. */
+export function isSampleData(id: string | null | undefined) {
+  return typeof id === "string" && id.startsWith(sampleDataPrefix);
+}
+
+export const sampleDataCopy = {
+  badge: "Sample data",
+  experiment:
+    "Sample data: the demo seed made these numbers up to show how a finished test reads. They are not real visitors.",
+  proposal:
+    "Sample data: the demo seed wrote this proposal to show what your agent's look like. In your copy, Approve runs the tool as you.",
+  refused:
+    "This is sample data for the demo tour, so it can't be approved, declined or shown to visitors. Delete it, or remove it with the sample-data script.",
+} as const;

@@ -78,7 +78,7 @@ export function pageRuleRoutes(
           },
           400: errorResponse("The test or variant can't be shown this way"),
           404: errorResponse("The test or variant doesn't exist"),
-          409: errorResponse("The test hasn't finished"),
+          409: errorResponse("The test hasn't finished, or is sample data"),
           ...adminErrors,
         },
       }),

@@ -2,6 +2,19 @@
 
 ## 2026-11-29
 
+### A guided tour of the demo (PRD 56) · New
+- Open the demo from the sign-in page and a short tour offers to show you round: edit the home
+  page in the editor, start a test from a template, read a finished test's results and see an
+  agent's proposal waiting for your approval.
+- Each step points at the real control on the real screen. Esc skips it, the arrow keys move
+  through it, and on a phone it sits at the bottom of the screen.
+- Your place is kept in the address, so a refresh or a shared link picks it up, and "Resume the
+  tour" in the demo's banner takes you back to where you left it.
+- The demo's test and proposal are labelled sample data, with made-up numbers and no revenue.
+  A script adds them to a demo site and can take them away again. Once added, the proposal
+  stays waiting on its own, so there's nothing to re-run.
+- Try it: open /sign-in and click Open the demo.
+
 ### Agents suggest edits to your page copy (PRD 58) · New
 - Ask your agent, like Claude Code, to rewrite a page's copy. It sends its suggestions with a
   short note, and nothing on the page changes until you say so.

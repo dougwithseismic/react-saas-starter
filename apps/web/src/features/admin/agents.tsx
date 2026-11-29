@@ -15,7 +15,9 @@ import {
   agentProposalLimits,
   agentProposalSchema,
   agentToolLimits,
+  isSampleData,
   type PageEdit,
+  sampleDataCopy,
 } from "@repo/contracts";
 import {
   Badge,
@@ -39,6 +41,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Check, Copy, Play, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { post } from "../../lib/api";
 import { useWebMcp } from "../agent-tools/provider";
 import {
@@ -423,10 +426,13 @@ function PendingProposal({ proposal }: { proposal: AgentProposal }) {
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
   const entries = Object.entries(proposal.input);
+  // The demo seed's proposal (PRD 56) shows the flow; it can't be decided.
+  const sample = isSampleData(proposal.id);
   return (
     <li className="grid gap-3 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <span className="font-[550] text-foreground">{proposal.toolTitle}</span>
+        {sample && <SampleDataBadge className="self-center" />}
         <code className="font-mono text-[11px] text-(--fr-text-muted)">
           {proposal.tool}
         </code>
@@ -449,6 +455,11 @@ function PendingProposal({ proposal }: { proposal: AgentProposal }) {
             </div>
           ))}
         </dl>
+      )}
+      {sample && (
+        <p className="text-muted-foreground leading-[1.6]">
+          {sampleDataCopy.proposal}
+        </p>
       )}
       {declining ? (
         <form
@@ -486,7 +497,7 @@ function PendingProposal({ proposal }: { proposal: AgentProposal }) {
       ) : (
         <div className="flex flex-wrap items-center gap-2.5">
           <Button
-            disabled={decide.isPending}
+            disabled={decide.isPending || sample}
             onClick={() =>
               decide.mutate({ id: proposal.id, decision: "approve" })
             }
@@ -496,7 +507,7 @@ function PendingProposal({ proposal }: { proposal: AgentProposal }) {
           </Button>
           <Button
             variant="secondary"
-            disabled={decide.isPending}
+            disabled={decide.isPending || sample}
             onClick={() => setDeclining(true)}
           >
             Decline
@@ -633,7 +644,10 @@ function Proposals() {
   const waiting = proposals.data.pending + (pageEdits.data?.pending ?? 0);
   return (
     <section aria-label="Proposals" className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div
+        data-tour="agent-proposals"
+        className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
+      >
         <h2 className="font-[550] text-foreground">Proposals</h2>
         {waiting > 0 && <Badge variant="warning">{waiting} waiting</Badge>}
         <span className="text-(--fr-text-muted)">

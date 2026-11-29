@@ -9,7 +9,8 @@
     "check-types": "tsc --noEmit",
     "test": "tsx --test --test-concurrency=1 tests/**/*.test.ts",
     "lint": "biome check .",
-    "site:reset": "tsx --env-file-if-exists=.env scripts/site-reset.ts"
+    "site:reset": "tsx --env-file-if-exists=.env scripts/site-reset.ts",
+    "demo:sample-data": "tsx --env-file-if-exists=.env scripts/demo-sample-data.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.28",

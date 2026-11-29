@@ -7,8 +7,10 @@ import {
   evenWeights,
   experimentLimits,
   experimentSchema,
+  isSampleData,
   type Page,
   pagePath,
+  sampleDataCopy,
   toEventGoal,
   variantKeys,
 } from "@repo/contracts";
@@ -64,6 +66,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { post } from "../../lib/api";
 import { formatMoney } from "../billing/copy";
 import {
@@ -182,6 +185,11 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
   const revenue = data.variants.reduce((sum, v) => sum + (v.revenue ?? 0), 0);
   return (
     <div className="grid gap-5">
+      {isSampleData(experiment.id) && (
+        <p className="rounded-(--fr-radius) border border-(--fr-card-border) px-3 py-2 text-muted-foreground leading-[1.6]">
+          {sampleDataCopy.experiment}
+        </p>
+      )}
       <div
         className={`grid gap-2.5 max-lg:grid-cols-2 ${revenueTest ? "grid-cols-5" : "grid-cols-4"}`}
       >
@@ -211,6 +219,7 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
 
       <div
         role="status"
+        data-tour="experiment-verdict"
         className="flex items-start gap-2.5 rounded-(--fr-radius) bg-(--fr-input) p-3 leading-[1.6]"
       >
         <Trophy className="mt-0.5 size-3.5 shrink-0 text-(--fr-text-muted)" />
@@ -221,7 +230,9 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
             {revenueTest && " for revenue per visitor"}
             {suggested.uplift !== null &&
               `, ${signedPercent(suggested.uplift)} against the control`}
-            . You can complete the test and apply it.
+            {isSampleData(experiment.id)
+              ? ". In your own copy, you would apply it from here."
+              : ". You can complete the test and apply it."}
           </span>
         ) : experiment.status === "draft" ? (
           <span>Results appear here once the test is running.</span>
@@ -1281,6 +1292,7 @@ export default function ExperimentPage() {
             {experiment.name}
           </h1>
           <ExperimentStatusBadge status={experiment.status} />
+          {isSampleData(experiment.id) && <SampleDataBadge />}
           {scheduleCopy(experiment) && (
             <span className="flex items-center gap-1 truncate text-(--fr-text-muted) max-sm:hidden">
               <CalendarClock aria-hidden className="size-3.5 shrink-0" />

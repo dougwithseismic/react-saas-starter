@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { TourStep } from "../features/tour/steps";
 
 type Theme = "system" | "light" | "dark";
 type UiState = {
@@ -17,6 +18,12 @@ type UiState = {
    * default language, so Stripe picks from the browser.
    */
   siteLanguage: string | null;
+  /**
+   * The demo tour's step this browser left it on (PRD 56), so the admin
+   * panel can offer to resume it; null when it was finished or never begun.
+   * The tour's place itself lives in the URL.
+   */
+  tourResume: TourStep | null;
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
@@ -24,6 +31,7 @@ type UiState = {
   setCommandOpen: (open: boolean) => void;
   hideChecklist: (userId: string) => void;
   setSiteLanguage: (language: string | null) => void;
+  setTourResume: (step: TourStep | null) => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -34,6 +42,7 @@ export const useUiStore = create<UiState>()(
       commandOpen: false,
       checklistHidden: [],
       siteLanguage: null,
+      tourResume: null,
       setTheme: (theme) => set({ theme }),
       toggleNavigation: () =>
         set((state) => ({ navigationOpen: !state.navigationOpen })),
@@ -53,6 +62,10 @@ export const useUiStore = create<UiState>()(
         set((state) =>
           state.siteLanguage === language ? state : { siteLanguage: language },
         ),
+      setTourResume: (step) =>
+        set((state) =>
+          state.tourResume === step ? state : { tourResume: step },
+        ),
     }),
     {
       name: "ui-preferences",
@@ -61,6 +74,7 @@ export const useUiStore = create<UiState>()(
         changelogSeen: state.changelogSeen,
         checklistHidden: state.checklistHidden,
         siteLanguage: state.siteLanguage,
+        tourResume: state.tourResume,
       }),
     },
   ),

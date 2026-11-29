@@ -1,0 +1,368 @@
+/*
+ * The demo tour's sample data (PRD 56): planning writes nothing, the first
+ * apply writes one finished test and one pending proposal, a second apply
+ * inserts nothing, and no organisation, user or page changes. The screens'
+ * guards keep the sample rows from being decided or shown to visitors. The
+ * daily refresh keeps an applied proposal pending and creates nothing.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { sampleTour, starterPageContent } from "@repo/contracts";
+import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
+import { createAgentTools } from "../../src/modules/agent-tools/service.js";
+import type { AgentToolServices } from "../../src/modules/agent-tools/tools.js";
+import {
+  applySampleData,
+  createSampleProposalRefresh,
+  describeSampleData,
+  planSampleData,
+  removeSampleData,
+  SampleDataError,
+  sampleTestDays,
+} from "../../src/modules/demo/sample-data.js";
+import { createExperiments } from "../../src/modules/experiments/service.js";
+import { createPageRules } from "../../src/modules/personalisation/service.js";
+
+test("the sample-data seed is idempotent and touches nothing else", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const ids = {
+    demo: `demo-${suffix}`,
+    admin: `admin-${suffix}`,
+    page: `page-${suffix}`,
+    org: `org-${suffix}`,
+  };
+  const slug = `sample-home-${suffix}`;
+  const now = new Date("2026-11-29T12:00:00.000Z");
+  const counts = async () => {
+    const [row] = await db
+      .execute<{
+        organisations: string;
+        members: string;
+        users: string;
+        pages: string;
+        experiments: string;
+        proposals: string;
+      }>(sql`select
+      (select count(*) from organization) as organisations,
+      (select count(*) from member) as members,
+      (select count(*) from "user") as users,
+      (select count(*) from pages) as pages,
+      (select count(*) from experiments where id not like 'sample\\_%') as experiments,
+      (select count(*) from agent_tool_proposals where id not like 'sample\\_%') as proposals`)
+      .then((result) => result.rows);
+    return row;
+  };
+  const sampleRows = async () => {
+    const [row] = await db
+      .execute<{
+        experiments: string;
+        variants: string;
+        assignments: string;
+        proposals: string;
+      }>(sql`select
+      (select count(*) from experiments where id = ${sampleTour.experimentId}) as experiments,
+      (select count(*) from experiment_variants where experiment_id = ${sampleTour.experimentId}) as variants,
+      (select count(*) from experiment_assignments where experiment_id = ${sampleTour.experimentId}) as assignments,
+      (select count(*) from agent_tool_proposals where id = ${sampleTour.proposalId}) as proposals`)
+      .then((result) => result.rows);
+    return {
+      experiments: Number(row?.experiments),
+      variants: Number(row?.variants),
+      assignments: Number(row?.assignments),
+      proposals: Number(row?.proposals),
+    };
+  };
+
+  try {
+    // A leftover from an interrupted run would make the first apply a no-op.
+    await removeSampleData(db);
+    await db.insert(schema.user).values([
+      {
+        id: ids.demo,
+        name: "Demo",
+        email: `${ids.demo}@example.com`,
+        role: "viewer",
+      },
+      {
+        id: ids.admin,
+        name: "Admin",
+        email: `${ids.admin}@example.com`,
+        role: "admin",
+      },
+    ]);
+    await db.insert(schema.organization).values({
+      id: ids.org,
+      name: "Demo workspace",
+      slug: ids.org,
+      createdAt: now,
+    });
+    await db.insert(schema.member).values({
+      id: `member-${suffix}`,
+      organizationId: ids.org,
+      userId: ids.demo,
+      role: "owner",
+      createdAt: now,
+    });
+    const content = starterPageContent("Ship your SaaS");
+    await db.insert(schema.pages).values({
+      id: ids.page,
+      slug,
+      title: "Home",
+      content,
+      published: { title: "Home", description: "", content },
+      publishedAt: now,
+    });
+    const options = {
+      demoEmail: `${ids.demo.toUpperCase()}@example.com`,
+      pageSlug: slug,
+      now,
+    };
+
+    // Only the read-only demo account, and only a page that exists.
+    await assert.rejects(
+      planSampleData(db, { ...options, demoEmail: `${ids.admin}@example.com` }),
+      (error) =>
+        error instanceof SampleDataError && /not a viewer/.test(error.message),
+    );
+    await assert.rejects(
+      planSampleData(db, { ...options, pageSlug: `missing-${suffix}` }),
+      SampleDataError,
+    );
+
+    // A dry run reads and describes; it writes nothing.
+    const before = await counts();
+    const plan = await planSampleData(db, options);
+    assert.equal(plan.demoUser.id, ids.demo);
+    assert.equal(plan.page.id, ids.page);
+    assert.equal(plan.existing.experiment, false);
+    assert.equal(plan.existing.proposal, null);
+    assert.ok(plan.assignments.length > 2000);
+    assert.ok(plan.assignments.every((row) => row.id?.startsWith("sample_")));
+    assert.equal(plan.experiment.name?.startsWith("Sample:"), true);
+    assert.equal(plan.experiment.reward, "conversions");
+    assert.ok(plan.assignments.every((row) => row.revenue === null));
+    const description = describeSampleData(plan);
+    assert.match(description, /sample_tour_headline_test/);
+    assert.match(description, /no revenue is recorded/);
+    assert.deepEqual(await sampleRows(), {
+      experiments: 0,
+      variants: 0,
+      assignments: 0,
+      proposals: 0,
+    });
+    // The same inputs build the same rows.
+    const again = await planSampleData(db, options);
+    assert.deepEqual(again.assignments, plan.assignments);
+
+    // The first apply writes everything.
+    const first = await applySampleData(db, plan);
+    assert.deepEqual(first.inserted, {
+      experiments: 1,
+      variants: 2,
+      assignments: plan.assignments.length,
+      proposals: 1,
+    });
+    assert.equal(first.refreshedProposal, false);
+    const written = await sampleRows();
+    assert.deepEqual(written, {
+      experiments: 1,
+      variants: 2,
+      assignments: plan.assignments.length,
+      proposals: 1,
+    });
+
+    // A second run inserts nothing; it only keeps the proposal pending.
+    const later = new Date(now.getTime() + 6 * 24 * 60 * 60 * 1000);
+    const replan = await planSampleData(db, { ...options, now: later });
+    assert.equal(replan.existing.experiment, true);
+    assert.equal(replan.existing.assignments, plan.assignments.length);
+    const second = await applySampleData(db, replan);
+    assert.deepEqual(second.inserted, {
+      experiments: 0,
+      variants: 0,
+      assignments: 0,
+      proposals: 0,
+    });
+    assert.equal(second.refreshedProposal, true);
+    assert.deepEqual(await sampleRows(), written);
+
+    // Organisations, members, users, pages and real tests are untouched.
+    assert.deepEqual(await counts(), before);
+    const [page] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.id, ids.page));
+    assert.deepEqual(page?.content, content);
+
+    // The results read as a finished test with a day per variant.
+    const experiments = createExperiments(db, { now: () => later });
+    const stored = await experiments.get(sampleTour.experimentId);
+    assert.equal(stored.status, "completed");
+    assert.equal(stored.winnerVariantId, null);
+    const results = await experiments.results(sampleTour.experimentId);
+    assert.equal(results.daily.length, sampleTestDays * 2);
+    assert.ok(results.variants.every((variant) => variant.visitors > 1000));
+    const lift = results.variants.find((variant) => variant.key === "b");
+    assert.ok(lift && lift.uplift !== null && lift.uplift > 0);
+
+    // The proposal waits, and can't be decided or shown to visitors.
+    const agentTools = createAgentTools(db, {} as AgentToolServices, {
+      now: () => later,
+      tools: [],
+    });
+    const pending = await agentTools.proposals({
+      status: "pending",
+      limit: 100,
+    });
+    const proposal = pending.proposals.find(
+      (entry) => entry.id === sampleTour.proposalId,
+    );
+    assert.equal(proposal?.status, "pending");
+    assert.equal(proposal?.user?.id, ids.demo);
+    assert.equal(proposal?.source, "mcp");
+    await assert.rejects(
+      agentTools.decline(sampleTour.proposalId, ids.admin, null),
+      /sample data/,
+    );
+    await assert.rejects(
+      createPageRules(db).create(
+        {
+          experimentId: sampleTour.experimentId,
+          variantId: sampleTour.variantId,
+          segment: "device",
+          value: "phone",
+        },
+        ids.admin,
+      ),
+      /sample data/,
+    );
+    await assert.rejects(
+      experiments.apply(ids.admin, sampleTour.experimentId),
+      /Choose a winner/,
+    );
+
+    // --remove takes it all away.
+    assert.deepEqual(await removeSampleData(db), {
+      experiments: 1,
+      proposals: 1,
+    });
+    assert.deepEqual(await sampleRows(), {
+      experiments: 0,
+      variants: 0,
+      assignments: 0,
+      proposals: 0,
+    });
+  } finally {
+    await removeSampleData(db);
+    await db.delete(schema.pages).where(eq(schema.pages.id, ids.page));
+    await db
+      .delete(schema.organization)
+      .where(eq(schema.organization.id, ids.org));
+    await db
+      .delete(schema.user)
+      .where(inArray(schema.user.id, [ids.demo, ids.admin]));
+    await pool.end();
+  }
+});
+
+test("the daily refresh keeps an applied sample proposal pending and creates nothing", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const jobName = "demo-sample-proposal";
+  const dayMs = 24 * 60 * 60 * 1000;
+  const now = new Date("2026-11-29T09:30:00.000Z");
+  const refresh = createSampleProposalRefresh(db);
+  const stored = async () => {
+    const [proposal] = await db
+      .select({
+        status: schema.agentToolProposals.status,
+        createdAt: schema.agentToolProposals.createdAt,
+      })
+      .from(schema.agentToolProposals)
+      .where(eq(schema.agentToolProposals.id, sampleTour.proposalId));
+    const [job] = await db
+      .select({ lastRunAt: schema.jobRuns.lastRunAt })
+      .from(schema.jobRuns)
+      .where(eq(schema.jobRuns.name, jobName));
+    const [experiment] = await db
+      .select({ id: schema.experiments.id })
+      .from(schema.experiments)
+      .where(eq(schema.experiments.id, sampleTour.experimentId));
+    return { proposal, job, experiment };
+  };
+  const reset = async () => {
+    await removeSampleData(db);
+    await db.delete(schema.jobRuns).where(eq(schema.jobRuns.name, jobName));
+  };
+
+  try {
+    await reset();
+
+    // The seed was never applied: nothing is created, not even a job row.
+    assert.equal(await refresh.run(now), "nothing");
+    assert.deepEqual(await stored(), {
+      proposal: undefined,
+      job: undefined,
+      experiment: undefined,
+    });
+
+    // An applied proposal six days old reads as new again.
+    await db.insert(schema.agentToolProposals).values({
+      id: sampleTour.proposalId,
+      tool: "create_experiment",
+      input: { name: "Sample: Clearer call to action" },
+      source: "mcp",
+      status: "pending",
+      createdAt: new Date(now.getTime() - 6 * dayMs),
+    });
+    assert.equal(await refresh.run(now), "refreshed");
+    const fresh = await stored();
+    assert.equal(fresh.proposal?.status, "pending");
+    assert.equal(
+      fresh.proposal?.createdAt.toISOString(),
+      new Date(now.getTime() - 40 * 60 * 1000).toISOString(),
+    );
+    assert.equal(fresh.job?.lastRunAt.toISOString(), now.toISOString());
+    assert.equal(fresh.experiment, undefined);
+
+    // Once a day: a later run the same UTC day leaves it alone.
+    const laterToday = new Date(now.getTime() + 10 * 60 * 60 * 1000);
+    assert.equal(await refresh.run(laterToday), "not-due");
+    assert.deepEqual(
+      (await stored()).proposal?.createdAt,
+      fresh.proposal?.createdAt,
+    );
+
+    // The next day it runs again.
+    const tomorrow = new Date(now.getTime() + dayMs);
+    assert.equal(await refresh.run(tomorrow), "refreshed");
+    assert.equal(
+      (await stored()).proposal?.createdAt.toISOString(),
+      new Date(tomorrow.getTime() - 40 * 60 * 1000).toISOString(),
+    );
+
+    // A decided proposal keeps its time.
+    const decidedAt = new Date(now.getTime() - 3 * dayMs);
+    await db
+      .update(schema.agentToolProposals)
+      .set({ status: "declined", createdAt: decidedAt })
+      .where(eq(schema.agentToolProposals.id, sampleTour.proposalId));
+    assert.equal(
+      await refresh.run(new Date(now.getTime() + 2 * dayMs)),
+      "nothing",
+    );
+    const decided = await stored();
+    assert.equal(decided.proposal?.status, "declined");
+    assert.equal(
+      decided.proposal?.createdAt.toISOString(),
+      decidedAt.toISOString(),
+    );
+  } finally {
+    await reset();
+    await pool.end();
+  }
+});

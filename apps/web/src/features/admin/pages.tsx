@@ -338,7 +338,7 @@ export default function AdminPagesPage() {
             </div>
           ) : (
             <Table>
-              <TableHeader>
+              <TableHeader data-tour="pages-list">
                 <TableRow>
                   <TableHead>Title</TableHead>
                   <TableHead>Address</TableHead>

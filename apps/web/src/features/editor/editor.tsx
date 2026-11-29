@@ -837,6 +837,7 @@ function EditorChrome({
               )}
             {!variant && (
               <Button
+                data-tour="editor-publish"
                 disabled={publish.isPending || upToDate}
                 onClick={() => publish.mutate()}
               >

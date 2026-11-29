@@ -11,6 +11,7 @@ import {
   CardHeader,
   Checkbox,
   CheckboxField,
+  Coachmark,
   ConfirmAction,
   CopyField,
   Dialog,
@@ -729,6 +730,27 @@ export function Navigation() {
               </Button>
             </div>
           </div>
+        </Demo>
+        <Demo
+          name="Coachmark"
+          span={2}
+          hint="One stop of a guided tour, beside what it explains. A popover on wide screens, a bottom sheet on phones, centred when its target is missing. Esc skips, the arrows move."
+        >
+          <Coachmark
+            title="Start a test from a template"
+            step={{ number: 2, total: 5 }}
+            footer={
+              <>
+                <Button variant="ghost" className="mr-auto">
+                  Skip tour
+                </Button>
+                <Button variant="secondary">Back</Button>
+                <Button>Next</Button>
+              </>
+            }
+          >
+            A template builds Variant B from the published page for you.
+          </Coachmark>
         </Demo>
         <Demo name="Kbd" hint="Teach shortcuts where the action lives.">
           <Kbd>⌘</Kbd>

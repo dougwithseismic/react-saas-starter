@@ -30,7 +30,7 @@ const sections: BlockSpec[] = [
       scrollLabel: "SCROLL DOWN",
       text: "Accounts, organisations, Stripe billing, affiliates, an admin panel and a page editor, wired together in React and Hono and ready to deploy.",
       primary: { label: "Start free", href: sitemap.signUp },
-      secondary: { label: "See features", href: sitemap.features },
+      secondary: { label: "Take the tour", href: sitemap.tour },
       image: img(
         "hero",
         "A woman working on a laptop in an armchair by a tall window",

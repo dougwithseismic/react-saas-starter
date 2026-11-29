@@ -21,6 +21,7 @@ import {
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
 
@@ -157,6 +158,23 @@ async function sendFlagDigest() {
 void sendFlagDigest();
 const digests = setInterval(sendFlagDigest, 60 * 60 * 1000);
 digests.unref();
+// The demo tour's sample proposal (PRD 56), once the seed has been applied,
+// gets a fresh created time once a day so it never reads as expired.
+// Checked every hour; does nothing where the seed was never applied.
+const sampleProposal = createSampleProposalRefresh(db);
+async function refreshSampleProposal() {
+  try {
+    await sampleProposal.run();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Refreshing the sample proposal failed; the next run retries",
+    );
+  }
+}
+void refreshSampleProposal();
+const sampleRefresh = setInterval(refreshSampleProposal, 60 * 60 * 1000);
+sampleRefresh.unref();
 // Scheduled starts and stops (PRD 43), every five minutes.
 async function runSchedule() {
   try {
@@ -229,6 +247,7 @@ async function shutdown() {
   clearInterval(approvals);
   clearInterval(pruning);
   clearInterval(digests);
+  clearInterval(sampleRefresh);
   clearInterval(schedule);
   clearInterval(sweeps);
   clearInterval(alertDelivery);
