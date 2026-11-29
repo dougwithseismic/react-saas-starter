@@ -36,7 +36,7 @@ const expiries = [
 const soon = 7 * day * 1000;
 
 /** The MCP server's name in an agent's config: the site's own name. */
-function serverName(endpoint: string) {
+export function serverName(endpoint: string) {
   const labels = new URL(endpoint).hostname.split(".");
   return (
     labels.find((label) => !["www", "app", "mcp", "api"].includes(label)) ??
@@ -44,21 +44,32 @@ function serverName(endpoint: string) {
   );
 }
 
+/** The Claude Code command that connects to the MCP endpoint with a token. */
+export function claudeCommand(endpoint: string, token: string) {
+  return `claude mcp add --transport http ${serverName(endpoint)} ${endpoint} --header "Authorization: Bearer ${token}"`;
+}
+
 /** Text with a copy button, for the token and the connect snippets. */
-function CopyBlock({
+export function CopyBlock({
   value,
   label,
   multiline = false,
+  prose = false,
+  compact = false,
 }: {
   value: string;
   label: string;
   multiline?: boolean;
+  /** A sentence rather than code: the body font, wrapped between words. */
+  prose?: boolean;
+  /** Only the icon on the button, for narrow panels. */
+  compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-start gap-2 rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5">
       <pre
-        className={`min-w-0 flex-1 font-mono text-[12px] text-foreground leading-[1.6] ${multiline ? "whitespace-pre-wrap break-all" : "overflow-x-auto"}`}
+        className={`min-w-0 flex-1 text-[12px] text-foreground leading-[1.6] ${prose ? "whitespace-pre-wrap break-words font-sans" : multiline ? "whitespace-pre-wrap break-all font-mono" : "overflow-x-auto font-mono"}`}
       >
         {value}
       </pre>
@@ -77,7 +88,7 @@ function CopyBlock({
         }}
       >
         {copied ? <Check /> : <Copy />}
-        {copied ? "Copied" : "Copy"}
+        {!compact && (copied ? "Copied" : "Copy")}
       </Button>
     </div>
   );
@@ -96,7 +107,7 @@ function Reveal({
   onDone: () => void;
 }) {
   const server = serverName(endpoint);
-  const claude = `claude mcp add --transport http ${server} ${endpoint} --header "Authorization: Bearer ${token}"`;
+  const claude = claudeCommand(endpoint, token);
   const json = JSON.stringify(
     {
       mcpServers: {

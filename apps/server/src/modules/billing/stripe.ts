@@ -19,6 +19,8 @@ export interface BillingGateway {
     trialDays: number;
     successUrl: string;
     cancelUrl: string;
+    /** A Stripe Checkout locale (PRD 54); none lets Stripe choose. */
+    locale?: string;
   }): Promise<string>;
   createPortal(input: {
     customerId: string;
@@ -104,6 +106,8 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         },
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
+        locale: (input.locale ??
+          "auto") as Stripe.Checkout.SessionCreateParams.Locale,
       });
       if (!session.url) throw new Error("Checkout session has no URL");
       return session.url;

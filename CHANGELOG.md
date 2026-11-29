@@ -2,6 +2,17 @@
 
 ## 2026-11-29
 
+### Serve your site in more languages (PRD 54) · New
+- Add languages in Site settings, then translate any page by hand in the editor, or hand it to
+  an agent like Claude Code: it reads the page and saves a draft for you to check and publish.
+  Each language gets its own address, like /fr/pricing.
+- Translated pages are drawn by the server in their language, with hreflang tags so search
+  engines show each visitor the right one, and they join the sitemap.
+- Visitors get a language switcher in the footer once a page is in more than one language, and
+  Stripe Checkout opens in the language they were reading.
+- Try it: Admin → Site settings → Languages, add French, then open a page in Admin → Pages and
+  click Translate.
+
 ### Bandits that chase revenue, and learn what works for each audience (PRD 53) · New
 - A multi-armed bandit can now reward revenue instead of conversions: it sends more visitors to
   the variant that brings in the most money per visitor, counted from each new customer's first

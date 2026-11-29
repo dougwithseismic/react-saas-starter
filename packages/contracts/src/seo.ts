@@ -18,6 +18,8 @@ export type HeadLink = {
   href: string;
   type?: string;
   title?: string;
+  /** A language alternate's BCP 47 tag or "x-default" (PRD 54). */
+  hrefLang?: string;
 };
 export type Head = { meta: HeadMeta[]; links: HeadLink[] };
 
@@ -147,6 +149,13 @@ type HeadInput = {
   /** Search Console's verification token, as a meta tag. */
   googleVerification?: string;
   structuredData?: Record<string, unknown>[];
+  /** The page's Open Graph locale (`ll_CC`), for `og:locale` (PRD 54). */
+  locale?: string;
+  /**
+   * The page in every language it's published in, this one included, as
+   * `hreflang` alternates (see `hreflangLinks`).
+   */
+  alternates?: { hreflang: string; path: string }[];
 };
 
 /** Title, description, canonical, Open Graph, Twitter and JSON-LD for a page. */
@@ -178,6 +187,7 @@ export function headFor(input: HeadInput): Head {
           { property: "og:image:height", content: "630" },
         ]),
     { property: "og:image:alt", content: input.title },
+    ...(input.locale ? [{ property: "og:locale", content: input.locale }] : []),
     { name: "twitter:card", content: "summary_large_image" },
     ...(input.googleVerification
       ? [
@@ -194,10 +204,17 @@ export function headFor(input: HeadInput): Head {
   if (input.noindex) meta.push({ name: "robots", content: "noindex" });
   for (const data of input.structuredData ?? [])
     meta.push({ "script:ld+json": data });
-  return {
-    meta,
-    links: input.noindex ? [] : [{ rel: "canonical", href: url }],
-  };
+  const links: HeadLink[] = input.noindex
+    ? []
+    : [
+        { rel: "canonical", href: url },
+        ...(input.alternates ?? []).map((alternate) => ({
+          rel: "alternate",
+          hrefLang: alternate.hreflang,
+          href: absoluteUrl(input.origin, alternate.path),
+        })),
+      ];
+  return { meta, links };
 }
 
 /** Breadcrumbs from the home page down to this path, for BreadcrumbList. */
@@ -429,7 +446,10 @@ export function headHtml(head: Head, marker = "data-ssr-head") {
   for (const link of head.links)
     out.push(
       `<link ${marker} ${Object.entries(link)
-        .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`)
+        .map(
+          ([key, value]) =>
+            `${key === "hrefLang" ? "hreflang" : key}="${escapeHtml(String(value))}"`,
+        )
         .join(" ")}>`,
     );
   return out.join("");

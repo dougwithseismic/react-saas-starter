@@ -1,8 +1,12 @@
 import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
 import {
+  localisedPath,
   type Page,
   pagePath,
   pageSchema,
+  pageTranslationSchema,
+  type SiteLanguageCode,
+  siteLanguage,
   sitePartSlugs,
 } from "@repo/contracts";
 import {
@@ -31,12 +35,18 @@ import {
   TopBar,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   ArrowLeft,
   ChevronDown,
   Eye,
   FileText,
+  Languages,
   Monitor,
   MousePointer2,
   Plus,
@@ -50,6 +60,7 @@ import {
   createElement,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -57,7 +68,15 @@ import {
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
-import { adminKey, pageOptions, pagesOptions } from "../admin/queries";
+import {
+  adminKey,
+  pageOptions,
+  pagesOptions,
+  siteLanguagesOptions,
+  translationOptions,
+  translationsOptions,
+  translationsPath,
+} from "../admin/queries";
 import { VariantWriterPanel } from "../experiments/variant-writer";
 import { SiteContext } from "../site/kit/editable";
 import { primitives, upgradeContent } from "../site/primitives";
@@ -74,6 +93,12 @@ import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
 import { resolver } from "./panels";
+import { TranslateWithAgent } from "./translate";
+import {
+  isNewerDraft,
+  knowDraft,
+  useTranslationSave,
+} from "./translation-save";
 
 /** Editing an experiment's variant instead of the page's draft. */
 export type VariantMode = {
@@ -81,6 +106,14 @@ export type VariantMode = {
   backLabel: string;
   back: () => Promise<void> | void;
   persist: Persist;
+};
+
+/** Editing a page's translation into another language (PRD 54). */
+export type TranslationMode = {
+  language: SiteLanguageCode;
+  persist: Persist;
+  // Set when a newer draft was saved elsewhere: loads it onto the canvas.
+  reload?: () => void;
 };
 
 // The site template's breakpoints: desktop from 1280, tablet from 810, phone below.
@@ -197,8 +230,42 @@ function PagesTab({
   );
 }
 
+/** A translation's own title and description; its address follows the page's. */
+function TranslationDetails({
+  page,
+  language,
+}: {
+  page: Page;
+  language: SiteLanguageCode;
+}) {
+  const { save } = useTranslationSave(page.id, language);
+  const addressed = !sitePartSlugs.includes(page.slug);
+  return (
+    <PageDetails
+      page={page}
+      save={save}
+      addressReadOnly={addressed ? localisedPath(language, page.slug) : null}
+      note={`${addressed ? "The address follows the page's own. " : ""}Blocks you add or move here change this translation only.`}
+    />
+  );
+}
+
 /** The right panel when the page itself is selected: its details. */
-function PageDetails({ page }: { page: Page }) {
+type DetailsChange = Partial<Pick<Page, "title" | "slug" | "description">>;
+
+function PageDetails({
+  page,
+  save,
+  addressReadOnly,
+  note,
+}: {
+  page: Page;
+  /** Saves elsewhere than the page itself (a translation's draft). */
+  save?: (input: DetailsChange) => Promise<unknown>;
+  /** Shown instead of the address field; null hides the address. */
+  addressReadOnly?: string | null;
+  note?: string;
+}) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
@@ -209,17 +276,17 @@ function PageDetails({ page }: { page: Page }) {
     setDescription(page.description);
   }, [page.title, page.slug, page.description]);
   const update = useMutation({
-    mutationFn: (
-      input: Partial<Pick<Page, "title" | "slug" | "description">>,
-    ) =>
-      post(
+    mutationFn: async (input: DetailsChange) => {
+      if (save) return save(input);
+      const saved = await post(
         `/api/admin/pages/${encodeURIComponent(page.id)}`,
         pageSchema,
         input,
         "PATCH",
-      ),
-    onSuccess: (saved) => {
+      );
       queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
+    },
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
     },
     onError: () => {
@@ -241,15 +308,24 @@ function PageDetails({ page }: { page: Page }) {
           onBlur={(event) => commit("title", event.target.value)}
         />
       </PropertyRow>
-      <PropertyRow label="Address" htmlFor="page-slug">
-        <Input
-          id="page-slug"
-          value={slug}
-          onChange={(event) => setSlug(event.target.value)}
-          onBlur={(event) => commit("slug", event.target.value)}
-        />
-      </PropertyRow>
-      {page.status === "published" &&
+      {addressReadOnly === undefined ? (
+        <PropertyRow label="Address" htmlFor="page-slug">
+          <Input
+            id="page-slug"
+            value={slug}
+            onChange={(event) => setSlug(event.target.value)}
+            onBlur={(event) => commit("slug", event.target.value)}
+          />
+        </PropertyRow>
+      ) : (
+        addressReadOnly !== null && (
+          <PropertyRow label="Address" htmlFor="page-slug">
+            <Input id="page-slug" value={addressReadOnly} readOnly disabled />
+          </PropertyRow>
+        )
+      )}
+      {addressReadOnly === undefined &&
+        page.status === "published" &&
         slug.trim() &&
         slug.trim() !== page.slug && (
           <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
@@ -268,6 +344,9 @@ function PageDetails({ page }: { page: Page }) {
           onBlur={(event) => commit("description", event.target.value)}
         />
       </div>
+      {note && (
+        <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">{note}</p>
+      )}
       <div className="pl-2.5">
         <Feedback error={update.error?.message} />
       </div>
@@ -275,7 +354,15 @@ function PageDetails({ page }: { page: Page }) {
   );
 }
 
-function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
+function StylePanel({
+  page,
+  variant,
+  translation,
+}: {
+  page: Page;
+  variant?: boolean;
+  translation?: SiteLanguageCode;
+}) {
   const { actions, selected } = useEditor((state, query) => {
     const [id] = state.events.selected;
     if (!id || !state.nodes[id]) return { selected: null };
@@ -317,7 +404,13 @@ function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
         )}
       </div>
       {!isPage && <Breadcrumb id={selected.id} />}
-      {isPage && !variant && <PageDetails page={page} />}
+      {isPage && !variant && !translation && <PageDetails page={page} />}
+      {isPage && translation && (
+        <>
+          <TranslationDetails page={page} language={translation} />
+          <TranslateWithAgent page={page} language={translation} />
+        </>
+      )}
       {isPage && variant && (
         <p className="px-2.5 text-(--fr-text-muted)">
           This variant replaces the whole page for the visitors it is shown to.
@@ -336,14 +429,17 @@ function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
         </PanelSection>
       )}
       {selected?.settings ? createElement(selected.settings) : null}
-      {selected?.section && !variant && !sitePartSlugs.includes(page.slug) && (
-        <VariantWriterPanel
-          key={selected.id}
-          page={page}
-          sectionId={selected.id}
-          sectionName={selected.name}
-        />
-      )}
+      {selected?.section &&
+        !variant &&
+        !translation &&
+        !sitePartSlugs.includes(page.slug) && (
+          <VariantWriterPanel
+            key={selected.id}
+            page={page}
+            sectionId={selected.id}
+            sectionName={selected.name}
+          />
+        )}
       {!selected && (
         <p className="px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]">
           Select a block on the canvas or in Layers to style it.
@@ -435,14 +531,103 @@ function Canvas({
   );
 }
 
+/**
+ * Which language the editor shows, in the top bar (PRD 54): the page itself
+ * or one of its translations, and a way to start one that's missing.
+ */
+function LanguageMenu({
+  page,
+  current,
+  leave,
+}: {
+  page: Page;
+  current?: SiteLanguageCode;
+  leave: () => Promise<void>;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const languages = useQuery(siteLanguagesOptions);
+  const translations = useQuery(translationsOptions(page.id));
+  const start = useMutation({
+    mutationFn: async (language: SiteLanguageCode) => {
+      await leave();
+      return post(translationsPath(page.id), pageTranslationSchema, {
+        language,
+      });
+    },
+    onSuccess: (translation) => {
+      void queryClient.invalidateQueries({ queryKey: adminKey });
+      void navigate({
+        to: "/admin/pages/$pageId/edit",
+        params: { pageId: page.id },
+        search: { language: translation.language },
+      });
+    },
+  });
+  const offered = languages.data?.languages ?? [];
+  if (!languages.data || (offered.length === 0 && !current)) return null;
+  const label = (code: string) => siteLanguage(code)?.name ?? code;
+  const go = async (language?: SiteLanguageCode) => {
+    if (language === current) return;
+    await leave();
+    await navigate({
+      to: "/admin/pages/$pageId/edit",
+      params: { pageId: page.id },
+      search: language ? { language } : {},
+    });
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          className="h-6 gap-1.5 px-1.5 text-muted-foreground"
+          aria-label={`Language: ${label(current ?? languages.data.defaultLanguage)}`}
+          disabled={start.isPending}
+        >
+          <Languages className="size-3.5" />
+          {label(current ?? languages.data.defaultLanguage)}
+          <ChevronDown className="size-2!" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="center">
+        <DropdownMenuItem onSelect={() => void go()}>
+          {label(languages.data.defaultLanguage)}
+          <span className="ml-auto pl-4 text-(--fr-text-muted)">Original</span>
+        </DropdownMenuItem>
+        {offered.length > 0 && <DropdownMenuSeparator />}
+        {offered.map((code) => {
+          const translation = translations.data?.translations.find(
+            (item) => item.language === code,
+          );
+          return translation ? (
+            <DropdownMenuItem key={code} onSelect={() => void go(code)}>
+              {label(code)}
+              <span className="ml-auto pl-4 text-(--fr-text-muted)">
+                {translation.status === "draft" ? "Draft" : "Published"}
+              </span>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem key={code} onSelect={() => start.mutate(code)}>
+              Translate into {label(code)}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function EditorChrome({
   page,
   changes,
   variant,
+  translation,
 }: {
   page: Page;
   changes: RefObject<Changes | null>;
   variant?: VariantMode;
+  translation?: TranslationMode;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -453,7 +638,15 @@ function EditorChrome({
       enabled: state.options.enabled,
     }),
   );
-  const autosave = useAutosave(page, changes, variant?.persist);
+  const autosave = useAutosave(
+    page,
+    changes,
+    variant?.persist ?? translation?.persist,
+  );
+  const language = translation?.language;
+  const livePath = language
+    ? localisedPath(language, page.slug)
+    : pagePath(page.slug);
   const [tab, setTab] = useState("layers");
   const [viewportId, setViewportId] = useState<ViewportId>("desktop");
   const [zoom, setZoom] = useState<number | "fit">("fit");
@@ -465,16 +658,27 @@ function EditorChrome({
       options.enabled = !on;
     });
 
+  const translationSave = useTranslationSave(page.id, language ?? "");
+  // A newer draft from elsewhere (an agent) replaces the canvas once this
+  // tab has nothing unsaved; with unsaved edits, the person's edits win.
+  const reload = translation?.reload;
+  useEffect(() => {
+    if (reload && autosave.state === "saved") reload();
+  }, [reload, autosave.state]);
   const publish = useMutation({
     mutationFn: async () => {
       await autosave.save();
-      return post(
+      if (language) {
+        await translationSave.publish();
+        return;
+      }
+      const saved = await post(
         `/api/admin/pages/${encodeURIComponent(page.id)}/publish`,
         pageSchema,
       );
-    },
-    onSuccess: (saved) => {
       queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
+    },
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
     },
   });
@@ -571,8 +775,15 @@ function EditorChrome({
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
             >
-              {pagePath(page.slug)}
+              {livePath}
             </Badge>
+            {!variant && (
+              <LanguageMenu
+                page={page}
+                current={language}
+                leave={() => autosave.save().catch(() => undefined)}
+              />
+            )}
           </span>
         }
         end={
@@ -604,11 +815,7 @@ function EditorChrome({
               page.status === "published" &&
               !sitePartSlugs.includes(page.slug) && (
                 <Button asChild variant="secondary">
-                  <a
-                    href={pagePath(page.slug)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
+                  <a href={livePath} target="_blank" rel="noreferrer">
                     View live
                   </a>
                 </Button>
@@ -662,7 +869,11 @@ function EditorChrome({
         </Canvas>
         {!preview && (
           <BreakpointContext.Provider value={viewportId}>
-            <StylePanel page={page} variant={!!variant} />
+            <StylePanel
+              page={page}
+              variant={!!variant}
+              translation={language}
+            />
           </BreakpointContext.Provider>
         )}
       </div>
@@ -750,19 +961,103 @@ function EditorChrome({
   );
 }
 
+function EditorError({ error, retry }: { error: Error; retry: () => void }) {
+  return (
+    <main
+      id="main-content"
+      className="grid h-dvh place-content-center gap-2.5 bg-panel"
+    >
+      <QueryError error={error} retry={retry} />
+      <Link to="/admin/pages">Back to pages</Link>
+    </main>
+  );
+}
+
+/** A translation in the editor: the page with the translation's draft. */
+function TranslationEditor({
+  page,
+  language,
+}: {
+  page: Page;
+  language: SiteLanguageCode;
+}) {
+  // Refetched on focus and every half minute, so a draft an agent saved
+  // shows up while the editor is open.
+  const translation = useQuery({
+    ...translationOptions(page.id, language),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: "always",
+  });
+  const { save } = useTranslationSave(page.id, language);
+  const persist = useCallback<Persist>(
+    async (content) => {
+      await save({ content });
+    },
+    [save],
+  );
+  // The draft on the canvas; a newer one remounts the editor with it.
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const latest = translation.data?.updatedAt ?? null;
+  if (latest && loaded === null) {
+    knowDraft(page.id, language, latest);
+    setLoaded(latest);
+  }
+  const newer =
+    latest !== null &&
+    loaded !== null &&
+    latest !== loaded &&
+    isNewerDraft(page.id, language, latest);
+  const reload = useCallback(() => {
+    if (!latest) return;
+    knowDraft(page.id, language, latest);
+    setLoaded(latest);
+  }, [page.id, language, latest]);
+  const mode = useMemo(
+    () => ({ language, persist, reload: newer ? reload : undefined }),
+    [language, persist, newer, reload],
+  );
+  if (translation.isPending) return <Loading />;
+  if (translation.isError)
+    return (
+      <EditorError
+        error={translation.error}
+        retry={() => translation.refetch()}
+      />
+    );
+  const { title, description, content, status, hasUnpublishedChanges } =
+    translation.data;
+  return (
+    <EditorShell
+      key={loaded ?? ""}
+      page={{
+        ...page,
+        title,
+        description,
+        content,
+        status,
+        hasUnpublishedChanges,
+        publishedAt: translation.data.publishedAt,
+        updatedAt: translation.data.updatedAt,
+      }}
+      translation={mode}
+    />
+  );
+}
+
 export default function PageEditor() {
   const { pageId } = useParams({ from: "/admin/pages/$pageId/edit" });
+  const { language } = useSearch({ from: "/admin/pages/$pageId/edit" });
   const page = useQuery(pageOptions(pageId));
   if (page.isPending) return <Loading />;
   if (page.isError)
+    return <EditorError error={page.error} retry={() => page.refetch()} />;
+  if (language)
     return (
-      <main
-        id="main-content"
-        className="grid h-dvh place-content-center gap-2.5 bg-panel"
-      >
-        <QueryError error={page.error} retry={() => page.refetch()} />
-        <Link to="/admin/pages">Back to pages</Link>
-      </main>
+      <TranslationEditor
+        key={`${pageId}:${language}`}
+        page={page.data}
+        language={language}
+      />
     );
   return <EditorShell key={pageId} page={page.data} />;
 }
@@ -771,9 +1066,11 @@ export default function PageEditor() {
 export function EditorShell({
   page,
   variant,
+  translation,
 }: {
   page: Page;
   variant?: VariantMode;
+  translation?: TranslationMode;
 }) {
   const changes = useRef<Changes | null>(null);
   return (
@@ -790,7 +1087,12 @@ export function EditorShell({
               changes.current?.(() => query.serialize())
             }
           >
-            <EditorChrome page={page} changes={changes} variant={variant} />
+            <EditorChrome
+              page={page}
+              changes={changes}
+              variant={variant}
+              translation={translation}
+            />
           </Editor>
         </SiteContext.Provider>
       </main>

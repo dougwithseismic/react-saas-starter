@@ -1,7 +1,7 @@
 /*
  * Admin → Site settings (PRD 33): the site's name and summary, how its links
- * look when shared, what search engines are told, and the old addresses of
- * renamed pages.
+ * look when shared, what search engines are told, the languages it's served
+ * in (PRD 54), and the old addresses of renamed pages.
  */
 import {
   type PageRedirect,
@@ -26,6 +26,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { formatDate } from "../billing/copy";
 import { redirectsOptions, siteKey, siteSettingsOptions } from "./queries";
+import { LanguagesCard } from "./site-languages";
 
 const fields = [
   "name",
@@ -374,6 +375,7 @@ export default function AdminSiteSettingsPage() {
             saved={settings.data}
           />
         )}
+        <LanguagesCard />
         <Redirects />
       </SettingsPage>
     </div>

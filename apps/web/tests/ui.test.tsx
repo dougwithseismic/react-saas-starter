@@ -52,6 +52,7 @@ describe("UI preferences storage", () => {
       theme: "dark",
       changelogSeen: null,
       checklistHidden: [],
+      siteLanguage: null,
     });
     useUiStore.getState().closeNavigation();
     useUiStore.getState().setCommandOpen(false);

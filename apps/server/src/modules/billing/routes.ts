@@ -116,10 +116,12 @@ export function billingRoutes(auth: Auth, billing: Billing) {
       }),
       async (c) => {
         const user = c.get("session").user;
+        const { plan, language } = c.req.valid("json");
         const url = await billing.startCheckout(
           c.req.valid("param").organizationId,
           { id: user.id, email: user.email },
-          c.req.valid("json").plan,
+          plan,
+          language,
         );
         return c.json({ url }, 200);
       },

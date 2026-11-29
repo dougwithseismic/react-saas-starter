@@ -12,6 +12,7 @@ import {
   useEditing,
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
+import { LanguageSwitcher } from "../kit/languages";
 import { Ticker } from "../kit/motion";
 import { SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
@@ -134,6 +135,7 @@ function SiteFooterView({
             className={`${cell} t-body flex items-center justify-between gap-4 border-t py-[30px] @max-[810px]/page:flex-col @max-[810px]/page:items-start`}
           >
             <EText path="copyright" as="p" />
+            <LanguageSwitcher />
             <EText path="credit" as="p" className="text-[#ffffffb3]" />
           </div>
         </div>

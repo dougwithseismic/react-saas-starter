@@ -101,6 +101,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_affiliate_applications",
     "decide_affiliate_application",
     "set_experiment_status",
+    "get_page_text",
+    "save_page_translation",
     "list_handbook_pages",
     "read_handbook_page",
     "search_handbook",
@@ -112,11 +114,104 @@ test("the starting tools are valid, and only the writers are off by default", ()
   assert.deepEqual(writers.sort(), [
     "create_experiment",
     "decide_affiliate_application",
+    "save_page_translation",
     "set_experiment_status",
     "show_variant_to_audience",
   ]);
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");
+});
+
+test("agents translate pages through two tools; the server calls no model", async () => {
+  const saved: unknown[][] = [];
+  const services = {
+    pages: {
+      languages: async () => ({ defaultLanguage: "en", languages: ["fr"] }),
+      list: async () => [
+        { id: "p1", slug: "pricing", title: "Pricing" },
+        { id: "h1", slug: "site-header", title: "Header" },
+      ],
+    },
+    translations: {
+      text: async () => ({
+        translation: null,
+        baseUpdatedAt: null,
+        fields: [
+          {
+            key: "@title",
+            label: "Page title",
+            text: "Pricing",
+            translated: null,
+          },
+        ],
+      }),
+      saveText: async (...args: unknown[]) => {
+        saved.push(args);
+        return { pageId: "p1", language: "fr", status: "draft" };
+      },
+    },
+  } as unknown as AgentToolServices;
+  const registry = createRegistry(startingTools(services));
+  const read = registry.get("get_page_text");
+  const save = registry.get("save_page_translation");
+  assert.ok(read && save);
+  assert.equal(read.audience, "admin");
+  assert.equal(read.annotations.readOnlyHint, true);
+  assert.equal(save.audience, "admin");
+  assert.equal(save.annotations.readOnlyHint, false);
+  const context = {
+    session: { user: { id: "admin-1" } },
+    headers: new Headers(),
+  } as never;
+  // By address, a language prefix allowed; the header needs its id.
+  const text = (await read.handler(
+    read.input.parse({ path: "/fr/pricing", language: "fr" }),
+    context,
+  )) as Record<string, unknown>;
+  assert.deepEqual(text.page, { id: "p1", title: "Pricing", path: "/pricing" });
+  assert.deepEqual(text.language, { code: "fr", name: "French" });
+  assert.deepEqual(text.siteLanguages, [{ code: "fr", name: "French" }]);
+  assert.equal(text.baseUpdatedAt, null);
+  assert.match(String(text.instructions), /brand/);
+  assert.equal(
+    (
+      (await read.handler(
+        read.input.parse({ pageId: "h1", language: "fr" }),
+        context,
+      )) as { page: { path: string | null } }
+    ).page.path,
+    null,
+  );
+  await assert.rejects(
+    read.handler(read.input.parse({ path: "/nope", language: "fr" }), context),
+    /no page at that address/,
+  );
+  assert.equal(read.input.safeParse({ language: "fr" }).success, false);
+  // Saving hands the fields and the concurrency token to the service, which
+  // writes the draft only.
+  const result = (await save.handler(
+    save.input.parse({
+      pageId: "p1",
+      language: "fr",
+      fields: [{ key: "@title", text: "Tarifs" }],
+      baseUpdatedAt: null,
+    }),
+    context,
+  )) as { message: string; editor: string };
+  assert.deepEqual(saved, [
+    ["admin-1", "p1", "fr", [{ key: "@title", text: "Tarifs" }], null],
+  ]);
+  assert.match(result.message, /Nothing is published/);
+  assert.equal(result.editor, "/admin/pages/p1/edit?language=fr");
+  assert.equal(
+    save.input.safeParse({
+      pageId: "p1",
+      language: "fr",
+      fields: [],
+      baseUpdatedAt: null,
+    }).success,
+    false,
+  );
 });
 
 test("audiences nest: admins can use user tools, users public ones", () => {

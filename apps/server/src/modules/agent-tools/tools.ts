@@ -9,10 +9,16 @@ import {
   pagePath,
   pageRuleAudiences,
   pageRuleCreateSchema,
+  pageTextInputSchema,
+  pageTranslationSaveSchema,
   planIds,
   plans,
+  siteLanguage,
   sitePartSlugs,
+  slugFromPath,
+  splitLanguage,
   toEventGoal,
+  translationInstructions,
   variantWriterInputSchema,
   variantWriterLimits,
 } from "@repo/contracts";
@@ -28,6 +34,7 @@ import {
 } from "../experiments/writer.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Pages } from "../pages/service.js";
+import type { PageTranslations } from "../pages/translations.js";
 import type { PageRules } from "../personalisation/service.js";
 import {
   type AgentTool,
@@ -44,6 +51,8 @@ export type AgentToolServices = {
   billing: Billing;
   experiments: Experiments;
   pages: Pages;
+  // Page translations (PRD 54): agents translate, the server calls no model.
+  translations: PageTranslations;
   pageRules: PageRules;
   // The handbook in `docs/handbook`; its tools answer 503 without one.
   handbook?: Handbook;
@@ -66,8 +75,20 @@ const id = (what: string) =>
  * calls the module's service with the caller's session, never the database.
  */
 export function startingTools(services: AgentToolServices): AgentTool[] {
-  const { auth, admin, affiliates, billing, experiments, pages, pageRules } =
-    services;
+  const {
+    auth,
+    admin,
+    affiliates,
+    billing,
+    experiments,
+    pages,
+    translations,
+    pageRules,
+  } = services;
+  const language = (code: string) => ({
+    code,
+    name: siteLanguage(code)?.name ?? code,
+  });
   const handbook = () => {
     if (!services.handbook)
       throw new AgentToolFailure(
@@ -294,6 +315,79 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
             409,
           );
         return written;
+      },
+    }),
+    // Translating the site (PRD 54): an agent reads a page's words and
+    // saves its translation into the language's draft.
+    defineTool({
+      name: "get_page_text",
+      title: "Get page text",
+      description:
+        "Returns a site page's words for translating into one of the site's other languages: every text field as key, label and text in the default language, with the existing translation's text where there is one, the translation's status and baseUpdatedAt to send back with save_page_translation. Find pages with list_site_pages; the header, footer and not-found page need their pageId.",
+      audience: "admin",
+      input: pageTextInputSchema,
+      annotations: readOnly,
+      async handler(input) {
+        const site = await pages.languages();
+        const all = await pages.list();
+        const slug = input.path
+          ? slugFromPath(splitLanguage(input.path, site.languages).path)
+          : null;
+        const page = all.find((entry) =>
+          input.pageId ? entry.id === input.pageId : entry.slug === slug,
+        );
+        if (!page)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            input.pageId
+              ? "There's no page with that id"
+              : "There's no page at that address",
+            404,
+          );
+        const text = await translations.text(page.id, input.language);
+        const addressed =
+          !sitePartSlugs.includes(page.slug) && page.slug !== notFoundSlug;
+        return {
+          page: {
+            id: page.id,
+            title: page.title,
+            path: addressed ? pagePath(page.slug) : null,
+          },
+          language: language(input.language),
+          defaultLanguage: language(site.defaultLanguage),
+          siteLanguages: site.languages.map(language),
+          translation: text.translation && {
+            status: text.translation.status,
+            hasUnpublishedChanges: text.translation.hasUnpublishedChanges,
+            updatedAt: text.translation.updatedAt,
+          },
+          baseUpdatedAt: text.baseUpdatedAt,
+          instructions: translationInstructions,
+          fields: text.fields,
+        };
+      },
+    }),
+    defineTool({
+      name: "save_page_translation",
+      title: "Save a page translation",
+      description:
+        "Saves translated text into a page's draft in one of the site's other languages, by the keys get_page_text returned, starting the translation if there's none. Only text changes: blocks, links and images stay as they are, and a field whose Markdown link or web addresses differ from the original's is refused. Never publishes: a person reviews and publishes it in the editor. Refused with CONFLICT when the draft changed since get_page_text (a person editing wins); read it again and retry.",
+      audience: "admin",
+      input: pageTranslationSaveSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        const translation = await translations.saveText(
+          session.user.id,
+          input.pageId,
+          input.language,
+          input.fields,
+          input.baseUpdatedAt,
+        );
+        return {
+          translation,
+          editor: `/admin/pages/${encodeURIComponent(input.pageId)}/edit?language=${input.language}`,
+          message: `Saved ${input.fields.length} field${input.fields.length === 1 ? "" : "s"} to the ${language(input.language).name} draft. Nothing is published until a person publishes it in the editor.`,
+        };
       },
     }),
     // The growth loop (PRD 51): draft a test, show a winner to an audience.

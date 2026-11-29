@@ -13,7 +13,10 @@ import {
   pageRedirectListSchema,
   pageRuleListSchema,
   pageSchema,
+  pageTranslationListSchema,
+  pageTranslationSchema,
   setupChecklistSchema,
+  siteLanguagesSchema,
   siteSettingsSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -129,6 +132,24 @@ export const pageOptions = (id: string) =>
       api(`/api/admin/pages/${encodeURIComponent(id)}`, pageSchema, signal),
   });
 
+/** A page's translations into the site's other languages (PRD 54). */
+export const translationsPath = (pageId: string) =>
+  `/api/admin/pages/${encodeURIComponent(pageId)}/translations`;
+export const translationsOptions = (pageId: string) =>
+  queryOptions({
+    queryKey: [...pagesKey, pageId, "translations"],
+    queryFn: ({ signal }) =>
+      api(translationsPath(pageId), pageTranslationListSchema, signal),
+  });
+export const translationPath = (pageId: string, language: string) =>
+  `${translationsPath(pageId)}/${encodeURIComponent(language)}`;
+export const translationOptions = (pageId: string, language: string) =>
+  queryOptions({
+    queryKey: [...pagesKey, pageId, "translations", language],
+    queryFn: ({ signal }) =>
+      api(translationPath(pageId, language), pageTranslationSchema, signal),
+  });
+
 export const handbookOptions = queryOptions({
   queryKey: [...adminKey, "handbook"],
   queryFn: ({ signal }) =>
@@ -168,4 +189,10 @@ export const redirectsOptions = queryOptions({
   queryKey: [...siteKey, "redirects"],
   queryFn: ({ signal }) =>
     api("/api/admin/site/redirects", pageRedirectListSchema, signal),
+});
+/** The site's default and other languages (PRD 54). */
+export const siteLanguagesOptions = queryOptions({
+  queryKey: [...siteKey, "languages"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/languages", siteLanguagesSchema, signal),
 });

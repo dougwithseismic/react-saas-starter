@@ -36,6 +36,7 @@ import { post, remove } from "../../lib/api";
 import { formatDate } from "../billing/copy";
 import { PageAudiences } from "../experiments/audience-rules";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
+import { PageTranslations } from "./page-translations";
 import { adminKey, pageRulesOptions, pagesKey, pagesOptions } from "./queries";
 
 export function slugify(title: string) {
@@ -203,6 +204,7 @@ function PageInspector({
         </Fact>
       </PanelSection>
       <PageAudiencesSection pageId={page.id} />
+      <PageTranslations page={page} />
       <PanelSection title="Actions">
         <div className="grid gap-2.5 pl-2.5">
           <Button asChild>

@@ -47,7 +47,7 @@ still resolve, so losing the keys doesn't drop paying organisations to Free.
 | Route | Who | What |
 | --- | --- | --- |
 | `GET /api/organizations/{organizationId}/billing` | any member | plan, entitlements, subscription, `canManage`, `purchasable` |
-| `POST .../billing/checkout` `{ plan }` | owner, admin | a Stripe Checkout URL; 409 if a subscription is open |
+| `POST .../billing/checkout` `{ plan, language? }` | owner, admin | a Stripe Checkout URL; 409 if a subscription is open |
 | `POST .../billing/portal` | owner, admin | a Customer Portal URL; 409 with no Stripe customer yet |
 | `GET .../billing/invoices` | owner, admin | recent invoices from Stripe |
 | `POST /api/billing/webhook` | Stripe | signed events |
@@ -59,6 +59,12 @@ customer (stored in `billing_customers`), then creates a subscription Checkout S
 `organizationId`, `userId` and `plan` in its metadata. It returns to
 `/organisations/<id>/billing?checkout=success` or `?checkout=cancelled`. After success the page
 polls every 2 seconds for up to a minute until the webhook has recorded the plan.
+
+Checkout opens in the visitor's language (PRD 54). The language of the last translated site
+page a visitor read (`siteLanguage` in the UI store; a default-language page clears it) goes with
+the checkout request as `language`; `stripeLocale` maps it to a Stripe locale (`fr`, `pt-BR`, ...) and the gateway passes
+it as the session's `locale`. With no language, or one Stripe doesn't know, the locale is `auto`
+and Stripe follows the browser. The Customer Portal isn't localised.
 
 **The webhook is the only writer of subscription state.** `receiveWebhook` verifies the
 signature on the raw body with the Stripe SDK. `applyStripeEvent` in `webhook.ts` then runs one
@@ -164,7 +170,10 @@ admins of the active organisation a failed-payment banner on other pages.
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server test` adds
   `tests/integration/billing.test.ts`. It fakes `BillingGateway`, loads fixtures from
   `tests/fixtures/stripe` and signs them with HMAC-SHA256 (`t=<ts>,v1=<digest>`), then checks
-  checkout, redelivery, failed payment, cancellation, stale events and member access.
+  checkout (with the locale for a visitor's language), redelivery, failed payment,
+  cancellation, stale events and member access.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts`: the gateway sends
+  the locale to a fake Stripe client, or `auto`.
 - `pnpm --filter @repo/web exec vitest run tests/billing.test.tsx` and
   `pnpm --filter @repo/web exec playwright test tests/e2e/billing.spec.ts`.
 - Against Stripe test mode: `stripe listen --forward-to localhost:4301/api/billing/webhook`,

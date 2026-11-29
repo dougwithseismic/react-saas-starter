@@ -147,6 +147,42 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/redirects",
     action: "site.redirect_removed",
   },
+  // Localised pages (PRD 54). The language is in the path.
+  {
+    method: "PUT",
+    path: "/api/admin/site/languages",
+    action: "site.languages_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/translations",
+    action: "page.translation_created",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/pages/{pageId}/translations/{language}",
+    action: "page.translation_updated",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/translations/{language}/publish",
+    action: "page.translation_published",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/translations/{language}/unpublish",
+    action: "page.translation_unpublished",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/pages/{pageId}/translations/{language}",
+    action: "page.translation_deleted",
+    target: { type: "page", param: "pageId" },
+  },
   // Admin alerts (PRD 48).
   {
     method: "PUT",

@@ -155,11 +155,11 @@ export function createApp(
         app.request(path, { headers: { Accept: "application/json" } }),
       ),
   });
-  const pages = createPages(db);
+  const siteSettings = createSiteSettings(db);
+  const pages = createPages(db, { languages: () => siteSettings.current() });
   const published = publishedPages(pages);
   const answers = createAnswers(db);
   const redirects = publishedRedirects([pages, answers]);
-  const siteSettings = createSiteSettings(db);
   const site = siteInfo(published, siteSettings);
   const clearRendered: MiddlewareHandler = async (c, next) => {
     await next();

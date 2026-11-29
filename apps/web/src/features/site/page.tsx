@@ -5,6 +5,7 @@
  */
 import { Editor, Frame } from "@craftjs/core";
 import {
+  languageTag,
   type NavMode,
   opensAdmin,
   type PageContent,
@@ -12,7 +13,8 @@ import {
 } from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
+import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
 import {
   assignOptions,
@@ -49,6 +51,10 @@ function NoSite() {
   );
 }
 
+// `<html lang>` as the template has it, read once before a site page first
+// changes it (a server-rendered translation keeps it in data-template-lang).
+let templateLang: string | undefined;
+
 export default function SiteView(): ReactNode {
   const pathname: string = useRouterState({
     select: (state) => state.location.pathname,
@@ -81,23 +87,46 @@ export default function SiteView(): ReactNode {
   );
   const session = useQuery(sessionOptions);
   const admin = opensAdmin(session.data?.user.role);
+  // The page's language (PRD 54): `<html lang>` for the browser and screen
+  // readers. A translation is remembered so checkout opens in it; the
+  // default language clears it, so Stripe picks from the browser.
+  const language = data?.language;
+  const languages = data?.missing ? undefined : data?.alternates;
+  const translated = !!languages?.some(
+    (alternate) => alternate.language === language && !alternate.isDefault,
+  );
+  const setSiteLanguage = useUiStore((state) => state.setSiteLanguage);
+  useEffect(() => {
+    if (!data || data.missing) return;
+    setSiteLanguage(translated && language ? language : null);
+  }, [data, translated, language, setSiteLanguage]);
+  useEffect(() => {
+    if (!language) return;
+    const root = document.documentElement;
+    templateLang ??= root.dataset.templateLang ?? root.lang;
+    root.lang = languageTag(language);
+    return () => {
+      // The app's own pages go back to the template's language.
+      root.lang = templateLang ?? "";
+    };
+  }, [language]);
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   const site = (
     <ExperimentContext.Provider value={variants}>
       {data.header && (
-        <SiteContext.Provider value={{ nav, part: true }}>
+        <SiteContext.Provider value={{ nav, part: true, languages, language }}>
           <Content
-            key={`header-${data.header.publishedAt}`}
+            key={`header-${language ?? ""}-${data.header.publishedAt}`}
             content={data.header.content}
           />
         </SiteContext.Provider>
       )}
-      <SiteContext.Provider value={{ nav, part: false }}>
+      <SiteContext.Provider value={{ nav, part: false, languages, language }}>
         <main id="main-content">
           <Content
-            key={`${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
+            key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
             content={withoutSitePartBlocks(
               pageVariant?.content ?? audience?.content ?? data.page.content,
             )}
@@ -105,9 +134,9 @@ export default function SiteView(): ReactNode {
         </main>
       </SiteContext.Provider>
       {data.footer && (
-        <SiteContext.Provider value={{ nav, part: true }}>
+        <SiteContext.Provider value={{ nav, part: true, languages, language }}>
           <Content
-            key={`footer-${data.footer.publishedAt}`}
+            key={`footer-${language ?? ""}-${data.footer.publishedAt}`}
             content={data.footer.content}
           />
         </SiteContext.Provider>
@@ -115,8 +144,9 @@ export default function SiteView(): ReactNode {
     </ExperimentContext.Provider>
   );
   // A variant preview shows the page as that variant's visitors see it;
-  // the editing tools would edit the page itself, not the variant.
-  if (!admin || previewFromSearch(search)) return site;
+  // the editing tools would edit the page itself, not the variant. A
+  // translation is edited in the full editor, not in place.
+  if (!admin || previewFromSearch(search) || translated) return site;
   return (
     <Suspense fallback={site}>
       <LiveSite key={pathname} data={data} nav={nav}>

@@ -256,6 +256,8 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       trialDays: 14,
       successUrl: `http://localhost:4300/organisations/${org.id}/billing?checkout=success`,
       cancelUrl: `http://localhost:4300/organisations/${org.id}/billing?checkout=cancelled`,
+      // No language sent (a default-language page): Stripe chooses ("auto").
+      locale: undefined,
     });
     assert.ok(
       captured.some(
@@ -420,6 +422,25 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
     );
     assert.equal(customers.length, 1);
     assert.equal(checkouts[1]?.trialDays, 0);
+
+    // A visitor reading the site in French gets Checkout in French (PRD 54);
+    // a language Stripe doesn't know lets Stripe choose.
+    for (const [language, locale] of [
+      ["fr", "fr"],
+      ["pt-br", "pt-BR"],
+      ["xx", undefined],
+    ] as const) {
+      assert.equal(
+        (
+          await call(`${billingPath}/checkout`, owner.cookie, {
+            plan: "team",
+            language,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(checkouts.at(-1)?.locale, locale, language);
+    }
 
     // Events for a customer the app does not know are recorded and skipped.
     const stranger = JSON.parse(subscriptionCreated);

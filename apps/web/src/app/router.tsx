@@ -164,6 +164,7 @@ const InvitationPage = lazy(
 const OrganisationsPage = lazy(() => import("../features/organisations/page"));
 
 import { analyticsSearch } from "../features/analytics/queries";
+import { pageEditorSearch } from "../features/editor/search";
 import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
 import { organisationSearch } from "../features/organisations/search";
 import { AppShell } from "../features/shell/app-shell";
@@ -697,6 +698,7 @@ const affiliateAdmin = createRoute({
 const pageEditor = createRoute({
   getParentRoute: () => root,
   path: "/admin/pages/$pageId/edit",
+  validateSearch: (search) => pageEditorSearch.parse(search),
   component: () => (
     <AdminGate>
       <PageEditor />

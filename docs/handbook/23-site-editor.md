@@ -16,7 +16,8 @@ Admins can:
 - install the site template in one click (Admin → Pages → Install site template);
 - create a new page, build it from layers and blocks and publish it at its own address;
 - edit a page in the full-window editor, or in place on the live page;
-- keep working on a draft while visitors see the last published version.
+- keep working on a draft while visitors see the last published version;
+- translate a page into the site's other languages and publish each one at `/<lang>/…`.
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
 in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
@@ -255,6 +256,46 @@ so links point at real pages. Two ways to load it:
   reinstalls every template slug in the `DATABASE_URL` database. Edits to template pages are
   lost; other pages are kept. For development only.
 
+**Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
+Languages): a default language, which keeps today's addresses, and up to 20 others from
+`siteLanguages` (`packages/contracts/src/languages.ts`, every one a Stripe Checkout locale). They
+live on the `site_settings` row (`default_language`, `languages`, migration
+`0029_localised-pages.sql`). A translation is a row in `page_translations`, keyed by page and
+language and deleted with its page, holding its own title, description, draft `content` and
+`published` copy, exactly like a page. It starts as a copy of the page's draft and is edited in the
+same full editor (`/admin/pages/{id}/edit?language=fr`), which saves and publishes the
+translation instead of the page; its address follows the page's slug. Translations are made and
+published from the page's inspector (Admin → Pages → Languages) or the editor's language menu in
+the top bar.
+
+Public addresses: `GET /api/pages?path=/fr/pricing` splits off an enabled language
+(`splitLanguage`) and answers the published French copy, with the header and footer in French
+when they are translated (otherwise the default ones). The answer carries `language`, `path` and,
+when the page is published in more than one language, `alternates`. A missing or draft
+translation is a 404; there is no fallback to the default language. Translations never run
+experiments or audience content, and on-page editing is off on them (use the full editor).
+`SiteView` sets `<html lang>` (and puts the template's own `lang` back when it unmounts; the
+server keeps it as `data-template-lang`), remembers the language for checkout only on a
+translated page (a default-language page clears it, so Checkout picks the visitor's own), and the
+footer's `LanguageSwitcher` (`features/site/kit/languages.tsx`) lists the page's languages when
+there are two or more. Removing a language hides its translations but keeps them; adding it back
+brings them back. A page's slug can't start with an enabled language code, and a language can't
+be added while a page, or an old address that redirects, lives at its code (all 409).
+
+**Translate with an agent.** The server calls no model. A connected agent (Claude Code, a
+desktop assistant) translates through two admin agent tools (handbook 32): `get_page_text` reads a
+page's words field by field (`textFields` in `packages/contracts/src/text-fields.ts`: text props
+keyed `<node id>:<prop path>`, never links, images, names, prices or settings, plus `@title` and
+`@description`), with the translation's current text, its status, `baseUpdatedAt` and short
+instructions; `save_page_translation` puts the answers back at the same keys in the draft
+(`translations.saveText`). It refuses keys that aren't in the page, a field whose Markdown link or
+image addresses differ from the original (naming the fields), and answers 409 `CONFLICT` when the
+translation changed since `baseUpdatedAt`. It never publishes, and it's off until an admin turns
+it on (or to Approval) in Admin → Agents. On a translation, the Style panel (nothing selected)
+shows "Translate with an agent": the tool's mode, a prompt to copy and the `claude mcp add`
+command. The editor reloads to pick up an agent's draft when it has no unsaved edits of its own
+(it checks every 30 seconds and on focus). Translating by hand always works.
+
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
@@ -278,6 +319,11 @@ so links point at real pages. Two ways to load it:
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `glyph.tsx`, `social.tsx`, `site.css`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.
 - `apps/web/src/features/admin/pages.tsx`: Admin → Pages list, new page dialog, inspector, template install.
+- `packages/contracts/src/languages.ts`: `siteLanguages`, `languageTag`, `stripeLocale`, `localisedPath`, `splitLanguage`, `ogLocale`, `pageAlternates`, `hreflangLinks`, the languages and translation DTOs, `translationLimits`, `translationInstructions`.
+- `packages/contracts/src/text-fields.ts`: `textFields`, `setTextAt`, `isText`, `linkTargets`, `sameLinks`, shared by translations and the variant writer.
+- `packages/db/src/schema/pages.ts`: `pageTranslations` and the site settings' language columns.
+- `apps/server/src/modules/pages/translations.ts` (`createPageTranslations`), and `translation-routes.ts` (`/api/admin/pages/{id}/translations/*`); the agent tools are `get_page_text` and `save_page_translation` in `modules/agent-tools/tools.ts`.
+- `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=`).
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
 
 ## Change it
@@ -372,6 +418,23 @@ Use this when a section is plain layout, so editors can select and restyle its p
 5. For layout changes (inserting blocks, moving layers, per-breakpoint styles), use the full
    editor from the toolbar's "Open in the full editor" button.
 
+### Translate a page
+
+1. Admin → Site settings → Languages: add a language, for example French. It's served at `/fr/…`.
+2. Admin → Pages, select a published page, and click Translate next to French in Languages. The
+   editor opens on a French copy of the page's draft (the top bar shows `/fr/<slug>` and a
+   language menu).
+3. Double-click text to translate it, or let an agent do it: turn on `save_page_translation` in
+   Admin → Agents, connect the agent with the command in the Style panel's "Translate with an
+   agent", and paste the prompt. Change the title and description in Details; they set the
+   French head.
+4. Click Publish. `/fr/<slug>` now serves it, the footer shows the language switcher, both
+   languages carry hreflang tags, and the sitemap lists it. Unpublish or delete it from the
+   inspector's "More" menu.
+
+To translate the header and footer, translate the `site-header` and `site-footer` pages the same
+way; until then translated pages use the default ones. The home page is served at `/fr`.
+
 ### Write variants with AI
 
 The full editor can rewrite a section's text and turn the section into a split test in one go.
@@ -420,6 +483,10 @@ generations an hour.
   `site-footer`. The Insert tab doesn't offer them, and public rendering drops any saved into a
   page body (`withoutSitePartBlocks`).
 - Installing the template never overwrites. `site:reset` does; never run it against production.
+- Translations follow the page rules: visitors only get a translation's `published` copy, and
+  only for languages the site currently offers. Translation routes go through `requireAdmin`
+  and each write has an audit rule. Agents only ever write a translation's draft, at keys the page
+  already has, with its link addresses unchanged; never add a server-side model call for it.
 - Keep site tokens in `site.css` and admin tokens in `packages/ui/src/tokens.css`. Blocks hold
   content and layout, not data fetching or auth. A block that shows live data (`ChangelogFeed`)
   reads it through its feature's query options, never a fetch of its own.
@@ -437,6 +504,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
 pnpm --filter @repo/web exec vitest run tests/article.test.tsx
+pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/translations.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-languages.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/languages.spec.ts
 pnpm --filter @repo/server site:reset
 ```
 
@@ -454,6 +525,20 @@ pnpm --filter @repo/server site:reset
   tools when the server refuses. Stub `/api/admin/pages` and `/api/admin/pages/{id}` for the
   editors and on-page editing. Stub public pages with
   `page.route((url) => url.pathname === "/api/pages", ...)`.
+- `apps/server/tests/unit/languages.test.ts`: the text-field walker and `setTextAt`, the link
+  guard, hreflang in the head and sitemap, `og:locale`, `<html lang>`, and Checkout's locale with
+  a fake Stripe client. `agent-tools.test.ts` covers the two translation tools' shape.
+- `apps/server/tests/integration/translations.test.ts` (needs `TEST_DATABASE_URL`): languages
+  and translations are admin only, slug and language clashes, create, edit, publish, unpublish
+  and delete, the public `/fr/…` answer and its alternates, the sitemap, the redirect clash,
+  the agent flow (unknown keys, moved links, a stale `baseUpdatedAt`, draft only, Approval mode)
+  and the audit rows.
+- `apps/web/tests/ssr-languages.test.tsx`: the real render bundle on `/fr/pricing` gives
+  `lang`, canonical, hreflang with x-default and the switcher.
+- `apps/web/tests/e2e/languages.spec.ts`: adding a language, translating a page by hand in the
+  editor and publishing it, the "Translate with an agent" panel and its copy buttons, a public
+  `/fr/` page's `lang` and hreflang, the switcher, the checkout language only from a translated
+  page, and no switcher with one language.
 - `apps/web/tests/e2e/site-nav.spec.ts`: the template's header opens a mega menu on hover,
   switches menus, closes on Escape and opens from the keyboard on desktop; on phones the
   drawer folds a menu open.

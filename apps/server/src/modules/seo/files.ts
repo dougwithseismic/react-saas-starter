@@ -19,6 +19,11 @@ export type SeoEntry = {
   lastmod: string;
   /** The entry's words, for llms-full.txt. */
   text?: string;
+  /**
+   * The same page in every language it's published in, this one included
+   * (PRD 54). `hreflang` is a BCP 47 tag or "x-default".
+   */
+  alternates?: { hreflang: string; path: string }[];
 };
 /** A kind of public content that belongs in the sitemap and llms files. */
 export type SeoSource = { name: string; entries: () => Promise<SeoEntry[]> };
@@ -54,13 +59,23 @@ export function robotsTxt(origin: string, identity: SiteIdentity) {
 }
 
 export function sitemapXml(origin: string, entries: SeoEntry[]) {
+  const url = (path: string) => escapeHtml(absoluteUrl(origin, path));
   const urls = entries
-    .map(
-      (entry) =>
-        `  <url><loc>${escapeHtml(absoluteUrl(origin, entry.path))}</loc><lastmod>${entry.lastmod.slice(0, 10)}</lastmod></url>`,
-    )
+    .map((entry) => {
+      // Each language of a page lists every language, itself included.
+      const links = (entry.alternates ?? [])
+        .map(
+          (alternate) =>
+            `<xhtml:link rel="alternate" hreflang="${escapeHtml(alternate.hreflang)}" href="${url(alternate.path)}"/>`,
+        )
+        .join("");
+      return `  <url><loc>${url(entry.path)}</loc><lastmod>${entry.lastmod.slice(0, 10)}</lastmod>${links}</url>`;
+    })
     .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+  const xhtml = entries.some((entry) => entry.alternates?.length)
+    ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"'
+    : "";
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${xhtml}>\n${urls}\n</urlset>\n`;
 }
 
 /** The llmstxt.org format: name, summary, then a linked list of pages. */

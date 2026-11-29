@@ -1,4 +1,6 @@
 import {
+  defaultSiteLanguages,
+  localisedPath,
   notFoundSlug,
   type Page,
   type PageContent,
@@ -7,8 +9,11 @@ import {
   type PageSummary,
   type PageUpdate,
   type PublicPage,
+  pageAlternates,
   pagePath,
+  type SiteLanguagesInput,
   type SitePage,
+  siteLanguage,
   sitePartSlugs,
   siteParts,
   siteTemplate,
@@ -16,7 +21,18 @@ import {
   storiesAwaitingApproval,
   templateContent,
 } from "@repo/contracts";
-import { type Database, desc, eq, inArray, schema } from "@repo/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  like,
+  or,
+  type SQL,
+  schema,
+} from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { runningExperimentIds } from "../experiments/service.js";
 
@@ -25,14 +41,59 @@ type Row = typeof schema.pages.$inferSelect;
 const notFound = () =>
   new HTTPException(404, { message: "That page doesn't exist" });
 
+type Published = NonNullable<Row["published"]>;
+type Draft = {
+  title: string;
+  description: string;
+  content: Record<string, unknown>;
+  published: Published | null;
+  publishedAt: Date | null;
+  updatedAt: Date;
+};
+
+/**
+ * Whether a page (or a translation, PRD 54) is published, and whether its
+ * draft has changed since.
+ */
+export function draftState(row: Draft) {
+  return {
+    status: row.published ? ("published" as const) : ("draft" as const),
+    hasUnpublishedChanges:
+      !row.publishedAt || row.updatedAt.getTime() > row.publishedAt.getTime(),
+  };
+}
+
+/** A case study goes public only once its client has said yes. */
+export function assertStoriesApproved(content: unknown) {
+  const waiting = storiesAwaitingApproval(content as PageContent);
+  if (waiting > 0)
+    throw new HTTPException(409, {
+      message:
+        waiting === 1
+          ? "The case study on this page isn't approved by its client yet. Turn on Client approved in its settings once they've agreed."
+          : `${waiting} case studies on this page aren't approved by their clients yet. Turn on Client approved in each one's settings once they've agreed.`,
+    });
+}
+
+/** The draft as visitors will see it, published now. */
+export function publishedCopy(row: Draft, now: Date) {
+  return {
+    published: {
+      title: row.title,
+      description: row.description,
+      content: row.content,
+    },
+    // Never earlier than the last edit, so the draft reads as published.
+    publishedAt: new Date(Math.max(now.getTime(), row.updatedAt.getTime())),
+  };
+}
+
 function summary(row: Row): PageSummary {
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
-    status: row.published ? "published" : "draft",
-    hasUnpublishedChanges:
-      !row.publishedAt || row.updatedAt.getTime() > row.publishedAt.getTime(),
+    ...draftState(row),
     publishedAt: row.publishedAt?.toISOString() ?? null,
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
@@ -77,14 +138,36 @@ function publicPage(row: Row): PublicPage {
   };
 }
 
-export function createPages(db: Database, now: () => Date = () => new Date()) {
-  const { pages, pageRedirects } = schema;
+export function createPages(
+  db: Database,
+  {
+    languages = async () => defaultSiteLanguages,
+    now = () => new Date(),
+  }: {
+    /** The site's languages (PRD 54), from Site settings. */
+    languages?: () => Promise<SiteLanguagesInput>;
+    now?: () => Date;
+  } = {},
+) {
+  const { pages, pageRedirects, pageTranslations } = schema;
+  // The site's other languages own their prefixes: no page address may
+  // start with one.
+  async function checkLanguagePrefix(slug: string | undefined) {
+    if (!slug) return;
+    const first = slug.split("/")[0] ?? "";
+    if (!(await languages()).languages.includes(first as never)) return;
+    throw new HTTPException(409, {
+      message: `/${first} is where the ${siteLanguage(first)?.name ?? first} pages live. Choose another address.`,
+    });
+  }
   async function find(id: string) {
     const [row] = await db.select().from(pages).where(eq(pages.id, id));
     if (!row) throw notFound();
     return row;
   }
   return {
+    /** The site's languages, as Site settings has them. */
+    languages,
     async list() {
       const rows = await db
         .select()
@@ -96,6 +179,7 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
       return detail(await find(id));
     },
     async create(actorId: string, input: PageCreate) {
+      await checkLanguagePrefix(input.slug);
       const at = now();
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {
@@ -121,6 +205,7 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
       return detail(row);
     },
     async update(actorId: string, id: string, input: PageUpdate) {
+      await checkLanguagePrefix(input.slug);
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
@@ -211,29 +296,10 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
     // Visitors see the draft as it is now; later edits stay in the draft.
     async publish(actorId: string, id: string) {
       const current = await find(id);
-      // A case study goes public only once its client has said yes.
-      const waiting = storiesAwaitingApproval(current.content as PageContent);
-      if (waiting > 0)
-        throw new HTTPException(409, {
-          message:
-            waiting === 1
-              ? "The case study on this page isn't approved by its client yet. Turn on Client approved in its settings once they've agreed."
-              : `${waiting} case studies on this page aren't approved by their clients yet. Turn on Client approved in each one's settings once they've agreed.`,
-        });
+      assertStoriesApproved(current.content);
       const [row] = await db
         .update(pages)
-        .set({
-          published: {
-            title: current.title,
-            description: current.description,
-            content: current.content,
-          },
-          // Never earlier than the last edit, so the draft reads as published.
-          publishedAt: new Date(
-            Math.max(now().getTime(), current.updatedAt.getTime()),
-          ),
-          updatedBy: actorId,
-        })
+        .set({ ...publishedCopy(current, now()), updatedBy: actorId })
         .where(eq(pages.id, id))
         .returning();
       if (!row) throw notFound();
@@ -255,12 +321,56 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
         .returning({ id: pages.id });
       if (!row) throw notFound();
     },
+    /** A page whose address is one of these codes or starts with one. */
+    async pageUnder(prefixes: string[]) {
+      if (prefixes.length === 0) return null;
+      const [row] = await db
+        .select({ slug: pages.slug, title: pages.title })
+        .from(pages)
+        .where(
+          or(
+            ...prefixes.flatMap((prefix): SQL[] => [
+              eq(pages.slug, prefix),
+              like(pages.slug, `${prefix}/%`),
+            ]),
+          ),
+        )
+        .orderBy(pages.slug)
+        .limit(1);
+      return row ?? null;
+    },
     /**
      * Every published page with an address of its own (not the header,
-     * footer or not-found page), for the sitemap and the llms files.
+     * footer or not-found page), for the sitemap and the llms files, with
+     * its published translations into the site's languages (PRD 54).
      */
     async publishedPages() {
-      const rows = await db.select().from(pages);
+      const site = await languages();
+      const [rows, copies] = await Promise.all([
+        db.select().from(pages),
+        site.languages.length === 0
+          ? []
+          : db
+              .select({
+                pageId: pageTranslations.pageId,
+                language: pageTranslations.language,
+                published: pageTranslations.published,
+                publishedAt: pageTranslations.publishedAt,
+              })
+              .from(pageTranslations)
+              .where(
+                and(
+                  inArray(pageTranslations.language, site.languages),
+                  isNotNull(pageTranslations.publishedAt),
+                ),
+              ),
+      ]);
+      const byPage = new Map<string, typeof copies>();
+      for (const copy of copies)
+        if (copy.published)
+          byPage.set(copy.pageId, [...(byPage.get(copy.pageId) ?? []), copy]);
+      const order = (language: string) =>
+        site.languages.indexOf(language as never);
       return rows
         .filter(
           (row) =>
@@ -269,28 +379,127 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
             !sitePartSlugs.includes(row.slug) &&
             row.slug !== notFoundSlug,
         )
-        .map((row) => ({
-          ...publicPage(row),
-          updatedAt: (row.publishedAt as Date).toISOString(),
-        }))
+        .map((row) => {
+          const translations = (byPage.get(row.id) ?? [])
+            .sort((a, b) => order(a.language) - order(b.language))
+            .map((copy) => ({
+              language: copy.language,
+              title: (copy.published as Published).title,
+              description: (copy.published as Published).description,
+              content: (copy.published as Published).content as PageContent,
+              updatedAt: (copy.publishedAt as Date).toISOString(),
+            }));
+          return {
+            ...publicPage(row),
+            updatedAt: (row.publishedAt as Date).toISOString(),
+            translations,
+            alternates: pageAlternates(
+              row.slug,
+              site.defaultLanguage,
+              translations.map((copy) => copy.language),
+            ),
+          };
+        })
         .sort((a, b) => a.slug.localeCompare(b.slug));
     },
-    /** A published page with the site's shared header and footer. */
-    async site(slug: string): Promise<SitePage> {
+    /**
+     * A published page with the site's shared header and footer. With a
+     * language (PRD 54), the page's published translation into it, and the
+     * header and footer's where they have one.
+     */
+    async site(
+      slug: string,
+      { language = null }: { language?: string | null } = {},
+    ): Promise<SitePage> {
       if (slug === siteParts.header || slug === siteParts.footer)
         throw notFound();
-      const rows = await db
-        .select()
-        .from(pages)
-        .where(inArray(pages.slug, [slug, siteParts.header, siteParts.footer]));
+      const [rows, site] = await Promise.all([
+        db
+          .select()
+          .from(pages)
+          .where(
+            inArray(pages.slug, [slug, siteParts.header, siteParts.footer]),
+          ),
+        languages(),
+      ]);
       const find = (wanted: string) =>
         rows.find((row) => row.slug === wanted && row.published);
       const page = find(slug);
       if (!page) throw notFound();
+      if (language && !site.languages.includes(language as never))
+        throw notFound();
+      const addressed = !sitePartSlugs.includes(slug) && slug !== notFoundSlug;
+      const published = isNotNull(pageTranslations.publishedAt);
+      const [translated, copies] = await Promise.all([
+        // The languages the page is published in, for the switcher.
+        addressed && site.languages.length > 0
+          ? db
+              .select({ language: pageTranslations.language })
+              .from(pageTranslations)
+              .where(
+                and(
+                  eq(pageTranslations.pageId, page.id),
+                  inArray(pageTranslations.language, site.languages),
+                  published,
+                ),
+              )
+          : [],
+        // This language's copies of the page, header and footer.
+        language
+          ? db
+              .select({
+                pageId: pageTranslations.pageId,
+                published: pageTranslations.published,
+                publishedAt: pageTranslations.publishedAt,
+              })
+              .from(pageTranslations)
+              .where(
+                and(
+                  inArray(
+                    pageTranslations.pageId,
+                    rows.map((row) => row.id),
+                  ),
+                  eq(pageTranslations.language, language),
+                  published,
+                ),
+              )
+          : [],
+      ]);
+      const inLanguage = (row: Row) => {
+        const copy = copies.find((item) => item.pageId === row.id);
+        return copy?.published ? { ...row, ...copy } : null;
+      };
+      const shown = language ? inLanguage(page) : page;
+      if (!shown) throw notFound();
       const header = find(siteParts.header);
       const footer = find(siteParts.footer);
+      // Every language the page is published in, when there's more than one.
+      const alternates = pageAlternates(
+        slug,
+        site.defaultLanguage,
+        site.languages.filter((code) =>
+          translated.some((row) => row.language === code),
+        ),
+      );
+      const localised = {
+        language: language ?? site.defaultLanguage,
+        path: localisedPath(language, slug),
+        ...(alternates.length > 1 ? { alternates } : {}),
+      };
+      // A translated page is never in a test or shown to an audience: its
+      // variants would be in the default language.
+      if (language)
+        return {
+          page: publicPage(shown),
+          header: header ? publicPage(inLanguage(header) ?? header) : null,
+          footer: footer ? publicPage(inLanguage(footer) ?? footer) : null,
+          experiments: [],
+          personalised: false,
+          ...localised,
+        };
       return {
-        page: publicPage(page),
+        ...localised,
+        page: publicPage(shown),
         header: header ? publicPage(header) : null,
         footer: footer ? publicPage(footer) : null,
         // Ids only, so the response stays the same for every visitor.

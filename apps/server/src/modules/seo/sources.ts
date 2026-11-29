@@ -1,8 +1,11 @@
 import {
   homeSlug,
+  hreflangLinks,
+  localisedPath,
   type PublicSite,
   pagePath,
   pageText,
+  type SiteSettingsInput,
   siteDefaults,
   toolPagePath,
   toolPages,
@@ -11,7 +14,6 @@ import {
 } from "@repo/contracts";
 import type { Pages } from "../pages/service.js";
 import type { SeoSource, SiteIdentity } from "./files.js";
-import type { SiteSettingsStore } from "./settings.js";
 
 /**
  * Published pages, read once for every file and request within ten seconds,
@@ -68,19 +70,38 @@ export function publishedRedirects(
   return Object.assign(find, { clear });
 }
 
-/** Published site pages, for the sitemap and llms files. */
+/**
+ * Published site pages, for the sitemap and llms files, with each page's
+ * published translations into the site's languages (PRD 54) as entries of
+ * their own, every language listing the others for hreflang.
+ */
 export function pagesSource(published: Published): SeoSource {
   return {
     name: "pages",
     async entries() {
       const list = await published();
-      return list.map((page) => ({
-        path: pagePath(page.slug),
-        title: page.title,
-        description: page.description,
-        lastmod: page.updatedAt,
-        text: pageText(page.content),
-      }));
+      return list.flatMap((page) => {
+        const links = hreflangLinks(page.alternates);
+        const alternates = links.length > 0 ? links : undefined;
+        return [
+          {
+            path: pagePath(page.slug),
+            title: page.title,
+            description: page.description,
+            lastmod: page.updatedAt,
+            text: pageText(page.content),
+            alternates,
+          },
+          ...(page.translations ?? []).map((copy) => ({
+            path: localisedPath(copy.language, page.slug),
+            title: copy.title,
+            description: copy.description,
+            lastmod: copy.updatedAt,
+            text: pageText(copy.content),
+            alternates,
+          })),
+        ];
+      });
     },
   };
 }
@@ -114,7 +135,7 @@ export function toolsSource(): SeoSource {
  */
 export function siteInfo(
   published: () => ReturnType<Published>,
-  settings?: Pick<SiteSettingsStore, "current">,
+  settings?: { current(): Promise<SiteSettingsInput> },
 ) {
   async function resolve() {
     const [list, saved] = await Promise.all([published(), settings?.current()]);
