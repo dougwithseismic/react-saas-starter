@@ -71,8 +71,8 @@ export function apiRoutes(
     audit = createAudit(db),
     siteSettings = createSiteSettings(db),
     site = siteInfo(publishedPages(pages), siteSettings),
-    redirects = publishedRedirects(pages),
     answers = createAnswers(db),
+    redirects = publishedRedirects([pages, answers]),
     audience = createAudience(db, env, { logger: createLogger(env) }),
     attribution = createAttribution(db),
   }: {

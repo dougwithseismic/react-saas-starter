@@ -22,6 +22,9 @@ export default defineConfig(({ mode }) => {
         "/health": { target: env.API_URL || "http://localhost:4301" },
         // The answers feed is served by the API at the site's address.
         "/answers/rss.xml": { target: env.API_URL || "http://localhost:4301" },
+        "/changelog/rss.xml": {
+          target: env.API_URL || "http://localhost:4301",
+        },
       },
     },
     preview: { host: "127.0.0.1", port: 4300, strictPort: true },

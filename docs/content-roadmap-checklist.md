@@ -39,9 +39,8 @@ rendering. Most of foundations 2 and 3 depend on this.
 
 - [x] One owned domain, one unique slug per page (`packages/db/src/schema/pages.ts`)
 - [x] A visual publishing flow with drafts, autosave and publish (`features/editor/`)
-- [~] Slug rules: lowercase and hyphenated, validated on save, with a 301 kept whenever a published
+- [x] Slug rules: lowercase and hyphenated, validated on save, with a 301 kept whenever a published
   slug changes
-  → Pages keep a 301; answers, topics and authors don't when a published slug changes. Planned as PRD 41.
 - [x] `robots.txt` from the server, letting Googlebot, GPTBot and OAI-SearchBot in by default,
   editable in Admin
 - [x] `sitemap.xml` from published pages, with `lastmod`
@@ -57,19 +56,16 @@ rendering. Most of foundations 2 and 3 depend on this.
 
 ## 3. Being found
 
-- [~] Search Console: a verification field in Admin and a handbook recipe for the DNS route
-  → The Admin field exists; the handbook has no DNS recipe. Planned as PRD 41.
+- [x] Search Console: a verification field in Admin and a handbook recipe for the DNS route
 - [x] Topic pages: tags become a table, every tag has a page listing its answers, and each answer
   links to its tags (today `tags` is a free-text string)
 - [x] Author pages with photo, bio and links, and a byline on every answer page
 - [x] Related answers and breadcrumbs at the foot of every answer page
-- [~] RSS feeds for answers and the changelog
-  → Answers have a feed; the changelog doesn't. Planned as PRD 41.
+- [x] RSS feeds for answers and the changelog
 - [~] Page speed: WebP images and zstd/gzip are in; the largest paint still waits on the bundle
   and an API fetch until the HTML above lands. Add a Lighthouse budget to the checks
-- [ ] A handbook recipe for checking whether ChatGPT and other assistants name the product, with a
+- [x] A handbook recipe for checking whether ChatGPT and other assistants name the product, with a
   prompt list to rerun monthly
-  → Not started. Planned as PRD 41.
 
 ## 4. Value at every step
 
@@ -85,7 +81,7 @@ rendering. Most of foundations 2 and 3 depend on this.
 - [~] A follow-up sequence: subscribers synced to a Loops audience, or a scheduled sequence,
   started by whichever download or tool they used
   → Confirmed subscribers sync to Loops with their source; no sequence or trigger yet. Planned as PRD 42.
-- [~] A next step on every content page: `ctaCard` is used on features and guides; make it a
+- [x] A next step on every content page: `ctaCard` is used on features and guides; make it a
   required slot on the answer page type, pointing at the matching tool, download or plan
 - [x] A booking block (Cal embed) that carries the page and any tool result into the booking notes
 
@@ -100,13 +96,11 @@ rendering. Most of foundations 2 and 3 depend on this.
 - [x] Funnels: landing page, tool or download, sign-up, paid, in Admin → Analytics (a two-step
   conversion query exists in `modules/analytics/metrics.ts`)
 - [x] A content report: per page, entrances from strangers, next-step clicks, sign-ups and exits
-- [~] Stale pages: flag published pages untouched for a set number of months whose traffic is
+- [x] Stale pages: flag published pages untouched for a set number of months whose traffic is
   falling
-  → Age only (180 days); traffic isn't compared. Planned as PRD 41.
 
 ## The method in the repo
 
 - [x] `docs/content-roadmap.md` and `docs/content-roadmap-playbooks.md`, generated from
   withseismic.com's roadmap data (regenerate there, don't edit here)
-- [ ] A handbook page tying this list to the Admin screens once the pieces exist
-  → Not started. Planned as PRD 41.
+- [x] A handbook page tying this list to the Admin screens once the pieces exist

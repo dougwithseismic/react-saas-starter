@@ -38,7 +38,7 @@ image.
 | Site name | `og:site_name`, JSON-LD, share cards, the top of `llms.txt` | the home page's title |
 | Summary | `llms.txt`, the site's own share card | the home page's description |
 | Share image | `og:image` and `twitter:image` on every page; a `/path` is made absolute | each page gets its own drawn card |
-| Google Search Console | a `google-site-verification` meta tag on every page; a pasted tag is reduced to its token | no tag |
+| Google Search Console | a `google-site-verification` meta tag on every page; a pasted tag is reduced to its token. To verify by DNS instead, see [Running the content roadmap](content-roadmap) | no tag |
 | Extra robots.txt lines | appended after the standard rules | the standard rules only |
 
 The screen shows a live link preview as you type, and saving clears the rendered pages so the
@@ -214,7 +214,8 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
   effect.
 - Unpublished pages never appear in the files: sources return published content only.
 - Redirects point at a page id, never a path, so a later rename moves them along. Only published
-  pages redirect.
+  pages redirect. Answers, topics and authors keep theirs in `answer_redirects` the same way
+  ([Answers library](answers)).
 - A signed-in screen goes in `appPaths` (shell, `noindex`, disallowed in robots). A public section
   that only needs its slug kept from site pages goes in `reservedPaths` alone, so it still renders
   and gets crawled.

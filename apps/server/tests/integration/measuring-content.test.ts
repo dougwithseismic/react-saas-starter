@@ -219,6 +219,21 @@ test("first touch follows a visitor to its account and organisation, and the con
       updatedAt: old,
     });
 
+    // Ten visitors arrived on a page last week and none this week: falling.
+    const lastWeek = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+    const faded = Array.from(
+      { length: 10 },
+      (_, index) => `fade-${suffix}-${index}`,
+    );
+    visitors.push(...faded);
+    await db.insert(schema.firstTouches).values(
+      faded.map((visitorId) => ({
+        visitorId,
+        landingPath: path("faded"),
+        firstSeenAt: lastWeek,
+      })),
+    );
+
     // Only admins read the report.
     assert.equal(
       (await get("/api/admin/analytics/content", customer.cookie)).status,
@@ -249,6 +264,8 @@ test("first touch follows a visitor to its account and organisation, and the con
         title: null,
         kind: "other",
         newVisitors: 1,
+        earlierVisitors: 0,
+        falling: false,
         sessions: 1,
         nextSteps: 1,
         exits: 0,
@@ -259,6 +276,14 @@ test("first touch follows a visitor to its account and organisation, and the con
       },
     );
     assert.equal(row("pricing")?.nextSteps, 1, "using a tool is a next step");
+    assert.equal(row("faded")?.earlierVisitors, 10);
+    assert.equal(row("faded")?.newVisitors, 0);
+    assert.equal(row("faded")?.falling, true);
+    assert.equal(
+      row("blog")?.falling,
+      false,
+      "too few earlier visitors to tell",
+    );
     assert.equal(row("pricing")?.newVisitors, 0);
     assert.equal(row("blog")?.newVisitors, 1);
     assert.equal(row("blog")?.exits, 2);

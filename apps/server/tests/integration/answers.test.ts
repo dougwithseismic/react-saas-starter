@@ -295,6 +295,48 @@ test("answers are written by admins and read by everyone once published", {
     ])
       assert.ok(actions.includes(action), action);
 
+    // A renamed live answer, topic or author keeps its old address (PRD 41).
+    const movedTo = async (path: string) =>
+      (
+        await ok(
+          await call(
+            "GET",
+            `/api/pages/moved?path=${encodeURIComponent(path)}`,
+          ),
+        )
+      ).to;
+    const rename = (kind: string, id: string, newSlug: string) =>
+      call("PATCH", `/api/admin/${kind}/${id}`, admin.cookie, {
+        slug: newSlug,
+      }).then((response) => ok(response));
+    await rename("answers", draft.id, `${slug}-moved`);
+    assert.equal(await movedTo(`/answers/${slug}`), `/answers/${slug}-moved`);
+    const served = await app.request(`/answers/${slug}?ref=mail`, {
+      headers: { "X-Render-Request": "1" },
+    });
+    assert.equal(served.status, 301);
+    assert.equal(
+      served.headers.get("Location"),
+      `/answers/${slug}-moved?ref=mail`,
+    );
+    // Moving back gives the address back: no redirect loop.
+    await rename("answers", draft.id, slug);
+    assert.equal(await movedTo(`/answers/${slug}`), null);
+    assert.equal(await movedTo(`/answers/${slug}-moved`), `/answers/${slug}`);
+    await rename("topics", topic.id, `zebras-${suffix}-2`);
+    assert.equal(
+      await movedTo(`/topics/zebras-${suffix}`),
+      `/topics/zebras-${suffix}-2`,
+    );
+    await rename("topics", topic.id, `zebras-${suffix}`);
+    await rename("authors", author.id, `ada-${suffix}-2`);
+    assert.equal(
+      await movedTo(`/authors/ada-${suffix}`),
+      `/authors/ada-${suffix}-2`,
+    );
+    await rename("authors", author.id, `ada-${suffix}`);
+    assert.equal(await movedTo(`/authors/ada-${suffix}`), null);
+
     // Unpublished, the address is a 404 again and the topic page goes too.
     await ok(
       await call(

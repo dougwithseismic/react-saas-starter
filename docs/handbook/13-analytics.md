@@ -132,13 +132,15 @@ over sessions; a page's bounce rate counts the sessions that started on it.
   and paying organisations in the window credited to their landing page. Published pages
   (except the header, footer and not-found page) and answers are listed even without visits,
   with `staleDays` once unchanged for `contentLimits.staleAfterDays` (180; a page's last
-  publish, an answer's last edit). The app's own screens (`reservedPaths` minus tools, answers,
+  publish, an answer's last edit), and `falling` when the page's new visitors are half or fewer
+  of the window before (`earlierVisitors`, from at least `contentLimits.fallingFrom`, 10). The
+  app's own screens (`reservedPaths` minus tools, answers,
   authors and topics) are left out. At most 200 rows.
 - **Funnel.** Visitors first seen in the window, optionally only those who landed on `page`:
   first visits, those who took a step (`funnelStepEvents`: a tool, a booking, a download or the
   newsletter), signed up and paying, plus sign-ups split by whether they took the step.
 - **Admin.** Admin → Analytics → Content shows the funnel, the page table (sort by value, new
-  visitors or stale first; choose a row to narrow the funnel) and the definitions. The user
+  visitors or "Needs a look", stale pages then falling ones; choose a row to narrow the funnel) and the definitions. The user
   and organisation inspectors show a **First touch** panel
   (`GET /api/admin/analytics/first-touch?userId=|organizationId=`).
 

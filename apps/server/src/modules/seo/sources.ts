@@ -38,17 +38,23 @@ export function publishedPages(pages: Pages, ttl = 10_000) {
 type Published = ReturnType<typeof publishedPages>;
 
 /**
- * Old addresses of published pages and where each now lives, read at most
+ * Old addresses of published pages and answers (with their topics and
+ * authors) and where each now lives, read at most
  * once every ten seconds.
  */
 export function publishedRedirects(
-  pages: Pick<Pages, "redirectMap">,
+  sources: Pick<Pages, "redirectMap">[],
   ttl = 10_000,
 ) {
   let last: { at: number; map: Promise<Map<string, string>> } | null = null;
   const find = async (path: string) => {
     if (!last || Date.now() - last.at > ttl)
-      last = { at: Date.now(), map: pages.redirectMap() };
+      last = {
+        at: Date.now(),
+        map: Promise.all(sources.map((source) => source.redirectMap())).then(
+          (maps) => new Map(maps.flatMap((map) => [...map])),
+        ),
+      };
     const current = last;
     current.map.catch(() => {
       if (last === current) last = null;

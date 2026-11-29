@@ -8,6 +8,8 @@ const row = (page: Partial<ContentPage> & { path: string }): ContentPage => ({
   title: null,
   kind: "page",
   newVisitors: 0,
+  earlierVisitors: 0,
+  falling: false,
   sessions: 0,
   nextSteps: 0,
   exits: 0,
@@ -34,6 +36,8 @@ const pages: ContentPage[] = [
     title: "How much does it cost?",
     kind: "answer",
     newVisitors: 300,
+    earlierVisitors: 800,
+    falling: true,
     sessions: 320,
     nextSteps: 40,
     exits: 250,
@@ -141,6 +145,12 @@ test("the content view shows the funnel, credits pages and narrows to one landin
     ),
   ).toBeVisible();
   await expect(page.getByText("Stale · 7 months")).toBeVisible();
+  await expect(page.getByText("Falling · 63% fewer")).toBeVisible();
+  await expect(
+    page.getByText("1 page brings in half the new visitors or fewer", {
+      exact: false,
+    }),
+  ).toBeVisible();
   await expect(
     page.getByText("1 published page hasn't changed in 180 days.", {
       exact: false,
@@ -160,10 +170,11 @@ test("the content view shows the funnel, credits pages and narrows to one landin
   await expect(page).not.toHaveURL(/page=/);
   await expect(funnel.getByRole("listitem").first()).toContainText("900");
 
-  // Stale first puts the page nobody has touched on top.
-  await page.getByRole("radio", { name: "Stale first" }).click();
+  // Needs a look puts the page nobody has touched on top, then falling ones.
+  await page.getByRole("radio", { name: "Needs a look" }).click();
   await expect(page).toHaveURL(/sort=stale/);
   await expect(page.getByRole("row").nth(1)).toContainText("About");
+  await expect(page.getByRole("row").nth(2)).toContainText("How much");
 
   // Traffic is one click away and keeps the window.
   await page.getByRole("radio", { name: "Traffic" }).click();
