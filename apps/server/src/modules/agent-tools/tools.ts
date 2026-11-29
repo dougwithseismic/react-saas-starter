@@ -13,6 +13,8 @@ import {
   plans,
   sitePartSlugs,
   toEventGoal,
+  variantWriterInputSchema,
+  variantWriterLimits,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { Admin } from "../admin/service.js";
@@ -20,6 +22,10 @@ import type { Affiliates } from "../affiliates/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Billing } from "../billing/service.js";
 import type { Experiments } from "../experiments/service.js";
+import {
+  type VariantWriter,
+  WriterUnavailable,
+} from "../experiments/writer.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Pages } from "../pages/service.js";
 import type { PageRules } from "../personalisation/service.js";
@@ -41,6 +47,9 @@ export type AgentToolServices = {
   pageRules: PageRules;
   // The handbook in `docs/handbook`; its tools answer 503 without one.
   handbook?: Handbook;
+  // Writes test variants (PRD 52); without ANTHROPIC_API_KEY there is none
+  // and write_variants answers 503.
+  writer?: VariantWriter;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -251,6 +260,40 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           input.decision,
           session.user.id,
         );
+      },
+    }),
+    // AI-written variants (PRD 52), used by the editor's "Write variants".
+    defineTool({
+      name: "write_variants",
+      title: "Write variants",
+      description: `Rewrites a section's text into up to ${variantWriterLimits.variants} variants worth A/B testing. Send the text field by field (key, label, text); each variant returns every field with the same key, so structure, links and images stay as they are. Writes nothing: start a test with the variants you like. Limited to ${variantWriterLimits.perHour} calls an hour per admin.`,
+      audience: "admin",
+      input: variantWriterInputSchema,
+      annotations: { ...readOnly, openWorldHint: true },
+      // It changes nothing, but each call is a paid model call: viewers
+      // can't, and each admin gets a budget per hour.
+      viewers: false,
+      limit: { limit: variantWriterLimits.perHour, windowMs: 3_600_000 },
+      async handler(input) {
+        const writer = services.writer;
+        if (!writer)
+          throw new AgentToolFailure(
+            "TOOL_ERROR",
+            "Writing variants needs an Anthropic API key. Set ANTHROPIC_API_KEY on the server.",
+            503,
+          );
+        const written = await writer.write(input).catch((error: unknown) => {
+          if (error instanceof WriterUnavailable)
+            throw new AgentToolFailure("TOOL_ERROR", error.message, 503);
+          throw error;
+        });
+        if (!written.variants.length)
+          throw new AgentToolFailure(
+            "CONFLICT",
+            "The writer didn't come back with anything new. Try another instruction.",
+            409,
+          );
+        return written;
       },
     }),
     // The growth loop (PRD 51): draft a test, show a winner to an audience.

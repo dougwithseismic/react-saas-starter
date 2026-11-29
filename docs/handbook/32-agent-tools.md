@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `write_variants`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -38,12 +38,23 @@ text and a goal (`signup` or `subscribe`; a button test counts its clicks);
 `set_experiment_status` starts, pauses or completes it; `get_experiment_results` reads it; and
 `show_variant_to_audience` shows a finished test's variant to one device or source (PRD 49).
 
+`write_variants` (PRD 52) rewrites text with Claude: it takes a section's text as `fields`
+(`key`, `label`, `text`), an optional `instruction` and a `count` (1 to 4), and returns named
+variants that rewrite the same keys, with a one-line rationale each. It changes nothing, so it
+counts as reading and is on by default, but it is a paid call: it sets `viewers: false` (viewers
+get 403 `FORBIDDEN`) and a `limit` of 30 an hour per admin (429 `RATE_LIMITED`), a server without
+`ANTHROPIC_API_KEY` answers 503 `TOOL_ERROR` saying so, and a reply with nothing new is 409
+`CONFLICT`. The editor's "Test with AI" panel calls it (see [Site editor](site-editor)).
+
 ## How it works
 
 **The registry.** Tools are defined in code with `defineTool` (`registry.ts`): a snake_case
 `name`, `title`, `description`, `audience`, a Zod `input` schema (always an object),
 `annotations` (`readOnlyHint`, `destructiveHint`, optional `idempotentHint`, `openWorldHint`) and
-an async `handler(input, { session, headers })`. `startingTools(services)` in `tools.ts` returns
+an async `handler(input, { session, headers })`. Two optional fields are for reads that cost
+money: `viewers: false` hides the tool from viewers and refuses their calls (otherwise viewers
+may use any tool that only reads), and `limit` (`{ limit, windowMs }`) counts calls per user on
+top of the shared limits, answering 429 `RATE_LIMITED` with `retryAfter`. `startingTools(services)` in `tools.ts` returns
 the list. `createRegistry` checks it once at start-up and throws on a name that isn't snake_case,
 a duplicate name or a non-object input. Inputs are served as JSON Schema draft 2020-12 through
 `z.toJSONSchema`.

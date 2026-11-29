@@ -1413,3 +1413,157 @@ test("a visitor in an audience sees its content on first load", async ({
   ).toBeVisible();
   expect(asked).toEqual([{ slug: "pricing", referrer: null }]);
 });
+
+test("Test with AI rewrites a section and turns it into a split test", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The Style panel needs a wide screen",
+  );
+  await signedIn(page, "admin");
+  const block = (
+    resolvedName: string,
+    props: Record<string, unknown>,
+    nodes: string[] = [],
+  ) => ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0,
+    props,
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent: resolvedName === "Page" ? null : "ROOT",
+  });
+  const draft = {
+    id: "page_ai",
+    slug: "home",
+    title: "Home",
+    description: "",
+    status: "draft",
+    hasUnpublishedChanges: true,
+    publishedAt: null,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: {
+      ROOT: block("Page", {}, ["headline"]),
+      headline: block("Heading", { text: "Start your trial", level: 1 }),
+    } as PageContent,
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) =>
+    route.fulfill({ json: draft }),
+  );
+  await page.route("**/api/admin/setup", (route) =>
+    route.fulfill({
+      json: {
+        done: 1,
+        missing: 0,
+        items: [
+          {
+            id: "variant-writer",
+            group: "Agents",
+            title: "AI-written test variants",
+            status: "done",
+            detail: "On (claude-opus-5-5)",
+            unlocks: "Variants written for you in the editor.",
+            step: null,
+            handbook: {
+              slug: "site-editor",
+              heading: "write-variants-with-ai",
+            },
+          },
+        ],
+      },
+    }),
+  );
+  const writes: { input: Record<string, unknown> }[] = [];
+  await page.route("**/api/agent/tools/write_variants", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        ok: true,
+        result: {
+          model: "claude-opus-5-5",
+          variants: [
+            {
+              name: "Outcome first",
+              rationale: "Leads with what they get.",
+              fields: [{ key: "headline:text", text: "Launch this week" }],
+            },
+            {
+              name: "Shorter",
+              rationale: "Two words.",
+              fields: [{ key: "headline:text", text: "Try it" }],
+            },
+          ],
+        },
+      },
+    });
+  });
+  const created: Record<string, unknown>[] = [];
+  const made = {
+    ...experiment("draft"),
+    id: "exp_ai",
+    kind: "block",
+    pageId: draft.id,
+    variants: [
+      { id: "var_a", key: "a", name: "Control", weight: 50, content: null },
+      {
+        id: "var_b",
+        key: "b",
+        name: "Outcome first",
+        weight: 50,
+        content: null,
+      },
+    ],
+  };
+  await page.route("**/api/admin/experiments", (route) => {
+    if (route.request().method() !== "POST")
+      return route.fulfill({ json: { experiments: [] } });
+    created.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: made });
+  });
+  await page.route("**/api/admin/experiments/exp_ai", (route) =>
+    route.fulfill({ json: made }),
+  );
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  await page
+    .getByRole("heading", { level: 1, name: "Start your trial" })
+    .click();
+  const panel = page.locator('[data-slot="panel-section"]', {
+    has: page.getByRole("heading", { name: "Test with AI" }),
+  });
+  await expect(panel).toContainText("Rewrites the 1 bit of text");
+  await panel.getByPlaceholder(/What to try/).fill("lead with the outcome");
+  await panel.getByRole("radio", { name: "2" }).click();
+  await panel.getByRole("button", { name: "Write variants" }).click();
+
+  const written = panel.getByRole("list", { name: "Written variants" });
+  await expect(written.getByText("Launch this week")).toBeVisible();
+  expect(writes[0]?.input).toMatchObject({
+    fields: [{ key: "headline:text", text: "Start your trial" }],
+    instruction: "lead with the outcome",
+    count: 2,
+  });
+  // Both are picked; leave out the second.
+  await written.getByRole("checkbox", { name: /Shorter/ }).click();
+  await panel.getByRole("button", { name: "Test 1 variant" }).click();
+
+  await expect(page.getByRole("tab", { name: "Outcome first" })).toBeVisible();
+  expect(created[0]).toMatchObject({
+    kind: "block",
+    pageId: draft.id,
+    arms: ["Outcome first"],
+    goal: { type: "events" },
+  });
+  await page.getByRole("tab", { name: "Outcome first" }).click();
+  await expect(
+    page.locator('[data-block="split-test"]').getByText("Launch this week"),
+  ).toBeVisible();
+});

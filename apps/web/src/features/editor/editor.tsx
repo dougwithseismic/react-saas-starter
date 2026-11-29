@@ -58,6 +58,7 @@ import {
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { adminKey, pageOptions, pagesOptions } from "../admin/queries";
+import { VariantWriterPanel } from "../experiments/variant-writer";
 import { SiteContext } from "../site/kit/editable";
 import { primitives, upgradeContent } from "../site/primitives";
 import {
@@ -287,6 +288,9 @@ function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
           node.data.displayName,
         settings: node.related?.settings,
         deletable: query.node(id).isDeletable(),
+        // A section on the page itself, outside any split test.
+        section:
+          node.data.parent === ROOT_NODE && node.data.name !== "SplitTest",
         hidden: node.data.hidden,
         primitive: node.data.name in primitives,
       },
@@ -332,6 +336,14 @@ function StylePanel({ page, variant }: { page: Page; variant?: boolean }) {
         </PanelSection>
       )}
       {selected?.settings ? createElement(selected.settings) : null}
+      {selected?.section && !variant && !sitePartSlugs.includes(page.slug) && (
+        <VariantWriterPanel
+          key={selected.id}
+          page={page}
+          sectionId={selected.id}
+          sectionName={selected.name}
+        />
+      )}
       {!selected && (
         <p className="px-2.5 pt-2.5 text-(--fr-text-muted) leading-[1.6]">
           Select a block on the canvas or in Layers to style it.

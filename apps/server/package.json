@@ -12,6 +12,7 @@
     "site:reset": "tsx --env-file-if-exists=.env scripts/site-reset.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@better-auth/api-key": "^1.7.28",
     "@better-auth/drizzle-adapter": "^1.7.28",
     "@better-auth/passkey": "^1.7.28",

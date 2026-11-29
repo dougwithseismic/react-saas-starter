@@ -1020,6 +1020,41 @@ test("experiments assign visitors, count goals, report and apply winners", {
       block.variants.map((v) => v.content),
       [null, null],
     );
+    // Written variants (PRD 52) arrive as named arms, split evenly.
+    const written = await newExperiment({
+      name: "Written intro copy",
+      kind: "block",
+      pageId: blockPage.id,
+      goal: { type: "signup" },
+      arms: ["Price first", "Shorter", "Proof"],
+    });
+    assert.deepEqual(
+      written.variants.map(({ key, name, weight }) => [key, name, weight]),
+      [
+        ["a", "Control", 25],
+        ["b", "Price first", 25],
+        ["c", "Shorter", 25],
+        ["d", "Proof", 25],
+      ],
+    );
+    const pageArms = await call("POST", "/api/admin/experiments", {
+      cookie: admin.cookie,
+      body: {
+        name: "Arms on a page test",
+        kind: "page",
+        pageId: blockPage.id,
+        goal: { type: "signup" },
+        arms: ["Nope"],
+      },
+    });
+    assert.equal(pageArms.status, 400);
+    assert.ok(
+      (
+        await call("DELETE", `/api/admin/experiments/${written.id}`, {
+          cookie: admin.cookie,
+        })
+      ).ok,
+    );
     // It can't start until the published page holds every arm.
     await ok(
       await call("POST", `/api/admin/pages/${blockPage.id}/publish`, {

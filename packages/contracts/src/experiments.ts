@@ -82,8 +82,17 @@ export function toEventGoal(goal: ExperimentGoal): EventExperimentGoal {
 }
 
 // Variants are a, b, c... in order; a is the control.
+export const variantKeys = "abcdefgh";
 export const variantKeySchema = z.string().regex(/^[a-h]$/);
 export const controlKey = "a";
+
+/** An even split over n variants; the control takes what's left over. */
+export function evenWeights(n: number) {
+  const base = Math.floor(100 / n);
+  return Array.from({ length: n }, (_, i) =>
+    i === 0 ? 100 - base * (n - 1) : base,
+  );
+}
 
 // One edit a page variant makes to the page it was copied from, in words.
 export const variantChangeSchema = z.object({
@@ -141,7 +150,7 @@ export const experimentVariantsInputSchema = z
   .max(experimentLimits.variants)
   .superRefine((variants, ctx) => {
     variants.forEach((variant, index) => {
-      if (variant.key !== "abcdefgh"[index])
+      if (variant.key !== variantKeys[index])
         ctx.addIssue({
           code: "custom",
           message: "Variants are keyed a, b, c… in order",
@@ -200,6 +209,16 @@ export const experimentCreateSchema = z.object({
   allocation: experimentAllocationSchema.default("split"),
   /** Start from a template: a page test whose Variant B is already changed. */
   template: experimentTemplateInputSchema.optional(),
+  /**
+   * The arms after the control, by name (PRD 52: one per written variant);
+   * one-section tests only. Without it there is one, "Variant B". Traffic is
+   * split evenly.
+   */
+  arms: z
+    .array(z.string().trim().min(1).max(60))
+    .min(1)
+    .max(experimentLimits.variants - 1)
+    .optional(),
   startsAt: experimentScheduleTime.optional(),
   endsAt: experimentScheduleTime.optional(),
 });

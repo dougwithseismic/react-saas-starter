@@ -4,11 +4,13 @@ import {
   type ExperimentResults,
   type ExperimentVariant,
   type ExperimentVariantInput,
+  evenWeights,
   experimentLimits,
   experimentSchema,
   type Page,
   pagePath,
   toEventGoal,
+  variantKeys,
 } from "@repo/contracts";
 import {
   Badge,
@@ -106,8 +108,6 @@ import { ScheduleFields } from "../experiments/schedule";
 import { SegmentResults } from "../experiments/segments";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
-
-const keys = "abcdefgh";
 
 type ChartMode = "rate" | "visitors" | "conversions";
 
@@ -443,18 +443,11 @@ const listFormat = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const nameList = (list: { name: string }[]) =>
   listFormat.format(list.map((variant) => variant.name));
 
-function evenWeights(n: number) {
-  const base = Math.floor(100 / n);
-  return Array.from({ length: n }, (_, i) =>
-    i === 0 ? 100 - base * (n - 1) : base,
-  );
-}
-
 const relabel = (list: ExperimentVariantInput[]) => {
   const weights = evenWeights(list.length);
   return list.map((variant, i) => ({
     ...variant,
-    key: keys[i] ?? "h",
+    key: variantKeys[i] ?? "h",
     weight: weights[i] ?? 0,
   }));
 };
@@ -683,7 +676,7 @@ function DraftPanel({
                     ...draft,
                     {
                       key: "h",
-                      name: `Variant ${keys[draft.length]?.toUpperCase()}`,
+                      name: `Variant ${variantKeys[draft.length]?.toUpperCase()}`,
                       weight: 0,
                     },
                   ]),

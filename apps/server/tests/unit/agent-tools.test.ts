@@ -17,11 +17,9 @@ import {
   defineTool,
   inputJsonSchema,
   noInput,
-} from "../../src/modules/agent-tools/registry.js";
-import {
-  type CallOutcome,
   windowCounter,
-} from "../../src/modules/agent-tools/service.js";
+} from "../../src/modules/agent-tools/registry.js";
+import type { CallOutcome } from "../../src/modules/agent-tools/service.js";
 import {
   type AgentToolServices,
   startingTools,

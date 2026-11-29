@@ -19,6 +19,7 @@ import {
   type ExperimentSummary,
   type ExperimentUpdate,
   type ExperimentVariant,
+  evenWeights,
   type experimentCreateSchema,
   experimentLimits,
   experimentSegmentValues,
@@ -27,6 +28,7 @@ import {
   referrerSource,
   stepMatches,
   variantChangesShown,
+  variantKeys,
 } from "@repo/contracts";
 import {
   and,
@@ -977,6 +979,10 @@ export function createExperiments(
         throw new HTTPException(404, { message: "That page doesn't exist" });
       // A template is a page test with Variant B already changed, built
       // from what visitors see now: the published version.
+      if (input.arms && (input.kind !== "block" || input.template))
+        throw new HTTPException(400, {
+          message: "Named arms are for one-section tests",
+        });
       let kind = input.kind;
       let goal = input.goal;
       let variantContent: PageContent | null =
@@ -1032,32 +1038,22 @@ export function createExperiments(
           createdAt: at,
           updatedAt: at,
         });
-        await tx.insert(variants).values([
-          {
+        const names = ["Control", ...(input.arms ?? ["Variant B"])];
+        const weights = evenWeights(names.length);
+        await tx.insert(variants).values(
+          names.map((name, position) => ({
             id: randomUUID(),
             experimentId: id,
-            key: controlKey,
-            name: "Control",
-            weight: 50,
-            content: null,
-            base: null,
-            position: 0,
+            key: variantKeys.charAt(position),
+            name,
+            weight: weights[position] ?? 0,
+            content: position === 0 ? null : variantContent,
+            base: position > 0 && variantContent ? copiedFrom : null,
+            position,
             createdAt: at,
             updatedAt: at,
-          },
-          {
-            id: randomUUID(),
-            experimentId: id,
-            key: "b",
-            name: "Variant B",
-            weight: 50,
-            content: variantContent,
-            base: variantContent ? copiedFrom : null,
-            position: 1,
-            createdAt: at,
-            updatedAt: at,
-          },
-        ]);
+          })),
+        );
       });
       return get(id);
     },

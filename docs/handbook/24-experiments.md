@@ -43,8 +43,10 @@ how many finished tests shipped a variant, and a "Needs a decision" list.
 
 A page can have one running or paused page test at a time (partial unique index
 `experiments_live_page_unique`). A new test starts as a draft with "Control" and "Variant B" at
-50/50. Variants are keyed `a` to `h` in order (up to `experimentLimits.variants`, 8), and
-weights must add up to 100.
+50/50. A one-section (`block`) test can instead name its arms after the control (`arms` on
+create, up to 7, PRD 52): the weights split evenly and the control takes the remainder, so three
+named arms make 25/25/25/25. Page tests and template tests refuse `arms` (400). Variants are keyed
+`a` to `h` in order (up to `experimentLimits.variants`, 8), and weights must add up to 100.
 
 **Lifecycle.** `draft` → `running` → `paused` ↔ `running` → `completed`. Start needs the page
 published. A block test also needs a published `SplitTest` with an arm for every variant.

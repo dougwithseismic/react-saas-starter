@@ -40,14 +40,15 @@ import {
   AgentToolFailure,
   type AgentToolRegistry,
   audienceOf,
+  type CallLimits,
   canUse,
   createRegistry,
   defineTool,
   describe,
+  windowCounter,
 } from "./registry.js";
 import { type AgentToolServices, startingTools } from "./tools.js";
 
-export type CallLimits = { limit: number; windowMs: number };
 export type AgentToolsOptions = {
   logger?: Pick<Logger, "warn" | "error">;
   now?: () => Date;
@@ -84,27 +85,6 @@ export const defaultUserLimit: CallLimits = { limit: 60, windowMs: 60_000 };
 export const defaultIpLimit: CallLimits = { limit: 120, windowMs: 60_000 };
 const dayMs = 86_400_000;
 const pruneEveryMs = 60 * 60 * 1000;
-
-/** A fixed-window counter per key, in memory, like the rateLimit middleware. */
-export function windowCounter(limits: CallLimits, now: () => number) {
-  let windowStart = now();
-  let counts = new Map<string, number>();
-  return {
-    // Counts the call; returns seconds to wait when over the limit.
-    take(key: string): number | null {
-      const at = now();
-      if (at - windowStart >= limits.windowMs) {
-        windowStart = at;
-        counts = new Map();
-      }
-      const used = (counts.get(key) ?? 0) + 1;
-      counts.set(key, used);
-      return used > limits.limit
-        ? Math.max(1, Math.ceil((windowStart + limits.windowMs - at) / 1000))
-        : null;
-    },
-  };
-}
 
 const httpCodes: Partial<Record<number, AgentToolErrorCode>> = {
   400: "INVALID_INPUT",
@@ -197,6 +177,16 @@ export function createAgentTools(
   const ipCounter = windowCounter(options.ipLimit ?? defaultIpLimit, () =>
     now().getTime(),
   );
+  // Tools with a limit of their own, counted per user.
+  const toolCounters = new Map(
+    registry.all.flatMap((tool) =>
+      tool.limit
+        ? [[tool.name, windowCounter(tool.limit, () => now().getTime())]]
+        : [],
+    ),
+  );
+  const viewersMay = (tool: AgentTool) =>
+    tool.viewers ?? tool.annotations.readOnlyHint;
   const { agentToolSettings: settings, agentToolCalls: calls } = schema;
   let lastPrune = 0;
 
@@ -470,7 +460,7 @@ export function createAgentTools(
         .filter(
           (tool) =>
             canUse(audience, tool.audience) &&
-            !(readOnly && !tool.annotations.readOnlyHint) &&
+            !(readOnly && !viewersMay(tool)) &&
             isEnabled(tool, rows.get(tool.name)),
         )
         .map((tool) =>
@@ -530,10 +520,7 @@ export function createAgentTools(
             ? failure("UNAUTHORIZED", "Sign in to use this tool", 401)
             : failure("FORBIDDEN", "Only admins can use this tool", 403),
         );
-      if (
-        isReadOnly(caller.session?.user.role) &&
-        !tool.annotations.readOnlyHint
-      )
+      if (isReadOnly(caller.session?.user.role) && !viewersMay(tool))
         return finish(failure("FORBIDDEN", readOnlyMessage, 403));
       const parsed = tool.input.safeParse(input ?? {});
       if (!parsed.success) {
@@ -547,6 +534,16 @@ export function createAgentTools(
           ),
         );
       }
+      const toolWait =
+        userId === undefined ? null : toolCounters.get(tool.name)?.take(userId);
+      if (toolWait != null)
+        return finish({
+          ok: false,
+          code: "RATE_LIMITED",
+          message: `This tool allows ${tool.limit?.limit} calls per user every ${Math.round((tool.limit?.windowMs ?? 0) / 60_000)} minutes; try again later`,
+          status: 429,
+          retryAfter: toolWait,
+        });
       if (modeOf(tool, row) === "approval")
         return finish({
           ok: true,
