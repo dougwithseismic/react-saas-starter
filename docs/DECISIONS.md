@@ -41,6 +41,13 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   over MCP/WebMCP that read the text and save a draft or a proposal; the editor shows a
   copyable prompt and the connect command. No `ANTHROPIC_API_KEY` or other provider keys.
 
+- Framer parity (user, 2026-11-29): "I want us to get feature parity alongside Framer ... work out
+  what's missing and how to create the best version possible of that feature, and deliver them
+  all", with "form builders and webhooks for the forms" and "a really smooth, fucking amazing UX
+  for everything". Framer's editor is the design reference for the editor and admin tools
+  (measured with carbon-copy techniques; recon in `docs/parity/framer/recon/`). The wave
+  (PRDs 73–83) goes ahead of PRDs 70–72.
+
 ## Architecture and conventions
 
 - See `AGENTS.md`: server routes in modules, DTOs in `packages/contracts`, schema and migrations

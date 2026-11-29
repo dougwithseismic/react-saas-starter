@@ -86,6 +86,29 @@ pages are data, so a buyer replaces copy and images in the editor rather than in
 4. Data export (GDPR portability, "can we leave?") and a public status page are trust checks
    buyers make before signing.
 
+## Framer parity (planned as PRDs 73–83, 2026-11-29)
+
+The user, 2026-11-29: get feature parity with Framer, "a load better", with form builders and
+webhooks for forms and "a really smooth, fucking amazing UX for everything". Framer's editor was
+measured in the user's (archived) WithSeismic.com project; recon in `docs/parity/framer/recon/`.
+Framer has Canvas, CMS, Localization, Analytics and Settings modes, an agent with MCP, Branches,
+Automations and Connectors (Nov 2026).
+
+| Area | Framer | Us before this wave | Plan |
+| --- | --- | --- | --- |
+| Forms | inputs sent to email, Google Sheets or a signed webhook; paid UTM capture; no multi-step, logic, uploads or inbox | three fixed forms | 73 builder + inbox + results, 74 destinations, 75B uploads |
+| CMS | collections, typed fields, `/:slug` pages, lists, CMS agent, MCP import | answers library only | 76 |
+| Assets | uploads, components, colour/text/link styles, fonts, code files | bundled images, fixed presets | 75 media, 77 styles, 78 components |
+| Canvas | breakpoints, stacks, effects, overlays, slideshows, embeds | breakpoints (primitives), motion presets | 77 editor speed, 79 interactions/overlays/embeds |
+| Settings | code, redirects, headers, firewall, files, versions, page metadata with CMS variables, site search | SEO, sitemap, auto redirects | 80 settings, 81 versions/previews |
+| Automations | weekly report, form → Slack, publish → Slack, site audit | Slack alerts (PRD 48) | 74 (form → Slack), 82 |
+| Collaboration | multiplayer, comments, roles | 409 on conflicting saves | 83 |
+| Convert | A/B tests, funnels, triggers | stronger: server-side tests on revenue | keep; forms become goals (73) and overlays get triggers (79) |
+
+**Where we beat Framer here**: forms with multi-step, rules, uploads and an inbox, free campaign
+and first-touch capture, and submissions as experiment goals; CMS items and forms in the same
+database as sign-ups and revenue; everything in the buyer's own codebase with agent tools.
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog
@@ -93,6 +116,9 @@ pages are data, so a buyer replaces copy and images in the editor rather than in
 - Statsig and Amplitude: https://statsig.com/blog/statsig-amplitude-phase-1
 - Wingify launch: https://www.cmswire.com/the-wire/ab-tasty-and-vwo-unite-under-wingify-launching-a-unified-platform-new-brand-identity-and-a-w/
 - Framer updates: https://www.framer.com/updates
+- Framer form webhooks: https://www.framer.com/help/articles/framer-form-webhook-setup/
+- Framer forms overview: https://www.framer.com/help/articles/how-can-i-add-a-contact-form-to-my-framer-website/
+- Native form limits (vendor claims): https://tally.so/help/file-upload-forms-in-framer, https://forminit.com/blog/framer-multi-step-form-file-upload/
 - Webflow AI translation: https://webflow.com/updates/ai-translation-that-handles-formatted-content-naturally
 - SaaS Pegasus release notes: https://docs.saaspegasus.com/release-notes
 - Makerkit blog: https://makerkit.dev/blog

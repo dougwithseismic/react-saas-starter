@@ -170,6 +170,34 @@ touches auth only; 67 touches a new integrations module.
 - [x] PRD 66 — Agents import your existing marketing site (live 2026-11-29, 3ccb63e, PR #48, migration 0037_import-site)
 - [x] PRD 67 — Outbound webhooks (live 756dff0, PR #52, migrations 0039 + 0040; verified 2026-11-29)
 
+### Wave: Framer parity, and better (planned 2026-11-29, user's brief)
+
+The user, 2026-11-29: feature parity with Framer, form builders with webhooks, and a smooth UX for
+everything (`docs/MARKET.md`, Framer parity). Lanes run side by side; shared registries (changelog,
+`siteBlockNames`, `features/site/registry.ts`, editor Insert tab, admin nav, `analyticsEvents`,
+audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge.
+
+| Lane | Rows | Owns | Ports (web/api) | Dev/test DBs | Migration |
+| --- | --- | --- | --- | --- | --- |
+| A | 73 → 74 | `modules/forms`, `features/forms`, Form block, `contracts/forms.ts` | 5800/5801 | `starter_form_*` | 0043 |
+| B | 75 | `modules/media`, `features/media`, image field upload, Image primitive srcset | 6400/6401 | `starter_media_*` | 0044 |
+| C | 76 | `modules/collections`, `features/collections`, Collection List block, field bindings | 6500/6501 | `starter_cms_*` | 0045 |
+| D | 77 → 78 | `editor/*` shortcuts and selection, site styles, components | later | later | later |
+| E | 79 | primitives states, overlays, embeds, `kit/motion` | later | later | none |
+| F | 80 → 81 → 82 | `modules/seo`, pages panel, site settings, versions, automations | later | later | later |
+
+- [~] PRD 73 — Form builder, submissions inbox and form results (building since 2026-11-29, lead; migration 0043, ports 5800/5801, `starter_form_*`)
+- [ ] PRD 74 — Form destinations: per-form webhooks, email, Slack, auto-replies, audience sync, agent tools (after 73)
+- [~] PRD 75 — Media library and uploads; part B adds file fields to forms (building since 2026-11-29, builder; migration 0044, ports 6400/6401, `starter_media_*`)
+- [~] PRD 76 — CMS collections, part A (building since 2026-11-29, builder; migration 0045, ports 6500/6501, `starter_cms_*`)
+- [ ] PRD 77 — Site styles (colours, text styles, fonts) and editor speed (copy/paste, multi-select, zoom, shortcuts)
+- [ ] PRD 78 — Reusable components with variants (after 77)
+- [ ] PRD 79 — Interactions, overlays with triggers, slideshows, embeds
+- [ ] PRD 80 — Site settings parity: custom code, redirects, passwords, cookie consent, headers, site search
+- [ ] PRD 81 — Versions, preview links and scheduled publishing
+- [ ] PRD 82 — Automations: weekly report, publish notes, site audit
+- [ ] PRD 83 — Comments, presence and a content-editor role
+
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
 
 The Team plan sells an audit log customers can't see; the no-flicker claim has no real-user
@@ -181,7 +209,7 @@ so it follows 68.
 
 - [x] PRD 68 — Workspace audit log for Team (live 6740bbe, PR #54, migration 0041; verified 2026-11-29)
 - [x] PRD 69 — Real-user speed per page and per variant, and a stylesheet guard (live c077478, PR #55, migration 0042; verified 2026-11-29)
-- [ ] PRD 70 — Usage-based billing (Stripe meters, test fixtures only)
+- [ ] PRD 70 — Usage-based billing (Stripe meters, test fixtures only) (queued behind the Framer parity wave)
 - [ ] PRD 71 — Export your data (account and workspace), after 68
 - [ ] PRD 72 — Public status page with incidents
 
