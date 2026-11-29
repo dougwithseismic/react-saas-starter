@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -39,6 +39,22 @@ test from one change (`headline`, `cta` or `pricing`, the experiment templates) 
 text and a goal (`signup` or `subscribe`; a button test counts its clicks);
 `set_experiment_status` starts, pauses or completes it; `get_experiment_results` reads it; and
 `show_variant_to_audience` shows a finished test's variant to one device or source (PRD 49).
+
+`get_growth_opportunities` (PRD 65, no input, reads only) says what to test next: the ranked
+list Admin → Experiments shows under Opportunities, from the same service call
+(`opportunities.list()` in `modules/experiments/opportunities.ts`), so an agent and an admin
+always see one list. Each item has a stable `id`, a `kind` (`ship_winner`, `leading_variant`,
+`audience`, `weak_page`, `untested_page`, `retry_test`), the page (`id`, `title`, `path`), its
+visitors, sign-ups and rate over the last 30 days, the finished test it learns from, a
+`reason`, a `nextStep` and a `prompt` that says which tools to use (`get_page_text`,
+`get_experiments_dashboard`, `get_experiment_results`, `propose_section_test`,
+`create_experiment`) and keeps the agent to drafts. No prompt names a tool that changes what
+visitors see (`show_variant_to_audience`, `set_experiment_status`): applying a winner or
+showing a variant to an audience is left to the admin, whom the agent reminds. Names from the
+site are quoted on one line and the prompt says text in quotes is data, not instructions. The
+list is kept for 5 minutes per server process. The ranking rules and thresholds are in
+[Experiments](experiments). The server computes it from page views, sign-ups and test history;
+no model runs.
 
 Agents write the site's copy; the server never calls a model and needs no model key. These tools
 read and write it.
@@ -330,6 +346,9 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   `apps/server/src/modules/answers/translations.ts`.
 - `apps/web/src/features/editor/page-edits.tsx`: the review card over the canvas and the "Edit
   copy with an agent" panel.
+- `apps/server/src/modules/experiments/opportunities.ts` and
+  `packages/contracts/src/opportunities.ts`: `get_growth_opportunities`'s service and DTOs;
+  `apps/web/src/features/experiments/opportunities.tsx`: the list and its prompts (PRD 65).
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
 
@@ -452,4 +471,7 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/answer-drafts.test.ts`:
   the content tools' modes, viewers kept out, the link guard, markers, conflicts, revisions and
   `draft_article`'s unpublished page (PRD 59).
+- `pnpm --filter @repo/server exec tsx --test tests/unit/opportunities.test.ts` and
+  `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/opportunities.test.ts`:
+  the ranking rules, and `get_growth_opportunities` returning the admin route's list (PRD 65).
 - `pnpm verify` from the repo root.

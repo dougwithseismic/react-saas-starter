@@ -41,6 +41,7 @@ import { authRoutes } from "../modules/auth/routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
 import { demoRoutes } from "../modules/demo/routes.js";
+import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
   createExperiments,
@@ -137,6 +138,9 @@ export function apiRoutes(
   const pageEdits = createPageEdits(db, pages, {
     onPropose: (edit) => alertPageEdit(alerts, edit),
   });
+  // What to test next (PRD 65): one service for the admin route and the
+  // agent tool, so both return the same list.
+  const opportunities = createOpportunities(db);
   return new OpenAPIHono<AppEnv>()
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
@@ -176,7 +180,14 @@ export function apiRoutes(
     )
     .route(
       "/api",
-      experimentRoutes(auth, experiments, env, undefined, countryHeader),
+      experimentRoutes(
+        auth,
+        experiments,
+        env,
+        undefined,
+        countryHeader,
+        opportunities,
+      ),
     )
     .route(
       "/api",
@@ -195,6 +206,7 @@ export function apiRoutes(
             affiliates,
             billing,
             experiments,
+            opportunities,
             pages,
             translations,
             pageEdits,

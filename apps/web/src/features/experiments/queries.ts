@@ -13,6 +13,7 @@ import {
   experimentResultsSchema,
   experimentSchema,
   experimentSegmentResultsSchema,
+  growthOpportunitiesSchema,
   variantKeys,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -33,6 +34,22 @@ export const dashboardOptions = queryOptions({
     api("/api/admin/experiments/dashboard", experimentDashboardSchema, signal),
   // Live tests move; refresh while the page is open.
   refetchInterval: 60_000,
+});
+
+// What to test next (PRD 65), ranked on the server. A key of its own, so
+// the many experiment edits that refresh experimentsKey don't re-read it:
+// the server keeps the list for five minutes anyway.
+export const opportunitiesKey = ["growth-opportunities"] as const;
+export const opportunitiesOptions = queryOptions({
+  queryKey: opportunitiesKey,
+  queryFn: ({ signal }) =>
+    api(
+      "/api/admin/experiments/opportunities",
+      growthOpportunitiesSchema,
+      signal,
+    ),
+  // Thirty days of traffic barely moves in a few minutes.
+  staleTime: 5 * 60_000,
 });
 
 export const experimentPath = (id: string) =>
