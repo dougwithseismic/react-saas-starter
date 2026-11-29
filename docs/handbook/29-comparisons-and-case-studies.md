@@ -51,6 +51,14 @@ API can't publish around it.
 `inner.ts`, with addresses in `sitemap.ts`. Being published pages, they're in the sitemap and
 llms.txt like any other.
 
+**Translations (PRD 60).** Comparison, alternatives and case-study pages are site pages, so they
+translate like any page (see [Site editor](site-editor)): Translate in the page's Languages,
+or an agent through `get_page_text` and `save_page_translation`, served at `/<code>/compare/...`
+with hreflang and a sitemap entry. Nothing here is translated separately. One gap: an
+Alternatives option's `name` is skipped by the agent's text fields (`name` is a setting key in
+`packages/contracts/src/text-fields.ts`, so brand names stay as they are); change it by hand in
+the translation's editor when it should read differently.
+
 ## Common tasks
 
 **Write a comparison with a named competitor.** Create a page in Admin → Pages (an address like

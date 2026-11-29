@@ -32,7 +32,9 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import { publishBase } from "./publish-base.js";
 import type { Answers } from "./service.js";
+import { answerTranslationRoutes } from "./translation-routes.js";
 
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
@@ -43,6 +45,10 @@ const slugParams = z.object({ slug: z.string().min(1).max(200) });
 const answerParams = z.object({ answerId: z.string().min(1).max(200) });
 const authorParams = z.object({ authorId: z.string().min(1).max(200) });
 const topicParams = z.object({ topicId: z.string().min(1).max(200) });
+// A language code; one the site doesn't offer is a 404, as an address.
+const languageQuery = z.object({
+  language: z.string().trim().toLowerCase().max(20).optional(),
+});
 
 // Public reads are the same for everyone, so caches may keep them a minute.
 function cached(c: Context) {
@@ -54,29 +60,6 @@ function slugOr404(slug: string, what: string) {
   if (!parsed.success)
     throw new HTTPException(404, { message: `That ${what} doesn't exist` });
   return parsed.data;
-}
-
-// The editor sends the version it shows (`{ baseUpdatedAt }`) so publishing
-// is refused when an agent changed the answer since. The body is optional:
-// an empty or missing one publishes whatever is saved.
-const publishBody = z.object({
-  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
-});
-async function publishBase(c: Context) {
-  const raw = await c.req.text();
-  if (!raw.trim()) return undefined;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    throw new HTTPException(400, { message: "Send JSON" });
-  }
-  const parsed = publishBody.safeParse(value);
-  if (!parsed.success)
-    throw new HTTPException(400, {
-      message: "baseUpdatedAt must be an ISO date",
-    });
-  return parsed.data.baseUpdatedAt;
 }
 
 export function answerRoutes(auth: Auth, answers: Answers) {
@@ -117,19 +100,22 @@ export function answerRoutes(auth: Auth, answers: Answers) {
           method: "get",
           path: "/answers/{slug}",
           tags,
-          request: { params: slugParams },
+          request: { params: slugParams, query: languageQuery },
           responses: {
             200: {
               description:
-                "A published answer with its author, topics, related answers and next step. Public.",
+                "A published answer with its author, topics, related answers and next step, or with `language` its published translation into one of the site's other languages (PRD 60). Public.",
               content: json(answerPageSchema),
             },
-            404: errorResponse("No published answer at that address"),
+            404: errorResponse(
+              "No published answer at that address, or no published translation into the language",
+            ),
           },
         }),
         async (c) => {
           const page = await answers.answer(
             slugOr404(c.req.valid("param").slug, "answer"),
+            { language: c.req.valid("query").language ?? null },
           );
           cached(c);
           return c.json(page, 200);
@@ -573,5 +559,7 @@ export function answerRoutes(auth: Auth, answers: Answers) {
           return c.body(null, 204);
         },
       )
+      // Translations into the site's other languages (PRD 60).
+      .route("/", answerTranslationRoutes(auth, answers.translations))
   );
 }

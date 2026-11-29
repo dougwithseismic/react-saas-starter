@@ -158,7 +158,9 @@ export function createApp(
   const siteSettings = createSiteSettings(db);
   const pages = createPages(db, { languages: () => siteSettings.current() });
   const published = publishedPages(pages);
-  const answers = createAnswers(db);
+  const answers = createAnswers(db, {
+    languages: () => siteSettings.current(),
+  });
   const redirects = publishedRedirects([pages, answers]);
   const site = siteInfo(published, siteSettings);
   const clearRendered: MiddlewareHandler = async (c, next) => {
@@ -199,6 +201,8 @@ export function createApp(
   const publicDocs = createPublicDocs({
     reload: env.NODE_ENV === "development",
     logger,
+    // Translations in `docs/public/<code>/` show for the offered languages.
+    languages: () => siteSettings.current(),
   });
   const routes = app.route(
     "/",

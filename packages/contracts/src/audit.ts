@@ -80,6 +80,12 @@ export const auditActions = {
   // Agents' revisions of live answers (PRD 59).
   "answer.revision_published": "Published an agent's revision",
   "answer.revision_discarded": "Discarded an agent's revision",
+  // Translated answers (PRD 60).
+  "answer.translation_created": "Started an answer translation",
+  "answer.translation_updated": "Edited an answer translation",
+  "answer.translation_published": "Published an answer translation",
+  "answer.translation_unpublished": "Unpublished an answer translation",
+  "answer.translation_deleted": "Deleted an answer translation",
   "author.created": "Added an author",
   "author.updated": "Edited an author",
   "author.deleted": "Deleted an author",

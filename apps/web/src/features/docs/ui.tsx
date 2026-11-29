@@ -7,6 +7,7 @@ import {
   type DocSearchResult,
   type DocSection,
   headingId,
+  localisedDocPath,
   sitemap,
 } from "@repo/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -83,9 +84,12 @@ export function DocsSearchForm({ autoFocusKey = true }) {
 export function DocsNav({
   sections,
   current,
+  language = null,
 }: {
   sections: DocSection[];
   current?: string;
+  /** On a translation (PRD 60): the docs translated into its language. */
+  language?: string | null;
 }) {
   return (
     <nav aria-label="All docs" className="docs-nav">
@@ -98,8 +102,7 @@ export function DocsNav({
             {section.docs.map((doc) => (
               <li key={doc.slug}>
                 <Link
-                  to="/docs/$slug"
-                  params={{ slug: doc.slug }}
+                  to={localisedDocPath(language, doc.slug)}
                   aria-current={doc.slug === current ? "page" : undefined}
                 >
                   {doc.title}

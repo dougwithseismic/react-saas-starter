@@ -112,6 +112,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_answer",
     "draft_answer",
     "draft_article",
+    "get_answer_text",
+    "save_answer_translation",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -124,6 +126,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_article",
     "propose_page_edit",
     "propose_section_test",
+    "save_answer_translation",
     "save_page_translation",
     "set_experiment_status",
     "show_variant_to_audience",

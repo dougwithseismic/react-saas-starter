@@ -42,6 +42,26 @@ An agent's redraft of a draft answer replaces the draft. An agent's redraft of a
 never touches what visitors read: it waits beside the answer as a revision. The editor shows it in
 a bar under the top bar, with Preview revision, Discard and Publish revision.
 
+**Translated answers (PRD 60).** When the site offers other languages (Site settings →
+Languages, see [Site editor](site-editor)), an answer's editor shows a Languages panel under its
+fields: one row per language, with its status (Not translated, Draft, Published, Unpublished
+changes), an "Original changed" badge when the original's question, short answer or body was
+edited since the translation was made, and an Agent badge while an agent's draft is unreviewed.
+Translate starts a translation as a copy of the original and opens its editor
+(`/admin/answers/<id>/translations/<code>`): the original above each field, the preview on the
+right, autosave, Mark as up to date, Publish, Unpublish and Delete. A "Translate with an agent"
+section holds the prompt to copy and the `claude mcp add` command; it starts open while the
+translation is still an untouched copy. A published translation is live at
+`/<code>/answers/<slug>` once the original is published and the language is on. The original and
+its translations name each other with hreflang, the sitemap lists each copy, and the page's
+footer switcher offers the languages it's published in. Any other language is a 404.
+
+Only the question, short answer and body translate. Topics, author, sources and the next step
+stay the original's and link to default-language pages, and the page's fixed labels (Short
+answer, Related answers, the date) are in the template's language. Related answers on a
+translation are only answers published in that language. The header and footer are the home
+page's translation when there is one, otherwise the default ones.
+
 The site template ships six answers by one author across four topics, written against this
 handbook. Installing the template adds them.
 
@@ -123,6 +143,44 @@ the same lookup as page redirects (`publishedRedirects` in `seo/sources.ts`). Ta
 by renaming or creating, removes any redirect from it, so renaming back never loops. An
 unpublished answer's old address stops redirecting until it's live again.
 
+**Translations (PRD 60).** `answer_translations` (migration `0034_answer-translations.sql`,
+key `answer_id` + `language`, deleted with the answer) holds the draft question, short answer
+and body, `published` (the live copy's words, or null), `published_at`, `source` (the original's
+words when the translation was started or last marked up to date), `agent_drafted_at` and
+`updated_by`. `outdated` in the admin is the fields where `source` differs from the original
+(`outdatedKeys` in `packages/contracts/src/answer-translations.ts`). Routes
+(`apps/server/src/modules/answers/translation-routes.ts`, service `translations.ts`):
+
+| Route | Does |
+| --- | --- |
+| `GET /api/admin/answers/{answerId}/translations` | One summary per translation |
+| `POST /api/admin/answers/{answerId}/translations` | Starts one `{ language }` as a copy of the original; 400 when the site doesn't offer the language, 409 when it exists (`answer.translation_created`) |
+| `GET /api/admin/answers/{answerId}/translations/{language}` | The draft, the live words, the original's words and `outdated` |
+| `PATCH /api/admin/answers/{answerId}/translations/{language}` | Saves fields, or `{ upToDate: true }`; `baseUpdatedAt` makes it a 409 when it changed since (`answer.translation_updated`) |
+| `POST /api/admin/answers/{answerId}/translations/{language}/publish` | Copies the draft live; 409 until the original is published (checked in the same transaction, the answer row held `FOR SHARE`), 400 when the draft fails `publishIssues` or still reads exactly like the original. `baseUpdatedAt` is optional, except on an agent's unreviewed draft, where leaving it out is a 409 (`answer.translation_published`) |
+| `POST /api/admin/answers/{answerId}/translations/{language}/unpublish` | Takes it down (`answer.translation_unpublished`) |
+| `DELETE /api/admin/answers/{answerId}/translations/{language}` | Removes it (`answer.translation_deleted`) |
+
+Every audit row's target is the answer. Viewers may read these routes, not write. The public
+`GET /api/answers/{slug}?language=<code>` returns the translation's published words over the
+original, with `language`, `path` and `alternates`; without `language` the original carries
+`alternates` too once it has a published translation. `answersSource` lists each published
+translation at `/<code>/answers/<slug>` with the same alternates, so the sitemap has
+`xhtml:link` entries. Turning a language off in Site settings takes its copies down without
+deleting them.
+
+**Agents translate** through `get_answer_text` (the three fields with labels, the existing
+translation's text, `outdated` and `baseUpdatedAt`) and `save_answer_translation` (draft only,
+starts the translation if needed, 409 when stale, so a person's edit wins). A translated field
+must keep the original's link, image and web addresses exactly, counted per use as the page
+renders them (`linkChanges` in `agent-tools/links.ts`): a reference link counts once for each
+place it's used, an image reference counts as an image, and a localised address such as
+`/fr/pricing` is refused. In-page anchors (`#…`) are left out of that comparison, because heading
+ids follow the translated headings; instead each must match a `##` or `###` heading id in the
+translation's body (an anchor the original also had that pointed at no heading is let through).
+Versions are compared as times, never as strings. Both are off by
+default like every write tool; see [Agent tools](agent-tools).
+
 **Rendering.** The public page and the editor preview use the same component
 (`answer-view.tsx`), so the preview is the page. Markdown goes through react-markdown with
 remark-gfm (`markdown.tsx`): tables, lists and code render, raw HTML is dropped, a body `#`
@@ -178,6 +236,9 @@ topics and answers whose slugs already exist are left alone.
 | `packages/contracts/src/agent-drafts.ts`, `apps/server/src/modules/agent-tools/links.ts` | The draft tools' inputs; the link guard (`refusedLinks`) |
 | `apps/server/tests/unit/answers.test.ts`, `apps/server/tests/integration/answers.test.ts` | Contract helpers, structured data, the feed, the seed; routes against a database |
 | `apps/web/tests/answers.test.tsx`, `apps/web/tests/e2e/answers.spec.ts` | Head tags and Markdown; the library, an answer page and the editor in a browser |
+| `packages/contracts/src/answer-translations.ts`, `apps/server/src/modules/answers/translations.ts`, `translation-routes.ts`, `publish-base.ts` | Translation schemas and paths; the service and its admin routes; the shared `baseUpdatedAt` check |
+| `apps/web/src/features/answers/admin/translations.tsx`, `translation-editor.tsx` | The Languages panel; the translation editor |
+| `apps/server/tests/integration/answer-translations.test.ts`, `apps/web/tests/e2e/answer-translations.spec.ts` | Roles, conflicts, publishing, the public read, sitemap, outdated, agent tools and audit against a database; the translated page, the 404, a translated doc and the admin flow in a browser |
 | `apps/server/tests/unit/answer-drafts.test.ts`, `apps/server/tests/integration/answer-drafts.test.ts`, `apps/web/tests/e2e/answer-drafts.spec.ts` | The link guard and draft tools; modes, conflicts, revisions and markers against a database; the Agent drafts filter, stale prompt and revision bar in a browser |
 
 ## Change it
@@ -211,6 +272,15 @@ topics and answers whose slugs already exist are left alone.
 3. Paste it into your connected agent. Its redraft waits as a revision; open the answer, preview
    it, then Publish revision or Discard.
 
+### Translate an answer
+
+1. Turn the language on in Site settings → Languages.
+2. Open the answer, find Languages under its fields and select Translate.
+3. Write the translation, or copy the prompt under Translate with an agent into a connected agent
+   with `save_answer_translation` on (Admin → Agents).
+4. Check the preview and Publish. When the original changes later, the row shows Original
+   changed; update the translation and select Mark as up to date.
+
 ### Show answers on another page
 
 1. Open the page in the site editor and add an Answer cards block.
@@ -225,6 +295,8 @@ topics and answers whose slugs already exist are left alone.
 - Markdown never renders raw HTML.
 - Agents never publish. `draft_answer` writes drafts and revisions only, and its links must pass
   `refusedLinks`; a person's edit or publish clears "Drafted by an agent".
+- A translation is public only while it, the original and its language are all live. Agents
+  write translation drafts only, and never change a link's address.
 - Heading ids come from `headingId`, shared with `answerOutline`, so the outline and the
   anchors can't drift.
 - Public route loaders use `ensureQueryData` with `api()` and relative `/api` addresses, and
@@ -241,7 +313,7 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 ```
 
 ```bash
-cd apps/web && npx playwright test tests/e2e/answers.spec.ts
+cd apps/web && npx playwright test tests/e2e/answers.spec.ts tests/e2e/answer-translations.spec.ts
 ```
 
 Then open `/answers`, search, open an answer and follow its outline; in Admin → Answers, edit

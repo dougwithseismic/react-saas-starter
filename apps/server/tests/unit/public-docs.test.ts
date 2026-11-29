@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -153,6 +153,96 @@ test("the sitemap and llms files list the index and every doc", async () => {
   assert.deepEqual(
     await docsSource(createPublicDocs({ dir: null })).entries(),
     [],
+  );
+});
+
+test("a translation in a language folder is served and listed only while the site offers it", async () => {
+  const dir = await folder();
+  await mkdir(join(dir, "fr"));
+  await writeFile(
+    join(dir, "fr", "02-run-locally.md"),
+    doc(
+      "Lancer en local",
+      "Démarrer",
+      "## Installer\n\nLancez `pnpm install`.",
+    ),
+  );
+  // Not translations: no original with that slug, or not a language.
+  await writeFile(
+    join(dir, "fr", "09-orphan.md"),
+    doc("Orphelin", "Démarrer", "Rien."),
+  );
+  await mkdir(join(dir, "drafts"));
+  await writeFile(
+    join(dir, "drafts", "01-intro.md"),
+    doc("Draft", "Get started", "Draft."),
+  );
+  let offered = ["fr", "de"];
+  const docs = createPublicDocs({
+    dir,
+    reload: true,
+    languages: async () => ({
+      defaultLanguage: "en",
+      languages: offered as never,
+    }),
+  });
+  const french = docPageSchema.parse(
+    await docs.page("run-locally", { language: "fr" }),
+  );
+  assert.equal(french.doc.title, "Lancer en local");
+  assert.equal(french.doc.source, "docs/public/fr/02-run-locally.md");
+  assert.equal(french.language, "fr");
+  assert.equal(french.path, "/fr/docs/run-locally");
+  // The sidebar is the docs in French; there's none either side.
+  assert.deepEqual(
+    french.sections.flatMap((section) => section.docs.map((d) => d.slug)),
+    ["run-locally"],
+  );
+  assert.equal(french.previous, null);
+  assert.deepEqual(french.alternates, [
+    { language: "en", path: "/docs/run-locally", isDefault: true },
+    { language: "fr", path: "/fr/docs/run-locally", isDefault: false },
+  ]);
+  // The original lists its translation; an untranslated doc has none.
+  const english = docPageSchema.parse(await docs.page("run-locally"));
+  assert.deepEqual(english.alternates, french.alternates);
+  assert.equal((await docs.page("intro"))?.alternates, undefined);
+  // Untranslated, orphaned, or not a language: no page.
+  assert.equal(await docs.page("intro", { language: "fr" }), null);
+  assert.equal(await docs.page("orphan", { language: "fr" }), null);
+  assert.equal(await docs.page("run-locally", { language: "de" }), null);
+  assert.equal(await docs.page("intro", { language: "drafts" }), null);
+
+  const routes = publicDocsRoutes(docs);
+  assert.equal(
+    (await routes.request("/docs/run-locally?language=fr")).status,
+    200,
+  );
+  assert.equal((await routes.request("/docs/intro?language=fr")).status, 404);
+
+  // The sitemap has the translation, each copy naming the other.
+  const entries = await docsSource(docs).entries();
+  const translated = entries.find(
+    (entry) => entry.path === "/fr/docs/run-locally",
+  );
+  assert.ok(translated);
+  assert.deepEqual(
+    translated.alternates?.map((link) => link.hreflang),
+    ["en", "fr", "x-default"],
+  );
+  assert.equal(
+    entries.find((entry) => entry.path === "/docs/intro")?.alternates,
+    undefined,
+  );
+
+  // Turning French off in Site settings takes the copy down.
+  offered = ["de"];
+  assert.equal(await docs.page("run-locally", { language: "fr" }), null);
+  assert.equal(
+    (await docsSource(docs).entries()).some((entry) =>
+      entry.path.startsWith("/fr/"),
+    ),
+    false,
   );
 });
 

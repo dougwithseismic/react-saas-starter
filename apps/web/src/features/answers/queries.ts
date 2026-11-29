@@ -12,6 +12,9 @@ import { queryClient } from "../../lib/query-client";
 import { siteOptions } from "../site/queries";
 
 export const answersKey = ["answers"] as const;
+/** Where an answers page's header and footer come from (PRD 60). */
+export const chromePath = (language?: string | null) =>
+  language ? `/${language}` : "/";
 const slugPath = (base: string, slug: string) =>
   `/api/${base}/${encodeURIComponent(slug)}`;
 
@@ -41,11 +44,16 @@ export const libraryOptions = (search: {
     placeholderData: keepPreviousData,
   });
 
-export const answerOptions = (slug: string) =>
+/** An answer, or with a language its published translation (PRD 60). */
+export const answerOptions = (slug: string, language?: string | null) =>
   queryOptions({
-    queryKey: [...answersKey, "answer", slug],
+    queryKey: [...answersKey, "answer", slug, language ?? ""],
     queryFn: ({ signal }) =>
-      api(slugPath("answers", slug), answerPageSchema, signal),
+      api(
+        `${slugPath("answers", slug)}${language ? `?language=${encodeURIComponent(language)}` : ""}`,
+        answerPageSchema,
+        signal,
+      ),
     staleTime: 60_000,
   });
 
@@ -70,9 +78,13 @@ export const authorOptions = (slug: string) =>
  * 404 becomes the route's not-found screen; the chrome failing never blocks
  * the page.
  */
-export async function loadAnswers<T>(page: Promise<T>): Promise<T> {
+export async function loadAnswers<T>(
+  page: Promise<T>,
+  /** A translation's language: its chrome is the home page's in it. */
+  language: string | null = null,
+): Promise<T> {
   const chrome = queryClient
-    .ensureQueryData(siteOptions("/"))
+    .ensureQueryData(siteOptions(chromePath(language)))
     .catch(() => null);
   try {
     const data = await page;

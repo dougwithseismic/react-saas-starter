@@ -62,12 +62,13 @@ import {
   answersAdminKey,
 } from "./queries";
 import { AgentRevisionBar } from "./revision";
+import { AnswerLanguages } from "./translations";
 import { RefreshWithAgent } from "./with-agent";
 
 const NO_AUTHOR = "none";
 
 /** The public page's data, built from the draft for the live preview. */
-function previewPage(
+export function previewPage(
   draft: AnswerDraft,
   answer: AdminAnswer,
   authors: AdminAuthor[],
@@ -599,6 +600,9 @@ function Editor({
               authors={authors}
               topics={topics}
             />
+            <div className="px-2.5">
+              <AnswerLanguages answer={answer} />
+            </div>
             <div className="border-border border-t px-5 py-4">
               <ConfirmAction
                 title={`Delete "${draft.question || "this answer"}"?`}

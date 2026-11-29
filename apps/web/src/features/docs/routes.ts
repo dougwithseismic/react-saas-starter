@@ -9,6 +9,8 @@ import {
   docsCopy,
   docsPath,
   headFor,
+  hreflangLinks,
+  ogLocale,
   snippetOf,
 } from "@repo/contracts";
 import { routeHead } from "../../lib/head";
@@ -45,15 +47,24 @@ export function docsHead(data?: Awaited<ReturnType<typeof loadDocs>>) {
   });
 }
 
-export const loadDoc = (slug: string) =>
-  loadAnswers(queryClient.ensureQueryData(docOptions(slug)));
+/**
+ * A doc, or with a language its translation from `docs/public/<code>/`
+ * (PRD 60): a 404 when there's none.
+ */
+export const loadDoc = (slug: string, language: string | null = null) =>
+  loadAnswers(
+    queryClient.ensureQueryData(docOptions(slug, language)),
+    language,
+  );
 export function docHead(data?: Awaited<ReturnType<typeof loadDoc>>) {
   if (!data) return {};
   const origin = siteOrigin();
   const { doc } = data;
   return head({
     origin,
-    path: docPath(doc.slug),
+    path: data.path ?? docPath(doc.slug),
+    alternates: hreflangLinks(data.alternates ?? []),
+    locale: data.language ? ogLocale(data.language) : undefined,
     title: doc.title,
     description: snippetOf(doc.summary),
     type: "article",

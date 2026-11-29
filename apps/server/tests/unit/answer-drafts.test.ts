@@ -13,8 +13,11 @@ import {
   sourcesMarkdown,
 } from "@repo/contracts";
 import {
+  linkChanges,
+  markdownFragments,
   markdownTargets,
   refusedLinks,
+  renderedTargets,
 } from "../../src/modules/agent-tools/links.js";
 import { createRegistry } from "../../src/modules/agent-tools/registry.js";
 import {
@@ -284,4 +287,97 @@ test("draft_article makes an unpublished, marked page with its sources listed", 
   const markdown = JSON.stringify(draft.content);
   assert.match(markdown, /## Sources/);
   assert.match(markdown, /https:\/\/stripe\.com/);
+});
+
+test("a translation keeps the original's link and image addresses (PRD 60)", () => {
+  const original =
+    "See [pricing](/pricing), [Stripe](https://stripe.com/pricing/) and ![chart](/images/chart.png). Again: [pricing](/pricing).";
+  // Translated words around the same addresses, in another order.
+  assert.deepEqual(
+    linkChanges(
+      original,
+      "Voir ![graphique](/images/chart.png), [les tarifs](/pricing), [Stripe](https://stripe.com/pricing/) et [tarifs](/pricing).",
+    ),
+    { added: [], dropped: [] },
+  );
+  // A localised address is both an added and a dropped target.
+  assert.deepEqual(
+    linkChanges(
+      original,
+      "Voir [tarifs](/fr/pricing), [Stripe](https://stripe.com/pricing/), ![graphique](/images/chart.png) et [tarifs](/pricing).",
+    ),
+    { added: ["/fr/pricing"], dropped: ["/pricing"] },
+  );
+  // A dropped image or a new bare link counts too.
+  assert.deepEqual(
+    linkChanges(
+      original,
+      "Voir [tarifs](/pricing) et [tarifs](/pricing), https://evil.example/ et [Stripe](https://stripe.com/pricing/).",
+    ),
+    { added: ["https://evil.example/"], dropped: ["/images/chart.png"] },
+  );
+});
+
+test("a translation's reference links count once per use, images apart (PRD 60)", () => {
+  const original = "Read [the plans][r].\n\n[r]: https://evil.example/x";
+  // One definition used three times renders an image and two links.
+  assert.deepEqual(
+    renderedTargets("![x][r] [a][r] [b][R]\n\n[r]: https://evil.example/x"),
+    {
+      links: ["https://evil.example/x", "https://evil.example/x"],
+      images: ["https://evil.example/x"],
+    },
+  );
+  assert.deepEqual(
+    linkChanges(
+      original,
+      "![x][r] [a][r] [b][r]\n\n[r]: https://evil.example/x",
+    ),
+    { added: ["https://evil.example/x"], dropped: [] },
+  );
+  // A link turned into an image is a change.
+  assert.deepEqual(
+    linkChanges(
+      original,
+      "Lire ![les offres][r].\n\n[r]: https://evil.example/x",
+    ),
+    { added: ["https://evil.example/x"], dropped: ["https://evil.example/x"] },
+  );
+  // Labels match case-insensitively; an unused definition renders nothing.
+  assert.deepEqual(
+    linkChanges(
+      original,
+      "Lire [les offres][R].\n\n[r]: https://evil.example/x\n[spare]: https://other.example",
+    ),
+    { added: [], dropped: [] },
+  );
+  // Inline in place of a reference is the same link.
+  assert.deepEqual(
+    linkChanges(original, "Lire [les offres](https://evil.example/x)."),
+    { added: [], dropped: [] },
+  );
+  // A reference without a definition is text, so the link is dropped.
+  assert.deepEqual(linkChanges(original, "Lire [les offres][nope]."), {
+    added: [],
+    dropped: ["https://evil.example/x"],
+  });
+  // The draft guard still checks a definition nothing uses.
+  assert.deepEqual(
+    refusedLinks(["Plain text.\n\n[spare]: https://evil.example/y"], rules),
+    ["https://evil.example/y"],
+  );
+});
+
+test("a translation's in-page anchors are left to the headings (PRD 60)", () => {
+  assert.deepEqual(
+    linkChanges(
+      "See [setup](#set-it-up) and [pricing](/pricing).",
+      "Voir [installation](#linstaller) et [tarifs](/pricing).",
+    ),
+    { added: [], dropped: [] },
+  );
+  assert.deepEqual(
+    markdownFragments("[a](#linstaller) [b](#caf%C3%A9) [c](#) [d](/x#y)"),
+    ["linstaller", "café"],
+  );
 });

@@ -99,6 +99,15 @@ export async function render(input: RenderInput): Promise<RenderResult> {
       router.state.matches.some((match) => match.status === "notFound") ||
       Boolean(site?.missing) ||
       (site !== undefined && site?.page.slug === notFoundSlug);
+    // A site page's language, or a translated answer or doc's (PRD 60), read
+    // from the page that rendered: the last match, only once it loaded. A
+    // 404 under /fr/ keeps the template's language.
+    const last = router.state.matches.at(-1);
+    const language =
+      site?.language ??
+      (!notFound && last?.status === "success"
+        ? (last.params as { lang?: string }).lang
+        : undefined);
     return {
       status: notFound ? 404 : 200,
       html,
@@ -107,7 +116,7 @@ export async function render(input: RenderInput): Promise<RenderResult> {
       state: dehydrate(queryClient),
       holdMain:
         (site?.experiments?.length ?? 0) > 0 || Boolean(site?.personalised),
-      lang: site?.language ? languageTag(site.language) : undefined,
+      lang: language ? languageTag(language) : undefined,
     };
   });
 }

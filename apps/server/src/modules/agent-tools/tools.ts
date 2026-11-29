@@ -3,6 +3,9 @@ import {
   answerDraftInputSchema,
   answerDraftInstructions,
   answerPath,
+  answerTextInputSchema,
+  answerTranslationInstructions,
+  answerTranslationSaveSchema,
   articleDraftInputSchema,
   articleSections,
   buildContent,
@@ -623,6 +626,82 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
               : outcome === "redrafted"
                 ? `Redrafted "${answer.question}". It's still a draft until a person publishes it.`
                 : `Saved a revision of "${answer.question}" beside the live answer, which hasn't changed. A person publishes or discards it in the editor.`,
+        };
+      },
+    }),
+    // Agents translate answers (PRD 60), the way they translate pages:
+    // read the words, save the translation's draft; a person publishes it.
+    defineTool({
+      name: "get_answer_text",
+      title: "Get answer text",
+      description:
+        "Returns an answer's words for translating into one of the site's other languages: its question, short answer and Markdown body (key, label, text), with the existing translation's text where there is one, which fields the original changed since they were translated (outdated), the translation's status and baseUpdatedAt to send back with save_answer_translation. Find answers with list_answers.",
+      audience: "admin",
+      input: answerTextInputSchema,
+      annotations: readOnly,
+      async handler(input) {
+        let answerId = input.answerId;
+        if (!answerId && input.path) {
+          const site = await pages.languages();
+          const slug = splitLanguage(input.path, site.languages)
+            .path.replace(/^\/?answers\//, "")
+            .replace(/\/$/, "");
+          answerId = (await answers.list({})).answers.find(
+            (answer) => answer.slug === slug,
+          )?.id;
+        }
+        if (!answerId)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            "There's no answer there",
+            404,
+          );
+        const [text, site] = await Promise.all([
+          answers.translations.text(answerId, input.language),
+          pages.languages(),
+        ]);
+        return {
+          answer: {
+            id: text.answer.id,
+            path: answerPath(text.answer.slug),
+            status: text.answer.status,
+          },
+          language: language(input.language),
+          defaultLanguage: language(site.defaultLanguage),
+          siteLanguages: site.languages.map(language),
+          translation: text.translation && {
+            status: text.translation.status,
+            hasUnpublishedChanges: text.translation.hasUnpublishedChanges,
+            outdated: text.translation.outdated,
+            path: text.translation.path,
+            updatedAt: text.translation.updatedAt,
+          },
+          baseUpdatedAt: text.baseUpdatedAt,
+          instructions: answerTranslationInstructions,
+          fields: text.fields,
+        };
+      },
+    }),
+    defineTool({
+      name: "save_answer_translation",
+      title: "Save an answer translation",
+      description:
+        "Saves translated text into an answer's draft in one of the site's other languages, by the keys get_answer_text returned (question, shortAnswer, body), starting the translation if there's none. Only words change: a field whose Markdown links, images or web addresses differ from the original's is refused. Never publishes: a person reviews and publishes it in Admin → Answers. Refused with CONFLICT when the draft changed since get_answer_text (a person editing wins); read it again and retry.",
+      audience: "admin",
+      input: answerTranslationSaveSchema,
+      annotations: writes,
+      async handler(input, { session }) {
+        const translation = await answers.translations.saveText(
+          session.user.id,
+          input.answerId,
+          input.language,
+          input.fields,
+          input.baseUpdatedAt,
+        );
+        return {
+          translation,
+          editor: `/admin/answers/${encodeURIComponent(input.answerId)}/translations/${input.language}`,
+          message: `Saved ${input.fields.length} field${input.fields.length === 1 ? "" : "s"} to the ${language(input.language).name} draft. Nothing is published until a person publishes it in Admin → Answers.`,
         };
       },
     }),

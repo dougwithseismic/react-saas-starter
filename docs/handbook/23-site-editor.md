@@ -308,6 +308,15 @@ shows "Translate with an agent": the tool's mode, a prompt to copy and the `clau
 command. The editor reloads to pick up an agent's draft when it has no unsaved edits of its own
 (it checks every 30 seconds and on focus). Translating by hand always works.
 
+**Beyond pages (PRD 60).** The same languages translate answers and the public docs. An answer's
+translation is made in its editor's Languages panel and served at `/<code>/answers/<slug>` (see
+[Answers library](answers), agent tools `get_answer_text` and `save_answer_translation`). A doc's
+translation is a file in the repo, `docs/public/<code>/NN-slug.md`, served at
+`/<code>/docs/<slug>` (see [Search engines](seo-and-crawlers)). Both use the same `<html lang>`,
+hreflang, `og:locale`, sitemap and footer switcher as translated pages, and both are a 404 where
+there's no translation. Comparison, alternative and case-study pages are site pages, so they
+translate like any page here.
+
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.

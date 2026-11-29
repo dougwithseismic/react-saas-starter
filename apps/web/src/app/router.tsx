@@ -1,4 +1,4 @@
-import { headFor, isReadOnly } from "@repo/contracts";
+import { headFor, isReadOnly, siteLanguage } from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -101,6 +101,9 @@ const DocsNotFound = lazyRouteComponent(
 );
 const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
 const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
+const AnswerTranslationEditor = lazy(
+  () => import("../features/answers/admin/translation-editor"),
+);
 
 import { PageLoading } from "../components/query-state";
 import { ImpersonationBanner } from "../features/admin/impersonation-banner";
@@ -388,6 +391,19 @@ const answerRoute = createRoute({
   loader: ({ params }) => loadAnswer(params.slug),
   head: ({ loaderData }) => answerHead(loaderData),
 });
+// A published translation (PRD 60) under its language's prefix. Only a
+// language code matches, so any other address falls through to the site's
+// pages; an answer with no translation into it is a 404.
+const knownLanguage = <T extends { lang: string }>(params: T) =>
+  siteLanguage(params.lang)?.code === params.lang ? params : false;
+const translatedAnswer = createRoute({
+  ...answersCommon,
+  path: "/$lang/answers/$slug",
+  params: { parse: (params) => knownLanguage(params) },
+  component: AnswerPage,
+  loader: ({ params }) => loadAnswer(params.slug, params.lang),
+  head: ({ loaderData }) => answerHead(loaderData),
+});
 const answersTopic = createRoute({
   ...answersCommon,
   path: "/topics/$slug",
@@ -424,6 +440,14 @@ const docRoute = createRoute({
   path: "/docs/$slug",
   component: DocPage,
   loader: ({ params }) => loadDoc(params.slug),
+  head: ({ loaderData }) => docHead(loaderData),
+});
+const translatedDoc = createRoute({
+  ...docsCommon,
+  path: "/$lang/docs/$slug",
+  params: { parse: (params) => knownLanguage(params) },
+  component: DocPage,
+  loader: ({ params }) => loadDoc(params.slug, params.lang),
   head: ({ loaderData }) => docHead(loaderData),
 });
 const authRoutes = (
@@ -752,6 +776,19 @@ const answerEditor = createRoute({
     await requireSession(location);
   },
 });
+// An answer's translation (PRD 60), full window beside its original.
+const answerTranslationEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/answers/$answerId/translations/$language",
+  component: () => (
+    <AdminGate>
+      <AnswerTranslationEditor />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // Pages used to live under /p/; old links go to the page's own address.
 const legacyPage = createRoute({
   getParentRoute: () => root,
@@ -790,10 +827,12 @@ const routeTree = root.addChildren([
   legacyPage,
   answersLibrary,
   answerRoute,
+  translatedAnswer,
   answersTopic,
   answersAuthor,
   docsIndex,
   docRoute,
+  translatedDoc,
   emailConfirm,
   emailUnsubscribe,
   emailDownload,
@@ -830,6 +869,7 @@ const routeTree = root.addChildren([
   variantEditor,
   compareVariants,
   answerEditor,
+  answerTranslationEditor,
 ]);
 /**
  * One router per browser tab, or per request when the server renders a page
