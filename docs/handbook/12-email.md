@@ -99,6 +99,7 @@ string counts as unset.
 | `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` | template for `verifyEmail` (also email change) |
 | `LOOPS_INVITATION_TEMPLATE_ID` | template for `invitation` |
 | `LOOPS_AFFILIATE_TEMPLATE_ID` | optional template for `affiliate` notices (see [Affiliates](affiliates)) |
+| `LOOPS_NOTICE_TEMPLATE_ID` | optional template for `notice` emails to admins (the daily experiment flags, see [Experiments](experiments)); unset, the affiliate template is used |
 | `LOOPS_MAGIC_LINK_TEMPLATE_ID` | optional template for `magicLink`; unset, magic links are off |
 | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | template for `confirmSubscription` (see [Audience](audience)) |
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |

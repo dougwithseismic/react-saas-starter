@@ -8,6 +8,8 @@ import {
   type ExperimentDashboard,
   type ExperimentFlag,
   type ExperimentInsight,
+  experimentFlagOrder,
+  experimentFlagTitle,
   experimentLimits,
 } from "@repo/contracts";
 import { Badge, ChanceMeter, cn, SeriesSwatch, Sparkline } from "@repo/ui";
@@ -104,14 +106,9 @@ export function DashboardMetrics({ data }: { data: ExperimentDashboard }) {
 }
 
 /** Flags by urgency: a broken split first, idle drafts last. */
-export const flagOrder: ExperimentFlag[] = ["srm", "winner", "stale", "idle"];
+export const flagOrder = experimentFlagOrder;
 
-export const flagTitle: Record<ExperimentFlag, string> = {
-  srm: "Traffic split is off",
-  winner: "Ready to call",
-  stale: "No clear winner",
-  idle: "Idle draft",
-};
+export const flagTitle = experimentFlagTitle;
 
 function flagCopy(flag: ExperimentFlag, test: ExperimentInsight) {
   switch (flag) {

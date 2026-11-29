@@ -2,6 +2,12 @@
 
 ## 2026-11-29
 
+### A daily email when a test needs a decision (PRD 26) · New
+- Admins get one email a morning listing the tests that are ready to call, have a traffic split
+  that's off, have run long with no clear winner, or are drafts left idle.
+- No flags, no email; each test links back to Admin → Experiments.
+- Try it: set up email, then run a test until it's flagged on the experiments dashboard.
+
 ### Split test arms show in Layers (PRD 22) · Improved
 - In the page editor, Layers now lists each arm of a split test by its variant's name, with the
   blocks inside it.

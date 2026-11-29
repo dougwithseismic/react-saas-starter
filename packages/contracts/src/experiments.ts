@@ -341,6 +341,53 @@ export const dashboardLimits = {
 // idleDraftDays.
 export const experimentFlagSchema = z.enum(["winner", "srm", "stale", "idle"]);
 export type ExperimentFlag = z.infer<typeof experimentFlagSchema>;
+/** Most urgent first: a broken split makes every other number suspect. */
+export const experimentFlagOrder: ExperimentFlag[] = [
+  "srm",
+  "winner",
+  "stale",
+  "idle",
+];
+export const experimentFlagTitle: Record<ExperimentFlag, string> = {
+  srm: "Traffic split is off",
+  winner: "Ready to call",
+  stale: "No clear winner",
+  idle: "Idle draft",
+};
+
+/**
+ * The daily email to admins about tests that need a decision (PRD 26 part B),
+ * or null when none do. One line per flagged test, most urgent flag first.
+ */
+export function experimentFlagDigest(
+  tests: { name: string; flags: ExperimentFlag[] }[],
+): { subject: string; body: string } | null {
+  const flagged = tests
+    .map((test) => ({
+      name: test.name,
+      flags: experimentFlagOrder.filter((flag) => test.flags.includes(flag)),
+    }))
+    .filter((test) => test.flags.length > 0)
+    .sort(
+      (a, b) =>
+        experimentFlagOrder.indexOf(a.flags[0] as ExperimentFlag) -
+        experimentFlagOrder.indexOf(b.flags[0] as ExperimentFlag),
+    );
+  if (flagged.length === 0) return null;
+  const count = flagged.length;
+  return {
+    subject:
+      count === 1
+        ? `“${flagged[0]?.name}” needs a decision`
+        : `${count} tests need a decision`,
+    body: flagged
+      .map(
+        (test) =>
+          `${test.name}: ${test.flags.map((flag) => experimentFlagTitle[flag]).join(", ")}`,
+      )
+      .join("\n"),
+  };
+}
 
 export const experimentInsightSchema = experimentSummarySchema.extend({
   // The winner once completed; otherwise the arm taking traffic most likely

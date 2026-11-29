@@ -6,6 +6,8 @@ export type TransactionalEmail = {
     | "verifyEmail"
     | "invitation"
     | "affiliate"
+    // Notices to admins (the daily experiment flags, PRD 26).
+    | "notice"
     | "magicLink"
     // The audience (PRD 35).
     | "confirmSubscription"
@@ -41,6 +43,8 @@ function templateIds(
     verifyEmail: env.LOOPS_VERIFY_EMAIL_TEMPLATE_ID,
     invitation: env.LOOPS_INVITATION_TEMPLATE_ID,
     affiliate: env.LOOPS_AFFILIATE_TEMPLATE_ID,
+    // The affiliate template shows the same subject, body, link and name.
+    notice: env.LOOPS_NOTICE_TEMPLATE_ID ?? env.LOOPS_AFFILIATE_TEMPLATE_ID,
     magicLink: env.LOOPS_MAGIC_LINK_TEMPLATE_ID,
     confirmSubscription: env.LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID,
     download: env.LOOPS_DOWNLOAD_TEMPLATE_ID,

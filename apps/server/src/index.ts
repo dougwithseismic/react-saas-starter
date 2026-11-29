@@ -9,10 +9,14 @@ import { createAnalytics } from "./modules/analytics/analytics.js";
 import { createAttribution } from "./modules/analytics/attribution.js";
 import { createEventStore } from "./modules/analytics/store.js";
 import { createAuth } from "./modules/auth/auth.js";
-import { missingEmailSettings } from "./modules/auth/email.js";
+import {
+  createEmailSender,
+  missingEmailSettings,
+} from "./modules/auth/email.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
 
 const env = readEnvironment();
@@ -110,12 +114,33 @@ async function pruneEvents() {
 void pruneEvents();
 const pruning = setInterval(pruneEvents, 24 * 60 * 60 * 1000);
 pruning.unref();
+// The daily email to admins about experiments that need a decision. Checked
+// every hour; it goes once a day, from 08:00 UTC.
+const flagDigest = createFlagDigest(db, env, {
+  experiments,
+  sendEmail: createEmailSender(env),
+  logger,
+});
+async function sendFlagDigest() {
+  try {
+    await flagDigest.run();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "The experiment flags email failed",
+    );
+  }
+}
+void sendFlagDigest();
+const digests = setInterval(sendFlagDigest, 60 * 60 * 1000);
+digests.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
   closing = true;
   clearInterval(approvals);
   clearInterval(pruning);
+  clearInterval(digests);
   server.close(async () => {
     await analytics.shutdown();
     await pool.end();
