@@ -44,6 +44,16 @@ export type InvoiceRefunded = {
   refundedAt: Date;
 };
 
+// A payment Stripe couldn't take for an invoice; Stripe retries it (PRD 48).
+export type InvoicePaymentFailed = {
+  eventId: string;
+  invoiceId: string;
+  organizationId: string;
+  organizationName: string | null;
+  amountDue: number;
+  currency: string;
+};
+
 export type BillingHookContext = {
   // Runs the task after the webhook transaction commits, and only then; use
   // it for analytics and other side effects that must not happen twice.
@@ -64,6 +74,7 @@ type Listener<T> = (
 export type BillingHooks = {
   invoicePaid?: Array<Listener<InvoicePaid>>;
   invoiceRefunded?: Array<Listener<InvoiceRefunded>>;
+  invoicePaymentFailed?: Array<Listener<InvoicePaymentFailed>>;
 };
 
 // Several modules' listeners as one set, run in the order given.
@@ -71,5 +82,6 @@ export function combineHooks(...sets: BillingHooks[]): BillingHooks {
   return {
     invoicePaid: sets.flatMap((set) => set.invoicePaid ?? []),
     invoiceRefunded: sets.flatMap((set) => set.invoiceRefunded ?? []),
+    invoicePaymentFailed: sets.flatMap((set) => set.invoicePaymentFailed ?? []),
   };
 }

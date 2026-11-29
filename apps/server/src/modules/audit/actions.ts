@@ -147,6 +147,22 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/redirects",
     action: "site.redirect_removed",
   },
+  // Admin alerts (PRD 48).
+  {
+    method: "PUT",
+    path: "/api/admin/alerts",
+    action: "alerts.settings_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/alerts/test",
+    action: "alerts.test_sent",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/alerts/deliveries/{id}/retry",
+    action: "alerts.delivery_retried",
+  },
   // Experiments.
   {
     method: "POST",
@@ -450,7 +466,8 @@ export function matchRule(
   return null;
 }
 
-const secret = /password|token|secret|payout_?details/i;
+// A webhook address carries its own credential (Slack's does), so it goes too.
+const secret = /password|token|secret|payout_?details|webhook_?url/i;
 const maxString = 200;
 const maxJson = 500;
 

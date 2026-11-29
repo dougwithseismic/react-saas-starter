@@ -24,6 +24,7 @@ import {
   type AgentToolServices,
   startingTools,
 } from "./modules/agent-tools/tools.js";
+import { type Alerts, createAlerts } from "./modules/alerts/service.js";
 import {
   type Attribution,
   createAttribution,
@@ -84,6 +85,7 @@ export function createApp(
   events: EventStore = createEventStore(db, { logger }),
   audience: Audience = createAudience(db, env, { logger }),
   attribution: Attribution = createAttribution(db, { logger }),
+  alerts: Alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger }),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -97,6 +99,7 @@ export function createApp(
         affiliates.hooks,
         experiments.hooks,
         attribution.hooks,
+        alerts.hooks,
       ),
     });
   const app = new OpenAPIHono<AppEnv>();
@@ -205,6 +208,7 @@ export function createApp(
       answers,
       audience,
       attribution,
+      alerts,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

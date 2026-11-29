@@ -87,6 +87,7 @@ test("admins manage users and pages; everyone else is refused", {
       "/api/admin/subscriptions",
       "/api/admin/pages",
       "/api/admin/setup",
+      "/api/admin/alerts",
     ]) {
       assert.equal((await call("GET", path)).status, 401, path);
       assert.equal((await call("GET", path, member.cookie)).status, 403, path);

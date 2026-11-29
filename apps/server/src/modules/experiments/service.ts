@@ -1321,7 +1321,11 @@ export function createExperiments(
     async runSchedule() {
       const at = now();
       const due = await db
-        .select({ id: experiments.id, status: experiments.status })
+        .select({
+          id: experiments.id,
+          name: experiments.name,
+          status: experiments.status,
+        })
         .from(experiments)
         .where(
           or(
@@ -1329,12 +1333,19 @@ export function createExperiments(
             and(eq(experiments.status, "running"), lte(experiments.endsAt, at)),
           ),
         );
-      const done = { started: 0, stopped: 0, waiting: 0 };
+      const done = {
+        started: 0,
+        stopped: 0,
+        waiting: 0,
+        // The tests paused at their end, for admin alerts (PRD 48).
+        stoppedTests: [] as { id: string; name: string }[],
+      };
       for (const row of due) {
         const starting = row.status === "draft";
         try {
           await this.act(row.id, { action: starting ? "start" : "pause" });
           done[starting ? "started" : "stopped"] += 1;
+          if (!starting) done.stoppedTests.push({ id: row.id, name: row.name });
         } catch (error) {
           if (!(error instanceof HTTPException)) throw error;
           done.waiting += 1;

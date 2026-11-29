@@ -233,7 +233,8 @@ elsewhere. An affiliate is told when their application is approved or rejected (
 reinstating send nothing), when a commission is earned and when a payout is recorded; each of
 the three can be turned off on their dashboard (`notify_decisions`, `notify_commissions`,
 `notify_payouts`, via `PATCH /api/affiliates/me/notifications`). Admins are emailed about new
-applications. Emails are sent after the work commits and a failure is logged, never raised.
+applications, and get an Admin → Alerts message too when alerts are set up (`onApplication`, see
+[the admin panel](22-admin-panel.md)). Emails are sent after the work commits and a failure is logged, never raised.
 
 **Approval.** A `pending` commission turns `approved` when its refund window ends.
 `approveDueCommissions` runs before API reads, and `apps/server/src/index.ts` also runs it

@@ -399,4 +399,23 @@ async function paymentFailed(context: Context, invoice: Stripe.Invoice) {
     userId: actor(organizationId, metadata),
     properties: { organizationId },
   });
+  if (!invoice.id) return;
+  const [organization] = await context.tx
+    .select({ name: schema.organization.name })
+    .from(schema.organization)
+    .where(eq(schema.organization.id, organizationId))
+    .limit(1);
+  for (const listener of context.hooks.invoicePaymentFailed ?? [])
+    await listener(
+      {
+        eventId: context.event.id,
+        invoiceId: invoice.id,
+        organizationId,
+        organizationName: organization?.name ?? null,
+        amountDue: invoice.amount_due,
+        currency: invoice.currency,
+      },
+      context.tx,
+      context.hookContext,
+    );
 }
