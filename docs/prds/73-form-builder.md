@@ -103,4 +103,30 @@ leads, CSV export, and a funnel from view to submit that experiments can use as 
 
 ## Implementation Notes
 
-(after shipping)
+Shipped 2026-11-29 as 9298fdd (PR #56), migration 0043 (`forms`, `form_submissions`). Verified
+live the same day: production at 44 migrations with `form_submissions.source`, `/api/forms/{form}`
+answering 404 for an unknown form, and `/admin/forms` and the template gallery rendering for
+the demo viewer with no page errors. No forms exist in production yet.
+
+- Built as planned: the contract (`formDefinitionSchema`, `checkFormAnswers`, `formVisibility`,
+  seven templates), `modules/forms` (admin CRUD, publish, close, duplicate; public definition
+  and submit; inbox, bulk, CSV, results), the shared renderer, the builder, the Form block with
+  SSR prefetch, the inbox and Results.
+- Added on the user's ask mid-build ("will need bulk select and crud operations"): bulk close,
+  reopen, duplicate and delete on the forms list, plus rename; add a submission by hand and
+  edit answers in the inbox (`POST`/`PATCH /admin/forms/{formId}/submissions[/{id}]`, checked by
+  `checkAdminAnswers`: nothing required, every filled answer valid).
+- `form_submissions.source` is `visitor` or `admin`. Hand-added answers fire no event or
+  listener and are left out of Results and the daily cap.
+- The server event is `form.submitted` (dotted, server-side), registered with
+  `goalFilter: "form"`; goal steps now read any non-path filter as the property of that name.
+- Signed-in admins' analytics events are dropped, so Results stay at zero while testing signed
+  in as admin. Test signed out.
+- `pages.css`'s site reset skipped the renderer's controls with `:not(.fm *)`: without it the
+  reset's higher specificity wiped form inputs on live pages but not in the builder.
+- Review fixes before merge: the "used on these pages" lookup never matched (jsonb prints
+  `"formId": "…"` with a space), concurrent duplicates raced on the slug, hand-added answers
+  counted toward the daily cap.
+- Open: restoring an answer from Spam fires no event or listener (PRD 74). Search uses
+  `like` on `search_text` with no trigram index; fine for now, index it if inboxes grow large.
+

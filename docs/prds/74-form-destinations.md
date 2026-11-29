@@ -30,6 +30,9 @@ newsletter signup when they ticked the box. Agents can read submissions and draf
 - **Agent tools**: `list_forms`, `get_form`, `list_form_submissions` (summaries, newest first,
   paged), `draft_form` (a proposal an admin approves, PRD 51 modes). Read tools honour roles.
 - All destination writes are audited; secrets shown once.
+- Destinations hang off `forms.onSubmitted` (PRD 73). Answers an admin adds by hand
+  (`source = 'admin'`) never fire it. Restoring an answer from Spam should fire it once
+  (today `bulk` "restore" only flips the status), along with the `form.submitted` event.
 
 ## Acceptance criteria
 

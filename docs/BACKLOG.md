@@ -185,7 +185,7 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 | E | 79 | primitives states, overlays, embeds, `kit/motion` | later | later | none |
 | F | 80 → 81 → 82 | `modules/seo`, pages panel, site settings, versions, automations | later | later | later |
 
-- [~] PRD 73 — Form builder, submissions inbox and form results (building since 2026-11-29, lead; migration 0043, ports 5800/5801, `starter_form_*`)
+- [x] PRD 73 — Form builder, submissions inbox and form results, with bulk actions and add/edit by hand (live 9298fdd, PR #56, migration 0043; verified 2026-11-29)
 - [ ] PRD 74 — Form destinations: per-form webhooks, email, Slack, auto-replies, audience sync, agent tools (after 73)
 - [~] PRD 75 — Media library and uploads; part B adds file fields to forms (building since 2026-11-29, builder; migration 0044, ports 6400/6401, `starter_media_*`)
 - [ ] PRD 77 — Site styles (colours, text styles, fonts) and editor speed (copy/paste, multi-select, zoom, shortcuts)
