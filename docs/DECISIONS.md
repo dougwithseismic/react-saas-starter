@@ -35,6 +35,12 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   with goals (click, visit, sign-up, subscribe), fixed split or Thompson-sampling bandit, and
   results over time. Admins never count; bots get the control.
 
+- AI-written content comes from the buyer's own agent, never from a model key on our server
+  (user, 2026-11-29: "It should always be that an agent like Claude Code can hook in and do
+  these instead"). Features that write copy (test variants, translations) expose agent tools
+  over MCP/WebMCP that read the text and save a draft or a proposal; the editor shows a
+  copyable prompt and the connect command. No `ANTHROPIC_API_KEY` or other provider keys.
+
 ## Architecture and conventions
 
 - See `AGENTS.md`: server routes in modules, DTOs in `packages/contracts`, schema and migrations
