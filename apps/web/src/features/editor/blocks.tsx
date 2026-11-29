@@ -156,6 +156,38 @@ export const insertables: Record<string, () => ReactElement> = {
   SplitTest: () => <SplitTest />,
 };
 
+/**
+ * An Image layer for a library file dropped on the canvas, in the file's own
+ * shape; in a new section of its own when it lands between sections.
+ */
+export function imageElement(
+  asset: { url: string; width: number | null; height: number | null },
+  ownSection: boolean,
+): ReactElement {
+  const image: BlockSpec = {
+    block: "Image",
+    props: {
+      src: asset.url,
+      alt: "",
+      style: {
+        desktop: {
+          aspectRatio:
+            asset.width && asset.height
+              ? `${asset.width} / ${asset.height}`
+              : "16 / 9",
+          borderRadius: 4,
+          // Never wider than the file, so a small image isn't blown up.
+          ...(asset.width ? { maxWidth: asset.width } : {}),
+          ...(ownSection ? { alignSelf: "stretch" } : {}),
+        },
+      },
+    },
+  };
+  if (!ownSection) return specElement(image);
+  const section = basics.Section?.() as BlockSpec;
+  return specElement({ ...section, children: [image] });
+}
+
 export const insertGroups: [string, string[]][] = [
   ["Layout", ["Section", "Stack", "Row", "Grid", "Spacer", "Divider"]],
   ["Basic", ["Heading", "Text", "Button", "Image", "Icon"]],

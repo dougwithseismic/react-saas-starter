@@ -80,6 +80,7 @@ import {
 } from "../admin/queries";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { TestWithAgent } from "../experiments/test-with-agent";
+import { EditorMedia } from "../media/editor-media";
 import { SiteContext } from "../site/kit/editable";
 import { primitives, upgradeContent } from "../site/primitives";
 import {
@@ -92,6 +93,7 @@ import {
 } from "./autosave";
 import { insertables, insertGroups, siteInsertables } from "./blocks";
 import { iconFor } from "./icons";
+import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
 import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
@@ -204,7 +206,8 @@ function InsertTab() {
         </PanelSection>
       ))}
       <p className="px-2.5 pt-1 text-(--fr-text-muted) leading-[1.6]">
-        Drag a block onto the canvas, or click to add it to the selection.
+        Drag a block onto the canvas, or click to add it to the selection. Drop
+        an image file on the canvas to upload it and place it there.
         Double-click text to edit it.
       </p>
     </>
@@ -490,6 +493,7 @@ function Canvas({
   const scale = zoom === "fit" ? fit : zoom / 100;
   const { actions } = useEditor();
   const overlay = useMemo(() => ({ layer, viewport: scroller }), []);
+  const dropping = useImageDrop(scroller, !preview);
   // Clicking the empty canvas clears the selection, as in Framer.
   useEffect(() => {
     const element = scroller.current;
@@ -539,6 +543,16 @@ function Canvas({
           aria-hidden
           className="pointer-events-none absolute inset-0 overflow-hidden"
         />
+        {dropping && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-3 z-20 flex items-start justify-center rounded-xl border-2 border-tint border-dashed bg-tint/5 pt-5"
+          >
+            <span className="rounded-md bg-panel px-2.5 py-1.5 font-[550] text-foreground shadow-toolbar">
+              Drop to add an image here
+            </span>
+          </div>
+        )}
         {aside}
       </div>
     </OverlayContext.Provider>
@@ -1121,21 +1135,23 @@ export function EditorShell({
         <SiteContext.Provider
           value={{ nav: "light", part: sitePartSlugs.includes(page.slug) }}
         >
-          <Editor
-            resolver={resolver}
-            onRender={RenderNode}
-            indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
-            onNodesChange={(query) =>
-              changes.current?.(() => query.serialize())
-            }
-          >
-            <EditorChrome
-              page={page}
-              changes={changes}
-              variant={variant}
-              translation={translation}
-            />
-          </Editor>
+          <EditorMedia>
+            <Editor
+              resolver={resolver}
+              onRender={RenderNode}
+              indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
+              onNodesChange={(query) =>
+                changes.current?.(() => query.serialize())
+              }
+            >
+              <EditorChrome
+                page={page}
+                changes={changes}
+                variant={variant}
+                translation={translation}
+              />
+            </Editor>
+          </EditorMedia>
         </SiteContext.Provider>
       </main>
     </TooltipProvider>

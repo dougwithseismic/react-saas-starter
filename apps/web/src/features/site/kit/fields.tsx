@@ -9,12 +9,16 @@ import {
   answerOutline,
   countWords,
   hasPlanTokens,
+  imageAccept,
   isSafeUrl,
+  type MediaAsset,
   markdownText,
+  mediaIdOf,
   pageLimits,
   readingMinutes,
 } from "@repo/contracts";
 import {
+  Button,
   Field as FormField,
   Input,
   PanelSection,
@@ -34,9 +38,11 @@ import {
   ArrowUp,
   ChevronRight,
   ExternalLink,
+  Images,
   Lock,
   Plus,
   Trash2,
+  Upload,
 } from "lucide-react";
 import {
   createContext,
@@ -48,8 +54,12 @@ import {
   useState,
 } from "react";
 import { formsOptions } from "../../forms/api";
+import { MediaPicker } from "../../media/picker";
+import { FileButton, PendingTile } from "../../media/tiles";
+import { useUploads } from "../../media/use-uploads";
 import { getPath, markdownFieldId, setPath } from "./editable";
 import { featureIconOptions } from "./glyph";
+import { MediaContext } from "./media";
 
 export type Field =
   | { type: "text"; key: string; label: string; multiline?: boolean }
@@ -194,10 +204,13 @@ function TextField({
   path,
   label,
   multiline,
+  placeholder,
 }: {
   path: string;
   label: string;
   multiline?: boolean;
+  /** Shown while empty, such as the library's alt text an image falls back to. */
+  placeholder?: string;
 }) {
   const id = useId();
   const [value, setValue] = usePath<string>(path);
@@ -211,6 +224,7 @@ function TextField({
           id={id}
           value={value ?? ""}
           multiline={multiline}
+          placeholder={placeholder}
           onCommit={(next) => setValue(next, 0)}
         />
         {hasPlanTokens(value ?? "") && (
@@ -354,16 +368,32 @@ function ImageField({
   const at = (key: string) => (path ? `${path}.${key}` : key);
   const [src, setSrc] = usePath<string>(at("src"));
   const [image, setImage] = usePath<object | undefined>(path);
+  const { actions } = useNode();
+  const { entries } = useContext(MediaContext);
+  const [picking, setPicking] = useState(false);
   const bundled = siteImages.includes(src ?? "");
+  const libraryId = mediaIdOf(src);
   // An optional image can be cleared, which drops the whole prop.
   const empty = optional && path !== "" && image === undefined;
+  // A new image takes the library's alt text unless the block sets its own.
+  const choose = (asset: MediaAsset) => {
+    actions.setProp((props: Props) => {
+      setPath(props, at("src"), asset.url);
+      setPath(props, at("alt"), "");
+    }, 0);
+  };
+  const uploads = useUploads({ onUploaded: choose });
+  const name = label.toLowerCase();
   return (
     <>
       <PropertyRow label={label}>
         <Select
-          value={empty ? none : bundled ? src : "custom"}
+          value={
+            empty ? none : bundled ? src : libraryId ? "library" : "custom"
+          }
           onValueChange={(next) => {
             if (next === none) setImage(undefined, 0);
+            else if (next === "library") setPicking(true);
             else if (next === "custom") empty && setSrc("", 0);
             else setSrc(next, 0);
           }}
@@ -380,11 +410,14 @@ function ImageField({
                 {image.replace("/site/", "").replace(".webp", "")}
               </SelectItem>
             ))}
+            <SelectItem value="library">
+              {libraryId ? "From the library" : "Library…"}
+            </SelectItem>
             <SelectItem value="custom">Address…</SelectItem>
           </SelectContent>
         </Select>
       </PropertyRow>
-      {!empty && !bundled && (
+      {!empty && !bundled && !libraryId && (
         <PropertyRow label="Address" htmlFor={id}>
           <DraftInput
             id={id}
@@ -395,7 +428,49 @@ function ImageField({
           />
         </PropertyRow>
       )}
-      {!empty && <TextField path={at("alt")} label="Alt text" />}
+      <div className="grid gap-1.5 py-1.25 pl-2.5">
+        <div className="flex gap-1.5">
+          <FileButton
+            size="sm"
+            variant="secondary"
+            className="flex-1"
+            accept={imageAccept}
+            inputLabel={`Image file for ${name}`}
+            aria-label={`Upload ${name}`}
+            loading={uploads.pending.some((upload) => !upload.error)}
+            onFiles={uploads.add}
+          >
+            <Upload />
+            Upload
+          </FileButton>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="flex-1"
+            aria-label={`Choose ${name} from the library`}
+            onClick={() => setPicking(true)}
+          >
+            <Images />
+            Library
+          </Button>
+        </div>
+        {uploads.pending.map((upload) => (
+          <PendingTile
+            key={upload.key}
+            compact
+            upload={upload}
+            uploads={uploads}
+          />
+        ))}
+      </div>
+      {!empty && (
+        <TextField
+          path={at("alt")}
+          label="Alt text"
+          placeholder={libraryId ? entries[libraryId]?.alt : undefined}
+        />
+      )}
+      <MediaPicker open={picking} onOpenChange={setPicking} onPick={choose} />
     </>
   );
 }

@@ -37,6 +37,7 @@ import {
   Glyph,
 } from "../kit/glyph";
 import { type GlyphName, glyphs } from "../kit/glyph-data";
+import { useMediaImage } from "../kit/media";
 import { prefersReducedMotion } from "../kit/motion";
 import { mergeRefs } from "../kit/refs";
 import { useStyleClass } from "./style";
@@ -206,8 +207,15 @@ function BoxImage({
 }) {
   const enabled = useEditing();
   const ref = useInViewRef<HTMLImageElement>(motion === "zoom" && !enabled);
-  const src = image.src ?? "";
-  if (!src || !isSafeUrl(src)) return null;
+  const src = image.src && isSafeUrl(image.src) ? image.src : "";
+  const attributes = useMediaImage(src, image.alt ?? "", {
+    eager,
+    // A background fills a box whose size doesn't depend on it, so a lazy one
+    // can let the browser pick by its laid-out width (`auto`). Anywhere else
+    // `auto` is unsafe: it sizes the image 300 × 150 until it loads.
+    sizes: eager ? "100vw" : "auto, 100vw",
+  });
+  if (!src) return null;
   return (
     <div
       aria-hidden={image.alt ? undefined : true}
@@ -218,10 +226,8 @@ function BoxImage({
     >
       <img
         ref={ref}
-        src={src}
+        {...attributes}
         alt={image.alt ?? ""}
-        loading={eager ? "eager" : "lazy"}
-        decoding="async"
         data-reveal={motion === "zoom" ? "zoom" : undefined}
       />
     </div>
@@ -627,21 +633,19 @@ function ImageLayer({
   const move = useMotion(zoom ? undefined : motion, "image");
   const imgRef = useInViewRef<HTMLImageElement>(zoom && !enabled);
   const safe = src && isSafeUrl(src) ? src : "";
+  const attributes = useMediaImage(safe, alt, {
+    eager,
+    fit,
+    style: {
+      "--reveal-delay": zoom && motion?.delay ? `${motion.delay}s` : undefined,
+    } as CSSProperties,
+  });
   const picture = safe ? (
     <img
       ref={imgRef}
-      src={safe}
-      alt={alt}
-      loading={eager ? "eager" : "lazy"}
-      decoding="async"
+      {...attributes}
+      alt={attributes.alt}
       data-reveal={zoom ? "zoom" : undefined}
-      style={
-        {
-          objectFit: fit,
-          "--reveal-delay":
-            zoom && motion?.delay ? `${motion.delay}s` : undefined,
-        } as CSSProperties
-      }
     />
   ) : null;
   return (

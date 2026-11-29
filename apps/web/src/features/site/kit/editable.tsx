@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { ButtonArrow } from "./glyph";
+import { useMediaImage } from "./media";
 import {
   CharReveal,
   CountUp,
@@ -429,6 +430,10 @@ export function EImage({
   const [value] = useBlockProp<ImageValue>(path);
   const src = value?.src ?? "";
   const ref = useInViewRef<HTMLImageElement>(reveal !== undefined && !enabled);
+  const attributes = useMediaImage(src, value?.alt ?? "", {
+    eager,
+    style: { width: "100%", height: "100%" },
+  });
   return (
     <div
       className={className}
@@ -437,13 +442,10 @@ export function EImage({
       {src ? (
         <img
           ref={ref}
-          src={src}
-          alt={value?.alt ?? ""}
-          loading={eager ? "eager" : "lazy"}
-          decoding="async"
+          {...attributes}
+          alt={attributes.alt}
           data-reveal={reveal}
           className={imgClassName}
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
       ) : (
         enabled && (
