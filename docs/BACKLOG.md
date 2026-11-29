@@ -165,7 +165,7 @@ Lanes: 63 waits for 62 (both billing); 65 and 66 are independent of billing and 
 touches auth only; 67 touches a new integrations module.
 
 - [ ] PRD 63 — Per-seat billing (after PRD 62)
-- [ ] PRD 64 — Single sign-on for teams
+- [~] PRD 64 — Single sign-on for teams (building since 2026-11-29, builder agent in its own worktree; migration regenerated at merge, after 0034; test DB starter_sso_test, WEB_PORT 6300)
 - [~] PRD 65 — Agents suggest the next test (building since 2026-11-29, builder agent in its own worktree; migration 0035 if needed; test DB starter_opps_test, WEB_PORT 6200)
 - [ ] PRD 66 — Agents import your existing marketing site
 - [ ] PRD 67 — Outbound webhooks
