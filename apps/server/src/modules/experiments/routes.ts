@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  deviceClass,
   experimentActionSchema,
   experimentApplySchema,
   experimentAssignRequestSchema,
@@ -13,6 +14,8 @@ import {
   experimentRebaseSchema,
   experimentResultsSchema,
   experimentSchema,
+  experimentSegmentResultsSchema,
+  experimentSegmentSchema,
   experimentUpdateSchema,
   experimentVariantContentSchema,
   opensAdmin,
@@ -113,6 +116,7 @@ export function experimentRoutes(
           userId: who.userId,
           bot: who.bot || !who.id,
           admin: who.admin,
+          device: deviceClass(c.req.header("user-agent")),
         });
         c.header("Cache-Control", "no-store");
         return c.json({ assignments }, 200);
@@ -433,6 +437,35 @@ export function experimentRoutes(
       async (c) =>
         c.json(
           await experiments.results(c.req.valid("param").experimentId),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments/{experimentId}/segments",
+        tags,
+        security: signedIn,
+        request: {
+          params: experimentParams,
+          query: z.object({ segment: experimentSegmentSchema }),
+        },
+        responses: {
+          200: {
+            description:
+              "The results split by device (from the user agent at assignment) or by where visitors first came from (search, social, direct, other), each group with the same per-variant numbers as the whole test and whether every arm has enough visitors to read",
+            content: json(experimentSegmentResultsSchema),
+          },
+          404: errorResponse("No such experiment"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await experiments.segments(
+            c.req.valid("param").experimentId,
+            c.req.valid("query").segment,
+          ),
           200,
         ),
     )

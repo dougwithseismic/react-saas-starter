@@ -13,14 +13,18 @@ import {
   type ExperimentGoal,
   type ExperimentInsight,
   type ExperimentResults,
+  type ExperimentSegment,
+  type ExperimentSegmentResults,
   type ExperimentStatus,
   type ExperimentSummary,
   type ExperimentUpdate,
   type ExperimentVariant,
   type experimentCreateSchema,
   experimentLimits,
+  experimentSegmentValues,
   experimentTemplates,
   type PageContent,
+  referrerSource,
   stepMatches,
   variantChangesShown,
 } from "@repo/contracts";
@@ -81,6 +85,7 @@ const {
   experiments,
   experimentVariants: variants,
   experimentAssignments: assignments,
+  firstTouches,
 } = schema;
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 const notFound = () =>
@@ -411,6 +416,29 @@ export function createExperiments(
     return converted.length;
   }
 
+  function variantResults(
+    arms: ReturnType<typeof armResults>["arms"],
+    list: VariantRow[],
+  ): ExperimentResults["variants"] {
+    return arms.map((arm, index) => {
+      const variant = list[index] as VariantRow;
+      return {
+        variantId: arm.id,
+        key: variant.key,
+        name: variant.name,
+        visitors: arm.visitors,
+        conversions: arm.conversions,
+        rate: arm.rate,
+        low: arm.low,
+        high: arm.high,
+        uplift: arm.uplift,
+        beatControl: arm.beatControl,
+        best: arm.best,
+        share: arm.share,
+      };
+    });
+  }
+
   async function results(id: string): Promise<ExperimentResults> {
     const { experiment } = await findRow(id);
     const list = (await variantsOf([id])).get(id) ?? [];
@@ -473,26 +501,102 @@ export function createExperiments(
     );
     return {
       experimentId: id,
-      variants: arms.map((arm, index) => {
-        const variant = list[index] as VariantRow;
-        return {
-          variantId: arm.id,
-          key: variant.key,
-          name: variant.name,
-          visitors: arm.visitors,
-          conversions: arm.conversions,
-          rate: arm.rate,
-          low: arm.low,
-          high: arm.high,
-          uplift: arm.uplift,
-          beatControl: arm.beatControl,
-          best: arm.best,
-          share: arm.share,
-        };
-      }),
+      variants: variantResults(arms, list),
       daily,
       suggestedWinnerId,
     };
+  }
+
+  // Results split by device or by where visitors first came from (PRD 44),
+  // each group computed the same way as the whole test.
+  async function segments(
+    id: string,
+    segment: ExperimentSegment,
+  ): Promise<ExperimentSegmentResults> {
+    await findRow(id); // 404 for an unknown test
+    const list = (await variantsOf([id])).get(id) ?? [];
+    const counts = {
+      visitors: count(),
+      conversions: count(assignments.convertedAt),
+    };
+    const rows =
+      segment === "device"
+        ? (
+            await db
+              .select({
+                variantId: assignments.variantId,
+                device: assignments.device,
+                ...counts,
+              })
+              .from(assignments)
+              .where(eq(assignments.experimentId, id))
+              .groupBy(assignments.variantId, assignments.device)
+          ).map((row) => ({ ...row, value: row.device ?? "unknown" }))
+        : (
+            await db
+              .select({
+                variantId: assignments.variantId,
+                touched: sql<boolean>`${firstTouches.visitorId} is not null`,
+                referrer: firstTouches.referrer,
+                ...counts,
+              })
+              .from(assignments)
+              .leftJoin(
+                firstTouches,
+                eq(firstTouches.visitorId, assignments.visitorId),
+              )
+              .where(eq(assignments.experimentId, id))
+              .groupBy(
+                assignments.variantId,
+                sql`${firstTouches.visitorId} is not null`,
+                firstTouches.referrer,
+              )
+          ).map((row) => ({
+            ...row,
+            value: row.touched ? referrerSource(row.referrer) : "unknown",
+          }));
+    const totals = new Map<
+      string,
+      Map<string, { visitors: number; conversions: number }>
+    >();
+    for (const row of rows) {
+      const group = totals.get(row.value) ?? new Map();
+      const sum = group.get(row.variantId) ?? { visitors: 0, conversions: 0 };
+      sum.visitors += row.visitors;
+      sum.conversions += row.conversions;
+      group.set(row.variantId, sum);
+      totals.set(row.value, group);
+    }
+    const values: readonly string[] = experimentSegmentValues[segment];
+    const groups = values.flatMap((value) => {
+      const group = totals.get(value);
+      if (!group) return [];
+      const inputs = list.map((variant) => ({
+        id: variant.id,
+        weight: variant.weight,
+        visitors: group.get(variant.id)?.visitors ?? 0,
+        conversions: group.get(variant.id)?.conversions ?? 0,
+      }));
+      // Shares are the whole test's business; a group only compares arms.
+      const { arms } = armResults(inputs, {
+        allocation: "split",
+        running: false,
+        random,
+      });
+      const live = inputs.filter((arm) => arm.weight > 0);
+      return [
+        {
+          value,
+          visitors: inputs.reduce((sum, arm) => sum + arm.visitors, 0),
+          conversions: inputs.reduce((sum, arm) => sum + arm.conversions, 0),
+          readable: live.every(
+            (arm) => arm.visitors >= experimentLimits.minVisitors,
+          ),
+          variants: variantResults(arms, list),
+        },
+      ];
+    });
+    return { experimentId: id, segment, groups };
   }
 
   // Event goals (PRD 32). Running tests with an events goal, kept a few
@@ -1206,6 +1310,8 @@ export function createExperiments(
 
     results,
 
+    segments,
+
     /**
      * Applies the schedule (PRD 43): drafts past their start begin, running
      * tests past their stop pause. Each goes through `act`, so a start that
@@ -1292,6 +1398,8 @@ export function createExperiments(
       userId?: string | null;
       bot: boolean;
       admin: boolean;
+      /** desktop, phone or tablet, from the user agent (PRD 44). */
+      device?: string | null;
     }): Promise<ExperimentAssignment[]> {
       const ids = [...new Set(input.experimentIds)];
       if (!ids.length) return [];
@@ -1400,6 +1508,7 @@ export function createExperiments(
             variantId: pick.id,
             visitorId: input.visitorId,
             userId,
+            device: input.device ?? null,
             assignedAt: now(),
           })
           .onConflictDoNothing({

@@ -295,6 +295,73 @@ export const experimentResultsSchema = z.object({
 });
 export type ExperimentResults = z.infer<typeof experimentResultsSchema>;
 
+// Results split by who the visitors are (PRD 44). Device comes from the user
+// agent when the visitor is assigned; source from where they first arrived
+// (first-touch attribution). Visitors from before either was recorded show
+// as unknown.
+export const experimentSegmentSchema = z.enum(["device", "source"]);
+export type ExperimentSegment = z.infer<typeof experimentSegmentSchema>;
+export const experimentSegmentValues = {
+  device: ["desktop", "phone", "tablet", "unknown"],
+  source: ["search", "social", "direct", "other", "unknown"],
+} as const satisfies Record<ExperimentSegment, readonly string[]>;
+export const experimentSegmentLabel: Record<string, string> = {
+  desktop: "Desktop",
+  phone: "Phone",
+  tablet: "Tablet",
+  search: "Search",
+  social: "Social",
+  direct: "Direct",
+  other: "Other sites",
+  unknown: "Not recorded",
+};
+
+export type DeviceClass = "desktop" | "phone" | "tablet";
+/** A device class from a user agent: tablets before phones, as iPads say Mobile. */
+export function deviceClass(userAgent: string | null | undefined): DeviceClass {
+  const ua = userAgent ?? "";
+  if (/ipad|tablet|kindle|silk|playbook|(android(?!.*mobile))/i.test(ua))
+    return "tablet";
+  if (/mobi|iphone|ipod|android|blackberry|opera mini|iemobile/i.test(ua))
+    return "phone";
+  return "desktop";
+}
+
+const searchHosts =
+  /(^|\.)(google|bing|duckduckgo|yahoo|ecosia|baidu|yandex|startpage|qwant|kagi|naver|seznam)\.[a-z.]+$|^search\.brave\.com$/i;
+const socialHosts =
+  /(^|\.)(t\.co|twitter\.com|x\.com|facebook\.com|fb\.com|instagram\.com|linkedin\.com|lnkd\.in|reddit\.com|youtube\.com|youtu\.be|tiktok\.com|threads\.net|bsky\.app|pinterest\.[a-z.]+|news\.ycombinator\.com|mastodon\.[a-z.]+)$/i;
+
+/** Where a first visit came from, by the referring host. */
+export function referrerSource(
+  host: string | null | undefined,
+): "search" | "social" | "direct" | "other" {
+  if (!host) return "direct";
+  if (searchHosts.test(host)) return "search";
+  if (socialHosts.test(host)) return "social";
+  return "other";
+}
+
+export const experimentSegmentGroupSchema = z.object({
+  value: z.string(),
+  visitors: z.number().int(),
+  conversions: z.number().int(),
+  // Every arm taking traffic has at least experimentLimits.minVisitors.
+  readable: z.boolean(),
+  variants: z.array(variantResultSchema),
+});
+export type ExperimentSegmentGroup = z.infer<
+  typeof experimentSegmentGroupSchema
+>;
+export const experimentSegmentResultsSchema = z.object({
+  experimentId: z.string(),
+  segment: experimentSegmentSchema,
+  groups: z.array(experimentSegmentGroupSchema),
+});
+export type ExperimentSegmentResults = z.infer<
+  typeof experimentSegmentResultsSchema
+>;
+
 export const experimentApplySchema = z.object({
   pageId: z.string(),
   pageSlug: z.string(),

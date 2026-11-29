@@ -155,6 +155,13 @@
       "when": 1795920954415,
       "tag": "0021_scheduled-experiments",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795921805324,
+      "tag": "0022_assignment-device",
+      "breakpoints": true
     }
   ]
 }

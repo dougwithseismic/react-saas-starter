@@ -109,6 +109,7 @@ import {
   compareSearch,
   docsSearch,
   experimentListSearch,
+  experimentSearch,
   newExperimentSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
@@ -581,6 +582,7 @@ const adminExperiment = createRoute({
   getParentRoute: () => adminRoute,
   path: "experiments/$experimentId",
   component: AdminExperimentPage,
+  validateSearch: (search) => experimentSearch.parse(search),
 });
 const adminDocs = createRoute({
   getParentRoute: () => adminRoute,

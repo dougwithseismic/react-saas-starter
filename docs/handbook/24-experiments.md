@@ -108,6 +108,17 @@ least `minVisitors` (100) and one of them has a chance to be best of at least
 `experimentLimits.winnerChance` (0.95). The admin still completes the test and chooses the
 winner. The complete dialog preselects the suggestion.
 
+**Results by audience** (`segments()` in `service.ts`,
+`GET /api/admin/experiments/{id}/segments?segment=device|source`, PRD 44). The same
+per-variant numbers, split into groups. Device (`desktop`, `phone`, `tablet`) is stored on each
+assignment from the user agent (`deviceClass` in contracts); source is the visitor's first-touch
+referrer grouped as `search`, `social`, `direct` or `other` (`referrerSource`). Visitors assigned
+before PRD 44, or with no first visit recorded, are `unknown`. Each group runs `armResults` like
+the whole test (as a fixed split, since traffic shares belong to the whole test) and is
+`readable` only when every arm taking traffic has `minVisitors` (100) in it; the page hides the
+chance meters for a group that isn't. The page compares readable groups where one arm is at least
+80% likely to be best (`clearLead` in `segments.tsx`) and says when their leaders differ. No winner is suggested per group.
+
 **Dashboard flags** (`dashboard()` in `service.ts`, `GET /api/admin/experiments/dashboard`).
 The server decides them; the browser does no statistics.
 
@@ -280,6 +291,8 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/experiments/compare.tsx`: the compare view.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.
+- `apps/web/src/features/experiments/segments.tsx`: `SegmentResults`, the By audience section.
+- `packages/db/drizzle/0022_assignment-device.sql`: `experiment_assignments.device`.
 - `apps/web/src/features/experiments/schedule.tsx`: `ScheduleFields` (start and stop, length chips) and the datetime-local helpers.
 - `packages/db/drizzle/0021_scheduled-experiments.sql`: `experiments.starts_at` and `ends_at`.
 - `apps/web/src/features/admin/experiment-new.tsx`: the New experiment page.
@@ -311,7 +324,9 @@ needs fewer visitors than the estimate, a test with more variants needs more.
    set Start to "At a time" (it fills the next whole hour) and Stop to a time or a length
    (7, 14 or 28 days, or the sample-size estimate's length when it's under 180 days). It starts
    and pauses on its own, without the unchanged-variant check.
-7. Watch the results. When it says a winner is suggested, click Complete and pick the winner.
+7. Watch the results. Under By audience, switch between Device and Source (`?segment=` in the
+   address): "Different leaders" means a variant wins one group and loses another. When it says
+   a winner is suggested, click Complete and pick the winner.
 8. Click Apply winner to page, then publish the page.
 
 ### Add a template
@@ -367,16 +382,19 @@ code. The four older goal types are kept only for tests made before; don't add m
 pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/experiments.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/experiment-templates.test.ts
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/experiments.test.ts tests/integration/experiment-events.test.ts tests/integration/experiment-schedule.test.ts tests/integration/experiment-segments.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
 ```
 
-- Unit tests cover Wilson values, uplift, the samplers, chances, split and bandit allocation,
+- Unit tests cover `deviceClass` and `referrerSource`, Wilson values, uplift, the samplers, chances, split and bandit allocation,
   the winner thresholds, weight-0 arms, variant input, block winners, bots and the cookie, the
   rate limit, the subscribe listener, chi-square values and SRM, older goals as events,
   `linkGoal`, `sameTree`, `copyName`, `treeChanges` and `fieldLabel` (a variant's edits in
   words, outermost blocks only), and `mergeTrees` (page changes come in, the variant wins a
   clash and it is counted, removals and moves are kept).
+- `experiment-segments.test.ts` splits a running test by device and by source (desktop from
+  search, phones from social, older visitors unknown), checks the totals, conversions and that
+  each group's chances sum to one, a thin group isn't readable, and 404 for an unknown test.
 - `experiment-schedule.test.ts` covers the schedule on a fake clock: past and backwards times
   refused, a draft started on time, a fixed start once started, a draft that can't start
   waiting and then flagged `late`, a stop that pauses and flags `ended`, resume clearing the
@@ -393,7 +411,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/experiments.spec.ts
   Sort by menu on phones), names each test's flag, shows sample progress, and pauses, hides
   Delete for, links Compare and duplicates a test from its Actions menu; and that a test is
   scheduled on the New experiment page (the next whole hour, a 28-day stop), says when it
-  starts, and drops its stop from the Setup panel. Every test runs at
+  starts, and drops its stop from the Setup panel; and that By audience names different leaders,
+  hides the chance for a thin group, and keeps Source in the address across a reload. Every test runs at
   desktop and phone sizes.
 - The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
   previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the

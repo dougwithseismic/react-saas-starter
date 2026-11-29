@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  deviceClass,
   experimentGoalSchema,
   experimentLimits,
   experimentVariantsInputSchema,
   type PageContent,
   pageContentSchema,
+  referrerSource,
   toEventGoal,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
@@ -750,4 +752,39 @@ test("a variant's edits replay on a newer page, keeping its own on a clash", () 
     "hero",
     "tail",
   ]);
+});
+
+test("device classes come from the user agent, tablets before phones", () => {
+  const iphone =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  const ipad =
+    "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  const pixel =
+    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+  const galaxyTab =
+    "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+  const mac =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_1) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
+  assert.equal(deviceClass(iphone), "phone");
+  assert.equal(deviceClass(pixel), "phone");
+  assert.equal(deviceClass(ipad), "tablet");
+  assert.equal(deviceClass(galaxyTab), "tablet");
+  assert.equal(deviceClass(mac), "desktop");
+  assert.equal(deviceClass(null), "desktop");
+});
+
+test("first visits are grouped by the referring host", () => {
+  assert.equal(referrerSource(null), "direct");
+  assert.equal(referrerSource(""), "direct");
+  assert.equal(referrerSource("www.google.com"), "search");
+  assert.equal(referrerSource("google.co.uk"), "search");
+  assert.equal(referrerSource("duckduckgo.com"), "search");
+  assert.equal(referrerSource("search.brave.com"), "search");
+  assert.equal(referrerSource("t.co"), "social");
+  assert.equal(referrerSource("www.linkedin.com"), "social");
+  assert.equal(referrerSource("news.ycombinator.com"), "social");
+  assert.equal(referrerSource("old.reddit.com"), "social");
+  assert.equal(referrerSource("example.com"), "other");
+  // A look-alike host isn't a search engine.
+  assert.equal(referrerSource("notgoogle.com"), "other");
 });

@@ -1,6 +1,7 @@
 import {
   auditActionSchema,
   auditTargetTypeSchema,
+  experimentSegmentSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
   monthSchema,
@@ -76,6 +77,11 @@ export const docsSearch = z.object({
 export const newExperimentSearch = z.object({
   template: experimentTemplateIdSchema.optional().catch(undefined),
   pageId: z.string().max(200).optional().catch(undefined),
+});
+
+/** An experiment's page: which audience split the results show (PRD 44). */
+export const experimentSearch = z.object({
+  segment: experimentSegmentSchema.optional().catch(undefined),
 });
 
 // Compare variants: the variant on each side and the width they're shown at.
