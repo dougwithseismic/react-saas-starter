@@ -21,6 +21,7 @@ import {
   subscriberListQuerySchema,
   subscriberListSchema,
   subscriptionStateSchema,
+  toolResultEmailInputSchema,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -88,12 +89,13 @@ export function audienceRoutes(
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
-  // The three forms share one budget per address; the links carry tokens
+  // The four forms share one budget per address; the links carry tokens
   // too long to guess, so they aren't limited.
   const forms = rateLimit(limits);
   app.use("/audience/subscribe", forms);
   app.use("/audience/contact", forms);
   app.use("/audience/downloads/request", forms);
+  app.use("/audience/tools/email", forms);
   app.use("/admin/audience/*", requireAdmin(auth));
 
   return (
@@ -241,6 +243,31 @@ export function audienceRoutes(
         }),
         async (c) => {
           await audience.requestDownload(c.req.valid("json"));
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/audience/tools/email",
+          tags,
+          request: {
+            body: {
+              required: true,
+              content: json(toolResultEmailInputSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "Emails the link to a free tool's result. With `consent`, the address is also signed up, and the link confirms it before opening the result. Public.",
+              content: json(okSchema),
+            },
+            ...formErrors,
+          },
+        }),
+        async (c) => {
+          await audience.emailToolResult(c.req.valid("json"));
           return c.json({ ok: true as const }, 200);
         },
       )

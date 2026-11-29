@@ -103,6 +103,7 @@ string counts as unset.
 | `LOOPS_MAGIC_LINK_TEMPLATE_ID` | optional template for `magicLink`; unset, magic links are off |
 | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | template for `confirmSubscription` (see [Audience](audience)) |
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |
+| `LOOPS_TOOL_RESULT_TEMPLATE_ID` | optional template for `toolResult` (a free tool's emailed result); unset, the download template is used |
 | `LOOPS_ENQUIRY_TEMPLATE_ID` | template for `enquiry` |
 
 They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/compose.yaml`,

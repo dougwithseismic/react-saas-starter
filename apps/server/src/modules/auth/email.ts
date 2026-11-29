@@ -12,7 +12,9 @@ export type TransactionalEmail = {
     // The audience (PRD 35).
     | "confirmSubscription"
     | "download"
-    | "enquiry";
+    | "enquiry"
+    // A free tool's result (PRD 42).
+    | "toolResult";
   email: string;
   url: string;
   name: string;
@@ -21,7 +23,7 @@ export type TransactionalEmail = {
   subject?: string;
   body?: string;
   // Audience emails: the one-click unsubscribe link for the footer, the
-  // download's title, and the address a reply to an enquiry goes to.
+  // download's or tool's title, and the address a reply to an enquiry goes to.
   unsubscribeUrl?: string;
   title?: string;
   replyTo?: string;
@@ -49,6 +51,8 @@ function templateIds(
     confirmSubscription: env.LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID,
     download: env.LOOPS_DOWNLOAD_TEMPLATE_ID,
     enquiry: env.LOOPS_ENQUIRY_TEMPLATE_ID,
+    toolResult:
+      env.LOOPS_TOOL_RESULT_TEMPLATE_ID ?? env.LOOPS_DOWNLOAD_TEMPLATE_ID,
   };
 }
 // Whether an email of this kind can be sent: the API key and its template

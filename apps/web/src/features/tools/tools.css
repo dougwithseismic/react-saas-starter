@@ -7,8 +7,9 @@
   .tools-page {
     --tools-radius: 4px;
   }
-  /* The app's base styles dress inputs and buttons; the tools start bare. */
-  .tools-page :where(input, button) {
+  /* The app's base styles dress inputs and buttons; the tools start bare.
+     The site's own buttons keep their shape. */
+  .tools-page :where(input, button:not(.site-btn)) {
     margin: 0;
     padding: 0;
     border: 0;

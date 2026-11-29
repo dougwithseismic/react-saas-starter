@@ -1,10 +1,21 @@
-import { enquiryStatusSchema, subscriberStatusSchema } from "@repo/contracts";
+import {
+  enquiryStatusSchema,
+  isToolResultPath,
+  subscriberStatusSchema,
+} from "@repo/contracts";
 import { z } from "zod";
 import { adminListSearch } from "../admin/search";
 
-// The emails' links carry their token in the query.
+// The emails' links carry their token in the query. A confirm link sent with
+// a tool's result also says where to go next: only ever a tool's address.
 export const emailLinkSearch = z.object({
   token: z.string().max(200).optional().catch(undefined),
+  next: z
+    .string()
+    .max(700)
+    .refine(isToolResultPath)
+    .optional()
+    .catch(undefined),
 });
 
 export const audienceTabs = ["subscribers", "enquiries", "downloads"] as const;

@@ -11,7 +11,7 @@ import "../site/kit/site.css";
 import "./audience.css";
 import { useMutation } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowDownToLine, Link2Off, MailX } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Link2Off, MailX } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { analytics } from "../../lib/analytics";
 import { ApiError } from "../../lib/auth-client";
@@ -147,6 +147,20 @@ function HomeButton({
   );
 }
 
+/** Back to the free tool's result the confirm link was sent with. */
+function ResultButton({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      className="site-btn t-btn mt-2 rounded-[32px]"
+      data-variant="dark"
+    >
+      Open your result
+      <ArrowRight size={16} aria-hidden="true" />
+    </a>
+  );
+}
+
 /** A link that doesn't work: mistyped, cut short, or the post failed. */
 function Broken({ error, what }: { error: unknown; what: string }) {
   const missing =
@@ -170,7 +184,7 @@ function Broken({ error, what }: { error: unknown; what: string }) {
 }
 
 export function ConfirmPage() {
-  const { token } = confirmRoute.useSearch();
+  const { token, next } = confirmRoute.useSearch();
   const confirm = usePostOnce(token, confirmSubscription);
   const tracked = useRef(false);
   useEffect(() => {
@@ -214,7 +228,7 @@ export function ConfirmPage() {
           </Text>
         </>
       )}
-      <HomeButton />
+      {next ? <ResultButton href={next} /> : <HomeButton />}
     </Shell>
   );
 }

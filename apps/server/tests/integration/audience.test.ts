@@ -41,11 +41,17 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
   const sent: Sent[] = [];
   const synced: { email: string; subscribed: boolean; source?: string }[] = [];
   const forgotten: string[] = [];
+  const events: {
+    email: string;
+    eventName: string;
+    eventProperties: Record<string, string>;
+  }[] = [];
   const loops = (async (url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     if (String(url).endsWith("/transactional")) sent.push(body);
     else if (String(url).endsWith("/contacts/delete"))
       forgotten.push(body.email);
+    else if (String(url).endsWith("/events/send")) events.push(body);
     else synced.push(body);
     return new Response(JSON.stringify({ success: true }), { status: 200 });
   }) as typeof fetch;
@@ -192,6 +198,17 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       subscribed: true,
       source: "footer",
     });
+    // Loops hears once, with the source, so a loop there can start from it.
+    assert.deepEqual(
+      events.filter((event) => event.email === lower),
+      [
+        {
+          email: lower,
+          eventName: "subscribed",
+          eventProperties: { source: "footer" },
+        },
+      ],
+    );
     // Confirmed: signing up again changes nothing and says so.
     assert.deepEqual(
       await ok(
@@ -647,6 +664,78 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       .where(eq(schema.downloadRequests.subscriberId, leadRow?.id ?? ""));
     assert.equal(left.length, 0);
     assert.deepEqual(forgotten, [leadRow?.email]);
+
+    // "Email me this" on a tool: the result's link, with only the tool's
+    // number inputs, on the download template while the tool's isn't set.
+    const calc = address("Calc").toLowerCase();
+    await ok(
+      await call("POST", "/api/audience/tools/email", {
+        slug: "ab-test-sample-size",
+        query: "daily=4000&variants=3&daily=9&note=<b>hi</b>&x=javascript:1",
+        email: calc,
+        page: "/tools/ab-test-sample-size",
+        ...human,
+      }),
+    );
+    const result = lastTo(calc);
+    assert.equal(result?.transactionalId, "tpl-download");
+    assert.equal(
+      result?.dataVariables.url,
+      "http://localhost:4300/tools/ab-test-sample-size?daily=4000&variants=3",
+    );
+    assert.equal(
+      result?.dataVariables.title,
+      "A/B test sample size and duration calculator",
+    );
+    const [calcRow] = await db
+      .select()
+      .from(schema.subscribers)
+      .where(eq(schema.subscribers.email, calc));
+    assert.equal(calcRow?.source, "tool:ab-test-sample-size");
+    assert.equal(calcRow?.consentAt, null);
+    // With the box ticked, the link confirms first, then opens the result.
+    const keen = address("Keen").toLowerCase();
+    await ok(
+      await call("POST", "/api/audience/tools/email", {
+        slug: "saas-revenue-calculator",
+        query: "price=49&churn=3.5",
+        email: keen,
+        consent: "Also send me new tools.",
+        ...human,
+      }),
+    );
+    const keenLink = new URL(lastTo(keen)?.dataVariables.url ?? "");
+    assert.equal(keenLink.pathname, "/email/confirm");
+    assert.equal(
+      keenLink.searchParams.get("next"),
+      "/tools/saas-revenue-calculator?price=49&churn=3.5",
+    );
+    assert.equal(
+      (
+        await ok(
+          await call("POST", "/api/audience/confirm", {
+            token: keenLink.searchParams.get("token"),
+          }),
+        )
+      ).confirmedNow,
+      true,
+    );
+    assert.deepEqual(events.at(-1), {
+      email: keen,
+      eventName: "subscribed",
+      eventProperties: { source: "tool:saas-revenue-calculator" },
+    });
+    // Only the site's tools.
+    assert.equal(
+      (
+        await call("POST", "/api/audience/tools/email", {
+          slug: "nope",
+          email: calc,
+          ...human,
+        })
+      ).status,
+      400,
+    );
 
     // The forms share one budget per address; past it, a 429. Bot-shaped
     // posts, so nothing is stored while the budget runs down.

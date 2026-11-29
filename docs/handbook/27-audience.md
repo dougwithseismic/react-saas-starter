@@ -94,8 +94,9 @@ IP address: `publicPosts` (20) per `publicWindowMs` (10 minutes). Over it, the A
 and the form says so, keeping what was typed. The token routes aren't limited; their tokens are
 too long to guess.
 
-**Email delivery.** Audience emails go through the Loops sender (see [Email](email)) with three
-kinds: `confirmSubscription`, `download` and `enquiry`. A failed or unconfigured send never
+**Email delivery.** Audience emails go through the Loops sender (see [Email](email)) with four
+kinds: `confirmSubscription`, `download`, `enquiry` and `toolResult` (a free tool's result, on
+the download template unless `LOOPS_TOOL_RESULT_TEMPLATE_ID` is set). A failed or unconfigured send never
 fails the form. In development, an email whose template isn't set is logged with its link
 ("Audience email not sent: its Loops template isn't set"), so the flow can be tested without
 Loops. Admin → Audience warns while any of the three templates is missing.
@@ -107,9 +108,24 @@ confirmed was never sent, so it isn't added. Deleting a subscriber in Admin → 
 them from Loops too (`POST /api/v1/contacts/delete`). A failed sync is logged and never undoes
 the change. Transactional sends still use `addToAudience: false`.
 
+**The follow-up sequence (PRD 42).** With the sync on, confirming also sends Loops an event,
+`POST /api/v1/events/send` with `eventName: "subscribed"` and `eventProperties.source`, right
+after the contact is updated and only on the confirm that changed the status. The starter has
+no scheduler: build the sequence as a loop in Loops triggered by that event, branching on
+`source` if you want (recipe below).
+
+**"Email me this" on a tool (PRD 42).** `POST /api/audience/tools/email` takes the tool's slug,
+its inputs as a query string and an address, on the forms' shared rate limit. The server keeps
+only number values under plain keys (`toolResultPath` in contracts) and emails the tool's
+address with them; the subscriber row gets source `tool:<slug>` and no consent, so it isn't
+listed as a subscriber. With the consent box ticked the address is also signed up, and the
+email's link is the confirm link with `next=/tools/…`: the confirm page then offers "Open your
+result" instead of "Go to the site" (`next` must pass `isToolResultPath`).
+
 **Events.** The site tracks `subscribed` (with `source`), `subscription_confirmed`,
-`enquiry_sent` (with `topic`) and `download_requested` (with `download`). All four are goal
-events, so experiments and Admin → Analytics can count them.
+`enquiry_sent` (with `topic`), `download_requested` (with `download`) and
+`tool_result_emailed` (with `slug` and `subscribed`). All five are goal events, so experiments
+and Admin → Analytics can count them.
 
 **Admin.** Every `/api/admin/audience/*` route sits behind `requireAdmin`, which checks the
 user's `role` on the server. The writes (mark an enquiry handled or new, delete a subscriber,
@@ -131,8 +147,9 @@ All are server variables, optional, in `apps/server/src/config/env.ts`:
 | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | the double opt-in email: `url` (confirm) and `unsubscribeUrl` |
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | the download email: `url`, `title` and `unsubscribeUrl` |
 | `LOOPS_ENQUIRY_TEMPLATE_ID` | the owner's enquiry notice: `url`, `name`, `subject`, `body` and `replyTo` |
+| `LOOPS_TOOL_RESULT_TEMPLATE_ID` | a tool's emailed result: `url`, `title` (the tool) and `unsubscribeUrl`; unset, the download template |
 | `CONTACT_EMAIL` | where enquiries go; unset, every admin gets them |
-| `LOOPS_AUDIENCE_SYNC` | `true` copies confirmed subscribers to the Loops audience |
+| `LOOPS_AUDIENCE_SYNC` | `true` copies confirmed subscribers to the Loops audience and sends the `subscribed` event |
 
 ## Where it lives
 
@@ -169,11 +186,21 @@ with `subscribed`, and filterable in Admin → Audience.
 Publish three transactional templates in Loops with the variables in the table above. The
 confirmation's button is `url`; say the link confirms the subscription. Put `unsubscribeUrl` in
 the footer of the confirmation and download emails. The enquiry notice can use `subject` as its
-subject line and `replyTo` as Loops' reply-to.
+subject line and `replyTo` as Loops' reply-to. A tool's result goes out on the download template
+until you publish a fourth one for `LOOPS_TOOL_RESULT_TEMPLATE_ID` ("Your result from `title`").
+
+### Build the follow-up sequence in Loops
+
+1. Set `LOOPS_AUDIENCE_SYNC=true` so confirmed subscribers and the `subscribed` event reach Loops.
+2. In Loops, create a loop triggered by the event `subscribed`.
+3. Add the emails and waits: a welcome now, the most-read guide after two days, a nudge to the
+   product after a week. Branch on the event's `source` to fit where they came from:
+   `footer`, `download:<slug>` or `tool:<slug>`.
+4. Confirm a test address on the site and check the loop's activity in Loops.
 
 ## Rules
 
-- Never send to an address before it confirms, except the download it asked for.
+- Never send to an address before it confirms, except the download or tool result it asked for.
 - Never log an audience email's link outside development.
 - Rejected bot posts must look successful; never tell a bot why it failed.
 - Keep the email-link pages free of `window` and `document` during render, and keep `email`
