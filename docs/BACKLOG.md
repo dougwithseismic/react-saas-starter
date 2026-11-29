@@ -104,12 +104,13 @@ Read from `docs/content-roadmap-checklist.md` on 2026-11-29. Built by the lead, 
   1657c38, no migration)
 - [x] PRD 40 — Public product docs at `/docs` on the site, from `docs/public/`; the API reference
   moved to `/docs/api` (live 2026-11-29, 95f5a96 + fixes e975c49 and 3405a54, no migration)
-- [~] PRD 42 — Follow-up sequence: a Loops event on confirm with the source, "Email me this" on
-  tools (building since 2026-11-29, lead, PR #23, no migration; emails need Loops, see Needs you)
+- [x] PRD 42 — Follow-up sequence: a Loops event on confirm with the source, "Email me this" on
+  tools (live 2026-11-29, f465a56, no migration; emails send once Loops is set, see Needs you)
 
 ### Wave: run the product without watching it (planned 2026-11-29)
 
-- [ ] PRD 43 — Scheduled start and stop for experiments, on the hourly job runner
+- [~] PRD 43 — Scheduled start and stop for experiments, on the hourly job runner (building since
+  2026-11-29, lead, migration 0021)
 - [ ] PRD 44 — Experiment results by device and referrer
 - [ ] PRD 45 — Affiliate coupon codes (Stripe promotion codes, credited from the invoice)
 - [ ] PRD 46 — Personal access tokens for the MCP endpoint (Better Auth API keys)

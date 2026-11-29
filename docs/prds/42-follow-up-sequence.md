@@ -22,4 +22,14 @@ from it, and a tool offers to email the result.
 
 ## Implementation Notes
 
-Filled in after shipping.
+Live 2026-11-29 (f465a56, PR #23), no migration.
+
+- Confirming a subscription sends Loops the `subscribed` event with the source (`newsletter`,
+  `download:<slug>`, `tool:<slug>`), so a Loops loop can start the welcome sequence per source.
+- Every tool has "Email me this" beside Copy link (`POST /api/audience/tools/email`, rate-limited
+  with the forms). The server rebuilds the result link from the slug and only numeric query
+  values, so visitor text never reaches the email. With consent and no confirmed subscription,
+  one email does both: its link confirms, then the confirm page offers "Open your result".
+- Template: `LOOPS_TOOL_RESULT_TEMPLATE_ID`, falling back to the download template.
+- Production checked: /tools/ab-test-sample-size renders "Email me this"; an unknown slug gets a
+  400. Production has no Loops variables yet, so nothing sends until they're set (Needs you).
