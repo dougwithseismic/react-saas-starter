@@ -34,8 +34,9 @@ import { useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { formatDate } from "../billing/copy";
+import { PageAudiences } from "../experiments/audience-rules";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
-import { adminKey, pagesKey, pagesOptions } from "./queries";
+import { adminKey, pageRulesOptions, pagesKey, pagesOptions } from "./queries";
 
 export function slugify(title: string) {
   return title
@@ -151,6 +152,17 @@ function NewPageDialog() {
   );
 }
 
+/** Audiences shown a test's variant instead of the page (PRD 49). */
+function PageAudiencesSection({ pageId }: { pageId: string }) {
+  const rules = useQuery(pageRulesOptions(pageId));
+  if (!rules.data?.rules.length) return null;
+  return (
+    <PanelSection title="Shown to audiences">
+      <PageAudiences pageId={pageId} />
+    </PanelSection>
+  );
+}
+
 function PageInspector({
   page,
   onClose,
@@ -190,6 +202,7 @@ function PageInspector({
           {page.publishedAt ? formatDate(page.publishedAt) : "—"}
         </Fact>
       </PanelSection>
+      <PageAudiencesSection pageId={page.id} />
       <PanelSection title="Actions">
         <div className="grid gap-2.5 pl-2.5">
           <Button asChild>

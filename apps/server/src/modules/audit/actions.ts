@@ -163,6 +163,18 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/alerts/deliveries/{id}/retry",
     action: "alerts.delivery_retried",
   },
+  // Personalisation (PRD 49).
+  {
+    method: "POST",
+    path: "/api/admin/page-rules",
+    action: "page_rule.created",
+    target: { type: "experiment", body: "experimentId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/page-rules/{ruleId}",
+    action: "page_rule.removed",
+  },
   // Experiments.
   {
     method: "POST",

@@ -299,6 +299,14 @@ export function createPages(db: Database, now: () => Date = () => new Date()) {
           page.id,
           [page, header, footer].map((row) => row?.published?.content),
         ),
+        personalised:
+          (
+            await db
+              .select({ id: schema.pageRules.id })
+              .from(schema.pageRules)
+              .where(eq(schema.pageRules.pageId, page.id))
+              .limit(1)
+          ).length > 0,
       };
     },
     /**

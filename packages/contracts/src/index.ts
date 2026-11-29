@@ -56,6 +56,7 @@ export * from "./experiments.js";
 export * from "./handbook.js";
 export * from "./layout.js";
 export * from "./money.js";
+export * from "./page-rules.js";
 export * from "./pages.js";
 export * from "./seo.js";
 export * from "./setup.js";

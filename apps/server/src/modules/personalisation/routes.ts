@@ -1,0 +1,149 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  deviceClass,
+  opensAdmin,
+  pagePersonaliseRequestSchema,
+  pagePersonaliseSchema,
+  pageRuleCreateSchema,
+  pageRuleListQuerySchema,
+  pageRuleListSchema,
+} from "@repo/contracts";
+import { z } from "zod";
+import type { Environment } from "../../config/env.js";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
+import type { Auth } from "../auth/auth.js";
+import { publicLimit } from "../experiments/routes.js";
+import { ensureVisitor } from "../experiments/visitor.js";
+import type { PageRules } from "./service.js";
+
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const tags = ["Pages"];
+
+export function pageRuleRoutes(
+  auth: Auth,
+  rules: PageRules,
+  env: Pick<Environment, "NODE_ENV">,
+  limits: { limit: number; windowMs: number } = publicLimit,
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/admin/page-rules", requireAdmin(auth));
+  app.use("/admin/page-rules/*", requireAdmin(auth));
+  app.use("/site/personalise", rateLimit(limits));
+  return app
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/page-rules",
+        tags,
+        security: signedIn,
+        request: { query: pageRuleListQuerySchema },
+        responses: {
+          200: {
+            description:
+              "The audiences shown a variant instead of the page, newest first, for a page or a test",
+            content: json(pageRuleListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await rules.list(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/page-rules",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(pageRuleCreateSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Shows a finished page test's variant to one device or source, replacing any rule for that audience; returns the test's rules",
+            content: json(pageRuleListSchema),
+          },
+          400: errorResponse("The test or variant can't be shown this way"),
+          404: errorResponse("The test or variant doesn't exist"),
+          409: errorResponse("The test hasn't finished"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await rules.create(c.req.valid("json"), c.get("session").user.id),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "delete",
+        path: "/admin/page-rules/{ruleId}",
+        tags,
+        security: signedIn,
+        request: {
+          params: z.object({ ruleId: z.string().min(1).max(200) }),
+        },
+        responses: {
+          204: { description: "The audience gets the published page again" },
+          404: errorResponse("The rule doesn't exist"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        await rules.remove(c.req.valid("param").ruleId);
+        return c.body(null, 204);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/site/personalise",
+        tags,
+        request: {
+          body: { required: true, content: json(pagePersonaliseRequestSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "The content this visitor's audience is shown on a page, or null for the page as published. Bots and admins always get null. Public.",
+            content: json(pagePersonaliseSchema),
+          },
+          429: errorResponse("Too many requests from this address"),
+        },
+      }),
+      async (c) => {
+        const body = c.req.valid("json");
+        const headers = c.req.raw.headers;
+        const who = ensureVisitor(c, env.NODE_ENV === "production");
+        const session = headers.get("cookie")
+          ? await auth.api.getSession({ headers })
+          : null;
+        c.header("Cache-Control", "no-store");
+        return c.json(
+          await rules.match({
+            slug: body.slug,
+            visitorId: who.id,
+            bot: who.bot,
+            admin: opensAdmin(session?.user.role),
+            device: deviceClass(headers.get("user-agent")),
+            referrer: body.referrer,
+          }),
+          200,
+        );
+      },
+    );
+}

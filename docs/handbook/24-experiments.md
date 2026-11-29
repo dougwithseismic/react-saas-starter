@@ -121,6 +121,23 @@ the whole test (as a fixed split, since traffic shares belong to the whole test)
 chance meters for a group that isn't. The page compares readable groups where one arm is at least
 80% likely to be best (`clearLead` in `segments.tsx`) and says when their leaders differ. No winner is suggested per group.
 
+**Showing a variant to an audience** (PRD 49, `modules/personalisation`). Once a page test is
+completed, each readable group whose leader isn't the control offers "Show <variant> to
+<audience>" (`ShowToAudience` in `audience-rules.tsx`). `POST /api/admin/page-rules` copies that
+variant's content into `page_rules` for the page and audience (device `desktop`/`phone`/`tablet`,
+or source `search`/`social`/`direct`/`other`); a newer rule for the same page and audience
+replaces the older one, and deleting the test keeps the rule (its `experiment_id` goes null). The
+page then answers `personalised: true` from `GET /api/pages` (a flag only, so the response stays
+the same for everyone and cacheable), and the browser asks `POST /api/site/personalise` with the
+slug and `document.referrer`'s host. The server matches the newest rule: device from the user
+agent, source from the visitor's first touch, or from the sent referrer on a first visit before
+the first touch is stored. Bots and admins always get `null`, so crawlers index the published page
+and the editor edits it. The server render holds `main` hidden (like an experiment) until the
+loader has the answer. A running page test on the same page wins over a rule. Rules are listed,
+and stopped, under "Shown to audiences" in the page's inspector in Admin → Pages, and under the
+group in By audience (`DELETE /api/admin/page-rules/{id}`); visitors get the published page on
+their next load. Country and UTM campaign audiences aren't recorded yet, so they aren't offered.
+
 **Dashboard flags** (`dashboard()` in `service.ts`, `GET /api/admin/experiments/dashboard`).
 The server decides them; the browser does no statistics.
 
@@ -294,6 +311,8 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.
 - `apps/web/src/features/experiments/segments.tsx`: `SegmentResults`, the By audience section.
+- `apps/server/src/modules/personalisation/`: `createPageRules` (`list`, `create`, `remove`, `match`) and `pageRuleRoutes`; `packages/contracts/src/page-rules.ts` for the audiences and DTOs; `packages/db/src/schema/page-rules.ts` and `0026_page-rules.sql` for `page_rules`.
+- `apps/web/src/features/experiments/audience-rules.tsx`: `ShowToAudience` and `PageAudiences`; `personaliseOptions` in `features/site/queries.ts`.
 - `packages/db/drizzle/0022_assignment-device.sql`: `experiment_assignments.device`.
 - `apps/web/src/features/experiments/schedule.tsx`: `ScheduleFields` (start and stop, length chips) and the datetime-local helpers.
 - `packages/db/drizzle/0021_scheduled-experiments.sql`: `experiments.starts_at` and `ends_at`.
@@ -328,7 +347,8 @@ needs fewer visitors than the estimate, a test with more variants needs more.
    and pauses on its own, without the unchanged-variant check.
 7. Watch the results. Under By audience, switch between Device and Source (`?segment=` in the
    address): "Different leaders" means a variant wins one group and loses another. When it says
-   a winner is suggested, click Complete and pick the winner.
+   a winner is suggested, click Complete and pick the winner. If a variant clearly won one
+   group, "Show <variant> to <audience>" keeps showing it to that group after the test.
 8. Click Apply winner to page, then publish the page.
 
 ### Add a template
@@ -370,7 +390,9 @@ code. The four older goal types are kept only for tests made before; don't add m
 - One conversion per visitor per test: `convert` and `convertUsers` only update rows where
   `converted_at` is null.
 - `exp_vid` holds a random id only. Keep it HttpOnly and first-party.
-- `GET /api/pages` returns experiment ids only, never assignments, so it stays cacheable.
+- `GET /api/pages` returns experiment ids only, never assignments, so it stays cacheable. The
+  same goes for audience rules: a `personalised` flag, never their content.
+- Bots and admins always get the published page from `POST /api/site/personalise`.
 - Statistics and flags are computed on the server. The browser only displays them.
 - Experiments must never fail a Stripe webhook or a sign-up. Billing state is written only by
   Stripe's webhook; the experiments hook only reads members and marks conversions.

@@ -1,12 +1,13 @@
 import {
   notFoundSlug,
   pageMovedSchema,
+  pagePersonaliseSchema,
   type SitePage,
   sitePageSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
-import { api } from "../../lib/api";
+import { api, post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { ssrContext } from "../../lib/ssr";
@@ -57,6 +58,32 @@ export const siteOptions = (path: string) =>
     staleTime: 60_000,
   });
 
+/** Where this visit came from, when it's another site (PRD 49). */
+function referrerHost() {
+  try {
+    const host = document.referrer ? new URL(document.referrer).hostname : "";
+    return host && host !== window.location.hostname ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What this visitor's audience is shown on a page instead of the published
+ * content (PRD 49), or null. The server decides; bots and admins get null.
+ */
+export const personaliseOptions = (slug: string) =>
+  queryOptions({
+    queryKey: ["site-personalise", slug],
+    queryFn: () =>
+      post("/api/site/personalise", pagePersonaliseSchema, {
+        slug,
+        referrer: referrerHost(),
+      }),
+    staleTime: 60_000,
+    retry: false,
+  });
+
 /**
  * Loads the page, then the visitor's variants for any experiment running on
  * it, so the page renders once, already in its variant. If assignment fails
@@ -84,6 +111,12 @@ export async function loadSite(
   if (ids.length > 0 && !preload && !ssrContext())
     await queryClient
       .ensureQueryData(assignOptions(ids, previewFromSearch(search)))
+      .catch(() => undefined);
+  // Likewise an audience's content: the server render holds the page until
+  // it's drawn, and a failure shows the page as published.
+  if (data?.personalised && !preload && !ssrContext())
+    await queryClient
+      .ensureQueryData(personaliseOptions(data.page.slug))
       .catch(() => undefined);
   return data;
 }

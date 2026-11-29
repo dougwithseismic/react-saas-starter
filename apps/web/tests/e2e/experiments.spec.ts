@@ -1281,3 +1281,135 @@ test("a page experiment swaps the whole page for its variant", async ({
     page.getByRole("heading", { level: 1, name: "Pricing, simply" }),
   ).toBeVisible();
 });
+
+test("a finished test's winner for one audience keeps showing to it", async ({
+  page,
+}) => {
+  await adminApi(page, "running");
+  const completed = { ...experiment("completed"), winnerVariantId: null };
+  await page.route("**/api/admin/experiments/exp_1", (route) =>
+    route.fulfill({ json: completed }),
+  );
+  const arm = (variantId: string, visitors: number, best: number) => ({
+    ...results.variants.find((variant) => variant.variantId === variantId),
+    visitors,
+    conversions: Math.round(visitors * 0.1),
+    rate: 0.1,
+    best,
+    uplift: variantId === "var_a" ? null : 0.5,
+    beatControl: variantId === "var_a" ? null : best,
+  });
+  await page.route("**/api/admin/experiments/exp_1/segments*", (route) =>
+    route.fulfill({
+      json: {
+        experimentId: "exp_1",
+        segment: "device",
+        groups: [
+          {
+            value: "phone",
+            visitors: 400,
+            conversions: 40,
+            readable: true,
+            variants: [arm("var_a", 200, 0.04), arm("var_b", 200, 0.96)],
+          },
+          {
+            value: "desktop",
+            visitors: 400,
+            conversions: 40,
+            readable: true,
+            variants: [arm("var_a", 200, 0.92), arm("var_b", 200, 0.08)],
+          },
+        ],
+      },
+    }),
+  );
+  let rules: unknown[] = [];
+  const created: unknown[] = [];
+  await page.route("**/api/admin/page-rules**", (route) => {
+    const method = route.request().method();
+    if (method === "POST") {
+      const body = route.request().postDataJSON() as Record<string, string>;
+      created.push(body);
+      rules = [
+        {
+          id: "rule_1",
+          pageId: pricing.id,
+          segment: body.segment,
+          value: body.value,
+          label: "Variant B",
+          experimentId: "exp_1",
+          experimentName: "Shorter headline",
+          createdAt: now,
+        },
+      ];
+    }
+    if (method === "DELETE") {
+      rules = [];
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: { rules } });
+  });
+  await page.goto("/admin/experiments/exp_1");
+  const audience = page.getByRole("region", { name: "By audience" });
+  const phones = audience.getByRole("region", { name: "Phone" });
+  // Desktops prefer the control, which is the page itself: nothing to add.
+  await expect(
+    audience.getByRole("region", { name: "Desktop" }).getByRole("button"),
+  ).toHaveCount(0);
+  await phones
+    .getByRole("button", { name: "Show Variant B to phones" })
+    .click();
+  await expect(phones).toContainText("Variant B is shown to phones");
+  expect(created).toEqual([
+    {
+      experimentId: "exp_1",
+      variantId: "var_b",
+      segment: "device",
+      value: "phone",
+    },
+  ]);
+  await phones.getByRole("button", { name: "Stop" }).click();
+  await expect(
+    phones.getByRole("button", { name: "Show Variant B to phones" }),
+  ).toBeVisible();
+});
+
+test("a visitor in an audience sees its content on first load", async ({
+  page,
+}) => {
+  await signedIn(page, null);
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: {
+            slug: "pricing",
+            title: "Pricing",
+            description: "",
+            content: starterPageContent("Pricing"),
+            publishedAt: now,
+          },
+          header: null,
+          footer: null,
+          experiments: [],
+          personalised: true,
+        },
+      }),
+  );
+  const asked: unknown[] = [];
+  await page.route("**/api/site/personalise", (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        ruleId: "rule_1",
+        content: starterPageContent("Pricing for phones"),
+      },
+    });
+  });
+  await page.goto("/pricing");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pricing for phones" }),
+  ).toBeVisible();
+  expect(asked).toEqual([{ slug: "pricing", referrer: null }]);
+});

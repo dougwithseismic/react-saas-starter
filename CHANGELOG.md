@@ -2,6 +2,13 @@
 
 ## 2026-11-29
 
+### Keep showing a variant to the audience it won (PRD 49) · New
+- When a finished test shows a variant won for phones, or for visitors from search, one click
+  keeps showing it to just them. Everyone else gets the page as published.
+- They get it on first load, with no flicker, and search engines still see the published page.
+- The page lists who sees what, and you can stop any of it there.
+- Try it: open a finished page test, go to By audience, and click "Show … to …" under a group.
+
 ### Get a Slack message when something needs you (PRD 48) · New
 - Paste a Slack webhook (or any https:// webhook) and hear about the moments that matter: a test
   with a winner ready to call, a test that reached its end date, a new affiliate application, and

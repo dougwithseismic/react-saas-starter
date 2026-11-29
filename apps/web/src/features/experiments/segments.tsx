@@ -22,6 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Split, Users } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
+import { ShowToAudience } from "./audience-rules";
 import { count, percent, segmentsOptions, signedPercent } from "./queries";
 
 const label = (value: string) => experimentSegmentLabel[value] ?? value;
@@ -95,9 +96,13 @@ function Verdict({ groups }: { groups: ExperimentSegmentGroup[] }) {
 }
 
 function GroupCard({
+  experiment,
+  segment,
   group,
   total,
 }: {
+  experiment: Experiment;
+  segment: ExperimentSegment;
   group: ExperimentSegmentGroup;
   total: number;
 }) {
@@ -162,6 +167,12 @@ function GroupCard({
             : `Too few to call: each variant needs ${experimentLimits.minVisitors} visitors here before its chance to be best means much.`}
         </p>
       )}
+      <ShowToAudience
+        experiment={experiment}
+        segment={segment}
+        value={group.value}
+        leader={leader}
+      />
     </section>
   );
 }
@@ -219,7 +230,13 @@ export function SegmentResults({ experiment }: { experiment: Experiment }) {
           <Verdict groups={groups} />
           <div className="grid grid-cols-2 gap-2.5 max-lg:grid-cols-1">
             {groups.map((group) => (
-              <GroupCard key={group.value} group={group} total={total} />
+              <GroupCard
+                key={group.value}
+                experiment={experiment}
+                segment={segment}
+                group={group}
+                total={total}
+              />
             ))}
           </div>
           <p className="text-(--fr-text-muted) leading-[1.6]">

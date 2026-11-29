@@ -183,6 +183,13 @@
       "when": 1795930145076,
       "tag": "0025_admin-alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795932138107,
+      "tag": "0026_page-rules",
+      "breakpoints": true
     }
   ]
 }

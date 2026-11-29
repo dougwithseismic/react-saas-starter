@@ -337,6 +337,9 @@ export const sitePageSchema = z.object({
   footer: publicPageSchema.nullable(),
   // Running experiments on this page; the browser asks for its variants.
   experiments: z.array(z.string()).optional(),
+  // Whether the page shows some audiences other content (PRD 49); the
+  // browser asks which, if any, is this visitor's.
+  personalised: z.boolean().optional(),
   // The site's name, share image and verification token for the head.
   site: publicSiteSchema.optional(),
 });
