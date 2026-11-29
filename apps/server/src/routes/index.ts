@@ -53,6 +53,9 @@ import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
+import { mediaRoutes } from "../modules/media/routes.js";
+import { createMedia, type Media } from "../modules/media/service.js";
+import { storageFromEnv } from "../modules/media/storage.js";
 import { pageEditRoutes } from "../modules/pages/edit-routes.js";
 import { createPageEdits } from "../modules/pages/edits.js";
 import { pageRoutes } from "../modules/pages/routes.js";
@@ -106,6 +109,12 @@ export function apiRoutes(
     pageRules = createPageRules(db),
     webhooks = createWebhooks(db),
     forms = createForms(db, { events }),
+    media = createMedia(db, {
+      storage: storageFromEnv(env),
+      secret: env.BETTER_AUTH_SECRET,
+      publicUrl: env.S3_PUBLIC_URL,
+      logger: createLogger(env),
+    }),
     seoSources = [],
   }: {
     pages?: Pages;
@@ -122,6 +131,8 @@ export function apiRoutes(
     pageRules?: PageRules;
     webhooks?: Webhooks;
     forms?: Forms;
+    // The media library (PRD 75).
+    media?: Media;
     // Public content listed outside these routes (the docs), so agents'
     // drafts may link to it.
     seoSources?: SeoSource[];
@@ -168,6 +179,7 @@ export function apiRoutes(
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", webhookRoutes(auth, webhooks))
+    .route("/", mediaRoutes(auth, media))
     .route(
       "/api",
       pageRuleRoutes(auth, pageRules, env, undefined, countryHeader),
@@ -177,6 +189,7 @@ export function apiRoutes(
       pageRoutes(auth, pages, site, redirects, {
         // The template's answers library installs with its pages.
         onTemplateInstall: (actorId) => answers.installTemplate(actorId),
+        media: (site) => media.siteManifest(site),
       }),
     )
     .route("/api", translationRoutes(auth, translations))
@@ -236,6 +249,7 @@ export function apiRoutes(
             pageRules,
             handbook,
             answers,
+            media,
             siteAddresses,
             origin: env.APP_ORIGIN,
           },

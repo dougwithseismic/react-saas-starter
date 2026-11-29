@@ -115,6 +115,11 @@ if (missingEmail.length)
     { missing: missingEmail },
     "Email delivery is not fully configured; affected password reset, verification and invitation emails will not send",
   );
+if (env.NODE_ENV === "production" && !env.S3_BUCKET)
+  logger.warn(
+    { mediaDir: env.MEDIA_DIR },
+    "Uploads are kept on this server's disk; set S3_BUCKET and its keys unless MEDIA_DIR is a persistent volume",
+  );
 const missingBilling = missingBillingSettings(env);
 if (missingBilling.length)
   logger.warn(

@@ -199,6 +199,17 @@ export function createAudit(
             }
           : null;
       }
+      // The media library (PRD 75): the file's name.
+      case "media": {
+        const [row] = await db
+          .select({
+            filename: schema.mediaAssets.filename,
+            kind: schema.mediaAssets.kind,
+          })
+          .from(schema.mediaAssets)
+          .where(eq(schema.mediaAssets.id, id));
+        return row ? { label: row.filename, state: { kind: row.kind } } : null;
+      }
       default:
         return null;
     }

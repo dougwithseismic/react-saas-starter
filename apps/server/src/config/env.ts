@@ -215,6 +215,48 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.enum(["on", "off"]).default("off"),
   ),
+  // The media library (PRD 75). With S3_BUCKET set, uploads go to that
+  // S3-compatible bucket (Railway Buckets, S3, R2, MinIO) and the four
+  // settings before S3_REGION are needed; unset, they're kept in MEDIA_DIR,
+  // which only suits development or a server with a persistent volume.
+  MEDIA_DIR: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).default(".data/media"),
+  ),
+  S3_BUCKET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  S3_ENDPOINT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
+  S3_ACCESS_KEY_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  S3_SECRET_ACCESS_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
+  S3_REGION: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).default("auto"),
+  ),
+  // `virtual` (bucket.endpoint/key, AWS's and Railway's default) or `path`
+  // (endpoint/bucket/key, for MinIO and some others).
+  S3_URL_STYLE: z.preprocess(
+    (value) =>
+      value === "" ? undefined : value === "virtual-hosted" ? "virtual" : value,
+    z.enum(["virtual", "path"]).default("virtual"),
+  ),
+  // The bucket's public address (a CDN or the bucket's public URL), when it
+  // has one: pages then load images from there. Unset, the API serves them
+  // at /media/... .
+  S3_PUBLIC_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
   DATABASE_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),

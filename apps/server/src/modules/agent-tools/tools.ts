@@ -21,6 +21,8 @@ import {
   importNav,
   importPageInputSchema,
   isTestableSection,
+  mediaKinds,
+  mediaLimits,
   notFoundSlug,
   oldSiteImages,
   pageContentSchema,
@@ -59,6 +61,7 @@ import type { Billing } from "../billing/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Handbook } from "../handbook/service.js";
+import type { Media } from "../media/service.js";
 import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
@@ -91,6 +94,8 @@ export type AgentToolServices = {
   handbook?: Handbook;
   // The answers library, which agents research and draft (PRD 59).
   answers: Answers;
+  // The media library (PRD 75): agents find images and write alt text.
+  media: Media;
   // Every published address on the site (pages, answers, docs, tools), for
   // checking an agent draft's links.
   siteAddresses: () => Promise<ReadonlySet<string>>;
@@ -124,7 +129,11 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     pageEdits,
     pageRules,
     answers,
+    media,
   } = services;
+  // A full address, so an agent can fetch the image to describe it.
+  const absolute = (path: string) =>
+    /^https?:\/\//.test(path) ? path : `${services.origin ?? ""}${path}`;
   /** Refuses a draft whose links leave the site for pages it didn't cite. */
   const checkLinks = async (texts: string[], sources: { url: string }[]) => {
     const paths = await services.siteAddresses();
@@ -1084,6 +1093,82 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
               }
             : { action: input.action };
         return experiments.act(input.experimentId, action);
+      },
+    }),
+
+    // The media library (PRD 75): images uploaded in Admin → Media.
+    defineTool({
+      name: "list_media",
+      title: "List media",
+      description:
+        "Lists files in the media library, newest first: id, name, kind, size in pixels, alt text, the pages that show it, its address and a preview address (640 px wide for images) to fetch and look at. missingAlt: true lists only images without alt text, for writing it with set_media_alt.",
+      audience: "admin",
+      input: z
+        .object({
+          q: z
+            .string()
+            .trim()
+            .max(200)
+            .optional()
+            .describe("Words in the file's name or alt text"),
+          kind: z.enum(mediaKinds).optional(),
+          missingAlt: z
+            .boolean()
+            .optional()
+            .describe("Only images with no alt text"),
+          limit: z.number().int().min(1).max(100).default(50),
+        })
+        .strict(),
+      annotations: readOnly,
+      async handler(input) {
+        const list = await media.list({
+          q: input.q,
+          kind: input.kind,
+          missingAlt: input.missingAlt ?? false,
+          page: 1,
+          pageSize: input.limit,
+        });
+        return {
+          total: list.total,
+          missingAlt: list.counts.missingAlt,
+          assets: list.assets.map((asset) => ({
+            id: asset.id,
+            filename: asset.filename,
+            kind: asset.kind,
+            width: asset.width,
+            height: asset.height,
+            alt: asset.alt,
+            usedOn: asset.usedOn.map(({ title, path }) => ({ title, path })),
+            url: absolute(asset.url),
+            preview: absolute(asset.thumb),
+          })),
+        };
+      },
+    }),
+    defineTool({
+      name: "set_media_alt",
+      title: "Set media alt text",
+      description:
+        "Sets an image's alt text in the media library: what the image shows, for people using screen readers, in one plain sentence under 125 characters (no 'image of'). Every page showing the image picks it up unless that page set its own. Look at the image first: fetch the preview address from list_media.",
+      audience: "admin",
+      input: z
+        .object({
+          mediaId: id("media file"),
+          alt: z.string().trim().min(1).max(mediaLimits.alt),
+        })
+        .strict(),
+      annotations: writes,
+      async handler(input) {
+        const asset = await media.update(input.mediaId, { alt: input.alt });
+        return {
+          id: asset.id,
+          filename: asset.filename,
+          alt: asset.alt,
+          usedOn: asset.usedOn.map(({ title, path }) => ({ title, path })),
+          message: asset.usedOn.length
+            ? `Saved. ${asset.usedOn.length} page${asset.usedOn.length === 1 ? "" : "s"} showing it will use this alt text.`
+            : "Saved. No page shows this image yet.",
+        };
       },
     }),
 
