@@ -97,6 +97,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_my_affiliate_summary",
     "get_admin_overview",
     "get_experiments_dashboard",
+    "get_growth_opportunities",
     "get_experiment_results",
     "list_affiliate_applications",
     "decide_affiliate_application",

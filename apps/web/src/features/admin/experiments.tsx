@@ -70,6 +70,7 @@ import {
   LiveTests,
   NeedsDecision,
 } from "../experiments/dashboard";
+import { Opportunities } from "../experiments/opportunities";
 import {
   count,
   dashboardOptions,
@@ -711,12 +712,18 @@ export default function AdminExperimentsPage() {
             <Loading />
           </div>
         ) : !data || all.length === 0 ? (
-          <EmptyState />
+          <>
+            <div className="grid gap-6 p-5 empty:hidden">
+              <Opportunities hideEmpty />
+            </div>
+            <EmptyState />
+          </>
         ) : (
           <>
             <div className="grid gap-6 p-5">
               <DashboardMetrics data={data} />
               <NeedsDecision tests={all} />
+              <Opportunities />
               <LiveTests data={data} />
             </div>
             <section aria-label="All tests" className="border-border border-t">

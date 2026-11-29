@@ -2,6 +2,19 @@
 
 ## 2026-11-29
 
+### Agents suggest the next test (PRD 65) · New
+- Admin → Experiments now lists Opportunities: what to test next and why, ranked from your own
+  traffic, sign-ups and finished tests. No AI model runs on our side.
+- It flags pages with traffic that have never been tested, pages converting well below your
+  site's median, winners that never made it onto the page, tests worth running again with a
+  bolder change, and audiences, like phones or search visitors, where a variant did better.
+- Each row shows the page, its visitors, sign-ups and conversion rate over the last 30 days, a
+  plain reason and a next step, with Copy prompt for your agent, like Claude Code.
+- Your agent can read the same list with get_growth_opportunities and draft the test for you to
+  review. It follows each tool's Off, Approval or On setting, and nothing starts until you start
+  it.
+- Try it: Admin → Experiments.
+
 ### Translated answers and docs (PRD 60) · New
 - Answers now translate into your site's other languages. Open an answer and select Translate
   under Languages: write the translation beside the original with a live preview, then publish

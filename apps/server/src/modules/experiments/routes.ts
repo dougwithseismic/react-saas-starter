@@ -18,9 +18,11 @@ import {
   experimentSegmentSchema,
   experimentUpdateSchema,
   experimentVariantContentSchema,
+  growthOpportunitiesSchema,
   opensAdmin,
 } from "@repo/contracts";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -34,6 +36,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "./country.js";
+import type { Opportunities } from "./opportunities.js";
 import type { Experiments } from "./service.js";
 import { ensureVisitor } from "./visitor.js";
 
@@ -58,6 +61,9 @@ export function experimentRoutes(
   limits: { limit: number; windowMs: number } = publicLimit,
   // The proxy's country header named in Site settings (PRD 61).
   countryHeader?: CountryHeader,
+  // What to test next (PRD 65); the same service get_growth_opportunities
+  // calls.
+  opportunities?: Pick<Opportunities, "list">,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -196,6 +202,30 @@ export function experimentRoutes(
         },
       }),
       async (c) => c.json(await experiments.dashboard(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments/opportunities",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "What to test next and why, best first: published pages with traffic and no test, pages converting well below the site's median, finished tests' winners and leaders not yet on the page, tests worth retrying, and audiences where a variant led. Ranked on the server from the last 30 days of page views and sign-ups and the last 90 days of finished tests; each item has its numbers, a reason, a next step and a prompt for a connected agent. The same list as the get_growth_opportunities agent tool. Reads only.",
+            content: json(growthOpportunitiesSchema),
+          },
+          ...adminErrors,
+          503: errorResponse("Opportunities aren't available on this server"),
+        },
+      }),
+      async (c) => {
+        if (!opportunities)
+          throw new HTTPException(503, {
+            message: "Opportunities aren't available on this server",
+          });
+        return c.json(await opportunities.list(), 200);
+      },
     )
     .openapi(
       createRoute({

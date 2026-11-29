@@ -50,6 +50,7 @@ import type { Affiliates } from "../affiliates/service.js";
 import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Billing } from "../billing/service.js";
+import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { PageEdits } from "../pages/edits.js";
@@ -71,6 +72,8 @@ export type AgentToolServices = {
   affiliates: Affiliates;
   billing: Billing;
   experiments: Experiments;
+  // What to test next (PRD 65), ranked from the site's own data.
+  opportunities: Opportunities;
   pages: Pages;
   // Page translations (PRD 54): agents translate, the server calls no model.
   translations: PageTranslations;
@@ -108,6 +111,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     affiliates,
     billing,
     experiments,
+    opportunities,
     pages,
     translations,
     pageEdits,
@@ -281,6 +285,19 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       annotations: readOnly,
       async handler() {
         return experiments.dashboard();
+      },
+    }),
+    // What to test next (PRD 65): the list Admin → Experiments shows.
+    defineTool({
+      name: "get_growth_opportunities",
+      title: "Get growth opportunities",
+      description:
+        "Returns what to test next and why, best first, ranked on the server from this site's last 30 days of page views and sign-ups and its finished tests: pages with traffic and no test, pages converting well below the site's median, winners or leaders not yet on the page, tests worth retrying and audiences where a variant led. Each item has the page, its visitors, conversions and rate, a reason, a next step and a prompt to follow. Draft tests with propose_section_test or create_experiment; never start or apply them.",
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        return opportunities.list();
       },
     }),
     defineTool({
