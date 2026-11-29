@@ -95,20 +95,28 @@ function ToolPage({ tool }: { tool: Tool }) {
     },
     [tool.slug],
   );
+  // One write at a time, in order, so a slow write can't land after a newer
+  // one and take the address (and the inputs) back a step.
+  const writing = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     if (!pending) return;
     const timer = setTimeout(() => {
-      void navigate({
-        to: ".",
-        search: ((previous: Record<string, unknown>) => ({
-          ...previous,
-          ...pending,
-        })) as never,
-        replace: true,
-        resetScroll: false,
-      }).then(() =>
-        setPending((current) => (current === pending ? null : current)),
-      );
+      writing.current = writing.current
+        .then(() =>
+          navigate({
+            to: ".",
+            search: ((previous: Record<string, unknown>) => ({
+              ...previous,
+              ...pending,
+            })) as never,
+            replace: true,
+            resetScroll: false,
+          }),
+        )
+        .then(
+          () => setPending((current) => (current === pending ? null : current)),
+          () => undefined,
+        );
     }, 150);
     return () => clearTimeout(timer);
   }, [pending, navigate]);
