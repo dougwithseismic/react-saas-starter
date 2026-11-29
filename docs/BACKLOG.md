@@ -18,6 +18,10 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   the daily experiment email unless `LOOPS_NOTICE_TEMPLATE_ID` is set). For PRD 42's welcome
   sequence also set `LOOPS_AUDIENCE_SYNC=true` and build the loop in Loops (recipe in
   `27-audience.md`).
+- **Country targeting (optional)**: Railway's edge sends no visitor-country header, so PRD 61
+  records no countries in production. To turn it on, proxy starter.withseismic.com through
+  Cloudflare (orange cloud; a DNS change), keep the `*.up.railway.app` address private, then
+  pick Cloudflare under Admin → Site settings → Countries.
 - **Railway watch paths**: add `/apps/web/**` and `/packages/ui/**` to the server service so a
   web-only change still rebuilds the server that serves the crawlable pages.
 
