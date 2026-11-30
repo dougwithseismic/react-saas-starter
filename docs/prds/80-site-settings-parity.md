@@ -23,7 +23,7 @@ inventory found.
 
 ## Parts
 
-The PRD ships in five parts, each live on its own:
+The PRD ships in seven parts, each live on its own:
 
 - **Part A: moving a site over.** Custom code (site-wide head and body end, plus each page's own
   head code) and a redirects manager (add, edit, wildcards, 301 or 302, CSV import, hit counts).
@@ -38,9 +38,12 @@ The PRD ships in five parts, each live on its own:
   wait for consent), region-aware when the country is known. Split from part C on 2026-11-30:
   both need a cookie the server reads, but consent also touches analytics, experiments and
   custom code, so each ships on its own.
-- **Part E: the rest.** Custom response headers and fixed-path files, site search (a Search block
-  and ⌘K, with each page's include-in-search toggle), and page folders and templates in the
-  pages panel.
+- **Part E: headers and files.** Custom response headers per path and files served at fixed
+  paths (`/.well-known/...`, verification files).
+- **Part F: site search.** A Search block and ⌘K on the site, with each page's include-in-search
+  toggle.
+- **Part G: the pages panel.** Page folders (with a folder password) and templates from existing
+  pages. Split from part E on 2026-11-30 so each ships on its own.
 
 ### Part A, locked
 

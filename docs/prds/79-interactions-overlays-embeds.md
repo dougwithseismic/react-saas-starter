@@ -21,6 +21,17 @@ hover/press, no overlays and no embeds.
 - **Scroll effects**: transform on scroll (move, scale, rotate, opacity) and parallax on any
   primitive, honouring reduced motion.
 
+## Parts
+
+Split 2026-11-30 so each ships on its own:
+
+- **Part A: content primitives.** Embeds (YouTube and Vimeo privacy-enhanced with a poster first,
+  Loom, Google Maps, and an admin-only HTML embed in a sandboxed iframe), Tabs, Accordion, a
+  Slideshow/Carousel, and a lightbox on images.
+- **Part B: states and scroll.** Hover and Pressed styles with transitions, and transform on
+  scroll and parallax.
+- **Part C: overlays.** Modals, drawers and banners with triggers, frequency caps and forms.
+
 ## Acceptance criteria
 
 - WHEN a button has a Hover state THEN the live site SHALL animate to it on hover.
