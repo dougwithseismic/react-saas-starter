@@ -154,10 +154,13 @@ test("agents translate pages through two tools; the server calls no model", asyn
   const services = {
     pages: {
       languages: async () => ({ defaultLanguage: "en", languages: ["fr"] }),
-      list: async () => [
-        { id: "p1", slug: "pricing", title: "Pricing" },
-        { id: "h1", slug: "site-header", title: "Header" },
-      ],
+      list: async () => ({
+        pages: [
+          { id: "p1", slug: "pricing", title: "Pricing" },
+          { id: "h1", slug: "site-header", title: "Header" },
+        ],
+        folderPasswords: [],
+      }),
     },
     translations: {
       text: async () => ({
@@ -289,10 +292,13 @@ test("agents read a page's sections and propose a draft section test", async () 
   const services = {
     pages: {
       languages: async () => ({ defaultLanguage: "en", languages: ["fr"] }),
-      list: async () => [
-        { id: "p1", slug: "pricing", title: "Pricing" },
-        { id: "h1", slug: "site-header", title: "Header" },
-      ],
+      list: async () => ({
+        pages: [
+          { id: "p1", slug: "pricing", title: "Pricing" },
+          { id: "h1", slug: "site-header", title: "Header" },
+        ],
+        folderPasswords: [],
+      }),
       get: async (id: string) => {
         if (id === "h1")
           return {

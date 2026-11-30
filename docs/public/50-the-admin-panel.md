@@ -2,7 +2,7 @@
 title: The admin panel
 summary: What each Admin screen does, who can open it, and the passkey step-up, audit log and read-only viewer role that keep admin changes safe.
 section: Operate
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it. The server checks the role on every request; hiding the panel in the web app is not what protects it.
@@ -16,7 +16,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Users | Search users, see their organisations and sessions, change roles, impersonate, ban, end sessions |
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
-| Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; install the site template |
+| Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; password-protect a folder; save pages as templates and start new ones from them; install the site template |
 | Site settings | Site name, summary, share image, Search Console tag, extra robots lines, redirects |
 | Alerts | Where alerts go (Slack or any HTTPS webhook), which events send one, and recent deliveries |
 | Answers | Write and publish answers; manage authors and topics |

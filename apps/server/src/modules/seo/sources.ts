@@ -95,7 +95,7 @@ export function pagesSource(published: Published): SeoSource {
             text: pageText(page.content),
             alternates,
             noindex: page.noindex,
-            private: page.passwordProtected || undefined,
+            private: page.asksForPassword || undefined,
             unsearched: !page.inSiteSearch || undefined,
           },
           ...(page.translations ?? []).map((copy) => ({
@@ -106,7 +106,7 @@ export function pagesSource(published: Published): SeoSource {
             text: pageText(copy.content),
             alternates,
             noindex: page.noindex,
-            private: page.passwordProtected || undefined,
+            private: page.asksForPassword || undefined,
             unsearched: !page.inSiteSearch || undefined,
           })),
         ];
@@ -139,7 +139,7 @@ export function toolsSource(): SeoSource {
 
 /** The published home page, unless it asks for a password (PRD 80). */
 const openHome = (list: Awaited<ReturnType<Published>>) =>
-  list.find((page) => page.slug === homeSlug && !page.passwordProtected);
+  list.find((page) => page.slug === homeSlug && !page.asksForPassword);
 
 /**
  * The site's name, summary and the rest of what Site settings holds, with

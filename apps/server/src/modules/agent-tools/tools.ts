@@ -36,6 +36,7 @@ import {
   pageEditInstructions,
   pageHasAddress,
   pagePath,
+  pageProtection,
   pageRuleAudiences,
   pageRuleCreateSchema,
   pageSections,
@@ -185,12 +186,15 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       input: noInput,
       annotations: readOnly,
       async handler() {
-        const all = await pages.list();
+        const { pages: all } = await pages.list();
         return {
           pages: all
+            // Not those behind a password (PRD 80, parts C and H).
             .filter(
               (page) =>
-                page.status === "published" && pageHasAddress(page.slug),
+                page.status === "published" &&
+                pageHasAddress(page.slug) &&
+                pageProtection(page) === null,
             )
             .map((page) => ({ title: page.title, path: pagePath(page.slug) })),
         };
@@ -383,7 +387,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       annotations: readOnly,
       async handler(input) {
         const site = await pages.languages();
-        const all = await pages.list();
+        const { pages: all } = await pages.list();
         const slug = input.path
           ? slugFromPath(splitLanguage(input.path, site.languages).path)
           : null;
@@ -1037,7 +1041,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         .strict(),
       annotations: writes,
       async handler(input, { session }) {
-        const page = (await pages.list()).find(
+        const page = (await pages.list()).pages.find(
           (entry) =>
             entry.status === "published" &&
             !sitePartSlugs.includes(entry.slug) &&

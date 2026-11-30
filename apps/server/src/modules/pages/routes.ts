@@ -2,10 +2,10 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   importRedirectSchema,
   type MediaManifest,
-  type PageBulkResult,
   pageBulkResultSchema,
   pageBulkSchema,
   pageCreateSchema,
+  pageFolderPasswordSchema,
   pageListSchema,
   pageMovedSchema,
   pageMoveSchema,
@@ -32,6 +32,7 @@ import type { Auth } from "../auth/auth.js";
 import type { SiteInfo } from "../seo/sources.js";
 import type { PageAccess } from "./gate.js";
 import type { Pages } from "./service.js";
+import type { PageTemplates } from "./templates.js";
 
 const pageParams = z.object({ pageId: z.string().min(1).max(200) });
 const adminErrors = {
@@ -43,12 +44,13 @@ const tags = ["Pages"];
 export function pageRoutes(
   auth: Auth,
   pages: Pages,
-  site?: Pick<SiteInfo, "publicSite">,
-  redirects?: (path: string) => Promise<string | null>,
+  site: Pick<SiteInfo, "publicSite">,
+  redirects: (path: string) => Promise<string | null>,
   {
     onTemplateInstall,
     media,
     access,
+    templates,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
@@ -57,7 +59,9 @@ export function pageRoutes(
     // Who may see a password-protected page (PRD 80, part C). Without it,
     // protected pages are always locked.
     access?: PageAccess;
-  } = {},
+    // Saved templates a new page may start from (PRD 80, part H).
+    templates: Pick<PageTemplates, "draft">;
+  },
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -66,6 +70,7 @@ export function pageRoutes(
   app.use("/pages/unlock", rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 }));
   app.use("/admin/pages", requireAdmin(auth));
   app.use("/admin/pages/*", requireAdmin(auth));
+  app.use("/admin/page-folders/*", requireAdmin(auth));
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
   return (
@@ -104,7 +109,7 @@ export function pageRoutes(
                 return access ? access.allows(c, gate) : false;
               },
             }),
-            site?.publicSite(),
+            site.publicSite(),
           ]);
           const assets = media ? await media(page) : {};
           c.header(
@@ -140,7 +145,7 @@ export function pageRoutes(
         async (c) => {
           const path = c.req.valid("query").path.replace(/\/+$/, "") || "/";
           c.header("Cache-Control", "public, max-age=60");
-          return c.json({ to: (await redirects?.(path)) ?? null }, 200);
+          return c.json({ to: await redirects(path) }, 200);
         },
       )
       .openapi(
@@ -179,7 +184,7 @@ export function pageRoutes(
             ...adminErrors,
           },
         }),
-        async (c) => c.json({ pages: await pages.list() }, 200),
+        async (c) => c.json(await pages.list(), 200),
       )
       .openapi(
         createRoute({
@@ -192,16 +197,21 @@ export function pageRoutes(
           },
           responses: {
             201: {
-              description: "A new draft page with a starter section",
+              description:
+                "A new draft page with a starter section, or a saved template's content and settings",
               content: json(pageSchema),
             },
             400: errorResponse("The title or address is not valid"),
+            404: errorResponse("The template doesn't exist any more"),
             409: errorResponse("Another page uses that address"),
             ...adminErrors,
           },
         }),
-        async (c) =>
-          c.json(await pages.create(actor(c), c.req.valid("json")), 201),
+        async (c) => {
+          const { templateId, ...input } = c.req.valid("json");
+          const draft = templateId ? await templates.draft(templateId) : {};
+          return c.json(await pages.create(actor(c), input, draft), 201);
+        },
       )
       .openapi(
         createRoute({
@@ -220,15 +230,14 @@ export function pageRoutes(
               "An address isn't valid, a page is listed twice, or it's the header, footer or not-found page",
             ),
             404: errorResponse("No such page"),
-            409: errorResponse("Another page uses one of those addresses"),
+            409: errorResponse(
+              "Another page uses one of those addresses, or a renamed folder's password would take another's place",
+            ),
             ...adminErrors,
           },
         }),
         async (c) =>
-          c.json(
-            { pages: await pages.move(actor(c), c.req.valid("json")) },
-            200,
-          ),
+          c.json(await pages.move(actor(c), c.req.valid("json")), 200),
       )
       .openapi(
         createRoute({
@@ -246,21 +255,8 @@ export function pageRoutes(
             ...adminErrors,
           },
         }),
-        async (c) => {
-          const { ids, action } = c.req.valid("json");
-          const result: PageBulkResult = { done: [], failed: [] };
-          for (const id of new Set(ids)) {
-            try {
-              if (action === "delete") await pages.remove(id);
-              else await pages[action](actor(c), id);
-              result.done.push(id);
-            } catch (error) {
-              if (!(error instanceof HTTPException)) throw error;
-              result.failed.push({ id, message: error.message });
-            }
-          }
-          return c.json(result, 200);
-        },
+        async (c) =>
+          c.json(await pages.bulk(actor(c), c.req.valid("json")), 200),
       )
       .openapi(
         createRoute({
@@ -317,7 +313,7 @@ export function pageRoutes(
           responses: {
             204: {
               description:
-                "The password is the page's: a cookie lets this browser in for a week. Public, rate limited.",
+                "The password is the one the page asks for, its own or its folder's: a cookie lets this browser into the page, or every page that asks for that folder's, for a week. Public, rate limited.",
             },
             400: errorResponse("That password isn't right"),
             429: errorResponse("Too many tries"),
@@ -366,6 +362,31 @@ export function pageRoutes(
             ),
             200,
           ),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/page-folders/password",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(pageFolderPasswordSchema) },
+          },
+          responses: {
+            204: {
+              description:
+                "The folder is protected by the password, or open again (null): every page in it asks for it unless it, or a folder inside, has its own. Takes effect at once; changing it signs visitors out.",
+            },
+            400: errorResponse("The password is too short or too long"),
+            404: errorResponse("No pages are in that folder"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { folder, password } = c.req.valid("json");
+          await pages.setFolderPassword(actor(c), folder, password);
+          return c.body(null, 204);
+        },
       )
       .openapi(
         createRoute({

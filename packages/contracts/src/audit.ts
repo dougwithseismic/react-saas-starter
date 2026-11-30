@@ -52,6 +52,11 @@ export const auditActions = {
   "page.moved": "Moved pages to new addresses",
   "page.bulk_changed": "Changed several pages at once",
   "page.duplicated": "Duplicated a page",
+  // Folder passwords and page templates (PRD 80, part H).
+  "page.folder_password_changed": "Changed a folder's password",
+  "page.template_saved": "Saved a page as a template",
+  "page.template_updated": "Renamed a page template",
+  "page.template_deleted": "Deleted a page template",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
   // Custom code and redirects (PRD 80).

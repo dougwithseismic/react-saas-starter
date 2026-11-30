@@ -2,6 +2,19 @@
 
 ## 2026-11-30
 
+### Password-protect a folder and start pages from templates (PRD 80, part H) · New
+- Put one password on a whole folder from its menu in Admin → Pages. Every page in it asks for
+  that password, and visitors enter it once to open them all. It never opens pages outside the
+  folder, and a page with its own password still asks for that.
+- Pages in a protected folder stay out of search engines, your sitemap and site search, and the
+  folder shows a lock. Renaming the folder keeps its password, and moving a page out tells you it
+  will stop asking.
+- **Save as template** keeps a page's sections and settings, never its address or password.
+  **New page** then lets you start from Blank or any of your templates, with a preview of their
+  sections, and you can rename or delete templates there.
+- Try it: Admin → Pages, then a folder's menu → Ask for a password, or a page's details → Save
+  as template.
+
 ### Give layers hover and press effects, and make them move as visitors scroll (PRD 79, part B) · New
 - Switch the Style panel to Hover or Pressed to change a layer's colours, border, corners,
   shadow, opacity, scale, rotation or position for that moment. The canvas shows the state as

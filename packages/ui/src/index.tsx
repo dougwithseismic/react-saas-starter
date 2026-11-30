@@ -68,6 +68,11 @@ export function Feedback({
   );
 }
 
+/** Text worked out only while it's shown. */
+function Later({ text }: { text: () => string }) {
+  return text();
+}
+
 export function ConfirmAction({
   title,
   description,
@@ -78,7 +83,8 @@ export function ConfirmAction({
   size,
 }: {
   title: string;
-  description: string;
+  /** A function is called only once the dialog opens. */
+  description: string | (() => string);
   children: ReactNode;
   onConfirm: () => void;
   disabled?: boolean;
@@ -95,7 +101,13 @@ export function ConfirmAction({
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>{description}</AlertDialogDescription>
+        <AlertDialogDescription>
+          {typeof description === "string" ? (
+            description
+          ) : (
+            <Later text={description} />
+          )}
+        </AlertDialogDescription>
         <div className="flex justify-end gap-2.5">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction onClick={onConfirm}>

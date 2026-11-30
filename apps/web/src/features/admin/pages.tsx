@@ -1,8 +1,9 @@
 import {
-  inFolder,
+  foldersOver,
   type PageBulk,
   type PageBulkAction,
   type PageBulkResult,
+  type PageList,
   type PageSummary,
   pageBatchLimit,
   pageBulkResultSchema,
@@ -10,6 +11,7 @@ import {
   pageHasAddress,
   pageName,
   pagePath,
+  pageProtection,
   pageSchema,
   pageSummarySchema,
   sitePartSlugs,
@@ -53,7 +55,9 @@ import {
   Folder,
   FolderInput,
   FolderOpen,
+  LayoutTemplate,
   LockKeyhole,
+  LockKeyholeOpen,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -83,12 +87,20 @@ import {
   withIds,
 } from "./list";
 import {
+  deleteWarning,
+  FolderPasswordDialog,
   MovePagesDialog,
   type PageRow,
   pageFolders,
   pageRows,
+  RemoveFolderPasswordDialog,
   RenameFolderDialog,
 } from "./page-folders";
+import {
+  blankTemplate,
+  SaveTemplateDialog,
+  TemplatePicker,
+} from "./page-templates";
 import { PageTranslations } from "./page-translations";
 import { adminKey, pageRulesOptions, pagesKey, pagesOptions } from "./queries";
 
@@ -121,8 +133,8 @@ export function PageStatus({ page }: { page: PageSummary }) {
     <span className="flex items-center gap-2">
       <Badge variant="tint">Published</Badge>
       {page.hasUnpublishedChanges && <Badge variant="label">Edited</Badge>}
-      {page.passwordProtected && (
-        <Badge variant="neutral">
+      {pageProtection(page) && (
+        <Badge variant="neutral" title={passwordLabel(page)}>
           <LockKeyhole aria-hidden="true" className="size-3" />
           Password
         </Badge>
@@ -130,6 +142,15 @@ export function PageStatus({ page }: { page: PageSummary }) {
       {agent}
     </span>
   );
+}
+
+/** The password a page asks for: its own, or its folder's (PRD 80, part H). */
+function passwordLabel(page: PageSummary) {
+  const protection = pageProtection(page);
+  if (!protection) return "Anyone can see it";
+  return protection.scope === "page"
+    ? "Asks for its own password"
+    : `Asks for ${pagePath(protection.folder)}/'s password`;
 }
 
 /** A new draft page; in `folder` when it's started from one. */
@@ -146,9 +167,10 @@ function NewPageDialog({
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState(prefix);
   const [slugEdited, setSlugEdited] = useState(false);
+  const [start, setStart] = useState(blankTemplate);
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: (input: { title: string; slug: string }) =>
+    mutationFn: (input: { title: string; slug: string; templateId?: string }) =>
       post("/api/admin/pages", pageSchema, input),
     onSuccess: (page) => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
@@ -161,12 +183,16 @@ function NewPageDialog({
   });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-[560px]">
         <form
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            const parsed = pageCreateSchema.safeParse({ title, slug });
+            const parsed = pageCreateSchema.safeParse({
+              title,
+              slug,
+              ...(start !== blankTemplate && { templateId: start }),
+            });
             if (!parsed.success) {
               setError(parsed.error.issues[0]?.message ?? "Check the page");
               return;
@@ -207,6 +233,7 @@ function NewPageDialog({
               }}
             />
           </Field>
+          <TemplatePicker value={start} onChange={setStart} />
           <Feedback error={error ?? create.error?.message} />
           <DialogFooter>
             <Button variant="secondary" onClick={onClose}>
@@ -235,19 +262,23 @@ function PageAudiencesSection({ pageId }: { pageId: string }) {
 
 function PageInspector({
   page,
+  site,
   onClose,
   onMove,
   onDuplicated,
 }: {
   page: PageSummary;
+  site: PageList;
   onClose: () => void;
   onMove: () => void;
   onDuplicated: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const path = `/api/admin/pages/${encodeURIComponent(page.id)}`;
   const done = () => void queryClient.invalidateQueries({ queryKey: adminKey });
   const addressed = pageHasAddress(page.slug);
+  const protection = pageProtection(page);
   const publish = useMutation({
     mutationFn: (action: "publish" | "unpublish") =>
       post(`${path}/${action}`, pageSchema),
@@ -260,7 +291,10 @@ function PageInspector({
       queryClient.setQueryData(
         pagesOptions.queryKey,
         (list) =>
-          list && { pages: [...list.pages, pageSummarySchema.parse(copy)] },
+          list && {
+            ...list,
+            pages: [...list.pages, pageSummarySchema.parse(copy)],
+          },
       );
       done();
       toast.success(`Duplicated as ${pagePath(copy.slug)}`);
@@ -290,6 +324,15 @@ function PageInspector({
         <Fact label="Published">
           {page.publishedAt ? formatDate(page.publishedAt) : "—"}
         </Fact>
+        {addressed && (
+          <Fact label="Password">
+            {!protection
+              ? "None"
+              : protection.scope === "page"
+                ? "Its own"
+                : `${pagePath(protection.folder)}/'s`}
+          </Fact>
+        )}
       </PanelSection>
       {page.importedFrom && (
         <ImportedFrom page={{ ...page, importedFrom: page.importedFrom }} />
@@ -358,11 +401,20 @@ function PageInspector({
                 <FolderInput />
                 Move to folder
               </Button>
+              <Button
+                variant="secondary"
+                onClick={() => setSavingTemplate(true)}
+              >
+                <LayoutTemplate />
+                Save as template
+              </Button>
             </>
           )}
           <ConfirmAction
             title={`Delete "${page.title}"?`}
-            description="The page and its draft are removed. Visitors get a not found page."
+            description={() =>
+              `The page and its draft are removed. Visitors get a not found page.${deleteWarning([page.id], site)}`
+            }
             confirmLabel="Delete page"
             disabled={destroy.isPending}
             onConfirm={() => destroy.mutate()}
@@ -378,6 +430,12 @@ function PageInspector({
           />
         </div>
       </PanelSection>
+      {savingTemplate && (
+        <SaveTemplateDialog
+          page={page}
+          onClose={() => setSavingTemplate(false)}
+        />
+      )}
     </Inspector>
   );
 }
@@ -465,8 +523,13 @@ export default function AdminPagesPage() {
   const [creating, setCreating] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [moving, setMoving] = useState<PageSummary[] | null>(null);
+  const [locking, setLocking] = useState<{
+    folder: string;
+    mode: "set" | "remove";
+  } | null>(null);
   const anchor = useRef<string | null>(null);
-  const all = list.data?.pages ?? [];
+  const site = list.data ?? { pages: [], folderPasswords: [] };
+  const all = site.pages;
   const term = search.q?.toLowerCase() ?? "";
   const matching = term
     ? all.filter(
@@ -616,8 +679,12 @@ export default function AdminPagesPage() {
                         ticked={ticked}
                         onTick={tick}
                         onToggle={(open) => toggle(row.path, open)}
+                        locked={site.folderPasswords.includes(row.path)}
                         onNewPage={() => setCreating(row.path)}
                         onRename={() => setRenaming(row.path)}
+                        onPassword={(mode) =>
+                          setLocking({ folder: row.path, mode })
+                        }
                       />
                     );
                   const { page } = row;
@@ -717,7 +784,12 @@ export default function AdminPagesPage() {
             <ConfirmAction
               size="sm"
               title={`Delete ${plural(chosen.length, "page")}?`}
-              description="The pages and their drafts are removed. Visitors get a not found page at their addresses."
+              description={() =>
+                `The pages and their drafts are removed. Visitors get a not found page at their addresses.${deleteWarning(
+                  chosen.map((item) => item.id),
+                  site,
+                )}`
+              }
               confirmLabel="Delete"
               disabled={bulk.isPending}
               onConfirm={() => act("delete")}
@@ -740,6 +812,7 @@ export default function AdminPagesPage() {
         <PageInspector
           key={selected.id}
           page={selected}
+          site={site}
           onClose={() => select(undefined)}
           onMove={() => setMoving([selected])}
           onDuplicated={select}
@@ -751,10 +824,11 @@ export default function AdminPagesPage() {
       {renaming !== null && (
         <RenameFolderDialog
           folder={renaming}
-          pages={all.filter(
-            (page) =>
-              pageHasAddress(page.slug) && inFolder(page.slug, renaming),
+          // The home page lives at /, whatever its slug: never in a folder.
+          pages={all.filter((page) =>
+            foldersOver(page.slug).includes(renaming),
           )}
+          site={site}
           onClose={() => setRenaming(null)}
         />
       )}
@@ -762,8 +836,23 @@ export default function AdminPagesPage() {
         <MovePagesDialog
           pages={moving}
           folders={pageFolders(all)}
+          site={site}
           onClose={() => setMoving(null)}
           onMoved={() => setTicked(new Set())}
+        />
+      )}
+      {locking?.mode === "set" && (
+        <FolderPasswordDialog
+          folder={locking.folder}
+          site={site}
+          onClose={() => setLocking(null)}
+        />
+      )}
+      {locking?.mode === "remove" && (
+        <RemoveFolderPasswordDialog
+          folder={locking.folder}
+          site={site}
+          onClose={() => setLocking(null)}
         />
       )}
     </div>
@@ -774,17 +863,22 @@ export default function AdminPagesPage() {
 function FolderRow({
   row,
   ticked,
+  locked,
   onTick,
   onToggle,
   onNewPage,
   onRename,
+  onPassword,
 }: {
   row: Extract<PageRow, { kind: "folder" }>;
   ticked: ReadonlySet<string>;
+  /** Asks for a password of its own (PRD 80, part H). */
+  locked: boolean;
   onTick: (ids: string[], on: boolean) => void;
   onToggle: (open?: boolean) => void;
   onNewPage: () => void;
   onRename: () => void;
+  onPassword: (mode: "set" | "remove") => void;
 }) {
   const inside = row.pages.filter((page) => ticked.has(page.id)).length;
   const published = row.pages.filter(
@@ -825,10 +919,21 @@ function FolderRow({
           />
           <span className="truncate font-[550]">{pageName(row.path)}</span>
           <Badge variant="count">{count(row.pages.length)}</Badge>
+          {locked && (
+            <span
+              className="flex shrink-0 items-center text-(--fr-text-muted)"
+              title="Asks for a password"
+            >
+              <LockKeyhole aria-hidden="true" className="size-3.5" />
+              <span className="sr-only">Asks for a password</span>
+            </span>
+          )}
           <FolderMenu
             folder={row.path}
+            locked={locked}
             onNewPage={onNewPage}
             onRename={onRename}
+            onPassword={onPassword}
           />
         </span>
       </TableCell>
@@ -845,15 +950,19 @@ function FolderRow({
   );
 }
 
-/** A folder's own actions: a page started in it, or a new name. */
+/** A folder's own actions: a page started in it, a new name, or a password. */
 function FolderMenu({
   folder,
+  locked,
   onNewPage,
   onRename,
+  onPassword,
 }: {
   folder: string;
+  locked: boolean;
   onNewPage: () => void;
   onRename: () => void;
+  onPassword: (mode: "set" | "remove") => void;
 }) {
   return (
     <DropdownMenu>
@@ -876,6 +985,16 @@ function FolderMenu({
           <Pencil />
           Rename folder
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onPassword("set")}>
+          <LockKeyhole />
+          {locked ? "Change password" : "Ask for a password"}
+        </DropdownMenuItem>
+        {locked && (
+          <DropdownMenuItem onSelect={() => onPassword("remove")}>
+            <LockKeyholeOpen />
+            Remove password
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

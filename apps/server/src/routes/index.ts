@@ -69,6 +69,8 @@ import { createPageEdits } from "../modules/pages/edits.js";
 import { type PageAccess, pageAccess } from "../modules/pages/gate.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
+import { pageTemplateRoutes } from "../modules/pages/template-routes.js";
+import { createPageTemplates } from "../modules/pages/templates.js";
 import { translationRoutes } from "../modules/pages/translation-routes.js";
 import { createPageTranslations } from "../modules/pages/translations.js";
 import { pageRuleRoutes } from "../modules/personalisation/routes.js";
@@ -124,7 +126,7 @@ export function apiRoutes(
     audience = createAudience(db, env, { logger: createLogger(env) }),
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
-    pageRules = createPageRules(db),
+    pageRules = createPageRules(db, { gateFor: pages.gateFor }),
     webhooks = createWebhooks(db, { beforeSend: signFileLinks(env) }),
     forms = createForms(db, {
       events,
@@ -213,6 +215,8 @@ export function apiRoutes(
   const translations = createPageTranslations(db, {
     languages: () => siteSettings.current(),
   });
+  // Pages saved to start new pages from (PRD 80, part H).
+  const pageTemplates = createPageTemplates(db);
   // Copy edits agents propose, reviewed in the editor (PRD 58).
   const pageEdits = createPageEdits(db, pages, {
     onPropose: (edit) => alertPageEdit(alerts, edit),
@@ -256,8 +260,10 @@ export function apiRoutes(
         onTemplateInstall: (actorId) => answers.installTemplate(actorId),
         media: (site) => media.siteManifest(site),
         access,
+        templates: pageTemplates,
       }),
     )
+    .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", translationRoutes(auth, translations))
     .route("/api", pageEditRoutes(auth, pageEdits))
     .route(

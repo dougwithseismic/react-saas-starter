@@ -269,6 +269,29 @@ export const auditRules: AuditRule[] = [
     action: "page.duplicated",
     target: { type: "page", response: "id" },
   },
+  // Folder passwords and page templates (PRD 80, part H). The folder is in
+  // the details, the password never; a template names the page it came from.
+  {
+    method: "PUT",
+    path: "/api/admin/page-folders/password",
+    action: "page.folder_password_changed",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/page-templates",
+    action: "page.template_saved",
+    target: { type: "page", body: "pageId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/page-templates/{templateId}",
+    action: "page.template_updated",
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/page-templates/{templateId}",
+    action: "page.template_deleted",
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

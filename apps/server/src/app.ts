@@ -260,6 +260,7 @@ export function createApp(
       siteRedirects.clear();
       siteFiles.clear();
       siteSearch.clear();
+      pages.forgetFolderPasswords();
     }
   };
   // Admin screens and the agent tools are where pages and tests change.
@@ -398,8 +399,7 @@ export function createApp(
         const at = await pages.address(path);
         const listed =
           at && (await published()).find((page) => page.slug === at.slug);
-        const gate =
-          listed?.passwordProtected && (await pages.gate(listed.slug));
+        const gate = listed?.asksForPassword && (await pages.gate(listed.slug));
         return gate ? access.allows(c, gate) : false;
       },
     }),

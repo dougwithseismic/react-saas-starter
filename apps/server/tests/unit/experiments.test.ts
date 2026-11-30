@@ -47,6 +47,7 @@ import {
   splitTestArmKeys,
   splitTestExperimentIds,
   treeChanges,
+  withoutSplitTests,
 } from "../../src/modules/experiments/tree.js";
 import { isBot, visitorId } from "../../src/modules/experiments/visitor.js";
 
@@ -367,6 +368,36 @@ test("applying a block winner refuses a page without its split test or arm", () 
   const content = splitPage("exp-1");
   assert.throws(() => applySplitWinner(content, "exp-2", "b"), SplitTestError);
   assert.throws(() => applySplitWinner(content, "exp-1", "c"), SplitTestError);
+});
+
+test("a copy of a page keeps each split test's control and joins no test (PRD 80)", () => {
+  const content = splitPage("exp-1");
+  const copy = withoutSplitTests(content);
+  assert.deepEqual(splitTestExperimentIds(copy), []);
+  assert.deepEqual(copy.hero?.nodes, ["heading", "textA", "tail"]);
+  assert.ok(pageContentSchema.safeParse(copy).success);
+  // Without a control arm, the first arm; the input is left alone.
+  const noControl = splitPage("exp-2");
+  const split = noControl.split as NonNullable<PageContent[string]>;
+  noControl.split = { ...split, linkedNodes: { "arm-b": "armB" } };
+  assert.deepEqual(withoutSplitTests(noControl).hero?.nodes, [
+    "heading",
+    "textB",
+    "stackB",
+    "tail",
+  ]);
+  assert.ok(content.split);
+  // One that can't be resolved (its section doesn't list it) stays, but
+  // joins no test.
+  const stray = splitPage("exp-3");
+  const hero = stray.hero as NonNullable<PageContent[string]>;
+  stray.hero = { ...hero, nodes: hero.nodes.filter((id) => id !== "split") };
+  const kept = withoutSplitTests(stray);
+  assert.ok(kept.split);
+  assert.deepEqual(splitTestExperimentIds(kept), []);
+  // A page without tests comes back as it was.
+  const plain = withoutSplitTests(copy);
+  assert.deepEqual(plain, copy);
 });
 
 test("bots and the visitor cookie", () => {

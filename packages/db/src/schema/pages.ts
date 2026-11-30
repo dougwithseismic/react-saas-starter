@@ -135,6 +135,45 @@ export const pageEdits = pgTable(
   ],
 );
 
+// Folder passwords (PRD 80, part H). A folder is the start its pages'
+// addresses share ("blog" for blog/launch), so the row is keyed by it. Every
+// page in the folder, the folder's own page included, asks for it unless it
+// has its own password or a deeper folder has one. Hashed with Better Auth's
+// scrypt, not a draft, and dropped when the folder has no pages left.
+export const pageFolderPasswords = pgTable("page_folder_passwords", {
+  folder: text("folder").primaryKey(),
+  passwordHash: text("password_hash").notNull(),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Pages saved as templates (PRD 80, part H): a page's draft content and the
+// settings a new page can share (head code, search switches), never its
+// address, password or translations. "New page" starts from one.
+export const pageTemplates = pgTable(
+  "page_templates",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    // Craft.js serialized nodes, as the page's draft had them.
+    content: jsonb("content").$type<Record<string, unknown>>().notNull(),
+    // Its top-level sections' names when saved, for the picker's preview.
+    sections: jsonb("sections").$type<string[]>().notNull(),
+    settings: jsonb("settings")
+      .$type<{ headCode: string; noindex: boolean; inSiteSearch: boolean }>()
+      .notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("page_templates_created_idx").on(t.createdAt)],
+);
+
 // Old addresses of published pages (PRD 33). Pointing at the page rather
 // than its new slug keeps a page renamed twice reachable from both old
 // addresses. `from_path` is the old address, e.g. "/old-pricing".
