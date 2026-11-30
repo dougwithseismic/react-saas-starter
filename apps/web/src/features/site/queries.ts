@@ -3,11 +3,13 @@ import {
   pageMovedSchema,
   pagePersonaliseSchema,
   type SitePage,
+  siteOverlaySchema,
   sitePageSchema,
   withQuery,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
+import { z } from "zod";
 import { api, post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
@@ -22,19 +24,36 @@ import { formIdsIn, publicFormOptions } from "../forms/api";
 
 export type SiteResult = (SitePage & { missing: boolean }) | null;
 
+/**
+ * Leaves out an overlay this build can't read (one saved by a newer build,
+ * before this tab reloads onto it), so the page itself still shows.
+ */
+export function withReadableOverlays(data: unknown) {
+  if (!data || typeof data !== "object" || !("overlays" in data)) return data;
+  const { overlays } = data as { overlays: unknown };
+  if (!Array.isArray(overlays)) return data;
+  return {
+    ...data,
+    overlays: overlays.filter(
+      (overlay) => siteOverlaySchema.safeParse(overlay).success,
+    ),
+  };
+}
+const sitePage = z.preprocess(withReadableOverlays, sitePageSchema);
+
 async function fetchSite(path: string, signal?: AbortSignal) {
   const url = (address: string) =>
     `/api/pages?path=${encodeURIComponent(address)}`;
   try {
     return {
-      ...(await api(url(path), sitePageSchema, signal)),
+      ...(await api(url(path), sitePage, signal)),
       missing: false,
     };
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 404)) throw error;
   }
   try {
-    const fallback = await api(url(`/${notFoundSlug}`), sitePageSchema, signal);
+    const fallback = await api(url(`/${notFoundSlug}`), sitePage, signal);
     return { ...fallback, missing: true };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "./auth-client";
 import { ssrContext } from "./ssr";
+import { ResponseShapeError } from "./stale-build";
 import { stepUpFetch } from "./step-up";
 
 async function request<T extends z.ZodType>(
@@ -36,7 +37,13 @@ async function request<T extends z.ZodType>(
       error?.error?.code,
     );
   }
-  return schema.parse(data);
+  const parsed = schema.safeParse(data);
+  if (parsed.success) return parsed.data;
+  // In a browser this is almost always a tab on the build before a deploy,
+  // reading an answer from the new one; the error view reloads it. On the
+  // server the build and the API are the same, so it's a real bug.
+  if (server) throw parsed.error;
+  throw new ResponseShapeError(path);
 }
 export function api<T extends z.ZodType>(
   path: string,
