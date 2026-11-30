@@ -195,6 +195,7 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 - [~] PRD 81 — Versions, preview links and scheduled publishing (part A: versions, restore and retention, building since 2026-11-30, builder agent, branch `autopilot/81a-versions`, ports 6700/6701, DB `starter_gate_81a`, next free migration (0054 or 0055 after 79C); part B (preview links, scheduling) open)
 - [ ] PRD 82 — Automations: weekly report, publish notes, site audit
 - [ ] PRD 83 — Comments, presence and a content-editor role
+- [ ] PRD 84 — Step through a page's experiments and their variants on the live site, with the changed blocks highlighted (user ask 2026-11-30; next after 79C and 81A part A)
 
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
 
@@ -213,6 +214,7 @@ so it follows 68.
 
 ## UX
 
+- [~] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages (user ask 2026-11-30, building since 2026-11-30, lead session, branch `autopilot/admin-nav`, no migration)
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
 - [x] Results: export a test's daily numbers as CSV
 - [x] The first link click after a cold load of a server-rendered page can leave the router
