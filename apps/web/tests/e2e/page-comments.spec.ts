@@ -250,6 +250,10 @@ async function stubEditor(
   return {
     sent,
     pageGets: () => pageGets,
+    /** What the next fetch of the threads answers. */
+    setThreads: (next: PageCommentThread[]) => {
+      list = structuredClone(next);
+    },
     fail: (what: string) => failing.add(what),
   };
 }
@@ -658,6 +662,203 @@ test("comment mode doesn't take dropped images; editing does", async ({
   await page.keyboard.press("Escape");
   await dropImage(page);
   await expect.poll(uploads).toBe(1);
+});
+
+/** The breakpoint the canvas is showing. */
+async function shownBreakpoint(page: BrowserPage) {
+  for (const [id, label] of [
+    ["desktop", "Desktop"],
+    ["tablet", "Tablet"],
+    ["phone", "Phone"],
+  ] as const)
+    if (
+      (await page
+        .getByRole("button", { name: `${label} width` })
+        .getAttribute("aria-pressed")) === "true"
+    )
+      return id;
+  throw new Error("No width is shown");
+}
+
+/** Whether a click at the middle of this element lands on it. */
+const onTop = (element: ReturnType<BrowserPage["getByRole"]>) =>
+  element.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    );
+    return !!hit && node.contains(hit);
+  });
+
+test("pins under the canvas toolbar or at the canvas's edge stay in reach", async ({
+  page,
+}) => {
+  const { setThreads } = await stubEditor(page);
+  await page.goto("/admin/pages/page_pricing/edit");
+  await expect(heading(page)).toBeVisible();
+  // Page points under the middle of the toolbar and at the canvas's right
+  // edge, at the width shown.
+  const spots = await page.evaluate(() => {
+    const frame = document.querySelector<HTMLElement>(".page-editor-frame");
+    const scroller = frame?.closest("[data-canvas]")?.parentElement;
+    const toolbar = document.querySelector(
+      '[role="toolbar"][aria-label="Canvas"]',
+    );
+    if (!frame || !scroller || !toolbar) throw new Error("No canvas");
+    const rect = frame.getBoundingClientRect();
+    const scale = rect.width / Number.parseFloat(frame.style.width);
+    const bar = toolbar.getBoundingClientRect();
+    const canvas = scroller.getBoundingClientRect();
+    const at = (x: number, y: number) => ({
+      pageX: (x - rect.left) / scale,
+      pageY: (y - rect.top) / scale,
+    });
+    return {
+      toolbar: at(bar.left + bar.width / 2, bar.top + bar.height / 2),
+      edge: at(canvas.right - 3, canvas.top + canvas.height / 3),
+    };
+  });
+  const breakpoint = await shownBreakpoint(page);
+  setThreads([
+    thread("thread_low", lin, "Under the toolbar?", {
+      anchor: { nodeId: null, x: 0.5, y: 0.5, ...spots.toolbar, breakpoint },
+    }),
+    thread("thread_edge", ada, "Right at the edge.", {
+      anchor: { nodeId: null, x: 0.5, y: 0.5, ...spots.edge, breakpoint },
+    }),
+  ]);
+  await page.reload();
+  const low = page.getByRole("button", { name: /^Comment by Lin Park, Under/ });
+  const edge = page.getByRole("button", { name: /^Comment by Ada Lovelace/ });
+  await expect(low).toBeVisible();
+  await expect(edge).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("pin-near-toolbar.png"),
+    animations: "disabled",
+  });
+
+  // Each pin is whole, on top, and opens its thread.
+  const toolbar = page.getByRole("toolbar", { name: "Canvas" });
+  const bar = await toolbar.boundingBox();
+  const pin = await low.boundingBox();
+  expect(bar && pin).toBeTruthy();
+  if (bar && pin) expect(pin.y + pin.height).toBeLessThanOrEqual(bar.y);
+  expect(await onTop(low)).toBe(true);
+  expect(await onTop(edge)).toBe(true);
+  const canvas = await page
+    .locator(".page-editor-frame")
+    .evaluate((frame) =>
+      frame.closest("[data-canvas]")?.parentElement?.getBoundingClientRect(),
+    );
+  const corner = await edge.boundingBox();
+  if (canvas && corner)
+    expect(corner.x + corner.width).toBeLessThanOrEqual(canvas.right);
+  await low.click();
+  const card = page.getByRole("dialog", { name: "Comment by Lin Park" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Under the toolbar?");
+  if (test.info().project.name === "desktop") {
+    // Its card sits clear of the toolbar too.
+    const box = await card.boundingBox();
+    if (bar && box) expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+  }
+  await page.screenshot({
+    path: test.info().outputPath("pin-near-toolbar-open.png"),
+    animations: "disabled",
+  });
+});
+
+test("back and forward open and close threads the way a link does", async ({
+  page,
+}) => {
+  await stubEditor(page, {
+    threads: [
+      thread("thread_lin", lin, "Is this price right?"),
+      thread("thread_phone", ada, "Too tight on phones.", {
+        anchor: { ...onHeading, breakpoint: "phone" },
+      }),
+    ],
+  });
+  await page.goto("/admin/pages/page_pricing/edit");
+  await expect(heading(page)).toBeVisible();
+  const desktop = test.info().project.name === "desktop";
+  const entry = () =>
+    page.evaluate(
+      () => (history.state as { __TSR_index?: number } | null)?.__TSR_index,
+    );
+  const start = await entry();
+  const linCard = page.getByRole("dialog", { name: "Comment by Lin Park" });
+  const adaCard = page.getByRole("dialog", { name: "Comment by Ada Lovelace" });
+  const width = (label: string) =>
+    page.getByRole("button", { name: `${label} width` });
+  const tool = page.getByRole("button", { name: "Comment", exact: true });
+  /** Opens a thread from the comments list. */
+  const openFromList = async (name: RegExp) => {
+    if (!desktop) {
+      await page.getByRole("button", { name: "2 comments" }).click();
+      await page
+        .getByRole("dialog", { name: "Comments" })
+        .getByRole("button", { name })
+        .click();
+    } else
+      await page
+        .getByRole("complementary", { name: "Comments" })
+        .getByRole("button", { name })
+        .click();
+  };
+
+  // Opening a thread adds an entry; closing it goes back to the one it was
+  // opened from, so there's no second entry just like it.
+  await tool.click();
+  await openFromList(/Lin Park/);
+  await expect(linCard).toBeVisible();
+  await expect(page).toHaveURL(/comment=thread_lin/);
+  expect(await entry()).toBe((start ?? 0) + 1);
+  await linCard.getByRole("button", { name: "Close comment" }).click();
+  await expect(linCard).toBeHidden();
+  await expect(page).not.toHaveURL(/comment=/);
+  expect(await entry()).toBe(start);
+
+  // Forward opens it again, as its link would.
+  await tool.click();
+  await expect(tool).toHaveAttribute("aria-pressed", "false");
+  await page.goForward();
+  await expect(linCard).toBeVisible();
+  await expect(tool).toHaveAttribute("aria-pressed", "true");
+  await expect(width("Desktop")).toHaveAttribute("aria-pressed", "true");
+  await linCard.getByRole("button", { name: "Close comment" }).click();
+  await expect(linCard).toBeHidden();
+
+  // A thread at another width: back closes it, forward brings back its
+  // width and its pin.
+  await openFromList(/Ada Lovelace/);
+  await expect(adaCard).toBeVisible();
+  await expect(width("Phone")).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(adaCard).toBeHidden();
+  await expect(page).not.toHaveURL(/comment=/);
+  await width("Desktop").click();
+  await page.goForward();
+  await expect(adaCard).toBeVisible();
+  await expect(page).toHaveURL(/comment=thread_phone/);
+  await expect(width("Phone")).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: /^Comment by Ada Lovelace, Too tight/ }),
+  ).toBeVisible();
+
+  if (desktop) {
+    // Moving to another thread adds an entry too; back returns to the first.
+    await openFromList(/Lin Park/);
+    await expect(linCard).toBeVisible();
+    await expect(width("Desktop")).toHaveAttribute("aria-pressed", "true");
+    await page.goBack();
+    await expect(adaCard).toBeVisible();
+    await expect(width("Phone")).toHaveAttribute("aria-pressed", "true");
+    await page.goForward();
+    await expect(linCard).toBeVisible();
+    await expect(width("Desktop")).toHaveAttribute("aria-pressed", "true");
+  }
 });
 
 test("viewers read comments and see who's here, and can't write", async ({

@@ -2,6 +2,14 @@
 
 ## 2026-11-30
 
+### Comment pins stay in reach, and Back and Forward follow your threads (PRD 83, part A) · Improved
+- A pin under the editor's toolbar, a panel or the edge of the canvas now moves to the nearest
+  clear spot, with a rounded corner to show it's off its point, so every pin can be seen and
+  clicked. An open comment card never sits under the toolbar or a panel either.
+- Back and Forward step through the threads you've opened, and land on each one the way its link
+  does: at its width, scrolled to its pin. Closing a thread doesn't leave a duplicate step behind.
+- Try it: open a page in the editor, press C, comment on the very top block, then use Back.
+
 ### Comment on any block, mention a teammate and see who else is editing (PRD 83, part A) · New
 - Press C in the page editor, or click the new Comment button beside Select, and click any block
   to pin a comment to it. Pins stay on their block at the width you made them and follow it as

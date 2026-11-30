@@ -219,6 +219,8 @@ export function CommentsSheet({ state }: { state: CommentsState }) {
         variant="outline"
         size="sm"
         className="pointer-events-auto absolute top-2.5 left-2.5 z-10"
+        // Pins keep clear of it (layer.tsx).
+        data-canvas-chrome=""
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
