@@ -496,7 +496,8 @@ site (`useBlockRoot` in `kit/editable.tsx`, `Item` in `primitives/interactive.ts
 call `markBlock`, which sets `data-preview-change`. A page variant's marks are
 `pageVersionDiff(page, variant)` by block id (removed blocks are counted, not marked); a block
 test's mark is the shown arm. On Control, a page test marks every block any variant changes or
-moves, and a block test its arm, all as `tested`. `preview-bar.css` outlines marked blocks for
+moves, and a block test its arm, all as `tested`. `kit/preview-marks.css` (in the site's
+stylesheet, so visitors make no extra request) outlines marked blocks for
 2.4 seconds when a variant shows (`data-preview-flash` on the root) and when Change steps to one
 (`data-preview-focus`), without motion under reduced motion. Visitors have no marks, so their
 page is untouched. The bar sits above the editing toolbar when that shows, and on a phone the
@@ -549,7 +550,7 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/experiments/actions.tsx`: `useExperimentMutations`, `useRebase`, `unchangedVariants`, `staleVariants`, `startNeedsCheck`, and the start-anyway, start-over, delete and complete dialogs.
 - `apps/web/src/features/experiments/changes.tsx`: `changeCopy`, `ChangeSummary`, `VariantChanges`.
 - `apps/web/src/features/experiments/compare.tsx`: the compare view.
-- `apps/web/src/features/experiments/preview-bar.tsx`, `preview-bar.css`: the live site's preview bar and its marks; `apps/web/src/features/site/kit/preview-marks.ts`: `PreviewMarks` and `markBlock`.
+- `apps/web/src/features/experiments/preview-bar.tsx`: the live site's preview bar; `apps/web/src/features/site/kit/preview-marks.ts` and `preview-marks.css`: `PreviewMarks`, `markBlock` and the outlines.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.
 - `apps/web/src/features/experiments/segments.tsx`: `SegmentResults`, the By audience section.

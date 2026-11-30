@@ -1,7 +1,8 @@
 /*
- * Test preview marks on the live site (PRD 84), loaded with the preview bar,
- * so only admins get them. A block a variant changes is outlined for a
- * moment when the variant shows, and again when "Next change" reaches it.
+ * Test preview marks on the live site (PRD 84). A block a variant changes is
+ * outlined for a moment when the variant shows, and again when "Next change"
+ * reaches it. Only admins' pages carry the attributes; the rules ride in the
+ * site's stylesheet so visitors make no extra request for them.
  */
 [data-preview-change] {
   --preview-mark: #f59e0b;
