@@ -124,4 +124,25 @@ thing.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+**Part A, live 2026-11-30 (#95, migration `0063_video-companions`).**
+
+- **Video block:** gains a Library source, a poster (a frame picked from the video, or any image), WebVTT captions, an alternate format (WebM) and Plays → As a clip. A clip is muted and loops while on screen, and has a pause button. With reduced motion it shows the poster until played.
+- **Media library:** `media_assets.poster_id`, `captions_id` and `alternate_id` are self-references that set null on delete, each indexed. Captions are checked as WebVTT at upload, served as `text/vtt; charset=utf-8` and sandboxed by CSP. Used on counts docs videos as well as pages.
+- **Docs:** a `::video{id=…}` line plays a library video. A doc still renders, without its videos, if the library can't be read; the failure is logged.
+- **SEO:** pages carry VideoObject data (name, description, thumbnailUrl, uploadDate and contentUrl).
+- **Recording:** `pnpm demos:record <recipe>` records a captioned clip from a Playwright recipe (`apps/web/tests/demos/recipes.ts`) against a seeded local stack. It records on the clean host `starter.withseismic.com`, using Chromium host resolver rules, so no real request leaves the machine.
+- **Publishing:** `pnpm demos:publish` is a dry run by default. With `--apply`, run under `railway run -s server --`, it:
+  1. uploads the files from the operator's machine to the bucket;
+  2. writes the library rows inside the server container over `railway ssh -s server` (`dist/demos-apply.mjs`), so no TCP proxy is needed;
+  3. records audit entries as `demo-publisher`;
+  4. writes `demos/published.json`, which you then commit.
+
+  It refuses mismatched targets, such as a Railway database paired with local storage. Re-publishing changes nothing. An old revision's files are removed only after 10 minutes.
+- **Checked in production (as the read-only demo viewer):**
+  - the docs pages render;
+  - the media API reports the captions kind and S3 storage as ready;
+  - the new video chunks are served.
+
+  The library is empty until part B publishes the clips.
+- **Proof clips:** affiliates (13.3 s) and A/B tests (13.5 s), recorded locally.
+- **Open:** part B (every clip, `/demos`, `::video` lines in docs) and part C (the main video).
