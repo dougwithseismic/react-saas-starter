@@ -102,7 +102,12 @@ import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
 import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
-import { PageCode, PagePassword, PageSharing } from "./page-settings";
+import {
+  PageCode,
+  PagePassword,
+  PageSharing,
+  PageTemplate,
+} from "./page-settings";
 import { resolver } from "./panels";
 import { StyleStateProvider } from "./style-state";
 import { TranslateWithAgent } from "./translate";
@@ -382,10 +387,13 @@ function StylePanel({
   page,
   variant,
   translation,
+  saveDraft,
 }: {
   page: Page;
   variant?: boolean;
   translation?: SiteLanguageCode;
+  /** Saves what's typed, before the page is saved as a template. */
+  saveDraft: () => Promise<unknown>;
 }) {
   const { actions, selected } = useEditor((state, query) => {
     const [id] = state.events.selected;
@@ -439,6 +447,7 @@ function StylePanel({
         <>
           <PageSharing page={page} />
           <PagePassword page={page} />
+          <PageTemplate page={page} saveDraft={saveDraft} />
         </>
       )}
       {isPage &&
@@ -962,6 +971,7 @@ function EditorChrome({
                 page={page}
                 variant={!!variant}
                 translation={language}
+                saveDraft={autosave.save}
               />
             </BreakpointContext.Provider>
           )}

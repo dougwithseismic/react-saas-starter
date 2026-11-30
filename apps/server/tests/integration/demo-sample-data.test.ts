@@ -228,7 +228,7 @@ test("the sample-data seed is idempotent and touches nothing else", {
       /sample data/,
     );
     await assert.rejects(
-      createPageRules(db).create(
+      createPageRules(db, { gateFor: async () => null }).create(
         {
           experimentId: sampleTour.experimentId,
           variantId: sampleTour.variantId,

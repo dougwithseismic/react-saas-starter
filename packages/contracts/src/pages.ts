@@ -4,6 +4,7 @@ import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { mediaManifestSchema } from "./media.js";
 import { imageAddressSchema, publicSiteSchema } from "./seo.js";
 import {
+  homeSlug,
   notFoundSlug,
   reservedPaths,
   siteBlockNames,
@@ -316,9 +317,13 @@ export const pageSummarySchema = z.object({
   // An agent drafted the page (an article, PRD 59) and no person has edited
   // or published it since.
   draftedByAgent: z.boolean().default(false),
-  // Visitors need a password to see the page (PRD 80, part C). Defaults to
-  // false, so an older server's answer still reads.
+  // The page has a password of its own (PRD 80, part C); its folder's is
+  // `passwordFolder`, and `pageProtection` says which one it asks for.
+  // Defaults to false, so an older server's answer still reads.
   passwordProtected: z.boolean().default(false),
+  // The deepest folder over the page with a password (PRD 80, part H). The
+  // page asks for that folder's password, unless it has its own.
+  passwordFolder: z.string().nullable().default(null),
   // The old site's address an agent imported the page from (PRD 66), kept
   // so the editor can flag its images and a person can redirect it.
   importedFrom: z.string().nullable().default(null),
@@ -368,11 +373,19 @@ export const pageUnlockSchema = z.object({
     .max(pagePasswordLimits.max, "That password isn't right."),
 });
 
-export const pageListSchema = z.object({ pages: z.array(pageSummarySchema) });
+export const pageListSchema = z.object({
+  pages: z.array(pageSummarySchema),
+  // Folders with a password of their own (PRD 80, part H), by address.
+  folderPasswords: z.array(z.string()).default([]),
+});
+export type PageList = z.infer<typeof pageListSchema>;
 
 export const pageCreateSchema = z.object({
   title: pageTitleSchema,
   slug: pageSlugSchema,
+  // A saved template to start from (PRD 80, part H); the starter section
+  // without one.
+  templateId: z.string().min(1).max(200).optional(),
 });
 export type PageCreate = z.infer<typeof pageCreateSchema>;
 
@@ -415,6 +428,12 @@ export const pageMoveSchema = z.object({
     .array(z.object({ id: pageIdSchema, slug: pageSlugSchema }))
     .min(1)
     .max(pageBatchLimit, `Move up to ${pageBatchLimit} pages at a time.`),
+  // The folder renamed, when the moves are a rename (PRD 80, part H): its
+  // password, and those of folders inside it, go with it.
+  folder: z
+    .object({ from: pageSlugSchema, to: pageSlugSchema })
+    .refine((folder) => folder.from !== folder.to, "That's its name already.")
+    .optional(),
 });
 export type PageMove = z.infer<typeof pageMoveSchema>;
 
@@ -459,6 +478,146 @@ export function inFolder(slug: string, folder: string) {
 export function slugInRenamedFolder(slug: string, from: string, to: string) {
   return inFolder(slug, from) ? to + slug.slice(from.length) : slug;
 }
+
+/* Folder passwords (PRD 80, part H) ----------------------------------- */
+
+/**
+ * The folders a page is in, outermost first, its own address last: the
+ * page at /blog is the blog folder's own page. The home page lives at /,
+ * and the header, footer and not-found page have no address, so none.
+ */
+export function foldersOver(slug: string): string[] {
+  if (slug === homeSlug || !pageHasAddress(slug)) return [];
+  const parts = slug.split("/");
+  return parts.map((_, end) => parts.slice(0, end + 1).join("/"));
+}
+
+/**
+ * The deepest of `folders` (those with a password: a Set, or a Map by
+ * folder) the page at `slug` is in, or null. The page asks for that
+ * folder's password unless it has its own.
+ */
+export function passwordFolderOf(
+  slug: string,
+  folders: { has(folder: string): boolean },
+): string | null {
+  const over = foldersOver(slug);
+  for (let at = over.length - 1; at >= 0; at--) {
+    const folder = over[at] as string;
+    if (folders.has(folder)) return folder;
+  }
+  return null;
+}
+
+/**
+ * What a page asks visitors for (PRD 80, parts C and H): its own password,
+ * else its folder's, else nothing (null).
+ */
+export function pageProtection(
+  page: Pick<PageSummary, "passwordProtected" | "passwordFolder">,
+): { scope: "page" } | { scope: "folder"; folder: string } | null {
+  if (page.passwordProtected) return { scope: "page" };
+  return page.passwordFolder === null
+    ? null
+    : { scope: "folder", folder: page.passwordFolder };
+}
+
+/** Whether a folder exists: some page's address is inside it. */
+function folderInUse(folder: string, slugs: Iterable<string>) {
+  for (const slug of slugs) if (slug.startsWith(`${folder}/`)) return true;
+  return false;
+}
+
+/**
+ * The folders with a password once pages have moved to `slugs`: a renamed
+ * folder's goes with it (and those of folders inside it), and a folder
+ * left without pages loses its own.
+ */
+export function folderPasswordsAfter(
+  folders: Iterable<string>,
+  slugs: string[],
+  rename?: { from: string; to: string },
+) {
+  return [...folders]
+    .map((folder) =>
+      rename ? slugInRenamedFolder(folder, rename.from, rename.to) : folder,
+    )
+    .filter((folder) => folderInUse(folder, slugs));
+}
+
+/** Sets a folder's password, or removes it with null. Takes effect at once. */
+export const pageFolderPasswordSchema = pagePasswordSchema.extend({
+  folder: pageSlugSchema,
+});
+
+/* Page templates (PRD 80, part H) ------------------------------------- */
+
+export const pageTemplateLimits = { count: 50, name: 80, description: 200 };
+
+/** The names of a page's top-level sections, as the Layers panel shows them. */
+export function pageOutline(content: PageContent, max = 8): string[] {
+  const names: string[] = [];
+  for (const id of content.ROOT?.nodes ?? []) {
+    const node = content[id];
+    if (!node || node.hidden) continue;
+    const named = node.custom?.displayName;
+    names.push(
+      typeof named === "string" && named
+        ? named
+        : (node.displayName ?? node.type.resolvedName),
+    );
+    if (names.length === max) break;
+  }
+  return names;
+}
+
+/** A template's name from a page's title, which may be longer. */
+export function templateNameFor(title: string) {
+  return title.slice(0, pageTemplateLimits.name).trim();
+}
+
+const templateNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Name the template")
+  .max(
+    pageTemplateLimits.name,
+    `Use at most ${pageTemplateLimits.name} characters.`,
+  );
+const templateDescriptionSchema = z
+  .string()
+  .trim()
+  .max(
+    pageTemplateLimits.description,
+    `Use at most ${pageTemplateLimits.description} characters.`,
+  );
+
+export const pageTemplateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  // Its top-level sections' names, for the picker's preview.
+  sections: z.array(z.string()),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type PageTemplate = z.infer<typeof pageTemplateSchema>;
+export const pageTemplateListSchema = z.object({
+  templates: z.array(pageTemplateSchema),
+});
+
+/** Saves a page's draft as a template; its title names it by default. */
+export const pageTemplateCreateSchema = z.object({
+  pageId: pageIdSchema,
+  name: templateNameSchema.optional(),
+  description: templateDescriptionSchema.optional(),
+});
+export type PageTemplateCreate = z.infer<typeof pageTemplateCreateSchema>;
+export const pageTemplateUpdateSchema = z
+  .object({ name: templateNameSchema, description: templateDescriptionSchema })
+  .partial()
+  .refine((change) => Object.keys(change).length > 0, "Nothing to change");
+export type PageTemplateUpdate = z.infer<typeof pageTemplateUpdateSchema>;
 
 /** What visitors get: the last published version only. */
 export const publicPageSchema = z.object({

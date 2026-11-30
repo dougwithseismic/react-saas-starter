@@ -36,6 +36,7 @@ const page = (slug: string, extra: Partial<PageSummary> = {}): PageSummary => ({
   updatedBy: null,
   draftedByAgent: false,
   passwordProtected: false,
+  passwordFolder: null,
   importedFrom: null,
   ...extra,
 });

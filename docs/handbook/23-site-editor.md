@@ -14,7 +14,9 @@ can be changed in the browser by an admin and published without a deploy.
 Admins can:
 
 - install the site template in one click (Admin → Pages → Install site template);
-- create a new page, build it from layers and blocks and publish it at its own address;
+- create a new page, blank or from a saved template, build it from layers and blocks and publish
+  it at its own address;
+- put a password on a page or a whole folder of pages;
 - edit a page in the full-window editor, or in place on the live page;
 - keep working on a draft while visitors see the last published version;
 - translate a page into the site's other languages and publish each one at `/<lang>/…`.
@@ -70,14 +72,16 @@ get copied. Three admin routes, each with its audit action:
   (`keepOldAddresses`, shared with `update`), and redirects from the new addresses are dropped.
   The panel builds the moves with `slugInFolder` (Move to folder keeps the last part) and
   `slugInRenamedFolder` (a rename moves the folder's own page and everything under it).
-- `POST /api/admin/pages/bulk` (`page.bulk_changed`) runs publish, unpublish or delete on each
-  id on its own and answers `{ done, failed: [{ id, message }] }`; the panel keeps the failed ones
+- `POST /api/admin/pages/bulk` (`page.bulk_changed`, `pages.bulk`) runs publish, unpublish or
+  delete on each id on its own and answers `{ done, failed: [{ id, message }] }`; the panel keeps the failed ones
   ticked and says why.
 - `POST /api/admin/pages/{id}/duplicate` (`page.duplicated`) copies the draft, description,
   head code, share image, search switches and password to a draft at `<slug>-copy` (then
   `-copy-2`, …), titled "… (copy)" within the title limit (`copyName`), through `create`, so it
   gets the same language-prefix check; two copies made at once retry for the next free address.
-  Translations, tests and the published version stay behind.
+  Translations, tests and the published version stay behind: each split test in the copy's
+  draft becomes its control (`withoutSplitTests` in `modules/experiments/tree.ts`; one it can't
+  resolve stays, pointing at no test).
 
 **A page's own settings (PRD 80).** The page's settings panel (the page itself selected, not a
 variant, a translation or the header and footer) has "Search and sharing" (not on the not-found
@@ -122,6 +126,71 @@ itself is dropped from the audit row). How the gate works (`apps/server/src/modu
   `pageAccess` lets in. The header, footer and not-found page can't take a password (400).
 - The right password refetches the page and re-runs the route's loader (title, tests, forms); if
   the page still comes back locked, the browser dropped the cookie and the gate says so.
+
+**Folder passwords (PRD 80, part H).** A folder's menu in Admin → Pages has "Ask for a password",
+then "Change password" (`FolderPasswordDialog` in `features/admin/page-folders.tsx`, its field
+`PagePasswordInput`, shared with the editor's page settings) and "Remove password" (a
+confirmation, `RemoveFolderPasswordDialog`), with the page password's rules:
+`pagePasswordSchema`, Better Auth's scrypt, at once without publishing, audited as
+`page.folder_password_changed` without the password. The dialog says how many pages will ask and how many ask for another password instead.
+The hash lives in `page_folder_passwords` (one row per folder, migration
+`0053_folder-passwords-templates.sql`), set through `PUT /api/admin/page-folders/password`
+(`setFolderPassword`: 204, or 404 once the folder has no pages).
+
+- What a page asks for is the pages service's `gateFor`: its own password, else the deepest
+  folder over it with one (`foldersOver`, `passwordFolderOf` in `packages/contracts/src/pages.ts`;
+  "blog" covers `blog` and `blog/…`, not `blogroll`). Home and the pages without an address are in
+  no folder. `site` and personalisation (`createPageRules` takes `gateFor`) go through it; the
+  shell check, sitemap, llms files and site search read `publishedPages`' `asksForPassword`,
+  which counts folders; `list_site_pages` skips pages `pageProtection` names. So a
+  folder-protected page is locked, noindex and left out exactly like a page with its own.
+  `gate.ts` keeps the cookies, the password check and `locks`.
+- Each server keeps the folders with a password in memory (`folderPasswords`, for up to
+  `folderPasswordsTtl`, 10 seconds), so a render doesn't look them up. The service's own writes
+  and `clearRendered` (after any admin write) drop the copy, so only another server can lag, by
+  those 10 seconds at most. The admin list and moves read them fresh.
+- Giving a folder's password sets `page_pass_folder.<folder, slashes as dots>`, signed as
+  `folder-pass:<folder>:<expires>:<hash>` (a page's is `page-pass:…`, so neither stands in for
+  the other). It opens every page that asks for that folder's password and nothing else: not a
+  page with its own, not one under a deeper folder with a password. Same unlock route, rate limit
+  and `PasswordGate`.
+- `GET /api/admin/pages` and the move route answer `{ pages, folderPasswords }` (`PageList`):
+  `passwordFolder` on each page, the folders with a password on the list. `pageProtection(page)`
+  says which password a page asks for (its own, its folder's or none); the status badge says
+  "Password" for either (its tooltip names the folder), the folder row shows a lock, and the
+  inspector's "Password" fact says "Its own" or "/blog/'s".
+- Renaming a folder sends `folder: { from, to }` with the moves; `renameFolderPasswords` moves
+  its password and those of folders inside it in the same transaction, and refuses (409, "Reload")
+  if the moves don't cover every page in the folder. Visitors give the password again at the new
+  address, since the cookie is named for the folder.
+- A page moved out of the folder stops asking at once, and a folder whose last page inside goes
+  loses its password (`dropEmptyFolderPasswords`, after update, remove and move), which opens the
+  folder's own page (/blog) too. The move and rename dialogs say which pages stop or start asking
+  (`passwordChanges`, moved or not), and the delete confirmations name the published pages a
+  delete opens (`deleteWarning`, worked out when the confirmation opens), before anything
+  changes.
+- A duplicate that lands outside the folder whose password its page asks for (/blog's copy is
+  /blog-copy) gets that password's hash as its own, so a copy never opens what was private.
+
+**Page templates (PRD 80, part H).** "Save as template" is in a page's inspector and the editor's
+page settings ("Template"; it saves the draft first). `SaveTemplateDialog`
+(`features/admin/page-templates.tsx`) takes a name (the page's title by default, 80 characters)
+and an optional description; a longer title is cut to fit (`templateNameFor`, on both sides).
+`createPageTemplates` (`modules/pages/templates.ts`) stores the draft with its split tests
+resolved to the control (`withoutSplitTests`), its outline (`sections`, so listing templates
+doesn't read their content) and the settings that suit any page (head code, "Show in search
+engines", "Show in site search") in `page_templates`; never the address, password or share image. At most 50 (`pageTemplateLimits`, counted under a
+table lock; 409 past it). The header, footer and not-found page can't be saved (400). A template
+is a snapshot: later edits to the page don't change it.
+
+- New page has "Start from" (`TemplatePicker`): Blank or a template, each with its description
+  and its top-level sections (`pageOutline` when saved: the visible ones, by layer name). `POST
+  /api/admin/pages` with `templateId` starts the draft from it (404 if it was deleted).
+- "Manage templates" there renames (inline) and deletes them (`ManageTemplatesDialog`).
+- Routes, all `requireAdmin` and audited: `GET` and `POST /api/admin/page-templates`
+  (`page.template_saved`), `PATCH` and `DELETE /api/admin/page-templates/{templateId}`
+  (`page.template_updated`, `page.template_deleted`). There are no agent tools for templates or
+  folder passwords: agents have no page create, move or password tools to match.
 
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
@@ -655,10 +724,11 @@ translate like any page here.
 - `packages/contracts/src/site-template/`: the template pages, `build.ts` (`BlockSpec`, `Preset`, `expand`, `buildContent`), `sitemap`.
 - `packages/contracts/src/plan-facts.ts`: `resolvePlanTokens`, `hasPlanTokens`, `planLines`, `pricingCardPlan`, `pricingBindings`, `livePlanProps` (plan facts filled in from `billing.ts`).
 - `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `info-kit.ts` (tree builders; `info-kit.ts` holds the about, legal and 404 presets' shared heading, pastels and icon tiles), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
-- `packages/db/src/schema/pages.ts`: the `pages` table.
-- `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public) and `/api/admin/pages/*` (admin).
-- `apps/server/src/modules/pages/service.ts`: list, create, update, publish, unpublish, remove, `site`, `installTemplate`, `setPassword`, `unlock`, `gate`, `address` (a public path to its slug and language).
-- `apps/server/src/modules/pages/gate.ts`: the password check, `locks` (shared by `site` and personalisation), the page cookie and `pageAccess` (`allows`, `mayAllow`, `admit`).
+- `packages/db/src/schema/pages.ts`: the `pages`, `page_folder_passwords` and `page_templates` tables.
+- `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public), `/api/admin/pages/*` and `/api/admin/page-folders/password` (admin).
+- `apps/server/src/modules/pages/service.ts`: list, create, update, publish, unpublish, remove, `bulk`, `move`, `site`, `installTemplate`, `setPassword`, `setFolderPassword`, `unlock`, `gate`, `gateFor` (own or folder password, with the folder cache), `address` (a public path to its slug and language).
+- `apps/server/src/modules/pages/gate.ts`: the password check, `locks` (shared by `site` and personalisation), the page and folder cookies and `pageAccess` (`allows`, `mayAllow`, `admit`).
+- `apps/server/src/modules/pages/templates.ts` (`createPageTemplates`) and `template-routes.ts` (`/api/admin/page-templates/*`); `apps/web/src/features/admin/page-templates.tsx` (`SaveTemplateDialog`, `TemplatePicker`, `ManageTemplatesDialog`).
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
@@ -673,7 +743,7 @@ translate like any page here.
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `brand.tsx`, `glyph.tsx`, `social.tsx`, `site.css`, `fonts/`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.
 - `apps/web/src/features/admin/pages.tsx`: Admin → Pages list, ticks and the bar for many pages, new page dialog, inspector (with Duplicate), template install.
-- `apps/web/src/features/admin/page-folders.tsx`: the folder tree (`pageRows`, `pageFolders`) and the Move and Rename folder dialogs.
+- `apps/web/src/features/admin/page-folders.tsx`: the folder tree (`pageRows`, `pageFolders`), the Move and Rename folder dialogs (`passwordChanges`) and `FolderPasswordDialog`.
 - `packages/contracts/src/languages.ts`: `siteLanguages`, `languageTag`, `stripeLocale`, `localisedPath`, `splitLanguage`, `ogLocale`, `pageAlternates`, `hreflangLinks`, the languages and translation DTOs, `translationLimits`, `translationInstructions`.
 - `packages/contracts/src/text-fields.ts`: `textFields`, `setTextAt`, `isText`, `linkTargets`, `sameLinks`, shared by translations and section tests.
 - `packages/contracts/src/section-tests.ts`: `sectionFields`, `pageSections`, `wrapInSplitTest`, `splitTestFor`, the `propose_section_test` input.
@@ -864,6 +934,11 @@ handbook 32).
 - A protected page's answer to someone without access carries nothing of the page: not its
   content, description, id or experiments. Answers that depend on the cookie or session are
   `private, no-store`. Password checks go through `better-auth/crypto`, never a hash of our own.
+  Anything that decides whether a page is protected asks `gateFor`, `asksForPassword` or
+  `pageProtection` (which count folder passwords), never `password_hash` alone. A folder's cookie opens only pages
+  that ask for that folder's password.
+- A template never holds a page's address, password or share image, and the header, footer and
+  not-found page are in no folder and can't be templates.
 - Every admin page route goes through `requireAdmin`. On-page editing appears only after the
   server answers an admin request; the client role alone is not enough.
 - A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
@@ -913,7 +988,10 @@ pnpm --filter @repo/server exec tsx --test tests/unit/pages.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/changelog.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/admin.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-passwords.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-folder-passwords.test.ts tests/integration/page-templates.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-passwords.spec.ts
+pnpm --filter @repo/web test:e2e tests/e2e/page-folders.spec.ts
+pnpm --filter @repo/web exec vitest run tests/page-folders.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
@@ -987,6 +1065,21 @@ pnpm --filter @repo/server site:reset
   colour but no scale or scroll animation; editor: no hover on the canvas, the Hover tab
   previews and saves a fill and duration, Move and Parallax save and play, Pressed inherits
   Hover's fill and its dot resets; desktop and iPhone).
+
+- Folder passwords and templates (PRD 80, part H):
+  `apps/server/tests/integration/page-folder-passwords.test.ts` (admin only, hashed and audited
+  without the password, the lock, sitemap, llms, search and personalisation, the folder cookie
+  opening the folder's pages only, a forged cookie, own and deepest password first, rename
+  carrying passwords and refusing a partial one, moving out, an emptied folder, duplicates in
+  and out of the folder, a "home" folder renamed without the home page),
+  `tests/integration/page-templates.test.ts` (admin only, default name and sections, what's kept
+  and dropped, a snapshot, new pages from one, rename, the 50 limit, delete),
+  `tests/unit/pages.test.ts` (`foldersOver`, `passwordFolderOf`, `pageProtection`,
+  `folderPasswordsAfter`, `pageOutline`, `templateNameFor`, the template schemas),
+  `tests/unit/experiments.test.ts` (`withoutSplitTests`), `apps/web/tests/page-folders.test.ts`
+  (`passwordChanges`, `deleteWarning`) and two cases in
+  `apps/web/tests/e2e/page-folders.spec.ts` (a folder password set, shown and removed; save as
+  template, start a page from one, rename and delete; desktop and mobile).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

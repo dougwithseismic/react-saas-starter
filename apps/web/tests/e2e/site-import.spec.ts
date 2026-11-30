@@ -115,6 +115,7 @@ const summary = (change: Partial<PageSummary> & { id: string }) =>
     updatedBy: "user_e2e",
     draftedByAgent: false,
     passwordProtected: false,
+    passwordFolder: null,
     importedFrom: null,
     ...change,
   }) satisfies PageSummary;

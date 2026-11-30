@@ -1,10 +1,16 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
-import { type PageSummary, starterPageContent } from "@repo/contracts";
+import {
+  type PageSummary,
+  type PageTemplate,
+  passwordFolderOf,
+  starterPageContent,
+} from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// Page folders, bulk actions and duplicates (PRD 80, part G), against a
-// stubbed API that applies what the panel sends. Moving, redirects and the
-// refusals are tested against a database in apps/server.
+// Page folders, bulk actions and duplicates (PRD 80, part G), and folder
+// passwords and page templates (part H), against a stubbed API that applies
+// what the panel sends. Moving, redirects, passwords and the refusals are
+// tested against a database in apps/server.
 const now = "2026-11-30T10:00:00.000Z";
 const runtimeErrors = new WeakMap<BrowserPage, string[]>();
 test.afterEach(async ({ page }) => {
@@ -23,6 +29,7 @@ const summary = (id: string, change: Partial<PageSummary> = {}) =>
     updatedBy: "user_e2e",
     draftedByAgent: false,
     passwordProtected: false,
+    passwordFolder: null,
     importedFrom: null,
     ...change,
   }) satisfies PageSummary;
@@ -30,17 +37,107 @@ const summary = (id: string, change: Partial<PageSummary> = {}) =>
 type Sent = { path: string; body: unknown };
 
 /** The site's pages, as the stubbed API keeps them, and what was sent to it. */
-async function stubPages(page: BrowserPage, start: PageSummary[]) {
+async function stubPages(
+  page: BrowserPage,
+  start: PageSummary[],
+  {
+    folderPasswords: lockedAtStart = [],
+    templates: templatesAtStart = [],
+  }: { folderPasswords?: string[]; templates?: PageTemplate[] } = {},
+) {
   let pages = start;
+  let folderPasswords = lockedAtStart;
+  let templates = templatesAtStart;
   const sent: Sent[] = [];
   const detail = (item: PageSummary) => ({
     ...item,
     description: "",
     content: starterPageContent(item.title),
+    headCode: "",
+    shareImage: "",
+    noindex: false,
+    inSiteSearch: true,
   });
-  await page.route("**/api/admin/pages", (route) =>
-    route.fulfill({ json: { pages } }),
-  );
+  const listed = () =>
+    pages.map((item) => ({
+      ...item,
+      passwordFolder: passwordFolderOf(item.slug, new Set(folderPasswords)),
+    }));
+  // Registered first, so the routes below win for their own paths.
+  await page.route("**/api/admin/pages/*", (route) => {
+    const id = route.request().url().split("/").at(-1) ?? "";
+    const found = listed().find((item) => item.id === id);
+    if (route.request().method() !== "GET" || !found) return route.fallback();
+    return route.fulfill({ json: detail(found) });
+  });
+  await page.route("**/api/admin/pages", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as {
+        title: string;
+        slug: string;
+        templateId?: string;
+      };
+      sent.push({ path: "create", body });
+      const created = summary(body.slug, {
+        title: body.title,
+        status: "draft",
+        hasUnpublishedChanges: true,
+        publishedAt: null,
+      });
+      pages = [...pages, created];
+      return route.fulfill({ status: 201, json: detail(created) });
+    }
+    return route.fulfill({ json: { pages: listed(), folderPasswords } });
+  });
+  await page.route("**/api/admin/page-folders/password", (route) => {
+    const body = route.request().postDataJSON() as {
+      folder: string;
+      password: string | null;
+    };
+    sent.push({ path: "folder-password", body });
+    folderPasswords =
+      body.password === null
+        ? folderPasswords.filter((folder) => folder !== body.folder)
+        : [...new Set([...folderPasswords, body.folder])];
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/admin/page-templates", (route) => {
+    if (route.request().method() !== "POST")
+      return route.fulfill({ json: { templates } });
+    const body = route.request().postDataJSON() as {
+      pageId: string;
+      name: string;
+      description?: string;
+    };
+    sent.push({ path: "save-template", body });
+    const saved: PageTemplate = {
+      id: `template_${templates.length + 1}`,
+      name: body.name,
+      description: body.description ?? "",
+      sections: ["Hero"],
+      createdAt: now,
+      updatedAt: now,
+    };
+    templates = [saved, ...templates];
+    return route.fulfill({ status: 201, json: saved });
+  });
+  await page.route("**/api/admin/page-templates/*", (route) => {
+    const id = route.request().url().split("/").at(-1) ?? "";
+    const method = route.request().method();
+    if (method === "DELETE") {
+      sent.push({ path: "delete-template", body: id });
+      templates = templates.filter((item) => item.id !== id);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    const change = route.request().postDataJSON() as Partial<PageTemplate>;
+    sent.push({ path: "update-template", body: { id, ...change } });
+    templates = templates.map((item) =>
+      item.id === id ? { ...item, ...change } : item,
+    );
+    return route.fulfill({
+      json: templates.find((item) => item.id === id),
+    });
+  });
   await page.route("**/api/admin/pages/move", (route) => {
     const body = route.request().postDataJSON() as {
       moves: { id: string; slug: string }[];
@@ -221,6 +318,8 @@ test("pages sit in folders that close, and renaming a folder moves its pages", a
         { id: "page_blog_empty", slug: "news/empty" },
         { id: "page_blog_2026_recap", slug: "news/2026/recap" },
       ],
+      // A rename: the folder's password, if any, goes with it.
+      folder: { from: "blog", to: "news" },
     },
   });
   await expect(table.getByText("/news/2026/recap")).toBeVisible();
@@ -336,4 +435,175 @@ test("duplicating a page opens the copy, and a page started in a folder is in it
   await expect(dialog).toContainText("New page in /blog/");
   await dialog.getByLabel("Title").fill("Hello World");
   await expect(dialog.getByLabel("Address")).toHaveValue("blog/hello-world");
+});
+
+test("a folder asks for a password, says which pages ask, and lets it go (PRD 80, part H)", async ({
+  page,
+}) => {
+  const sent = await stubPages(
+    page,
+    site().map((item) =>
+      // The recap has its own password, which wins over the folder's.
+      item.slug === "blog/2026/recap"
+        ? { ...item, passwordProtected: true }
+        : item,
+    ),
+  );
+  await page.goto("/admin/pages");
+  const table = page.getByRole("table");
+  await page.getByRole("button", { name: "/blog/ actions" }).click();
+  await page.getByRole("menuitem", { name: "Ask for a password" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Ask for a password for /blog/");
+  await expect(dialog).toContainText("Its 2 pages ask for it");
+  await expect(dialog).toContainText(
+    "1 page with its own password, or in a folder inside with one, asks for that instead.",
+  );
+  const field = dialog.getByLabel("Password", { exact: true });
+  await expect(field).toBeFocused();
+
+  // Too short is refused before anything is sent.
+  await field.fill("abc");
+  await field.press("Enter");
+  await expect(dialog.getByText("Use at least 4 characters.")).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await field.fill("team-only");
+  await page.screenshot({
+    path: test.info().outputPath("folder-password.png"),
+  });
+  await dialog.getByRole("button", { name: "Ask for it" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("/blog/ now asks for a password")).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "folder-password",
+    body: { folder: "blog", password: "team-only" },
+  });
+  // Home, then the blog folder.
+  const blog = table.getByRole("row").nth(2);
+  await expect(blog.getByText("Asks for a password")).toBeAttached();
+  const launch = table.getByRole("row", { name: /Launch/ });
+  await expect(launch.getByText("Password")).toBeVisible();
+
+  // The inspector says whose password a page asks for.
+  await launch.click();
+  await expect(page.getByText("/blog/'s", { exact: true })).toBeVisible();
+
+  // Moving a page out of the folder says it stops asking.
+  await page.getByRole("button", { name: "Move to folder" }).click();
+  const move = page.getByRole("dialog");
+  await move.getByRole("combobox", { name: "Folder" }).click();
+  await page.getByRole("option", { name: "Top level (/)" }).click();
+  await expect(move.getByRole("note")).toContainText(
+    "/blog/launch won't ask for /blog/'s password. Anyone can see it after the move.",
+  );
+  await move.getByRole("button", { name: "Cancel" }).click();
+
+  // Renaming says the password goes with it.
+  await page.getByRole("button", { name: "/blog/ actions" }).click();
+  await page.getByRole("menuitem", { name: "Rename folder" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Its password goes with it.",
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
+
+  await page.getByRole("button", { name: "/blog/ actions" }).click();
+  await page.getByRole("menuitem", { name: "Remove password" }).click();
+  const remove = page.getByRole("alertdialog");
+  await expect(remove).toContainText(
+    "Anyone can see the published page that asks for it at once",
+  );
+  await remove.getByRole("button", { name: "Remove password" }).click();
+  await expect(page.getByText("/blog/ is open to anyone again")).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "folder-password",
+    body: { folder: "blog", password: null },
+  });
+  await expect(launch.getByText("Password")).toHaveCount(0);
+});
+
+test("a page saved as a template starts new pages, and templates are renamed and deleted (PRD 80, part H)", async ({
+  page,
+}) => {
+  const sent = await stubPages(page, site());
+  await page.goto("/admin/pages");
+  const table = page.getByRole("table");
+
+  // With none saved, New page says how to make one.
+  await page.getByRole("button", { name: "New page" }).click();
+  let dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radio", { name: /Blank/ })).toBeChecked();
+  await expect(dialog).toContainText("choose Save as template");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await table.getByRole("row", { name: /Pricing/ }).click();
+  await page.getByRole("button", { name: "Save as template" }).click();
+  dialog = page.getByRole("dialog");
+  const name = dialog.getByLabel("Name");
+  await expect(name).toHaveValue("Pricing");
+  await expect(name).toBeFocused();
+  await name.fill("");
+  await dialog.getByRole("button", { name: "Save template" }).click();
+  await expect(dialog.getByText("Name the template")).toBeVisible();
+  await name.fill("Pricing layout");
+  await dialog.getByRole("button", { name: "Save template" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText('Saved "Pricing layout" as a template'),
+  ).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "save-template",
+    body: { pageId: "page_pricing", name: "Pricing layout" },
+  });
+
+  // New page offers it, with its sections, and sends it. (The page's
+  // details close first: on a phone they cover the list.)
+  await page.goto("/admin/pages");
+  await page.getByRole("button", { name: "New page" }).click();
+  dialog = page.getByRole("dialog");
+  const template = dialog.getByRole("radio", { name: /Pricing layout/ });
+  await expect(template).toContainText("Hero");
+  await page.screenshot({
+    path: test.info().outputPath("new-page-template.png"),
+  });
+  await dialog.getByLabel("Title").fill("Plans");
+
+  // Renamed and deleted from Manage templates.
+  await dialog.getByRole("button", { name: "Manage templates" }).click();
+  const manage = page.getByRole("dialog", { name: "Page templates" });
+  await manage.getByRole("button", { name: "Rename Pricing layout" }).click();
+  await manage.getByLabel("Name").fill("Plans layout");
+  await manage.getByLabel("Name").press("Enter");
+  await expect(page.getByText('Saved "Plans layout"')).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "update-template",
+    body: { id: "template_1", name: "Plans layout" },
+  });
+  await manage.getByRole("button", { name: "Done" }).click();
+  await expect(manage).toBeHidden();
+
+  await dialog.getByRole("radio", { name: /Plans layout/ }).click();
+  await dialog.getByRole("button", { name: "Create and edit" }).click();
+  await expect(page).toHaveURL(/\/admin\/pages\/page_plans\/edit/);
+  expect(sent.at(-1)).toEqual({
+    path: "create",
+    body: { title: "Plans", slug: "plans", templateId: "template_1" },
+  });
+
+  await page.goto("/admin/pages");
+  await page.getByRole("button", { name: "New page" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Manage templates" }).click();
+  const again = page.getByRole("dialog", { name: "Page templates" });
+  await again.getByRole("button", { name: "Delete" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete template" })
+    .click();
+  await expect(page.getByText('Deleted "Plans layout"')).toBeVisible();
+  expect(sent.at(-1)).toEqual({ path: "delete-template", body: "template_1" });
+  await expect(again).toContainText("No templates left.");
 });

@@ -80,6 +80,37 @@ The PRD ships in eight parts, each live on its own:
 - WHEN a visitor moves from one site page to another in the browser THEN the second page's head
   code SHALL run and the first page's SHALL be removed.
 
+### Part H, locked
+
+- A folder password has the page password's rules (`pagePasswordSchema`, Better Auth's scrypt,
+  at once without publishing, audited without the password) and lives in its own table,
+  `page_folder_passwords`, keyed by folder. A page's own password wins; otherwise the deepest
+  folder over it with one applies. Home, the header, the footer and the not-found page are in no
+  folder.
+- One entry of a folder's password opens every page that asks for it, through its own signed
+  cookie (`page_pass_folder.<folder>`, signed apart from page cookies), on the same unlock route,
+  rate limit and password screen. It never opens a page with its own password or one under a
+  deeper folder with a password.
+- Folder-protected pages are treated exactly like protected pages: locked, noindex, out of the
+  sitemap, `llms.txt`, site search, personalisation and the agents' page list.
+- Renaming a folder carries its password and those of folders inside it in the same
+  transaction; a rename that misses a page in the folder is refused. Moving a page out means it
+  stops asking, and the move dialog says so first. A folder whose last page goes loses its
+  password.
+- A template is a snapshot of a page's draft (split tests resolved to their control) and its
+  head code, "Show in search engines" and "Show in site search"; never the address, password or
+  share image. Named for the page unless named, at most 50, admin only, renamed and deleted from
+  New page's "Manage templates". The header, footer and not-found page can't be templates.
+- No agent tools for either: agents have no page create, move or password tools to match.
+
+- WHEN an admin asks for a password on /blog/ THEN every page under /blog/ without its own
+  password SHALL show the password screen, and one right entry SHALL open all of them.
+- WHEN a visitor holds /blog/'s cookie THEN a page outside /blog/ with the same password SHALL
+  stay locked.
+- WHEN /blog/ is renamed /news/ THEN the pages SHALL still ask for the same password.
+- WHEN a page is saved as a template and the page is edited later THEN a page started from the
+  template SHALL get the content as it was saved, with no password.
+
 ## Implementation Notes
 
 ### Part A: custom code and redirects (built 2026-11-30)
@@ -387,3 +418,33 @@ the editor hides their Address field. Production `/api/pages?path=/` still answe
 
 Open: bulk publish and delete still run the single-page methods once per page (two round trips
 each, up to 200).
+
+### Part H: folder passwords and page templates (built 2026-11-30)
+
+What was built:
+- Migration `0053_folder-passwords-templates.sql`: `page_folder_passwords` (folder, hash, who,
+  when) and `page_templates` (name, description, content, sections, settings, who, when).
+- The pages service's `gateFor` decides what a page asks for (own, else deepest folder); `site`,
+  personalisation and `publishedPages` (`asksForPassword`: sitemap, llms files, search, the shell
+  check) all go through it. Each server keeps the folders with a password in memory for up to
+  10 seconds; its own writes and `clearRendered` drop the copy.
+  `PUT /api/admin/page-folders/password` sets or removes a folder's password (204,
+  `page.folder_password_changed`). The pages list and moves answer `{ pages, folderPasswords }`
+  with `passwordFolder` per page (`pageProtection` says which password a page asks for); a move
+  with `folder: { from, to }` carries passwords across a rename.
+- Admin → Pages: the folder menu gains Ask for a password, Change password and Remove password;
+  locked folders show a lock; the status badge and inspector name the folder a page asks for;
+  the move and rename dialogs say which published pages stop or start asking.
+- `/api/admin/page-templates` (list, save from a page, rename, delete; `page.template_saved`,
+  `page.template_updated`, `page.template_deleted`). Save as template is in the inspector and
+  the editor's page settings; New page has "Start from" (Blank or a template, with its
+  description and sections) and "Manage templates".
+- Duplicates now resolve split tests to their control too (`withoutSplitTests`), as part G's
+  decision said; before, a copy's draft kept the original's split-test blocks.
+
+Decisions: a renamed folder's cookie is named for the old folder, so visitors give the password
+again after a rename. The header, footer and not-found page are in no folder, and renaming a
+folder never moves the home page. A folder's password goes with its last page inside, opening
+the folder's own page too; the move dialog and delete confirmations name the published pages
+that stop asking first. A duplicate landing outside its page's folder keeps that password as
+its own.

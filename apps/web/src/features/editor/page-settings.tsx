@@ -1,8 +1,8 @@
 /*
  * A page's own settings in the editor's right panel (PRD 80): its head code,
  * share image and whether search engines may list it, each saved to the
- * page's draft and live when the page is published; and its password, which
- * takes effect at once.
+ * page's draft and live when the page is published; its password, which
+ * takes effect at once; and saving it as a template (part H).
  */
 import {
   imageAddressSchema,
@@ -10,6 +10,8 @@ import {
   type PageUpdate,
   pagePasswordLimits,
   pagePasswordSchema,
+  pagePath,
+  pageProtection,
   pageSchema,
 } from "@repo/contracts";
 import {
@@ -22,10 +24,12 @@ import {
 } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Images, LockKeyhole, X } from "lucide-react";
+import { Images, LayoutTemplate, LockKeyhole, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { CodeCount } from "../../components/code-count";
 import { post } from "../../lib/api";
+import { PagePasswordInput } from "../admin/page-folders";
+import { SaveTemplateDialog } from "../admin/page-templates";
 import { adminKey, pageOptions } from "../admin/queries";
 import { MediaPicker } from "../media/picker";
 import { noteDraft, trackSettingsSave } from "./autosave";
@@ -219,7 +223,7 @@ export function PageSharing({ page }: { page: Page }) {
           />
         </span>
         <p className="text-(--fr-text-muted) leading-[1.5]">
-          {page.passwordProtected
+          {pageProtection(page)
             ? "Left out while the page asks for a password."
             : !indexed
               ? "Search engines are asked to leave this page out, and it's left out of the sitemap and llms.txt."
@@ -242,7 +246,7 @@ export function PageSharing({ page }: { page: Page }) {
           />
         </span>
         <p className="text-(--fr-text-muted) leading-[1.5]">
-          {page.passwordProtected
+          {pageProtection(page)
             ? "Left out while the page asks for a password."
             : searched
               ? "Visitors can find this page with the site's own search."
@@ -269,6 +273,7 @@ export function PagePassword({ page }: { page: Page }) {
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const protection = pageProtection(page);
   const close = () => {
     setOpen(false);
     setPassword("");
@@ -299,10 +304,25 @@ export function PagePassword({ page }: { page: Page }) {
   return (
     <PanelSection title="Password">
       <div className="grid gap-2.5 py-1.25 pl-2.5">
-        {page.passwordProtected ? (
+        {protection?.scope === "page" ? (
           <span className="flex items-center gap-1.5 text-label">
             <LockKeyhole className="size-3.5 shrink-0" aria-hidden="true" />
             Visitors need a password
+          </span>
+        ) : protection ? (
+          // Its folder's (PRD 80, part H): one set here wins over it.
+          <span className="grid gap-1">
+            <span className="flex items-center gap-1.5 text-label">
+              <LockKeyhole className="size-3.5 shrink-0" aria-hidden="true" />
+              Visitors need {pagePath(protection.folder)}/'s password
+            </span>
+            <span className="text-(--fr-text-muted) leading-[1.5]">
+              Change it from the folder's menu in{" "}
+              <Link to="/admin/pages" className="underline">
+                Pages
+              </Link>
+              . A password set here is asked for instead, on this page only.
+            </span>
           </span>
         ) : (
           <p className="text-(--fr-text-muted) leading-[1.5]">
@@ -325,18 +345,12 @@ export function PagePassword({ page }: { page: Page }) {
             <label htmlFor={id} className="text-label">
               {page.passwordProtected ? "New password" : "Password"}
             </label>
-            <Input
+            <PagePasswordInput
               id={id}
               value={password}
-              // Shown as typed: it's a shared password you'll hand out.
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={pagePasswordLimits.max}
-              placeholder={`At least ${pagePasswordLimits.min} characters`}
-              aria-invalid={problem ? true : undefined}
-              autoFocus
-              onChange={(event) => {
-                setPassword(event.target.value);
+              invalid={problem !== null}
+              onChange={(next) => {
+                setPassword(next);
                 setProblem(null);
               }}
             />
@@ -385,6 +399,43 @@ export function PagePassword({ page }: { page: Page }) {
           kept out of search engines while it asks.
         </p>
       </div>
+    </PanelSection>
+  );
+}
+
+/**
+ * Saves the page as a template new pages can start from (PRD 80, part H),
+ * after saving what's typed.
+ */
+export function PageTemplate({
+  page,
+  saveDraft,
+}: {
+  page: Page;
+  saveDraft: () => Promise<unknown>;
+}) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <PanelSection title="Template">
+      <div className="grid gap-2.5 py-1.25 pl-2.5">
+        <p className="text-(--fr-text-muted) leading-[1.5]">
+          Start new pages from this one's sections and settings, from New page
+          in Pages.
+        </p>
+        <span>
+          <Button size="sm" variant="secondary" onClick={() => setSaving(true)}>
+            <LayoutTemplate />
+            Save as template
+          </Button>
+        </span>
+      </div>
+      {saving && (
+        <SaveTemplateDialog
+          page={page}
+          beforeSave={saveDraft}
+          onClose={() => setSaving(false)}
+        />
+      )}
     </PanelSection>
   );
 }

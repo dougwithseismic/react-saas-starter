@@ -2,19 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   compileStyles,
+  folderPasswordsAfter,
+  foldersOver,
   isSafeUrl,
   layoutLimits,
   type PageContent,
   pageContentSchema,
   pageLimits,
+  pageOutline,
   pagePath,
+  pageProtection,
   pageSlugSchema,
+  pageTemplateCreateSchema,
+  pageTemplateUpdateSchema,
+  passwordFolderOf,
   primitiveNames,
   siteBlockNames,
   siteTemplate,
   slugFromPath,
   starterPageContent,
   templateContent,
+  templateNameFor,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 
@@ -575,4 +583,102 @@ test("a page body drops header and footer blocks saved into it", () => {
     hero: node("HomeHero", "ROOT"),
   };
   assert.equal(withoutSitePartBlocks(clean), clean);
+});
+
+test("a page is in every folder its address starts with, its own last (PRD 80, part H)", () => {
+  assert.deepEqual(foldersOver("blog/2026/recap"), [
+    "blog",
+    "blog/2026",
+    "blog/2026/recap",
+  ]);
+  assert.deepEqual(foldersOver("pricing"), ["pricing"]);
+  // The home page lives at /, and the shared parts have no address.
+  for (const slug of ["home", "site-header", "site-footer", "not-found"])
+    assert.deepEqual(foldersOver(slug), [], slug);
+});
+
+test("a page asks for the deepest folder password over it (PRD 80, part H)", () => {
+  const folders = new Set(["blog", "blog/2026"]);
+  assert.equal(passwordFolderOf("blog/2026/recap", folders), "blog/2026");
+  assert.equal(passwordFolderOf("blog/launch", folders), "blog");
+  // The folder's own page is in it.
+  assert.equal(passwordFolderOf("blog", folders), "blog");
+  // A page that only starts with the same letters isn't.
+  assert.equal(passwordFolderOf("blogroll/a", folders), null);
+  assert.equal(passwordFolderOf("blog-news", folders), null);
+  assert.equal(passwordFolderOf("pricing", folders), null);
+  assert.equal(passwordFolderOf("home", new Set(["home"])), null);
+  assert.equal(
+    passwordFolderOf("site-header", new Map([["site-header", "hash"]])),
+    null,
+  );
+  // Its own password first, then its folder's.
+  assert.deepEqual(
+    pageProtection({ passwordProtected: true, passwordFolder: "blog" }),
+    { scope: "page" },
+  );
+  assert.deepEqual(
+    pageProtection({ passwordProtected: false, passwordFolder: "blog" }),
+    { scope: "folder", folder: "blog" },
+  );
+  assert.equal(
+    pageProtection({ passwordProtected: false, passwordFolder: null }),
+    null,
+  );
+});
+
+test("folder passwords follow a rename and go with a folder's last page (PRD 80, part H)", () => {
+  // A folder exists while a page is inside it: its own page isn't.
+  assert.deepEqual(folderPasswordsAfter(["blog"], ["blog/a"]), ["blog"]);
+  assert.deepEqual(
+    folderPasswordsAfter(["blog"], ["blog", "blog-a", "blogroll/b"]),
+    [],
+  );
+  // Renamed: the folder's and those inside it go with it.
+  assert.deepEqual(
+    folderPasswordsAfter(
+      ["blog", "blog/2026", "docs"],
+      ["news/a", "news/2026/b", "docs/c"],
+      { from: "blog", to: "news" },
+    ),
+    ["news", "news/2026", "docs"],
+  );
+  // Emptied: its password goes.
+  assert.deepEqual(folderPasswordsAfter(["blog", "docs"], ["blog", "docs/a"]), [
+    "docs",
+  ]);
+});
+
+test("a template shows its visible top-level sections and is named within limits (PRD 80, part H)", () => {
+  const node = (name: string, extra: Record<string, unknown> = {}) => ({
+    type: { resolvedName: name },
+    isCanvas: false,
+    props: {},
+    nodes: [],
+    parent: "ROOT",
+    ...extra,
+  });
+  const content = {
+    ROOT: { ...node("Page"), parent: null, nodes: ["a", "b", "c", "gone"] },
+    a: node("HomeHero", { custom: { displayName: "Hero" } }),
+    b: node("Section", { displayName: "Features" }),
+    c: node("Faq", { hidden: true }),
+  } as unknown as PageContent;
+  assert.deepEqual(pageOutline(content), ["Hero", "Features"]);
+  assert.deepEqual(pageOutline(content, 1), ["Hero"]);
+  assert.deepEqual(pageOutline({} as PageContent), []);
+
+  assert.equal(templateNameFor(` ${"x".repeat(79)} y`), "x".repeat(79));
+  assert.ok(pageTemplateCreateSchema.safeParse({ pageId: "p" }).success);
+  const blank = pageTemplateCreateSchema.safeParse({ pageId: "p", name: "  " });
+  assert.equal(blank.error?.issues[0]?.message, "Name the template");
+  assert.ok(
+    !pageTemplateCreateSchema.safeParse({ pageId: "p", name: "x".repeat(81) })
+      .success,
+  );
+  assert.ok(!pageTemplateUpdateSchema.safeParse({}).success);
+  assert.equal(
+    pageTemplateUpdateSchema.parse({ name: " Launch " }).name,
+    "Launch",
+  );
 });

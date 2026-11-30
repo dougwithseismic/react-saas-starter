@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema/index.js";
 
-export type { SQL } from "drizzle-orm";
+export type { SQL, SQLWrapper } from "drizzle-orm";
 export {
   and,
   asc,
@@ -20,6 +20,7 @@ export {
   lte,
   max,
   ne,
+  not,
   notInArray,
   or,
   sql,

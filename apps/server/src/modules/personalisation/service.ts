@@ -21,10 +21,19 @@ import { and, type Database, desc, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { visitorSource } from "../analytics/attribution.js";
 import { locks, type PageAllows } from "../pages/gate.js";
+import type { Pages } from "../pages/service.js";
 
 const { pageRules, pages, experiments, experimentVariants } = schema;
 
-export function createPageRules(db: Database) {
+export function createPageRules(
+  db: Database,
+  {
+    gateFor,
+  }: {
+    /** The password a page asks for (PRD 80, parts C and H). */
+    gateFor: Pages["gateFor"];
+  },
+) {
   async function list(where: { pageId?: string; experimentId?: string }) {
     const rows = await db
       .select({
@@ -178,8 +187,6 @@ export function createPageRules(db: Database) {
         .orderBy(desc(pageRules.createdAt));
       const page = rules[0];
       if (!page?.published) return none;
-      const gate = { id: page.pageId, passwordHash: page.passwordHash };
-      if (await locks(gate, input.allows)) return none;
       let source: string | undefined;
       const sourceOf = async () =>
         (source ??= await visitorSource(db, input.visitorId, input.referrer));
@@ -190,8 +197,17 @@ export function createPageRules(db: Database) {
             : rule.segment === "country"
               ? (input.country ?? null)
               : await sourceOf();
-        if (value === rule.value)
-          return { ruleId: rule.id, content: rule.content as PageContent };
+        if (value !== rule.value) continue;
+        // Locked by the page's own password or its folder's (PRD 80, part
+        // H), asked only once a rule matches.
+        const gate = await gateFor({
+          id: page.pageId,
+          slug: input.slug,
+          passwordHash: page.passwordHash,
+        });
+        return (await locks(gate, input.allows))
+          ? none
+          : { ruleId: rule.id, content: rule.content as PageContent };
       }
       return none;
     },

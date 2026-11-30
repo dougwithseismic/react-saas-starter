@@ -1,10 +1,15 @@
 import {
   backendPath,
   defaultSiteLanguages,
+  foldersOver,
+  homeSlug,
   type ImportRedirect,
   importOldPath,
+  inFolder,
   localisedPath,
   type Page,
+  type PageBulk,
+  type PageBulkResult,
   type PageContent,
   type PageCreate,
   type PageMove,
@@ -17,6 +22,7 @@ import {
   pageLimits,
   pagePath,
   pageSlugSchema,
+  passwordFolderOf,
   reservedPaths,
   type SiteCodeInput,
   type SiteLanguagesInput,
@@ -25,6 +31,7 @@ import {
   siteParts,
   siteTemplate,
   slugFromPath,
+  slugInRenamedFolder,
   splitLanguage,
   starterPageContent,
   storiesAwaitingApproval,
@@ -39,8 +46,10 @@ import {
   isNotNull,
   like,
   ne,
+  not,
   or,
   type SQL,
+  type SQLWrapper,
   schema,
   sql,
   type Transaction,
@@ -48,6 +57,7 @@ import {
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
 import { copyName, runningExperimentIds } from "../experiments/service.js";
+import { withoutSplitTests } from "../experiments/tree.js";
 import {
   locks,
   type PageAllows,
@@ -56,6 +66,45 @@ import {
 } from "./gate.js";
 
 type Row = typeof schema.pages.$inferSelect;
+/**
+ * The folders with a password of their own (PRD 80, part H), by address,
+ * with each password's hash.
+ */
+type FolderPasswords = ReadonlyMap<string, string>;
+/** How long a server keeps the folders with a password before reading them again. */
+const folderPasswordsTtl = 10_000;
+
+/**
+ * The password a page asks for: its own, else the deepest folder's over it
+ * (PRD 80, part H), else none.
+ */
+function gateIn(
+  page: Pick<Row, "id" | "slug" | "passwordHash">,
+  folders: FolderPasswords,
+): PageGate | null {
+  if (page.passwordHash)
+    return { scope: "page", id: page.id, passwordHash: page.passwordHash };
+  const folder = passwordFolderOf(page.slug, folders);
+  const passwordHash = folder === null ? undefined : folders.get(folder);
+  return folder !== null && passwordHash
+    ? { scope: "folder", id: folder, passwordHash }
+    : null;
+}
+
+/**
+ * Whether the column is folder `folder`'s own address or inside it, however
+ * deep; with `inside`, only inside. `folder` is an address or a column.
+ */
+function inFolderSql(
+  column: SQLWrapper,
+  folder: string | SQLWrapper,
+  { inside = false } = {},
+) {
+  const prefix =
+    typeof folder === "string" ? `${folder}/` : sql`${folder} || '/'`;
+  const under = sql`starts_with(${column}, ${prefix})`;
+  return inside ? under : sql`(${column} = ${folder} or ${under})`;
+}
 
 const notFound = () =>
   new HTTPException(404, { message: "That page doesn't exist" });
@@ -117,7 +166,7 @@ export function publishedCopy(row: Draft, now: Date) {
   };
 }
 
-function summary(row: Row): PageSummary {
+function summary(row: Row, folders: FolderPasswords): PageSummary {
   return {
     id: row.id,
     slug: row.slug,
@@ -129,12 +178,13 @@ function summary(row: Row): PageSummary {
     draftedByAgent: row.agentDraftedAt !== null,
     importedFrom: row.importedFrom,
     passwordProtected: row.passwordHash !== null,
+    passwordFolder: passwordFolderOf(row.slug, folders),
   };
 }
 
-function detail(row: Row): Page {
+function detail(row: Row, folders: FolderPasswords): Page {
   return {
-    ...summary(row),
+    ...summary(row, folders),
     description: row.description,
     content: row.content as PageContent,
     headCode: row.headCode,
@@ -176,13 +226,14 @@ function publicPage(row: Row): PublicPage {
 
 /**
  * A page's own share image and noindex as published (PRD 80), set only when
- * it has them. Its translations share them. A password-protected page is
- * always noindex, so it stays out of the sitemap and `llms.txt` too.
+ * it has them. Its translations share them. A password-protected page (its
+ * own password or its folder's) is always noindex, so it stays out of the
+ * sitemap and `llms.txt` too.
  */
-function pageSeo({ published, passwordHash }: Row) {
+function pageSeo({ published }: Row, protectedPage: boolean) {
   return {
     ...(published?.shareImage ? { shareImage: published.shareImage } : {}),
-    ...(published?.noindex || passwordHash ? { noindex: true } : {}),
+    ...(published?.noindex || protectedPage ? { noindex: true } : {}),
   };
 }
 
@@ -218,7 +269,135 @@ export function createPages(
     now?: () => Date;
   } = {},
 ) {
-  const { pages, pageRedirects, pageTranslations } = schema;
+  const { pages, pageRedirects, pageTranslations, pageFolderPasswords } =
+    schema;
+  /**
+   * The folders with a password of their own (PRD 80, part H), read at
+   * most every ten seconds: every page render asks, and most sites have
+   * none. This server's own changes forget them at once; another server's
+   * show within the ten seconds. `fresh` reads them again now, for the
+   * admin's list.
+   */
+  let folderCache: { at: number; read: Promise<FolderPasswords> } | null = null;
+  function folderPasswords({ fresh = false } = {}) {
+    if (
+      !fresh &&
+      folderCache &&
+      Date.now() - folderCache.at < folderPasswordsTtl
+    )
+      return folderCache.read;
+    const entry = {
+      at: Date.now(),
+      read: db
+        .select({
+          folder: pageFolderPasswords.folder,
+          passwordHash: pageFolderPasswords.passwordHash,
+        })
+        .from(pageFolderPasswords)
+        .orderBy(pageFolderPasswords.folder)
+        .then(
+          (rows): FolderPasswords =>
+            new Map(rows.map((row) => [row.folder, row.passwordHash])),
+        ),
+    };
+    folderCache = entry;
+    entry.read.catch(() => {
+      if (folderCache === entry) folderCache = null;
+    });
+    return entry.read;
+  }
+  /** Forgets the folders with a password, once a change to them is saved. */
+  const forgetFolderPasswords = () => {
+    folderCache = null;
+  };
+  /** The password a page asks for (PRD 80, parts C and H), if any. */
+  const gateFor = async (page: Pick<Row, "id" | "slug" | "passwordHash">) =>
+    gateIn(page, page.passwordHash ? new Map() : await folderPasswords());
+  const pageDetail = async (row: Row) => detail(row, await folderPasswords());
+  /**
+   * A folder exists while a page is inside it, so its password goes when
+   * the last one leaves or is deleted: a page made there later is open
+   * until someone asks for a password again. `slugs` are the addresses
+   * pages left; only the folders over them are checked.
+   */
+  async function dropEmptyFolderPasswords(
+    tx: Database | Transaction,
+    slugs: string[],
+  ) {
+    const left = new Set(
+      slugs.flatMap((slug) => foldersOver(slug).slice(0, -1)),
+    );
+    if (left.size === 0) return;
+    await tx
+      .delete(pageFolderPasswords)
+      .where(
+        and(
+          inArray(pageFolderPasswords.folder, [...left]),
+          sql`not exists (select 1 from ${pages} where ${inFolderSql(pages.slug, pageFolderPasswords.folder, { inside: true })})`,
+        ),
+      );
+  }
+  /**
+   * Carries a renamed folder's password, and those of the folders inside
+   * it, to the new name (PRD 80, part H). Refused when a password would
+   * take another folder's place, or a page of the folder didn't move with
+   * it and so would be left without its password.
+   */
+  async function renameFolderPasswords(
+    tx: Transaction,
+    actorId: string,
+    { from, to }: { from: string; to: string },
+  ) {
+    const moving = await tx
+      .select()
+      .from(pageFolderPasswords)
+      .where(inFolderSql(pageFolderPasswords.folder, from))
+      .for("update");
+    if (moving.length === 0) return;
+    const [left] = await tx
+      .select({ slug: pages.slug })
+      .from(pages)
+      .where(
+        and(
+          inFolderSql(pages.slug, from),
+          not(inFolderSql(pages.slug, to)),
+          // The home page is in no folder, so a "home" folder leaves it.
+          ne(pages.slug, homeSlug),
+        ),
+      )
+      .limit(1);
+    if (left)
+      throw new HTTPException(409, {
+        message: `${pagePath(left.slug)} was added to ${pagePath(from)}/ since the list loaded. Reload and rename the folder again.`,
+      });
+    const renamed = moving.map((row) => ({
+      ...row,
+      folder: slugInRenamedFolder(row.folder, from, to),
+      updatedBy: actorId,
+      updatedAt: now(),
+    }));
+    const [clash] = await tx
+      .select({ folder: pageFolderPasswords.folder })
+      .from(pageFolderPasswords)
+      .where(
+        and(
+          inArray(
+            pageFolderPasswords.folder,
+            renamed.map((row) => row.folder),
+          ),
+          not(inFolderSql(pageFolderPasswords.folder, from)),
+        ),
+      )
+      .limit(1);
+    if (clash)
+      throw new HTTPException(409, {
+        message: `${pagePath(clash.folder)}/ asks for its own password. Remove it, or ${pagePath(from)}/'s, before renaming.`,
+      });
+    await tx
+      .delete(pageFolderPasswords)
+      .where(inFolderSql(pageFolderPasswords.folder, from));
+    await tx.insert(pageFolderPasswords).values(renamed);
+  }
   // The site's other languages own their prefixes: no page address may
   // start with one.
   async function checkLanguagePrefix(slug: string | undefined) {
@@ -273,10 +452,19 @@ export function createPages(
       byAgent?: boolean;
       /** The old site's address an agent imported it from (PRD 66). */
       importedFrom?: string;
-      /** What a copy keeps of its page's settings (PRD 80, part G). */
-      settings?: Pick<
-        Row,
-        "headCode" | "shareImage" | "noindex" | "inSiteSearch" | "passwordHash"
+      /**
+       * What a copy keeps of its page's settings (PRD 80, part G), or a
+       * template of its saved ones (part H).
+       */
+      settings?: Partial<
+        Pick<
+          Row,
+          | "headCode"
+          | "shareImage"
+          | "noindex"
+          | "inSiteSearch"
+          | "passwordHash"
+        >
       >;
     } = {},
   ) {
@@ -320,32 +508,81 @@ export function createPages(
       }),
     );
     if (!row) throw new Error("The page was not created");
-    return detail(row);
+    return pageDetail(row);
   }
 
-  /** The protected page at this address, for the server's page requests. */
+  /**
+   * What the published page at this address asks for, for the server's page
+   * requests: its own password or its folder's (PRD 80, parts C and H).
+   */
   async function gate(slug: string): Promise<PageGate | null> {
+    const [[row], folders] = await Promise.all([
+      db
+        .select({
+          id: pages.id,
+          slug: pages.slug,
+          passwordHash: pages.passwordHash,
+        })
+        .from(pages)
+        .where(and(eq(pages.slug, slug), isNotNull(pages.publishedAt))),
+      folderPasswords(),
+    ]);
+    return row ? gateIn(row, folders) : null;
+  }
+  // Visitors see the draft as it is now; later edits stay in the draft.
+  async function publish(actorId: string, id: string) {
+    const current = await find(id);
+    assertStoriesApproved(current.content);
     const [row] = await db
-      .select({ id: pages.id, passwordHash: pages.passwordHash })
-      .from(pages)
-      .where(and(eq(pages.slug, slug), isNotNull(pages.publishedAt)));
-    return row?.passwordHash
-      ? { id: row.id, passwordHash: row.passwordHash }
-      : null;
+      .update(pages)
+      .set({
+        ...publishedCopy(current, now()),
+        agentDraftedAt: null,
+        updatedBy: actorId,
+      })
+      .where(eq(pages.id, id))
+      .returning();
+    if (!row) throw notFound();
+    return row;
+  }
+  async function unpublish(actorId: string, id: string) {
+    const [row] = await db
+      .update(pages)
+      .set({ published: null, publishedAt: null, updatedBy: actorId })
+      .where(eq(pages.id, id))
+      .returning();
+    if (!row) throw notFound();
+    return row;
+  }
+  async function remove(id: string) {
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .delete(pages)
+        .where(eq(pages.id, id))
+        .returning({ slug: pages.slug });
+      if (!row) throw notFound();
+      // Its folder may have no pages left (PRD 80, part H).
+      await dropEmptyFolderPasswords(tx, [row.slug]);
+    });
+    forgetFolderPasswords();
   }
 
   return {
     /** The site's languages, as Site settings has them. */
     languages,
+    /** Every page, and the folders with a password of their own (PRD 80, part H). */
     async list() {
-      const rows = await db
-        .select()
-        .from(pages)
-        .orderBy(desc(pages.updatedAt), pages.id);
-      return rows.map(summary);
+      const [rows, folders] = await Promise.all([
+        db.select().from(pages).orderBy(desc(pages.updatedAt), pages.id),
+        folderPasswords({ fresh: true }),
+      ]);
+      return {
+        pages: rows.map((row) => summary(row, folders)),
+        folderPasswords: [...folders.keys()],
+      };
     },
     async get(id: string) {
-      return detail(await find(id));
+      return pageDetail(await find(id));
     },
     create,
     /**
@@ -359,6 +596,7 @@ export function createPages(
       { byPerson = false }: { byPerson?: boolean } = {},
     ) {
       await checkLanguagePrefix(input.slug);
+      let moved = false;
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
@@ -382,7 +620,7 @@ export function createPages(
                 "This page changed elsewhere since you opened it. Reload to see it.",
               cause: { code: "CONFLICT" },
             });
-          const moved = input.slug && input.slug !== before.slug;
+          moved = input.slug !== undefined && input.slug !== before.slug;
           // The header, footer and not-found page are found by their
           // slugs: none of them moves, and no page takes their place.
           if (moved && !pageHasAddress(before.slug))
@@ -401,7 +639,7 @@ export function createPages(
               .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
             await keepOldAddresses(tx, [{ ...before, id }]);
           }
-          return tx
+          const saved = await tx
             .update(pages)
             .set({
               ...input,
@@ -411,10 +649,14 @@ export function createPages(
             })
             .where(eq(pages.id, id))
             .returning();
+          // Its old folder may have no pages left (PRD 80, part H).
+          if (moved) await dropEmptyFolderPasswords(tx, [before.slug]);
+          return saved;
         }),
       );
       if (!row) throw notFound();
-      return detail(row);
+      if (moved) forgetFolderPasswords();
+      return pageDetail(row);
     },
     /** Old addresses of pages, newest first, with where each now goes. */
     async redirects(): Promise<PageRedirect[]> {
@@ -525,43 +767,42 @@ export function createPages(
           message: "That redirect doesn't exist",
         });
     },
-    // Visitors see the draft as it is now; later edits stay in the draft.
     async publish(actorId: string, id: string) {
-      const current = await find(id);
-      assertStoriesApproved(current.content);
-      const [row] = await db
-        .update(pages)
-        .set({
-          ...publishedCopy(current, now()),
-          agentDraftedAt: null,
-          updatedBy: actorId,
-        })
-        .where(eq(pages.id, id))
-        .returning();
-      if (!row) throw notFound();
-      return detail(row);
+      return pageDetail(await publish(actorId, id));
     },
     async unpublish(actorId: string, id: string) {
-      const [row] = await db
-        .update(pages)
-        .set({ published: null, publishedAt: null, updatedBy: actorId })
-        .where(eq(pages.id, id))
-        .returning();
-      if (!row) throw notFound();
-      return detail(row);
+      return pageDetail(await unpublish(actorId, id));
     },
-    async remove(id: string) {
-      const [row] = await db
-        .delete(pages)
-        .where(eq(pages.id, id))
-        .returning({ id: pages.id });
-      if (!row) throw notFound();
+    remove,
+    /**
+     * One action on several pages, each on its own (PRD 80, part G): one
+     * failing leaves the rest done.
+     */
+    async bulk(
+      actorId: string,
+      { ids, action }: PageBulk,
+    ): Promise<PageBulkResult> {
+      const result: PageBulkResult = { done: [], failed: [] };
+      for (const id of new Set(ids)) {
+        try {
+          if (action === "delete") await remove(id);
+          else if (action === "publish") await publish(actorId, id);
+          else await unpublish(actorId, id);
+          result.done.push(id);
+        } catch (error) {
+          if (!(error instanceof HTTPException)) throw error;
+          result.failed.push({ id, message: error.message });
+        }
+      }
+      return result;
     },
     /**
      * New addresses for several pages in one go, all or none (PRD 80, part
-     * G): into a folder, or a folder renamed. Pages may trade addresses.
+     * G): into a folder, or a folder renamed. Pages may trade addresses. A
+     * renamed folder's password goes with it, and a folder left without
+     * pages loses its own (part H).
      */
-    async move(actorId: string, { moves }: PageMove) {
+    async move(actorId: string, { moves, folder }: PageMove) {
       const ids = moves.map((move) => move.id);
       const slugs = moves.map((move) => move.slug);
       if (new Set(ids).size !== ids.length)
@@ -609,7 +850,7 @@ export function createPages(
             moves.map(({ id, slug }) => sql`when ${id} then ${slug}`),
             sql` `,
           );
-          return tx
+          const moved = await tx
             .update(pages)
             .set({
               slug: sql`case ${pages.id} ${to} end`,
@@ -618,14 +859,27 @@ export function createPages(
             })
             .where(inArray(pages.id, ids))
             .returning();
+          if (folder) await renameFolderPasswords(tx, actorId, folder);
+          await dropEmptyFolderPasswords(
+            tx,
+            before.map((row) => row.slug),
+          );
+          return moved;
         }),
       );
-      return rows.map(summary);
+      // Read again: a renamed folder's password went with it, and an
+      // emptied one's is gone.
+      const folders = await folderPasswords({ fresh: true });
+      return {
+        pages: rows.map((row) => summary(row, folders)),
+        folderPasswords: [...folders.keys()],
+      };
     },
     /**
      * A new draft with the page's draft: its words, sections, head code,
-     * share image, search settings and password. Translations, tests and
-     * the published copy stay with the original.
+     * share image, search settings and password. Translations, tests (a
+     * section under test keeps its original) and the published copy stay
+     * with the original.
      */
     async duplicate(actorId: string, id: string) {
       const source = await find(id);
@@ -633,6 +887,15 @@ export function createPages(
         throw new HTTPException(400, {
           message: "The header, footer and not-found page can't be copied.",
         });
+      // A copy that lands outside the folder whose password the page asks
+      // for (/blog's copy is /blog-copy) keeps that password as its own,
+      // so a duplicate never opens what the page kept private (PRD 80,
+      // part H).
+      const folderGate = source.passwordHash ? null : await gateFor(source);
+      const passwordHash = (slug: string) =>
+        folderGate && !inFolder(slug, folderGate.id)
+          ? folderGate.passwordHash
+          : source.passwordHash;
       // Room for "-copy-99" within an address's 200 characters.
       const base = source.slug
         .replace(/-copy(?:-\d+)?$/, "")
@@ -661,13 +924,13 @@ export function createPages(
             { slug, title: copyName(source.title, pageLimits.title) },
             {
               description: source.description,
-              content: source.content as PageContent,
+              content: withoutSplitTests(source.content as PageContent),
               settings: {
                 headCode: source.headCode,
                 shareImage: source.shareImage,
                 noindex: source.noindex,
                 inSiteSearch: source.inSiteSearch,
-                passwordHash: source.passwordHash,
+                passwordHash: passwordHash(slug),
               },
             },
           );
@@ -702,8 +965,9 @@ export function createPages(
      */
     async publishedPages() {
       const site = await languages();
-      const [rows, copies] = await Promise.all([
+      const [rows, folders, copies] = await Promise.all([
         db.select().from(pages),
+        folderPasswords(),
         site.languages.length === 0
           ? []
           : db
@@ -741,10 +1005,12 @@ export function createPages(
               content: (copy.published as Published).content as PageContent,
               updatedAt: (copy.publishedAt as Date).toISOString(),
             }));
+          // Its own password or its folder's (PRD 80, parts C and H).
+          const asksForPassword = gateIn(row, folders) !== null;
           return {
             ...publicPage(row),
-            ...pageSeo(row),
-            passwordProtected: row.passwordHash !== null,
+            ...pageSeo(row, asksForPassword),
+            asksForPassword,
             // Its translations too (PRD 80, part F).
             inSiteSearch: row.published?.inSiteSearch !== false,
             updatedAt: (row.publishedAt as Date).toISOString(),
@@ -777,7 +1043,7 @@ export function createPages(
     ): Promise<SitePage> {
       if (slug === siteParts.header || slug === siteParts.footer)
         throw notFound();
-      const [rows, site] = await Promise.all([
+      const [rows, site, folders] = await Promise.all([
         db
           .select()
           .from(pages)
@@ -785,6 +1051,7 @@ export function createPages(
             inArray(pages.slug, [slug, siteParts.header, siteParts.footer]),
           ),
         languages(),
+        folderPasswords(),
       ]);
       const find = (wanted: string) =>
         rows.find((row) => row.slug === wanted && row.published);
@@ -794,6 +1061,8 @@ export function createPages(
         throw notFound();
       const addressed = pageHasAddress(slug);
       const published = isNotNull(pageTranslations.publishedAt);
+      // Its own password or its folder's (PRD 80, parts C and H).
+      const gate = gateIn(page, folders);
       const [translated, copies, locked] = await Promise.all([
         // The languages the page is published in, for the switcher.
         addressed && site.languages.length > 0
@@ -828,7 +1097,7 @@ export function createPages(
                 ),
               )
           : [],
-        locks(page, allows),
+        locks(gate, allows),
       ]);
       const inLanguage = (row: Row) => {
         const copy = copies.find((item) => item.pageId === row.id);
@@ -878,7 +1147,7 @@ export function createPages(
       if (language)
         return {
           ...pageCode,
-          page: { ...publicPage(shown), ...pageSeo(page) },
+          page: { ...publicPage(shown), ...pageSeo(page, gate !== null) },
           header,
           footer,
           experiments: [],
@@ -888,7 +1157,7 @@ export function createPages(
       return {
         ...localised,
         ...pageCode,
-        page: { ...publicPage(shown), ...pageSeo(page) },
+        page: { ...publicPage(shown), ...pageSeo(page, gate !== null) },
         header,
         footer,
         // Ids only, so the response stays the same for every visitor.
@@ -916,8 +1185,14 @@ export function createPages(
       const slug = pageSlugSchema.safeParse(slugFromPath(at.path));
       return slug.success ? { slug: slug.data, language: at.language } : null;
     },
-    /** The protected page with this slug, if it is one (PRD 80, part C). */
+    /**
+     * What the published page with this slug asks for, if anything (PRD 80,
+     * parts C and H).
+     */
     gate,
+    gateFor,
+    /** Forgets the folders with a password, after an admin change elsewhere. */
+    forgetFolderPasswords,
     /**
      * Sets the page's password (PRD 80, part C), or removes it with null.
      * Not a draft change: it takes effect at once, and changing it signs
@@ -945,9 +1220,54 @@ export function createPages(
         .where(eq(pages.id, id))
         .returning();
       if (!row) throw notFound();
-      return detail(row);
+      return pageDetail(row);
     },
-    /** The protected page with this slug when the password is its own. */
+    /**
+     * Sets a folder's password (PRD 80, part H), or removes it with null.
+     * Every page in the folder asks for it, unless it has its own or a
+     * folder inside has one. Not a draft: it takes effect at once, and
+     * changing it signs every visitor out.
+     */
+    async setFolderPassword(
+      actorId: string,
+      folder: string,
+      password: string | null,
+    ) {
+      if (password === null) {
+        await db
+          .delete(pageFolderPasswords)
+          .where(eq(pageFolderPasswords.folder, folder));
+        forgetFolderPasswords();
+        return;
+      }
+      const passwordHash = await hashPassword(password);
+      await db.transaction(async (tx) => {
+        const [inside] = await tx
+          .select({ id: pages.id })
+          .from(pages)
+          .where(inFolderSql(pages.slug, folder, { inside: true }))
+          .limit(1)
+          .for("share");
+        if (!inside)
+          throw new HTTPException(404, {
+            message: `No pages are in ${pagePath(folder)}/ any more. Reload the list.`,
+          });
+        const at = now();
+        await tx
+          .insert(pageFolderPasswords)
+          .values({ folder, passwordHash, updatedBy: actorId, updatedAt: at })
+          .onConflictDoUpdate({
+            target: pageFolderPasswords.folder,
+            set: { passwordHash, updatedBy: actorId, updatedAt: at },
+          });
+      });
+      forgetFolderPasswords();
+    },
+    /**
+     * What the page with this slug asks for, when the password is right: its
+     * own, or its folder's, whose cookie then opens every page that asks for
+     * it.
+     */
     async unlock(slug: string, password: string): Promise<PageGate | null> {
       const found = await gate(slug);
       return found && (await pagePasswordMatches(found, password))

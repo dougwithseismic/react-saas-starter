@@ -1,4 +1,5 @@
 import {
+  controlKey,
   type PageContent,
   pageContentSchema,
   type VariantChange,
@@ -136,6 +137,34 @@ export function applySplitWinner(
       checked.error.issues[0]?.message ?? "The result is not a valid page",
     );
   return checked.data;
+}
+
+/**
+ * The tree with each SplitTest block replaced by its control arm (or its
+ * first, without one): what visitors without a variant see, so a copy of
+ * the page (a duplicate or a template, PRD 80) joins none of the page's
+ * tests. A block that can't be resolved stays, pointing at no test.
+ */
+export function withoutSplitTests(content: PageContent): PageContent {
+  let tree = content;
+  for (const experimentId of splitTestExperimentIds(content)) {
+    const keys = [...(splitTestArmKeys(tree, experimentId) ?? [])];
+    const key = keys.includes(controlKey) ? controlKey : keys[0];
+    if (key === undefined) continue;
+    try {
+      tree = applySplitWinner(tree, experimentId, key);
+    } catch (error) {
+      if (!(error instanceof SplitTestError)) throw error;
+    }
+  }
+  // One that couldn't be resolved stays, but points at no test.
+  for (const [id, node] of Object.entries(tree))
+    if (node.type.resolvedName === "SplitTest" && node.props.experimentId)
+      tree = {
+        ...tree,
+        [id]: { ...node, props: { ...node.props, experimentId: "" } },
+      };
+  return tree;
 }
 
 // ---------------------------------------------------------------------------

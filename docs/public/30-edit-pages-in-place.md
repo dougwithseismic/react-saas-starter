@@ -11,7 +11,7 @@ Every word, link and image on the marketing site can be changed in the browser a
 
 Open Admin → Pages and click **Install site template**. It adds a full marketing site, published: home, about, features and six feature pages, pricing, guides, a blog, a changelog, contact, terms, privacy, a partner page and a not-found page, plus a shared header and footer. It creates pages only for addresses that are still free and never overwrites your edits, so running it again later adds any new template pages.
 
-Use **New page** in Admin → Pages for anything else. A page lives at `/<slug>`; the page with slug `home` is `/`. Slugs are lowercase words joined by hyphens, up to four parts separated by `/`, such as `guides/pricing`. Addresses the app uses itself, such as `account`, `admin` and `api`, are refused.
+Use **New page** in Admin → Pages for anything else, starting blank or from one of your templates (see "Start pages from a template" below). A page lives at `/<slug>`; the page with slug `home` is `/`. Slugs are lowercase words joined by hyphens, up to four parts separated by `/`, such as `guides/pricing`. Addresses the app uses itself, such as `account`, `admin` and `api`, are refused.
 
 ## Two ways to edit
 
@@ -63,9 +63,18 @@ Admin → Pages groups pages into folders by address: /blog/launch and /blog/roa
 - **Rename a folder** from the same menu. Everything in it moves, folders inside it too, and the page at the folder's own address (/blog) moves with them. A slash puts it inside another folder: rename blog to resources/blog.
 - **Tick pages** to act on them together: **Publish**, **Unpublish**, **Move to folder** or **Delete**. Shift-click ticks every page between two; a folder's box ticks everything in it. Each page is changed on its own, so one that can't be published doesn't stop the rest, and you're told which and why.
 - **Move to folder** keeps each page's own name: /pricing moved into a new folder called plans is /plans/pricing.
-- **Duplicate** (in a page's details) copies its draft, settings and password into a new draft beside it, at its address with -copy on the end. Translations and tests stay with the original.
+- **Duplicate** (in a page's details) copies its draft, settings and password into a new draft beside it, at its address with -copy on the end. Translations and tests stay with the original: a section under test keeps its original version in the copy.
 
 Moving and renaming keep published pages working at their old addresses with permanent redirects, as changing one page's address does. The header, footer and not-found page have no address, so they stay outside folders.
+
+## Start pages from a template
+
+Built a page you'd like more of, such as a case study or a launch page? Save it as a template and start new pages from it.
+
+- **Save as template**: in a page's details in Admin → Pages, or in the page's settings in the editor. Name it (the page's title is filled in) and add a description if it helps.
+- A template keeps the page's draft as it is now, its custom code and its search switches. It never keeps the address, the password or the share image, and later edits to the page don't change it.
+- **New page** → **Start from** lists **Blank** and your templates, each with its description and the sections it holds. Pick one, give the page a title and address, and it opens as a draft.
+- **Manage templates**, in the same dialog, renames and deletes them. You can keep up to 50.
 
 ## Password-protected pages
 
@@ -76,6 +85,18 @@ To share a page with only some people (a board pack, a client proposal, a page b
 - Admins and viewers who are signed in see the page without the password.
 - Nothing of the page is sent until the password is right, and the page is kept out of search engines, the sitemap and the llms files while it asks.
 - Admin → Pages marks protected pages with **Password**.
+
+### A password for a whole folder
+
+To protect every page in a folder at once, open the folder's **⋯** menu in Admin → Pages and choose **Ask for a password**. The folder shows a lock, and its pages are marked **Password**.
+
+- One entry opens every page in the folder, folders inside it too, for 7 days. It doesn't open pages anywhere else, even ones with the same password.
+- A page with its own password asks for that instead, and so do pages in a folder inside with its own.
+- New pages in the folder ask for its password as soon as they're made. A page moved out of it stops asking, and the move dialog tells you which pages will before anything moves.
+- The password goes with the last page inside the folder. If the page at the folder's own address (/blog) is left, it stops asking too; the move dialog and the delete confirmation say so first.
+- A copy of a page that lands outside the folder, such as /blog's copy at /blog-copy, keeps asking for the same password.
+- Renaming the folder keeps its password; visitors enter it once more at the new address.
+- **Change password** and **Remove password** are in the same menu, and work at once.
 
 ## The changelog page
 

@@ -14,6 +14,7 @@ import {
   pageRedirectListSchema,
   pageRuleListSchema,
   pageSchema,
+  pageTemplateListSchema,
   pageTranslationListSchema,
   pageTranslationSchema,
   setupChecklistSchema,
@@ -158,6 +159,13 @@ export const pageOptions = (id: string) =>
     queryFn: ({ signal }) =>
       api(`/api/admin/pages/${encodeURIComponent(id)}`, pageSchema, signal),
   });
+
+/** Pages saved to start new pages from (PRD 80, part H). */
+export const pageTemplatesOptions = queryOptions({
+  queryKey: [...adminKey, "page-templates"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/page-templates", pageTemplateListSchema, signal),
+});
 
 /** A page's translations into the site's other languages (PRD 54). */
 export const translationsPath = (pageId: string) =>
