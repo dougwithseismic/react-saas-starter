@@ -267,3 +267,10 @@ Branch `autopilot/87b-form-canvas`, migration `0064_form-layout` (`forms.layout`
 - Insert's Content fields (Heading, Paragraph) note that they show and hide with rules, and
   point to Basic → Heading or Text for styled words.
 - Long labels shorten in Layers; the canvas's Edit buttons name the field for screen readers.
+
+**In production (part B, 2026-11-30)**
+
+- Live in #96 (migration `0064_form-layout`). Server and web were deployed at 17:56Z.
+- Checked as the read-only demo viewer:
+  - The Newsletter signup form's Build tab opens on the canvas, with Layers showing Form, Step 1 (Email and the opt-in) and Step 2 (Name). The Form, Thank you, Error and Closed switcher sits beside it.
+  - `GET /api/admin/forms/:id` returns `layout` and `publishedLayout`. Both are null on the two existing forms until someone lays them out; reads build the layout from the fields.
