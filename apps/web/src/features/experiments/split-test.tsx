@@ -26,6 +26,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { markBlock, PreviewMarks } from "../site/kit/preview-marks";
 import { experimentOptions, experimentsOptions } from "./queries";
 
 /** experimentId → the variant key this visitor sees. */
@@ -46,16 +47,21 @@ export const SplitArm: UserComponent<{ children?: ReactNode }> = ({
   children,
 }) => {
   const {
+    id,
     connectors: { connect },
     empty,
   } = useNode((node) => ({ empty: node.data.nodes.length === 0 }));
   const { enabled } = useEditor((state) => ({
     enabled: state.options.enabled,
   }));
+  // A test preview on the live site marks the arm shown (PRD 84).
+  const marks = useContext(PreviewMarks);
   return (
     <div
       ref={(element) => {
-        if (element && enabled) connect(element);
+        if (!element) return;
+        if (enabled) connect(element);
+        else markBlock(element, id, marks);
       }}
       data-block="split-arm"
     >

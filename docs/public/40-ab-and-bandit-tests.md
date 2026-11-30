@@ -34,6 +34,14 @@ A goal is one to five events from the analytics registry, counted when any or al
 
 Visitors are assigned before the page renders, so the control never flashes. The assignment lives in a first-party cookie with no personal data. Bots get the control and aren't counted. Admins are never counted; they preview any variant by adding `?experiment=<id>&variant=<key>` to the page address.
 
+## See a test on the page
+
+Signed in as an admin, any page with a test on it (running, paused or still a draft, including a section test in the site header or footer) shows a bar at the bottom of the screen. It names the test and lists its variants; choose one and the page swaps to it in place. The address changes too, so a reload keeps it and you can send the link to a colleague who's an admin.
+
+The blocks the variant changes are outlined for a moment and the first one scrolls into view. **Change 1/3** steps to the next one. On Control the bar outlines where the test makes its changes instead, so you can see what's being tested before you flip. With more than one test on the page, the arrows move between them.
+
+With the bar focused, the left and right arrow keys move between variants and Escape goes back to what visitors see. Visitors never get the bar, and previewing never counts anyone.
+
 ## Split or bandit
 
 - **Split** sends traffic at random by the weights you set. Use it when you want a clean comparison.

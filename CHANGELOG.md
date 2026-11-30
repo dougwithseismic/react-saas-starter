@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+### Step through a page's tests on the live site (PRD 84) · New
+- Signed in as an admin, a page with an A/B test on it shows a bar at the bottom: the test's
+  name and its variants. Choose one and the page swaps to it in place, with an address you can
+  reload or share with another admin.
+- The blocks a variant changes are outlined for a moment and the first scrolls into view; the
+  Change button steps through the rest. On Control it shows where the test makes its changes.
+- Drafts and paused tests show too, labelled, and the arrows move between tests when a page
+  has more than one, including section tests in the site header and footer.
+- The arrow keys switch variants and Escape goes back to what visitors see. Visitors never get
+  the bar, and previewing never counts anyone.
+- Try it: open any page with a test on it while signed in. Guide: /docs/ab-and-bandit-tests
+
 ### Pop up signups, offers and notices as modals, drawers and banners (PRD 79, part C) · New
 - Build an overlay in the page editor like any page: a modal in the middle of the screen, a
   drawer from the side or bottom, or a banner across the top or bottom. Start from a newsletter

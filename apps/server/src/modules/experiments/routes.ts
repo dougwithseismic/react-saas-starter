@@ -21,6 +21,8 @@ import {
   experimentVariantContentSchema,
   growthOpportunitiesSchema,
   opensAdmin,
+  pageExperimentListSchema,
+  pageSlugSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -205,6 +207,32 @@ export function experimentRoutes(
           { experiments: await experiments.list(c.req.valid("query").pageId) },
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/experiments/on-page",
+        tags,
+        security: signedIn,
+        request: {
+          query: z.object({ slug: pageSlugSchema }),
+        },
+        responses: {
+          200: {
+            description:
+              "The running, paused and draft tests on a page, and section tests in the site's header and footer, with each variant's name and a page test's content, for the preview bar on the live site (PRD 84)",
+            content: json(pageExperimentListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(
+          { experiments: await experiments.onPage(c.req.valid("query").slug) },
+          200,
+        );
+      },
     )
     .openapi(
       createRoute({

@@ -1,0 +1,44 @@
+/*
+ * Test preview marks on the live site (PRD 84), loaded with the preview bar,
+ * so only admins get them. A block a variant changes is outlined for a
+ * moment when the variant shows, and again when "Next change" reaches it.
+ */
+[data-preview-change] {
+  --preview-mark: #f59e0b;
+}
+[data-preview-change="added"] {
+  --preview-mark: #22c55e;
+}
+[data-preview-change="moved"] {
+  --preview-mark: #3b82f6;
+}
+[data-preview-change="tested"] {
+  --preview-mark: #a855f7;
+}
+
+:root[data-preview-flash] [data-preview-change],
+[data-preview-change][data-preview-focus] {
+  outline: 2px solid var(--preview-mark);
+  outline-offset: -2px;
+  animation: preview-mark 2.4s ease-out forwards;
+}
+[data-preview-change][data-preview-focus] {
+  outline-width: 3px;
+}
+
+@keyframes preview-mark {
+  0%,
+  75% {
+    outline-color: var(--preview-mark);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-preview-flash] [data-preview-change],
+  [data-preview-change][data-preview-focus] {
+    animation: none;
+  }
+}

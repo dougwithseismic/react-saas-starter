@@ -276,6 +276,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
       ["POST", "/api/admin/experiments/missing/apply"],
       ["POST", "/api/admin/experiments/missing/duplicate"],
       ["GET", "/api/admin/experiments/dashboard"],
+      ["GET", "/api/admin/experiments/on-page?slug=landing"],
     ];
     for (const [method, path, body] of checks) {
       assert.equal((await call(method, path, { body })).status, 401, path);
@@ -1074,6 +1075,82 @@ test("experiments assign visitors, count goals, report and apply winners", {
         ["c", "Shorter", 25],
         ["d", "Proof", 25],
       ],
+    );
+    // The live site's preview bar lists a page's unfinished tests (PRD 84),
+    // newest first, with a page test's variant trees and no block arms.
+    type OnPage = {
+      experiments: {
+        id: string;
+        name: string;
+        kind: string;
+        status: string;
+        variants: { key: string; name: string; content: unknown }[];
+      }[];
+    };
+    const onPage = async (slug: string) => {
+      const response = await call(
+        "GET",
+        `/api/admin/experiments/on-page?slug=${slug}`,
+        { cookie: admin.cookie },
+      );
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      return (await ok<OnPage>(response)).experiments;
+    };
+    const ours = new Set([block.id, written.id, headline.id]);
+    assert.deepEqual(
+      (await onPage(blockPage.slug))
+        .filter((item) => ours.has(item.id))
+        .map(({ id, kind, status, variants }) => ({
+          id,
+          kind,
+          status,
+          variants: variants.map((v) => [v.key, v.name, v.content]),
+        })),
+      [
+        {
+          id: written.id,
+          kind: "block",
+          status: "draft",
+          variants: [
+            ["a", "Control", null],
+            ["b", "Price first", null],
+            ["c", "Shorter", null],
+            ["d", "Proof", null],
+          ],
+        },
+        {
+          id: block.id,
+          kind: "block",
+          status: "draft",
+          variants: [
+            ["a", "Control", null],
+            ["b", "Variant B", null],
+          ],
+        },
+      ],
+    );
+    // A finished test is left out; a page test's control has no tree.
+    const landingTests = await onPage(landing.slug);
+    assert.ok(!landingTests.some((item) => item.id === headline.id));
+    const draftRival = landingTests.find((item) => item.id === rival.id);
+    assert.equal(draftRival?.status, "draft");
+    assert.equal(draftRival?.variants[0]?.content, null);
+    assert.deepEqual(
+      draftRival?.variants[1]?.content,
+      rival.variants[1]?.content,
+    );
+    assert.ok(draftRival?.variants[1]?.content);
+    assert.equal(
+      (
+        await call(
+          "GET",
+          "/api/admin/experiments/on-page?slug=Not%20a%20slug",
+          {
+            cookie: admin.cookie,
+          },
+        )
+      ).status,
+      400,
     );
     const pageArms = await call("POST", "/api/admin/experiments", {
       cookie: admin.cookie,

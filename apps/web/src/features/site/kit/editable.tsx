@@ -37,6 +37,7 @@ import {
   useEditing,
   useInViewRef,
 } from "./motion";
+import { markBlock, PreviewMarks } from "./preview-marks";
 import { mergeRefs } from "./refs";
 
 export { Line, Reveal, useEditing, useInViewRef } from "./motion";
@@ -105,17 +106,24 @@ export function useBlockProp<T>(path: string) {
   ] as const;
 }
 
-/** Connects a section's root element to the editor (select, hover, drag). */
+/**
+ * Connects a section's root element to the editor (select, hover, drag). On
+ * the live site it carries the block's mark while a test is previewed.
+ */
 export function useBlockRoot<T extends HTMLElement>() {
   const {
+    id,
     connectors: { connect, drag },
   } = useNode();
   const enabled = useEditing();
+  const marks = useContext(PreviewMarks);
   return useCallback(
     (element: T | null) => {
-      if (element && enabled) connect(drag(element));
+      if (!element) return;
+      if (enabled) connect(drag(element));
+      else markBlock(element, id, marks);
     },
-    [connect, drag, enabled],
+    [connect, drag, enabled, id, marks],
   );
 }
 
