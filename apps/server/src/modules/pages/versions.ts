@@ -1,0 +1,316 @@
+/*
+ * Page versions (PRD 81, part A): every publish of a page keeps what
+ * visitors saw from then on, numbered per page, with a line saying what
+ * changed since the version before. A version restores into the draft,
+ * never straight to live, and the last `pageVersionLimits.keep` per page
+ * are kept. Agents never publish, so every version is a person's publish
+ * (or the site template's install).
+ */
+import {
+  isEmptyDiff,
+  type PageVersion,
+  type PageVersionChanges,
+  type PageVersionList,
+  type PageVersionRestore,
+  type PageVersionSummary,
+  pageUpdateSchema,
+  pageVersionDiff,
+  pageVersionLimits,
+  versionChanges,
+  versionSettings,
+  versionSummary,
+} from "@repo/contracts";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  gt,
+  inArray,
+  schema,
+  sql,
+  type Transaction,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { Pages } from "./service.js";
+
+type Snapshot = NonNullable<typeof schema.pages.$inferSelect.published>;
+const { pages, pageVersions, user } = schema;
+
+const noChanges = { added: 0, changed: 0, removed: 0, moved: 0, fields: [] };
+const firstPublish: PageVersionChanges = { ...noChanges, first: true };
+
+/** A version row to insert, with a fresh id. */
+const versionRow = (row: Omit<typeof pageVersions.$inferInsert, "id">) => ({
+  id: crypto.randomUUID(),
+  ...row,
+});
+
+/**
+ * Keeps a publish as the page's next version, inside the publish's
+ * transaction, which holds the page's row. `page` is the row before
+ * publishing. A page live from before history began keeps that copy as
+ * the version before, so the first restore point is what visitors saw.
+ * Publishing a live page again with nothing changed adds no version.
+ */
+export async function recordVersion(
+  tx: Transaction,
+  page: {
+    id: string;
+    slug: string;
+    published: Snapshot | null;
+    publishedAt: Date | null;
+  },
+  published: Snapshot,
+  { actorId, at }: { actorId: string; at: Date },
+) {
+  const [newest] = await tx
+    .select({ number: pageVersions.number })
+    .from(pageVersions)
+    .where(eq(pageVersions.pageId, page.id))
+    .orderBy(desc(pageVersions.number))
+    .limit(1);
+  let number = newest?.number ?? 0;
+  // What visitors saw until now, or, for a page published again after
+  // being taken down, its last version.
+  let previous = page.published;
+  if (page.published && !newest) {
+    number = 1;
+    await tx.insert(pageVersions).values(
+      versionRow({
+        pageId: page.id,
+        number,
+        slug: page.slug,
+        snapshot: page.published,
+        changes: { ...noChanges, baseline: true },
+        publishedBy: null,
+        createdAt: page.publishedAt ?? at,
+      }),
+    );
+  } else if (!page.published && newest) {
+    const [last] = await tx
+      .select({ snapshot: pageVersions.snapshot })
+      .from(pageVersions)
+      .where(
+        and(
+          eq(pageVersions.pageId, page.id),
+          eq(pageVersions.number, newest.number),
+        ),
+      );
+    previous = last?.snapshot ?? null;
+  }
+  const diff = previous ? pageVersionDiff(previous, published) : null;
+  if (page.published && diff && isEmptyDiff(diff)) return;
+  await tx.insert(pageVersions).values(
+    versionRow({
+      pageId: page.id,
+      number: number + 1,
+      slug: page.slug,
+      snapshot: published,
+      changes: diff ? versionChanges(diff) : firstPublish,
+      publishedBy: actorId,
+      createdAt: at,
+    }),
+  );
+}
+
+/** First versions of pages published as they were created (the site template). */
+export async function recordFirstVersions(
+  tx: Transaction,
+  rows: { id: string; slug: string; published: Snapshot | null }[],
+  { actorId, at }: { actorId: string; at: Date },
+) {
+  const published = rows.filter(
+    (row): row is typeof row & { published: Snapshot } => !!row.published,
+  );
+  if (!published.length) return;
+  await tx.insert(pageVersions).values(
+    published.map((row) =>
+      versionRow({
+        pageId: row.id,
+        number: 1,
+        slug: row.slug,
+        snapshot: row.published,
+        changes: firstPublish,
+        publishedBy: actorId,
+        createdAt: at,
+      }),
+    ),
+  );
+}
+
+const pruneJob = "page-versions.prune";
+const week = 7 * 24 * 60 * 60_000;
+
+/**
+ * Drops each page's versions beyond the newest `keep`, at most once a
+ * week across servers: the run is claimed first, so a second call (or
+ * another server) within the week does nothing and returns null. The claim
+ * and the delete are one transaction, so a failed delete gives the week
+ * back and the next check retries.
+ */
+export async function prunePageVersions(db: Database, at = new Date()) {
+  return db.transaction(async (tx) => {
+    const claimed = await tx
+      .insert(schema.jobRuns)
+      .values({ name: pruneJob, lastRunAt: at })
+      .onConflictDoUpdate({
+        target: schema.jobRuns.name,
+        set: { lastRunAt: at },
+        setWhere: sql`${schema.jobRuns.lastRunAt} < ${new Date(at.getTime() - week).toISOString()}`,
+      })
+      .returning({ name: schema.jobRuns.name });
+    if (!claimed.length) return null;
+    const ranked = tx
+      .select({
+        id: pageVersions.id,
+        rank: sql<number>`row_number() over (partition by ${pageVersions.pageId} order by ${pageVersions.number} desc)`.as(
+          "rank",
+        ),
+      })
+      .from(pageVersions)
+      .as("ranked");
+    const gone = await tx
+      .delete(pageVersions)
+      .where(
+        inArray(
+          pageVersions.id,
+          tx
+            .select({ id: ranked.id })
+            .from(ranked)
+            .where(gt(ranked.rank, pageVersionLimits.keep)),
+        ),
+      )
+      .returning({ id: pageVersions.id });
+    return gone.length;
+  });
+}
+
+const notFound = () =>
+  new HTTPException(404, { message: "That version doesn't exist any more" });
+
+/** What the list shows of a version: not its content. */
+const listed = {
+  id: pageVersions.id,
+  number: pageVersions.number,
+  slug: pageVersions.slug,
+  changes: pageVersions.changes,
+  createdAt: pageVersions.createdAt,
+  publishedById: pageVersions.publishedBy,
+  publishedByName: user.name,
+};
+type Listed = {
+  id: string;
+  number: number;
+  slug: string;
+  changes: PageVersionChanges;
+  createdAt: Date;
+  publishedById: string | null;
+  publishedByName: string | null;
+};
+
+function summary(row: Listed): Omit<PageVersionSummary, "live"> {
+  return {
+    id: row.id,
+    number: row.number,
+    slug: row.slug,
+    createdAt: row.createdAt.toISOString(),
+    publishedBy:
+      row.publishedById && row.publishedByName !== null
+        ? { id: row.publishedById, name: row.publishedByName }
+        : null,
+    changes: row.changes,
+    summary: versionSummary(row.changes),
+  };
+}
+
+export function createPageVersions(
+  db: Database,
+  pagesService: Pick<Pages, "update">,
+) {
+  async function find(pageId: string, versionId: string) {
+    const [row] = await db
+      .select({ ...listed, snapshot: pageVersions.snapshot })
+      .from(pageVersions)
+      .leftJoin(user, eq(user.id, pageVersions.publishedBy))
+      .where(
+        and(eq(pageVersions.pageId, pageId), eq(pageVersions.id, versionId)),
+      );
+    if (!row) throw notFound();
+    return row;
+  }
+
+  return {
+    /**
+     * The page's versions, newest first, without their content. The newest
+     * is what visitors see, unless the page has been taken down since.
+     */
+    async list(pageId: string): Promise<PageVersionList> {
+      const [[page], rows] = await Promise.all([
+        db
+          .select({ publishedAt: pages.publishedAt })
+          .from(pages)
+          .where(eq(pages.id, pageId)),
+        db
+          .select(listed)
+          .from(pageVersions)
+          .leftJoin(user, eq(user.id, pageVersions.publishedBy))
+          .where(eq(pageVersions.pageId, pageId))
+          .orderBy(desc(pageVersions.number))
+          .limit(pageVersionLimits.keep),
+      ]);
+      if (!page)
+        throw new HTTPException(404, { message: "That page doesn't exist" });
+      const live = page.publishedAt ? rows[0]?.number : undefined;
+      return {
+        versions: rows.map((row) => ({
+          ...summary(row),
+          live: row.number === live,
+        })),
+        keep: pageVersionLimits.keep,
+      };
+    },
+    /** One version with what visitors saw, for its preview. */
+    async get(pageId: string, versionId: string): Promise<PageVersion> {
+      const row = await find(pageId, versionId);
+      const { snapshot } = row;
+      return {
+        ...summary(row),
+        title: snapshot.title,
+        description: snapshot.description,
+        content: snapshot.content,
+        ...versionSettings(snapshot),
+      };
+    },
+    /**
+     * Copies a version's content and settings into the draft, as a
+     * person's save: never its address, and never straight to live.
+     * Checked as a save is, so a version from before today's limits that
+     * no longer fits is refused rather than half restored.
+     */
+    async restore(
+      actorId: string,
+      pageId: string,
+      versionId: string,
+      { baseUpdatedAt }: PageVersionRestore,
+    ) {
+      const row = await find(pageId, versionId);
+      const { snapshot } = row;
+      const parsed = pageUpdateSchema.safeParse({
+        title: snapshot.title,
+        description: snapshot.description,
+        content: snapshot.content,
+        ...versionSettings(snapshot),
+        baseUpdatedAt,
+      });
+      if (!parsed.success)
+        throw new HTTPException(409, {
+          message: `Version ${row.number} can't be restored: ${parsed.error.issues[0]?.message ?? "it no longer passes the page's checks"}.`,
+        });
+      return pagesService.update(actorId, pageId, parsed.data, {
+        byPerson: true,
+      });
+    },
+  };
+}
+export type PageVersions = ReturnType<typeof createPageVersions>;

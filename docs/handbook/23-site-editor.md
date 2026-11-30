@@ -19,6 +19,8 @@ Admins can:
 - put a password on a page or a whole folder of pages;
 - edit a page in the full-window editor, or in place on the live page;
 - keep working on a draft while visitors see the last published version;
+- look back through every publish of a page, compare one with the draft or the live page, and
+  restore it into the draft;
 - translate a page into the site's other languages and publish each one at `/<lang>/…`.
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
@@ -45,6 +47,54 @@ the page:
 draft. `publish` copies the draft into `published`. `unpublish` sets `published` to `null`.
 Later draft edits stay hidden until the next publish. The admin list shows Draft, Published, and
 Edited (published with unpublished changes).
+
+**Versions (PRD 81, part A)** (`modules/pages/versions.ts`, table `page_versions`, migration
+`0055_page-versions.sql`). Every publish stores a version: the published copy (content, title,
+description, head code, share image and the two search settings), the address it had, who
+published it and when, numbered per page. `publish` locks the page row, copies the draft and calls
+`recordVersion` in the same transaction, so numbers never clash; installing the template records
+each new page's first version. The header, footer and not-found page are versioned like any
+page. Translations aren't, and styles and components have no versions yet (there are none to
+version).
+
+- A page that was live before history began gets version 1 from its live copy (by nobody, at its
+  last publish) the next time it's published, so the old copy can always be restored. Publishing a
+  live page again with nothing changed stores nothing; publishing after an unpublish always does.
+- What changed is worked out on the server when the version is stored (`pageVersionDiff` and
+  `versionChanges` in `packages/contracts/src/page-versions.ts`) and kept as counts plus the
+  fields that changed; `versionSummary` turns them into "Changed 3 blocks, title". Blocks are
+  matched by id: changed means its type, props, layer name or hidden flag differ (key order
+  ignored, `sameTree`); moved means a new parent or a new place among the siblings both sides
+  keep (`movedItems`, both in `packages/contracts/src/tree-diff.ts`, shared with split tests); a
+  block inside an added or removed one isn't counted again.
+- Routes (`version-routes.ts`, all `requireAdmin`): `GET /api/admin/pages/{pageId}/versions`
+  lists summaries only (no title or content), newest first, with `live` on the one visitors see
+  and `keep`; `GET …/versions/{versionId}` returns one version with its title, content and
+  settings (which one is live comes from the list); `POST
+  …/versions/{versionId}/restore` (audited as `page.version_restored`, with the version id)
+  writes the version into the draft through `pages.update`, so it takes `baseUpdatedAt` (409
+  CONFLICT when the draft changed since) and today's checks (409 with the reason when the old
+  copy no longer passes). It never touches the live copy or the address.
+- Retention: the newest 100 per page (`pageVersionLimits.keep`). `prunePageVersions` claims
+  `page-versions.prune` in `job_runs` once a week (the server checks hourly) in the same
+  transaction as the delete, so a failed run gives the week back and the next check retries; it
+  logs how many it deleted. Deleting a page deletes its versions (cascade).
+- History (`features/admin/page-history.tsx`, `PageHistoryDialog`) opens from the editor's top
+  bar (not for a variant or translation) and from a page's inspector in Admin → Pages
+  (`PageHistorySection`, the latest three). Its state is in the URL (`pageHistorySearch`:
+  `history`, `version`, `against=live`, `device=tablet|phone`). The list groups versions by day;
+  arrow keys move through it and the next version's content is prefetched. The previews
+  (`page-history-preview.tsx`, a lazy chunk) render both sides as the canvas does, inert, scaled
+  to fit at the editor's widths (`features/editor/viewports.ts`: 1440, 810 or 390) in one
+  scroller, and tag each block's element (`data-version-node`, `data-version-change`);
+  `styles.css` outlines changes (added green, removed red, changed amber, moved dashed blue). A
+  copy with a block this build no longer has says so in its pane (an error boundary) instead of
+  breaking the page, and a side that fails to load shows the error with Try again. The changes list beside them (a popover on narrower
+  screens) shows each changed setting before and after and each changed block; clicking one
+  scrolls to it. Restore is off when the draft already matches; in the editor it saves the canvas
+  and settings first and puts the restored draft on the canvas. Its toast offers Undo, which
+  saves the canvas too, then the previous draft back with the restored draft's `updatedAt`, so
+  it's refused if the draft changed again (edits made since are kept, never raced).
 
 **Addresses.** A page lives at `/<slug>`. The page with slug `home` is `/`. Slugs are lowercase
 words joined by single hyphens, up to four parts split by `/` (`pageSlugSchema` in
@@ -515,7 +565,9 @@ its first use in the site template.
   and step with the arrow keys (Shift for ten);
 - inserting: drag onto the canvas, or click to add into the selected container (sections go
   after the selected section; loose layers go into the last section);
-- keys: ⌘Z / ⇧⌘Z undo and redo, ⌫ deletes, Escape selects the parent, ⌘S saves now;
+- keys: ⌘Z / ⇧⌘Z undo and redo, ⌫ deletes, Escape selects the parent, ⌘S saves now (none of
+  them while focus is in a dialog);
+- History (PRD 81) opens the page's versions over the editor;
 - Publish saves, then calls `POST /api/admin/pages/{id}/publish`.
 
 Selection outlines are drawn in screen space by `RenderNode` in `features/editor/overlay.tsx`.
@@ -732,11 +784,12 @@ translate like any page here.
 - `packages/contracts/src/site-template/`: the template pages, `build.ts` (`BlockSpec`, `Preset`, `expand`, `buildContent`), `sitemap`.
 - `packages/contracts/src/plan-facts.ts`: `resolvePlanTokens`, `hasPlanTokens`, `planLines`, `pricingCardPlan`, `pricingBindings`, `livePlanProps` (plan facts filled in from `billing.ts`).
 - `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `info-kit.ts` (tree builders; `info-kit.ts` holds the about, legal and 404 presets' shared heading, pastels and icon tiles), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
-- `packages/db/src/schema/pages.ts`: the `pages`, `page_folder_passwords` and `page_templates` tables.
+- `packages/db/src/schema/pages.ts`: the `pages`, `page_folder_passwords`, `page_templates` and `page_versions` tables.
 - `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public), `/api/admin/pages/*` and `/api/admin/page-folders/password` (admin).
 - `apps/server/src/modules/pages/service.ts`: list, create, update, publish, unpublish, remove, `bulk`, `move`, `site`, `installTemplate`, `setPassword`, `setFolderPassword`, `unlock`, `gate`, `gateFor` (own or folder password, with the folder cache), `address` (a public path to its slug and language).
 - `apps/server/src/modules/pages/gate.ts`: the password check, `locks` (shared by `site` and personalisation), the page and folder cookies and `pageAccess` (`allows`, `mayAllow`, `admit`).
 - `apps/server/src/modules/pages/templates.ts` (`createPageTemplates`) and `template-routes.ts` (`/api/admin/page-templates/*`); `apps/web/src/features/admin/page-templates.tsx` (`SaveTemplateDialog`, `TemplatePicker`, `ManageTemplatesDialog`).
+- `packages/contracts/src/page-versions.ts`: `pageVersionLimits`, `versionFields`, `versionFieldValue`, `pageVersionDiff`, `versionChanges`, `versionSummary` and the version DTOs; `apps/server/src/modules/pages/versions.ts` (`recordVersion`, `recordFirstVersions`, `prunePageVersions`, `createPageVersions`) and `version-routes.ts` (`/api/admin/pages/{pageId}/versions/*`); `apps/web/src/features/admin/page-history.tsx` (`PageHistoryDialog`, `PageHistorySection`) and `page-history-preview.tsx` (the lazy previews); `pageHistorySearch` in `features/admin/search.ts`.
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
@@ -947,6 +1000,10 @@ handbook 32).
   that ask for that folder's password.
 - A template never holds a page's address, password or share image, and the header, footer and
   not-found page are in no folder and can't be templates.
+- Only publishing (and installing the template) stores a version. Restoring writes the draft
+  only, never the live copy or the address, through `pages.update` so it gets the same checks.
+  Versions are admin only and never served to visitors. Keep versions out of agent tools until
+  agents can publish.
 - Every admin page route goes through `requireAdmin`. On-page editing appears only after the
   server answers an admin request; the client role alone is not enough.
 - A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
@@ -997,6 +1054,9 @@ pnpm --filter @repo/server exec tsx --test tests/unit/changelog.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/admin.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-passwords.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-folder-passwords.test.ts tests/integration/page-templates.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-versions.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/page-versions.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/page-versions.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-passwords.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-folders.spec.ts
 pnpm --filter @repo/web exec vitest run tests/page-folders.test.ts
@@ -1088,6 +1148,18 @@ pnpm --filter @repo/server site:reset
   (`passwordChanges`, `deleteWarning`) and two cases in
   `apps/web/tests/e2e/page-folders.spec.ts` (a folder password set, shown and removed; save as
   template, start a page from one, rename and delete; desktop and mobile).
+
+- Versions (PRD 81, part A): `apps/server/tests/integration/page-versions.test.ts` (admin only,
+  first publish, no version for a no-op republish, summaries, one version's content, another
+  page's version refused, a stale restore refused, restore into the draft with the address and
+  live copy unchanged and an audit row, publishing it as the next version, a pre-history
+  baseline, the header, pruning to 100 and running once a week, deleting with the page),
+  `tests/unit/page-versions.test.ts` (the diff: key order, changed, added, removed, hidden,
+  renamed, reordered, moved into a container, a new section counted once; field defaults and the
+  summary wording) and `apps/web/tests/e2e/page-versions.spec.ts` (the editor's history, a
+  version against the draft with its blocks marked and settings listed, against live, restore
+  and Undo; Admin → Pages' recent versions, the dialog in the URL and arrow keys; desktop and
+  mobile).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

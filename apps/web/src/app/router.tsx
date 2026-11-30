@@ -126,6 +126,7 @@ import {
   integrationsSearch,
   mediaSearch,
   newExperimentSearch,
+  pagesSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
 import {
@@ -634,7 +635,7 @@ const adminPages = createRoute({
   getParentRoute: () => adminRoute,
   path: "pages",
   component: AdminPagesPage,
-  validateSearch: (search) => adminListSearch.parse(search),
+  validateSearch: (search) => pagesSearch.parse(search),
 });
 const adminSite = createRoute({
   getParentRoute: () => adminRoute,

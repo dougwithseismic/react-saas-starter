@@ -17,6 +17,8 @@ import {
   pageTemplateListSchema,
   pageTranslationListSchema,
   pageTranslationSchema,
+  pageVersionListSchema,
+  pageVersionSchema,
   setupChecklistSchema,
   siteCodeSchema,
   siteConsentSchema,
@@ -158,6 +160,32 @@ export const pageOptions = (id: string) =>
     queryKey: [...pagesKey, id],
     queryFn: ({ signal }) =>
       api(`/api/admin/pages/${encodeURIComponent(id)}`, pageSchema, signal),
+  });
+
+/** A page's versions, newest first, without content (PRD 81, part A). */
+export const pageVersionsPath = (pageId: string) =>
+  `/api/admin/pages/${encodeURIComponent(pageId)}/versions`;
+export const pageVersionsOptions = (pageId: string) =>
+  queryOptions({
+    queryKey: [...pagesKey, pageId, "versions"],
+    queryFn: ({ signal }) =>
+      api(pageVersionsPath(pageId), pageVersionListSchema, signal),
+  });
+/**
+ * One version with its content, loaded as it's opened. Kept apart from the
+ * pages' keys: what a version holds never changes, so refreshing the pages
+ * (as a publish does) leaves it be.
+ */
+export const pageVersionOptions = (pageId: string, versionId: string) =>
+  queryOptions({
+    queryKey: ["page-versions", pageId, versionId],
+    queryFn: ({ signal }) =>
+      api(
+        `${pageVersionsPath(pageId)}/${encodeURIComponent(versionId)}`,
+        pageVersionSchema,
+        signal,
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
   });
 
 /** Pages saved to start new pages from (PRD 80, part H). */

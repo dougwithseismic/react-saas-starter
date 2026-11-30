@@ -27,6 +27,14 @@ export function isTyping(target: EventTarget | null) {
   );
 }
 
+/** In a dialog, menu or list box: its keys aren't the canvas's shortcuts. */
+export function inOverlay(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    !!target.closest("[role=dialog], [role=menu], [role=listbox]")
+  );
+}
+
 // The draft's updatedAt each page was last loaded or saved at in this tab.
 // Autosave sends it, so a stale tab can't overwrite a draft that changed
 // elsewhere (an agent's split test); the server answers CONFLICT instead.
@@ -167,15 +175,17 @@ export function useAutosave(
 
   /**
    * Puts a draft saved elsewhere on the canvas and saves on top of it from
-   * now on: an accepted agent edit (PRD 58), or the draft after a reload.
+   * now on: an accepted agent edit (PRD 58), the draft after a reload, or a
+   * restored version (PRD 81). `content` is what the canvas loads, when it
+   * differs from the draft as saved (upgraded to today's blocks).
    */
   const adopt = useCallback(
-    (latest: Page) => {
+    (latest: Page, content = latest.content) => {
       clearTimeout(timer.current);
       noteDraft(latest);
       queryClient.setQueryData(pageOptions(page.id).queryKey, latest);
       conflict.current = false;
-      actions.deserialize(JSON.stringify(latest.content));
+      actions.deserialize(JSON.stringify(content));
       baseline.current = query.serialize();
       setError(null);
       setState("saved");

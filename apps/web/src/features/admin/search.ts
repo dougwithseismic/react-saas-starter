@@ -39,6 +39,26 @@ export const adminListSearch = z.object({
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
 
+// A page's history (PRD 81, part A), in Admin → Pages and the editor: open,
+// the version shown, what it's compared with (the draft, unless "live") and
+// the width both are shown at (desktop, unless set).
+export const pageHistorySearch = z.object({
+  history: z.boolean().optional().catch(undefined),
+  version: z.string().max(200).optional().catch(undefined),
+  against: z.enum(["live"]).optional().catch(undefined),
+  device: z.enum(["tablet", "phone"]).optional().catch(undefined),
+});
+export type PageHistorySearch = z.infer<typeof pageHistorySearch>;
+/** Merged into the URL's search to close the history. */
+export const closedHistory = {
+  history: undefined,
+  version: undefined,
+  against: undefined,
+  device: undefined,
+} satisfies Record<keyof PageHistorySearch, undefined>;
+export const pagesSearch = adminListSearch.extend(pageHistorySearch.shape);
+export type PagesSearch = z.infer<typeof pagesSearch>;
+
 // Admin → Audit filters by action, by what was changed and by who changed
 // it, so a user's inspector can link straight to their history.
 export const auditSearch = adminListSearch.extend({

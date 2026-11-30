@@ -445,4 +445,43 @@
     border-radius: 4px;
     background: var(--fr-tint-dimmed);
   }
+
+  /* Page history (PRD 81): each block that differs, outlined in its change's
+     colour at 2px on screen however far the preview is scaled down. */
+  .version-preview [data-version-change] {
+    --version-mark: var(--fr-warning);
+    outline: calc(2px / var(--version-scale, 1)) solid var(--version-mark);
+    outline-offset: calc(-2px / var(--version-scale, 1));
+  }
+  .version-preview [data-version-change="added"] {
+    --version-mark: var(--fr-success);
+  }
+  .version-preview [data-version-change="removed"] {
+    --version-mark: var(--fr-destructive);
+  }
+  .version-preview [data-version-change="moved"] {
+    --version-mark: var(--fr-tint);
+    outline-style: dashed;
+  }
+  /* A block picked in the list of changes. */
+  .version-preview [data-version-focus] {
+    animation: version-focus 1.6s ease-out;
+  }
+  @keyframes version-focus {
+    0%,
+    40% {
+      box-shadow: 0 0 0 calc(8px / var(--version-scale, 1))
+        color-mix(in srgb, var(--version-mark, var(--fr-tint)) 35%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .version-preview [data-version-focus] {
+      animation: none;
+      box-shadow: 0 0 0 calc(8px / var(--version-scale, 1))
+        color-mix(in srgb, var(--version-mark, var(--fr-tint)) 35%, transparent);
+    }
+  }
 }

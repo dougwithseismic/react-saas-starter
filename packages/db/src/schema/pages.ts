@@ -7,6 +7,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
@@ -172,6 +173,44 @@ export const pageTemplates = pgTable(
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
   (t) => [index("page_templates_created_idx").on(t.createdAt)],
+);
+
+// Every publish of a page (PRD 81, part A): what visitors saw from then on,
+// numbered per page. `snapshot` is the published copy as it was; `changes`
+// is what moved since the version before, worked out on publish. Restoring
+// copies a snapshot into the draft, never straight to live. The last 100 per
+// page are kept; the weekly prune drops older ones.
+export const pageVersions = pgTable(
+  "page_versions",
+  {
+    id: text("id").primaryKey(),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    // The page's address when published; restoring leaves the address alone.
+    slug: text("slug").notNull(),
+    snapshot: jsonb("snapshot")
+      .$type<NonNullable<typeof pages.$inferSelect.published>>()
+      .notNull(),
+    changes: jsonb("changes")
+      .$type<{
+        added: number;
+        changed: number;
+        removed: number;
+        moved: number;
+        fields: string[];
+        // The page's first publish, or the live copy from before history.
+        first?: true;
+        baseline?: true;
+      }>()
+      .notNull(),
+    publishedBy: text("published_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("page_versions_page_number_idx").on(t.pageId, t.number)],
 );
 
 // Old addresses of published pages (PRD 33). Pointing at the page rather

@@ -34,7 +34,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { type DragEvent, useEffect, useState } from "react";
-import { isTyping } from "../../editor/autosave";
+import { inOverlay, isTyping } from "../../editor/autosave";
 import { FormRenderer } from "../renderer";
 import {
   addStep,
@@ -541,13 +541,7 @@ export function Builder({
   // Delete, duplicate and nudge the selected field from the keyboard.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (
-        isTyping(event.target) ||
-        (event.target as HTMLElement | null)?.closest(
-          "[role=dialog], [role=menu], [role=listbox]",
-        )
-      )
-        return;
+      if (isTyping(event.target) || inOverlay(event.target)) return;
       if (!field) {
         if (event.key === "Escape") onSelect(null);
         return;
