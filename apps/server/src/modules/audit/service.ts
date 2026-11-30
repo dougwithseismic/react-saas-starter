@@ -4,7 +4,9 @@ import {
   type AuditEntry,
   type AuditListQuery,
   type AuditTargetType,
+  type AutomationRecipe,
   auditActionLabel,
+  automationRecipes,
   toCsv,
   type WorkspaceAuditEntry,
   type WorkspaceAuditQuery,
@@ -182,6 +184,14 @@ export function createAudit(
       }
       case "agent_tool":
         return { label: id, state: {} };
+      // Automations (PRD 82, part A): the recipe's name.
+      case "automation":
+        return id in automationRecipes
+          ? {
+              label: automationRecipes[id as AutomationRecipe].label,
+              state: {},
+            }
+          : null;
       // Outbound webhooks (PRD 67): the description, or the address's host.
       case "webhook": {
         const [row] = await db

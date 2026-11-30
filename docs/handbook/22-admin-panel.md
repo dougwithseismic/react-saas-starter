@@ -14,6 +14,8 @@ place an admin can:
   experiments);
 - see what's set up and what's left (Admin → Setup, below);
 - get a Slack or webhook message when something needs them (Admin → Alerts, below);
+- get a weekly report and a note on every publish by email, Slack or webhook (Admin →
+  Automations, see [Automations](automations));
 - send product events to Zapier, Make or their own server (Admin → Integrations, see
   [Outbound webhooks](webhooks));
 - search users, see their organisations and sessions, and make another user an admin;
@@ -328,7 +330,8 @@ Drizzle renders unqualified columns in single-table selects.
 current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
 Overlays, Media, Forms, Answers, Experiments), Growth (Analytics, Audience, Affiliates), Customers (Users,
-Organisations, Subscriptions) and Settings (Site settings, Integrations, Alerts, Agents, Audit),
+Organisations, Subscriptions) and Settings (Site settings, Integrations, Alerts, Automations,
+Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
 Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
 heading folds it away; the folded labels are a UI preference in the Zustand `ui-store`

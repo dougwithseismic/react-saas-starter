@@ -115,6 +115,7 @@ test("viewers see the admin panel but can't change anything", {
       "/api/admin/affiliates",
       "/api/admin/agent-tools",
       "/api/admin/handbook",
+      "/api/admin/automations",
     ])
       await status(await call("GET", path, viewer.cookie), 200);
 

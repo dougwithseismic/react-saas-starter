@@ -1,6 +1,7 @@
 import {
   auditActionSchema,
   auditTargetTypeSchema,
+  automationRecipeSchema,
   experimentSegmentSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
@@ -103,6 +104,11 @@ export const mediaSearch = adminListSearch.extend({
   view: z.enum(["grid", "list"]).optional().catch(undefined),
 });
 export type MediaSearch = z.infer<typeof mediaSearch>;
+
+// Admin → Automations (PRD 82): the recipe that's open.
+export const automationsSearch = z.object({
+  recipe: automationRecipeSchema.optional().catch(undefined),
+});
 
 // Admin → Integrations (PRD 67): the endpoint whose deliveries are open.
 export const integrationsSearch = z.object({

@@ -33,7 +33,10 @@ with every attempt (status code, time taken, error, the start of the response) a
 Any delivery can be sent again with Redeliver.
 
 This is separate from Admin → Alerts (see [Admin panel](admin-panel)), which posts moments that
-need an admin to one Slack or webhook address.
+need an admin to one Slack or webhook address. Admin → Automations (see [Automations](automations))
+can also send to one endpoint here, signed with its secret and these headers
+(`automation.weekly_report`, `automation.pages_published`). Those posts are tried once and logged
+in Automations' run log, not as deliveries here, and need no event ticked on the endpoint.
 
 ## How it works
 

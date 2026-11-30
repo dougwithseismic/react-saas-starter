@@ -44,6 +44,9 @@ const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
 const AdminAuditPage = lazy(() => import("../features/admin/audit"));
 const AdminSetupPage = lazy(() => import("../features/admin/setup"));
 const AdminAlertsPage = lazy(() => import("../features/admin/alerts"));
+const AdminAutomationsPage = lazy(
+  () => import("../features/admin/automations"),
+);
 const AdminMediaPage = lazy(() => import("../features/media/library"));
 const AdminIntegrationsPage = lazy(
   () => import("../features/admin/integrations"),
@@ -121,6 +124,7 @@ import {
   adminListSearch,
   affiliateAdminSearch,
   auditSearch,
+  automationsSearch,
   compareSearch,
   docsSearch,
   experimentListSearch,
@@ -744,6 +748,13 @@ const adminAlerts = createRoute({
   path: "alerts",
   component: AdminAlertsPage,
 });
+// Automations (PRD 82)
+const adminAutomations = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "automations",
+  component: AdminAutomationsPage,
+  validateSearch: (search) => automationsSearch.parse(search),
+});
 // Outbound webhooks (PRD 67)
 const adminMedia = createRoute({
   getParentRoute: () => adminRoute,
@@ -996,6 +1007,7 @@ const routeTree = root.addChildren([
     adminAudit,
     adminSetup,
     adminAlerts,
+    adminAutomations,
     adminIntegrations,
     adminSite,
     adminSiteCode,
