@@ -113,8 +113,8 @@ DATABASE_URL=... pnpm --filter @repo/server demo:sample-data --remove
 `viewer`, the same rule as `/api/demo-account`. It writes a completed page test, "Sample: Shorter
 hero headline" (Control against a new headline built with the headline template, no winner
 chosen), with 2,297 made-up visitors over 14 days (3.4% against 3.8% sign-ups, no revenue),
-and a pending `create_experiment` proposal from the demo account over MCP. It touches no
-organisation, user or page. A completed test isn't served to visitors and, with no winner, can't
+and a pending `create_experiment` proposal from the demo account over MCP. It changes no page
+and no real organisation or user. A completed test isn't served to visitors and, with no winner, can't
 be applied; the server also refuses page rules from it and decisions on the sample proposal (409,
 `sampleDataCopy.refused`), and the admin panel labels both "Sample data" with a note and disables
 Approve and Decline. Proposals read as expired after 7 days, so once the seed is applied the
@@ -126,6 +126,40 @@ seed was never applied, or after `--remove`, it reads that one row and stops, wi
 no `job_runs` row. Re-running `--apply` does the same reset. Delete the proposal and the tour
 still works, pointing at an empty list. The code is `apps/server/src/modules/demo/sample-data.ts`
 and `apps/server/scripts/demo-sample-data.ts`.
+
+**The demo organisation and affiliate account (PRD 85).** The same script also gives the demo
+account an organisation and a working affiliate account, so Team, Billing and Refer and earn
+aren't empty. Northwind Studio (`sampleTour.organizationId`, slug `sample-northwind-studio`) has
+the demo account as owner and three made-up teammates (`sample_user_priya`, `…_marcus`,
+`…_lena`, at `@northwind.example`, with no password, so they can't sign in). Where a Pro price
+is set it is on Pro, from a sample `customer.subscription.created` event; without one (billing
+switched off, as on the demo site) it has no plan. A new session opens on the user's earliest
+organisation, so the demo's next sign-in lands on it. The affiliate account (`sampleTour.affiliateId`,
+code `northwind-demo`, approved, in the default group, PayPal, every email notice off) has about
+7,900 visits over 151 days tagged `newsletter`, `youtube` or none, 18 referred sign-ups, 12
+referred organisations and 10 paying customers. Their 30 monthly invoices and one refund are
+Stripe-shaped sample events run through `applyStripeEvent`, so billing's commission listener
+writes the commissions exactly as for a real customer (10 pending, 7 approved, 12 paid and 1
+reversed at the default terms), and the two payouts over the $50 minimum are recorded through
+`recordPayout` on a clock set to the 5th of the next month. Dates are anchored to the stored
+organisation's creation, so a later run plans the same rows and inserts nothing. Planning
+refuses, before anything is written, when the demo account has another affiliate account, when
+stored sample rows belong to another account, or when a real organisation, person, affiliate
+code or short link already uses one of the sample slugs, emails or the code. A run that stopped
+part-way leaves fewer commissions than planned; the next run says so and asks for `--remove`
+first. The code is
+`apps/server/src/modules/demo/sample-affiliate.ts`; it reads the server's whole environment for
+the Pro price, so run it where the server runs. It never calls Stripe or sends email.
+
+Every id it writes starts `sample_`, and that is how the app keeps it inert: billing returns no
+invoices for a `sample_` Stripe customer and refuses checkout and the portal (409); a visit
+through the sample affiliate's link counts nothing and sets no cookie, a referral cookie naming
+it credits nobody, and it can't be given coupon codes; and Team, Refer and earn,
+and Admin → Users, Organisations and Affiliates label the rows "Sample data"
+(`sampleDataCopy.organization`, `.affiliate`, `.badge`). The hourly approval job approves its
+pending commissions as they come due, like any other. `--remove` deletes the sample affiliate's
+commissions and payouts, the account, every `sample_` organisation (with its members, billing
+rows and referrals) and person, and the `sample_` billing events; the demo account stays.
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
 Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` or
@@ -552,6 +586,11 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   organisation, user, page or real test changes, and the guards refuse the sample rows. It also
   runs the daily refresh: nothing (not even a `job_runs` row) before the seed, a reset of an old
   pending proposal, once a UTC day, and a decided proposal left alone.
+- `apps/server/tests/integration/demo-sample-affiliate.test.ts` applies the demo organisation
+  and affiliate account: the dry run writes nothing; the commissions come out pending,
+  approved, paid and reversed with the planned payouts; the overview and dashboard read it as a
+  working account; its link counts nothing; billing never reaches Stripe for it; a second run
+  inserts nothing; and it can be removed and applied again.
 - `apps/web/tests/tour.test.ts` covers the tour's steps, targets and URL parsing, and
   `apps/web/tests/e2e/tour.spec.ts` runs the tour from "Open the demo" to the finish on desktop
   and mobile, with Escape, Back, the arrow keys and resuming from the URL.

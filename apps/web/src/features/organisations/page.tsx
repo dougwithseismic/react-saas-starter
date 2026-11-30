@@ -1,4 +1,4 @@
-import { seatLimitCode } from "@repo/contracts";
+import { isSampleData, sampleDataCopy, seatLimitCode } from "@repo/contracts";
 import { Button, ConfirmAction, Feedback, Panel } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -89,6 +89,9 @@ export default function OrganisationsPage() {
           You followed an invitation. Verify your email, then accept the
           matching invitation below.
         </p>
+      )}
+      {isSampleData(active) && (
+        <p className="feedback">{sampleDataCopy.organization}</p>
       )}
       <div className="card-grid">
         <Panel title="Your organisations">

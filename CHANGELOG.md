@@ -2,6 +2,16 @@
 
 ## 2026-11-30
 
+### The demo account has a team and a working affiliate account (PRD 85) · New
+- Signing in with the demo account now opens Northwind Studio, a team of four, instead of
+  asking you to create an organisation.
+- Refer and earn shows an approved affiliate with five months of visits, 18 referred sign-ups,
+  commissions waiting, approved, paid and reversed, and two past payouts, so you can see what
+  affiliates see before you invite any.
+- It's all labelled sample data, nobody is billed or paid, and visits through its link aren't
+  counted.
+- Try it: sign in with the demo account, then open Team and Refer and earn.
+
 ### Look back through every publish and restore any version (PRD 81, part A) · New
 - Every time you publish a page, it's kept as a version with who published it, when, and what
   changed, such as "Changed 3 blocks, title". The header, footer and not-found page too.

@@ -4,6 +4,7 @@ import {
   adminAffiliateSchema,
   type CommissionStatus,
   commissionStatuses,
+  isSampleData,
   type PayoutMethod,
   payoutDetailsSchema,
   payoutMethods,
@@ -15,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { api, post } from "../../lib/api";
 import {
   commissionLabels,
@@ -290,6 +292,9 @@ function Affiliates({ groupId }: { groupId?: string }) {
                   >
                     <b>{affiliate.name}</b>
                   </Link>
+                  {isSampleData(affiliate.id) && (
+                    <SampleDataBadge className="ml-2" />
+                  )}
                   <p>
                     {[
                       affiliate.email,
@@ -496,6 +501,7 @@ function StatementLine({ row, month }: { row: StatementRow; month: string }) {
     <div className="row statement-row">
       <div>
         <b>{row.affiliate.name}</b>
+        {isSampleData(row.affiliate.id) && <SampleDataBadge className="ml-2" />}
         <p>
           {[
             row.affiliate.email,

@@ -5,6 +5,7 @@ import {
   couponCodeSchema,
   couponLimit,
   describeDiscount,
+  isSampleData,
 } from "@repo/contracts";
 import {
   and,
@@ -197,6 +198,9 @@ export function createCoupons(db: Database, options: Options) {
       throw new HTTPException(404, { message: "That affiliate doesn't exist" });
     if (owner.status !== "approved")
       throw conflict("Only an approved affiliate can have codes");
+    // A code for the demo seed's affiliate (PRD 85) would credit real buyers.
+    if (isSampleData(affiliateId))
+      throw conflict("The demo's sample affiliate can't have codes");
     const [taken] = await db
       .select({ affiliateId: schema.affiliateCoupons.affiliateId })
       .from(schema.affiliateCoupons)

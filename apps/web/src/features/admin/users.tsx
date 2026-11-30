@@ -4,6 +4,7 @@ import {
   impersonationMinutes,
   impersonationReasonMax,
   isReadOnly,
+  isSampleData,
 } from "@repo/contracts";
 import {
   Alert,
@@ -41,6 +42,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Building2, LogOut } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { post, remove } from "../../lib/api";
 import { authClient, unwrap } from "../../lib/auth-client";
 import { friendlyAuthError } from "../auth/errors";
@@ -582,7 +584,12 @@ export default function AdminUsersPage() {
                       })
                     }
                   >
-                    <TableCell>{user.name}</TableCell>
+                    <TableCell>
+                      {user.name}
+                      {isSampleData(user.id) && (
+                        <SampleDataBadge className="ml-2" />
+                      )}
+                    </TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
                       <span className="flex items-center gap-1.5">

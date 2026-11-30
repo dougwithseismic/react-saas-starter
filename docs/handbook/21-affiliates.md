@@ -451,6 +451,10 @@ from Admin → Pages → Install site template.
 - Never reuse a deleted link's key, and keep keys and affiliate codes in one namespace.
 - Every rate change, group move and default switch is recorded with its time, so past
   invoices keep the rate they were paid at. Don't update a rate in place.
+- The demo's sample affiliate (id `sample_demo_affiliate`, PRD 85; see the admin panel page)
+  counts no visits, sets no cookie, credits nobody from a referral cookie and can't have coupon
+  codes, so it refers nobody real. Its commissions came from the
+  seed's sample invoices through billing's listener, like any other; don't write them directly.
 
 ## Check it
 

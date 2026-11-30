@@ -1,4 +1,4 @@
-import { plans } from "@repo/contracts";
+import { isSampleData, plans } from "@repo/contracts";
 import {
   PanelSection,
   Table,
@@ -11,6 +11,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { formatDate } from "../billing/copy";
 import { FirstTouchSection } from "./first-touch";
 import {
@@ -81,7 +82,12 @@ export default function AdminOrganisationsPage() {
                       })
                     }
                   >
-                    <TableCell>{organisation.name}</TableCell>
+                    <TableCell>
+                      {organisation.name}
+                      {isSampleData(organisation.id) && (
+                        <SampleDataBadge className="ml-2" />
+                      )}
+                    </TableCell>
                     <TableCell className="max-md:hidden">
                       {organisation.slug}
                     </TableCell>
