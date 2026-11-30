@@ -3,8 +3,8 @@
 ## 2026-11-30
 
 ### Deploy in one click from the deploy guide · Improved
-- The Deploy to Railway guide now opens with the one-click template link, so you can launch
-  the whole production setup straight from the docs instead of hunting for the button in the
+- The Deploy to Railway guide now opens with Railway's one-click Deploy button, so you can
+  launch the whole production setup straight from the docs instead of hunting for it in the
   README.
 - Try it: /docs/deploy-to-railway
 
