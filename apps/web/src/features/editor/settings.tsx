@@ -30,7 +30,8 @@ function useProp<T>(name: string, fallback: T) {
 }
 
 const hex = /^#[0-9a-f]{6}$/i;
-function ColorProp({
+/** A colour prop of the selected layer: a swatch to pick it and its hex value. */
+export function ColorProp({
   label,
   name,
   fallback,

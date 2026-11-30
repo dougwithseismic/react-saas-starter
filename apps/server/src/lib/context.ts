@@ -1,3 +1,4 @@
+import type { AuditAction, AuditTargetType } from "@repo/contracts";
 import type { Auth } from "../modules/auth/auth.js";
 export type Session = Auth["$Infer"]["Session"];
 export type AppEnv = {
@@ -12,5 +13,17 @@ export type AppEnv = {
     // What a route adds to its own audit entry, beyond what the request
     // says: a scheduled publish a publish by hand replaced (PRD 81, part B).
     auditDetails: Record<string, unknown> | undefined;
+    // More entries the same change makes, each with its own target, by the
+    // same person: the forms an overlay's publish put live (PRD 88).
+    auditAlso: AuditAlso[] | undefined;
   };
+};
+
+/** Another audit entry a request makes besides its own. */
+export type AuditAlso = {
+  action: AuditAction;
+  targetType: AuditTargetType;
+  targetId: string;
+  targetLabel?: string | null;
+  details?: Record<string, unknown>;
 };

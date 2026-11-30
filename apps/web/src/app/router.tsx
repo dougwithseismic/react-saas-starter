@@ -138,6 +138,7 @@ import {
   integrationsSearch,
   mediaSearch,
   newExperimentSearch,
+  overlayGallerySearch,
   pagesSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
@@ -677,6 +678,7 @@ const adminNewOverlay = createRoute({
   getParentRoute: () => adminRoute,
   path: "overlays/new",
   component: NewOverlayPage,
+  validateSearch: (search) => overlayGallerySearch.parse(search),
 });
 const adminSite = createRoute({
   getParentRoute: () => adminRoute,

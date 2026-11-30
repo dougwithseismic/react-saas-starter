@@ -1,6 +1,6 @@
 import { ROOT_NODE, useNode } from "@craftjs/core";
 import { cn } from "@repo/ui";
-import type { LucideIcon } from "lucide-react";
+import { AppWindow, type LucideIcon } from "lucide-react";
 import {
   createContext,
   type ReactElement,
@@ -104,7 +104,11 @@ function NodeBox({
   );
 }
 
-/** Wraps every block in the editor: outlines on hover and selection, plus the label. */
+/**
+ * Wraps every block in the editor: outlines on hover and selection, plus the
+ * label. The page itself has none, but an overlay's frame (PRD 88) does: it
+ * outlines the box the overlay sits in.
+ */
 export function RenderNode({ render }: { render: ReactElement }) {
   const { id, dom, name, Icon, selected, hovered, labelled } = useNode(
     (node) => ({
@@ -118,17 +122,19 @@ export function RenderNode({ render }: { render: ReactElement }) {
   );
   const overlay = useContext(OverlayContext);
   const layer = overlay?.layer.current;
+  const root = id === ROOT_NODE;
+  const box = root ? dom?.closest<HTMLElement>(".site-overlay-frame") : dom;
   return (
     <>
       {render}
-      {(selected || hovered) && id !== ROOT_NODE && dom && layer
+      {(selected || hovered) && box && layer
         ? createPortal(
             <NodeBox
-              dom={dom}
-              name={name}
-              Icon={Icon}
+              dom={box}
+              name={root ? "Frame" : name}
+              Icon={root ? AppWindow : Icon}
               selected={selected}
-              label={!labelled}
+              label={root || !labelled}
             />,
             layer,
           )

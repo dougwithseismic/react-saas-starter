@@ -236,9 +236,20 @@ export const pageContentSchema = z
   .record(z.string().max(100), nodeSchema)
   .superRefine((nodes, ctx) => {
     checkContentTree(nodes, ctx);
-    // An overlay's settings, on its root (PRD 79, part C).
-    const overlay = overlayIssue(nodes.ROOT?.props);
+    const root = nodes.ROOT;
+    // An overlay's settings, on its root (PRD 79, part C), and its frame's
+    // styles (PRD 88), checked like any layer's.
+    const overlay = overlayIssue(root?.props);
     if (overlay) ctx.addIssue({ code: "custom", message: overlay });
+    if (
+      root?.props.style !== undefined &&
+      layoutIssues("Section", { style: root.props.style }).length > 0
+    )
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "The overlay's frame has a style that can't be saved. Check its border, shadow and padding",
+      });
   });
 export type PageContent = z.infer<typeof pageContentSchema>;
 
@@ -506,6 +517,15 @@ export const pageBulkSchema = z.object({
   action: pageBulkActionSchema,
 });
 export type PageBulk = z.infer<typeof pageBulkSchema>;
+
+/**
+ * A page's or overlay's publish (PRD 88, part A): the draft forms on it to
+ * publish in the same go. All of them go live with it, or nothing does.
+ */
+export const pagePublishSchema = z.strictObject({
+  forms: z.array(z.string().min(1).max(200)).max(20).optional(),
+});
+export type PagePublish = z.infer<typeof pagePublishSchema>;
 export const pageBulkResultSchema = z.object({
   done: z.array(z.string()),
   failed: z.array(z.object({ id: z.string(), message: z.string() })),

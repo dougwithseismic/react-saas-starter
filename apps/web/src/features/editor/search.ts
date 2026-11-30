@@ -1,13 +1,20 @@
-import { siteLanguageCodeSchema } from "@repo/contracts";
+import { overlaySections, siteLanguageCodeSchema } from "@repo/contracts";
 import { z } from "zod";
 import { pageHistorySearch } from "../admin/search";
 
 // The page editor opens a page's translation with `?language=fr` (PRD 54);
 // without it, the page itself. The page's history (PRD 81) opens over it.
 // `?node=<id>` opens it at that block, as the site audit's links do (PRD 82).
+// An overlay (PRD 88) keeps its right panel's tab (Style or Overlay), the
+// Overlay tab's open part, and the page drawn behind it (a page's id, or
+// "none" for a plain canvas).
 export const pageEditorSearch = pageHistorySearch.extend({
   language: siteLanguageCodeSchema.optional().catch(undefined),
   // The comment thread open on the canvas (PRD 83).
   comment: z.string().max(200).optional().catch(undefined),
   node: z.string().max(100).optional().catch(undefined),
+  panel: z.enum(["style", "overlay"]).optional().catch(undefined),
+  section: z.enum(overlaySections).optional().catch(undefined),
+  behind: z.string().max(100).optional().catch(undefined),
 });
+export type PageEditorSearch = z.infer<typeof pageEditorSearch>;

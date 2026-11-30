@@ -62,7 +62,7 @@ import { HTTPException } from "hono/http-exception";
 import { copyName, runningExperimentIds } from "../experiments/service.js";
 import { withoutSplitTests } from "../experiments/tree.js";
 import {
-  assertOverlayTargets,
+  assertOverlaySettings,
   carriedOverlays,
   overlayPages,
   publishedOverlays,
@@ -76,6 +76,15 @@ import {
 import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
+
+/**
+ * Runs inside a page's publish, after its checks and before it goes live:
+ * what throws stops the publish, and what it wrote is undone with it.
+ */
+export type PublishAlongside = (
+  tx: Transaction,
+  content: PageContent,
+) => Promise<unknown>;
 
 /** A scheduled publish or unpublish that one by hand replaced (PRD 81, part B). */
 export type ScheduleCleared = (schedule: {
@@ -615,11 +624,14 @@ export function createPages(
   // Visitors see the draft as it is now; later edits stay in the draft.
   // Each publish is kept as a version (PRD 81, part A). A scheduled publish
   // (part B) runs inside the transaction that holds its schedule.
+  // `alongside` publishes more with it, in the same transaction: the draft
+  // forms on it (PRD 88, part A).
   async function publish(
     actorId: string,
     id: string,
     within?: Transaction,
     cleared?: ScheduleCleared,
+    alongside?: PublishAlongside,
   ) {
     const work = async (tx: Transaction) => {
       const [current] = await tx
@@ -629,8 +641,9 @@ export function createPages(
         .for("update");
       if (!current) throw notFound();
       assertStoriesApproved(current.content);
-      // An overlay's pages still exist (PRD 79, part C).
-      await assertOverlayTargets(db, current.slug, current.content);
+      // An overlay has its settings (PRD 79, part C).
+      assertOverlaySettings(current.slug, current.content);
+      await alongside?.(tx, current.content as PageContent);
       const at = now();
       const copy = publishedCopy(current, at);
       const [row] = await tx
@@ -913,7 +926,8 @@ export function createPages(
     },
     /**
      * `within` runs it inside a scheduled publish's transaction (PRD 81,
-     * part B); `cleared` hears of the scheduled publish it replaced.
+     * part B); `cleared` hears of the scheduled publish it replaced;
+     * `alongside` publishes more in the same transaction (PRD 88, part A).
      */
     async publish(
       actorId: string,
@@ -921,9 +935,14 @@ export function createPages(
       {
         within,
         cleared,
-      }: { within?: Transaction; cleared?: ScheduleCleared } = {},
+        alongside,
+      }: {
+        within?: Transaction;
+        cleared?: ScheduleCleared;
+        alongside?: PublishAlongside;
+      } = {},
     ) {
-      return pageDetail(await publish(actorId, id, within, cleared));
+      return pageDetail(await publish(actorId, id, within, cleared, alongside));
     },
     async unpublish(
       actorId: string,

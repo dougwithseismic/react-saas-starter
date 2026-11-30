@@ -197,6 +197,15 @@ const easingCss: Record<TransitionEasing, [css: string, fallback?: string]> = {
   spring: [springCurve, "cubic-bezier(0.34, 1.56, 0.64, 1)"],
   bouncy: [bouncyCurve, "cubic-bezier(0.34, 1.8, 0.64, 1)"],
 };
+/**
+ * An easing's CSS timing function, and the cubic-bezier for browsers
+ * without linear() when it's a spring (an overlay's entrance uses these).
+ */
+export function transitionEasingCss(
+  easing: TransitionEasing,
+): [css: string, fallback?: string] {
+  return easingCss[easing] ?? easingCss[defaultTransition.easing];
+}
 
 /**
  * A scroll effect (PRD 79): the layer moves, scales, turns or fades from

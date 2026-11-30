@@ -27,12 +27,26 @@ export function isTyping(target: EventTarget | null) {
   );
 }
 
-/** In a dialog, menu or list box: its keys aren't the canvas's shortcuts. */
+/**
+ * In a dialog, menu or list box: its keys aren't the canvas's shortcuts. A
+ * workspace (a whole editor in a sheet, like a form's fields over the page
+ * editor) keeps its own.
+ */
 export function inOverlay(target: EventTarget | null) {
   return (
     target instanceof Element &&
-    !!target.closest("[role=dialog], [role=menu], [role=listbox]")
+    !!target.closest(
+      "[role=dialog]:not([data-workspace]), [role=menu], [role=listbox]",
+    )
   );
+}
+
+/**
+ * A workspace is open over the editor (a form's fields in a sheet): none of
+ * the editor's own shortcuts, wherever focus is.
+ */
+export function workspaceOpen() {
+  return document.querySelector("[data-workspace]") !== null;
 }
 
 // The draft's updatedAt each page was last loaded or saved at in this tab.

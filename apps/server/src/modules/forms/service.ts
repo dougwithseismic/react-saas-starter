@@ -21,6 +21,7 @@ import {
   formLayoutIssues,
   formLayoutSchema,
   formLimits,
+  formQuestionCount,
   formScreenKinds,
   formScreenSchema,
   formTemplate,
@@ -52,6 +53,7 @@ import {
   type SQL,
   schema,
   sql,
+  type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
@@ -390,6 +392,7 @@ export function createForms(
       lastSubmissionAt: iso(last),
       updatedAt: form.updatedAt.toISOString(),
       publishedAt: iso(form.publishedAt),
+      fields: formQuestionCount(definitionOf(form.draft)),
     };
   }
 
@@ -475,6 +478,42 @@ export function createForms(
       .returning();
     if (!updated) throw new FormError(404, "Form not found");
     return detail(updated, saved);
+  }
+
+  /**
+   * What puts a form's draft, screens and layout live: Publish's own
+   * values, and the layout that goes live.
+   */
+  function goLive(form: typeof forms.$inferSelect) {
+    const draft = formDefinitionSchema.parse(form.draft);
+    const screens = screensOf(form.screens);
+    const { layout, unreadable } = readLayout(form.layout, draft);
+    // The fields alone would go live in its place: a layout this
+    // version can't read waits for Build to start a new one.
+    if (unreadable)
+      throw new FormError(
+        409,
+        "This form's layout can't be read, so publishing would lose it. Start a new layout in Build, then publish.",
+      );
+    // A case study on a screen, or between the fields, needs its
+    // client's yes, as on a page.
+    for (const screen of Object.values(screens)) assertStoriesApproved(screen);
+    if (layout) assertStoriesApproved(layout);
+    return {
+      layout,
+      values: {
+        published: draft,
+        // The screens and the layout go live with the definition (PRD
+        // 87). The draft keeps the layout that went live, in line, so
+        // the two match until the next change.
+        publishedScreens: screens,
+        ...(layout ? { layout } : {}),
+        publishedLayout: layout,
+        publishedAt: now(),
+        status:
+          form.status === "closed" ? ("closed" as const) : ("live" as const),
+      },
+    };
   }
 
   /** Visitors' answers that count towards the daily cap, in the last day. */
@@ -814,36 +853,50 @@ export function createForms(
 
     async publish(id: string) {
       const form = await row(id);
-      const draft = formDefinitionSchema.parse(form.draft);
-      const screens = screensOf(form.screens);
-      const { layout, unreadable } = readLayout(form.layout, draft);
-      // The fields alone would go live in its place: a layout this
-      // version can't read waits for Build to start a new one.
-      if (unreadable)
-        throw new FormError(
-          409,
-          "This form's layout can't be read, so publishing would lose it. Start a new layout in Build, then publish.",
-        );
-      // A case study on a screen, or between the fields, needs its
-      // client's yes, as on a page.
-      for (const screen of Object.values(screens))
-        assertStoriesApproved(screen);
-      if (layout) assertStoriesApproved(layout);
-      return touch(
-        form.id,
-        {
-          published: draft,
-          // The screens and the layout go live with the definition (PRD
-          // 87). The draft keeps the layout that went live, in line, so
-          // the two match until the next change.
-          publishedScreens: screens,
-          ...(layout ? { layout } : {}),
-          publishedLayout: layout,
-          publishedAt: now(),
-          status: form.status === "closed" ? "closed" : "live",
-        },
-        layout ?? undefined,
-      );
+      const { values, layout } = goLive(form);
+      return touch(form.id, values, layout ?? undefined);
+    },
+
+    /**
+     * Publishes forms inside another publish's transaction (PRD 88, part
+     * A): a page or overlay and the draft forms on it go live together, or
+     * none of them do. Returns each form published, for the audit log.
+     */
+    async publishWithin(tx: Transaction, ids: readonly string[]) {
+      const wanted = [...new Set(ids)];
+      if (!wanted.length) return [];
+      const rows = await tx
+        .select()
+        .from(forms)
+        .where(inArray(forms.id, wanted))
+        .for("update");
+      const published: { id: string; name: string }[] = [];
+      for (const id of wanted) {
+        const form = rows.find((item) => item.id === id);
+        if (!form)
+          throw new FormError(
+            404,
+            "A form to publish with it was deleted. Reload, then publish again.",
+          );
+        let live: ReturnType<typeof goLive>;
+        try {
+          live = goLive(form);
+        } catch (error) {
+          // Said of the form, as the page or overlay publishes.
+          if (error instanceof HTTPException)
+            throw new FormError(
+              error.status === 404 ? 404 : 409,
+              `“${form.name}”: ${error.message}`,
+            );
+          throw error;
+        }
+        await tx
+          .update(forms)
+          .set({ ...live.values, updatedAt: now() })
+          .where(eq(forms.id, form.id));
+        published.push({ id: form.id, name: form.name });
+      }
+      return published;
     },
 
     async close(id: string) {

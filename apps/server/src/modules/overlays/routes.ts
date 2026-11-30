@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  overlayChecksSchema,
   overlayCreateSchema,
   overlayListSchema,
   overlaySummarySchema,
@@ -64,11 +65,11 @@ export function overlayRoutes(
         responses: {
           201: {
             description:
-              "A new draft overlay from a starter. A newsletter overlay without a form gets a new published newsletter form.",
+              "A new draft overlay from a gallery starter, named after it (numbered when that's taken). A starter with a form gets the one chosen, or a new draft form named after the overlay.",
             content: json(overlaySummarySchema),
           },
           400: errorResponse(
-            "The name or kind isn't valid, or the form is gone",
+            "The starter or name isn't valid, the body has a field it doesn't take (the old `kind`), or the form is gone",
           ),
           409: errorResponse("Another overlay took that name just now"),
           ...adminErrors,
@@ -76,7 +77,19 @@ export function overlayRoutes(
       }),
       async (c) =>
         c.json(
-          await overlays.create(c.get("session").user.id, c.req.valid("json")),
+          await overlays.create(c.get("session").user.id, c.req.valid("json"), {
+            // The draft form made for it is in the form's own history too.
+            madeForm: (form) =>
+              c.set("auditAlso", [
+                {
+                  action: "form.created",
+                  targetType: "form",
+                  targetId: form.id,
+                  targetLabel: form.name,
+                  details: { name: form.name, for: "overlay" },
+                },
+              ]),
+          }),
           201,
         ),
     )
@@ -102,6 +115,30 @@ export function overlayRoutes(
       async (c) => {
         c.header("Cache-Control", "private, no-store");
         return c.json(await overlays.preview(c.req.valid("param").pageId), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/overlays/{pageId}/checks",
+        tags,
+        security: signedIn,
+        request: {
+          params: z.object({ pageId: z.string().min(1).max(200) }),
+        },
+        responses: {
+          200: {
+            description:
+              "What publishing an overlay's draft should warn about: whether a published page links to it, the pages it names that are gone, and its forms' states",
+            content: json(overlayChecksSchema),
+          },
+          404: errorResponse("No such overlay"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(await overlays.checks(c.req.valid("param").pageId), 200);
       },
     )
     .openapi(

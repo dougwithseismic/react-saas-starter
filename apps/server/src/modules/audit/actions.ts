@@ -362,8 +362,9 @@ export const auditRules: AuditRule[] = [
     action: "page.comment_reopened",
     target: { type: "page", param: "pageId" },
   },
-  // Overlays (PRD 79, part C): a new one, and the newsletter form it may
-  // make. Editing, publishing and deleting one are the page routes above.
+  // Overlays (PRD 79, part C; PRD 88): a new one from a starter, with the
+  // draft form it may make. Editing, publishing and deleting one are the
+  // page routes above; its form's are the forms routes.
   {
     method: "POST",
     path: "/api/admin/overlays",

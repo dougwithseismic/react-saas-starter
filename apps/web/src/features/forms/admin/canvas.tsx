@@ -641,6 +641,9 @@ function CanvasChrome({
     <StyleStateProvider>
       <div
         className={active ? "relative flex min-h-0 min-w-0 flex-1" : "hidden"}
+        // A panel open over the canvas: Escape closes it (a sheet around
+        // the canvas leaves that Escape to it).
+        data-drawer={drawer ?? undefined}
       >
         <SidePanel
           aria-label="Layers and blocks"

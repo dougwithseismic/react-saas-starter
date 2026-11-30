@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  formIdsIn,
   importRedirectSchema,
   type MediaManifest,
   pageBulkResultSchema,
@@ -10,6 +11,7 @@ import {
   pageMovedSchema,
   pageMoveSchema,
   pagePasswordSchema,
+  pagePublishSchema,
   pageSchema,
   pageUnlockSchema,
   pageUpdateSchema,
@@ -21,6 +23,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
+  emptyBodyAsJson,
   errorResponse,
   invalidRequest,
   json,
@@ -29,6 +32,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import type { Forms } from "../forms/service.js";
 import type { SiteInfo } from "../seo/sources.js";
 import type { PageAccess } from "./gate.js";
 import type { Pages, ScheduleCleared } from "./service.js";
@@ -70,6 +74,7 @@ export function pageRoutes(
     media,
     access,
     templates,
+    forms,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
@@ -80,6 +85,8 @@ export function pageRoutes(
     access?: PageAccess;
     // Saved templates a new page may start from (PRD 80, part H).
     templates: Pick<PageTemplates, "draft">;
+    // Draft forms that publish with a page or overlay (PRD 88, part A).
+    forms?: Pick<Forms, "publishWithin">;
   },
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -454,26 +461,57 @@ export function pageRoutes(
           path: "/admin/pages/{pageId}/publish",
           tags,
           security: signedIn,
-          request: { params: pageParams },
+          middleware: [emptyBodyAsJson] as const,
+          request: {
+            params: pageParams,
+            body: { required: false, content: json(pagePublishSchema) },
+          },
           responses: {
             200: {
-              description: "Visitors now see the draft as it is",
+              description:
+                "Visitors now see the draft as it is. `forms` names draft forms on it to publish in the same transaction: all of them go live with it, or nothing does.",
               content: json(pageSchema),
             },
-            404: errorResponse("No such page"),
+            400: errorResponse("A form named in `forms` isn't on the page"),
+            404: errorResponse("No such page, or a form in `forms` is gone"),
             409: errorResponse(
-              "A case study on the page isn't approved by its client yet",
+              "A case study on the page or a form's screen isn't approved by its client yet",
             ),
             ...adminErrors,
           },
         }),
-        async (c) =>
-          c.json(
-            await pages.publish(actor(c), c.req.valid("param").pageId, {
-              cleared: (schedule) => noteCleared(c, [schedule]),
-            }),
-            200,
-          ),
+        async (c) => {
+          const { pageId } = c.req.valid("param");
+          const wanted = c.req.valid("json")?.forms ?? [];
+          const published: { id: string; name: string }[] = [];
+          const page = await pages.publish(actor(c), pageId, {
+            cleared: (schedule) => noteCleared(c, [schedule]),
+            alongside: wanted.length
+              ? async (tx, content) => {
+                  const onIt = formIdsIn([content]);
+                  if (!forms || wanted.some((id) => !onIt.has(id)))
+                    throw new HTTPException(400, {
+                      message:
+                        "A form to publish with it isn't on it any more. Reload, then publish again.",
+                    });
+                  published.push(...(await forms.publishWithin(tx, wanted)));
+                }
+              : undefined,
+          });
+          // Each form's own entry, as its Publish would have written.
+          if (published.length)
+            c.set(
+              "auditAlso",
+              published.map((form) => ({
+                action: "form.published" as const,
+                targetType: "form" as const,
+                targetId: form.id,
+                targetLabel: form.name,
+                details: { with: pageId },
+              })),
+            );
+          return c.json(page, 200);
+        },
       )
       .openapi(
         createRoute({

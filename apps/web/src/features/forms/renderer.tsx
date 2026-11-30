@@ -334,7 +334,7 @@ export function FormRenderer({
           return;
         }
         overlay?.onSubmitted();
-        if (settings.redirectUrl) {
+        if (settings.redirectUrl && !overlay?.goesTo) {
           window.location.assign(settings.redirectUrl);
           return;
         }

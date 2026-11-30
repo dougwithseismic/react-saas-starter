@@ -299,6 +299,7 @@ export function apiRoutes(
         media: (site) => media.siteManifest(site),
         access,
         templates: pageTemplates,
+        forms,
       }),
     )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))

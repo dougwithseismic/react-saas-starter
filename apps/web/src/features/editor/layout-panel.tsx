@@ -76,6 +76,7 @@ import {
   useLayerStyles,
 } from "./effects-panel";
 import { ItemsSection } from "./items";
+import { ColorProp } from "./settings";
 import { type EditState, useStyleState } from "./style-state";
 
 /** The breakpoint the canvas shows, which the Style panel edits. */
@@ -1280,33 +1281,92 @@ function itemFields(container: ItemContainerName | null): Field[] {
  * content and styles for the shown breakpoint, or in a state what that
  * state changes and the transition into it.
  */
-export function PrimitivePanel({ name }: { name: string }) {
+/** Which breakpoint (or state) the rows below edit, and where it applies. */
+function EditingPill() {
   const breakpoint = useContext(BreakpointContext);
+  const { state } = useStyleState();
+  return (
+    <div
+      className={cn(
+        "mx-2.5 mb-1 flex items-center justify-between gap-1.5 rounded-md px-2 py-1.25 text-[11px]",
+        breakpoint === "desktop" && state === "default"
+          ? "bg-input text-muted-foreground"
+          : "bg-tint/15 text-foreground",
+      )}
+    >
+      <span className="font-[550]">
+        Editing{" "}
+        {state === "default" ? breakpointLabel[breakpoint] : stateLabel[state]}
+      </span>
+      <span className="opacity-70">
+        {breakpoint === "desktop" || state !== "default"
+          ? "All sizes"
+          : `Below ${breakpointMax[breakpoint]}px`}
+      </span>
+    </div>
+  );
+}
+
+const frameRadii: Preset[] = [
+  ["0", "0"],
+  ["8", "8"],
+  ["16", "16"],
+  ["24", "24"],
+];
+
+/**
+ * An overlay's frame (PRD 88), its root layer: its fill and text colour at
+ * every size, then its corners, border, shadow, padding and height at the
+ * breakpoint shown. Empty rows keep the look that suits its kind.
+ */
+export function FrameStyleSections() {
+  return (
+    <>
+      <PanelSection title="Colours">
+        <ColorProp label="Fill" name="background" fallback="#ffffff" />
+        <ColorProp label="Text" name="color" fallback="#111111" />
+      </PanelSection>
+      <EditingPill />
+      <PanelSection title="Corners and border">
+        <StyleRow
+          label="Radius"
+          property="borderRadius"
+          presets={frameRadii}
+          placeholder="Default"
+        />
+        <StyleRow label="Border" property="border" placeholder="None" />
+        <StyleRow
+          label="Shadow"
+          property="boxShadow"
+          presets={shadows}
+          placeholder="Default"
+        />
+      </PanelSection>
+      <PanelSection title="Size">
+        <StyleRow
+          label="Padding"
+          property="padding"
+          presets={spaces}
+          placeholder="0"
+        />
+        <StyleRow
+          label="Max height"
+          property="maxHeight"
+          placeholder="The screen"
+        />
+        <Note>Taller content scrolls inside it.</Note>
+      </PanelSection>
+    </>
+  );
+}
+
+export function PrimitivePanel({ name }: { name: string }) {
   // A new selection starts on Default, and a Spacer never leaves it.
   const { state } = useStyleState();
   return (
     <>
       {hasEffects(name) && <StateSwitcher />}
-      <div
-        className={cn(
-          "mx-2.5 mb-1 flex items-center justify-between gap-1.5 rounded-md px-2 py-1.25 text-[11px]",
-          breakpoint === "desktop" && state === "default"
-            ? "bg-input text-muted-foreground"
-            : "bg-tint/15 text-foreground",
-        )}
-      >
-        <span className="font-[550]">
-          Editing{" "}
-          {state === "default"
-            ? breakpointLabel[breakpoint]
-            : stateLabel[state]}
-        </span>
-        <span className="opacity-70">
-          {breakpoint === "desktop" || state !== "default"
-            ? "All sizes"
-            : `Below ${breakpointMax[breakpoint]}px`}
-        </span>
-      </div>
+      <EditingPill />
       {state !== "default" ? (
         <>
           <StateSection />

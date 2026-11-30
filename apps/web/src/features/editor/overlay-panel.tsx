@@ -1,9 +1,11 @@
 /*
- * An overlay's settings in the editor (PRD 79, part C): how it shows, how
- * visitors close it, where and when it shows itself, how often, and what
- * its form does once sent. They live on the overlay's root layer, so they
- * save with the draft, undo like any edit and publish with it. A change
- * the server would refuse stays in the panel with its reason, unsaved.
+ * An overlay's Overlay tab in the editor (PRD 79, part C; PRD 88): how it
+ * looks and moves, what opens it, who sees it, how often, and what its form
+ * does once sent. Each part folds away under a line that says what it's set
+ * to, and the part that's open is kept in the address. The settings live on
+ * the overlay's root layer, so they save with the draft, undo like any edit
+ * and publish with it. A change the server would refuse stays in the panel
+ * with its reason, unsaved.
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
@@ -12,24 +14,44 @@ import {
   countryName,
   defaultOverlaySettings,
   foldersOver,
+  type OverlayAfterSubmit,
   type OverlayCap,
+  type OverlayEntrance,
   type OverlayKind,
+  type OverlayPhoneMode,
+  type OverlayPosition,
+  type OverlaySection,
   type OverlaySettings,
+  overlayAfterSummary,
   overlayCapLabels,
   overlayCaps,
+  overlayCloseCanSitOutside,
+  overlayDesignSummary,
+  overlayEntranceLabels,
+  overlayEntrances,
+  overlayHasBackdrop,
   overlayHref,
   overlayKindLabels,
   overlayKinds,
   overlayLimits,
   overlayName,
+  overlayOftenSummary,
+  overlayOpensSummary,
+  overlayPhoneLabels,
+  overlayPhoneOptions,
   overlayPositionLabels,
   overlayPositions,
+  overlaySectionLabels,
+  overlaySettingsForKind,
   overlaySettingsSchema,
   overlayShowsOn,
   overlayTargetCovers,
+  overlayWhoSummary,
   type Page,
   pageHasAddress,
   pagePath,
+  type TransitionEasing,
+  transitionEasings,
 } from "@repo/contracts";
 import {
   Button,
@@ -39,8 +61,8 @@ import {
   CommandItem,
   CommandList,
   CopyField,
+  cn,
   Input,
-  PanelSection,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -55,11 +77,26 @@ import {
   Switch,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, TriangleAlert, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { CountryPicker } from "../../components/country-picker";
 import { pagesOptions } from "../admin/queries";
-import { Note } from "./effects-panel";
+import { easingNames, Note, NumberInput } from "./effects-panel";
+import { useEditorSearch } from "./overlay-stage";
 
 /** The overlay settings on the canvas's root layer, as saved; null on a page. */
 export function useOverlaySettings(): OverlaySettings | null {
@@ -76,18 +113,6 @@ export function useOverlaySettings(): OverlaySettings | null {
   );
 }
 
-/** Whether an overlay spans the screen's width: a banner or a bottom drawer. */
-const spansWidth = ({ kind, position }: OverlaySettings) =>
-  kind === "banner" || (kind === "drawer" && position === "bottom");
-
-/** How wide the canvas draws an overlay at a breakpoint, and its corners. */
-export function overlayFrame(settings: OverlaySettings, viewport: number) {
-  return {
-    width: spansWidth(settings) ? viewport : Math.min(settings.width, viewport),
-    radius: settings.kind === "modal" ? 16 : 0,
-  };
-}
-
 /** The page an overlay previews on: the first its triggers run on, else home. */
 export function overlayPreviewPath(
   settings: OverlaySettings | null,
@@ -101,6 +126,8 @@ export function overlayPreviewPath(
   return first ? pagePath(first) : "/";
 }
 
+/* Fields ---------------------------------------------------------------- */
+
 function Problem({ children }: { children?: string }) {
   if (!children) return null;
   return (
@@ -110,7 +137,10 @@ function Problem({ children }: { children?: string }) {
   );
 }
 
-/** A whole number, saved on Enter or leaving the field. */
+/**
+ * A whole number, saved on Enter or leaving the field; the arrow keys
+ * nudge it (by ten with Shift). One out of range is kept, with its reason.
+ */
 function NumberField({
   label,
   value,
@@ -125,9 +155,10 @@ function NumberField({
   const id = useId();
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
-  const commit = () => {
-    const next = Number(text.trim());
-    if (!text.trim() || !Number.isInteger(next)) return setText(String(value));
+  const commit = (raw = text) => {
+    const next = Number(raw.trim());
+    if (!raw.trim() || !Number.isInteger(next)) return setText(String(value));
+    setText(String(next));
     if (next !== value) onCommit(next);
   };
   return (
@@ -136,10 +167,18 @@ function NumberField({
         id={id}
         inputMode="numeric"
         value={text}
+        className="tabular-nums"
         onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
+        onBlur={() => commit()}
         onKeyDown={(event) => {
           if (event.key === "Enter") commit();
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          const base = Number(text.trim());
+          if (!Number.isInteger(base)) return;
+          const step =
+            (event.shiftKey ? 10 : 1) * (event.key === "ArrowUp" ? 1 : -1);
+          commit(String(base + step));
         }}
       />
       <span className="shrink-0 text-(--fr-text-muted)">{unit}</span>
@@ -188,6 +227,99 @@ function Choice<T extends string>({
           </SegmentedItem>
         ))}
       </Segmented>
+    </PropertyRow>
+  );
+}
+
+function Pick<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <PropertyRow label={label}>
+      <Select value={value} onValueChange={(next) => onChange(next as T)}>
+        <SelectTrigger aria-label={label} className="min-w-0 flex-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map(([option, text]) => (
+            <SelectItem key={option} value={option}>
+              {text}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </PropertyRow>
+  );
+}
+
+const hexColour = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const chequer =
+  "repeating-conic-gradient(#999 0 25%, transparent 0 50%) 0 0 / 8px 8px";
+
+/** A colour as a swatch to pick it and its hex value; empty when `optional`. */
+function ColourField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  /** Shown when there's none: what it follows instead. */
+  placeholder?: string;
+}) {
+  const id = useId();
+  const shown = value ?? "";
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = (text: string) => {
+    const next = text.trim().toLowerCase();
+    if (!next && placeholder) return onChange(null);
+    if (hexColour.test(next)) return next !== value && onChange(next);
+    setDraft(shown);
+  };
+  const swatch = hexColour.test(shown) ? shown : null;
+  return (
+    <PropertyRow label={label} htmlFor={id}>
+      <div className="flex h-7.5 w-full items-center gap-1.5 rounded-md bg-input pl-1.25">
+        <label
+          className="relative size-5 shrink-0 overflow-hidden rounded-sm"
+          style={{
+            background: swatch ?? chequer,
+            boxShadow: "inset 0 0 0 1px #8888884d",
+          }}
+        >
+          <span className="sr-only">Pick {label.toLowerCase()}</span>
+          <input
+            type="color"
+            value={
+              swatch && swatch.length === 7 ? swatch : (swatch ?? "#000000")
+            }
+            onChange={(event) => onChange(event.target.value)}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+        <input
+          id={id}
+          value={draft}
+          placeholder={placeholder}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={(event) => commit(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit(event.currentTarget.value);
+          }}
+          className="h-full w-full min-w-0 border-0 bg-transparent pr-1.5 text-(--fr-input-text) outline-none placeholder:text-(--fr-text-muted)"
+        />
+      </div>
     </PropertyRow>
   );
 }
@@ -249,6 +381,50 @@ function useTargets() {
 const targetLabel = (target: string) =>
   target.endsWith("/*") ? `Everything in ${target.slice(0, -2)}` : target;
 
+/** A search over the site's pages (and folders), in a popover. */
+function PagePicker({
+  trigger,
+  options,
+  label = targetLabel,
+  onPick,
+}: {
+  trigger: ReactNode;
+  options: string[];
+  label?: (option: string) => string;
+  onPick: (option: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent align="start" className="w-64 overflow-hidden p-0">
+        <Command>
+          <CommandInput
+            placeholder="Search pages"
+            aria-label="Search pages"
+            className="text-[13px]!"
+          />
+          <CommandList className="max-h-[min(300px,50vh)]">
+            <CommandEmpty>No page matches.</CommandEmpty>
+            {options.map((option) => (
+              <CommandItem
+                key={option}
+                value={option}
+                onSelect={() => {
+                  onPick(option);
+                  setOpen(false);
+                }}
+              >
+                <span className="min-w-0 flex-1 truncate">{label(option)}</span>
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function TargetList({
   label,
   addLabel,
@@ -261,7 +437,6 @@ function TargetList({
   onChange: (targets: string[]) => void;
 }) {
   const { slugs, options, loaded } = useTargets();
-  const [open, setOpen] = useState(false);
   const left = options.filter((option) => !targets.includes(option));
   const full = targets.length >= overlayLimits.targets;
   return (
@@ -286,8 +461,10 @@ function TargetList({
           ))}
         </ul>
       )}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
+      <PagePicker
+        options={left}
+        onPick={(option) => onChange([...targets, option])}
+        trigger={
           <Button
             variant="secondary"
             size="sm"
@@ -297,34 +474,8 @@ function TargetList({
             <Plus />
             {addLabel}
           </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 overflow-hidden p-0">
-          <Command>
-            <CommandInput
-              placeholder="Search pages"
-              aria-label="Search pages"
-              className="text-[13px]!"
-            />
-            <CommandList className="max-h-[min(300px,50vh)]">
-              <CommandEmpty>No page matches.</CommandEmpty>
-              {left.map((option) => (
-                <CommandItem
-                  key={option}
-                  value={option}
-                  onSelect={() => {
-                    onChange([...targets, option]);
-                    setOpen(false);
-                  }}
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    {targetLabel(option)}
-                  </span>
-                </CommandItem>
-              ))}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+        }
+      />
     </div>
   );
 }
@@ -369,13 +520,207 @@ function CountryList({
   );
 }
 
+/* The kind ------------------------------------------------------------- */
+
+/** A screen with the overlay on it, for its kind's tile. */
+function KindPicture({ kind }: { kind: OverlayKind }) {
+  const box = {
+    modal: { x: 12, y: 7, width: 16, height: 14 },
+    drawer: { x: 27, y: 2, width: 11, height: 24 },
+    banner: { x: 2, y: 21, width: 36, height: 5 },
+    fullscreen: { x: 2, y: 2, width: 36, height: 24 },
+    corner: { x: 25, y: 16, width: 13, height: 10 },
+  }[kind];
+  return (
+    <svg
+      viewBox="0 0 40 28"
+      aria-hidden="true"
+      className="h-7 w-10 shrink-0"
+      fill="currentColor"
+    >
+      <rect
+        x="0.5"
+        y="0.5"
+        width="39"
+        height="27"
+        rx="3"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.35"
+      />
+      {overlayHasBackdrop(kind) && kind !== "fullscreen" && (
+        <rect x="1" y="1" width="38" height="26" rx="2.5" opacity="0.14" />
+      )}
+      <rect {...box} rx="1.5" />
+    </svg>
+  );
+}
+
+/** The kinds as tiles: a radio group, with arrow keys between them. */
+function KindTiles({
+  value,
+  onChange,
+}: {
+  value: OverlayKind;
+  onChange: (kind: OverlayKind) => void;
+}) {
+  const group = useRef<HTMLDivElement>(null);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!step) return;
+    event.preventDefault();
+    const at = overlayKinds.indexOf(value);
+    const next =
+      overlayKinds[(at + step + overlayKinds.length) % overlayKinds.length];
+    if (!next) return;
+    onChange(next);
+    group.current?.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
+  };
+  return (
+    <div
+      ref={group}
+      role="radiogroup"
+      aria-label="Kind"
+      onKeyDown={onKeyDown}
+      className="grid grid-cols-3 gap-1.25 px-2.5 pb-2"
+    >
+      {overlayKinds.map((kind) => {
+        const on = kind === value;
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: a styled radio group, with a picture of each kind
+          <button
+            key={kind}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            data-kind={kind}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onChange(kind)}
+            className={cn(
+              "flex flex-col items-center gap-1.25 rounded-md px-1 pt-2 pb-1.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              on
+                ? "bg-tint/15 text-tint"
+                : "bg-input text-(--fr-text-muted) hover:text-foreground",
+            )}
+          >
+            <KindPicture kind={kind} />
+            <span className={on ? "text-foreground" : undefined}>
+              {overlayKindLabels[kind]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* The tab ---------------------------------------------------------------- */
+
+/** Which part of the tab a setting is in, for a problem's warning. */
+function sectionOf(path: PropertyKey[]): OverlaySection {
+  const [first, second] = path.map(String);
+  if (first === "triggers") return second === "countries" ? "who" : "opens";
+  if (first === "pages") return "who";
+  if (first === "frequency") return "often";
+  if (
+    first === "afterSubmit" ||
+    first === "closeAfter" ||
+    first === "redirectTo"
+  )
+    return "after";
+  return "design";
+}
+
+const summaries: Record<OverlaySection, (settings: OverlaySettings) => string> =
+  {
+    design: overlayDesignSummary,
+    opens: overlayOpensSummary,
+    who: overlayWhoSummary,
+    often: overlayOftenSummary,
+    after: overlayAfterSummary,
+  };
+
+/** A part of the tab: its name and what it's set to, then its rows when open. */
+function Part({
+  section,
+  settings,
+  open,
+  problem,
+  onToggle,
+  children,
+}: {
+  section: OverlaySection;
+  settings: OverlaySettings;
+  open: boolean;
+  problem: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <section
+      data-section={section}
+      className="border-border border-t"
+      aria-labelledby={`${id}-title`}
+    >
+      <h3>
+        <button
+          type="button"
+          id={`${id}-title`}
+          aria-expanded={open}
+          aria-controls={`${id}-body`}
+          onClick={onToggle}
+          className="flex w-full items-start gap-1.5 px-2.5 py-3 text-left outline-none focus-visible:bg-input"
+        >
+          <Chevron
+            aria-hidden
+            className="mt-0.5 size-3 shrink-0 text-(--fr-text-muted)"
+          />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="flex items-center gap-1.5 font-[550] text-foreground">
+              {overlaySectionLabels[section]}
+              {problem && (
+                <TriangleAlert
+                  aria-label="Not saved yet"
+                  className="size-3 text-destructive"
+                />
+              )}
+            </span>
+            {!open && (
+              <span className="text-(--fr-text-muted) text-[11px] leading-snug">
+                {summaries[section](settings)}
+              </span>
+            )}
+          </span>
+        </button>
+      </h3>
+      {open && (
+        <div id={`${id}-body`} className="grid gap-0.5 pb-3">
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
 const capOptions = overlayCaps.map(
   (cap) => [cap, overlayCapLabels[cap]] as const,
 );
 
-export function OverlaySettingsPanel({ page }: { page: Page }) {
+/** The Overlay tab: every setting, in its part. */
+export function OverlayTab({ page }: { page: Page }) {
   const { actions } = useEditor();
   const saved = useOverlaySettings();
+  const [search, setSearch] = useEditorSearch();
+  const current = search.section ?? "design";
+  // The open part can be folded too, without losing which one it was.
+  const [folded, setFolded] = useState(false);
   const [draft, setDraft] = useState<OverlaySettings>(
     () => saved ?? defaultOverlaySettings("modal"),
   );
@@ -383,7 +728,7 @@ export function OverlaySettingsPanel({ page }: { page: Page }) {
   useEffect(() => {
     if (saved) setDraft(saved);
   }, [saved]);
-  const { triggers, pages, frequency } = draft;
+  const { triggers, pages, frequency, closeLook, backdrop, entrance } = draft;
   const check = overlaySettingsSchema.safeParse(draft);
   const issues = check.success ? [] : check.error.issues;
   const at = (path: string) =>
@@ -405,44 +750,54 @@ export function OverlaySettingsPanel({ page }: { page: Page }) {
   const setPages = (value: Partial<OverlaySettings["pages"]>) =>
     set("pages", { ...pages, ...value });
   const name = overlayName(page.slug);
-  const modal = draft.kind !== "banner";
-  const sized = !spansWidth(draft);
+  const { kind } = draft;
+  const spans =
+    kind === "banner" ||
+    kind === "fullscreen" ||
+    (kind === "drawer" && draft.position === "bottom");
+  const pageOptions = useTargets().options.filter(
+    (option) => !option.endsWith("/*"),
+  );
+  const part = (section: OverlaySection) => ({
+    section,
+    settings: draft,
+    open: current === section && !folded,
+    problem: issues.some((issue) => sectionOf(issue.path) === section),
+    onToggle: () => {
+      if (current === section) setFolded(!folded);
+      else {
+        setFolded(false);
+        setSearch({ section });
+      }
+    },
+  });
   return (
-    <>
-      <PanelSection title="Overlay">
-        {issues.length > 0 && (
-          <p
-            role="status"
-            className="mx-2.5 mb-1.25 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive leading-[1.5]"
-          >
-            Not saved yet: {issues[0]?.message}
-          </p>
+    <div>
+      {issues.length > 0 && (
+        <p
+          role="status"
+          className="mx-2.5 mb-2 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive leading-[1.5]"
+        >
+          Not saved yet: {issues[0]?.message}
+        </p>
+      )}
+      <Part {...part("design")}>
+        <KindTiles
+          value={kind}
+          onChange={(next) => change(overlaySettingsForKind(draft, next))}
+        />
+        {overlayPositions[kind].length > 1 && (
+          <Pick<OverlayPosition>
+            label="Position"
+            value={draft.position}
+            options={overlayPositions[kind].map((position) => [
+              position,
+              overlayPositionLabels[position],
+            ])}
+            onChange={(position) => set("position", position)}
+          />
         )}
-        <Choice
-          label="Kind"
-          value={draft.kind}
-          options={overlayKinds.map((kind) => [kind, overlayKindLabels[kind]])}
-          onChange={(kind: OverlayKind) =>
-            change({
-              ...draft,
-              kind,
-              position: overlayPositions[kind][0],
-              // A banner leaves the page usable: nothing outside it to click.
-              closeOnBackdrop:
-                kind === "banner" ? false : draft.closeOnBackdrop,
-            })
-          }
-        />
-        <Choice
-          label="Position"
-          value={draft.position}
-          options={overlayPositions[draft.kind].map((position) => [
-            position,
-            overlayPositionLabels[position],
-          ])}
-          onChange={(position) => set("position", position)}
-        />
-        {sized && (
+        {!spans && (
           <>
             <NumberField
               label="Width"
@@ -453,29 +808,174 @@ export function OverlaySettingsPanel({ page }: { page: Page }) {
             <Problem>{at("width")}</Problem>
           </>
         )}
-        <div className="grid gap-1.5 px-2.5 py-1.25">
-          <label htmlFor={`overlay-link-${name}`} className="text-label">
-            Link to open it
-          </label>
-          <CopyField id={`overlay-link-${name}`} value={overlayHref(name)} />
-          <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
-            Pick it as any button's or layer's link, on any page. Inside the
-            overlay, a link to #close closes it.
-          </p>
-        </div>
-      </PanelSection>
-      <PanelSection title="Closing">
+        <Pick<OverlayPhoneMode>
+          label="On phones"
+          value={draft.phone}
+          options={overlayPhoneOptions[kind].map((mode) => [
+            mode,
+            overlayPhoneLabels[mode],
+          ])}
+          onChange={(phone) => set("phone", phone)}
+        />
+        {draft.phone === "hidden" && (
+          <Note>
+            It never opens by itself on phones; its link still opens it.
+          </Note>
+        )}
+        {kind === "banner" && (
+          <>
+            {draft.position === "top" && (
+              <Choice
+                label="On scroll"
+                value={draft.banner.scroll}
+                options={[
+                  ["stays", "Stays"],
+                  ["away", "Scrolls away"],
+                ]}
+                onChange={(scroll) =>
+                  set("banner", { ...draft.banner, scroll })
+                }
+              />
+            )}
+            <Choice
+              label="The page"
+              value={draft.banner.push ? "push" : "over"}
+              options={[
+                ["over", "Under it"],
+                ["push", "Makes room"],
+              ]}
+              onChange={(value) =>
+                set("banner", { ...draft.banner, push: value === "push" })
+              }
+            />
+            {draft.position === "top" && draft.banner.push && (
+              <Note>
+                It opens with the page, not after a delay or scroll, so the page
+                never jumps to make room.
+              </Note>
+            )}
+          </>
+        )}
+        {overlayHasBackdrop(kind) && (
+          <>
+            <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
+              Backdrop
+            </h4>
+            <ColourField
+              label="Colour"
+              value={backdrop.color}
+              onChange={(color) =>
+                color && set("backdrop", { ...backdrop, color })
+              }
+            />
+            <NumberField
+              label="Opacity"
+              unit="%"
+              value={backdrop.opacity}
+              onCommit={(opacity) => set("backdrop", { ...backdrop, opacity })}
+            />
+            <Problem>{at("backdrop.opacity")}</Problem>
+            <NumberField
+              label="Blur"
+              unit="px"
+              value={backdrop.blur}
+              onCommit={(blur) => set("backdrop", { ...backdrop, blur })}
+            />
+            <Problem>{at("backdrop.blur")}</Problem>
+          </>
+        )}
+        <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
+          Entrance
+        </h4>
+        <Pick<OverlayEntrance>
+          label="Animation"
+          value={entrance.type}
+          options={overlayEntrances.map((type) => [
+            type,
+            overlayEntranceLabels[type],
+          ])}
+          onChange={(type) => set("entrance", { ...entrance, type })}
+        />
+        {entrance.type !== "none" && (
+          <>
+            <PropertyRow label="Duration (s)">
+              <NumberInput
+                label="Duration in seconds"
+                value={entrance.duration}
+                onChange={(duration) =>
+                  duration !== undefined &&
+                  set("entrance", { ...entrance, duration })
+                }
+                range={overlayLimits.duration}
+                step={0.05}
+                placeholder="0.3"
+              />
+            </PropertyRow>
+            <Pick<TransitionEasing>
+              label="Easing"
+              value={entrance.easing}
+              options={transitionEasings.map((easing) => [
+                easing,
+                easingNames[easing],
+              ])}
+              onChange={(easing) => set("entrance", { ...entrance, easing })}
+            />
+            <Note>Visitors who reduce motion see it appear at once.</Note>
+          </>
+        )}
+        <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
+          Closing
+        </h4>
         <Toggle
           label="Close button"
           checked={draft.closeButton}
           onChange={(on) => set("closeButton", on)}
         />
+        {draft.closeButton && (
+          <>
+            <Choice
+              label="Button"
+              value={closeLook.style}
+              options={[
+                ["icon", "Icon"],
+                ["label", "Labelled"],
+              ]}
+              onChange={(style) => set("closeLook", { ...closeLook, style })}
+            />
+            {overlayCloseCanSitOutside(kind) && (
+              <Choice
+                label="Sits"
+                value={closeLook.placement}
+                options={[
+                  ["inside", "Inside"],
+                  ["outside", "Outside"],
+                ]}
+                onChange={(placement) =>
+                  set("closeLook", { ...closeLook, placement })
+                }
+              />
+            )}
+            {overlayCloseCanSitOutside(kind) &&
+              closeLook.placement === "outside" && (
+                <Note>
+                  Above it, or below it at the top. Inside on phones, where
+                  there's no room around it.
+                </Note>
+              )}
+            <ColourField
+              label="Its colour"
+              value={closeLook.color}
+              placeholder="The text's"
+              onChange={(color) => set("closeLook", { ...closeLook, color })}
+            />
+          </>
+        )}
         <Toggle
           label="Escape key"
           checked={draft.closeOnEscape}
           onChange={(on) => set("closeOnEscape", on)}
         />
-        {modal && (
+        {overlayHasBackdrop(kind) && kind !== "fullscreen" && (
           <Toggle
             label="Click outside"
             checked={draft.closeOnBackdrop}
@@ -483,11 +983,9 @@ export function OverlaySettingsPanel({ page }: { page: Page }) {
           />
         )}
         <Problem>{at("closeButton")}</Problem>
-      </PanelSection>
-      <PanelSection title="Shows itself">
-        <Note>
-          These run only on the pages below. A link opens it on any page.
-        </Note>
+        <Note>Inside it, a link to #close closes it too.</Note>
+      </Part>
+      <Part {...part("opens")}>
         <Toggle
           label="Heading to leave"
           checked={triggers.exitIntent}
@@ -531,17 +1029,18 @@ export function OverlaySettingsPanel({ page }: { page: Page }) {
             <Problem>{at("triggers.scroll")}</Problem>
           </>
         )}
-        <CountryList
-          countries={triggers.countries}
-          onChange={(countries) => setTriggers({ countries })}
-        />
-        <Note>
-          {triggers.countries.length
-            ? "Only visitors there see it shown by itself, as the page opens unless something above is on. When a visitor's country isn't known, it doesn't show."
-            : "Leave empty for every country."}
-        </Note>
-      </PanelSection>
-      <PanelSection title="On pages">
+        <div className="grid gap-1.5 px-2.5 pt-2.5 pb-1.25">
+          <label htmlFor={`overlay-link-${name}`} className="text-label">
+            Link to open it
+          </label>
+          <CopyField id={`overlay-link-${name}`} value={overlayHref(name)} />
+          <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
+            Pick it as any button's or layer's link, on any page. The ones above
+            run only where Who sees it says.
+          </p>
+        </div>
+      </Part>
+      <Part {...part("who")}>
         <Choice
           label="Show on"
           value={pages.show}
@@ -566,27 +1065,23 @@ export function OverlaySettingsPanel({ page }: { page: Page }) {
           targets={pages.exclude}
           onChange={(exclude) => setPages({ exclude })}
         />
-      </PanelSection>
-      <PanelSection title="How often">
-        <PropertyRow label="Shows itself">
-          <Select
-            value={frequency.cap}
-            onValueChange={(cap) =>
-              set("frequency", { ...frequency, cap: cap as OverlayCap })
-            }
-          >
-            <SelectTrigger aria-label="How often it shows itself">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {capOptions.map(([cap, label]) => (
-                <SelectItem key={cap} value={cap}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </PropertyRow>
+        <CountryList
+          countries={triggers.countries}
+          onChange={(countries) => setTriggers({ countries })}
+        />
+        <Note>
+          {triggers.countries.length
+            ? "Only visitors there see it open by itself, as the page loads unless Opens when says otherwise. When a visitor's country isn't known, it doesn't open."
+            : "Leave empty for every country."}
+        </Note>
+      </Part>
+      <Part {...part("often")}>
+        <Pick<OverlayCap>
+          label="Opens itself"
+          value={frequency.cap}
+          options={capOptions}
+          onChange={(cap) => set("frequency", { ...frequency, cap })}
+        />
         {frequency.cap === "days" && (
           <>
             <NumberField
@@ -599,25 +1094,60 @@ export function OverlaySettingsPanel({ page }: { page: Page }) {
           </>
         )}
         <Note>
-          Counted in each visitor's browser, without cookies. A link always
+          Counted in each visitor's browser, without cookies. Its link always
           opens it, and someone who sends its form isn't asked again.
         </Note>
-      </PanelSection>
-      <PanelSection title="Its form">
-        <Choice
+      </Part>
+      <Part {...part("after")}>
+        <Pick<OverlayAfterSubmit>
           label="Once sent"
           value={draft.afterSubmit}
           options={[
-            ["success", "Thank-you"],
-            ["close", "Close"],
+            ["success", "Thank you inside"],
+            ["close", "Thank you, then close"],
+            ["redirect", "Go to a page"],
           ]}
           onChange={(afterSubmit) => set("afterSubmit", afterSubmit)}
         />
+        {draft.afterSubmit === "close" && (
+          <>
+            <NumberField
+              label="Close after"
+              unit="sec"
+              value={draft.closeAfter}
+              onCommit={(closeAfter) => set("closeAfter", closeAfter)}
+            />
+            <Problem>{at("closeAfter")}</Problem>
+          </>
+        )}
+        {draft.afterSubmit === "redirect" && (
+          <>
+            <PropertyRow label="Page">
+              <PagePicker
+                options={pageOptions}
+                label={(option) => option}
+                onPick={(redirectTo) => set("redirectTo", redirectTo)}
+                trigger={
+                  <Button
+                    variant="secondary"
+                    className="w-full min-w-0 justify-between px-2"
+                    aria-label="Page to go to"
+                  >
+                    <span className="truncate">
+                      {draft.redirectTo ?? "Choose a page"}
+                    </span>
+                    <ChevronDown className="size-2!" />
+                  </Button>
+                }
+              />
+            </PropertyRow>
+            <Problem>{at("redirectTo")}</Problem>
+          </>
+        )}
         <Note>
-          With a Form block inside, its answers are marked with this overlay.
-          Close shows the thank-you for a moment first.
+          For a Form block inside it. Its answers are marked with this overlay.
         </Note>
-      </PanelSection>
-    </>
+      </Part>
+    </div>
   );
 }

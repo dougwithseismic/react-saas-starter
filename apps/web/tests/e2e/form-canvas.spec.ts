@@ -39,6 +39,7 @@ const form: FormDetail = {
   lastSubmissionAt: null,
   updatedAt: now,
   publishedAt: null,
+  fields: 2,
   draft: definition,
   published: null,
   screens: {},

@@ -1,84 +1,210 @@
 /*
- * Overlays (PRD 79, part C): a modal over a dimmed page, a drawer from an
- * edge, or a banner across the top or bottom that leaves the page usable.
- * Each slides or rises in and back out; visitors who reduce motion get no
- * movement. Above the cookie banner, below site search.
+ * Overlays (PRD 79, part C; PRD 88). The root covers the screen (or the
+ * editor's stage) and is a `page` container, so the frame's tablet and
+ * phone styles follow the screen. Its content's follow the frame, as they
+ * always have: a 480px modal's text is set as on a 480px page. Full
+ * screen's content follows the screen. Inside: the backdrop that dims the
+ * page (modal, slide-in, full screen), then the place that puts the box
+ * where its layout says, then the box with its close button and frame.
+ *
+ * Layouts (overlayBehaviour): a card (a modal or corner), an edge (a
+ * slide-in), a bar (a banner), full (the whole screen) and a sheet (a
+ * bottom sheet on phones). Banners and corners leave the page usable:
+ * only the box takes clicks. Above the cookie banner, below site search.
+ *
+ * The entrance runs from `--overlay-from` over the entrance's duration and
+ * easing; the exit runs back to it, quicker. Reduced motion: no movement.
  */
 @layer components {
   .site-overlay-root {
-    /* Where the panel comes from: a modal rises a little and fades in. */
-    --overlay-from: translateY(12px) scale(0.98);
+    --overlay-from: none;
     --overlay-from-opacity: 0;
+    --overlay-origin: center;
     position: fixed;
     inset: 0;
     z-index: 65;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 16px;
-    background: transparent;
+    container: page / inline-size;
     font-family: var(--font-body);
+    /* Over .site's white: the page shows through around the box. */
+    background: transparent;
   }
-  .site-overlay-root[data-kind="modal"][data-position="top"] {
-    align-items: flex-start;
-    padding-top: max(16px, 10vh);
+  .site-overlay-root[data-stage] {
+    position: absolute;
+    z-index: 2;
   }
-  .site-overlay-root[data-kind="modal"][data-position="bottom"] {
-    align-items: flex-end;
+  /* A top banner that scrolls away sits on the page, not the screen. */
+  .site-overlay-root[data-layout="bar"][data-scroll="away"]:not([data-stage]) {
+    position: absolute;
+    height: 100vh;
+    bottom: auto;
   }
-  .site-overlay-root[data-kind="drawer"] {
-    --overlay-from-opacity: 1;
-    padding: 0;
-    align-items: stretch;
-  }
-  .site-overlay-root[data-kind="drawer"][data-position="right"] {
-    --overlay-from: translateX(100%);
-    justify-content: flex-end;
-  }
-  .site-overlay-root[data-kind="drawer"][data-position="left"] {
-    --overlay-from: translateX(-100%);
-    justify-content: flex-start;
-  }
-  .site-overlay-root[data-kind="drawer"][data-position="bottom"] {
-    --overlay-from: translateY(100%);
-    align-items: flex-end;
-  }
-  /* A banner covers only itself: the page around it stays clickable. */
-  .site-overlay-root[data-kind="banner"] {
-    --overlay-from: translateY(100%);
-    --overlay-from-opacity: 1;
-    inset: auto 0 0;
-    padding: 0;
-  }
-  .site-overlay-root[data-kind="banner"][data-position="top"] {
-    --overlay-from: translateY(-100%);
-    inset: 0 0 auto;
+  .site-overlay-root[data-layout="bar"],
+  .site-overlay-root[data-kind="corner"] {
+    pointer-events: none;
   }
 
   .site-overlay-backdrop {
     position: absolute;
     inset: 0;
-    background: rgb(17 17 17 / 0.5);
-    animation: site-overlay-fade 0.26s var(--ease-out-quad) both;
+    background: var(--overlay-backdrop);
+    backdrop-filter: blur(var(--overlay-blur));
+    animation: site-overlay-fade var(--overlay-duration) ease-out both;
   }
 
-  .site-overlay-panel {
+  /* Where the box sits. */
+  .site-overlay-place {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    pointer-events: none;
+  }
+  :where([data-layout="card"][data-position="top"]) > .site-overlay-place {
+    align-items: flex-start;
+    padding-top: 64px;
+  }
+  :where([data-layout="card"][data-position="bottom"]) > .site-overlay-place {
+    align-items: flex-end;
+  }
+  :where([data-kind="corner"][data-layout="card"]) > .site-overlay-place {
+    padding: 20px;
+  }
+  :where([data-layout="card"][data-position^="top-"]) > .site-overlay-place {
+    align-items: flex-start;
+  }
+  :where([data-layout="card"][data-position^="bottom-"]) > .site-overlay-place {
+    align-items: flex-end;
+  }
+  :where([data-layout="card"][data-position$="-left"]) > .site-overlay-place {
+    justify-content: flex-start;
+  }
+  :where([data-layout="card"][data-position$="-right"]) > .site-overlay-place {
+    justify-content: flex-end;
+  }
+  /*
+   * A close button outside the box has its room on the screen, above the
+   * box (below it at the top), so a tall box never pushes it off.
+   */
+  :where([data-close="outside"]) > .site-overlay-place {
+    --overlay-close-room: 42px;
+    padding-block: calc(24px + var(--overlay-close-room));
+  }
+  :where([data-close="outside"][data-position="top"]) > .site-overlay-place {
+    padding-top: 64px;
+  }
+  :where([data-close="outside"][data-position="bottom"]) > .site-overlay-place {
+    padding-bottom: 24px;
+  }
+  :where([data-close="outside"][data-kind="corner"]) > .site-overlay-place {
+    padding: 20px;
+  }
+  :where([data-close="outside"][data-kind="corner"][data-position^="top-"])
+    > .site-overlay-place {
+    padding-bottom: calc(20px + var(--overlay-close-room));
+  }
+  :where([data-close="outside"][data-kind="corner"][data-position^="bottom-"])
+    > .site-overlay-place {
+    padding-top: calc(20px + var(--overlay-close-room));
+  }
+  :where([data-layout="edge"]) > .site-overlay-place,
+  :where([data-layout="bar"]) > .site-overlay-place,
+  :where([data-layout="sheet"]) > .site-overlay-place,
+  :where([data-layout="full"]) > .site-overlay-place {
+    padding: 0;
+  }
+  :where([data-layout="edge"][data-position="right"]) > .site-overlay-place {
+    justify-content: flex-end;
+    align-items: stretch;
+  }
+  :where([data-layout="edge"][data-position="left"]) > .site-overlay-place {
+    justify-content: flex-start;
+    align-items: stretch;
+  }
+  :where([data-layout="edge"][data-position="bottom"]) > .site-overlay-place,
+  :where([data-layout="sheet"]) > .site-overlay-place,
+  :where([data-layout="bar"][data-position="bottom"]) > .site-overlay-place {
+    align-items: flex-end;
+  }
+  :where([data-layout="bar"][data-position="top"]) > .site-overlay-place {
+    align-items: flex-start;
+  }
+
+  /* The box: its size, and the close button's place. */
+  .site-overlay-box {
     position: relative;
     display: flex;
     flex-direction: column;
     width: min(var(--overlay-width), 100%);
     max-height: 100%;
-    overflow: hidden;
+    pointer-events: auto;
+    transform-origin: var(--overlay-origin);
+    animation: site-overlay-in var(--overlay-duration) var(--overlay-easing)
+      both;
+  }
+  .site-overlay-box:focus {
+    outline: none;
+  }
+  :where([data-layout="edge"]:not([data-position="bottom"])) .site-overlay-box {
+    width: min(var(--overlay-width), calc(100% - 40px));
+    height: 100%;
+  }
+  :where([data-layout="edge"][data-position="bottom"]) .site-overlay-box,
+  :where([data-layout="sheet"]) .site-overlay-box {
+    width: 100%;
+    max-height: 90%;
+  }
+  :where([data-layout="bar"]) .site-overlay-box {
+    width: 100%;
+    max-height: 50%;
+  }
+  :where([data-layout="full"]) .site-overlay-box {
+    width: 100%;
+    height: 100%;
+  }
+
+  /*
+   * The frame, the overlay's root layer. These are its defaults per
+   * layout; the Style panel's values (a class outside this layer) win.
+   */
+  .site-overlay-frame {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: clip;
     border-radius: var(--radius-m);
     box-shadow:
       0 1px 2px rgb(0 0 0 / 0.12),
       0 24px 64px rgb(0 0 0 / 0.28);
-    animation: site-overlay-in 0.26s var(--ease-out-quad) both;
   }
-  .site-overlay-panel:focus {
-    outline: none;
+  :where([data-kind="corner"][data-layout="card"]) .site-overlay-frame {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.1),
+      0 12px 40px rgb(0 0 0 / 0.2);
   }
-  /* Its content scrolls under the close button, which stays put. */
+  :where([data-layout="edge"]) .site-overlay-frame {
+    border-radius: 0;
+    box-shadow: 0 0 48px rgb(0 0 0 / 0.18);
+  }
+  :where([data-layout="edge"][data-position="bottom"]) .site-overlay-frame,
+  :where([data-layout="sheet"]) .site-overlay-frame {
+    border-radius: var(--radius-m) var(--radius-m) 0 0;
+    box-shadow: 0 -8px 40px rgb(0 0 0 / 0.18);
+  }
+  :where([data-layout="bar"]) .site-overlay-frame {
+    border-radius: 0;
+    box-shadow: 0 -8px 32px rgb(0 0 0 / 0.16);
+  }
+  :where([data-layout="bar"][data-position="top"]) .site-overlay-frame {
+    box-shadow: 0 8px 32px rgb(0 0 0 / 0.16);
+  }
+  :where([data-layout="full"]) .site-overlay-frame {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* Its content scrolls inside it, under the close button. */
   .site-overlay-scroll {
     display: flex;
     flex: 1 1 auto;
@@ -87,37 +213,19 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
+  /* The `page` its content's breakpoints follow, but for full screen's. */
+  .site-overlay-root:not([data-layout="full"]) .site-overlay-scroll {
+    container: page / inline-size;
+  }
   /* The overlay's own page fills it, so its colour reaches the edges. */
   .site-overlay-scroll > [data-block="page"] {
     flex: 1 0 auto;
   }
-  .site-overlay-root[data-kind="drawer"] .site-overlay-panel {
-    width: min(var(--overlay-width), calc(100vw - 40px));
-    max-height: none;
-    border-radius: 0;
-  }
-  .site-overlay-root[data-kind="banner"] .site-overlay-panel {
-    width: 100%;
-    max-height: 50dvh;
-    border-radius: 0;
-    box-shadow: 0 -8px 32px rgb(0 0 0 / 0.16);
-  }
-  .site-overlay-root[data-state="closing"] .site-overlay-panel {
-    animation: site-overlay-out 0.18s cubic-bezier(0.55, 0.085, 0.68, 0.53) both;
-  }
-  .site-overlay-root[data-state="closing"] .site-overlay-backdrop {
-    animation: site-overlay-fade-out 0.18s cubic-bezier(0.55, 0.085, 0.68, 0.53)
-      both;
-  }
-  .site-overlay-root[data-kind="drawer"][data-position="bottom"]
-    .site-overlay-panel {
-    width: 100%;
-    max-height: 85dvh;
-    border-radius: var(--radius-m) var(--radius-m) 0 0;
-  }
-  .site-overlay-root[data-kind="banner"][data-position="top"]
-    .site-overlay-panel {
-    box-shadow: 0 8px 32px rgb(0 0 0 / 0.16);
+  /* Full screen: its content sits in the middle, or from the top when taller. */
+  [data-layout="full"] .site-overlay-scroll > [data-block="page"] {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
 
   .site-overlay-close {
@@ -125,17 +233,23 @@
     top: 12px;
     right: 12px;
     z-index: 2;
-    display: grid;
-    place-items: center;
-    width: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 32px;
     height: 32px;
     padding: 0;
     border: 0;
     border-radius: 999px;
     background: color-mix(in srgb, currentColor 10%, transparent);
-    color: inherit;
+    color: var(--overlay-close-color, currentColor);
+    font: 500 13px / 1 var(--font-body);
     cursor: pointer;
     transition: background-color 0.15s var(--ease-out-quad);
+  }
+  .site-overlay-close[data-look="label"] {
+    padding: 0 12px 0 10px;
   }
   .site-overlay-close:hover {
     background: color-mix(in srgb, currentColor 18%, transparent);
@@ -147,10 +261,97 @@
   .site-overlay-close svg {
     width: 16px;
     height: 16px;
+    flex: none;
   }
-  .site-overlay-root[data-kind="banner"] .site-overlay-close {
+  /* Outside: above the box's corner (below it when the box is at the top). */
+  .site-overlay-close[data-placement="outside"] {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 10px);
+    background: rgb(17 17 17 / 0.55);
+    color: var(--overlay-close-color, #ffffff);
+  }
+  .site-overlay-close[data-placement="outside"]:hover {
+    background: rgb(17 17 17 / 0.72);
+  }
+  [data-position^="top"] .site-overlay-close[data-placement="outside"] {
+    top: calc(100% + 10px);
+    bottom: auto;
+  }
+  [data-layout="bar"] .site-overlay-close {
     top: 50%;
     translate: 0 -50%;
+  }
+
+  /* Entrances: where each comes from. */
+  [data-entrance="slide"] {
+    --overlay-from: translateY(16px);
+  }
+  [data-entrance="slide"][data-position^="top"] {
+    --overlay-from: translateY(-16px);
+  }
+  [data-entrance="slide"][data-layout="full"] {
+    --overlay-from: translateY(24px);
+  }
+  [data-entrance="slide"]:is(
+    [data-layout="edge"],
+    [data-layout="sheet"],
+    [data-layout="bar"]
+  ) {
+    --overlay-from-opacity: 1;
+  }
+  [data-entrance="slide"][data-layout="edge"][data-position="right"] {
+    --overlay-from: translateX(100%);
+  }
+  [data-entrance="slide"][data-layout="edge"][data-position="left"] {
+    --overlay-from: translateX(-100%);
+  }
+  [data-entrance="slide"][data-layout="edge"][data-position="bottom"],
+  [data-entrance="slide"][data-layout="sheet"],
+  [data-entrance="slide"][data-layout="bar"][data-position="bottom"] {
+    --overlay-from: translateY(100%);
+  }
+  [data-entrance="slide"][data-layout="bar"][data-position="top"] {
+    --overlay-from: translateY(-100%);
+  }
+  [data-entrance="scale"] {
+    --overlay-from: scale(0.94);
+  }
+  [data-kind="corner"][data-position="bottom-right"] {
+    --overlay-origin: bottom right;
+  }
+  [data-kind="corner"][data-position="bottom-left"] {
+    --overlay-origin: bottom left;
+  }
+  [data-kind="corner"][data-position="top-right"] {
+    --overlay-origin: top right;
+  }
+  [data-kind="corner"][data-position="top-left"] {
+    --overlay-origin: top left;
+  }
+  :where([data-entrance="pop"]) .site-overlay-box {
+    animation-name: site-overlay-pop;
+  }
+  :where([data-entrance="none"]) .site-overlay-box,
+  :where([data-entrance="none"]) .site-overlay-backdrop {
+    animation: none;
+  }
+
+  /* The exit mirrors it, quicker. */
+  :where([data-state="closing"]) .site-overlay-box {
+    animation: site-overlay-out var(--overlay-exit)
+      cubic-bezier(0.55, 0.085, 0.68, 0.53) both;
+  }
+  :where([data-entrance="pop"][data-state="closing"]) .site-overlay-box {
+    --overlay-from: scale(0.9);
+  }
+  :where([data-state="closing"]) .site-overlay-backdrop {
+    animation: site-overlay-fade-out var(--overlay-exit)
+      cubic-bezier(0.55, 0.085, 0.68, 0.53) both;
+  }
+  :where([data-entrance="none"][data-state="closing"]) .site-overlay-box,
+  :where([data-entrance="none"][data-state="closing"]) .site-overlay-backdrop {
+    animation: none;
   }
 
   @keyframes site-overlay-in {
@@ -165,6 +366,19 @@
       transform: var(--overlay-from);
     }
   }
+  @keyframes site-overlay-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.82);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.03);
+    }
+    to {
+      transform: none;
+    }
+  }
   @keyframes site-overlay-fade {
     from {
       opacity: 0;
@@ -176,11 +390,42 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .site-overlay-panel,
-    .site-overlay-backdrop,
-    .site-overlay-root[data-state="closing"] .site-overlay-panel,
-    .site-overlay-root[data-state="closing"] .site-overlay-backdrop {
+    .site-overlay-root .site-overlay-box,
+    .site-overlay-root .site-overlay-backdrop {
       animation: none;
     }
+  }
+
+  /*
+   * A top banner that makes room, held from the server's first paint
+   * (room.tsx): the banner in the page's flow, unseen and out of reach,
+   * at its live size. The runtime draws it over its room. A phone that
+   * shows it another way, or not at all, keeps no room for it.
+   */
+  .site-banner-room > .site-overlay-root {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    visibility: hidden;
+    > .site-overlay-place {
+      position: static;
+    }
+    .site-overlay-box {
+      max-height: 50vh;
+      animation: none;
+    }
+  }
+  @media (max-width: 809.98px) {
+    .site-banner-room:not([data-phone="same"]) {
+      display: none;
+    }
+  }
+
+  /* A top banner that pushes the page down: the room it takes (runtime). */
+  html[data-site-banner="top"] body {
+    padding-top: var(--site-banner-space, 0px);
+  }
+  html[data-site-banner="bottom"] body {
+    padding-bottom: var(--site-banner-space, 0px);
   }
 }

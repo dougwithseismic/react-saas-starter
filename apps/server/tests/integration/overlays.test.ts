@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import {
   type FormSubmitResult,
+  type OverlayChecks,
   type OverlayList,
   type OverlaySettings,
   type OverlaySummary,
@@ -22,10 +23,13 @@ import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { overlayRoutes } from "../../src/modules/overlays/routes.js";
 import type { Overlays } from "../../src/modules/overlays/service.js";
+import { createPageSchedules } from "../../src/modules/pages/schedules.js";
+import { createPages } from "../../src/modules/pages/service.js";
 
-// Overlays (PRD 79, part C), against a database: admins make and publish
-// them, a public page carries the ones it shows or links to, and a form
-// inside one records it with the answer and in the webhook.
+// Overlays (PRD 79, part C; PRD 88), against a database: admins make them
+// from the gallery's starters and publish them with their forms, a public
+// page carries the ones it shows or links to, and a form inside one records
+// it with the answer and in the webhook.
 
 const browser =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
@@ -125,10 +129,15 @@ test("admins make overlays, pages carry them, and forms in them say so", {
   try {
     const admin = await signup("overlay-admin");
     const member = await signup("overlay-member");
+    const viewer = await signup("overlay-viewer");
     await db
       .update(schema.user)
       .set({ role: "admin" })
       .where(eq(schema.user.id, admin.id));
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, viewer.id));
     await db
       .update(schema.session)
       .set({ passkeyVerifiedAt: new Date() })
@@ -140,23 +149,30 @@ test("admins make overlays, pages carry them, and forms in them say so", {
       (await call("GET", "/api/admin/overlays", member.cookie)).status,
       403,
     );
-    assert.equal(
-      (
-        await call("POST", "/api/admin/overlays", member.cookie, {
-          title: "Nope",
-          kind: "modal",
-        })
-      ).status,
-      403,
-    );
-    assert.equal(
-      (
-        await call("POST", "/api/admin/overlays", admin.cookie, {
-          title: " ",
-          kind: "modal",
-        })
-      ).status,
-      400,
+    for (const someone of [member, viewer])
+      assert.equal(
+        (
+          await call("POST", "/api/admin/overlays", someone.cookie, {
+            starter: "newsletter",
+          })
+        ).status,
+        403,
+      );
+    for (const body of [{ title: " " }, { starter: "promo" }])
+      assert.equal(
+        (await call("POST", "/api/admin/overlays", admin.cookie, body)).status,
+        400,
+      );
+    // The old body made a blank modal whatever its kind: refused, saying
+    // what to send.
+    const old = await call("POST", "/api/admin/overlays", admin.cookie, {
+      title: `Old ${suffix}`,
+      kind: "banner",
+    });
+    assert.equal(old.status, 400);
+    assert.match(
+      ((await old.json()) as { error: { message: string } }).error.message,
+      /doesn't take "kind".*"starter": "blank-banner"/,
     );
 
     // Two pages: one that links to the promotion, one the signup shows on.
@@ -185,11 +201,10 @@ test("admins make overlays, pages carry them, and forms in them say so", {
       return created;
     }
 
-    // A newsletter overlay makes and publishes its own form.
+    // A newsletter overlay makes its own draft form, named after it.
     const signupOverlay = await ok<OverlaySummary>(
       await call("POST", "/api/admin/overlays", admin.cookie, {
         title: `Newsletter ${suffix}`,
-        kind: "modal",
         starter: "newsletter",
       }),
       201,
@@ -207,32 +222,81 @@ test("admins make overlays, pages carry them, and forms in them say so", {
     assert.ok(formNode, "the starter has a Form");
     const formId = formNode.props.formId;
     formIds.push(formId);
-    const form = await ok<{ slug: string; status: string }>(
+    const form = await ok<{ slug: string; status: string; name: string }>(
       await call("GET", `/api/admin/forms/${formId}`, admin.cookie),
     );
-    assert.equal(form.status, "live");
+    assert.equal(form.status, "draft");
+    assert.equal(form.name, `Newsletter ${suffix}`);
+    // Made with the overlay, it's in the form's own history.
+    const formLog = () =>
+      db
+        .select({
+          action: schema.auditLog.action,
+          targetLabel: schema.auditLog.targetLabel,
+          details: schema.auditLog.details,
+          requestId: schema.auditLog.requestId,
+        })
+        .from(schema.auditLog)
+        .where(eq(schema.auditLog.targetId, formId));
+    const made = (await formLog()).find(
+      (entry) => entry.action === "form.created",
+    );
+    assert.equal(made?.targetLabel, `Newsletter ${suffix}`);
 
     // A promotion, then another of the same name, which gets a name of its own.
     const promo = await ok<OverlaySummary>(
       await call("POST", "/api/admin/overlays", admin.cookie, {
         title: `Promo ${suffix}`,
-        kind: "banner",
-        starter: "promo",
+        starter: "top-bar",
       }),
       201,
     );
     pageIds.push(promo.id);
     assert.equal(promo.settings?.kind, "banner");
-    assert.equal(promo.settings?.triggers.delay, 3);
+    assert.equal(promo.settings?.position, "top");
+    assert.equal(promo.settings?.triggers.delay, 1);
+    // It sits over the page: one that pushes it down moves it as it arrives.
+    assert.equal(promo.settings?.banner.push, false);
     const twin = await ok<OverlaySummary>(
       await call("POST", "/api/admin/overlays", admin.cookie, {
-        title: `Promo ${suffix}`,
-        kind: "modal",
+        title: `promo ${suffix}`,
       }),
       201,
     );
     pageIds.push(twin.id);
+    assert.equal(twin.title, `promo ${suffix} 2`);
     assert.equal(twin.name, `promo-${suffix}-2`);
+    assert.equal(twin.settings?.kind, "modal");
+    // A starter without a title takes its own name; a chosen form is used
+    // as it is, and one that's gone is refused.
+    const demo = await ok<OverlaySummary>(
+      await call("POST", "/api/admin/overlays", admin.cookie, {
+        starter: "book-demo",
+        formId,
+      }),
+      201,
+    );
+    pageIds.push(demo.id);
+    assert.match(demo.title, /^Book a demo/);
+    assert.equal(demo.settings?.kind, "drawer");
+    const demoDraft = await ok<Page>(
+      await call("GET", `/api/admin/pages/${demo.id}`, admin.cookie),
+    );
+    assert.ok(JSON.stringify(demoDraft.content).includes(formId));
+    const forms = await db
+      .select({ id: schema.forms.id })
+      .from(schema.forms)
+      .where(eq(schema.forms.name, demo.title));
+    assert.equal(forms.length, 0, "no second form for it");
+    assert.equal(
+      (
+        await call("POST", "/api/admin/overlays", admin.cookie, {
+          starter: "newsletter",
+          formId: crypto.randomUUID(),
+        })
+      ).status,
+      400,
+    );
 
     // Overlays have their own list; Pages leaves them out.
     const list = await ok<OverlayList>(
@@ -261,6 +325,20 @@ test("admins make overlays, pages carry them, and forms in them say so", {
       },
     });
     const shown = await page("ovl-shown");
+    // A published page links to the promotion, so it can open without a
+    // trigger of its own.
+    assert.equal(
+      (
+        await ok<OverlayChecks>(
+          await call(
+            "GET",
+            `/api/admin/overlays/${promo.id}/checks`,
+            admin.cookie,
+          ),
+        )
+      ).linked,
+      true,
+    );
 
     // Settings are saved with the overlay's root and checked like content.
     async function saveSettings(
@@ -293,7 +371,37 @@ test("admins make overlays, pages carry them, and forms in them say so", {
     assert.equal(unclosable.status, 400);
     assert.match(await unclosable.text(), /always close it/);
 
-    // Publishing checks the pages it names still exist.
+    // The frame's style is checked like a block's.
+    const current = await ok<Page>(
+      await call("GET", `/api/admin/pages/${signupOverlay.id}`, admin.cookie),
+    );
+    const framed = (style: unknown) =>
+      call("PATCH", `/api/admin/pages/${signupOverlay.id}`, admin.cookie, {
+        content: {
+          ...current.content,
+          ROOT: {
+            ...current.content.ROOT,
+            props: {
+              ...(current.content.ROOT as { props: object }).props,
+              style,
+            },
+          },
+        },
+      });
+    assert.equal(
+      (await framed({ desktop: { background: "url(https://x.test/a.png)" } }))
+        .status,
+      400,
+    );
+    await ok(
+      await framed({
+        desktop: { borderRadius: "24px", padding: "32px" },
+        phone: { padding: "20px" },
+      }),
+    );
+
+    // Before publishing, the checks say what would stop it working: pages
+    // it names that are gone, and its draft form. They don't refuse it.
     await ok(
       await saveSettings(signupOverlay.id, (settings) => ({
         ...settings,
@@ -304,26 +412,106 @@ test("admins make overlays, pages carry them, and forms in them say so", {
         },
       })),
     );
-    const refused = await call(
-      "POST",
-      `/api/admin/pages/${signupOverlay.id}/publish`,
-      admin.cookie,
+    const checksPath = `/api/admin/overlays/${signupOverlay.id}/checks`;
+    const checks = await ok<OverlayChecks>(
+      await call("GET", checksPath, admin.cookie),
     );
-    assert.equal(refused.status, 400);
-    assert.match(await refused.text(), new RegExp(`/gone-${suffix}`));
-    await ok(
-      await saveSettings(signupOverlay.id, (settings) => ({
-        ...settings,
-        pages: { show: "only", include: [`/ovl-shown-${suffix}`], exclude: [] },
-      })),
+    assert.deepEqual(checks, {
+      linked: false,
+      missingTargets: [`/gone-${suffix}`],
+      forms: [{ id: formId, name: `Newsletter ${suffix}`, status: "draft" }],
+    });
+    assert.equal((await call("GET", checksPath, viewer.cookie)).status, 200);
+    assert.equal((await call("GET", checksPath, member.cookie)).status, 403);
+    assert.equal(
+      (
+        await call(
+          "GET",
+          `/api/admin/overlays/${shown.id}/checks`,
+          admin.cookie,
+        )
+      ).status,
+      404,
     );
-    await ok(
-      await call(
-        "POST",
-        `/api/admin/pages/${signupOverlay.id}/publish`,
-        admin.cookie,
-      ),
+    const formStatus = async () =>
+      (await ok<OverlayChecks>(await call("GET", checksPath, admin.cookie)))
+        .forms[0]?.status;
+    const overlayStatus = async () =>
+      (
+        await ok<Page>(
+          await call(
+            "GET",
+            `/api/admin/pages/${signupOverlay.id}`,
+            admin.cookie,
+          ),
+        )
+      ).status;
+
+    // A scheduled publish can't ask to publish its draft form with it, so
+    // it's refused, saying why.
+    const later = (n: number) => new Date(Date.now() + n * 60_000);
+    const schedules = createPageSchedules(db, {
+      pages: createPages(db),
+      now: () => later(5),
+    });
+    await createPageSchedules(db, { pages: createPages(db) }).set(
+      admin.id,
+      signupOverlay.id,
+      { action: "publish", at: later(3).toISOString() },
     );
+    assert.equal((await schedules.run()).failed, 1);
+    assert.match(
+      (await schedules.get(signupOverlay.id)).publish?.failure ?? "",
+      new RegExp(`form “Newsletter ${suffix}” is still a draft`),
+    );
+    assert.equal(await overlayStatus(), "draft");
+
+    // Publish both: the overlay and its draft form, in one transaction. A
+    // form that isn't on it is refused, and then neither goes live.
+    const publishPath = `/api/admin/pages/${signupOverlay.id}/publish`;
+    const stray = await call("POST", publishPath, admin.cookie, {
+      forms: [formId, crypto.randomUUID()],
+    });
+    assert.equal(stray.status, 400);
+    assert.match(await stray.text(), /isn't on it any more/);
+    assert.equal(await formStatus(), "draft");
+    assert.equal(await overlayStatus(), "draft");
+    assert.equal(
+      (
+        await call("POST", publishPath, admin.cookie, {
+          forms: [formId],
+          also: true,
+        })
+      ).status,
+      400,
+    );
+    const both = await ok<Page>(
+      await call("POST", publishPath, admin.cookie, { forms: [formId] }),
+    );
+    assert.equal(both.status, "published");
+    assert.equal(await formStatus(), "live");
+    // The failed schedule went with it, as a publish by hand replaces one.
+    assert.equal((await schedules.get(signupOverlay.id)).publish, null);
+    // The overlay's publish names the form, and the form's history has its
+    // own entry from the same request.
+    const overlayLog = await db
+      .select({
+        action: schema.auditLog.action,
+        details: schema.auditLog.details,
+        requestId: schema.auditLog.requestId,
+      })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.targetId, signupOverlay.id));
+    const pagePublished = overlayLog.find(
+      (entry) => entry.action === "page.published",
+    );
+    assert.deepEqual(pagePublished?.details.forms, [formId]);
+    const formPublished = (await formLog()).find(
+      (entry) => entry.action === "form.published",
+    );
+    assert.equal(formPublished?.targetLabel, `Newsletter ${suffix}`);
+    assert.equal(formPublished?.details.with, signupOverlay.id);
+    assert.equal(formPublished?.requestId, pagePublished?.requestId);
     // The promotion opens from a link only, so it shows on no page by itself.
     await ok(
       await saveSettings(promo.id, (settings) => ({

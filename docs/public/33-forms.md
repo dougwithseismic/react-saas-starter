@@ -9,7 +9,7 @@ Admin → Forms builds the forms your site needs: contact, lead capture, demo re
 
 ## Build a form
 
-1. Go to Admin → Forms and choose **New form**. Pick a template (Contact, Lead capture, Demo request, Newsletter, Job application, Feedback with NPS, Event RSVP) or start blank.
+1. Go to Admin → Forms and choose **New form**. Pick a template (Contact, Lead capture, Demo request, Newsletter, Email only, Job application, Feedback with NPS, Event RSVP) or start blank.
 2. The **Build** tab shows the form as visitors will see it. Click any question to edit it on the right. Add questions from the palette; each new one goes in after the one you selected.
 3. Split long forms into **steps**. Visitors get a progress bar or numbered steps, and can go back without losing their answers.
 4. Add **rules** to show a question or a whole step only when an earlier answer matches. For example, show "Company size" only when "I'm buying for" is "A team". A hidden question is never required, and anything sent for it is dropped.

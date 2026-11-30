@@ -442,7 +442,7 @@ test("form screens: approvals, images, overlay links, retried sends, closed view
       await call(
         "POST",
         "/api/admin/overlays",
-        { title: `Thanks offer ${suffix}`, kind: "modal", starter: "blank" },
+        { title: `Thanks offer ${suffix}`, starter: "blank-modal" },
         boss,
       ),
       201,

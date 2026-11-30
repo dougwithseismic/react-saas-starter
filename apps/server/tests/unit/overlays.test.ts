@@ -3,26 +3,42 @@ import test from "node:test";
 import {
   defaultOverlaySettings,
   describeGoal,
+  formDefinitionSchema,
   goalStepSchema,
   isExitIntent,
   isOverlaySlug,
   notFoundSlug,
+  overlayAfterSummary,
+  overlayBehaviour,
   overlayCreateSchema,
+  overlayDesignSummary,
   overlayDue,
+  overlayGoals,
   overlayHasAutoTrigger,
+  overlayHasOutside,
   overlayHref,
   overlayIssue,
   overlayName,
   overlayNameFromHref,
   overlayNamesIn,
+  overlayOftenSummary,
+  overlayOpensSummary,
+  overlayPhoneOptions,
+  overlayPublishProblems,
+  overlaySettingsForKind,
   overlaySettingsOf,
   overlaySettingsSchema,
   overlayShowsOn,
   overlaySlugFor,
   overlayStarterContent,
+  overlayStarterForm,
+  overlayStarterList,
+  overlayStarters,
   overlayTargetCovers,
   overlayTargets,
+  overlayTitleFor,
   overlayTriggerSummary,
+  overlayWhoSummary,
   pageContentSchema,
   pageHasAddress,
   reservedPaths,
@@ -30,6 +46,7 @@ import {
   siteParts,
   stepMatches,
 } from "@repo/contracts";
+import { missingTargets } from "../../src/modules/overlays/service.js";
 import { carriedOverlays } from "../../src/modules/overlays/site.js";
 
 // Overlays (PRD 79, part C): the rules the editor, server and site share.
@@ -91,7 +108,7 @@ test("settings default to a link-only modal and refuse what can't work", () => {
     overlaySettingsSchema.safeParse(input).error?.issues[0]?.message;
   assert.match(
     problem({ kind: "banner", position: "center" }) ?? "",
-    /can't sit/,
+    /A banner can't sit at the centre/,
   );
   assert.match(
     problem({ closeButton: false, closeOnEscape: false }) ?? "",
@@ -227,48 +244,328 @@ test("exit intent is the pointer leaving through the top; scroll is a percent", 
   assert.equal(scrolledPercent(5000, 800, 1800), 100);
 });
 
-test("starters: a newsletter around a form, a cookie-free promo banner", () => {
-  const newsletter = overlayStarterContent("newsletter", {
-    kind: "modal",
-    title: "Join",
-    formId: "form-1",
-  });
-  assert.ok(pageContentSchema.safeParse(newsletter).success);
-  const signup = overlaySettingsOf(newsletter);
-  assert.equal(signup?.kind, "modal");
+test("the gallery's starters: every one valid, with copy and its own look", () => {
+  assert.ok(overlayStarterList.length >= 12);
+  assert.deepEqual(
+    overlayStarterList.map((item) => item.id),
+    [...overlayStarters],
+  );
+  for (const goal of overlayGoals)
+    assert.ok(
+      overlayStarterList.some((item) => item.goal === goal),
+      `a starter to ${goal}`,
+    );
+  // A blank in each kind.
+  for (const kind of ["modal", "drawer", "banner", "fullscreen", "corner"])
+    assert.ok(
+      overlayStarterList.some(
+        (item) => item.goal === null && item.kind === kind,
+      ),
+      `a blank ${kind}`,
+    );
+  for (const item of overlayStarterList) {
+    const content = overlayStarterContent(item.id, { formId: "form-1" });
+    const parsed = pageContentSchema.safeParse(content);
+    assert.ok(
+      parsed.success,
+      `${item.id}: ${parsed.error?.issues[0]?.message}`,
+    );
+    const starter = overlaySettingsOf(content);
+    assert.equal(starter?.kind, item.kind, item.id);
+    assert.ok(item.description.length > 20, item.id);
+    // Those that ask for something carry a valid form, shown by a Form block.
+    const form = overlayStarterForm(item.id);
+    assert.equal(Boolean(form), item.form, item.id);
+    if (form) {
+      assert.ok(formDefinitionSchema.safeParse(form).success, item.id);
+      assert.ok(
+        Object.values(content).some(
+          (node) =>
+            (node as { props?: { formId?: string } }).props?.formId ===
+            "form-1",
+        ),
+        item.id,
+      );
+    }
+  }
+  const signup = overlaySettingsOf(overlayStarterContent("newsletter"));
   assert.ok(signup?.triggers.exitIntent);
   assert.equal(signup?.frequency.cap, "days");
+  assert.equal(signup?.phone, "sheet");
+  const top = overlaySettingsOf(overlayStarterContent("top-bar"));
+  assert.equal(top?.position, "top");
+  // Over the page: one that makes room opens with the page, not on a timer.
+  assert.equal(top?.banner.push, false);
+  // The blank takes the overlay's name as its heading.
+  const blank = overlayStarterContent("blank-modal", { title: "Spring sale" });
   assert.ok(
-    Object.values(newsletter).some(
+    Object.values(blank).some(
       (node) =>
-        (node as { props?: { formId?: string } }).props?.formId === "form-1",
+        (node as { props?: { text?: string } }).props?.text === "Spring sale",
     ),
   );
 
-  const promo = overlayStarterContent("promo", {
-    kind: "banner",
-    title: "Sale",
+  // Nothing is asked first: the starter names it.
+  assert.deepEqual(overlayCreateSchema.parse({ starter: "launch" }), {
+    starter: "launch",
   });
-  assert.ok(pageContentSchema.safeParse(promo).success);
-  const banner = overlaySettingsOf(promo);
-  assert.equal(banner?.kind, "banner");
-  assert.equal(banner?.triggers.delay, 3);
-  assert.equal(banner?.frequency.cap, "session");
+  assert.ok(!overlayCreateSchema.safeParse({ title: " " }).success);
+  assert.ok(!overlayCreateSchema.safeParse({ starter: "promo" }).success);
+  assert.equal(overlayTitleFor("Newsletter signup", []), "Newsletter signup");
+  assert.equal(
+    overlayTitleFor("Newsletter signup", [
+      "newsletter signup",
+      "Newsletter signup 2",
+    ]),
+    "Newsletter signup 3",
+  );
+  assert.deepEqual(
+    missingTargets(["/pricing", "/blog/*", "/gone"], ["pricing", "blog/hello"]),
+    ["/gone"],
+  );
+});
 
-  const blank = overlayStarterContent("blank", {
-    kind: "drawer",
-    title: "Menu",
+test("the new kinds: full screen and corner, phones, backdrop and entrance", () => {
+  // Existing overlays parse unchanged: every new field has a default.
+  const old = settings({ kind: "drawer", position: "left", width: 400 });
+  assert.equal(old.phone, "same");
+  assert.deepEqual(old.backdrop, { color: "#111111", opacity: 50, blur: 0 });
+  assert.deepEqual(old.entrance, {
+    type: "slide",
+    duration: 0.3,
+    easing: "ease-out",
   });
-  assert.equal(overlaySettingsOf(blank)?.position, "right");
-  assert.ok(!overlayHasAutoTrigger(overlaySettingsOf(blank) ?? settings()));
+  assert.deepEqual(old.closeLook, {
+    style: "icon",
+    placement: "inside",
+    color: null,
+  });
+  assert.deepEqual(old.banner, { scroll: "stays", push: false });
+  assert.equal(old.afterSubmit, "success");
 
+  const problem = (input: object) =>
+    overlaySettingsSchema.safeParse(input).error?.issues[0]?.message;
+  assert.equal(problem({ kind: "fullscreen", position: "center" }), undefined);
+  assert.match(problem({ kind: "corner", position: "center" }) ?? "", /sit/);
+  assert.equal(
+    problem({ kind: "corner", position: "top-left", closeOnBackdrop: false }),
+    undefined,
+  );
+  // What each kind can be on phones.
+  assert.match(
+    problem({ kind: "banner", position: "top", phone: "sheet" }) ?? "",
+    /on phones/,
+  );
+  assert.deepEqual(overlayPhoneOptions.corner, ["same", "sheet", "hidden"]);
+  // Nothing around a corner, a takeover or a full-screen phone to click.
+  for (const input of [
+    { kind: "corner", position: "bottom-right" },
+    { kind: "fullscreen", position: "center" },
+    { phone: "fullscreen" },
+  ])
+    assert.match(
+      problem({ ...input, closeButton: false }) ?? "",
+      /Keep the close button, so/,
+    );
+  assert.ok(overlayHasOutside({ kind: "modal", phone: "sheet" }));
+  assert.ok(!overlayHasOutside({ kind: "modal", phone: "fullscreen" }));
+  assert.ok(problem({ backdrop: { opacity: 101 } }));
+  assert.ok(problem({ backdrop: { blur: 30 } }));
+  assert.ok(problem({ backdrop: { color: "red; x" } }));
+  assert.equal(problem({ backdrop: { color: "var(--primary)" } }), undefined);
+  assert.ok(problem({ entrance: { duration: 3 } }));
+  assert.ok(problem({ entrance: { easing: "wobble" } }));
+  assert.ok(problem({ closeLook: { color: "url(x)" } }));
+  assert.match(problem({ afterSubmit: "redirect" }) ?? "", /page to go to/);
+  assert.equal(
+    problem({ afterSubmit: "redirect", redirectTo: "/thanks" }),
+    undefined,
+  );
+  assert.ok(problem({ afterSubmit: "redirect", redirectTo: "https://x.y" }));
+  assert.ok(problem({ closeAfter: 0 }));
+
+  // A corner is a region that leaves the page alone; a takeover a dialog.
+  const corner = defaultOverlaySettings("corner");
+  assert.equal(corner.position, "bottom-right");
+  assert.equal(corner.width, 360);
+  assert.deepEqual(overlayBehaviour(corner, false), {
+    layout: "card",
+    dialog: false,
+    backdrop: false,
+    hidden: false,
+    outside: false,
+  });
+  const full = defaultOverlaySettings("fullscreen");
+  assert.deepEqual(overlayBehaviour(full, false), {
+    layout: "full",
+    dialog: true,
+    backdrop: true,
+    hidden: false,
+    outside: false,
+  });
+  // A slide-in that's a bottom sheet on phones.
+  const sheet = settings({ kind: "drawer", position: "right", phone: "sheet" });
+  assert.equal(overlayBehaviour(sheet, false).layout, "edge");
+  assert.equal(overlayBehaviour(sheet, true).layout, "sheet");
+  assert.ok(overlayBehaviour(sheet, true).outside);
   assert.ok(
-    !overlayCreateSchema.safeParse({ title: " ", kind: "modal" }).success,
+    overlayBehaviour(settings({ phone: "hidden" }), true).hidden &&
+      !overlayBehaviour(settings({ phone: "hidden" }), false).hidden,
   );
   assert.equal(
-    overlayCreateSchema.parse({ title: "Hi", kind: "modal" }).starter,
-    "blank",
+    overlayBehaviour(settings({ kind: "banner", position: "top" }), true)
+      .layout,
+    "bar",
   );
+
+  // Changing kind keeps what fits and resets what doesn't.
+  const moved = overlaySettingsForKind(
+    settings({
+      kind: "modal",
+      phone: "sheet",
+      closeButton: false,
+      closeLook: { placement: "outside" },
+    }),
+    "banner",
+  );
+  assert.equal(moved.position, "bottom");
+  assert.equal(moved.phone, "same");
+  assert.equal(moved.closeButton, true);
+  assert.equal(moved.closeLook.placement, "inside");
+  assert.equal(moved.closeOnBackdrop, false);
+  assert.ok(overlaySettingsSchema.safeParse(moved).success);
+  const back = overlaySettingsForKind(moved, "modal");
+  assert.equal(back.position, "bottom");
+  assert.equal(
+    overlaySettingsForKind(defaultOverlaySettings("corner"), "modal").position,
+    "center",
+  );
+  assert.equal(back.closeOnBackdrop, true);
+  assert.equal(back.width, 480);
+  for (const kind of [
+    "modal",
+    "drawer",
+    "banner",
+    "fullscreen",
+    "corner",
+  ] as const)
+    assert.ok(
+      overlaySettingsSchema.safeParse(
+        overlaySettingsForKind(defaultOverlaySettings("corner"), kind),
+      ).success,
+      kind,
+    );
+});
+
+test("plain-words summaries for the Overlay tab", () => {
+  const signup = overlaySettingsOf(overlayStarterContent("newsletter"));
+  assert.ok(signup);
+  assert.equal(
+    overlayDesignSummary(signup),
+    "A modal in the centre, a bottom sheet on phones",
+  );
+  assert.equal(
+    overlayOpensSummary(signup),
+    "Opens when someone heads to leave",
+  );
+  assert.equal(overlayOftenSummary(signup), "At most once every 7 days");
+  assert.equal(
+    overlayAfterSummary(signup),
+    "Shows the form's thank-you inside it",
+  );
+  assert.equal(
+    overlayOpensSummary(
+      settings({ triggers: { exitIntent: true, delay: 8, scroll: 40 } }),
+    ),
+    "Opens when someone heads to leave, after 8 seconds or at 40% down the page",
+  );
+  assert.equal(overlayOpensSummary(settings()), "Opens only from its link");
+  assert.equal(
+    overlayDesignSummary(defaultOverlaySettings("drawer")),
+    "A slide-in at the right",
+  );
+  assert.equal(
+    overlayDesignSummary(settings({ kind: "fullscreen", phone: "hidden" })),
+    "A full screen over the whole screen, not on phones",
+  );
+  assert.equal(overlayWhoSummary(settings()), "On every page");
+  assert.equal(
+    overlayWhoSummary(
+      settings({
+        pages: {
+          show: "only",
+          include: ["/a", "/b", "/c", "/d"],
+          exclude: ["/blog/*"],
+        },
+        triggers: { countries: ["DE"] },
+      }),
+    ),
+    "On /a, /b and 2 more, not on /blog/*, in Germany",
+  );
+  assert.equal(
+    overlayAfterSummary(settings({ afterSubmit: "close", closeAfter: 3 })),
+    "Shows the thank-you, then closes after 3 seconds",
+  );
+  assert.equal(
+    overlayAfterSummary(
+      settings({ afterSubmit: "redirect", redirectTo: "/thanks" }),
+    ),
+    "Goes to /thanks",
+  );
+});
+
+test("publish checks warn about what would stop it working", () => {
+  const none = { linked: false, missingTargets: [], forms: [] };
+  const codes = (
+    input: object,
+    checks: Parameters<typeof overlayPublishProblems>[1] = none,
+    height?: number,
+  ) =>
+    overlayPublishProblems(settings(input), checks, height).map(
+      (problem) => problem.code,
+    );
+  // Nothing opens it: no trigger and no link.
+  assert.deepEqual(codes({}), ["unreachable"]);
+  assert.deepEqual(codes({}, { ...none, linked: true }), []);
+  assert.deepEqual(codes({ triggers: { delay: 5 } }), []);
+  assert.deepEqual(
+    codes(
+      { triggers: { delay: 5 } },
+      {
+        linked: false,
+        missingTargets: ["/gone", "/old/*"],
+        forms: [
+          { id: "a", name: "Signup", status: "draft" },
+          { id: "b", name: "Old", status: "closed" },
+          { id: "c", name: "", status: "missing" },
+          { id: "d", name: "Live", status: "live" },
+        ],
+      },
+    ),
+    [
+      "target-missing",
+      "target-missing",
+      "form-draft",
+      "form-closed",
+      "form-missing",
+    ],
+  );
+  const [unreachable] = overlayPublishProblems(settings(), none);
+  assert.equal(unreachable?.section, "opens");
+  // A draft form names itself, so the dialog can offer to publish it too.
+  const [draft] = overlayPublishProblems(settings({ triggers: { delay: 5 } }), {
+    ...none,
+    forms: [{ id: "a", name: "Signup", status: "draft" }],
+  });
+  assert.equal(draft?.formId, "a");
+  assert.equal(draft?.section, null);
+  assert.match(draft?.message ?? "", /The form “Signup” is a draft/);
+  // A banner taller than a third of a phone screen (844px).
+  const banner = { kind: "banner", position: "bottom", triggers: { delay: 1 } };
+  assert.deepEqual(codes(banner, none, 300), ["banner-tall"]);
+  assert.deepEqual(codes(banner, none, 200), []);
+  assert.deepEqual(codes({ ...banner, phone: "hidden" }, none, 300), []);
+  assert.deepEqual(codes({ triggers: { delay: 1 } }, none, 900), []);
 });
 
 test("an overlay goal counts one overlay, by id", () => {

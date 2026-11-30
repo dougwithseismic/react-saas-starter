@@ -2,7 +2,7 @@
  * Overlays on the public site (PRD 79, part C). A page's answer carries the
  * published overlays whose automatic triggers run on it, and those a link
  * on it (or in the header or footer) opens; nothing else, so a page without
- * any loads no overlay code. Publishing an overlay checks the pages it names.
+ * any loads no overlay code.
  */
 import {
   isOverlaySlug,
@@ -13,20 +13,10 @@ import {
   overlayNamesIn,
   overlaySettingsOf,
   overlayShowsOn,
-  overlayTargetCovers,
-  overlayTargets,
   type PageContent,
   type SiteOverlay,
 } from "@repo/contracts";
-import {
-  and,
-  asc,
-  type Database,
-  isNotNull,
-  like,
-  not,
-  schema,
-} from "@repo/db";
+import { and, asc, type Database, isNotNull, like, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 
 const { pages } = schema;
@@ -84,30 +74,13 @@ export function carriedOverlays(
 }
 
 /**
- * Refuses to publish an overlay whose settings name a page or folder that
- * no longer exists (renamed or deleted since).
+ * Refuses to publish an overlay without settings. What else could stop it
+ * working (a page it names that's gone, a draft form) is a warning the
+ * editor shows before publishing (PRD 88), not a refusal.
  */
-export async function assertOverlayTargets(
-  db: Database,
-  slug: string,
-  content: unknown,
-) {
-  if (!isOverlaySlug(slug)) return;
-  const settings = overlaySettingsOf(content);
-  if (!settings)
+export function assertOverlaySettings(slug: string, content: unknown) {
+  if (isOverlaySlug(slug) && !overlaySettingsOf(content))
     throw new HTTPException(400, {
       message: "This overlay has no settings. Open it in the editor to fix it.",
-    });
-  const targets = overlayTargets(settings);
-  if (!targets.length) return;
-  const slugs = (
-    await db.select({ slug: pages.slug }).from(pages).where(not(overlayPages))
-  ).map((row) => row.slug);
-  const missing = targets.filter(
-    (target) => !slugs.some((page) => overlayTargetCovers(target, page)),
-  );
-  if (missing.length)
-    throw new HTTPException(400, {
-      message: `${missing.join(", ")} ${missing.length === 1 ? "isn't a page" : "aren't pages"} any more. Remove ${missing.length === 1 ? "it" : "them"} from the overlay's pages, then publish.`,
     });
 }

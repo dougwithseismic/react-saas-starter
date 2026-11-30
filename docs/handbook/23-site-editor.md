@@ -476,26 +476,45 @@ bar, opened by the orange menu button, where each menu folds open with its items
 992px the button moves into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
-**Overlays (PRD 79, part C).** A modal, drawer or banner is a page under `overlays/`
-(`overlayFolder`, in `reservedPaths`), built in the same editor and published, unpublished and
-deleted through the page routes. Like the header it has no address (`pageHasAddress` is false,
-so `/overlays/<name>` is a 404 and it's left out of the sitemap, search and Admin → Pages);
-`pages.list` skips it and Admin → Overlays (`features/admin/overlays.tsx`) lists them with their
-kind, triggers, pages and status, plus copy-link, unpublish and delete. Its settings are the
-root layer's `overlay` prop (`overlaySettingsSchema` in `packages/contracts/src/overlays.ts`), so
-they save with the draft, undo like any edit and go live on publish:
+**Overlays (PRD 79, part C; PRD 88, part A).** A modal, slide-in (`drawer`), banner, full
+screen or corner is a page under `overlays/` (`overlayFolder`, in `reservedPaths`), built in the
+same editor and published, unpublished and deleted through the page routes. Like the header it
+has no address (`pageHasAddress` is false, so `/overlays/<name>` is a 404 and it's left out of
+the sitemap, search and Admin → Pages); `pages.list` skips it and Admin → Overlays
+(`features/admin/overlays.tsx`) lists them with their kind, triggers, pages and status, plus
+copy-link, unpublish and delete. Its settings are the root layer's `overlay` prop
+(`overlaySettingsSchema` in `packages/contracts/src/overlays.ts`), and the box's look is the
+root's own `background`, `color` and `style` (fill, radius, border, shadow, padding, max height),
+so both save with the draft, undo like any edit and go live on publish. Settings saved before
+PRD 88 parse unchanged: every new key has a default.
 
-- `kind` (`modal`, `drawer`, `banner`), `position` per kind, `width` (280–1200px, modals and
-  side drawers), `closeButton`, `closeOnEscape`, `closeOnBackdrop` (everyone must be able to
-  close it: the close button, or for a modal or drawer both Escape, for keyboards, and a click
-  outside, for pointers and touch; a banner has no backdrop, so it keeps its button);
+- `kind` (`overlayKinds`), `position` per kind (`overlayPositions`), `width` (280–1200px),
+  `phone` (`same`, `sheet`, `fullscreen` or `hidden`, per kind in `overlayPhoneOptions`);
+- `backdrop` (`color`, `opacity` 0–100, `blur` 0–24px) for modals, slide-ins and full screen
+  (`overlayHasBackdrop`); `entrance` (`slide`, `fade`, `scale`, `pop`, `none`, a duration of
+  0.1–1.5s and an easing); a banner's `banner.scroll` and `banner.push`;
+- `closeButton`, `closeOnEscape`, `closeOnBackdrop` and `closeLook` (icon or label, inside or
+  outside, a colour). Everyone must be able to close it: the button, or where there's page
+  around it (`overlayHasOutside`: a modal or slide-in that doesn't fill a phone) both Escape and
+  a click outside;
 - `triggers`: `exitIntent`, `delay` (1–600s or null), `scroll` (1–100% or null) and
   `countries` (up to 60 codes; a filter on the others, or "as the page opens" when it's the only
   one, and an unknown country never matches);
 - `pages`: `show` (`all` or `only`) with `include` and `exclude` targets (`/pricing`, `/` or a
   folder `/blog/*`, up to 50 each); `overlayShowsOn` decides, excluding first;
 - `frequency.cap` (`always`, `session`, `days` with `days` 1–365, `once`) and `afterSubmit`
-  (`success` or `close`).
+  (`success`, `close` after `closeAfter` seconds, or `redirect` to `redirectTo`).
+
+`overlayBehaviour(settings, phone)` turns these into what a screen gets: its layout (a card, an
+edge, a bar, the full screen or a sheet), whether it's a dialog (modal, slide-in, full screen)
+or a region (banner, corner), and whether a click outside closes it. The live runtime, the
+editor's stage and the gallery all draw it with `OverlayShell` (`features/site/overlays/shell.tsx`)
+and `overlays.css`, so the three can't drift apart. The root is a `page` container for the
+frame's own tablet and phone styles (they follow the screen); `.site-overlay-scroll`, inside the
+box, is the `page` container for its content (but for full screen's, which follow the screen), so
+a 480px modal's blocks are set as on a 480px page. A close button outside the box (a card's only,
+never on a phone, where it sits inside) gets its own room on the screen above the box (below it
+at the top), so a tall box never pushes it off.
 
 `pageContentSchema` runs `overlayIssue` on every root, so a bad setting is refused on save with
 the panel's own words, and `pages.publish` calls `assertOverlayTargets` (`modules/overlays/site.ts`),
@@ -506,20 +525,84 @@ overlay, or close the overlay inside one) with an overlay picker, a warning for 
 a New overlay link.
 
 *Admin.* `modules/overlays/` adds `GET /api/admin/overlays` (summaries),
-`POST /api/admin/overlays` (`overlayCreateSchema`: title, kind, starter `newsletter`, `promo` or
-`blank`, optional `formId`; audited as `overlay.created`; a form it made is removed again if
-the page can't be made) and
-`GET /api/admin/overlays/{pageId}/preview` (the draft as a `SiteOverlay`), all behind
-`requireAdmin`. The newsletter starter (`overlayStarterContent` in `overlay-starters.ts`) holds a
-Form block (layout `plain`) with a chosen form or a new published newsletter form. New overlay
-(`features/admin/overlay-new.tsx`) picks a starter and kind, refuses an empty name inline, and
-opens the editor. There the canvas takes the overlay's width and corners at each breakpoint
-(`overlayFrame`), the Style panel shows `OverlaySettingsPanel` (`features/editor/overlay-panel.tsx`)
-when the root is selected, with a refused value kept in the panel beside its reason and unsaved,
-and the top bar has the `#overlay-<name>` badge and "Preview on page", which opens the first
-published page its triggers run on (`overlayPreviewPath`) with `?overlay-preview=<id>` for this
-admin only. Saving an overlay refreshes Admin → Overlays; the dashboard's page counts and the
-pages list leave overlays out, and the media library names one "Overlay: <title>".
+`POST /api/admin/overlays` (`overlayCreateSchema`: a `starter` from `overlayStarters`, an
+optional `title`, numbered when taken by `overlayTitleFor`, and an optional `formId`; audited
+as `overlay.created`), `GET /api/admin/overlays/{pageId}/preview` (the draft as a
+`SiteOverlay`) and `GET /api/admin/overlays/{pageId}/checks` (`overlayChecksSchema`: whether a
+published page links to it, its targets with no page any more, and its Form blocks' forms with
+their status), all behind `requireAdmin` (viewers read, only admins write). A starter
+(`packages/contracts/src/overlay-starters.ts`) is its kind, settings, the frame's look, its
+layers and, for one that asks for something, a form (`overlayStarterForm`): create makes that
+form as a draft named after the overlay (removed again if the page can't be made), and a
+starter's pages that the site doesn't have fall back to every page.
+
+New overlay (`features/admin/overlay-new.tsx`, `/admin/overlays/new`) is a gallery of
+`overlayStarterList`, each card drawn by `OverlayShell` in `stage` mode over a sketched page in
+a 1080×675 screen scaled to the card, with the site's styles and a form sample
+(`SiteContext.formSample`). Its filters, `goal` (a goal or `blank`) and `kind`, are URL search
+(`overlayGallerySearch` in `features/admin/search.ts`); each chip is a link that keeps the other
+filter, marked current by the router. A card replays its entrance on hover and focus; its "Use
+this" button is stretched over it, and one click creates and opens the editor. Viewers see the
+gallery without the buttons.
+
+*The editor.* An overlay's canvas is a stage (`features/editor/overlay-stage.tsx`): the overlay
+drawn over a page of the site at the breakpoint's screen (`stageHeights`), read only and dimmed
+by the backdrop, at its kind's place and width, with its phone layout on Phone. "Behind it"
+(`?behind=<pageId>`, or `none` for a plain canvas; `behindDefault` picks the first page it shows
+on, else home) and Play (`replayOverlayEntrance`) sit in the toolbar. The page behind renders in
+its own read-only `Editor`; the frame (the root, labelled Frame in Layers and outlined on the
+canvas) is selected from Layers or its edge. With the frame selected the Style panel has two
+tabs (`?panel=overlay|style`): Overlay (`OverlayTab` in `features/editor/overlay-panel.tsx`),
+whose parts (`overlaySections`: Design, Opens when, Who sees it, How often, After sending, the
+open one in `?section=`) each show a summary while folded and keep a refused value in the panel
+beside its reason, unsaved; and Style (`FrameStyleSections` in `layout-panel.tsx`). The top bar
+has the `#overlay-<name>` badge and "Preview on page", which opens the first published page its
+triggers run on (`overlayPreviewPath`) with `?overlay-preview=<id>` for this admin only, and a
+bar (`overlays/preview-bar.tsx`) that fires each trigger by hand.
+
+*Forms in place.* A Form block's form field is `FormPlace` (`features/editor/form-place.tsx`): a
+searchable picker of the site's forms with their status and question count (`fields` on
+`formSummarySchema`), New form (`createForm` with the `email` template, named after the overlay,
+or "<page> form" on a page, and chosen at once; audited as `form.created`), Edit fields, and
+"On the canvas", the screen switcher. Edit fields opens the form's Form screen canvas (the Forms
+page's Build tab, `FormCanvas`) in a sheet over the editor (`forms/admin/fields-sheet.tsx`, a
+`[data-workspace]` dialog loaded when first opened). It saves the draft and its layout as the
+Forms page does and has the canvas's own undo; the sheet meets the forms editor in one place,
+`useFormFields` in `forms/admin/form-fields.tsx`. Done (or Escape, or its close button) sends
+what's waiting. When something can't save (a problem in the form, a failed save, someone
+else's newer version) it stays open and asks before closing without those changes; Reload
+fetches only the form again and carries on from it. Escape first leaves a field being typed in,
+then closes a panel over the canvas and lets go of the selection, then closes. On close the
+form's queries refresh, so the Form block shows the new draft. The switcher's choice is view state, not content: a module store
+keyed by the block's node id (`showFormScreen` and `useShownFormScreen` in
+`site/kit/form-screen.ts`), never saved, undone or read live. The Form block's editor view
+(`DraftForm` in `site/blocks/form.tsx`) reads it and, for Thank you, Error or Closed, draws that
+screen of the draft (`FormScreen` with `formScreenContent`, the designed screen or its default)
+under the block's heading, with a note and "Show the form". Choosing another form puts it back
+on the form. The editor ignores its own shortcuts while a `[data-workspace]` sheet is open
+(`workspaceOpen` in `autosave.tsx`).
+
+*Publishing.* Publish, for a page or an overlay, runs `usePublishChecks`
+(`features/admin/publish-checks.tsx`, also used by the overlays list's row menu, which toasts
+why when it can't publish): it saves, then checks the draft. An overlay gets
+`overlayPublishProblems` from its checks: nothing opens it (no automatic trigger and no
+published link), a target with no page, a banner over a third of a phone screen, and a form
+that's a draft, closed or missing. The banner is measured at a phone's screen
+(`overlayPhoneScreen`, 390 wide) off screen by `admin/phone-measure.tsx`, whatever the canvas
+shows and from the list too. A page gets `formPublishProblems`: a Form block whose form is a
+draft or was deleted. With none it publishes at once. Otherwise a dialog lists them, each with
+Fix (which opens the Overlay tab at its part) where it's a setting, and offers its draft forms
+(ticked by default; Publish both). They go in one call, `POST /api/admin/pages/{pageId}/publish`
+with `{ forms }` (`pagePublishSchema`; admins only, as every publish): `pages.publish` runs
+`forms.publishWithin` in its transaction, so all of them go live with it or nothing does, and
+the audit log has `page.published` and a `form.published` per form (`details.with`). A form
+named that isn't on the page is a 400; a body with no content is read as `{}`
+(`emptyBodyAsJson` in `lib/openapi.ts`). They are warnings: it can publish anyway. Schedule runs
+the same checks first. A scheduled publish can't ask, so the runner refuses one while a form on
+the page is a draft or gone (`assertFormsLive` in `schedules.ts`; the schedule fails with the
+reason), and the dialog offers to publish those forms now instead. Saving an overlay refreshes Admin → Overlays; the dashboard's
+page counts and the pages list leave overlays out, and the media library names one
+"Overlay: <title>".
 
 *Live.* `pages.site` adds `overlays: SiteOverlay[]` only when the page has any. It reads every
 published overlay (`publishedOverlays` in `modules/overlays/site.ts`, alongside the page's other
@@ -529,13 +612,24 @@ variants or its audiences' content, or in an overlay already carried (so one ove
 another), at most `overlayLimits.perPage` (10). Their images join the page's media manifest and
 their split tests its running experiments. With
 none, `page.tsx` loads nothing; with some, the lazy `features/site/overlays/runtime.tsx` mounts
-after hydration, so the server's HTML never holds an overlay. A click on an overlay link before
+after hydration, so the server's HTML never holds an overlay, but for one room. A top banner
+that makes room (`banner.push`) and shows on the page by itself (`overlayRoomOn` in
+`overlays/room.tsx`; not one for some countries, known only later) is drawn by the server in
+the page's flow above the header, unseen and out of reach (`BannerRoom`): its height is the
+room, so the page never jumps. A line of script after it reads this browser's storage before
+the first paint: a banner not due this visit takes no room, and the fixed header moves below one
+that is (`--site-banner-offset`). The runtime opens that banner with the page, over its room,
+and gives the room back as it closes or when it won't show it. The Overlay tab says such a
+banner opens with the page, not after a delay or scroll. A click on an overlay link before
 the runtime lands is held (`useHeldOverlayLinks` in `overlays/context.ts`, only for overlays the
 page carries) and opened as it arrives; so is a `#overlay-<name>` in the address on arrival or on
-`hashchange` (typed in, or gone back to), when the page carries it. One overlay shows at a time; a modal or drawer is `role="dialog"` with `aria-modal`,
-takes focus, wraps Tab, locks scroll (`useScrollLock`), closes on Escape and gives focus back to
-the link that opened it; a banner is a labelled `region` that never locks scroll and, when it
-opens by itself, never takes focus. Animations (`overlays.css`) sit behind reduced motion.
+`hashchange` (typed in, or gone back to), when the page carries it. One overlay shows at a time; a modal, slide-in or full screen is `role="dialog"` with
+`aria-modal`, takes focus, wraps Tab, locks scroll (`useScrollLock`), closes on Escape and gives
+focus back to where it was (the link that opened it, or what had focus when it opened itself); a
+banner or corner is a labelled `region` that never locks scroll and, when it opens by itself,
+never takes focus (if focus is in it when it closes, focus goes back too). Entrances
+(`overlays.css`, from `--overlay-from` over the entrance's duration and easing) sit behind
+reduced motion.
 Exit intent listens only under `(hover: hover) and (pointer: fine)` (`isExitIntent`: a
 `mouseout` with no `relatedTarget` at `clientY <= 10`); the country comes from
 `GET /api/site/country` (the proxy's country header set in Site settings, PRD 61; `private,
@@ -544,7 +638,8 @@ next page after a failure. Automatic triggers wait while the cookie banner asks.
 
 *Frequency and consent.* When an overlay last showed is kept in `localStorage` (and the visit
 in `sessionStorage`) under `site-overlay:<id>`, with an in-memory fallback when storage is
-refused; never a cookie and never sent anywhere (`overlayDue`). That's functional storage, to
+refused; never a cookie and never sent anywhere (`overlayDue`, read by `due` in
+`overlays/seen.ts`). That's functional storage, to
 stop it nagging, so it doesn't wait for consent. A sent form marks it done, so automatic
 triggers stop for that visitor; a link always opens it. Its analytics events go through
 `analytics`, which the cookie banner gates like any other.
@@ -1145,7 +1240,7 @@ translate like any page here.
 - `apps/server/src/modules/pages/translations.ts` (`createPageTranslations`), and `translation-routes.ts` (`/api/admin/pages/{id}/translations/*`); the agent tools are `get_page_text` and `save_page_translation` in `modules/agent-tools/tools.ts`.
 - `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=` and `?node=`).
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
-- Overlays (PRD 79, part C): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterContent`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx` and `overlay-new.tsx`; `features/editor/overlay-panel.tsx` (`OverlaySettingsPanel`, `overlayFrame`, `overlayPreviewPath`); `features/site/overlays/` (`runtime.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
+- Overlays (PRD 79, part C; PRD 88, part A): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayKinds`, `overlayPositions`, `overlayPhoneOptions`, `overlayBehaviour`, `overlayHasBackdrop`, `overlayHasOutside`, `overlaySections`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, `overlayTitleFor`, `overlayChecksSchema`, `overlayPublishProblems`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterList`, `overlayStarterContent`, `overlayStarterForm`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview, checks; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx`, `overlay-new.tsx` (the gallery), `publish-checks.tsx` (`usePublishChecks`, for pages too) and `phone-measure.tsx`; `features/editor/overlay-stage.tsx` (`OverlayStage`, `behindDefault`, `stageHeights`), `overlay-panel.tsx` (`OverlayTab`, `overlayPreviewPath`) and `form-place.tsx` (`FormPlace`, `newFormName`); `FrameStyleSections` in `layout-panel.tsx`; `features/forms/admin/fields-sheet.tsx` and `form-fields.tsx` (`useFormFields`); `forms.publishWithin` and the publish route's `{ forms }` in `modules/pages/routes.ts`; `features/site/kit/form-screen.ts` (`showFormScreen`, `useShownFormScreen`); `features/site/overlays/` (`shell.tsx` with `OverlayShell` and `replayOverlayEntrance`, `runtime.tsx`, `room.tsx` (`BannerRoom`), `seen.ts`, `preview-bar.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
 
 ## Change it
 

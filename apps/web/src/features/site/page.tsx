@@ -39,6 +39,7 @@ import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
 import { useHeldOverlayLinks } from "./overlays/context";
+import { BannerRoom, overlayRoomOn } from "./overlays/room";
 import { PasswordGate } from "./password-gate";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
@@ -156,6 +157,8 @@ export default function SiteView(): ReactNode {
   useHeldOverlayLinks(
     overlaysOn ? overlays.map((overlay) => overlay.name) : [],
   );
+  // A top banner that makes room keeps it from the server's first paint.
+  const room = overlaysOn && !previewOverlay ? overlayRoomOn(overlays) : null;
   // What the page shows without a test, for the preview bar to compare with.
   const previewContents = useMemo(
     () =>
@@ -227,6 +230,7 @@ export default function SiteView(): ReactNode {
   // page again each time and every entrance played over.
   return (
     <>
+      {room && <BannerRoom key={pathname} overlay={room} nav={nav} />}
       {editing && tools ? null : site}
       {!editing && <ConsentBanner consent={data.site?.consent} />}
       {hydrated && overlaysOn && (

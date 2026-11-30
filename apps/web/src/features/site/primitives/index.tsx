@@ -72,6 +72,7 @@ export function pageRoot({
   part,
   editing = false,
   screen = false,
+  overlay = false,
 }: {
   background?: string;
   color?: string;
@@ -80,9 +81,18 @@ export function pageRoot({
   editing?: boolean;
   /** A form's screen: no container or height of its own. */
   screen?: boolean;
+  /**
+   * An overlay's content: the overlay's own box is its container, the
+   * frame (or the screen, for full screen; overlays.css).
+   */
+  overlay?: boolean;
 }) {
   return {
-    className: screen ? "w-full" : "site @container/page w-full",
+    className: screen
+      ? "w-full"
+      : overlay
+        ? "site w-full"
+        : "site @container/page w-full",
     style: {
       background,
       color,
@@ -111,7 +121,7 @@ export const Page: UserComponent<{
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
   const empty = useEmptyInEditor();
-  const { part, nav, screen } = useSite();
+  const { part, nav, screen, overlay } = useSite();
   return (
     <div
       ref={connect}
@@ -125,6 +135,7 @@ export const Page: UserComponent<{
         part,
         editing: enabled,
         screen: Boolean(screen),
+        overlay,
       })}
     >
       {children}
@@ -132,7 +143,9 @@ export const Page: UserComponent<{
         <EmptyHint>
           {screen
             ? "This screen is empty. Add a heading, text or any block from Insert."
-            : "This page is empty. Drag a section here from Insert, or click one to add it."}
+            : overlay
+              ? "This overlay is empty. Add a heading, text, a form or any block from Insert."
+              : "This page is empty. Drag a section here from Insert, or click one to add it."}
         </EmptyHint>
       )}
     </div>
