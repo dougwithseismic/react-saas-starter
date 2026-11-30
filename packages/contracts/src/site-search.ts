@@ -276,7 +276,10 @@ export function searchDocs(
       if (description) described = true;
     }
     if (!all) continue;
-    if (doc.title.folded.includes(phrase))
+    const words = doc.title.folded.split(/[^\p{L}\p{M}\p{N}]+/u);
+    // Named exactly what was searched for, then starting with it.
+    if (words.filter(Boolean).join(" ") === phrase) score += 24;
+    else if (doc.title.folded.includes(phrase))
       score += doc.title.folded.startsWith(phrase) ? 12 : 8;
     else if (terms.length > 1 && doc.text.folded.includes(phrase)) score += 3;
     scored.push({ doc, score, at: first, described });

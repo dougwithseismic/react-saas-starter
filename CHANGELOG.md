@@ -15,7 +15,7 @@
 
 ### Search puts the page before lists about it · Fixed
 - Searching a page's name now shows that page first, ahead of a topic or index page with the same
-  name.
+  name, or a longer page that mentions it more often.
 
 ### Buttons inside admin lists work from the keyboard · Fixed
 - Pressing Enter on a form's "new" count in Admin → Forms now opens its submissions, as clicking

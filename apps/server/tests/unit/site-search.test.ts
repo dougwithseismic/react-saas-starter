@@ -99,6 +99,31 @@ test("a list of entries ranks below the page it's named for", () => {
   );
 });
 
+test("an entry named exactly what was searched for comes first", () => {
+  // A longer page says "pricing" in its title, description and words; the
+  // pricing page is still what someone typing "pricing" wants.
+  const index = [
+    indexEntry({
+      path: "/use-cases/pricing-page-tests",
+      title: "A/B testing for a SaaS pricing page",
+      description: "Test your pricing page without a deploy.",
+      text: "Pricing tests, scored on sign-ups. Change pricing copy safely.",
+      kind: "pages",
+    }),
+    indexEntry({
+      path: "/pricing",
+      title: "Pricing.",
+      description: "Plans for every team size.",
+      text: "Pricing plans billed per organisation.",
+      kind: "pages",
+    }),
+  ];
+  assert.deepEqual(
+    searchDocs(index, "pricing").map((result) => result.path),
+    ["/pricing", "/use-cases/pricing-page-tests"],
+  );
+});
+
 test("accents and case don't matter, and matches are marked as written", () => {
   const [hit] = searchDocs(docs, "CAFE");
   assert.equal(hit?.path, "/blog/cafe-launch");

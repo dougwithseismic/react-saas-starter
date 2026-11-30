@@ -159,7 +159,8 @@ description, text or the last part of the address (not a language or kind prefix
 word's start (or inside a word from three letters, or at any length in scripts written without
 spaces, like Japanese, Chinese and Thai); a whole
 word in the title counts most, then the description, then the text, and the whole query at the
-start of the title more again. Text is folded for comparison (`Café` matches `cafe`, a Greek
+start of the title more again; a title that is exactly the query (punctuation aside) counts
+double that, so `/pricing` beats a longer page that says "pricing" everywhere. Text is folded for comparison (`Café` matches `cafe`, a Greek
 final sigma any sigma; combining marks such as Hindi vowel signs stay part of the word), one
 character for one, so the results come back as segments marked where they matched, in the text
 as written. The snippet is the description when a word matched there, otherwise about 160
