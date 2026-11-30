@@ -52,11 +52,21 @@ Admin → Site settings holds what the site says about itself:
 | --- | --- | --- |
 | Site name | `og:site_name`, structured data, share cards, the top of `llms.txt` | The home page's title |
 | Summary | `llms.txt` and the site's own share card | The home page's description |
-| Share image | `og:image` and `twitter:image` on every page | Each page gets its own drawn card |
+| Share image | `og:image` and `twitter:image` on every page that hasn't set its own | Each page gets its own drawn card |
+| Favicon and App icon | The icon in browser tabs and bookmarks, and the one phones use on the home screen, on your site and in the app | No icon |
 | Google Search Console | A verification meta tag on every page; paste the whole tag or the token | No tag |
 | Extra robots.txt lines | Added after the standard rules | The standard rules only |
 
-The screen shows a live link preview as you type, and saving applies everywhere at once. The same screen manages redirects, including the ones renamed pages leave behind, and custom code for analytics and verification tags: see [Redirects and custom code](/docs/redirects-and-custom-code).
+The screen shows a live link preview as you type, and saving applies everywhere at once. Pick an image from the media library with "Choose from library", or paste an address.
+
+## A page's own settings
+
+Select nothing in the editor and the page's settings show "Search and sharing":
+
+- **Share image**: the image links to this page show, in place of the site's. Choose it from the media library or paste an address; 1200×630 works best. Remove it to go back to the site's.
+- **Show in search engines**: turn it off for a thank-you page, a campaign landing page or anything you don't want found by search. The page asks search engines not to list it and is left out of the sitemap and `llms.txt`. It still works for anyone with the link.
+
+Both go live when you publish the page, and its translations follow them. The same screen manages redirects, including the ones renamed pages leave behind, and custom code for analytics and verification tags: see [Redirects and custom code](/docs/redirects-and-custom-code).
 
 ## Search Console
 

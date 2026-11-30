@@ -1,0 +1,227 @@
+/*
+ * A page's own settings in the editor's right panel (PRD 80): its head code,
+ * share image and whether search engines may list it. Each saves to the
+ * page's draft and goes live when the page is published.
+ */
+import {
+  imageAddressSchema,
+  type Page,
+  type PageUpdate,
+  pageSchema,
+} from "@repo/contracts";
+import {
+  Button,
+  Feedback,
+  Input,
+  PanelSection,
+  Switch,
+  Textarea,
+} from "@repo/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Images, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { post } from "../../lib/api";
+import { adminKey, pageOptions } from "../admin/queries";
+import { CodeCount } from "../admin/site-code";
+import { MediaPicker } from "../media/picker";
+import { noteDraft, trackSettingsSave } from "./autosave";
+
+type Change = Omit<PageUpdate, "baseUpdatedAt">;
+
+/** Saves part of the page's draft, which Publish waits for. */
+function usePageSave(page: Page, onError?: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: Change) =>
+      trackSettingsSave(
+        (async () => {
+          const saved = await post(
+            `/api/admin/pages/${encodeURIComponent(page.id)}`,
+            pageSchema,
+            change,
+            "PATCH",
+          );
+          noteDraft(saved);
+          queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
+        })(),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKey });
+    },
+    onError,
+  });
+}
+
+/**
+ * The page's own head code: a pixel or a schema tag for this page only,
+ * added on the live site once the page is published.
+ */
+export function PageCode({ page }: { page: Page }) {
+  const [code, setCode] = useState(page.headCode);
+  useEffect(() => setCode(page.headCode), [page.headCode]);
+  const update = usePageSave(page, () => setCode(page.headCode));
+  return (
+    <PanelSection title="Custom code">
+      <div className="grid gap-2.5 py-1.25 pl-2.5">
+        <span className="flex items-center justify-between gap-2">
+          <label htmlFor="page-head-code" className="text-label">
+            In this page's head
+          </label>
+          <CodeCount value={code} className="text-xs" />
+        </span>
+        <Textarea
+          id="page-head-code"
+          value={code}
+          rows={4}
+          spellCheck={false}
+          placeholder="<script>…</script>"
+          className="font-mono text-[12px] leading-relaxed"
+          onChange={(event) => setCode(event.target.value)}
+          onBlur={(event) => {
+            if (event.target.value !== page.headCode)
+              update.mutate({ headCode: event.target.value });
+          }}
+        />
+        <p className="text-(--fr-text-muted) leading-[1.5]">
+          Goes live when you publish, on this page only. Code for every page is
+          in{" "}
+          <Link to="/admin/site" hash="custom-code" className="underline">
+            Site settings
+          </Link>
+          .
+        </p>
+        <Feedback error={update.error?.message} />
+      </div>
+    </PanelSection>
+  );
+}
+
+/**
+ * What a link to the page shows when it's shared, and whether search engines
+ * are asked to list it.
+ */
+export function PageSharing({ page }: { page: Page }) {
+  const ids = { image: useId(), index: useId() };
+  // What's typed, and the image shown: the last address saved or chosen.
+  const [image, setImage] = useState(page.shareImage);
+  const [shown, setShown] = useState(page.shareImage);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  const [indexed, setIndexed] = useState(!page.noindex);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    setImage(page.shareImage);
+    setShown(page.shareImage);
+  }, [page.shareImage]);
+  useEffect(() => setIndexed(!page.noindex), [page.noindex]);
+  const update = usePageSave(page, () => {
+    setImage(page.shareImage);
+    setShown(page.shareImage);
+    setIndexed(!page.noindex);
+  });
+  const saveImage = (next: string) => {
+    setImage(next);
+    const parsed = imageAddressSchema.safeParse(next);
+    setProblem(
+      parsed.success ? null : (parsed.error.issues[0]?.message ?? null),
+    );
+    if (!parsed.success) return;
+    setShown(parsed.data);
+    if (parsed.data !== page.shareImage)
+      update.mutate({ shareImage: parsed.data });
+  };
+  return (
+    <PanelSection title="Search and sharing">
+      <div className="grid gap-2.5 py-1.25 pl-2.5">
+        <span className="flex items-center justify-between gap-2">
+          <label htmlFor={ids.image} className="text-label">
+            Share image
+          </label>
+          {shown && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Remove the share image"
+              onClick={() => saveImage("")}
+            >
+              <X />
+              Remove
+            </Button>
+          )}
+        </span>
+        {shown && broken === shown ? (
+          <p className="text-(--fr-text-muted) leading-[1.5]">
+            This image didn't load. Check the address, or choose one from the
+            library.
+          </p>
+        ) : shown ? (
+          <img
+            src={shown}
+            alt=""
+            onError={() => setBroken(shown)}
+            className="aspect-[1200/630] w-full rounded-md border border-(--fr-card-border) object-cover"
+          />
+        ) : (
+          <p className="text-(--fr-text-muted) leading-[1.5]">
+            None: links use the site's share image, or a card drawn from this
+            page's title and description.
+          </p>
+        )}
+        <div className="flex gap-1.5">
+          <Input
+            id={ids.image}
+            value={image}
+            placeholder="https://… or /share.png"
+            aria-invalid={problem ? true : undefined}
+            onChange={(event) => {
+              setImage(event.target.value);
+              setProblem(null);
+            }}
+            onBlur={(event) => saveImage(event.target.value)}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0"
+            aria-label="Choose the share image from the library"
+            onClick={() => setPicking(true)}
+          >
+            <Images />
+            Library
+          </Button>
+        </div>
+        <Feedback error={problem ?? undefined} />
+        <MediaPicker
+          open={picking}
+          onOpenChange={setPicking}
+          onPick={(asset) => saveImage(asset.url)}
+        />
+      </div>
+      <div className="grid gap-1.5 py-1.25 pl-2.5">
+        <span className="flex items-center justify-between gap-2">
+          <label htmlFor={ids.index} className="text-label">
+            Show in search engines
+          </label>
+          <Switch
+            id={ids.index}
+            checked={indexed}
+            onCheckedChange={(on) => {
+              setIndexed(on);
+              update.mutate({ noindex: !on });
+            }}
+          />
+        </span>
+        <p className="text-(--fr-text-muted) leading-[1.5]">
+          {!indexed
+            ? "Search engines are asked to leave this page out, and it's left out of the sitemap and llms.txt."
+            : "Listed in the sitemap and llms.txt for search engines and assistants."}{" "}
+          Changes go live when you publish.
+        </p>
+      </div>
+      <div className="pl-2.5">
+        <Feedback error={update.error?.message} />
+      </div>
+    </PanelSection>
+  );
+}

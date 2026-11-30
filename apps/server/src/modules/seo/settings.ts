@@ -1,7 +1,7 @@
 /*
  * Admin → Site settings (PRD 33): the site's name, summary, default share
- * image, extra robots lines and Search Console token, in one row. Empty
- * fields fall back to the defaults (see `siteInfo` in sources.ts).
+ * image, icons (PRD 80), extra robots lines and Search Console token, in one
+ * row. Empty fields fall back to the defaults (see `siteInfo` in sources.ts).
  */
 import {
   defaultSiteLanguages,
@@ -14,16 +14,21 @@ import {
 import { type Database, eq, schema } from "@repo/db";
 
 const rowId = "site";
-const empty: SiteSettingsInput = {
+const empty = {
   name: "",
   summary: "",
   shareImage: "",
+  favicon: "",
+  appIcon: "",
   robots: "",
   googleVerification: "",
 };
 
 export type StoredSettings = SiteSettingsInput &
   SiteLanguagesInput & {
+    /** The tab and home-screen icons (PRD 80), or empty. */
+    favicon: string;
+    appIcon: string;
     /** Country targeting (PRD 61): the proxy's country header, or empty. */
     countryHeader: string;
     /** Custom code (PRD 80) for every live page's head and body end. */
@@ -62,6 +67,8 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       name: row.name,
       summary: row.summary,
       shareImage: row.shareImage,
+      favicon: row.favicon,
+      appIcon: row.appIcon,
       robots: row.robots,
       googleVerification: row.googleVerification,
       ...knownLanguages(row),

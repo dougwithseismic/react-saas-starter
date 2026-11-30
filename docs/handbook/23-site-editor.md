@@ -32,7 +32,8 @@ the page:
 | Column | What it holds |
 | --- | --- |
 | `content` | The draft: Craft.js's serialized node tree. Every save writes here. |
-| `published` | `{ title, description, content }` copied from the draft on publish. Visitors only ever get this. `null` means unpublished. |
+| `published` | `{ title, description, content }` copied from the draft on publish, plus `headCode`, `shareImage` and `noindex` when set (PRD 80). Visitors only ever get this. `null` means unpublished. |
+| `head_code`, `share_image`, `noindex` | The page's own head code, share image and "Show in search engines" off (PRD 80): drafts, edited in the page's settings and published with it. |
 | `publishedAt`, `updatedAt` | `updatedAt` moves on draft edits only. `hasUnpublishedChanges` is true when `updatedAt` is later than `publishedAt`, or nothing is published. |
 | `agent_drafted_at` | Set when `draft_article` (PRD 59) made the page; cleared by a person's save or by publishing. The DTO's `draftedByAgent` puts "Drafted by an agent" in the pages list and the editor's top bar. |
 | `imported_from` | The old site's URL when `import_page` (PRD 66) made the page; kept for good. The DTO's `importedFrom` puts "Imported" in the pages list and the editor's top bar (in place of "Drafted by an agent"), a details section with the one-step redirect, and the editor's list of images on other sites (the old host or its CDN). |
@@ -51,9 +52,13 @@ refused. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`lega
 with a 301 to the new one; the editor says so under the Address field, and the redirects are
 listed in Admin → Site settings (see 25-seo-and-crawlers).
 
-**A page's own code (PRD 80).** The page's settings panel (the page itself selected, not a
-variant, a translation or the header and footer) has "Custom code": head code for this page only,
-saved on blur as `headCode` and published with the page (`published.headCode`). Publish waits
+**A page's own settings (PRD 80).** The page's settings panel (the page itself selected, not a
+variant, a translation or the header and footer) has "Search and sharing" (not on the not-found
+page): a share image, typed or chosen from the media library, shown as a 1200×630 thumbnail
+with Remove, and a "Show in search engines" switch (see 25-seo-and-crawlers). It also has
+"Custom code": head code for this page only. Each is saved as it changes (an address or code on
+blur) as `shareImage`, `noindex` or `headCode` and published with the page; they live in
+`features/editor/page-settings.tsx` with one save hook (`usePageSave`). Publish waits
 for any settings save still in flight (`trackSettingsSave` / `settingsSaved` in `autosave.tsx`),
 since clicking it blurs the field first. The live page
 carries it after the site's own code; the editor canvas and previews never run it. Code for every

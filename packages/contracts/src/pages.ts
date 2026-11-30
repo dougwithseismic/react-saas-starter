@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { mediaManifestSchema } from "./media.js";
-import { publicSiteSchema } from "./seo.js";
+import { imageAddressSchema, publicSiteSchema } from "./seo.js";
 import { reservedPaths, siteBlockNames, sitePartBlockNames } from "./site.js";
 import { codeSchema, pageCodeSchema } from "./site-code.js";
 
@@ -311,6 +311,10 @@ export const pageSchema = pageSummarySchema.extend({
   // Code for this page's head on the live site (PRD 80), published with it.
   // Defaults to none, so an older server's answer still reads.
   headCode: z.string().default(""),
+  // Its own share image (empty uses the site's) and whether search engines
+  // are asked to leave it out (PRD 80), published with it.
+  shareImage: z.string().default(""),
+  noindex: z.boolean().default(false),
 });
 export type Page = z.infer<typeof pageSchema>;
 
@@ -329,6 +333,8 @@ export const pageUpdateSchema = z
     description: z.string().trim().max(pageLimits.description),
     content: pageContentSchema,
     headCode: codeSchema,
+    shareImage: imageAddressSchema,
+    noindex: z.boolean(),
   })
   .partial()
   .extend({
@@ -350,6 +356,9 @@ export const publicPageSchema = z.object({
   description: z.string(),
   content: pageContentSchema,
   publishedAt: z.string(),
+  // Set only when the page has its own (PRD 80).
+  shareImage: z.string().optional(),
+  noindex: z.boolean().optional(),
 });
 export type PublicPage = z.infer<typeof publicPageSchema>;
 

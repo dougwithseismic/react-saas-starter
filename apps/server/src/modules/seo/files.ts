@@ -24,6 +24,8 @@ export type SeoEntry = {
    * (PRD 54). `hreflang` is a BCP 47 tag or "x-default".
    */
   alternates?: { hreflang: string; path: string }[];
+  /** Kept out of the sitemap and llms files, still a page (PRD 80). */
+  noindex?: boolean;
 };
 /** A kind of public content that belongs in the sitemap and llms files. */
 export type SeoSource = { name: string; entries: () => Promise<SeoEntry[]> };
@@ -42,6 +44,11 @@ export async function collect(sources: SeoSource[]) {
     seen.add(entry.path);
     return true;
   });
+}
+
+/** What the sitemap and llms files list: pages search engines may index. */
+export async function listed(sources: SeoSource[]) {
+  return (await collect(sources)).filter((entry) => !entry.noindex);
 }
 
 /** Every address the sources answer at. */

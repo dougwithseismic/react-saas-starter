@@ -2,6 +2,17 @@
 
 ## 2026-11-30
 
+### Each page's share image and search listing, and your site's icons (PRD 80) · New
+- Give any page its own share image, chosen from the media library or pasted in, so a link to
+  your launch post shows the launch artwork instead of the site's.
+- Keep a thank-you page or a campaign page out of search: turn off "Show in search engines" and
+  it's left out of the sitemap and llms.txt and asks search engines not to list it. It still
+  works for anyone with the link.
+- Set a favicon for browser tabs and an app icon for phones' home screens. Both show on your
+  site and in the app.
+- Try it: select nothing in the editor and open Search and sharing; icons are in Admin → Site
+  settings → Icons.
+
 ### Redirects you manage, and your own code on every page (PRD 80) · New
 - Send any old address to a page here or to another site, as a permanent (301) or temporary
   (302) redirect. The query string comes along, so campaign links keep their tracking.

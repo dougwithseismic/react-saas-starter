@@ -330,6 +330,13 @@
       "when": 1795996418784,
       "tag": "0046_site-code-redirects",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795999515264,
+      "tag": "0047_page-settings",
+      "breakpoints": true
     }
   ]
 }

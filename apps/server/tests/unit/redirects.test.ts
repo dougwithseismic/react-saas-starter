@@ -8,9 +8,9 @@ import {
   redirectRules,
   siteRedirectInputSchema,
 } from "@repo/contracts";
-import { composePage } from "../../src/modules/seo/renderer.js";
+import { composePage, composeShell } from "../../src/modules/seo/renderer.js";
 
-// Redirect rules and custom code (PRD 80), without a database.
+// Redirect rules, custom code and site icons (PRD 80), without a database.
 const why = (input: unknown) => {
   const parsed = siteRedirectInputSchema.safeParse(input);
   return parsed.success ? null : parsed.error.issues[0]?.message;
@@ -166,4 +166,42 @@ test("custom code goes between markers: site and page code in the head, the rest
   });
   assert.ok(!plain.includes("site-code"));
   assert.ok(!plain.includes("page-code"));
+});
+
+test("the site's icons go in every page's head, the app's shell too, escaped", () => {
+  const template = {
+    html: '<!doctype html><html><head><title>App</title></head><body><div id="root"></div></body></html>',
+    css: [],
+  };
+  const site = {
+    headCode: "",
+    bodyEndCode: "",
+    favicon: '/media/a/original.svg?x="1"',
+    appIcon: "https://cdn.example.com/app.png",
+  };
+  const icons =
+    '<link data-site-icon rel="icon" href="/media/a/original.svg?x=&quot;1&quot;"><link data-site-icon rel="apple-touch-icon" href="https://cdn.example.com/app.png">';
+  const shell = composeShell(template, true, site);
+  assert.ok(
+    shell.includes(`<meta name="robots" content="noindex">${icons}</head>`),
+  );
+  const page = composePage(
+    template,
+    {
+      status: 200,
+      html: "<main></main>",
+      head: { meta: [{ title: "Home" }], links: [] },
+      css: "",
+      state: {},
+      holdMain: false,
+    },
+    site,
+  );
+  assert.ok(page.includes(icons));
+  // None set, nothing added.
+  assert.equal(
+    composeShell(template, false, { headCode: "", bodyEndCode: "" }),
+    template.html,
+  );
+  assert.ok(!composeShell(template, true).includes("data-site-icon"));
 });

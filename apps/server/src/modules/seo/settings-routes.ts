@@ -104,7 +104,7 @@ export function siteSettingsRoutes(
         responses: {
           200: {
             description:
-              "The site's name, summary, default share image, extra robots lines and Search Console token, with the defaults empty fields fall back to",
+              "The site's name, summary, default share image, icons, extra robots lines and Search Console token, with the defaults empty fields fall back to",
             content: json(siteSettingsSchema),
           },
           ...adminErrors,

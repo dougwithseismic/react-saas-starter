@@ -30,9 +30,11 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
     alternates,
     title: page.title,
     description: page.description,
-    noindex: data.missing,
+    // A page can ask search engines to leave it out (PRD 80).
+    noindex: data.missing || page.noindex,
     siteName: site?.name,
-    image: site?.shareImage || undefined,
+    // The page's own share image, else the site's, else a generated card.
+    image: page.shareImage || site?.shareImage || undefined,
     googleVerification: site?.googleVerification || undefined,
     structuredData: data.missing
       ? []
