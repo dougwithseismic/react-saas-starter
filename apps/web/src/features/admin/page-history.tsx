@@ -8,13 +8,13 @@
  */
 import {
   isEmptyDiff,
+  isPartSlug,
   type Page,
   type PageSummary,
   type PageVersion,
   type PageVersionSummary,
   pageSchema,
   pageVersionDiff,
-  sitePartSlugs,
   type VersionBlockChange,
   type VersionDiff,
   type VersionField,
@@ -335,7 +335,7 @@ function HistoryBody({
   const select = (id: string) => onView({ ...view, version: id });
   const prefetch = (id: string) =>
     void queryClient.prefetchQuery(pageVersionOptions(pageId, id));
-  const part = page.data ? sitePartSlugs.includes(page.data.slug) : false;
+  const part = page.data ? isPartSlug(page.data.slug) : false;
   const targetName = against === "live" ? "the live page" : "the draft";
   const matchesDraft = !!draftDiff && isEmptyDiff(draftDiff);
   // A side that didn't load (a version pruned since, the network) says so.

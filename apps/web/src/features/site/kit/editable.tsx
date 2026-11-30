@@ -8,6 +8,7 @@
 import { useNode } from "@craftjs/core";
 import {
   type NavMode,
+  overlayNameFromHref,
   type PageAlternate,
   resolvePlanTokens,
 } from "@repo/contracts";
@@ -303,6 +304,8 @@ export function SiteLink({
       href={href || undefined}
       target={external ? "_blank" : undefined}
       rel={external ? "noreferrer" : undefined}
+      // It opens an overlay (PRD 79, part C).
+      aria-haspopup={overlayNameFromHref(href) ? "dialog" : undefined}
       {...rest}
       onClick={(event) => {
         onClick?.(event);

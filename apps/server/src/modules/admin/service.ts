@@ -20,11 +20,13 @@ import {
   ilike,
   inArray,
   isNotNull,
+  not,
   or,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { overlayPages } from "../overlays/site.js";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 const day = 86_400_000;
@@ -171,8 +173,9 @@ export function createAdmin(db: Database) {
         ),
         // Agents' page edits wait in the editor (PRD 58).
         countOf(schema.pageEdits, eq(schema.pageEdits.status, "pending")),
-        countOf(pages),
-        countOf(pages, isNotNull(pages.published)),
+        // Overlays (PRD 79, part C) have their own list.
+        countOf(pages, not(overlayPages)),
+        countOf(pages, and(isNotNull(pages.published), not(overlayPages))),
       ]);
       return {
         users,

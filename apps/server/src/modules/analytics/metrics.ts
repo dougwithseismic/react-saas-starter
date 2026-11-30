@@ -17,7 +17,8 @@ import {
   reservedPaths,
   sitePartSlugs,
 } from "@repo/contracts";
-import { type Database, type SQL, sql } from "@repo/db";
+import { type Database, not, type SQL, sql } from "@repo/db";
+import { overlayPages } from "../overlays/site.js";
 
 // Traffic, sessions, bounces and conversions, computed in SQL over UTC days
 // (PRD 31). A session is engaged with two or more page views, a page_engaged
@@ -432,6 +433,7 @@ export async function contentReport(
       from pages
       where published is not null
         and slug not in (${list([...sitePartSlugs, notFoundSlug])})
+        and ${not(overlayPages)}
       union all
       select 'answer' as kind, slug, question as title,
         greatest(published_at, updated_at) as updated_at

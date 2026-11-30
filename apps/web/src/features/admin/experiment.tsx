@@ -7,7 +7,6 @@ import {
   evenWeights,
   experimentLimits,
   experimentSchema,
-  goalNamesForms,
   isSampleData,
   type Page,
   pagePath,
@@ -94,7 +93,11 @@ import {
   resultsCsv,
   resultsCsvName,
 } from "../experiments/export";
-import { GoalBuilder, goalProblem } from "../experiments/goal-builder";
+import {
+  GoalBuilder,
+  goalProblem,
+  useGoalNames,
+} from "../experiments/goal-builder";
 import { PromoteDialog, type Promoted } from "../experiments/promote";
 import {
   count,
@@ -114,7 +117,6 @@ import {
 } from "../experiments/queries";
 import { ScheduleFields } from "../experiments/schedule";
 import { AudienceLeaders, SegmentResults } from "../experiments/segments";
-import { useFormNames } from "../forms/api";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 import { VariantSpeed } from "./speed-report";
@@ -1085,9 +1087,7 @@ function VariantsSection({ experiment }: { experiment: Experiment }) {
 function SetupPanel({ experiment }: { experiment: Experiment }) {
   const queryClient = useQueryClient();
   const started = experiment.status !== "draft";
-  const formNames = useFormNames(
-    started && goalNamesForms(toEventGoal(experiment.goal)),
-  );
+  const formNames = useGoalNames(toEventGoal(experiment.goal), started);
   const [name, setName] = useState(experiment.name);
   const [hypothesis, setHypothesis] = useState(experiment.hypothesis);
   useEffect(() => {

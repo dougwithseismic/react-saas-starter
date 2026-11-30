@@ -9,6 +9,7 @@ import {
   handbookListSchema,
   handbookPageSchema,
   handbookSearchSchema,
+  overlayListSchema,
   pageEditListSchema,
   pageListSchema,
   pageRedirectListSchema,
@@ -187,6 +188,12 @@ export const pageVersionOptions = (pageId: string, versionId: string) =>
       ),
     staleTime: Number.POSITIVE_INFINITY,
   });
+/** Overlays (PRD 79, part C): pages without an address, listed apart. */
+export const overlaysOptions = queryOptions({
+  queryKey: [...adminKey, "overlays"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/overlays", overlayListSchema, signal),
+});
 
 /** Pages saved to start new pages from (PRD 80, part H). */
 export const pageTemplatesOptions = queryOptions({

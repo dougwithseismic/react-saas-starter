@@ -284,6 +284,87 @@ bar, opened by the orange menu button, where each menu folds open with its items
 992px the button moves into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
+**Overlays (PRD 79, part C).** A modal, drawer or banner is a page under `overlays/`
+(`overlayFolder`, in `reservedPaths`), built in the same editor and published, unpublished and
+deleted through the page routes. Like the header it has no address (`pageHasAddress` is false,
+so `/overlays/<name>` is a 404 and it's left out of the sitemap, search and Admin → Pages);
+`pages.list` skips it and Admin → Overlays (`features/admin/overlays.tsx`) lists them with their
+kind, triggers, pages and status, plus copy-link, unpublish and delete. Its settings are the
+root layer's `overlay` prop (`overlaySettingsSchema` in `packages/contracts/src/overlays.ts`), so
+they save with the draft, undo like any edit and go live on publish:
+
+- `kind` (`modal`, `drawer`, `banner`), `position` per kind, `width` (280–1200px, modals and
+  side drawers), `closeButton`, `closeOnEscape`, `closeOnBackdrop` (everyone must be able to
+  close it: the close button, or for a modal or drawer both Escape, for keyboards, and a click
+  outside, for pointers and touch; a banner has no backdrop, so it keeps its button);
+- `triggers`: `exitIntent`, `delay` (1–600s or null), `scroll` (1–100% or null) and
+  `countries` (up to 60 codes; a filter on the others, or "as the page opens" when it's the only
+  one, and an unknown country never matches);
+- `pages`: `show` (`all` or `only`) with `include` and `exclude` targets (`/pricing`, `/` or a
+  folder `/blog/*`, up to 50 each); `overlayShowsOn` decides, excluding first;
+- `frequency.cap` (`always`, `session`, `days` with `days` 1–365, `once`) and `afterSubmit`
+  (`success` or `close`).
+
+`pageContentSchema` runs `overlayIssue` on every root, so a bad setting is refused on save with
+the panel's own words, and `pages.publish` calls `assertOverlayTargets` (`modules/overlays/site.ts`),
+which refuses a target that no longer covers a page. A link to `#overlay-<name>` (`overlayHref`)
+opens it from any button or layer on any page; inside one, `#close` (`overlayCloseHref`) closes
+it. The link field (`HrefField` in `kit/fields.tsx`) has a kind switch (an address, open an
+overlay, or close the overlay inside one) with an overlay picker, a warning for a deleted one and
+a New overlay link.
+
+*Admin.* `modules/overlays/` adds `GET /api/admin/overlays` (summaries),
+`POST /api/admin/overlays` (`overlayCreateSchema`: title, kind, starter `newsletter`, `promo` or
+`blank`, optional `formId`; audited as `overlay.created`; a form it made is removed again if
+the page can't be made) and
+`GET /api/admin/overlays/{pageId}/preview` (the draft as a `SiteOverlay`), all behind
+`requireAdmin`. The newsletter starter (`overlayStarterContent` in `overlay-starters.ts`) holds a
+Form block (layout `plain`) with a chosen form or a new published newsletter form. New overlay
+(`features/admin/overlay-new.tsx`) picks a starter and kind, refuses an empty name inline, and
+opens the editor. There the canvas takes the overlay's width and corners at each breakpoint
+(`overlayFrame`), the Style panel shows `OverlaySettingsPanel` (`features/editor/overlay-panel.tsx`)
+when the root is selected, with a refused value kept in the panel beside its reason and unsaved,
+and the top bar has the `#overlay-<name>` badge and "Preview on page", which opens the first
+published page its triggers run on (`overlayPreviewPath`) with `?overlay-preview=<id>` for this
+admin only. Saving an overlay refreshes Admin → Overlays; the dashboard's page counts and the
+pages list leave overlays out, and the media library names one "Overlay: <title>".
+
+*Live.* `pages.site` adds `overlays: SiteOverlay[]` only when the page has any. It reads every
+published overlay (`publishedOverlays` in `modules/overlays/site.ts`, alongside the page's other
+queries) and `carriedOverlays` keeps those whose automatic triggers run on it (`targeted`) and
+those a link opens (`overlayNamesIn`): in the page, header or footer, in its running tests'
+variants or its audiences' content, or in an overlay already carried (so one overlay can open
+another), at most `overlayLimits.perPage` (10). Their images join the page's media manifest and
+their split tests its running experiments. With
+none, `page.tsx` loads nothing; with some, the lazy `features/site/overlays/runtime.tsx` mounts
+after hydration, so the server's HTML never holds an overlay. A click on an overlay link before
+the runtime lands is held (`useHeldOverlayLinks` in `overlays/context.ts`, only for overlays the
+page carries) and opened as it arrives; so is a `#overlay-<name>` in the address on arrival or on
+`hashchange` (typed in, or gone back to), when the page carries it. One overlay shows at a time; a modal or drawer is `role="dialog"` with `aria-modal`,
+takes focus, wraps Tab, locks scroll (`useScrollLock`), closes on Escape and gives focus back to
+the link that opened it; a banner is a labelled `region` that never locks scroll and, when it
+opens by itself, never takes focus. Animations (`overlays.css`) sit behind reduced motion.
+Exit intent listens only under `(hover: hover) and (pointer: fine)` (`isExitIntent`: a
+`mouseout` with no `relatedTarget` at `clientY <= 10`); the country comes from
+`GET /api/site/country` (the proxy's country header set in Site settings, PRD 61; `private,
+no-store`), fetched through TanStack Query (`["site", "country"]`) once a visit, and again on the
+next page after a failure. Automatic triggers wait while the cookie banner asks.
+
+*Frequency and consent.* When an overlay last showed is kept in `localStorage` (and the visit
+in `sessionStorage`) under `site-overlay:<id>`, with an in-memory fallback when storage is
+refused; never a cookie and never sent anywhere (`overlayDue`). That's functional storage, to
+stop it nagging, so it doesn't wait for consent. A sent form marks it done, so automatic
+triggers stop for that visitor; a link always opens it. Its analytics events go through
+`analytics`, which the cookie banner gates like any other.
+
+*Forms and analytics.* A form inside one (`OverlayFormContext`) posts `overlay: <id>`; the
+server keeps `context.overlay { id, title }` only for a published overlay, and it shows in the
+inbox list and detail, the CSV, Slack, email and webhook payloads (see [Forms](forms)).
+`afterSubmit: close` closes it 1.5s after the thank-you. The runtime sends `overlay_shown`
+(with its trigger), `overlay_closed` (how) and `overlay_converted` (form or link, once per
+showing); see [Analytics](analytics). To split-test an overlay, put a SplitTest inside it, or
+test a page section's button that opens it, and use "Acted on an overlay" or a form goal.
+
 **Validation.** Every save is checked by `pageContentSchema`:
 
 - only names in `pageComponentNames` (`basicBlockNames`, `layoutBlockNames`, `siteBlockNames`
@@ -307,7 +388,8 @@ Changelog item inside a menu, or on a top-level Changelog link.
   a video's `url` and a map's `place` are on the allowlist below, an HTML embed's `html` is at
   most `embedLimits.html` (20,000, the same as `siteCodeLimits.code`) characters, titles and labels are strings, and heights,
   zooms, ratios, looks and switches are in range. The editor's fields refuse the same things
-  with the same words before a save.
+  with the same words before a save;
+- a root's `overlay` settings, when present, pass `overlaySettingsSchema` (`overlayIssue`).
 
 A failed check is 400. The `Button` and `Image` primitives check `isSafeUrl` again when they
 render.
@@ -582,7 +664,9 @@ hint in `features/experiments/split-test.tsx`.
 **Autosave** (`features/editor/autosave.tsx`). `useAutosave` waits 800ms after a change, sends
 one `PATCH /api/admin/pages/{id}` at a time with `{ content, baseUpdatedAt }`, and warns before
 leaving with unsaved changes. The first fully loaded tree is the baseline, so opening a page
-doesn't save it. `persist` lets the variant editor save to an experiment variant instead.
+doesn't save it: the canvas as it is when autosave starts listening (Craft's frame loads first),
+else the first complete tree it hears about. `persist` lets the variant editor save to an
+experiment variant instead.
 
 `baseUpdatedAt` is the draft's `updatedAt` this tab last loaded or saved (`noteDraft`, also
 called after a details save and when "Test with an agent" loads an agent's draft). When the row
@@ -814,6 +898,7 @@ translate like any page here.
 - `apps/server/src/modules/pages/translations.ts` (`createPageTranslations`), and `translation-routes.ts` (`/api/admin/pages/{id}/translations/*`); the agent tools are `get_page_text` and `save_page_translation` in `modules/agent-tools/tools.ts`.
 - `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=`).
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
+- Overlays (PRD 79, part C): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterContent`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx` and `overlay-new.tsx`; `features/editor/overlay-panel.tsx` (`OverlaySettingsPanel`, `overlayFrame`, `overlayPreviewPath`); `features/site/overlays/` (`runtime.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
 
 ## Change it
 
@@ -1028,6 +1113,12 @@ handbook 32).
 - Old saved content must keep rendering: change `upgradeContent` with any change to a
   primitive's props.
 - Don't take a first path segment the app routes. Add new app routes to `reservedPaths`.
+- Overlays never render on the server and never load on a page whose answer carries none.
+  Their frequency is kept only in the visitor's browser storage, never a cookie or a request;
+  their events go through `analytics`. A modal or drawer keeps focus inside, closes on Escape
+  when set to and gives focus back; a banner never locks scroll. An overlay's settings are
+  checked by `overlaySettingsSchema` on every save and its targets on publish; a form's
+  `overlay` is kept only when it names a published overlay.
 - The header and footer blocks (`sitePartBlockNames`) live only in `site-header` and
   `site-footer`. The Insert tab doesn't offer them, and public rendering drops any saved into a
   page body (`withoutSitePartBlocks`).
@@ -1066,6 +1157,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
 pnpm --filter @repo/web exec vitest run tests/article.test.tsx
 pnpm --filter @repo/server exec tsx --test tests/unit/embeds.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-embeds.test.tsx
+pnpm --filter @repo/server exec tsx --test tests/unit/overlays.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/overlays.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-overlays.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/overlays.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/embeds.spec.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-states.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/states-scroll.spec.ts
@@ -1133,6 +1228,21 @@ pnpm --filter @repo/server site:reset
   colour but no scale or scroll animation; editor: no hover on the canvas, the Hover tab
   previews and saves a fill and duration, Move and Parallax save and play, Pressed inherits
   Hover's fill and its dot resets; desktop and iPhone).
+- Overlays (PRD 79, part C): `apps/server/tests/unit/overlays.test.ts` (slugs and addresses,
+  links and `overlayNamesIn`, settings defaults and refusals, the content schema, which pages
+  show one, frequency caps, exit intent and scroll, starters, overlay goal steps, and
+  `carriedOverlays` bringing what a carried overlay links),
+  `tests/integration/overlays.test.ts` (admin only, the starters and a twin title, separate
+  lists, a refused setting, publish refused for a missing page, a page's answer with targeted
+  and linked overlays, no address, the preview, a form's overlay in the webhook, inbox and CSV
+  and never for an unpublished overlay, unpublishing, the audit row, the country route),
+  `apps/web/tests/ssr-overlays.test.tsx` (nothing of the overlay in the server's HTML, the
+  button's `#overlay-` link with `aria-haspopup`) and `apps/web/tests/e2e/overlays.spec.ts`
+  (live: a button opens the dialog, focus inside and wrapping, scroll locked, Escape, focus
+  back, the form sends its overlay; a timed banner that takes no focus, keeps no cookie and stays
+  hidden after a reload under "once per visit"; exit intent on a computer and never on touch;
+  admin: the empty list, New overlay's inline error and starters, a delay set, changed and
+  refused in the editor, and a page's button linked to the overlay; desktop and iPhone).
 
 - Folder passwords and templates (PRD 80, part H):
   `apps/server/tests/integration/page-folder-passwords.test.ts` (admin only, hashed and audited

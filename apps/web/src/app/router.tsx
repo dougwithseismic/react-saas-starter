@@ -30,6 +30,8 @@ const AdminSubscriptionsPage = lazy(
   () => import("../features/admin/subscriptions"),
 );
 const AdminPagesPage = lazy(() => import("../features/admin/pages"));
+const AdminOverlaysPage = lazy(() => import("../features/admin/overlays"));
+const NewOverlayPage = lazy(() => import("../features/admin/overlay-new"));
 const AdminExperimentsPage = lazy(
   () => import("../features/admin/experiments"),
 );
@@ -637,6 +639,18 @@ const adminPages = createRoute({
   component: AdminPagesPage,
   validateSearch: (search) => pagesSearch.parse(search),
 });
+// Overlays (PRD 79, part C): listed apart from pages, edited in the editor.
+const adminOverlays = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "overlays",
+  component: AdminOverlaysPage,
+  validateSearch: (search) => adminListSearch.parse(search),
+});
+const adminNewOverlay = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "overlays/new",
+  component: NewOverlayPage,
+});
 const adminSite = createRoute({
   getParentRoute: () => adminRoute,
   path: "site",
@@ -968,6 +982,8 @@ const routeTree = root.addChildren([
     adminOrganisations,
     adminSubscriptions,
     adminPages,
+    adminOverlays,
+    adminNewOverlay,
     adminMedia,
     adminAnalytics,
     adminExperiments,

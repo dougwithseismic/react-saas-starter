@@ -8,6 +8,8 @@ import {
   agentProposalLimits,
   answerPath,
   authorPath,
+  isOverlaySlug,
+  isPartSlug,
   type MediaAsset,
   type MediaKind,
   type MediaList,
@@ -29,7 +31,6 @@ import {
   mediaTypes,
   pagePath,
   type SitePage,
-  sitePartSlugs,
   siteParts,
 } from "@repo/contracts";
 import {
@@ -292,15 +293,18 @@ export function createMedia(db: Database, options: MediaOptions) {
       slug: string;
       title: string;
     }): MediaUsage => {
-      const part = sitePartSlugs.includes(row.slug);
+      const part = isPartSlug(row.slug);
       return {
         type: "page",
         id: row.id,
-        title: part
-          ? row.slug === siteParts.footer
+        title:
+          row.slug === siteParts.footer
             ? "Site footer"
-            : "Site header"
-          : row.title,
+            : row.slug === siteParts.header
+              ? "Site header"
+              : isOverlaySlug(row.slug)
+                ? `Overlay: ${row.title}`
+                : row.title,
         path: part ? "/" : pagePath(row.slug),
         edit: `/admin/pages/${encodeURIComponent(row.id)}/edit`,
       };
@@ -887,8 +891,16 @@ export function createMedia(db: Database, options: MediaOptions) {
               .where(eq(pages.slug, site.page.slug))
           : [],
       ]);
+      // Overlays' images too (PRD 79, part C).
       return manifestOf(
-        mediaIdsIn([site.page, site.header, site.footer, variants, rules]),
+        mediaIdsIn([
+          site.page,
+          site.header,
+          site.footer,
+          site.overlays,
+          variants,
+          rules,
+        ]),
       );
     },
     manifestOf,

@@ -17,6 +17,7 @@ import {
   ListChecks,
   type LucideIcon,
   MessageCircleQuestion,
+  PanelsTopLeft,
   ScrollText,
   Users,
   Webhook,
@@ -45,6 +46,13 @@ export const adminGroups = [
     label: "Site",
     sections: [
       { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
+      // Overlays (PRD 79, part C)
+      {
+        to: "/admin/overlays",
+        label: "Overlays",
+        icon: PanelsTopLeft,
+        count: null,
+      },
       // Media library (PRD 75)
       { to: "/admin/media", label: "Media", icon: Images, count: null },
       { to: "/admin/forms", label: "Forms", icon: ClipboardList, count: null },

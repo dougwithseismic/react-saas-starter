@@ -85,7 +85,7 @@ when edited.
 
 | Type | Counted when | Recorded by |
 | --- | --- | --- |
-| `events` | Any or all of its steps (`goalStepSchema`: a goal event from the registry, optionally narrowed by `path` or `href`) happened at or after assignment | Server: every stored event goes to `recordEvent` (registered with the event store's `onRecorded` in `createApp`). It finds running events-goal tests with a step the event matches (`stepMatches`), then `settle` checks the whole goal in SQL over `analytics_events` (`stepCondition`) for that visitor's and account's assignments and sets `converted_at` once. Signing up or in links the visitor, then `settleAccount` re-checks, so server events stored before the link still count. Running events-goal tests are cached for 5 seconds; any change to a test clears the cache |
+| `events` | Any or all of its steps (`goalStepSchema`: a goal event from the registry, optionally narrowed by `path`, `href`, one form or one overlay) happened at or after assignment | Server: every stored event goes to `recordEvent` (registered with the event store's `onRecorded` in `createApp`). It finds running events-goal tests with a step the event matches (`stepMatches`), then `settle` checks the whole goal in SQL over `analytics_events` (`stepCondition`) for that visitor's and account's assignments and sets `converted_at` once. Signing up or in links the visitor, then `settleAccount` re-checks, so server events stored before the link still count. Running events-goal tests are cached for 5 seconds; any change to a test clears the cache |
 | `click` | The visitor follows a link whose address starts with `value` | Browser: a capture-phase listener (`watchGoalClicks`) sends `POST /api/experiments/convert` as a beacon |
 | `visit` | The visitor opens the page at path `value` | Browser: `reportVisit` on route resolve |
 | `signup` | The visitor creates an account | Server: `experimentPlugin` (Better Auth `user.create.after`) |
@@ -622,6 +622,15 @@ Goals are registered events, so a new goal is a new event: add it to `analyticsE
 `goal: true` (and `goalFilter` if it should be narrowed by page or link), and send it (see
 [Analytics](analytics)). It appears in the goal builder at once and counts with no experiment
 code. The four older goal types are kept only for tests made before; don't add more.
+
+Overlays (PRD 79, part C) need no test type of their own. "Saw an overlay" and "Acted on an
+overlay" are goals narrowed to one overlay (the builder's "Which overlay"). To test an overlay's
+content, put a SplitTest inside it: the page's answer counts tests in the overlays it carries, so
+visitors are assigned as on the page, when it loads, whether or not the overlay opens (like a
+section far down the page). Both arms count those visitors alike, so the comparison holds but
+needs more traffic; an overlay shown to few visitors is better tested with an "Acted on an
+overlay" goal on a page test. To test whether an overlay helps, test the page section whose
+button opens it.
 
 ## Rules
 

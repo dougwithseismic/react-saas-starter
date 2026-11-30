@@ -2,6 +2,23 @@
 
 ## 2026-11-30
 
+### Pop up signups, offers and notices as modals, drawers and banners (PRD 79, part C) · New
+- Build an overlay in the page editor like any page: a modal in the middle of the screen, a
+  drawer from the side or bottom, or a banner across the top or bottom. Start from a newsletter
+  signup, a promotion or a blank one, and the canvas shows it at its real size.
+- Open it from any button by choosing Open an overlay as its link, or let it show itself when a
+  visitor heads to leave on a computer, after a few seconds, after scrolling part of the page,
+  or only in the countries you pick, on all pages or the ones you choose.
+- Choose how often each visitor sees it: every time, once a visit, every few days or once ever.
+  It's counted in their own browser without cookies, and nobody who sent its form is asked again.
+- Answers sent from a form inside one are marked with the overlay in your inbox, exports and
+  notifications, and your analytics count when it shows, closes and gets acted on, so you can
+  use it as an A/B test goal.
+- Visitors can always close it, with its close button or with Escape and a click outside, the
+  keyboard stays inside until they do and returns to the button they used, and banners leave the
+  page usable.
+- Try it: Admin → Overlays → New overlay, then Preview on page. Guide: /docs/overlays
+
 ### The demo account has a team and a working affiliate account (PRD 85) · New
 - Signing in with the demo account now opens Northwind Studio, a team of four, instead of
   asking you to create an organisation.

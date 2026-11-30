@@ -1,6 +1,11 @@
 import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
 import {
+  isOverlaySlug,
+  isPartSlug,
   localisedPath,
+  overlayHref,
+  overlayName,
+  overlayPreviewParam,
   type Page,
   pageHasAddress,
   pagePath,
@@ -34,6 +39,7 @@ import {
   Tooltip,
   TooltipProvider,
   TopBar,
+  toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -45,6 +51,7 @@ import {
 import {
   ArrowLeft,
   ChevronDown,
+  ExternalLink,
   Eye,
   FileText,
   History,
@@ -102,6 +109,12 @@ import { ImportedImages } from "./imported-images";
 import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
+import {
+  OverlaySettingsPanel,
+  overlayFrame,
+  overlayPreviewPath,
+  useOverlaySettings,
+} from "./overlay-panel";
 import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
 import {
   PageCode,
@@ -410,6 +423,8 @@ function StylePanel({
     };
   });
   const isPage = !selected || selected.id === ROOT_NODE;
+  // An overlay (PRD 79, part C): a page without an address, with settings.
+  const overlay = isOverlaySlug(page.slug);
   return (
     <SidePanel side="right" aria-label="Style" className="max-[1023px]:hidden">
       <div className="flex h-12.75 shrink-0 items-center justify-between pl-1.25">
@@ -437,6 +452,9 @@ function StylePanel({
           addressReadOnly={pageHasAddress(page.slug) ? undefined : null}
         />
       )}
+      {isPage && !variant && !translation && overlay && (
+        <OverlaySettingsPanel page={page} />
+      )}
       {isPage && !variant && !translation && pageHasAddress(page.slug) && (
         <>
           <PageSharing page={page} />
@@ -444,10 +462,9 @@ function StylePanel({
           <PageTemplate page={page} saveDraft={saveDraft} />
         </>
       )}
-      {isPage &&
-        !variant &&
-        !translation &&
-        !sitePartSlugs.includes(page.slug) && <PageCode page={page} />}
+      {isPage && !variant && !translation && !isPartSlug(page.slug) && (
+        <PageCode page={page} />
+      )}
       {isPage &&
         !variant &&
         !translation &&
@@ -479,7 +496,7 @@ function StylePanel({
       {selected?.section &&
         !variant &&
         !translation &&
-        !sitePartSlugs.includes(page.slug) && (
+        !isPartSlug(page.slug) && (
           <TestWithAgent
             key={selected.id}
             page={page}
@@ -499,6 +516,7 @@ function StylePanel({
 function Canvas({
   page,
   viewport,
+  frame,
   zoom,
   preview,
   aside,
@@ -506,12 +524,15 @@ function Canvas({
 }: {
   page: Page;
   viewport: (typeof viewports)[number];
+  /** An overlay's size and corners at this breakpoint, instead of the page's. */
+  frame?: { width: number; radius: number };
   zoom: number | "fit";
   preview: boolean;
   /** Floats over the canvas, with the overlay layer to draw on. */
   aside?: ReactNode;
   children: ReactNode;
 }) {
+  const width = frame?.width ?? viewport.width;
   const scroller = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
@@ -519,11 +540,11 @@ function Canvas({
     const element = scroller.current;
     if (!element) return;
     const observer = new ResizeObserver(() =>
-      setFit(Math.min(1, (element.clientWidth - 80) / viewport.width)),
+      setFit(Math.min(1, (element.clientWidth - 80) / width)),
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [viewport.width]);
+  }, [width]);
   const scale = zoom === "fit" ? fit : zoom / 100;
   const { actions } = useEditor();
   const overlay = useMemo(() => ({ layer, viewport: scroller }), []);
@@ -551,7 +572,7 @@ function Canvas({
               <div
                 data-canvas="true"
                 className="mb-2.5 flex h-7.5 items-center gap-2.5 self-center rounded-[10px] bg-[#9999991f] p-1.25 pr-2.5"
-                style={{ width: Math.round(viewport.width * scale) }}
+                style={{ width: Math.round(width * scale) }}
               >
                 <span className="flex size-5 items-center justify-center rounded-sm bg-button text-muted-foreground">
                   <viewport.icon className="size-3" />
@@ -560,13 +581,19 @@ function Canvas({
                   {page.title}
                 </span>
                 <span className="ml-auto text-muted-foreground opacity-72">
-                  {viewport.width}
+                  {width}
                 </span>
               </div>
             )}
             <div
               className="page-editor-frame shrink-0 shadow-[0_0_0_1px_#0000000d,0_2px_8px_#00000014]"
-              style={{ width: viewport.width, zoom: scale }}
+              style={{
+                width,
+                zoom: scale,
+                ...(frame?.radius
+                  ? { borderRadius: frame.radius, overflow: "clip" }
+                  : {}),
+              }}
             >
               {children}
             </div>
@@ -767,11 +794,43 @@ function EditorChrome({
   const livePath = language
     ? localisedPath(language, page.slug)
     : pagePath(page.slug);
+  // An overlay (PRD 79, part C): drawn at its own size, opened by its link.
+  const overlay = isOverlaySlug(page.slug);
+  const overlaySettings = useOverlaySettings();
+  const pages = useQuery({ ...pagesOptions, enabled: overlay });
   const [tab, setTab] = useState("layers");
   const [viewportId, setViewportId] = useState<ViewportId>("desktop");
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const viewport =
     viewports.find((item) => item.id === viewportId) ?? viewports[0];
+  const frame =
+    overlay && overlaySettings
+      ? overlayFrame(overlaySettings, viewport.width)
+      : undefined;
+  // Preview on page: the draft over a live page, for this admin only. The
+  // tab opens with the click, so the browser allows it, and loads once the
+  // draft is saved.
+  async function previewOnPage() {
+    const tab = window.open("", "_blank");
+    if (!tab) {
+      toast.error(
+        "The browser blocked the new tab. Allow pop-ups, then try again.",
+      );
+      return;
+    }
+    tab.opener = null;
+    await settingsSaved().catch(() => undefined);
+    await autosave.save().catch(() => undefined);
+    const path = overlayPreviewPath(
+      overlaySettings,
+      (pages.data?.pages ?? [])
+        .filter((item) => item.publishedAt)
+        .map((item) => item.slug),
+    );
+    tab.location.href = `${path}?${overlayPreviewParam}=${encodeURIComponent(page.id)}`;
+  }
+  const backLabel =
+    variant?.backLabel ?? (overlay ? "Back to overlays" : "Back to pages");
   const preview = !enabled;
   const setPreview = (on: boolean) =>
     actions.setOptions((options) => {
@@ -857,14 +916,15 @@ function EditorChrome({
       <TopBar
         start={
           <>
-            <Tooltip content={variant?.backLabel ?? "Back to pages"}>
+            <Tooltip content={backLabel}>
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={variant?.backLabel ?? "Back to pages"}
+                aria-label={backLabel}
                 onClick={async () => {
                   await autosave.save().catch(() => undefined);
                   if (variant) await variant.back();
+                  else if (overlay) await navigate({ to: "/admin/overlays" });
                   else
                     await navigate({
                       to: "/admin/pages",
@@ -898,7 +958,7 @@ function EditorChrome({
               variant="label"
               className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
             >
-              {livePath}
+              {overlay ? overlayHref(overlayName(page.slug)) : livePath}
             </Badge>
             {!variant &&
               (page.importedFrom ? (
@@ -906,7 +966,7 @@ function EditorChrome({
               ) : (
                 page.draftedByAgent && <DraftedByAgent short />
               ))}
-            {!variant && (
+            {!variant && !overlay && (
               <LanguageMenu
                 page={page}
                 current={language}
@@ -951,9 +1011,16 @@ function EditorChrome({
                 Done
               </Button>
             )}
+            {!variant && overlay && (
+              <Button variant="secondary" onClick={() => void previewOnPage()}>
+                <ExternalLink />
+                <span className="max-md:hidden">Preview on page</span>
+                <span className="md:hidden">Preview</span>
+              </Button>
+            )}
             {!variant &&
               page.status === "published" &&
-              !sitePartSlugs.includes(page.slug) && (
+              !isPartSlug(page.slug) && (
                 <Button asChild variant="secondary">
                   <a href={livePath} target="_blank" rel="noreferrer">
                     View live
@@ -1009,6 +1076,7 @@ function EditorChrome({
           <Canvas
             page={page}
             viewport={viewport}
+            frame={frame}
             zoom={zoom}
             preview={preview}
             aside={
@@ -1242,7 +1310,10 @@ export function EditorShell({
     <TooltipProvider delayDuration={400}>
       <main id="main-content">
         <SiteContext.Provider
-          value={{ nav: "light", part: sitePartSlugs.includes(page.slug) }}
+          value={{
+            nav: "light",
+            part: isPartSlug(page.slug),
+          }}
         >
           <EditorMedia>
             <Editor

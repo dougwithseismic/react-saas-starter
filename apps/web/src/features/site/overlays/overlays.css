@@ -1,0 +1,186 @@
+/*
+ * Overlays (PRD 79, part C): a modal over a dimmed page, a drawer from an
+ * edge, or a banner across the top or bottom that leaves the page usable.
+ * Each slides or rises in and back out; visitors who reduce motion get no
+ * movement. Above the cookie banner, below site search.
+ */
+@layer components {
+  .site-overlay-root {
+    /* Where the panel comes from: a modal rises a little and fades in. */
+    --overlay-from: translateY(12px) scale(0.98);
+    --overlay-from-opacity: 0;
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+    background: transparent;
+    font-family: var(--font-body);
+  }
+  .site-overlay-root[data-kind="modal"][data-position="top"] {
+    align-items: flex-start;
+    padding-top: max(16px, 10vh);
+  }
+  .site-overlay-root[data-kind="modal"][data-position="bottom"] {
+    align-items: flex-end;
+  }
+  .site-overlay-root[data-kind="drawer"] {
+    --overlay-from-opacity: 1;
+    padding: 0;
+    align-items: stretch;
+  }
+  .site-overlay-root[data-kind="drawer"][data-position="right"] {
+    --overlay-from: translateX(100%);
+    justify-content: flex-end;
+  }
+  .site-overlay-root[data-kind="drawer"][data-position="left"] {
+    --overlay-from: translateX(-100%);
+    justify-content: flex-start;
+  }
+  .site-overlay-root[data-kind="drawer"][data-position="bottom"] {
+    --overlay-from: translateY(100%);
+    align-items: flex-end;
+  }
+  /* A banner covers only itself: the page around it stays clickable. */
+  .site-overlay-root[data-kind="banner"] {
+    --overlay-from: translateY(100%);
+    --overlay-from-opacity: 1;
+    inset: auto 0 0;
+    padding: 0;
+  }
+  .site-overlay-root[data-kind="banner"][data-position="top"] {
+    --overlay-from: translateY(-100%);
+    inset: 0 0 auto;
+  }
+
+  .site-overlay-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgb(17 17 17 / 0.5);
+    animation: site-overlay-fade 0.26s var(--ease-out-quad) both;
+  }
+
+  .site-overlay-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(var(--overlay-width), 100%);
+    max-height: 100%;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.12),
+      0 24px 64px rgb(0 0 0 / 0.28);
+    animation: site-overlay-in 0.26s var(--ease-out-quad) both;
+  }
+  .site-overlay-panel:focus {
+    outline: none;
+  }
+  /* Its content scrolls under the close button, which stays put. */
+  .site-overlay-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  /* The overlay's own page fills it, so its colour reaches the edges. */
+  .site-overlay-scroll > [data-block="page"] {
+    flex: 1 0 auto;
+  }
+  .site-overlay-root[data-kind="drawer"] .site-overlay-panel {
+    width: min(var(--overlay-width), calc(100vw - 40px));
+    max-height: none;
+    border-radius: 0;
+  }
+  .site-overlay-root[data-kind="banner"] .site-overlay-panel {
+    width: 100%;
+    max-height: 50dvh;
+    border-radius: 0;
+    box-shadow: 0 -8px 32px rgb(0 0 0 / 0.16);
+  }
+  .site-overlay-root[data-state="closing"] .site-overlay-panel {
+    animation: site-overlay-out 0.18s cubic-bezier(0.55, 0.085, 0.68, 0.53) both;
+  }
+  .site-overlay-root[data-state="closing"] .site-overlay-backdrop {
+    animation: site-overlay-fade-out 0.18s cubic-bezier(0.55, 0.085, 0.68, 0.53)
+      both;
+  }
+  .site-overlay-root[data-kind="drawer"][data-position="bottom"]
+    .site-overlay-panel {
+    width: 100%;
+    max-height: 85dvh;
+    border-radius: var(--radius-m) var(--radius-m) 0 0;
+  }
+  .site-overlay-root[data-kind="banner"][data-position="top"]
+    .site-overlay-panel {
+    box-shadow: 0 8px 32px rgb(0 0 0 / 0.16);
+  }
+
+  .site-overlay-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    color: inherit;
+    cursor: pointer;
+    transition: background-color 0.15s var(--ease-out-quad);
+  }
+  .site-overlay-close:hover {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
+  .site-overlay-close:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  .site-overlay-close svg {
+    width: 16px;
+    height: 16px;
+  }
+  .site-overlay-root[data-kind="banner"] .site-overlay-close {
+    top: 50%;
+    translate: 0 -50%;
+  }
+
+  @keyframes site-overlay-in {
+    from {
+      opacity: var(--overlay-from-opacity);
+      transform: var(--overlay-from);
+    }
+  }
+  @keyframes site-overlay-out {
+    to {
+      opacity: var(--overlay-from-opacity);
+      transform: var(--overlay-from);
+    }
+  }
+  @keyframes site-overlay-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes site-overlay-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site-overlay-panel,
+    .site-overlay-backdrop,
+    .site-overlay-root[data-state="closing"] .site-overlay-panel,
+    .site-overlay-root[data-state="closing"] .site-overlay-backdrop {
+      animation: none;
+    }
+  }
+}

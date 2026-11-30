@@ -1,5 +1,5 @@
 import { useEditor } from "@craftjs/core";
-import { type Page, pageSchema } from "@repo/contracts";
+import { isOverlaySlug, type Page, pageSchema } from "@repo/contracts";
 import { Button, cn } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,7 +11,7 @@ import {
 } from "react";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
-import { pageOptions, pagesKey } from "../admin/queries";
+import { overlaysOptions, pageOptions, pagesKey } from "../admin/queries";
 
 // "conflict": the draft was saved elsewhere since this tab loaded it, so
 // autosave has stopped until the person reloads.
@@ -118,6 +118,10 @@ export function useAutosave(
               queryKey: pagesKey,
               exact: true,
             });
+            if (isOverlaySlug(saved.slug))
+              void queryClient.invalidateQueries({
+                queryKey: overlaysOptions.queryKey,
+              });
           })
     )
       .then(() => {
@@ -144,15 +148,24 @@ export function useAutosave(
   }, [page.id, query, queryClient, persist]);
 
   useEffect(() => {
+    // Calls before the page has finished loading aren't edits; the first
+    // complete tree is the baseline. (Craft normalises some fields, such as
+    // display names, so the stored JSON can't be the baseline.)
+    const complete = (content: string) =>
+      Object.keys(JSON.parse(content) as object).length >=
+      Object.keys(page.content).length;
+    // The canvas loads before this listens (its effects run first), so a
+    // tree already there is the baseline: otherwise the first edit, made
+    // before anything is selected (an overlay's settings), would be taken
+    // for the load and never saved.
+    if (baseline.current === null) {
+      const loaded = query.serialize();
+      if (complete(loaded)) baseline.current = loaded;
+    }
     changes.current = (serialize) => {
       const content = serialize();
-      // Calls before the page has finished loading aren't edits; the first
-      // complete tree is the baseline. (Craft normalises some fields, such as
-      // display names, so the stored JSON can't be the baseline.)
       if (baseline.current === null) {
-        const loaded = Object.keys(JSON.parse(content) as object).length;
-        if (loaded >= Object.keys(page.content).length)
-          baseline.current = content;
+        if (complete(content)) baseline.current = content;
         return;
       }
       if (content === baseline.current) return;
@@ -164,7 +177,7 @@ export function useAutosave(
     return () => {
       changes.current = null;
     };
-  }, [changes, save, page.content]);
+  }, [changes, save, page.content, query]);
 
   useEffect(() => {
     if (state === "saved") return;

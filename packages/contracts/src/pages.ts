@@ -2,6 +2,11 @@ import { z } from "zod";
 import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { mediaManifestSchema } from "./media.js";
+import {
+  isOverlaySlug,
+  overlayIssue,
+  overlaySettingsSchema,
+} from "./overlays.js";
 import { imageAddressSchema, publicSiteSchema } from "./seo.js";
 import {
   homeSlug,
@@ -188,6 +193,9 @@ export const pageContentSchema = z
           message: "Links must start with https://, /, mailto: or #",
         });
     }
+    // An overlay's settings, on its root (PRD 79, part C).
+    const overlay = overlayIssue(root?.props);
+    if (overlay) ctx.addIssue({ code: "custom", message: overlay });
   });
 export type PageContent = z.infer<typeof pageContentSchema>;
 
@@ -451,9 +459,16 @@ export const pageBulkResultSchema = z.object({
 });
 export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
 
-/** Whether a page has an address of its own: not the header, footer or not-found page. */
+/**
+ * Whether a page has an address of its own: not the header, footer,
+ * not-found page or an overlay (PRD 79, part C).
+ */
 export function pageHasAddress(slug: string) {
-  return !sitePartSlugs.includes(slug) && slug !== notFoundSlug;
+  return (
+    !sitePartSlugs.includes(slug) &&
+    slug !== notFoundSlug &&
+    !isOverlaySlug(slug)
+  );
 }
 
 /** The last part of an address, a page's or a folder's: "launch" for "blog/launch". */
@@ -644,6 +659,20 @@ export const pageAlternateSchema = z.object({
   isDefault: z.boolean(),
 });
 export type PageAlternate = z.infer<typeof pageAlternateSchema>;
+/**
+ * A published overlay a public page carries (PRD 79, part C): its content
+ * and settings, and whether its automatic triggers run on this page. When
+ * they don't, only a link on the page opens it.
+ */
+export const siteOverlaySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  title: z.string(),
+  settings: overlaySettingsSchema,
+  content: pageContentSchema,
+  targeted: z.boolean(),
+});
+export type SiteOverlay = z.infer<typeof siteOverlaySchema>;
 export const sitePageSchema = z.object({
   page: publicPageSchema,
   header: publicPageSchema.nullable(),
@@ -670,6 +699,9 @@ export const sitePageSchema = z.object({
   // The page asks for a password (PRD 80, part C) and this visitor hasn't
   // given it: `page` holds no content, only the root's settings.
   locked: z.boolean().optional(),
+  // Overlays this page shows or links to (PRD 79, part C); left out when
+  // there are none, so a page without any loads no overlay code.
+  overlays: z.array(siteOverlaySchema).optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

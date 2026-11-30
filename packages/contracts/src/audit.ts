@@ -59,6 +59,8 @@ export const auditActions = {
   "page.template_deleted": "Deleted a page template",
   // Page versions (PRD 81, part A).
   "page.version_restored": "Restored a page version to the draft",
+  // Overlays (PRD 79, part C); edits and publishing are page changes.
+  "overlay.created": "Created an overlay",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
   // Custom code and redirects (PRD 80).

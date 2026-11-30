@@ -378,6 +378,7 @@ export function createDestinations(
     const context = submission.context;
     const from = [
       context.page,
+      context.overlay ? `overlay ${context.overlay.title}` : null,
       context.referrer,
       context.utm?.campaign ? `campaign ${context.utm.campaign}` : null,
     ]
@@ -425,6 +426,9 @@ export function createDestinations(
         const body = [
           ...formAnswerLines(fields, submission.answers),
           submission.context.page ? `Page: ${submission.context.page}` : null,
+          submission.context.overlay
+            ? `Overlay: ${submission.context.overlay.title}`
+            : null,
         ]
           .filter(Boolean)
           .join("\n");

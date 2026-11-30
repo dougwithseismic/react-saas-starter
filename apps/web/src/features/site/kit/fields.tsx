@@ -4,7 +4,7 @@
  * at a breakpoint, and lists of cards, links or questions can be added to,
  * reordered and trimmed.
  */
-import { useNode } from "@craftjs/core";
+import { useEditor, useNode } from "@craftjs/core";
 import {
   answerOutline,
   countWords,
@@ -14,6 +14,9 @@ import {
   type MediaAsset,
   markdownText,
   mediaIdOf,
+  overlayCloseHref,
+  overlayHref,
+  overlayNameFromHref,
   pageLimits,
   readingMinutes,
 } from "@repo/contracts";
@@ -54,6 +57,7 @@ import {
   useState,
 } from "react";
 import { CodeCount } from "../../../components/code-count";
+import { overlaysOptions } from "../../admin/queries";
 import { formsOptions } from "../../forms/api";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
@@ -439,19 +443,136 @@ function CodeField({
   );
 }
 
+type LinkKind = "address" | "overlay" | "close";
+const linkKindOf = (href: string): LinkKind =>
+  href === overlayCloseHref
+    ? "close"
+    : overlayNameFromHref(href)
+      ? "overlay"
+      : "address";
+
+/**
+ * Where a link goes: an address, an overlay it opens (PRD 79, part C) or,
+ * inside an overlay, closing it. Both are kept as plain `#` links, so the
+ * site needs nothing else to follow them.
+ */
 function HrefField({ path, label }: { path: string; label: string }) {
   const id = useId();
   const [value, setValue] = usePath<string>(path);
+  const href = value ?? "";
+  const [kind, setKind] = useState<LinkKind>(() => linkKindOf(href));
+  useEffect(() => setKind(linkKindOf(href)), [href]);
+  const inOverlay = useEditor((state) =>
+    Boolean(state.nodes.ROOT?.data.props.overlay),
+  );
+  const overlays = useQuery({
+    ...overlaysOptions,
+    enabled: kind === "overlay",
+  });
+  const list = overlays.data?.overlays ?? [];
+  const name = overlayNameFromHref(href);
+  const gone =
+    name !== null &&
+    overlays.isSuccess &&
+    !list.some((overlay) => overlay.name === name);
   return (
-    <PropertyRow label={label} htmlFor={id}>
-      <DraftInput
-        id={id}
-        value={value ?? ""}
-        placeholder="/pricing"
-        validate={linkCheck}
-        onCommit={(next) => setValue(next.trim(), 0)}
-      />
-    </PropertyRow>
+    <div className="grid gap-1.5">
+      <PropertyRow label={label}>
+        <Select
+          value={kind}
+          onValueChange={(next) => {
+            const to = next as LinkKind;
+            setKind(to);
+            if (to === "close") setValue(overlayCloseHref, 0);
+            // An overlay's link or #close gives way to an empty address.
+            else if (to === "address" && linkKindOf(href) !== "address")
+              setValue("", 0);
+          }}
+        >
+          <SelectTrigger aria-label={`${label}: kind`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="address">An address</SelectItem>
+            <SelectItem value="overlay">Open an overlay</SelectItem>
+            {(inOverlay || kind === "close") && (
+              <SelectItem value="close">Close the overlay</SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+      {kind === "address" && (
+        <PropertyRow label="Address" htmlFor={id}>
+          <DraftInput
+            id={id}
+            value={href}
+            placeholder="/pricing"
+            validate={linkCheck}
+            onCommit={(next) => setValue(next.trim(), 0)}
+          />
+        </PropertyRow>
+      )}
+      {kind === "overlay" && (
+        <>
+          <PropertyRow label="Overlay">
+            <Select
+              value={name ? overlayHref(name) : undefined}
+              onValueChange={(next) => setValue(next, 0)}
+              disabled={overlays.isPending}
+            >
+              <SelectTrigger aria-label="Overlay to open">
+                <SelectValue
+                  placeholder={
+                    overlays.isPending
+                      ? "Loading…"
+                      : list.length
+                        ? "Choose an overlay"
+                        : "No overlays yet"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {gone && name && (
+                  <SelectItem value={overlayHref(name)}>
+                    Deleted overlay
+                  </SelectItem>
+                )}
+                {list.map((overlay) => (
+                  <SelectItem
+                    key={overlay.id}
+                    value={overlayHref(overlay.name)}
+                  >
+                    {overlay.title}
+                    {overlay.status === "draft" ? " · Draft" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </PropertyRow>
+          {gone && (
+            <p role="alert" className="pl-2.5 text-[11px] text-destructive">
+              No overlay has this link now, so the button does nothing.
+            </p>
+          )}
+          <div className="flex justify-end">
+            <a
+              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+              href="/admin/overlays/new"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Plus className="size-3" aria-hidden="true" />
+              New overlay
+            </a>
+          </div>
+        </>
+      )}
+      {kind === "close" && (
+        <p className="pl-2.5 text-[11px] text-muted-foreground">
+          Closes the overlay it's in.
+        </p>
+      )}
+    </div>
   );
 }
 

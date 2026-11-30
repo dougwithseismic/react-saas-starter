@@ -276,7 +276,8 @@ function FormEditor({ form }: { form: FormDetail }) {
     else if (problem.stepId) setSelection({ kind: "step", id: problem.stepId });
     else void navigate({ search: (prev) => ({ ...prev, tab: "settings" }) });
   };
-  const page = form.pages[0];
+  // The first page with an address: an overlay (PRD 79, part C) has none.
+  const page = form.pages.find((item) => item.path.startsWith("/"));
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
