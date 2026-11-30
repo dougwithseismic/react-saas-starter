@@ -302,7 +302,10 @@ heading folds it away; the folded labels are a UI preference in the Zustand `ui-
 count on its heading. ⌥ plus the section's position in `adminSections` (the groups flattened:
 ⌥1 Overview, ⌥2 Setup, ⌥3 Pages, and so on) switches to the first nine. The mode menu at the
 top left lists the same groups, opens Site settings into its pages and sets the theme. The left
-panel hides below 810px, where the mode menu is the way round.
+panel hides below 810px, where the mode menu is the way round. Sidebar rows link through
+`RowLink` (`useLinkProps`), which sets `aria-current` from the sidebar's own idea of the current
+row: the router's `Link` would also mark every parent of the open page (Overview on every admin
+page, Site settings and General on each of its pages).
 
 **Site settings pages.** Site settings is one page per part, listed in `siteSettingsPages` in
 `nav.ts`: General (`/admin/site`), Custom code, Cookie banner, Languages, Countries, Redirects
