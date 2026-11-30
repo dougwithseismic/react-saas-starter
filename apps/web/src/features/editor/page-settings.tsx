@@ -93,7 +93,7 @@ export function PageCode({ page }: { page: Page }) {
         <p className="text-(--fr-text-muted) leading-[1.5]">
           Goes live when you publish, on this page only. Code for every page is
           in{" "}
-          <Link to="/admin/site" hash="custom-code" className="underline">
+          <Link to="/admin/site/code" className="underline">
             Site settings
           </Link>
           .

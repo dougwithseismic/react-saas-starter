@@ -13,22 +13,22 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | --- | --- |
 | Overview | Counts of people, revenue and content, each linking to its screen, and the tests running or ready to call |
 | Setup | What's switched on and what's left (basics, payments, email, sign-in, site and agents), with the next step for each |
+| Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; password-protect a folder; save pages as templates and start new ones from them; install the site template |
+| Answers | Write and publish answers; manage authors and topics |
+| Experiments | The test dashboard, new tests and results |
+| Analytics | Traffic, bounces, events and the content report |
+| Audience | Subscribers, enquiries and downloads |
+| Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |
 | Users | Search users, see their organisations and sessions, change roles, impersonate, ban, end sessions |
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
-| Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; password-protect a folder; save pages as templates and start new ones from them; install the site template |
-| Site settings | Site name, summary, share image, Search Console tag, extra robots lines, redirects |
+| Site settings | One page each: General (site name, summary, share image, icons, Search Console tag, extra robots lines), Custom code, Cookie banner, Languages, Countries, Redirects, Response headers and Files |
 | Alerts | Where alerts go (Slack or any HTTPS webhook), which events send one, and recent deliveries |
-| Answers | Write and publish answers; manage authors and topics |
-| Analytics | Traffic, bounces, events and the content report |
-| Audience | Subscribers, enquiries and downloads |
-| Experiments | The test dashboard, new tests and results |
-| Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |
-| Docs | Your team's internal notes on the codebase |
 | Agents | Agent tools: set each one Off, Approval or On, approve or decline proposals, read their calls, run one yourself |
 | Audit | Every admin change, newest first |
+| Docs | Your team's internal notes on the codebase |
 
-⌥1 to ⌥9 switch to the first nine screens. Search, page and the selected row live in the address, so you can share a link to exactly what you're looking at. The menu at the top left also switches the theme.
+The sidebar groups the screens under Site, Growth, Customers and Settings. Click a group's heading to fold it away; your browser remembers, and a folded group still shows the screen you're on. ⌥1 to ⌥9 switch to the first nine screens, in sidebar order. Search, page and the selected row live in the address, so you can share a link to exactly what you're looking at. The menu at the top left also switches the theme.
 
 The full-window page editor and variant editor open from Pages and Experiments. See [Edit pages in place](/docs/edit-pages-in-place) and [A/B and bandit tests](/docs/ab-and-bandit-tests).
 

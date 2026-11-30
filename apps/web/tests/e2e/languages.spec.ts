@@ -126,7 +126,7 @@ test("an admin adds a language and makes it the second one", async ({
     await route.fulfill({ json: languages });
   });
 
-  await page.goto("/admin/site");
+  await page.goto("/admin/site/languages");
   await expect(page.getByText("None yet. Add one to translate")).toBeVisible();
   await expect(page.getByLabel("Default language")).toContainText("English");
 

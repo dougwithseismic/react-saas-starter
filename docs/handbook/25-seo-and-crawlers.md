@@ -30,7 +30,8 @@ the marketing site's colours and type. Links pasted into Slack, LinkedIn, X or i
 address with no published page gets the site's own card, so a shared link never shows a broken
 image.
 
-**Admin → Site settings** (`/admin/site`) holds what the site says about itself, in one
+**Admin → Site settings → General** (`/admin/site`; each other part has its own page at
+`/admin/site/<part>`, see 22-admin-panel) holds what the site says about itself, in one
 `site_settings` row (`id = 'site'`):
 
 | Setting | Where it shows | Empty means |

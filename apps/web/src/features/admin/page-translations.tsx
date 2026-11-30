@@ -94,7 +94,10 @@ export function PageTranslations({ page }: { page: PageSummary }) {
       {offered.length === 0 ? (
         <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
           Serve this page in more languages: add them in{" "}
-          <Link to="/admin/site" className="text-tint hover:underline">
+          <Link
+            to="/admin/site/languages"
+            className="text-tint hover:underline"
+          >
             Site settings
           </Link>
           .

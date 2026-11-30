@@ -201,7 +201,8 @@ test("an admin names the site, previews its link, verifies Search Console and dr
   ]);
   await expect(page.getByText(/^Saved /)).toBeVisible();
 
-  // Redirects: listed, and one removed.
+  // Renamed pages sit with the redirects, a page of their own.
+  await page.goto("/admin/site/redirects");
   await expect(page.getByText("/about-us")).toBeVisible();
   await page
     .getByRole("button", { name: "Stop redirecting /about-us" })
@@ -375,7 +376,9 @@ test("an admin adds a redirect, imports a CSV, deletes several at once and adds 
     });
   });
 
+  // A link from when site settings was one page lands on the part's page.
   await page.goto("/admin/site#redirects");
+  await expect(page).toHaveURL(/\/admin\/site\/redirects$/);
   const card = page.locator("#redirects");
   await expect(card.getByText("No redirects yet")).toBeVisible();
 
@@ -433,6 +436,7 @@ test("an admin adds a redirect, imports a CSV, deletes several at once and adds 
   expect(sent.at(-1)?.path).toBe("/delete");
 
   // Site code, saved for every live page.
+  await page.goto("/admin/site/code");
   const code = page.locator("#custom-code");
   const tag =
     '<script defer data-domain="acme.com" src="https://plausible.io/js/script.js"></script>';
@@ -609,7 +613,7 @@ test("an admin adds response headers and a file at a fixed address (PRD 80, part
       });
     },
   );
-  await page.goto("/admin/site");
+  await page.goto("/admin/site/headers");
 
   // Headers: a preset, then one typed in, checked as it's typed.
   const headers = page.locator("#headers");
@@ -664,6 +668,7 @@ test("an admin adds response headers and a file at a fixed address (PRD 80, part
   await expect(save).toBeDisabled();
 
   // Files: a preset fills it in; it's listed once saved.
+  await page.goto("/admin/site/files");
   const filesCard = page.locator("#files");
   await expect(filesCard).toContainText("No files yet");
   await filesCard.getByRole("button", { name: "Add a file" }).click();

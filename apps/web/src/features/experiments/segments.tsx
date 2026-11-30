@@ -422,8 +422,7 @@ function CountryNote({ groups }: { groups: ExperimentSegmentGroup[] }) {
         <span>
           Countries aren't recorded yet. Name your host's country header in{" "}
           <Link
-            to="/admin/site"
-            hash="countries"
+            to="/admin/site/countries"
             className="text-tint hover:underline"
           >
             Site settings

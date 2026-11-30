@@ -1,0 +1,173 @@
+import type { AdminOverview } from "@repo/contracts";
+import {
+  Bell,
+  BookOpen,
+  Bot,
+  Building2,
+  ChartLine,
+  ClipboardList,
+  CreditCard,
+  FileText,
+  FlaskConical,
+  Globe,
+  Handshake,
+  Images,
+  Inbox,
+  LayoutGrid,
+  ListChecks,
+  type LucideIcon,
+  MessageCircleQuestion,
+  ScrollText,
+  Users,
+  Webhook,
+} from "lucide-react";
+
+type Section = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  count: keyof AdminOverview | null;
+};
+
+/**
+ * The admin sidebar, in groups. The first group has no heading. ⌥1–9 follow
+ * this order.
+ */
+export const adminGroups = [
+  {
+    label: null,
+    sections: [
+      { to: "/admin", label: "Overview", icon: LayoutGrid, count: null },
+      { to: "/admin/setup", label: "Setup", icon: ListChecks, count: null },
+    ],
+  },
+  {
+    label: "Site",
+    sections: [
+      { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
+      // Media library (PRD 75)
+      { to: "/admin/media", label: "Media", icon: Images, count: null },
+      { to: "/admin/forms", label: "Forms", icon: ClipboardList, count: null },
+      // Answers library (PRD 34)
+      {
+        to: "/admin/answers",
+        label: "Answers",
+        icon: MessageCircleQuestion,
+        count: null,
+      },
+      {
+        to: "/admin/experiments",
+        label: "Experiments",
+        icon: FlaskConical,
+        count: null,
+      },
+    ],
+  },
+  {
+    label: "Growth",
+    sections: [
+      {
+        to: "/admin/analytics",
+        label: "Analytics",
+        icon: ChartLine,
+        count: null,
+      },
+      { to: "/admin/audience", label: "Audience", icon: Inbox, count: null },
+      {
+        to: "/admin/affiliates",
+        label: "Affiliates",
+        icon: Handshake,
+        count: "affiliates",
+      },
+    ],
+  },
+  {
+    label: "Customers",
+    sections: [
+      { to: "/admin/users", label: "Users", icon: Users, count: "users" },
+      {
+        to: "/admin/organisations",
+        label: "Organisations",
+        icon: Building2,
+        count: "organisations",
+      },
+      {
+        to: "/admin/subscriptions",
+        label: "Subscriptions",
+        icon: CreditCard,
+        count: "activeSubscriptions",
+      },
+    ],
+  },
+  {
+    label: "Settings",
+    sections: [
+      { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
+      // Outbound webhooks (PRD 67)
+      {
+        to: "/admin/integrations",
+        label: "Integrations",
+        icon: Webhook,
+        count: null,
+      },
+      // Admin alerts (PRD 48)
+      { to: "/admin/alerts", label: "Alerts", icon: Bell, count: null },
+      // Its count shows only while proposals wait for a decision.
+      {
+        to: "/admin/agents",
+        label: "Agents",
+        icon: Bot,
+        count: "pendingProposals",
+      },
+      { to: "/admin/audit", label: "Audit", icon: ScrollText, count: null },
+    ],
+  },
+] as const satisfies readonly {
+  label: string | null;
+  sections: readonly Section[];
+}[];
+
+/** At the foot of the sidebar, under the groups. */
+export const adminFoot = [
+  { to: "/admin/docs", label: "Docs", icon: BookOpen, count: null },
+] as const satisfies readonly Section[];
+
+export type AdminSection =
+  | (typeof adminGroups)[number]["sections"][number]
+  | (typeof adminFoot)[number];
+
+const overview: AdminSection = adminGroups[0].sections[0];
+
+export const adminSections: readonly AdminSection[] = [
+  ...adminGroups.flatMap((group): readonly AdminSection[] => group.sections),
+  ...adminFoot,
+];
+
+const longestFirst = [...adminSections].sort(
+  (a, b) => b.to.length - a.to.length,
+);
+
+/** The section a path belongs to: the longest one it starts with. */
+export function currentSection(pathname: string): AdminSection {
+  return (
+    longestFirst.find(
+      (section) =>
+        pathname === section.to || pathname.startsWith(`${section.to}/`),
+    ) ?? overview
+  );
+}
+
+/**
+ * Site settings, one page each. `hash` is where each lived when site settings
+ * was one long page, so old links still land on it.
+ */
+export const siteSettingsPages = [
+  { to: "/admin/site", label: "General", hash: null },
+  { to: "/admin/site/code", label: "Custom code", hash: "custom-code" },
+  { to: "/admin/site/cookies", label: "Cookie banner", hash: "cookies" },
+  { to: "/admin/site/languages", label: "Languages", hash: "languages" },
+  { to: "/admin/site/countries", label: "Countries", hash: "countries" },
+  { to: "/admin/site/redirects", label: "Redirects", hash: "redirects" },
+  { to: "/admin/site/headers", label: "Response headers", hash: "headers" },
+  { to: "/admin/site/files", label: "Files", hash: "files" },
+] as const;
