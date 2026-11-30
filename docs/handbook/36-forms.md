@@ -1,6 +1,6 @@
 ---
 title: Forms
-summary: Admin → Forms builds forms with steps and show/hide rules, the Form block puts them on any page, the server validates and files every answer with where it came from, and each form has an inbox and results.
+summary: Admin → Forms builds forms with steps and show/hide rules and designed Thank you, Error and Closed screens, the Form block puts them on any page, the server validates and files every answer with where it came from, and each form has an inbox and results.
 area: Product
 order: 36
 ---
@@ -16,10 +16,10 @@ visitors saw it, started it and sent it.
 
 | Tab | What it's for |
 | --- | --- |
-| Build | the outline of steps and fields, a live preview to click on, and the inspector for the selected field or step |
+| Build | the Screens switcher (Form, Thank you, Error, Closed); Form is the outline of steps and fields, a live preview to click on, and the inspector for the selected field or step; the other three open in the page editor |
 | Submissions | the inbox: filter, search, star, archive, mark spam, bulk actions, the detail drawer and CSV export |
 | Results | views, starts, sends, conversion, where people stop between steps, each day, and sources |
-| Settings | slug, button words, what happens after sending, the daily cap, the closed message and where the form is used |
+| Settings | slug, button words, what happens after sending (the Thank you screen or a page), the daily cap and where the form is used |
 | Connect | where answers go next: email the team, Slack, an auto-reply, the newsletter and the form's webhooks, each with a test send |
 
 The three fixed forms (signup, contact and download, see [Audience](audience)) still exist. This
@@ -58,7 +58,7 @@ and the header shows Saving… and then Saved. Publish copies the draft to `form
 and sets the status to `live`. A live form keeps taking answers on its published version while
 its draft changes. The button reads "Publish changes" until the next Publish.
 
-The menu has Close and Reopen. A closed form shows its closed message in place of the fields.
+The menu has Close and Reopen. A closed form shows its Closed screen in place of the fields.
 Undo and redo (⌘Z, ⇧⌘Z) cover the session's edits; typing in one field counts as one step.
 
 A field's `key` follows its label (`formFieldKey`) until the form is first published. After that
@@ -80,10 +80,95 @@ The renderer styles its own controls under `.fm`. The site reset in `pages.css` 
 `:where(input, select, textarea):not(.fm *)`. Without that, the reset's higher specificity wiped
 the form's input styles on live pages but not in the builder.
 
+### Screens (PRD 87, part A)
+
+A form has three screens a visitor can see instead of its fields: **Thank you** after a send,
+**Error** when sending fails (network or server), and **Closed** when the form is closed or has
+had its daily cap of answers. Each is a Craft.js tree, the same shape as a page's content, built
+from the same blocks.
+
+- **Storage.** `forms.screens` holds the draft screens and `forms.published_screens` the live
+  ones, both `{ success?, error?, closed? }` (`formScreensSchema` in
+  `packages/contracts/src/form-screens.ts`). They are separate from `draft` and `published`, so
+  `formDefinitionSchema` and `checkFormAnswers` don't change and agent tools that write the
+  definition can't drop a screen.
+- **Defaults.** A missing screen is drawn from `defaultFormScreen(kind, settings)`, ordinary
+  blocks with the form's own wording: Thank you is a tick, `successTitle`, `successMessage` and a
+  "Send another" link; Error is a heading, a line, "Try again" and "Back to your answers";
+  Closed is a heading and `closedMessage`. Nothing is migrated: existing forms show their old
+  messages until someone designs a screen, and the first edit stores it.
+- **Saving.** The screen editor sends `{ screens }` in the same autosaving `PATCH
+  /api/admin/forms/{formId}` as the fields, with the same stale-save check, audited as
+  `form.updated`. Publish copies `screens` to `published_screens` with the definition, and like a
+  page's Publish refuses a case study its client hasn't approved (`assertStoriesApproved` on each
+  screen, the same 409 message). A screen change makes the form read "Publish changes".
+  Duplicate copies the draft screens.
+- **A screen that can't be saved.** The browser runs `formScreenSchema` on each change before
+  saving. A screen it refuses isn't sent: the screen editor says why ("…, so this change isn't
+  saved") and Undo carries on. If the server still answers 400, `admin/save.ts` drops `screens`
+  from the patch it keeps for the next try, so the fields and later changes still save. While a
+  change is unsaved (a failed save or a refused screen) Publish is off, with "Your last change
+  isn't saved", and Publish saves anything waiting before it publishes.
+- **Reading stored screens.** Each stored screen is checked on its own (`screensOf` in the
+  forms service). One this version can't read shows its default, the others are kept, the
+  admin detail lists it in `unreadableScreens`, and its editor says so. Publish only takes the
+  readable ones live.
+- **What a screen can hold.** `formScreenSchema` refuses a Form block (no nesting), the site's
+  nav and footer, split tests, an overlay root and more than 400 blocks, and the page content
+  rules (safe links, image sources) apply. Screen links to `#form-retry`, `#form-edit` and
+  `#form-reset` act on the form instead of navigating: Try again, Back to the answers and Send
+  another. Each screen does only what fits it (`formScreenActionsFor`): Error has Try again and
+  Back to the answers, Thank you has Send another, Closed has none. In the editor a Button's or
+  link's "Link to" has "Act on the form" with that screen's actions only; a link to one the
+  screen can't do says it does nothing there, and on the site it does nothing.
+- **The editor.** `?screen=success|error|closed` on the Build tab opens
+  `features/forms/admin/screens.tsx` (lazy): Craft's editor with the page editor's Layers and
+  Insert panels, the Style panel, undo and redo, Desktop, Tablet and Phone widths, and a light or
+  dark preview of the form's tone. Insert offers what suits a form's column: layout, basic,
+  interactive and embed blocks, without Section, the site's section blocks or Split test (a
+  screen's blocks go in its band). An image dropped on the canvas joins the band too. The canvas
+  is a page at that width with the form's 600px column, so breakpoints act as on a page. Each
+  screen's editor stays open (hidden) once opened, so switching screens keeps its undo. The
+  right panel says what the screen is for and has Reset to default. Viewers can look but not
+  change anything (the server refuses their `PATCH` with 403).
+- **Colours.** The Style panel's colour fields name theme tokens and show a swatch: the site's
+  palette (`features/site/kit/palette.ts`) everywhere, and in a screen the form's own tokens
+  (`features/forms/tokens.ts`, "Form text", "Form accent" and so on) through `PaletteContext`.
+  A token reads as its name, not `var(--fm-ink)`.
+- **Try it.** The builder's Try it draws the form in a page of the preview's width (Phone gives
+  it a `@container/page`, so screens take their phone styles) and runs the draft's screens.
+  "Try it as", above the form, picks Sends, Send fails (the Error screen; Try again fails again
+  and Back to the answers keeps them) or Closed. Nothing is sent. On a narrow canvas the
+  toolbar's controls wrap under the Screens switcher rather than squeeze.
+- **On the site.** `GET /api/forms/{form}` returns the published `screens` and `full` (a live
+  form that has had its daily cap today). The renderer (`features/forms/renderer.tsx`) draws a
+  screen with `FormScreen` (`features/forms/screen.tsx`), a read-only Craft editor with the
+  page's resolver, inside the form's `.fm` tone, so the screen's layer styles are collected in
+  the server render like the page's. The Form block passes `closed` when the form is closed or
+  full, so the Closed screen is in the HTML. After a send or a failure, focus moves to the
+  screen's first heading, scrolling it into view when it's off screen. A 409 (closed meanwhile)
+  or 404 (deleted meanwhile) on send shows Closed, not Error. Error says "Something went wrong on
+  our side" for a 5xx and keeps the network wording for a lost connection.
+- **What a page carries for its forms' screens.** A page's response includes the media manifest
+  entries for images in the published screens of the forms it shows (`siteManifest`), so a
+  screen's images get `srcset` and `sizes` like the page's, and the overlays those screens'
+  links open (`formScreensIn` in the pages service). The media library's "Used on" counts
+  images used only in `screens` or `published_screens`.
+- **Try again.** A Turnstile token is good for one send, so every send spends the token and
+  starts the widget again. The Error screen draws its own Turnstile; Try again waits for its
+  token ("Sending again once the check below is done") and then sends, so a check that wants a
+  click shows there. If Turnstile can't load or run, sends go without a token and the server
+  files them as spam rather than losing them. Each set of answers has an `attempt` id
+  (`crypto.randomUUID()`, new after any change); the server stores it in the context and
+  answers a repeat with the first send's result instead of storing it again. Two sends of the
+  same attempt at the same instant can both store (there's no unique index).
+- **Redirect.** Settings → After sending is "Show the Thank you screen" or "Go to a page". With
+  a page set, the Thank you editor says visitors won't see it.
+
 ### Submitting
 
 `POST /api/forms/{form}/submissions` takes `{ answers, elapsedMs, honeypot?, turnstileToken?,
-context }`. `{form}` is the id or the slug, so other sites and scripts can post to the slug. The
+attempt?, context }`. `{form}` is the id or the slug, so other sites and scripts can post to the slug. The
 route:
 
 1. Rate-limits by IP. The IP is used as a salted hash and never stored.
@@ -268,7 +353,9 @@ no controls that change anything.
 `GET /admin/forms/{formId}/results?days=7|30|90` counts distinct visitors from the analytics
 events the block sends: `form_viewed` (once per form per page view, when it scrolls into sight),
 `form_started` (the first answer typed or picked) and `form_step_completed`. It also counts
-non-spam answers, leaving out those an admin added by hand.
+non-spam answers, leaving out those an admin added by hand. A closed (or full) form still sends
+`form_viewed`, with `closed: true`: those count in views and as `closedViews`, which the Saw it
+tile shows as "N while it was closed".
 
 Conversion is `sentAfterView / views` and Finished is `sentAfterStart / starts`. `sentAfterView`
 counts visitors who sent the form *and* were seen viewing it in the window. That way an answer
@@ -288,9 +375,11 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
 ## Where it lives
 
 - Contract: `packages/contracts/src/forms.ts`, holding the schemas, rules, `checkFormAnswers`,
-  `formatFormValue`, templates and the admin DTOs.
+  `formatFormValue`, templates and the admin DTOs. Screens: `packages/contracts/src/form-screens.ts`
+  (kinds, labels, the form actions, `formScreenSchema`, the defaults).
 - Database: `packages/db/src/schema/forms.ts`.
-  - `forms` holds the slug, name, status, `draft`, `published` and `publishedAt`.
+  - `forms` holds the slug, name, status, `draft`, `published`, `screens`, `published_screens`
+    and `publishedAt`. The screens columns are in migration `0062_form-screens.sql`.
   - `form_submissions` holds `data` jsonb, `context` jsonb, status, starred, `email` for search,
     the spam reason and when it was created.
   - Migration `0043_form-builder.sql`.
@@ -306,13 +395,13 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   worker and the Sent to list; `destination-routes.ts` holds the Connect routes. `files.ts`
   holds uploads: sniffing, storing, claiming, downloads, signed links and the sweep.
 - Web, in `apps/web/src/features/forms/`:
-  - `renderer.tsx` and `forms.css`;
+  - `renderer.tsx` and `forms.css`; `screen.tsx`, a designed screen on the site;
   - `api.ts`, the query options;
   - `search.ts`, the URL state;
   - `admin/`: list, new (template gallery), form (the full-screen editor shell), builder,
     inspector, draft and save, submissions, results and settings, `connect.tsx` (the Connect
-    tab), `sent-to.tsx` (the drawer's Sent to list) and `file-answers.tsx` (a file answer's
-    links);
+    tab), `sent-to.tsx` (the drawer's Sent to list), `file-answers.tsx` (a file answer's
+    links), `screens.tsx` (the screen editor) and `screen-switcher.tsx`;
   - `file-field.tsx`, the upload control (XHR for progress; the builder's preview fakes the
     upload).
 - Site block: `apps/web/src/features/site/blocks/form.tsx`, plus its field in `site/kit/fields.tsx`.
@@ -335,6 +424,10 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   `app.ts`. Don't add work to the submit route itself.
 - **A new rule op**: add it to `formRuleOps`, `formRuleOpLabels` and `ruleHolds`, and to
   `formRuleOpTakesValue` if it needs a value.
+- **A new form action for screens**: add its `#form-…` href to `formScreenActions` and its words
+  to `formScreenActionLabels`, then handle it in the renderer's `act`.
+- **A change to a default screen**: edit `defaultFormScreen`. Forms that never designed that
+  screen pick it up at once; designed ones keep theirs.
 
 ## Rules
 
@@ -345,6 +438,8 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
 - Never store the raw IP.
 - Admin routes check the user's role on the server (`requireAdmin`). Every admin write is audited.
 - Once a form is published, a field's key only changes when an admin changes it.
+- Screens never change the definition: answers validate against the published definition alone.
+  A screen never holds a Form block, the nav or footer, or a split test.
 - Destinations never send on the request path: queue a `form_deliveries` row and kick the worker.
 - Spam and answers added by hand are never sent anywhere. A restored spam answer goes once.
 - Visitors' files are never public: admins open them through the admin route, webhooks through
@@ -369,9 +464,27 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   waits, remove and replace), the inbox links, a viewer's view and the builder's settings.
 - `apps/web/tests/e2e/form-destinations.spec.ts`: the Connect tab, the drawer's Sent to and a
   viewer's read-only view, with the API stubbed.
+- `apps/server/tests/unit/form-screens.test.ts` (defaults, refusals, actions) and
+  `apps/server/tests/integration/form-screens.test.ts` (with `TEST_DATABASE_URL`): saving
+  screens to the draft only, stale saves, refusals, viewers, the audit row, publish copying
+  them, duplicate, and Closed for the daily cap and a closed form; then Publish refusing an
+  unapproved case study, a screen-only image in "Used on" and in a page's media, the overlay a
+  screen links carried by the page, a repeated attempt stored once, closed views in Results,
+  and one unreadable stored screen keeping the others.
+- `apps/web/tests/ssr-form-screens.test.tsx`: a closed or full form's Closed screen in the
+  server render with its styles and a library image's srcset; an open form's fields.
+- `apps/web/tests/form-renderer.test.tsx` (stubbed Turnstile and API): Try again waiting for a
+  fresh token with the same attempt, a new attempt after an edit, a 404 showing Closed, a link
+  a screen can't act on, and closed views.
+- `apps/web/tests/e2e/form-screens.spec.ts`: designing Thank you in the Build tab (Enter, the
+  per-screen actions, Insert, undo across screens), a refused save holding Publish back, Try
+  it's outcomes, and a visitor's designed Thank you, Error with Try again (with a stubbed
+  Turnstile) and Back to your answers, Closed, and a deleted form.
 - By hand:
   1. Create a form from the Contact template and publish it.
   2. Put a Form block on a page and publish the page.
   3. Signed out, open the page, send it empty (errors under fields), then send it filled in.
   4. Check the answer arrives as new with its source, the Results tab counts the view, the start
      and the send, and the CSV has a column per field.
+  5. Build → Thank you: change the heading, publish, send again and see the new heading. Stop
+     the API and send to see Error; start it and Try again. Close the form to see Closed.

@@ -8,10 +8,11 @@ import { ROOT_NODE, useEditor } from "@craftjs/core";
 import { isItemContainer } from "@repo/contracts";
 import { toast } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useContext, useEffect, useState } from "react";
 import { mediaListsKey } from "../media/queries";
 import { holdsFiles } from "../media/tiles";
 import { uploadMedia } from "../media/upload";
+import { SiteContext } from "../site/kit/editable";
 import { imageElement } from "./blocks";
 
 /** Whether files are held over the canvas, for its "drop here" frame. */
@@ -21,6 +22,7 @@ export function useImageDrop(
 ) {
   const { actions, query } = useEditor();
   const queryClient = useQueryClient();
+  const { screen } = useContext(SiteContext);
   const [over, setOver] = useState(false);
   useEffect(() => {
     const element = scroller.current;
@@ -47,8 +49,13 @@ export function useImageDrop(
     };
     const placeFor = (id: string | null) => {
       const node = id ? query.getNodes()[id] : undefined;
-      if (!id || !node || id === ROOT_NODE)
+      if (!id || !node || id === ROOT_NODE) {
+        // A form's screen keeps to its column: the image joins the last band.
+        const last = query.node(ROOT_NODE).get().data.nodes.at(-1);
+        if (screen && last && query.node(last).get().data.isCanvas)
+          return { parent: last, index: undefined, ownSection: false };
         return { parent: ROOT_NODE, index: undefined, ownSection: true };
+      }
       // Tabs, an accordion and a slideshow hold only their own items; an
       // image dropped on one lands after it.
       if (node.data.isCanvas && !isItemContainer(node.data.name))
@@ -138,6 +145,6 @@ export function useImageDrop(
       element.removeEventListener("dragover", hover, true);
       element.removeEventListener("drop", drop, true);
     };
-  }, [scroller, enabled, actions, query, queryClient]);
+  }, [scroller, enabled, actions, query, queryClient, screen]);
   return over;
 }

@@ -8,6 +8,7 @@ import {
   agentProposalLimits,
   answerPath,
   authorPath,
+  formIdsIn,
   isOverlaySlug,
   isPartSlug,
   type MediaAsset,
@@ -433,16 +434,26 @@ export function createMedia(db: Database, options: MediaOptions) {
         })
         .from(downloads)
         .where(or(has(downloads.url), has(downloads.description))),
-      // A form's questions, images and where it sends people after.
+      // A form's questions, images and where it sends people after, and
+      // its designed screens (PRD 87, part A).
       db
         .select({
           id: forms.id,
           name: forms.name,
           draft: forms.draft,
           published: forms.published,
+          screens: forms.screens,
+          publishedScreens: forms.publishedScreens,
         })
         .from(forms)
-        .where(or(has(forms.draft), has(forms.published))),
+        .where(
+          or(
+            has(forms.draft),
+            has(forms.published),
+            has(forms.screens),
+            has(forms.publishedScreens),
+          ),
+        ),
       db
         .select({
           id: authors.id,
@@ -516,7 +527,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         edit: "/admin/audience",
       });
     for (const row of formRows)
-      add([row.draft, row.published], {
+      add([row.draft, row.published, row.screens, row.publishedScreens], {
         type: "form",
         id: row.id,
         title: `${row.name} (form)`,
@@ -875,7 +886,7 @@ export function createMedia(db: Database, options: MediaOptions) {
      * browser.
      */
     async siteManifest(site: SitePage): Promise<MediaManifest> {
-      const { experimentVariants, pageRules, pages } = schema;
+      const { experimentVariants, forms, pageRules, pages } = schema;
       const [variants, rules] = await Promise.all([
         site.experiments?.length
           ? db
@@ -891,16 +902,25 @@ export function createMedia(db: Database, options: MediaOptions) {
               .where(eq(pages.slug, site.page.slug))
           : [],
       ]);
-      // Overlays' images too (PRD 79, part C).
+      // Overlays' images too (PRD 79, part C), and the screens of the
+      // forms it shows (PRD 87, part A).
+      const shown = [
+        site.page,
+        site.header,
+        site.footer,
+        site.overlays,
+        variants,
+        rules,
+      ];
+      const formIds = [...formIdsIn(shown)].slice(0, 20);
+      const screens = formIds.length
+        ? await db
+            .select({ screens: forms.publishedScreens })
+            .from(forms)
+            .where(and(inArray(forms.id, formIds), ne(forms.status, "draft")))
+        : [];
       return manifestOf(
-        mediaIdsIn([
-          site.page,
-          site.header,
-          site.footer,
-          site.overlays,
-          variants,
-          rules,
-        ]),
+        mediaIdsIn([...shown, screens.map((row) => row.screens)]),
       );
     },
     manifestOf,

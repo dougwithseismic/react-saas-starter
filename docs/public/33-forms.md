@@ -28,6 +28,19 @@ Add a **File upload** question for CVs, briefs, receipts or screenshots. In its 
 - Files are private. They open from the inbox for admins only (viewers see the names), and the CSV links to them. Webhooks get a link that works for 7 days.
 - Deleting an answer or a form deletes its files. Files that were uploaded but never sent are deleted after a day.
 
+## Design what visitors see after
+
+A form has three screens besides its questions. **Thank you** shows after someone sends it, **Error** shows if sending fails, and **Closed** shows when you close the form or it has had its most answers for the day.
+
+1. In the **Build** tab, pick **Thank you**, **Error** or **Closed** in the switcher above the form.
+2. The screen opens in the page editor. Double-click to change the words in place (Enter finishes a heading, Shift+Enter starts a new line), add images, buttons, columns, video and the other blocks **Insert** offers for a form's column, and style them for desktop, tablet and phone like a page. Colours show by name, like **Form text** and **Form accent**, with a swatch.
+3. A button or link can act on the form: set **Link to** to **Act on the form**. On **Error** choose **Try again** (sends the same answers again, once) or **Back to the answers**; on **Thank you**, **Send another** (starts over).
+4. Choose **Publish**. Screens go live with the form, like its questions. If a change couldn't be saved, Publish waits until you fix or undo it, so it never publishes an older version.
+
+To see the screens as a visitor would, choose **Try it** on the **Form** screen, then **Sends**, **Send fails** or **Closed** above the form, at desktop or phone width. Nothing is sent.
+
+Every form starts with plain screens in its own words, so existing forms look as they did until you change them. **Reset to default** puts a screen back. When sending fails, visitors' answers are kept, so Try again or Back to your answers never loses what they typed, and an answer sent twice that way is only filed once. With Turnstile on, Try again runs a fresh check on the Error screen first.
+
 ## Put it on a page
 
 In the page editor, open **Insert** and add a **Form** block, then choose your form in its settings. Pick a card or plain layout and a light or dark tone to suit the section. The form is in the page's HTML, so it loads instantly and search engines see it.
@@ -35,7 +48,7 @@ In the page editor, open **Insert** and add a **Form** block, then choose your f
 ## What happens when someone sends it
 
 - The server checks every answer against the published form. Visitors see the same messages under each question before they send.
-- They see your thank-you message, or go to a page you choose, like `/thanks`.
+- They see your Thank you screen, or go to a page you choose, like `/thanks` (Settings → After sending).
 - The answer lands in the form's **Submissions** inbox with the page they were on, the referring site, the campaign tags and ad click ids, the page they first landed on, the tests they were in, their device and country, and their account if they were signed in.
 
 **Spam protection is always on.** A field only bots can see, a check that the form wasn't sent faster than a person could, and a daily cap per form. Add Cloudflare Turnstile keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) on the server for an invisible human check as well. Suspect answers are kept under **Spam**, never deleted, so you can restore a real one.
@@ -57,6 +70,6 @@ The Submissions tab lists answers newest first. New ones are bold.
 
 ## See how it converts
 
-The **Results** tab shows how many visitors saw the form, started it and sent it, for the last 7, 30 or 90 days. It shows conversion from seeing it and finishing once started, answers each day, and the sources the answers came from. Multi-step forms show where people stop between steps.
+The **Results** tab shows how many visitors saw the form, started it and sent it, for the last 7, 30 or 90 days. Visitors who found it closed count too, and **Saw it** says how many. It shows conversion from seeing it and finishing once started, answers each day, and the sources the answers came from. Multi-step forms show where people stop between steps.
 
 Admins aren't counted, so test it signed out. To test a change against the form, choose **Submitted a form** as an A/B test's goal and pick the form. See [A/B and bandit tests](/docs/ab-and-bandit-tests).

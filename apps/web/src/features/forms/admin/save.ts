@@ -27,11 +27,12 @@ export function useFormSave(form: FormDetail) {
     if (!flying.current && !queued.current) base.current = form.updatedAt;
   }, [form.updatedAt]);
 
-  const flush = useCallback((): Promise<void> => {
+  /** Sends what's waiting; says whether everything is saved now. */
+  const flush = useCallback((): Promise<boolean> => {
     clearTimeout(timer.current);
     if (flying.current) return flying.current.then(() => flush());
     const patch = queued.current;
-    if (!patch) return Promise.resolve();
+    if (!patch) return Promise.resolve(true);
     queued.current = null;
     setState("saving");
     const request = updateForm(id, { ...patch, updatedAt: base.current })
@@ -46,6 +47,7 @@ export function useFormSave(form: FormDetail) {
         flying.current = null;
         if (queued.current) return flush();
         setState("saved");
+        return true;
       })
       .catch((reason: unknown) => {
         flying.current = null;
@@ -59,17 +61,27 @@ export function useFormSave(form: FormDetail) {
         ) {
           queued.current = null;
           setState("conflict");
-          return;
+          return false;
         }
-        // A taken slug drops just the slug; anything else keeps the change
-        // to try again.
-        const { slug: _slug, ...rest } = patch;
+        // A taken slug drops just the slug, and refused screens (checked in
+        // the browser first, so rare) just the screens: sent again they'd
+        // fail again, and hold up every later change. Anything else keeps
+        // the change to try again.
+        const { slug: _slug, ...withoutSlug } = patch;
+        const { screens: _screens, ...withoutScreens } = patch;
+        const status = reason instanceof ApiError ? reason.status : 0;
         const keep =
-          reason instanceof ApiError && reason.status === 409 ? rest : patch;
-        queued.current = { ...keep, ...queued.current };
+          status === 409
+            ? withoutSlug
+            : status === 400
+              ? withoutScreens
+              : patch;
+        const next = { ...keep, ...queued.current };
+        queued.current = Object.keys(next).length ? next : null;
         setState("failed");
+        return false;
       });
-    flying.current = request;
+    flying.current = request.then(() => undefined);
     return request;
   }, [id, queryClient]);
 

@@ -15,6 +15,9 @@
     --fm-chip-on-text: #fff;
     --fm-error: #b42318;
     --fm-track: var(--line-soft);
+    /* The Thank you screen's tick (PRD 87, part A). */
+    --fm-mark: var(--ink-2);
+    --fm-mark-ink: var(--lime);
     container: fm / inline-size;
     color: var(--fm-ink);
   }
@@ -28,6 +31,20 @@
     --fm-chip-on-text: var(--ink-2);
     --fm-error: #ffb4a8;
     --fm-track: #ffffff1f;
+    --fm-mark: var(--lime);
+    --fm-mark-ink: var(--ink-2);
+  }
+  /* A designed screen (PRD 87, part A) on a dark section: dark buttons
+     turn light so they read, as the form's own Send button does. */
+  .fm-screen[data-tone="dark"] .site-btn[data-variant="dark"] {
+    --btn-bg: var(--off-white);
+    --btn-border: var(--off-white);
+    --btn-fg: var(--neutral);
+  }
+  /* Focus moves to the screen's heading to announce it; no ring there. */
+  .fm-screen:focus,
+  .fm-screen :is(h1, h2, h3, h4, h5, h6):focus {
+    outline: none;
   }
   .fm-grid {
     display: grid;

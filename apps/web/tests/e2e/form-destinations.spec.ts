@@ -34,6 +34,8 @@ const form: FormDetail = {
   publishedAt: now,
   draft: definition,
   published: definition,
+  screens: {},
+  publishedScreens: {},
   pages: [],
 };
 

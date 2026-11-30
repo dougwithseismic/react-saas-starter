@@ -88,4 +88,88 @@ Split so each part ships on its own:
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+### Part A: designed states (built 2026-11-30)
+
+Branch `autopilot/87a-form-screens`, migration `0062_form-screens` (`forms.screens` jsonb, not
+null, default `{}`; `forms.published_screens` jsonb).
+
+**What was built**
+
+- Contract `packages/contracts/src/form-screens.ts`: `formScreenKinds`, labels and help,
+  `formScreenSchema` (page content rules, plus no Form, nav, footer or split test, no overlay
+  root, at most 400 blocks), `formScreensSchema`, the form actions (`#form-retry`, `#form-edit`,
+  `#form-reset`) and `defaultFormScreen` / `formScreenContent`. `formDetailSchema` gains
+  `screens` and `publishedScreens`, `formUpdateSchema` takes `screens`, and `publicFormSchema`
+  gains `screens` and `full`. `formDefinitionSchema` and `checkFormAnswers` are unchanged.
+- Server (`modules/forms/service.ts`): screens save with the draft (same `PATCH`, stale check
+  and `form.updated` audit), count toward "Publish changes", copy on Publish and Duplicate, and
+  the public form returns the published screens and whether a live form is over its daily cap
+  today.
+- Build tab: a Screens switcher (`admin/screen-switcher.tsx`) in the canvas toolbar, in the URL
+  as `?screen=`. Thank you, Error and Closed open in `admin/screens.tsx`, a lazy Craft.js editor
+  made from the page editor's own pieces (Layers, Insert without Form and Split test, the Style
+  panel, breakpoints, undo, delete and Esc keys) with a light and dark preview and Reset to
+  default. Form is the field builder, unchanged. Viewers see the screens read-only.
+- Settings: After sending is "Show the Thank you screen" or "Go to a page", with Design links
+  to the screens; the title, message and closed-message inputs are gone (the defaults still
+  read them).
+- Site: `features/forms/screen.tsx` renders a screen with the page resolver inside the form's
+  tone, so it server-renders with its layer styles. The Form block shows Closed for closed or
+  full forms. Focus moves to the screen's heading after a send or failure. Buttons and links in
+  a screen get "Act on the form" in Link to.
+- Tests: server unit and integration (`form-screens.test.ts`), web SSR
+  (`ssr-form-screens.test.tsx`) and e2e (`form-screens.spec.ts`, desktop and mobile).
+
+**Decisions**
+
+- Screens live in their own columns, not in the definition, so its shape stays the same and the
+  agent tools that write `draft` can't drop a screen.
+- No data migration: a missing screen is drawn from the form's current wording
+  (`successTitle`, `successMessage`, `closedMessage`), so existing forms look as before and
+  wording changes still reach screens nobody designed.
+- Thank you's default button is "Send another" (starts the form over) instead of a link back to
+  the page, since the form already sits on the page; an overlay has its own close.
+- A screen's page root has no container of its own, so its breakpoints follow the page around
+  the form; the editor's canvas is a page at the chosen width for the same reason.
+- A send refused with 409 (closed meanwhile) shows Closed, not Error.
+
+**Finished before shipping (review and polish)**
+
+- Colour fields name theme tokens with a swatch (`features/site/kit/palette.ts` for the site,
+  `features/forms/tokens.ts` for a screen, through `PaletteContext`), in the page editor too.
+- Insert in a screen offers column blocks only (no Section, site sections or Split test); an
+  image dropped on a screen joins its band.
+- A page's media manifest covers its forms' published screens, so screen images get `srcset`
+  and `sizes`; the media library's Used on counts images only a screen uses.
+- Try it honours the preview's width (Phone gives the frame a `@container/page`) and can show
+  each outcome: Sends, Send fails (Try again and Back to the answers work) and Closed.
+- Try again spends a fresh Turnstile token: the Error screen draws its own check and Try again
+  waits for it. Each set of answers carries an `attempt` UUID kept in the submission context
+  (unique per form through `form_submissions_attempt_idx`, so two sends at once store one);
+  the server answers a repeat with the first result instead of filing it twice, so a retry
+  after a lost reply can't file a spam copy. The index is in the screens migration.
+- Closed forms send `form_viewed` with `closed: true`; Results show `closedViews`.
+- Enter finishes a heading (any h1–h6, or a Heading layer) and a button's label in the shared
+  `EText`, so the page editor has it too; Shift+Enter breaks a heading's line.
+- Saving: the browser checks a screen with `formScreenSchema` before sending and says why it
+  refused; a 400 drops `screens` from the retried patch; Publish is off while a change is
+  unsaved and saves anything waiting first.
+- Publish runs `assertStoriesApproved` on each screen, with the pages' message.
+- A page carries the overlays its forms' published screens link to.
+- Stored screens are read one by one: an unreadable one shows its default with a notice
+  (`unreadableScreens`), and the others are kept.
+- A 404 on send (form deleted) shows Closed; a 5xx says the server had a problem.
+- Each screen's editor stays mounted once opened, so undo survives switching screens.
+- Form actions are limited per screen (`formScreenActionsFor`): Try again and Back to the
+  answers on Error, Send another on Thank you, none on Closed; the editor offers only those and
+  the site ignores the rest.
+- Focus moving to a screen scrolls it into view when it's off screen.
+- The canvas toolbars keep each control at its own width and wrap under the Screens switcher on
+  a narrow canvas; "Try it as" and its hint sit above the form. The Layers list no longer
+  scrolls sideways in a screen.
+
+**Open (part B)**
+
+- The Form state in the page editor: fields as blocks bound to the definition, any block between
+  them, steps as containers, the outline as the layers panel and the inspector in the right
+  panel, with the definition derived from the tree.

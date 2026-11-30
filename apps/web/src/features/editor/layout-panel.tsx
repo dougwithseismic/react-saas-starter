@@ -61,6 +61,11 @@ import {
   useState,
 } from "react";
 import { type Field, Fields } from "../site/kit/fields";
+import {
+  type Swatch,
+  siteColorAliases,
+  sitePalette,
+} from "../site/kit/palette";
 import { iconNames } from "../site/primitives";
 import {
   Note,
@@ -167,29 +172,70 @@ function Override({
   );
 }
 
-type Preset = [value: string, label: string];
+type Preset = readonly [value: string, label: string];
+
+/**
+ * Colours a canvas adds to the site's (a form's screen offers the form's
+ * own, which follow its light or dark tone).
+ */
+export const PaletteContext = createContext<readonly Swatch[]>([]);
+
+const none =
+  "repeating-conic-gradient(#999 0 25%, transparent 0 50%) 0 0 / 8px 8px";
+
+/**
+ * A colour as the layer shows it: a token (var(--fm-ink)) resolves where
+ * the layer sits, so a form's colours follow its tone.
+ */
+function ColorSwatch({ value }: { value: string }) {
+  const { dom } = useNode((node) => ({ dom: node.dom }));
+  const token = /^var\((--[\w-]+)\)$/.exec(value.trim())?.[1];
+  const color = token
+    ? dom
+      ? getComputedStyle(dom).getPropertyValue(token).trim()
+      : ""
+    : value.trim();
+  const empty = !color || color === "transparent" || color === "inherit";
+  return (
+    <span
+      aria-hidden="true"
+      className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-1.25 size-5 rounded-sm"
+      style={{
+        background: empty ? none : color,
+        boxShadow: "inset 0 0 0 1px #8888884d",
+      }}
+    />
+  );
+}
 
 /** One CSS property: a typed value, optional presets, and the override dot. */
 function StyleRow({
   label,
   property,
-  presets,
+  presets: given,
+  color = false,
   placeholder,
 }: {
   label: string;
   property: StyleKey;
-  presets?: Preset[];
+  presets?: readonly Preset[];
+  /** A colour: the palette, names for tokens, and a swatch. */
+  color?: boolean;
   placeholder?: string;
 }) {
   const id = useId();
   const style = useStyles();
+  const extra = useContext(PaletteContext);
+  const presets = color ? [...extra, ...sitePalette] : given;
+  // Names the field shows: the presets, and older names for the same colours.
+  const named = color ? [...extra, ...sitePalette, ...siteColorAliases] : given;
   const { value, inherited, overridden } = style.read(property);
   const shown = value === undefined ? "" : String(value);
   // In a state, an unset value shows what it inherits.
   const inheritedText =
     inherited === undefined
       ? undefined
-      : (presets?.find(([option]) => option === String(inherited))?.[1] ??
+      : (named?.find(([option]) => option === String(inherited))?.[1] ??
         String(inherited));
   const [draft, setDraft] = useState(shown);
   const [error, setError] = useState(false);
@@ -204,7 +250,7 @@ function StyleRow({
     setError(false);
     if (String(next ?? "") !== shown) style.set(property, next);
   }
-  const preset = presets?.find(([option]) => option === shown);
+  const preset = named?.find(([option]) => option === shown);
   return (
     <PropertyRow
       label={
@@ -219,7 +265,12 @@ function StyleRow({
       }
       htmlFor={id}
     >
-      <div className="flex w-full min-w-0 gap-1">
+      <div className="relative flex w-full min-w-0 gap-1">
+        {color && (
+          <ColorSwatch
+            value={shown || (inherited === undefined ? "" : String(inherited))}
+          />
+        )}
         <Input
           id={id}
           // A preset shows its name until you type in the field.
@@ -238,7 +289,7 @@ function StyleRow({
           onKeyDown={(event) => {
             if (event.key === "Enter") commit(event.currentTarget.value);
           }}
-          className="min-w-0 flex-1"
+          className={cn("min-w-0 flex-1", color && "pl-7.5")}
         />
         {presets && (
           <Select
@@ -311,37 +362,6 @@ function SegmentRow({
   );
 }
 
-// The site's palette (kit/site.css): the neutrals and orange, then the
-// pastel card fills. Older pages' values (var(--ink), var(--lime)…) are
-// aliases of these, so they still resolve.
-const colors: Preset[] = [
-  ["var(--neutral)", "Black"],
-  ["var(--secondary)", "Charcoal"],
-  ["var(--faq)", "Graphite"],
-  ["var(--dark-text)", "Text"],
-  ["var(--light-text)", "Light text"],
-  ["var(--grey)", "Grey"],
-  ["var(--stroke)", "Stroke"],
-  ["var(--card)", "Card"],
-  ["var(--off-white)", "Off-white"],
-  ["#ffffff", "White"],
-  ["var(--primary)", "Orange"],
-  ["var(--primary-2)", "Orange (hover)"],
-  ["var(--sky)", "Sky"],
-  ["var(--mint)", "Mint"],
-  ["var(--rose)", "Rose"],
-  ["var(--lemon)", "Lemon"],
-  ["var(--peach)", "Peach"],
-  ["var(--pink)", "Pink"],
-  ["var(--leaf)", "Leaf"],
-  ["var(--ice)", "Ice"],
-  ["var(--apricot)", "Apricot"],
-  ["var(--pistachio)", "Pistachio"],
-  ["var(--lilac)", "Lilac"],
-  ["var(--sand)", "Sand"],
-  ["var(--cyan)", "Cyan"],
-  ["transparent", "None"],
-];
 // The reference's size steps, then its rhythm, which changes per tier.
 const spaces: Preset[] = [
   ...[0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80].map(
@@ -591,23 +611,13 @@ const shadows: Preset[] = [
 function FillSection({ text = true }: { text?: boolean }) {
   return (
     <PanelSection title="Fill and border">
-      <StyleRow
-        label="Fill"
-        property="background"
-        presets={colors}
-        placeholder="None"
-      />
-      <StyleRow
-        label="Overlay"
-        property="overlay"
-        presets={colors}
-        placeholder="None"
-      />
+      <StyleRow label="Fill" property="background" color placeholder="None" />
+      <StyleRow label="Overlay" property="overlay" color placeholder="None" />
       {text && (
         <StyleRow
           label="Text colour"
           property="color"
-          presets={colors}
+          color
           placeholder="Inherit"
         />
       )}
@@ -654,14 +664,19 @@ const moveRange = scrollLimits.x;
 /** The rows a state offers (Move, two numbers, has its own). */
 const stateRows: Record<
   Exclude<(typeof stateStyleKeys)[number], "translate">,
-  { label: string; presets?: Preset[]; placeholder: string }
+  {
+    label: string;
+    presets?: readonly Preset[];
+    color?: boolean;
+    placeholder: string;
+  }
 > = {
-  background: { label: "Fill", presets: colors, placeholder: "None" },
-  overlay: { label: "Overlay", presets: colors, placeholder: "None" },
-  color: { label: "Text colour", presets: colors, placeholder: "Inherit" },
+  background: { label: "Fill", color: true, placeholder: "None" },
+  overlay: { label: "Overlay", color: true, placeholder: "None" },
+  color: { label: "Text colour", color: true, placeholder: "Inherit" },
   borderColor: {
     label: "Border colour",
-    presets: colors,
+    color: true,
     placeholder: "Border's",
   },
   borderRadius: { label: "Radius", presets: radii, placeholder: "0" },
@@ -862,12 +877,7 @@ function TypeSection() {
         property="letterSpacing"
         placeholder="Preset"
       />
-      <StyleRow
-        label="Colour"
-        property="color"
-        presets={colors}
-        placeholder="Inherit"
-      />
+      <StyleRow label="Colour" property="color" color placeholder="Inherit" />
       <SegmentRow
         label="Align"
         property="textAlign"

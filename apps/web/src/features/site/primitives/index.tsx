@@ -71,25 +71,32 @@ export function pageRoot({
   nav,
   part,
   editing = false,
+  screen = false,
 }: {
   background?: string;
   color?: string;
   nav: NavMode;
   part: boolean;
   editing?: boolean;
+  /** A form's screen: no container or height of its own. */
+  screen?: boolean;
 }) {
   return {
-    className: "site @container/page w-full",
+    className: screen ? "w-full" : "site @container/page w-full",
     style: {
       background,
       color,
-      minHeight: part
-        ? undefined
-        : editing
-          ? 760
-          : nav === "transparent"
-            ? "100dvh"
-            : "calc(100dvh - 98px)",
+      minHeight: screen
+        ? editing
+          ? 160
+          : undefined
+        : part
+          ? undefined
+          : editing
+            ? 760
+            : nav === "transparent"
+              ? "100dvh"
+              : "calc(100dvh - 98px)",
     },
   };
 }
@@ -104,20 +111,28 @@ export const Page: UserComponent<{
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
   const empty = useEmptyInEditor();
-  const { part, nav } = useSite();
+  const { part, nav, screen } = useSite();
   return (
     <div
       ref={connect}
       data-block="page"
       data-editor={enabled || undefined}
       data-motion={!enabled && !prefersReducedMotion() ? "on" : undefined}
-      {...pageRoot({ background, color, nav, part, editing: enabled })}
+      {...pageRoot({
+        background,
+        color,
+        nav,
+        part,
+        editing: enabled,
+        screen: Boolean(screen),
+      })}
     >
       {children}
       {empty && (
         <EmptyHint>
-          This page is empty. Drag a section here from Insert, or click one to
-          add it.
+          {screen
+            ? "This screen is empty. Add a heading, text or any block from Insert."
+            : "This page is empty. Drag a section here from Insert, or click one to add it."}
         </EmptyHint>
       )}
     </div>
@@ -423,6 +438,8 @@ function TextLayer({
       path="text"
       as={tagFor(kind, tag)}
       multiline
+      // A Heading, or text set as h1–h6 (EText reads the tag): Enter finishes.
+      heading={kind === "Heading" || undefined}
       className={
         cx(presetClass(preset), className, move.className) || undefined
       }
@@ -642,11 +659,12 @@ export type IconProps = {
   motion?: Motion;
 };
 
-/** Every icon a layer can show: feature icons, the template's glyphs, a tick. */
+/**
+ * Every icon a layer can show: feature icons, the template's glyphs, a tick.
+ * Once each: a name in both (like `mail`) draws the feature icon.
+ */
 export const iconNames = [
-  ...Object.keys(featureIcons),
-  "check",
-  ...Object.keys(glyphs),
+  ...new Set([...Object.keys(featureIcons), "check", ...Object.keys(glyphs)]),
 ];
 
 export const Icon: UserComponent<IconProps> = ({

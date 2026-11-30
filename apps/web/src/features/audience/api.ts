@@ -85,6 +85,8 @@ export function problem(error: unknown) {
     if (error.status === 429)
       return "That's a lot of tries from here. Wait a few minutes, then send it again.";
     if (error.status < 500) return error.message;
+    // It answered, so the connection is fine: the server had the problem.
+    return "Something went wrong on our side. Try again in a moment.";
   }
   return "We couldn't reach the server. Check your connection and try again.";
 }

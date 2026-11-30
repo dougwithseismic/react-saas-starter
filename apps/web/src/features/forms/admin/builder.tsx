@@ -3,10 +3,12 @@
  * on the left, the form as visitors see it in the middle, and the selected
  * field's settings on the right. Fields drag between steps; the canvas
  * switches to "Try it" to fill the form in with its rules and checks live.
+ * The toolbar starts with the Screens switcher (PRD 87, part A).
  */
 import {
   type FormDefinition,
   type FormFieldType,
+  type FormScreens,
   formFieldTypeInfo,
   formFieldTypes,
   formLimits,
@@ -33,8 +35,10 @@ import {
   Sun,
   TriangleAlert,
 } from "lucide-react";
-import { type DragEvent, useEffect, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useState } from "react";
 import { inOverlay, isTyping } from "../../editor/autosave";
+import { EditorMedia } from "../../media/editor-media";
+import { resolver } from "../../site/resolver";
 import { FormRenderer } from "../renderer";
 import {
   addStep,
@@ -63,6 +67,10 @@ type Props = {
   keyFollowsLabel: boolean;
   selection: Selection;
   onSelect: (selection: Selection) => void;
+  /** The draft's designed screens, for Try it. */
+  screens: FormScreens;
+  /** The Screens switcher, at the start of the canvas toolbar. */
+  switcher?: ReactNode;
 };
 
 const groups = ["Text", "Choice", "Other", "Content"] as const;
@@ -95,7 +103,7 @@ function Outline({
   problems,
   selection,
   onSelect,
-}: Omit<Props, "keyFollowsLabel">) {
+}: Omit<Props, "keyFollowsLabel" | "screens" | "switcher">) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -380,15 +388,25 @@ function Canvas({
   definition,
   selection,
   onSelect,
-}: Pick<Props, "definition" | "selection" | "onSelect">) {
+  screens,
+  switcher,
+}: Pick<
+  Props,
+  "definition" | "selection" | "onSelect" | "screens" | "switcher"
+>) {
   const [mode, setMode] = useState<"edit" | "try">("edit");
   const [tone, setTone] = useState<"light" | "dark">("light");
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
+  // Try it as a visitor whose send works, fails (the Error screen) or who
+  // finds the form closed.
+  const [outcome, setOutcome] = useState<"sends" | "fails" | "closed">("sends");
   const [run, setRun] = useState(0);
   const step = selectedStep(definition, selection) ?? definition.steps[0];
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-canvas">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-border border-b bg-panel px-2.5">
+      {/* On a narrow canvas the controls wrap under the switcher. */}
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-border border-b bg-panel px-2.5 py-1.5">
+        {switcher}
         {definition.steps.length > 1 && mode === "edit" ? (
           <nav
             aria-label="Steps"
@@ -412,70 +430,94 @@ function Canvas({
               </button>
             ))}
           </nav>
-        ) : (
-          <span className="text-(--fr-text-muted)">
-            {mode === "try"
-              ? "Fill it in as a visitor: rules, checks and the thank-you screen all run. Nothing is sent."
-              : null}
-          </span>
-        )}
-        <span className="flex-1" />
-        {mode === "try" && (
-          <Tooltip content="Start again">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Start again"
-              onClick={() => setRun((value) => value + 1)}
+        ) : null}
+        <div className="ml-auto flex items-center gap-2">
+          {mode === "try" && (
+            <Tooltip content="Start again">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Start again"
+                onClick={() => setRun((value) => value + 1)}
+              >
+                <RotateCcw />
+              </Button>
+            </Tooltip>
+          )}
+          <Segmented
+            type="single"
+            aria-label="Preview colour"
+            className="w-auto shrink-0"
+            value={tone}
+            onValueChange={(value) =>
+              value && setTone(value as "light" | "dark")
+            }
+          >
+            <SegmentedItem
+              value="light"
+              className="w-8 flex-none"
+              aria-label="Light section"
             >
-              <RotateCcw />
-            </Button>
-          </Tooltip>
-        )}
-        <Segmented
-          type="single"
-          aria-label="Preview colour"
-          value={tone}
-          onValueChange={(value) => value && setTone(value as "light" | "dark")}
-        >
-          <SegmentedItem value="light" aria-label="Light section">
-            <Sun className="size-3.5" />
-          </SegmentedItem>
-          <SegmentedItem value="dark" aria-label="Dark section">
-            <Moon className="size-3.5" />
-          </SegmentedItem>
-        </Segmented>
-        <Segmented
-          type="single"
-          aria-label="Preview width"
-          value={device}
-          onValueChange={(value) =>
-            value && setDevice(value as "desktop" | "phone")
-          }
-        >
-          <SegmentedItem value="desktop" aria-label="Desktop">
-            <Monitor className="size-3.5" />
-          </SegmentedItem>
-          <SegmentedItem value="phone" aria-label="Phone">
-            <Smartphone className="size-3.5" />
-          </SegmentedItem>
-        </Segmented>
-        <Segmented
-          type="single"
-          aria-label="Canvas mode"
-          value={mode}
-          onValueChange={(value) => {
-            if (!value) return;
-            setMode(value as "edit" | "try");
-            setRun((current) => current + 1);
-          }}
-        >
-          <SegmentedItem value="edit">
-            <MousePointerClick className="size-3.5" />
-            Edit
-          </SegmentedItem>
-          <SegmentedItem value="try">Try it</SegmentedItem>
-        </Segmented>
+              <Sun className="size-3.5" />
+            </SegmentedItem>
+            <SegmentedItem
+              value="dark"
+              className="w-8 flex-none"
+              aria-label="Dark section"
+            >
+              <Moon className="size-3.5" />
+            </SegmentedItem>
+          </Segmented>
+          <Segmented
+            type="single"
+            aria-label="Preview width"
+            className="w-auto shrink-0"
+            value={device}
+            onValueChange={(value) =>
+              value && setDevice(value as "desktop" | "phone")
+            }
+          >
+            <SegmentedItem
+              value="desktop"
+              className="w-8 flex-none"
+              aria-label="Desktop"
+            >
+              <Monitor className="size-3.5" />
+            </SegmentedItem>
+            <SegmentedItem
+              value="phone"
+              className="w-8 flex-none"
+              aria-label="Phone"
+            >
+              <Smartphone className="size-3.5" />
+            </SegmentedItem>
+          </Segmented>
+          <Segmented
+            type="single"
+            aria-label="Canvas mode"
+            className="w-auto shrink-0"
+            value={mode}
+            onValueChange={(value) => {
+              if (!value) return;
+              setMode(value as "edit" | "try");
+              setRun((current) => current + 1);
+            }}
+          >
+            <SegmentedItem
+              value="edit"
+              className="flex-none whitespace-nowrap px-2.5"
+            >
+              <MousePointerClick className="size-3.5" />
+              Edit
+            </SegmentedItem>
+            <SegmentedItem
+              value="try"
+              className="flex-none whitespace-nowrap px-2.5"
+            >
+              Try it
+            </SegmentedItem>
+          </Segmented>
+        </div>
       </div>
       {/* Clicking the backdrop deselects; Esc does the same from the keyboard. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer shortcut for Esc */}
@@ -487,9 +529,54 @@ function Canvas({
             onSelect(null);
         }}
       >
+        {/* Above the form, not in the toolbar: it has room here at any width. */}
+        {mode === "try" && (
+          <div
+            className="mx-auto mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+            style={{ maxWidth: device === "phone" ? 390 : 720 }}
+          >
+            <p className="min-w-0 flex-1 basis-60 text-(--fr-text-muted)">
+              Fill it in as a visitor: rules, checks and the screens all run.
+              Nothing is sent.
+            </p>
+            <Segmented
+              type="single"
+              aria-label="Try it as"
+              value={outcome}
+              onValueChange={(value) =>
+                value && setOutcome(value as "sends" | "fails" | "closed")
+              }
+              className="w-auto shrink-0"
+            >
+              <SegmentedItem
+                value="sends"
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                Sends
+              </SegmentedItem>
+              <SegmentedItem
+                value="fails"
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                Send fails
+              </SegmentedItem>
+              <SegmentedItem
+                value="closed"
+                className="flex-none whitespace-nowrap px-2.5"
+              >
+                Closed
+              </SegmentedItem>
+            </Segmented>
+          </div>
+        )}
         <SiteFrame
           tone={tone}
-          className="mx-auto rounded-[10px] shadow-card transition-[max-width] duration-300"
+          className={cn(
+            "mx-auto rounded-[10px] shadow-card transition-[max-width] duration-300",
+            // A phone's page: designed screens take their phone styles
+            // (layer styles follow the page's width, as on the site).
+            device === "phone" && "@container/page",
+          )}
           style={{
             maxWidth: device === "phone" ? 390 : 720,
             padding: device === "phone" ? 24 : 48,
@@ -505,12 +592,18 @@ function Canvas({
               onSelect={(id) => onSelect({ kind: "field", id })}
             />
           ) : (
-            <FormRenderer
-              key={run}
-              definition={definition}
-              tone={tone}
-              mode="preview"
-            />
+            <EditorMedia>
+              <FormRenderer
+                key={run}
+                definition={definition}
+                tone={tone}
+                mode="preview"
+                screens={screens}
+                resolver={resolver}
+                failSends={outcome === "fails"}
+                closed={outcome === "closed"}
+              />
+            </EditorMedia>
           )}
         </SiteFrame>
       </div>
@@ -525,6 +618,8 @@ export function Builder({
   keyFollowsLabel,
   selection,
   onSelect,
+  screens,
+  switcher,
 }: Props) {
   const field =
     selection?.kind === "field"
@@ -587,6 +682,8 @@ export function Builder({
         definition={definition}
         selection={selection}
         onSelect={onSelect}
+        screens={screens}
+        switcher={switcher}
       />
       <SidePanel side="right" aria-label="Settings" data-inspector>
         {field ? (

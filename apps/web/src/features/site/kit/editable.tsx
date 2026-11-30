@@ -7,6 +7,7 @@
  */
 import { useNode } from "@craftjs/core";
 import {
+  type FormScreenKind,
   type NavMode,
   overlayNameFromHref,
   type PageAlternate,
@@ -63,6 +64,12 @@ export const SiteContext = createContext<{
    * preview, which sends nothing.
    */
   preview?: boolean;
+  /**
+   * Inside a form's designed screen (PRD 87, part A), which one: its Page
+   * root sits in the page around it, so breakpoints follow that page's
+   * width, and its links can act on the form.
+   */
+  screen?: FormScreenKind;
 }>({
   nav: "light",
   part: false,
@@ -135,8 +142,10 @@ export function useBlockRoot<T extends HTMLElement>() {
 type TextEffect = "fill" | "chars" | "count";
 
 /**
- * Text kept in a prop, edited in place: double-click, then Escape, Enter (one
- * line) or click away to stop. Empty text renders nothing on the published page.
+ * Text kept in a prop, edited in place: double-click, then Escape, Enter or
+ * click away to stop. Body text takes Enter as a new line (⌘Enter stops);
+ * a heading takes Shift+Enter as one; one-line text (a button's label) takes
+ * none. Empty text renders nothing on the published page.
  * Plan tokens ("{plan.team.price}") show filled in from billing.ts, and as
  * typed while editing.
  */
@@ -152,12 +161,15 @@ export function EText({
   rootRef,
   attributes,
   bound,
+  heading: headingProp,
 }: {
   path: string;
   as?: ElementType;
   className?: string;
   style?: CSSProperties;
   multiline?: boolean;
+  /** Enter finishes it, Shift+Enter breaks the line (default: an h1–h6). */
+  heading?: boolean;
   placeholder?: string;
   /** On the published page: a scroll-linked colour fill, a per-letter reveal, or a counter. */
   effect?: TextEffect;
@@ -180,6 +192,8 @@ export function EText({
   const { selected } = useNode((node) => ({ selected: node.events.selected }));
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLElement | null>(null);
+  const heading =
+    headingProp ?? (typeof Tag === "string" && /^h[1-6]$/.test(Tag));
 
   useEffect(() => {
     if (!selected) setEditing(false);
@@ -282,10 +296,14 @@ export function EText({
       onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
         if (!editing) return;
         event.stopPropagation();
-        if (event.key === "Escape" || (event.key === "Enter" && !multiline)) {
-          event.preventDefault();
-          event.currentTarget.blur();
+        if (event.key !== "Escape" && event.key !== "Enter") return;
+        if (event.key === "Enter" && multiline) {
+          const command = event.metaKey || event.ctrlKey;
+          // A line break: Shift+Enter in a heading, Enter in body text.
+          if (heading ? event.shiftKey && !command : !command) return;
         }
+        event.preventDefault();
+        event.currentTarget.blur();
       }}
     >
       {editing ? raw : text}

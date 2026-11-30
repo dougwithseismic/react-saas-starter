@@ -188,7 +188,8 @@ export function LayersTab() {
   const tree = { collapsed, toggle, dragging, setDragging, drop, setDrop };
   return (
     <PanelSection title="Layers">
-      <nav aria-label="Layers" className="grid">
+      {/* One column no wider than the panel, so a long hint truncates. */}
+      <nav aria-label="Layers" className="grid grid-cols-1">
         <LayerRow id={ROOT_NODE} depth={0} tree={tree} />
       </nav>
       <p className="px-2.5 pt-2 text-(--fr-text-muted) leading-[1.6]">
