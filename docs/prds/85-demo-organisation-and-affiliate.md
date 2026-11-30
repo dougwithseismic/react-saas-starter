@@ -34,6 +34,19 @@ referred sign-ups, commissions in each state and past payouts.
 
 Built inline on `autopilot/85-demo-org-affiliate`, no migration.
 
+Live 2026-11-30 as b4f68ab (PR #77); server and web deployed 09:20Z. The script ran in the server
+container as an esbuild bundle (dry run, then `--apply`): 13 organisations, 21 sample people, 16
+memberships, 453 day/tag visit rows, 18 sign-ups, 12 referrals and 31 sample billing events,
+earning 30 commissions, with payouts for 2026-09 and 2026-10 ($62.80 each). Checked as the demo
+account: Refer and earn shows the approved account with the sample note, last 30 days 1,842
+visits, 4 sign-ups, 2 paying customers and $94.20 earned, and balances of $100.00 pending, $82.60
+approved and $125.60 paid. Team shows Northwind Studio with the four members and its note.
+Admin → Affiliates lists it with the "Sample data" badge (7,876 visits, 18 sign-ups, 10 paying
+customers). Production has billing switched off, so there's no Pro plan: Billing reads "Free,
+4 of 1 seat used" with "Billing is off, so invitations aren't limited". Sessions opened before
+the apply have no active organisation, so they land on "Choose an organisation" until one is
+picked; new demo sign-ins open on Northwind.
+
 - `apps/server/src/modules/demo/sample-affiliate.ts` plans and applies Northwind Studio (the demo
   account as owner, three sample teammates, and Pro from a sample
   `customer.subscription.created` event where a Pro price is set; production has billing
