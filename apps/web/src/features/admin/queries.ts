@@ -15,8 +15,10 @@ import {
   overlayListSchema,
   pageEditListSchema,
   pageListSchema,
+  pagePreviewLinkListSchema,
   pageRedirectListSchema,
   pageRuleListSchema,
+  pageSchedulesSchema,
   pageSchema,
   pageTemplateListSchema,
   pageTranslationListSchema,
@@ -222,6 +224,24 @@ export const pageVersionOptions = (pageId: string, versionId: string) =>
         signal,
       ),
     staleTime: Number.POSITIVE_INFINITY,
+  });
+/** A page's live preview links (PRD 81, part B), newest first. */
+export const previewLinksPath = (pageId: string) =>
+  `/api/admin/pages/${encodeURIComponent(pageId)}/preview-links`;
+export const previewLinksOptions = (pageId: string) =>
+  queryOptions({
+    queryKey: [...pagesKey, pageId, "preview-links"],
+    queryFn: ({ signal }) =>
+      api(previewLinksPath(pageId), pagePreviewLinkListSchema, signal),
+  });
+/** A page's scheduled publish and unpublish (PRD 81, part B). */
+export const pageSchedulePath = (pageId: string) =>
+  `/api/admin/pages/${encodeURIComponent(pageId)}/schedule`;
+export const pageScheduleOptions = (pageId: string) =>
+  queryOptions({
+    queryKey: [...pagesKey, pageId, "schedule"],
+    queryFn: ({ signal }) =>
+      api(pageSchedulePath(pageId), pageSchedulesSchema, signal),
   });
 /** Overlays (PRD 79, part C): pages without an address, listed apart. */
 export const overlaysOptions = queryOptions({

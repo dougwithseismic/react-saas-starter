@@ -33,8 +33,24 @@
 	}
 }
 
+# Preview links (PRD 81, part B): whoever answers /preview/* (the server,
+# or the shell from here when it isn't rendering or is down), the page is
+# kept by no one, never indexed, and sends no referrer carrying the token.
+# Deferred, so it replaces whatever the answer had. Needs the site's
+# @preview matcher.
+(preview_headers) {
+	header @preview {
+		Cache-Control "private, no-store"
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy no-referrer
+		defer
+	}
+}
+
 {$SITE_ADDRESS:http://} {
 	encode zstd gzip
+	@preview path /preview /preview/*
+	import preview_headers
 
 	@mcp host {$MCP_HOST:mcp.invalid}
 	handle @mcp {
@@ -92,6 +108,7 @@
 	}
 
 	handle_errors 502 503 504 {
+		import preview_headers
 		root * /srv
 		rewrite * /index.html
 		file_server

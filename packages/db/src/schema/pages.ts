@@ -213,6 +213,55 @@ export const pageVersions = pgTable(
   (t) => [uniqueIndex("page_versions_page_number_idx").on(t.pageId, t.number)],
 );
 
+// Links that show a page's draft to anyone who has one (PRD 81, part B),
+// at /preview/<token>. Only the token's sha256 is kept, so a link can be
+// copied once, when it's made. A revoked or expired link answers 410.
+export const pagePreviewLinks = pgTable(
+  "page_preview_links",
+  {
+    id: text("id").primaryKey(),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: at("expires_at").notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    revokedAt: at("revoked_at"),
+  },
+  (t) => [index("page_preview_links_page_idx").on(t.pageId)],
+);
+
+// A page's scheduled publish or unpublish (PRD 81, part B), one of each at
+// most. The server runs due ones every minute as the admin who scheduled
+// them, then deletes them; a refused one stays, failed, with the reason.
+// `attempts` counts runs that hit an error (the database, a bug); after a
+// few it fails too, so one bad row can't hold up the rest.
+export const pageSchedules = pgTable(
+  "page_schedules",
+  {
+    id: text("id").primaryKey(),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    action: text("action", { enum: ["publish", "unpublish"] }).notNull(),
+    runAt: at("run_at").notNull(),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    failedAt: at("failed_at"),
+    failure: text("failure"),
+    attempts: integer("attempts").default(0).notNull(),
+  },
+  (t) => [
+    uniqueIndex("page_schedules_page_action_idx").on(t.pageId, t.action),
+    index("page_schedules_run_at_idx").on(t.runAt),
+  ],
+);
+
 // Old addresses of published pages (PRD 33). Pointing at the page rather
 // than its new slug keeps a page renamed twice reachable from both old
 // addresses. `from_path` is the old address, e.g. "/old-pricing".

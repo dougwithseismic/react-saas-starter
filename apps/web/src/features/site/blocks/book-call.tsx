@@ -9,11 +9,18 @@
  * same notes.
  */
 
+import { toast } from "@repo/ui";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { Check, X } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { analytics } from "../../../lib/analytics";
-import { EText, RollLabel, useBlockProp, useEditing } from "../kit/editable";
+import {
+  EText,
+  RollLabel,
+  useBlockProp,
+  useEditing,
+  useSite,
+} from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { defineBlock, Kicker } from "../kit/ui";
 import { Section } from "./pages/shared";
@@ -64,8 +71,17 @@ export function fallbackHref(href: string, notes: string) {
 const isCalendar = (href: string | undefined) =>
   !!href && /^https:\/\/[^/]+\/[^?#]+/i.test(href);
 
+/**
+ * On a preview link (PRD 81, part B) nothing is booked or written: the
+ * calendar and a mailto: would carry the preview's address, token and all.
+ */
+function heldOnPreview() {
+  toast("This is a preview, so bookings can't be made from it.");
+}
+
 function BookCallView({ fallback }: BookCallProps) {
   const editing = useEditing();
+  const { preview } = useSite();
   const [href] = useBlockProp<string>("href");
   const booking = useContext(BookingContext);
   const router = useRouter();
@@ -118,6 +134,7 @@ function BookCallView({ fallback }: BookCallProps) {
                   aria-expanded={open !== null}
                   onClick={() => {
                     if (editing || !calendar) return;
+                    if (preview) return heldOnPreview();
                     if (open) return setOpen(null);
                     opened();
                     setOpen(calUrl(calendar, notes()));
@@ -146,6 +163,10 @@ function BookCallView({ fallback }: BookCallProps) {
                   data-variant="accent"
                   href={fallbackTo}
                   onClick={(event) => {
+                    if (preview) {
+                      event.preventDefault();
+                      return heldOnPreview();
+                    }
                     opened();
                     event.currentTarget.href = fallbackHref(
                       fallbackTo,

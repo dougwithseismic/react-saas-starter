@@ -299,6 +299,32 @@ export const auditRules: AuditRule[] = [
     action: "page.version_restored",
     target: { type: "page", param: "pageId" },
   },
+  // Preview links and scheduling (PRD 81, part B). The token is never
+  // recorded; a scheduled publish is recorded as it runs.
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/preview-links",
+    action: "page.preview_link_created",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/pages/{pageId}/preview-links/{linkId}",
+    action: "page.preview_link_revoked",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/pages/{pageId}/schedule",
+    action: "page.schedule_set",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/pages/{pageId}/schedule/{action}",
+    action: "page.schedule_cancelled",
+    target: { type: "page", param: "pageId" },
+  },
   // Overlays (PRD 79, part C): a new one, and the newsletter form it may
   // make. Editing, publishing and deleting one are the page routes above.
   {

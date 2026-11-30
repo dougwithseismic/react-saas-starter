@@ -74,7 +74,14 @@ import { createOverlays } from "../modules/overlays/service.js";
 import { pageEditRoutes } from "../modules/pages/edit-routes.js";
 import { createPageEdits } from "../modules/pages/edits.js";
 import { type PageAccess, pageAccess } from "../modules/pages/gate.js";
+import { createPreviewLinks } from "../modules/pages/preview-links.js";
+import { previewRoutes } from "../modules/pages/preview-routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
+import { scheduleRoutes } from "../modules/pages/schedule-routes.js";
+import {
+  createPageSchedules,
+  type PageSchedulesService,
+} from "../modules/pages/schedules.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
 import { pageTemplateRoutes } from "../modules/pages/template-routes.js";
 import { createPageTemplates } from "../modules/pages/templates.js";
@@ -162,6 +169,7 @@ export function apiRoutes(
       secure: env.NODE_ENV === "production",
     }),
     seoSources = [],
+    pageSchedules = createPageSchedules(db, { pages, audit }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -194,6 +202,9 @@ export function apiRoutes(
     // Public content listed outside these routes (the docs), so agents'
     // drafts may link to it.
     seoSources?: SeoSource[];
+    // Scheduled publishing (PRD 81, part B); the server runs it every
+    // minute and clears the rendered pages after.
+    pageSchedules?: PageSchedulesService;
   } = {},
 ) {
   // Every published address, read fresh for each agent draft (PRD 59).
@@ -278,6 +289,13 @@ export function apiRoutes(
     )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", pageVersionRoutes(auth, createPageVersions(db, pages)))
+    .route(
+      "/api",
+      previewRoutes(auth, createPreviewLinks(db), {
+        media: (site) => media.siteManifest(site),
+      }),
+    )
+    .route("/api", scheduleRoutes(auth, pageSchedules))
     .route(
       "/api",
       overlayRoutes(auth, createOverlays(db, { pages, forms }), {

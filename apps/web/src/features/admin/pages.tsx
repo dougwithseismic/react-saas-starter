@@ -1,5 +1,7 @@
 import {
   foldersOver,
+  isPreviewablePage,
+  isReadOnly,
   type PageBulk,
   type PageBulkAction,
   type PageBulkResult,
@@ -68,6 +70,7 @@ import { useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
+import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
 import { PageAudiences } from "../experiments/audience-rules";
 import { count, plural } from "../experiments/queries";
@@ -97,6 +100,8 @@ import {
   RenameFolderDialog,
 } from "./page-folders";
 import { PageHistorySection } from "./page-history";
+import { PageScheduleSection, ScheduleBadge } from "./page-schedule";
+import { PreviewLinksSection } from "./page-share";
 import {
   blankTemplate,
   SaveTemplateDialog,
@@ -123,19 +128,23 @@ export function PageStatus({ page }: { page: PageSummary }) {
   ) : (
     page.draftedByAgent && <DraftedByAgent short />
   );
+  // A scheduled publish or unpublish (PRD 81, part B).
+  const scheduled = page.schedule && <ScheduleBadge schedule={page.schedule} />;
   if (page.status === "draft")
     return (
-      <span className="flex items-center gap-2">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Badge variant="neutral">Draft</Badge>
+        {scheduled}
         {agent}
       </span>
     );
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Badge variant="tint">Published</Badge>
       {page.hasUnpublishedChanges && <Badge variant="label">Edited</Badge>}
+      {scheduled}
       {pageProtection(page) && (
-        <Badge variant="neutral" title={passwordLabel(page)}>
+        <Badge variant="neutral" className="gap-1" title={passwordLabel(page)}>
           <LockKeyhole aria-hidden="true" className="size-3" />
           Password
         </Badge>
@@ -275,6 +284,8 @@ function PageInspector({
   onDuplicated: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const path = `/api/admin/pages/${encodeURIComponent(page.id)}`;
   const done = () => void queryClient.invalidateQueries({ queryKey: adminKey });
@@ -340,6 +351,14 @@ function PageInspector({
       )}
       <PageAudiencesSection pageId={page.id} />
       <PageTranslations page={page} />
+      <PageScheduleSection
+        pageId={page.id}
+        live={page.status === "published"}
+        readOnly={readOnly}
+      />
+      {isPreviewablePage(page.slug) && (
+        <PreviewLinksSection pageId={page.id} readOnly={readOnly} />
+      )}
       <PageHistorySection page={page} />
       <PanelSection title="Actions">
         <div className="grid gap-2.5 pl-2.5">

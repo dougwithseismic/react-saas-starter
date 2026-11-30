@@ -123,6 +123,7 @@ import {
   PageTemplate,
 } from "./page-settings";
 import { resolver } from "./panels";
+import { PublishControls } from "./publish-menu";
 import { StyleStateProvider } from "./style-state";
 import { TranslateWithAgent } from "./translate";
 import {
@@ -914,6 +915,9 @@ function EditorChrome({
   return (
     <div className="flex h-dvh flex-col bg-panel text-foreground">
       <TopBar
+        // Phones hide the title, so the controls take its room and the
+        // start's: a split Publish, History and a Reload don't fit in half.
+        className="max-md:grid-cols-[auto_0_1fr]"
         start={
           <>
             <Tooltip content={backLabel}>
@@ -1028,17 +1032,19 @@ function EditorChrome({
                 </Button>
               )}
             {!variant && (
-              <Button
-                data-tour="editor-publish"
-                disabled={publish.isPending || upToDate}
-                onClick={() => publish.mutate()}
-              >
-                {publish.isPending
-                  ? "Publishing…"
-                  : upToDate
-                    ? "Published"
-                    : "Publish"}
-              </Button>
+              <PublishControls
+                page={page}
+                publishing={publish.isPending}
+                upToDate={upToDate}
+                onPublish={() => publish.mutate()}
+                // A translation publishes on its own; scheduling and
+                // preview links are the page's (PRD 81, part B).
+                extras={!language}
+                save={async () => {
+                  await settingsSaved();
+                  await autosave.save();
+                }}
+              />
             )}
           </>
         }

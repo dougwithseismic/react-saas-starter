@@ -31,7 +31,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { SiteInfo } from "../seo/sources.js";
 import type { PageAccess } from "./gate.js";
-import type { Pages } from "./service.js";
+import type { Pages, ScheduleCleared } from "./service.js";
 import type { PageTemplates } from "./templates.js";
 
 const pageParams = z.object({ pageId: z.string().min(1).max(200) });
@@ -40,6 +40,25 @@ const adminErrors = {
   403: errorResponse("Only admins can open the admin panel"),
 };
 const tags = ["Pages"];
+
+/**
+ * Scheduled publishes or unpublishes a publish or unpublish by hand
+ * replaced (PRD 81, part B), for its audit entry.
+ */
+function noteCleared(
+  c: { set(key: "auditDetails", value: Record<string, unknown>): void },
+  cleared: Parameters<ScheduleCleared>[0][],
+) {
+  if (!cleared.length) return;
+  c.set("auditDetails", {
+    schedulesCleared: cleared.map(({ pageId, action, at, failed }) => ({
+      pageId,
+      action,
+      at,
+      ...(failed ? { failed } : {}),
+    })),
+  });
+}
 
 export function pageRoutes(
   auth: Auth,
@@ -255,8 +274,14 @@ export function pageRoutes(
             ...adminErrors,
           },
         }),
-        async (c) =>
-          c.json(await pages.bulk(actor(c), c.req.valid("json")), 200),
+        async (c) => {
+          const cleared: Parameters<ScheduleCleared>[0][] = [];
+          const result = await pages.bulk(actor(c), c.req.valid("json"), {
+            cleared: (schedule) => cleared.push(schedule),
+          });
+          noteCleared(c, cleared);
+          return c.json(result, 200);
+        },
       )
       .openapi(
         createRoute({
@@ -444,7 +469,9 @@ export function pageRoutes(
         }),
         async (c) =>
           c.json(
-            await pages.publish(actor(c), c.req.valid("param").pageId),
+            await pages.publish(actor(c), c.req.valid("param").pageId, {
+              cleared: (schedule) => noteCleared(c, [schedule]),
+            }),
             200,
           ),
       )
@@ -466,7 +493,9 @@ export function pageRoutes(
         }),
         async (c) =>
           c.json(
-            await pages.unpublish(actor(c), c.req.valid("param").pageId),
+            await pages.unpublish(actor(c), c.req.valid("param").pageId, {
+              cleared: (schedule) => noteCleared(c, [schedule]),
+            }),
             200,
           ),
       )

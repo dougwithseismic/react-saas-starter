@@ -75,6 +75,10 @@ import { createHandbook } from "./modules/handbook/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { storageFromEnv } from "./modules/media/storage.js";
 import { pageAccess } from "./modules/pages/gate.js";
+import {
+  createPageSchedules,
+  type PageSchedulesService,
+} from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
 import { pathsOf } from "./modules/seo/files.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
@@ -151,6 +155,9 @@ export function createApp(
     logger,
     policy: { allowLocal: localWebhooksAllowed(env) },
   }),
+  // Scheduled publishing (PRD 81, part B). The server's runs it every
+  // minute; without one, the app makes its own, which nothing runs.
+  givenPageSchedules?: PageSchedulesService,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -263,18 +270,23 @@ export function createApp(
   });
   const redirects = publishedRedirects([pages, answers]);
   const site = siteInfo(published, siteSettings);
+  const clearSite = () => {
+    renderer.clear();
+    published.clear();
+    redirects.clear();
+    siteRedirects.clear();
+    siteFiles.clear();
+    siteSearch.clear();
+    pages.forgetFolderPasswords();
+  };
   const clearRendered: MiddlewareHandler = async (c, next) => {
     await next();
-    if (c.req.method !== "GET" && c.res.ok) {
-      renderer.clear();
-      published.clear();
-      redirects.clear();
-      siteRedirects.clear();
-      siteFiles.clear();
-      siteSearch.clear();
-      pages.forgetFolderPasswords();
-    }
+    if (c.req.method !== "GET" && c.res.ok) clearSite();
   };
+  // A scheduled publish changes the site as a click does.
+  const pageSchedules =
+    givenPageSchedules ?? createPageSchedules(db, { pages, audit, logger });
+  pageSchedules.onRun(clearSite);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", clearRendered);
   app.use("/api/mcp", clearRendered);
@@ -358,6 +370,7 @@ export function createApp(
       siteFiles,
       siteSearch,
       access,
+      pageSchedules,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

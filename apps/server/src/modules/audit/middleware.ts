@@ -189,6 +189,17 @@ export function auditChanges(auth: Auth, audit: Audit) {
     // Which version went into the draft (PRD 81, part A).
     else if (plan.action === "page.version_restored")
       details = { versionId: plan.params.versionId, ...details };
+    // A preview link's id and expiry, never its token (PRD 81, part B).
+    else if (plan.action === "page.preview_link_created") {
+      const made = await readResponse();
+      details = {
+        linkId: pick(made, "link.id"),
+        expiresAt: pick(made, "link.expiresAt"),
+      };
+    } else if (plan.action === "page.preview_link_revoked")
+      details = { linkId: plan.params.linkId };
+    else if (plan.action === "page.schedule_cancelled")
+      details = { action: plan.params.action };
     // Which file went: its address is in the query, not a body.
     else if (plan.action === "site.file_deleted")
       details = { path: c.req.query("path") ?? null };
@@ -222,6 +233,9 @@ export function auditChanges(auth: Auth, audit: Audit) {
       plan.action === "admin.request"
     )
       details = { method, path, ...details };
+    // What the route itself added (PRD 81, part B).
+    const added = c.get("auditDetails");
+    if (added) details = { ...details, ...added };
     delete details.userId;
     delete details.organizationId;
 

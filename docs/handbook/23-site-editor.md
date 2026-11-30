@@ -21,6 +21,9 @@ Admins can:
 - keep working on a draft while visitors see the last published version;
 - look back through every publish of a page, compare one with the draft or the live page, and
   restore it into the draft;
+- share a page's draft with a link anyone can open without signing in, for a day, a week or
+  a month, and revoke it;
+- schedule a page to publish or unpublish at a time, which runs even when nobody's signed in;
 - translate a page into the site's other languages and publish each one at `/<lang>/…`.
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
@@ -95,6 +98,95 @@ version).
   and settings first and puts the restored draft on the canvas. Its toast offers Undo, which
   saves the canvas too, then the previous draft back with the restored draft's `updatedAt`, so
   it's refused if the draft changed again (edits made since are kept, never raced).
+
+**Preview links (PRD 81, part B)** (`modules/pages/preview-links.ts`, table
+`page_preview_links`, migration `0058_preview-links-schedules.sql`). A link is
+`/preview/<token>`: 32 random bytes, base64url (`previewTokenSchema`). Only the token's sha256
+is stored (`previewTokenHash`), so the address is sent once, in the answer that makes it, and
+never listed or audited.
+
+- Expiry is 1, 7 (the default) or 30 days; at most 20 live links per page
+  (`previewLinkLimits`). Links are for any page but the header, footer and overlays
+  (`isPreviewablePage`), in the default language only.
+- `open(token)` returns the page's draft between the header's and footer's drafts
+  (`pagePreviewSchema`, each with `noindex`), whatever password the page or its folder asks
+  for: making the link is the admin's choice to share it. A malformed or unknown token is 404
+  `PREVIEW_NOT_FOUND`; a revoked one 410 `PREVIEW_REVOKED`, as is one whose maker is banned
+  while the ban lasts (checked on open; the list still shows it live); an expired one 410
+  `PREVIEW_EXPIRED`.
+- `prunePreviewLinks` deletes links that closed (expired or revoked) over 30 days ago
+  (`previewLinkLimits.keepClosedDays`); `index.ts` runs it with the hourly page-history prune.
+- Routes (`preview-routes.ts`): `GET /api/preview/{token}` is public and rate limited like site
+  search (`publicLimit`), and every answer, errors and 429s too, carries `previewHeaders`
+  (`Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow`,
+  `Referrer-Policy: no-referrer`): their middleware is registered before the rate limit. The
+  request log writes the path as `/preview/:token` (`loggedPath` in
+  `middleware/request-log.ts`). `GET`, `POST` and `DELETE
+  /api/admin/pages/{pageId}/preview-links[/{linkId}]` go through `requireAdmin`; viewers can
+  list but not make or revoke. Making and revoking are audited (`page.preview_link_created`
+  with the link id and expiry, `page.preview_link_revoked`). Revoking twice is a no-op.
+- `preview` is in `reservedPaths` and `appPaths`, so robots.txt disallows it, no page can take
+  it and no speed samples are taken. The server answers `/preview/*` with the plain app shell
+  plus `previewHeaders` (`seo/routes.ts`, before redirects and uploaded files, so neither can
+  take a token elsewhere); nothing the site's head code loads runs there. Caddy sets the same
+  headers on `/preview/*` (see the SEO handbook page).
+- The browser (`features/site/preview.tsx`, a lazy chunk; `preview-query.ts` holds
+  `previewOptions` and `previewHead`) renders the drafts with the site's blocks inside an empty
+  `ExperimentContext` (every test shows its control), with `SiteContext.preview` set. Root
+  pauses analytics on `/preview/*`, the experiments runtime sends no goals there, and no
+  overlays, consent banner or custom code load. The Form block runs in its preview mode; any
+  other form's submit is stopped (`onSubmitCapture`, unless inside `[data-preview-safe]`) with a
+  toast, and so is a Book a call block's booking (its calendar and its email or link fallback). `PreviewMark` is the "Preview — not live" pill (bottom left, with the expiry, can be
+  folded away); the title starts with "Preview:" and the head carries robots `noindex,
+  nofollow` and `referrer: no-referrer`. Each closed reason has its own screen with "Go to the
+  site"; anything else has Try again.
+- Share (`features/admin/page-share.tsx`, `ShareDialog`, `PreviewLinksSection`) opens from the
+  Publish menu and from the page's inspector. In the editor it saves the canvas and settings
+  first. The new link is copied to the clipboard and shown once in a copy field; the list shows
+  each live link's expiry ("Expires in 6 days", `previewExpiryCopy`, rounded), who made it and
+  Revoke.
+
+**Scheduling (PRD 81, part B)** (`modules/pages/schedules.ts`, table `page_schedules`). A page
+has at most one scheduled publish and one unpublish (unique on page and action), so scheduling
+again moves it.
+
+- `set` checks `scheduleProblem` (contracts; the dialog runs the same check before sending): at
+  least a minute ahead, within a year, an unpublish of a page that isn't live only after a
+  scheduled publish, and a publish of a draft page before its scheduled unpublish. Scheduling
+  again clears an earlier failure and its error count.
+- `run()` (every minute from `index.ts`, up to 50 per check) takes the oldest due one with `for
+  update of page_schedules, pages skip locked` in a transaction held until it's done, so one
+  server runs it however many check, and a page being saved or deleted is skipped that minute.
+  It publishes through `pages.publish` with `{ within: tx }` (the button's own function,
+  in a savepoint: a version is stored and today's checks run) or unpublishes through
+  `pages.unpublish`, as the admin who scheduled it, audits `page.published` or
+  `page.unpublished` as theirs with `scheduled: true`, deletes the schedule and calls the
+  `onRun` listeners (`app.ts` clears the rendered pages; they run in a `finally`, so a check
+  that ends early still clears what it changed). An unpublish of a page that's already down
+  just clears. Each schedule runs in its own transaction and returns `{ published,
+  unpublished, failed, errors }`.
+- If the scheduler is no longer an admin or is banned (`banned` with `banExpires` unset or
+  ahead), or the publish is refused (an `HTTPException` under 500, its savepoint undoing what it
+  wrote), the row is kept with `failedAt` and `failure`, logged, and never retried. Anything
+  else rolls back, is logged with the page id and action, is left out for the rest of that
+  check (the ones after it still run) and adds one to `attempts`; after `errorAttempts` (3) it's
+  kept as failed ("It hit an error on the server 3 times in a row").
+- Publishing or unpublishing by hand (`pages.publish`, `pages.unpublish`, bulk) deletes the
+  page's schedule of the same kind, pending or failed, in its transaction (`clearSchedule`),
+  and the route adds it to the audit entry as `schedulesCleared` through the `auditDetails`
+  context variable (the audit middleware merges it into the details).
+- Routes (`schedule-routes.ts`, `requireAdmin`, viewers read only): `GET` and `PUT
+  /api/admin/pages/{pageId}/schedule`, `DELETE …/schedule/{publish|unpublish}` (cancels, or
+  dismisses a failure; 404 when there's none, so nothing is audited for it), audited as
+  `page.schedule_set` and `page.schedule_cancelled`. The pages
+  list carries `PageSummary.schedule` (`publishAt`, `unpublishAt`, `failed`) for the badge.
+- The UI (`features/admin/page-schedule.tsx`): `ScheduleDialog` has quick times (in an hour,
+  tomorrow 09:00, Monday 09:00), a `datetime-local` field read in the browser's zone and sent as
+  UTC, and says the time zone, that the draft is published as it is then and that publishing
+  (or unpublishing) by hand before then cancels it; it saves the canvas first in the editor. `PageScheduleSection` (the inspector) lists what's scheduled with
+  Change and Cancel, or Try again and Dismiss when it failed; `ScheduleBadge` sits by the
+  page's status in the list. Times read "3 Dec, 09:00" (`scheduleWhen`, built by hand so every
+  browser says the same).
 
 **Addresses.** A page lives at `/<slug>`. The page with slug `home` is `/`. Slugs are lowercase
 words joined by single hyphens, up to four parts split by `/` (`pageSlugSchema` in
@@ -650,6 +742,10 @@ its first use in the site template.
 - keys: ⌘Z / ⇧⌘Z undo and redo, ⌫ deletes, Escape selects the parent, ⌘S saves now (none of
   them while focus is in a dialog);
 - History (PRD 81) opens the page's versions over the editor;
+- Publish is a split button (`features/editor/publish-menu.tsx`, `PublishControls`): its menu
+  schedules a publish or unpublish and shares a preview link, and a chip beside it shows
+  what's scheduled (or that it failed) and opens the schedule. A translation keeps the plain
+  button, and viewers get no menu: they see the schedule as a read-only badge with a tooltip;
 - Publish saves, then calls `POST /api/admin/pages/{id}/publish`.
 
 Selection outlines are drawn in screen space by `RenderNode` in `features/editor/overlay.tsx`.
@@ -874,6 +970,7 @@ translate like any page here.
 - `apps/server/src/modules/pages/gate.ts`: the password check, `locks` (shared by `site` and personalisation), the page and folder cookies and `pageAccess` (`allows`, `mayAllow`, `admit`).
 - `apps/server/src/modules/pages/templates.ts` (`createPageTemplates`) and `template-routes.ts` (`/api/admin/page-templates/*`); `apps/web/src/features/admin/page-templates.tsx` (`SaveTemplateDialog`, `TemplatePicker`, `ManageTemplatesDialog`).
 - `packages/contracts/src/page-versions.ts`: `pageVersionLimits`, `versionFields`, `versionFieldValue`, `pageVersionDiff`, `versionChanges`, `versionSummary` and the version DTOs; `apps/server/src/modules/pages/versions.ts` (`recordVersion`, `recordFirstVersions`, `prunePageVersions`, `createPageVersions`) and `version-routes.ts` (`/api/admin/pages/{pageId}/versions/*`); `apps/web/src/features/admin/page-history.tsx` (`PageHistoryDialog`, `PageHistorySection`) and `page-history-preview.tsx` (the lazy previews); `pageHistorySearch` in `features/admin/search.ts`.
+- Preview links and scheduling (PRD 81, part B): `packages/contracts/src/page-preview.ts` (`previewLinkLimits`, `previewPath`, `previewTokenSchema`, `previewTokenOf`, `previewExpiryCopy`, `isPreviewablePage`, `pageScheduleLimits`, `scheduleProblem` and the DTOs); `packages/db/src/schema/pages.ts` (`page_preview_links`, `page_schedules`); `apps/server/src/modules/pages/preview-links.ts` (`createPreviewLinks`, `previewTokenHash`), `preview-routes.ts` (`previewHeaders`), `schedules.ts` (`createPageSchedules`) and `schedule-routes.ts`; the runner in `apps/server/src/index.ts`; `apps/web/src/features/site/preview.tsx` and `preview-query.ts`; `apps/web/src/features/admin/page-share.tsx` and `page-schedule.tsx`; `apps/web/src/features/editor/publish-menu.tsx`.
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
@@ -1089,6 +1186,13 @@ handbook 32).
   only, never the live copy or the address, through `pages.update` so it gets the same checks.
   Versions are admin only and never served to visitors. Keep versions out of agent tools until
   agents can publish.
+- A preview link's token is never stored, logged, audited or listed: only its sha256. Every
+  answer under `/preview/*` and `/api/preview/*` carries `previewHeaders`, and nothing on a
+  preview writes data (no events, assignments, goals, consent, overlays or form answers).
+  The token opens the draft only, never an admin route.
+- A scheduled publish goes through `pages.publish`, never its own writes, and runs as the
+  admin who scheduled it, checked when it runs. Claim each due row with `skip locked` inside
+  the transaction that publishes, so it runs once however many servers check.
 - Every admin page route goes through `requireAdmin`. On-page editing appears only after the
   server answers an admin request; the client role alone is not enough.
 - A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
@@ -1148,6 +1252,9 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-versions.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/page-versions.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-versions.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-preview-links.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/page-preview.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/page-preview-links.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-passwords.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-folders.spec.ts
 pnpm --filter @repo/web exec vitest run tests/page-folders.test.ts
@@ -1270,6 +1377,30 @@ pnpm --filter @repo/server site:reset
   version against the draft with its blocks marked and settings listed, against live, restore
   and Undo; Admin → Pages' recent versions, the dialog in the URL and arrow keys; desktop and
   mobile).
+
+- Preview links and scheduling (PRD 81, part B):
+  `apps/server/tests/integration/page-preview-links.test.ts` (roles: signed out, member,
+  viewer; making a link, the stored hash and the default expiry; opening it signed out with
+  the headers and the current draft while the public route stays 404; no token in the list
+  or audit; revoke twice, then 410; expired 410 and gone from the list; unknown 404; deleted
+  with the page; schedule validation and the list badge; a run publishing once as the
+  scheduler with a version and an audit row, nothing on a second run, two runners at once
+  publishing once; unpublish; cancel, and cancelling nothing as a 404 with no audit row; a
+  demoted scheduler failing without retry, cleared by scheduling again; deleted with the page;
+  400 for the header, footer and an overlay; their drafts in the preview; 409 at 20 live links;
+  pruning closed links; a banned scheduler failing and a banned maker's link closed until the
+  ban ends; a refused publish undone by its savepoint and a case study's 409; one schedule's
+  errors not holding up the next, retried then failed after `errorAttempts`; publishing,
+  unpublishing and bulk by hand clearing schedules with `schedulesCleared`),
+  `tests/unit/page-preview.test.ts` (tokens in addresses, previewable pages, `scheduleProblem`,
+  `previewExpiryCopy`, the request log's `/preview/:token`, headers on a 429),
+  `tests/unit/seo.test.ts` (no redirect or file answers `/preview/*`) and
+  `apps/web/tests/e2e/page-preview-links.spec.ts` (making, copying and revoking a link from
+  the editor; the preview with its pill, title, robots meta and no tracking requests or speed
+  beacon when the page is hidden; the
+  expired, revoked and unknown screens; scheduling from the editor with a refused time, a
+  quick time and cancel from the chip; Admin → Pages' failed schedule, Try again and an
+  unpublish; a viewer's read-only view; desktop and mobile).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

@@ -83,6 +83,8 @@ background, so analytics never holds up a request, then calls each listener regi
 `Root` in `app/router.tsx` tracks `page_viewed` on each new pathname and starts
 `watchEngagement` for it. `watchLinkClicks` (one capture-phase listener) tracks every followed
 link. `track` drops sensitive keys and non-scalar values before any plugin sees them.
+`analytics.pause` drops every call while an admin impersonates someone or the address is a
+preview link (`/preview/*`, PRD 81 part B), so neither records anything.
 
 ### Cookie consent (PRD 80, part D)
 

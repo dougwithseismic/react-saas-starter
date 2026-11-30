@@ -1,4 +1,9 @@
-import { headFor, isReadOnly, siteLanguage } from "@repo/contracts";
+import {
+  headFor,
+  isReadOnly,
+  previewTokenOf,
+  siteLanguage,
+} from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -65,6 +70,7 @@ const CompareVariants = lazy(() => import("../features/experiments/compare"));
 const PageEditor = lazy(() => import("../features/editor/editor"));
 // Preloaded by the router, so a server-rendered page swaps in already drawn.
 const SiteView = lazyRouteComponent(() => import("../features/site/page"));
+const PreviewView = lazy(() => import("../features/site/preview"));
 const BillingPage = lazy(() => import("../features/billing/page"));
 const SsoPage = lazy(() => import("../features/sso/page"));
 const AuthForm = lazy(() =>
@@ -170,6 +176,7 @@ import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { formSearch, newFormSearch } from "../features/forms/search";
 import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
+import { previewHead, previewOptions } from "../features/site/preview-query";
 import { loadSite } from "../features/site/queries";
 import { presentSearch } from "../features/tools/params";
 import { tools } from "../features/tools/registry";
@@ -223,8 +230,11 @@ function Root() {
   const lastPage = useRef<string | null>(null);
   const session = useQuery(sessionOptions);
   // An admin acting as someone isn't them: nothing is tracked meanwhile.
+  // Nor is anything on a preview link's draft (PRD 81, part B).
   const impersonating = Boolean(session.data?.session.impersonatedBy);
-  useEffect(() => analytics.pause(impersonating), [impersonating]);
+  const previewing = previewTokenOf(pathname) !== null;
+  const untracked = impersonating || previewing;
+  useEffect(() => analytics.pause(untracked), [untracked]);
   useEffect(() => {
     if (session.isSuccess) analytics.identify(session.data?.user.id ?? null);
   }, [session.isSuccess, session.data?.user.id]);
@@ -379,6 +389,19 @@ const sitePage = createRoute({
   loader: ({ location, preload }) =>
     loadSite(location.pathname, location.searchStr, preload),
   head: ({ loaderData, match }) => siteHead(loaderData, match.pathname),
+});
+// A preview link (PRD 81, part B): a page's draft for anyone with the link.
+// The loader fetches it for the title; the view says when it's expired.
+const previewPage = createRoute({
+  getParentRoute: () => root,
+  path: "/preview/$token",
+  component: function Preview() {
+    return <PreviewView token={previewPage.useParams().token} />;
+  },
+  pendingMs: 60_000,
+  loader: ({ params }) =>
+    queryClient.ensureQueryData(previewOptions(params.token)).catch(() => null),
+  head: ({ loaderData }) => previewHead(loaderData),
 });
 // Free tools: public, inputs in the search params, nothing stored.
 const toolsIndex = createRoute({
@@ -963,6 +986,7 @@ const routeTree = root.addChildren([
   designSystem,
   siteHome,
   sitePage,
+  previewPage,
   toolsIndex,
   ...toolRoutes,
   legacyPage,
