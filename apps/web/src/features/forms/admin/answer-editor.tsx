@@ -9,6 +9,7 @@ import {
   type FormAnswers,
   type FormField,
   type FormValue,
+  fileAnswers,
   ratingRange,
   type Submission,
 } from "@repo/contracts";
@@ -151,6 +152,21 @@ function AnswerField({
             </span>
           )}
         </fieldset>
+      );
+    }
+    case "file": {
+      // Files come only from visitors; the editor keeps them as they are.
+      const files = fileAnswers(value);
+      return (
+        <div className="grid gap-1">
+          <span className="text-foreground">{label}</span>
+          <span className="text-(--fr-text-muted) leading-[1.5]">
+            {files.length
+              ? `${files.map((file) => file.name).join(", ")}. `
+              : "No files. "}
+            Only visitors can add files.
+          </span>
+        </div>
       );
     }
     case "checkbox":

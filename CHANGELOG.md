@@ -2,6 +2,17 @@
 
 ## 2026-11-30
 
+### Forms take files: CVs, briefs, screenshots (PRD 75) · New
+- Add a File upload question and choose what it takes (images, PDFs, Office documents), how big
+  (up to 25 MB) and how many (up to 10). Visitors see the limits under the question.
+- Files upload the moment they're picked or dropped, each with a progress bar, so sending the
+  form is instant. A wrong type or an oversized file is refused straight away with what the
+  question takes, and the server checks the file itself, not just its name.
+- Files stay private: admins open them from the inbox, with a preview for pictures. Viewers see
+  the names only. The CSV links to each file, and webhooks get a link that works for 7 days.
+- Deleting an answer or a form deletes its files too.
+- Try it: Admin → Forms, open a form and add File upload from the palette. Guide: /docs/forms
+
 ### Each page's share image and search listing, and your site's icons (PRD 80) · New
 - Give any page its own share image, chosen from the media library or pasted in, so a link to
   your launch post shows the launch artwork instead of the site's.

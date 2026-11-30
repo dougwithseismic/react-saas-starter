@@ -10,6 +10,8 @@ import {
   type FormSubmitResult,
   type FormSummary,
   type FormUpdate,
+  type FormValue,
+  fileAnswers,
   formatFormValue,
   formDefinitionSchema,
   formFields,
@@ -45,6 +47,7 @@ import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../affiliates/links.js";
 import type { EventStore } from "../analytics/store.js";
 import { cleanPath, referrerHost } from "../analytics/store.js";
+import type { FormFiles } from "./files.js";
 
 const { forms, formSubmissions } = schema;
 
@@ -54,6 +57,9 @@ export class FormError extends HTTPException {
     super(status, { message });
   }
 }
+
+/** Another submission claimed one of the files first; nothing is kept. */
+class FilesTaken extends Error {}
 
 /** A stored submission, as listeners (PRD 74's destinations) hear it. */
 export type FormSubmitted = {
@@ -116,9 +122,12 @@ export function createForms(
     turnstile,
     ownHost = "",
     transport = fetch,
+    files,
     now = () => new Date(),
   }: {
     events?: Pick<EventStore, "enqueue">;
+    // Where file upload fields keep visitors' files (PRD 75, part B).
+    files?: FormFiles;
     // The site's own host, so a referrer from it isn't kept.
     ownHost?: string;
     logger?: Pick<Logger, "warn">;
@@ -183,6 +192,41 @@ export function createForms(
         if (!isUniqueViolation(error) || attempt > 2) throw error;
       }
     }
+  }
+
+  /**
+   * The files a submission names, checked and named for storing; without
+   * file storage, a file field can't be answered.
+   */
+  async function filesFor(
+    formId: string,
+    definition: FormDefinition,
+    values: Record<string, FormValue>,
+  ): Promise<
+    | {
+        ok: true;
+        values: Record<string, FormValue>;
+        ids: string[];
+        taken: Record<string, string>;
+      }
+    | { ok: false; errors: Record<string, string> }
+  > {
+    const keys = formFields(definition)
+      .filter((field) => field.type === "file" && values[field.key])
+      .map((field) => field.key);
+    const taken = Object.fromEntries(
+      keys.map((key) => [key, "This file was just sent. Upload it again."]),
+    );
+    if (!keys.length) return { ok: true, values, ids: [], taken };
+    if (!files)
+      return {
+        ok: false,
+        errors: Object.fromEntries(
+          keys.map((key) => [key, "This form can't take files right now."]),
+        ),
+      };
+    const prepared = await files.prepare(formId, definition, values);
+    return prepared.ok ? { ...prepared, taken } : prepared;
   }
 
   async function submissionRow(formId: string, submissionId: string) {
@@ -579,9 +623,45 @@ export function createForms(
 
     async remove(id: string) {
       const form = await row(id);
+      await files?.removeForForm(form.id);
       await db.delete(forms).where(eq(forms.id, form.id));
       for (const listener of removedListeners) await listener(form.id);
     },
+
+    /** Stores a file a visitor picked for a live form's file field. */
+    async upload(
+      id: string,
+      fieldKey: string,
+      filename: string,
+      request: Request,
+    ) {
+      const form = await row(id);
+      if (form.status !== "live" || !form.published)
+        throw new FormError(409, "This form isn't taking answers right now.");
+      const field = formFields(definitionOf(form.published)).find(
+        (item) => item.key === fieldKey && item.type === "file",
+      );
+      if (!field) throw new FormError(404, "This form has no such file field.");
+      if (!files)
+        throw new FormError(409, "This form can't take files right now.");
+      return files.store(form, field, filename, request);
+    },
+
+    /** A file sent to this form, for an admin to download or view. */
+    async file(formId: string, fileId: string, inline = false) {
+      const form = await row(formId);
+      if (!files) throw new FormError(404, "That file isn't here");
+      return files.forAdmin(form.id, fileId, inline);
+    },
+
+    /** A sent file, through a webhook's signed link. */
+    async linkedFile(fileId: string, exp?: string, sig?: string) {
+      if (!files) throw new FormError(404, "That file isn't here");
+      return files.forLink(fileId, exp, sig);
+    },
+
+    /** Deletes uploads never sent and files left without a submission. */
+    sweepFiles: () => files?.sweep() ?? Promise.resolve(0),
 
     /** What a Form block renders: the live definition, by id or slug. */
     async publicForm(id: string): Promise<PublicForm> {
@@ -609,6 +689,8 @@ export function createForms(
       const definition = definitionOf(form.published);
       const check = checkFormAnswers(definition, input.answers);
       if (!check.ok) return { ok: false, errors: check.errors };
+      const sent = await filesFor(form.id, definition, check.values);
+      if (!sent.ok) return { ok: false, errors: sent.errors };
 
       let spamReason: string | null = null;
       if (input.nickname?.trim())
@@ -637,22 +719,45 @@ export function createForms(
           spamReason = "Over the form's daily limit";
       }
 
-      const { email, searchText } = indexes(definition, check.values);
+      // A bot's uploads aren't kept: they're swept with the unsent ones.
+      const bot =
+        spamReason === "Filled a field hidden from people" ||
+        spamReason === "Sent faster than a person could";
+      const answers = sent.values;
+      const { email, searchText } = indexes(definition, answers);
       const submissionId = crypto.randomUUID();
       const createdAt = now();
       const stored = await context(input, meta, spamReason);
-      await db.insert(formSubmissions).values({
-        id: submissionId,
-        formId: form.id,
-        status: spamReason ? "spam" : "new",
-        answers: check.values,
-        context: stored,
-        email,
-        searchText,
-        visitorId: meta.visitorId,
-        userId: meta.userId,
-        createdAt,
-      });
+      const kept = await db
+        .transaction(async (tx) => {
+          await tx.insert(formSubmissions).values({
+            id: submissionId,
+            formId: form.id,
+            status: spamReason ? "spam" : "new",
+            answers,
+            context: stored,
+            email,
+            searchText,
+            visitorId: meta.visitorId,
+            userId: meta.userId,
+            createdAt,
+          });
+          // Two sends of one upload at once: the first keeps the file.
+          if (!files || !sent.ids.length || bot) return true;
+          const claimed = await files.attach(
+            tx,
+            form.id,
+            submissionId,
+            sent.ids,
+          );
+          if (claimed !== sent.ids.length) throw new FilesTaken();
+          return true;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof FilesTaken) return false;
+          throw error;
+        });
+      if (!kept) return { ok: false, errors: sent.taken };
       // Spam is kept for review but never counted or sent on.
       if (spamReason) return { ok: true, id: null };
 
@@ -660,7 +765,7 @@ export function createForms(
         { id: form.id, name: form.name, slug: form.slug, definition },
         {
           id: submissionId,
-          answers: check.values,
+          answers,
           context: stored,
           email,
           createdAt,
@@ -787,7 +892,12 @@ export function createForms(
       const form = await row(formId);
       const definition = liveDefinition(form);
       const found = await submissionRow(form.id, submissionId);
-      const keys = new Set(formFields(definition).map((field) => field.key));
+      // Files stay as the visitor sent them.
+      const keys = new Set(
+        formFields(definition)
+          .filter((field) => field.type !== "file")
+          .map((field) => field.key),
+      );
       const answers = {
         ...Object.fromEntries(
           Object.entries(found.answers).filter(([key]) => !keys.has(key)),
@@ -816,6 +926,13 @@ export function createForms(
         inArray(formSubmissions.id, input.ids),
       );
       if (input.action === "delete") {
+        const ids = (
+          await db
+            .select({ id: formSubmissions.id })
+            .from(formSubmissions)
+            .where(where)
+        ).map((entry) => entry.id);
+        await files?.removeForSubmissions(ids);
         const removed = await db
           .delete(formSubmissions)
           .where(where)
@@ -929,7 +1046,14 @@ export function createForms(
             entry.status,
             entry.starred ? "yes" : "",
             ...fields.map((field) =>
-              formatFormValue(field, entry.answers[field.key]),
+              field.type === "file" && files
+                ? fileAnswers(entry.answers[field.key])
+                    .map(
+                      (file) =>
+                        `${file.name} (${files.adminLink(form.id, file.id)})`,
+                    )
+                    .join("\n")
+                : formatFormValue(field, entry.answers[field.key]),
             ),
             ctx.page,
             ctx.referrer,

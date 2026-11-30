@@ -128,7 +128,6 @@ Railway's credentials call the URL style `virtual-host`, which crashed the env p
 merge; both `virtual-host` and `virtual-hosted` now read as `virtual`.
 
 Open:
-- Part B (forms' private file field) is next; uploads are all public for now.
 - An admin previewing a paused test's variant sees library images without srcset or library alt
   text: the manifest covers running tests only.
 - Answers' markdown images aren't given srcset.
@@ -138,3 +137,40 @@ Open:
 - With `S3_PUBLIC_URL`, the bucket must serve only `*.webp` and video originals; Railway Buckets
   are private, so the default serves everything through the API.
 - Replaced files orphaned by a restart within the 10 minutes aren't swept.
+
+### Part B: a private file field for forms (built 2026-11-30)
+
+- Contract: `file` joins `formFieldTypes` ("File upload", group Other) with `accept` (image, pdf,
+  document), `maxSize` (MB, 1–25, default 10) and `max` (files, 1–10, default 1).
+  `formFileTypes` lists JPEG, PNG, WebP, GIF, AVIF, HEIC, PDF, DOCX, XLSX and PPTX;
+  `formFileRules`, `formFileHint`, `fileAnswers` and `formFileSchema` serve both sides.
+- Storage: a separate `form_files` table (migration 0048), not media assets. Media's mime enums
+  exclude Office files, and the library, picker and "Used on" would otherwise show visitors'
+  files. Objects share the media bucket under `forms/`; `storage.ts`'s key pattern allows it.
+- Server (`modules/forms/files.ts`): upload, sniff, clean the name, store; claim on send inside
+  the insert's transaction; admin download (viewers 403); 7-day HMAC links for webhooks; delete
+  with answers and forms; an hourly sweep of unsent files after a day. Answers store
+  `"<id>/<name>"` so emails, Slack, the CSV and the inbox name files without a lookup.
+- Web: `file-field.tsx` (drop or pick, XHR progress, remove, client checks matching the
+  server's, the preview fakes uploads), the renderer blocks Next and Send while uploading and
+  keeps a step's files when the visitor goes back, the inspector's Files panel, inbox links with
+  image previews for admins, names for viewers, and the answer editor shows files read-only.
+- Tests: `form-files.test.ts` (server, with a database) and `form-files.spec.ts` (e2e, stubbed).
+
+Decisions:
+- Files are private by design: no public URL, admin route only, signed expiring links for
+  webhooks. The CSV links to the admin route, so opening one needs a sign-in.
+- Viewers see names but can't open files: visitors' files can hold personal data.
+- Uploads happen on pick, not on send, so sending stays one small JSON request and the progress
+  bar means something.
+- Webhook links are signed when each delivery is sent, never stored: the delivery log is open to
+  viewers, who mustn't get a working link. Retries and redeliveries get a fresh week.
+- Uploads are read into memory, so all in flight together are capped at 200 MB (503 past it).
+- A bot's spam (the hidden field, or sent too fast) doesn't keep its files; other spam does, in
+  case an admin marks it not spam.
+
+Open:
+- Image files are kept as sent (no re-encode), so their metadata (camera, location) stays.
+- No virus scanning: macro-enabled Office files are refused and types are sniffed, but a
+  malicious PDF or image is stored as sent. Admins download files rather than open them inline,
+  except the four image types.

@@ -33,6 +33,7 @@ import { Honeypot, SentMark, Spinner } from "../audience/fields";
 import { ButtonArrow } from "../site/kit/glyph";
 import { prefersReducedMotion } from "../site/kit/motion";
 import { clickIds, submitForm } from "./api";
+import { FileField, type FileItem } from "./file-field";
 import "./forms.css";
 
 export type FormMode = "live" | "preview" | "editing";
@@ -78,6 +79,10 @@ export function FormRenderer({
   const [token, setToken] = useState<string>();
   const started = useRef(false);
   const moved = useRef(false);
+  // File fields upload as they're picked; sending waits for them to finish.
+  const uploads = useRef(new Map<string, FileItem[]>());
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const uploading = Object.values(busy).some(Boolean);
   const live = mode === "live" && Boolean(formId);
   const settings = definition.settings;
 
@@ -195,7 +200,7 @@ export function FormRenderer({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mode === "editing" || mutation.isPending || !step) return;
+    if (mode === "editing" || mutation.isPending || uploading || !step) return;
     const check = checkFormAnswers(definition, answers, { stepId: step.id });
     if (!check.ok) {
       setErrors(check.errors);
@@ -291,6 +296,8 @@ export function FormRenderer({
             setErrors({});
             setStepIndex(0);
             setSent(false);
+            uploads.current.clear();
+            setBusy({});
             started.current = false;
           }}
         >
@@ -380,6 +387,29 @@ export function FormRenderer({
                       readOnly={pending}
                       onChange={(value) => set(field.key, value)}
                       onBlur={() => blur(field)}
+                      file={
+                        field.type === "file"
+                          ? {
+                              formId,
+                              mode,
+                              saved: uploads.current.get(field.key),
+                              onSave: (items) =>
+                                uploads.current.set(field.key, items),
+                              onBusy: (on) => {
+                                setBusy((current) =>
+                                  Boolean(current[field.key]) === on
+                                    ? current
+                                    : { ...current, [field.key]: on },
+                                );
+                                // A file on its way answers "Add a file".
+                                if (on && errors[field.key])
+                                  setErrors(
+                                    ({ [field.key]: _gone, ...rest }) => rest,
+                                  );
+                              },
+                            }
+                          : undefined
+                      }
                     />
                   )}
                 </div>
@@ -403,15 +433,15 @@ export function FormRenderer({
         <div className="fm-actions">
           <button
             type="submit"
-            aria-busy={pending || undefined}
-            disabled={pending}
+            aria-busy={pending || uploading || undefined}
+            disabled={pending || uploading}
             className="site-btn t-btn justify-center rounded-[32px]"
             data-variant={tone === "dark" ? "light" : "dark"}
           >
-            {pending ? (
+            {pending || uploading ? (
               <>
                 <Spinner />
-                <span>Sending…</span>
+                <span>{pending ? "Sending…" : "Uploading…"}</span>
               </>
             ) : (
               <>
@@ -424,7 +454,7 @@ export function FormRenderer({
             <button
               type="button"
               className="fm-back t-sm"
-              disabled={pending}
+              disabled={pending || uploading}
               onClick={() => {
                 moved.current = true;
                 setErrors({});
@@ -507,6 +537,7 @@ function FieldInput({
   readOnly,
   onChange,
   onBlur,
+  file,
 }: {
   id: string;
   field: FormField;
@@ -516,6 +547,13 @@ function FieldInput({
   readOnly: boolean;
   onChange: (value: FormValue | undefined) => void;
   onBlur: () => void;
+  file?: {
+    formId?: string;
+    mode: FormMode;
+    saved?: FileItem[];
+    onSave: (items: FileItem[]) => void;
+    onBusy: (busy: boolean) => void;
+  };
 }) {
   if (field.type === "heading")
     return (
@@ -569,6 +607,21 @@ function FieldInput({
   );
   const text =
     typeof value === "string" || typeof value === "number" ? String(value) : "";
+
+  if (field.type === "file" && file)
+    return (
+      <FileField
+        id={id}
+        field={field}
+        {...file}
+        disabled={disabled || readOnly}
+        invalid={Boolean(error)}
+        describedBy={described}
+        label={label}
+        after={after}
+        onChange={onChange}
+      />
+    );
 
   if (field.type === "checkbox")
     return (

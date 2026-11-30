@@ -83,6 +83,7 @@ import {
   submissionRanges,
 } from "../search";
 import { AnswerEditor, editableAnswers } from "./answer-editor";
+import { FileAnswers } from "./file-answers";
 import { SentTo } from "./sent-to";
 
 const filterLabels: Record<SubmissionFilter, string> = {
@@ -414,7 +415,12 @@ function Detail({
                 const text = answerText(field, submission);
                 return (
                   <Row key={field.key} label={field.label || field.key}>
-                    {text ? (
+                    {field.type === "file" ? (
+                      <FileAnswers
+                        formId={form.id}
+                        value={submission.answers[field.key]}
+                      />
+                    ) : text ? (
                       field.type === "email" ? (
                         <a
                           className="text-tint hover:underline"

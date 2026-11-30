@@ -17,7 +17,16 @@ Admin → Forms builds the forms your site needs: contact, lead capture, demo re
 
 On the forms list, tick several forms to close, reopen, duplicate or delete them at once. Each form's menu also has **Rename**.
 
-Question types: short and long text, email, phone, number, web address, dropdown, single and multiple choice, a consent checkbox, date, rating (good for NPS), and hidden fields filled from a link (`?plan=pro`) or a fixed value. Headings and paragraphs break a form up.
+Question types: short and long text, email, phone, number, web address, dropdown, single and multiple choice, a consent checkbox, date, rating (good for NPS), file upload, and hidden fields filled from a link (`?plan=pro`) or a fixed value. Headings and paragraphs break a form up.
+
+## Take files
+
+Add a **File upload** question for CVs, briefs, receipts or screenshots. In its settings, choose what it takes (images, PDFs, Office documents), the largest file (up to 25 MB, 10 MB by default) and how many files (up to 10). Visitors see those limits under the question.
+
+- Files upload as soon as they're picked or dropped, with a progress bar, so sending the form is instant. The send button waits for any upload still going.
+- The wrong type or a file that's too big is refused straight away, with what the question takes. The server checks the file itself too: a file renamed to look like a PDF is refused, and so are Office files with macros.
+- Files are private. They open from the inbox for admins only (viewers see the names), and the CSV links to them. Webhooks get a link that works for 7 days.
+- Deleting an answer or a form deletes its files. Files that were uploaded but never sent are deleted after a day.
 
 ## Put it on a page
 

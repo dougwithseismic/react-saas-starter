@@ -91,6 +91,11 @@ export type WebhooksOptions = {
   userAgent?: string;
   /** The wait between tests or redeliveries to one endpoint (0 in tests). */
   manualCooldownMs?: number;
+  /**
+   * Fills in what a payload carries only when sent (form files' signed
+   * links), so the stored payload never holds it.
+   */
+  beforeSend?: (payload: WebhookPayload) => WebhookPayload;
 };
 
 /**
@@ -164,7 +169,15 @@ export type SubmittedForm = {
   submission: {
     id: string;
     answers: Record<string, unknown>;
-    fields: { key: string; label: string; type: string; value: string }[];
+    fields: {
+      key: string;
+      label: string;
+      type: string;
+      value: string;
+      // File upload fields: each file, with a link that works for a week
+      // (null as stored; signed when sent, see `beforeSend`).
+      files?: { id: string; name: string; url: string | null }[];
+    }[];
     context: Record<string, unknown>;
     createdAt: Date;
   };
@@ -564,7 +577,8 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         .where(held);
       return;
     }
-    const body = JSON.stringify(event.payload);
+    const payload = event.payload as WebhookPayload;
+    const body = JSON.stringify(options.beforeSend?.(payload) ?? payload);
     const timestamp = Math.floor(now().getTime() / 1000);
     const result = await sendWebhook({
       url: endpoint.url,

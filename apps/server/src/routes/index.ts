@@ -54,6 +54,7 @@ import {
   createDestinations,
   type Destinations,
 } from "../modules/forms/destinations.js";
+import { createFormFiles, signFileLinks } from "../modules/forms/files.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
 import type { Handbook } from "../modules/handbook/service.js";
@@ -117,8 +118,15 @@ export function apiRoutes(
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
     pageRules = createPageRules(db),
-    webhooks = createWebhooks(db),
-    forms = createForms(db, { events }),
+    webhooks = createWebhooks(db, { beforeSend: signFileLinks(env) }),
+    forms = createForms(db, {
+      events,
+      files: createFormFiles(db, {
+        ...storageFromEnv(env),
+        secret: env.BETTER_AUTH_SECRET,
+        origin: env.APP_ORIGIN,
+      }),
+    }),
     media = createMedia(db, {
       ...storageFromEnv(env),
       secret: env.BETTER_AUTH_SECRET,
