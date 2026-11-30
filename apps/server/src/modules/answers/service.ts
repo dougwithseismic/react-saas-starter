@@ -718,6 +718,7 @@ export function createAnswers(
           text: cards
             .map((card) => `${card.question}\n${card.shortAnswer}`)
             .join("\n\n"),
+          hub: true,
         },
       ];
       // Each published translation (PRD 60) is an entry of its own, every
@@ -768,6 +769,7 @@ export function createAnswers(
             topic.description || `Answers about ${topic.name.toLowerCase()}.`,
           lastmod: newest(inIt),
           text: inIt.map((row) => row.question).join("\n"),
+          hub: true,
         });
       }
       const authorIds = [...new Set(rows.map((row) => row.authorId))].filter(
@@ -788,6 +790,7 @@ export function createAnswers(
           text: [person.role, person.bio, ...theirs.map((row) => row.question)]
             .filter(Boolean)
             .join("\n"),
+          hub: true,
         });
       }
       return entries;

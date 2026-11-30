@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "in_site_search" boolean DEFAULT true NOT NULL;

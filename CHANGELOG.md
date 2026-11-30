@@ -2,6 +2,16 @@
 
 ## 2026-11-30
 
+### Search your site (PRD 80, part F) · New
+- Visitors can search your pages, answers, guides and tools as they type, with the words they
+  searched for highlighted and the best match first. Accents and capitals don't matter.
+- Turn on **Search** in the navigation's settings for a search button in the header, or add the
+  **Search** section to a page, such as a help centre or the not-found page. Either way ⌘K
+  (Ctrl+K) and / open it, and the arrow keys and Enter pick a result.
+- Each visitor searches in the language of the page they're on. Password-protected pages are
+  never found, and **Show in site search** in a page's settings leaves any page out.
+- Try it: in the editor, select the navigation and turn on Search, or Insert → Search.
+
 ### Response headers and files at fixed addresses (PRD 80, part E) · New
 - Add headers to your live pages: a security policy, a search instruction for one section, or a
   referrer policy so partners see you sent them visitors. Rules cover every page, a section or

@@ -105,23 +105,26 @@ export function PageCode({ page }: { page: Page }) {
  * are asked to list it.
  */
 export function PageSharing({ page }: { page: Page }) {
-  const ids = { image: useId(), index: useId() };
+  const ids = { image: useId(), index: useId(), search: useId() };
   // What's typed, and the image shown: the last address saved or chosen.
   const [image, setImage] = useState(page.shareImage);
   const [shown, setShown] = useState(page.shareImage);
   const [problem, setProblem] = useState<string | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
   const [indexed, setIndexed] = useState(!page.noindex);
+  const [searched, setSearched] = useState(page.inSiteSearch);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     setImage(page.shareImage);
     setShown(page.shareImage);
   }, [page.shareImage]);
   useEffect(() => setIndexed(!page.noindex), [page.noindex]);
+  useEffect(() => setSearched(page.inSiteSearch), [page.inSiteSearch]);
   const update = usePageSave(page, () => {
     setImage(page.shareImage);
     setShown(page.shareImage);
     setIndexed(!page.noindex);
+    setSearched(page.inSiteSearch);
   });
   const saveImage = (next: string) => {
     setImage(next);
@@ -221,6 +224,29 @@ export function PageSharing({ page }: { page: Page }) {
             : !indexed
               ? "Search engines are asked to leave this page out, and it's left out of the sitemap and llms.txt."
               : "Listed in the sitemap and llms.txt for search engines and assistants."}{" "}
+          Changes go live when you publish.
+        </p>
+      </div>
+      <div className="grid gap-1.5 py-1.25 pl-2.5">
+        <span className="flex items-center justify-between gap-2">
+          <label htmlFor={ids.search} className="text-label">
+            Show in site search
+          </label>
+          <Switch
+            id={ids.search}
+            checked={searched}
+            onCheckedChange={(on) => {
+              setSearched(on);
+              update.mutate({ inSiteSearch: on });
+            }}
+          />
+        </span>
+        <p className="text-(--fr-text-muted) leading-[1.5]">
+          {page.passwordProtected
+            ? "Left out while the page asks for a password."
+            : searched
+              ? "Visitors can find this page with the site's own search."
+              : "The site's own search leaves this page out."}{" "}
           Changes go live when you publish.
         </p>
       </div>

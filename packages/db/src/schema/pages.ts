@@ -30,6 +30,8 @@ export const pages = pgTable("pages", {
     headCode?: string;
     shareImage?: string;
     noindex?: boolean;
+    // Left out of the site's own search (PRD 80, part F); set only then.
+    inSiteSearch?: false;
   }>(),
   publishedAt: at("published_at"),
   // Code added to this page's <head> on the live site (PRD 80): the draft,
@@ -39,6 +41,9 @@ export const pages = pgTable("pages", {
   // (PRD 80): drafts, published with the page.
   shareImage: text("share_image").default("").notNull(),
   noindex: boolean("noindex").default(false).notNull(),
+  // Whether the site's own search finds it (PRD 80, part F): a draft,
+  // published with the page.
+  inSiteSearch: boolean("in_site_search").default(true).notNull(),
   // The visitors' password (PRD 80, part C), hashed with Better Auth's
   // scrypt. Not a draft: setting or removing it takes effect at once.
   passwordHash: text("password_hash"),

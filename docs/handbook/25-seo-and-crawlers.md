@@ -139,6 +139,42 @@ and off `robots.txt`, `sitemap.xml`, the llms files, `index.html` and backend pa
 takes an advisory lock so two saves can't both pass the limit. A new file needs a free address
 (409 otherwise); an edit sends its own address as `previousPath`, and a different one moves it.
 
+**Site search (PRD 80, part F).** `GET /api/site/search?q=&language=&limit=` (public, 120 a
+minute per address, `Cache-Control: no-store` so a page that goes behind a password or out of
+search drops out at once) finds what the site publishes: pages and their
+translations, answers, public guides and free tools, from the same `siteSources` as the sitemap.
+`createSiteSearch` in `apps/server/src/modules/seo/search.ts` builds the index at most every ten
+seconds and again after any admin write (`clearRendered` in `app.ts` clears it), split by
+language: an address whose first segment is one of the site's other languages is in that
+language, everything else in the default. A path listed by two sources counts once. Entries
+marked `private` (password-protected pages) or `unsearched` (a page published with "Show in
+site search" off, `pages.in_site_search`, carried in `published.inSiteSearch` so it changes on
+publish like noindex) are left out. Entries marked `hub` (the docs and answers indexes, answer
+topics and authors) are searched by title and description only, so they don't crowd out what
+they list; every entry's text goes through `markdownText` first, so guides match and show as
+words. Ranking is `searchDocs` in
+`packages/contracts/src/site-search.ts`: every word of the query must match the title,
+description, text or the last part of the address (not a language or kind prefix), at a
+word's start (or inside a word from three letters, or at any length in scripts written without
+spaces, like Japanese, Chinese and Thai); a whole
+word in the title counts most, then the description, then the text, and the whole query at the
+start of the title more again. Text is folded for comparison (`Café` matches `cafe`, a Greek
+final sigma any sigma; combining marks such as Hindi vowel signs stay part of the word), one
+character for one, so the results come back as segments marked where they matched, in the text
+as written. The snippet is the description when a word matched there, otherwise about 160
+characters of text around the first match, never cutting an emoji in two.
+
+On the site, `features/site/search/`: the SiteNav's **Search** toggle puts a button beside the
+menu, and the `SiteSearch` block shows a field that opens the same dialog. The first of them on a
+page draws the dialog (`useSearchEntry`) and listens for ⌘K / Ctrl+K and "/" (when not typing);
+a page with neither leaves those keys to the browser, and the editor never opens it. The dialog
+sends the query 150 ms after typing pauses, with the page's language, keeps the last results
+while the next arrive, moves with the arrow keys (`aria-activedescendant` on a combobox), opens
+a result with Enter through the router (not while an input method is composing a word), closes
+on Escape, a click beside it or a change of page (Back), and gives focus back to the button that
+opened it. It shares a counted scroll lock (`features/site/scroll-lock.ts`) with the phone
+menu, so the page scrolls again only once both have closed. Below 600px it fills the screen.
+
 Structured data by page:
 
 - the home page: `Organization` and `WebSite`;
@@ -362,10 +398,15 @@ compare; links stay the original's addresses.
 - Public docs: `docs/public/`, `packages/contracts/src/docs.ts`,
   `apps/server/src/modules/docs/service.ts` and `public-routes.ts` (`/api/docs`, the SEO
   source), `apps/web/src/features/docs/`.
+- `packages/contracts/src/site-search.ts` (`searchDocs`, `indexEntry`, `searchTerms`, the
+  query and result schemas); `apps/server/src/modules/seo/search.ts` and `search-routes.ts`;
+  `apps/web/src/features/site/search/` (dialog, store, queries) and `site/blocks/search.tsx`;
+  `pages.in_site_search` (migration 0052).
 - `apps/server/tests/unit/seo.test.ts`, `unit/redirects.test.ts`,
   `apps/server/tests/integration/site-settings.test.ts`, `integration/site-code-redirects.test.ts`,
   `apps/web/tests/e2e/site-settings.spec.ts`, `site-code.spec.ts`; `unit/site-files.test.ts`,
-  `integration/site-files.test.ts`.
+  `integration/site-files.test.ts`; `unit/site-search.test.ts`, `integration/site-search.test.ts`,
+  `apps/web/tests/e2e/site-search.spec.ts`.
 
 ## Change it
 

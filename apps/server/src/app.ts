@@ -76,6 +76,7 @@ import { pathsOf } from "./modules/seo/files.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
 import { createRenderer } from "./modules/seo/renderer.js";
 import { seoRoutes } from "./modules/seo/routes.js";
+import { createSiteSearch } from "./modules/seo/search.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
 import { createSiteFiles, siteHeaders } from "./modules/seo/site-files.js";
 import {
@@ -258,6 +259,7 @@ export function createApp(
       redirects.clear();
       siteRedirects.clear();
       siteFiles.clear();
+      siteSearch.clear();
     }
   };
   // Admin screens and the agent tools are where pages and tests change.
@@ -309,6 +311,11 @@ export function createApp(
   });
   // Files at fixed addresses (PRD 80, part E), served before redirects.
   const siteFiles = createSiteFiles(db);
+  // The site's own search (PRD 80, part F), over the same sources.
+  const siteSearch = createSiteSearch({
+    sources: siteSources,
+    languages: () => siteSettings.current().then((saved) => saved.languages),
+  });
   // Password-protected pages (PRD 80, part C): who may see one.
   const access = pageAccess({
     auth,
@@ -335,6 +342,7 @@ export function createApp(
       destinations,
       siteRedirects,
       siteFiles,
+      siteSearch,
       access,
     }),
   );

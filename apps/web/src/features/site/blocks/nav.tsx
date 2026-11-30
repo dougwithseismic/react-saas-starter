@@ -40,6 +40,8 @@ import type { Field } from "../kit/fields";
 import { FeatureIconView, Glyph } from "../kit/glyph";
 import { MediaImg } from "../kit/media";
 import { Block, defineBlock } from "../kit/ui";
+import { useScrollLock } from "../scroll-lock";
+import { NavSearchButton } from "../search/dialog";
 import "./nav.css";
 
 type MenuItem = LinkValue & { text?: string; icon?: string };
@@ -57,7 +59,13 @@ type NavLink = LinkValue & {
     href?: string;
   };
 };
-type NavProps = { brand?: string; links?: NavLink[]; cta?: LinkValue };
+type NavProps = {
+  brand?: string;
+  links?: NavLink[];
+  cta?: LinkValue;
+  /** A search button beside the menu (PRD 80, part F). */
+  search?: boolean;
+};
 
 const hasMenu = (link: NavLink) => (link.items?.length ?? 0) > 0;
 
@@ -252,7 +260,7 @@ function MenuContent({
   );
 }
 
-function SiteNavView({ links = [] }: NavProps) {
+function SiteNavView({ links = [], search = false }: NavProps) {
   const editing = useEditing();
   const { nav, live } = useSite();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -314,15 +322,7 @@ function SiteNavView({ links = [] }: NavProps) {
   );
 
   // The page behind the drawer doesn't scroll.
-  useEffect(() => {
-    if (!open || !fixed) return;
-    const root = document.documentElement;
-    const before = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => {
-      root.style.overflow = before;
-    };
-  }, [open, fixed]);
+  useScrollLock(open && fixed);
 
   // The panel takes the height of the menu on show, and morphs between menus.
   useLayoutEffect(() => {
@@ -534,6 +534,7 @@ function SiteNavView({ links = [] }: NavProps) {
                 })}
               </ul>
               <div className="flex items-center justify-end gap-3.5">
+                {search && <NavSearchButton />}
                 <span className="@max-[992px]/page:hidden">
                   <ELink path="cta" variant="accent" />
                 </span>
@@ -776,6 +777,7 @@ export const SiteNav = defineBlock(SiteNavView, {
   fields: [
     { type: "text", key: "brand", label: "Brand" },
     { type: "link", key: "cta", label: "Button" },
+    { type: "toggle", key: "search", label: "Search", fallback: false },
     {
       type: "list",
       key: "links",

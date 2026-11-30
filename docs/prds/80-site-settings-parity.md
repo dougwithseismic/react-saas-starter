@@ -287,3 +287,37 @@ migrations applied, `site_settings.headers` and `site_files` present, no rules o
 Pages, `/robots.txt` and 404s send the same defaults as before (`Referrer-Policy: no-referrer`,
 HSTS, `nosniff`, `SAMEORIGIN`); `/ads.txt` and `/.well-known/security.txt` still answer 404.
 Admin → Site settings shows Response headers (with the defaults preview) and Files.
+
+### Part F: site search (built 2026-11-30)
+
+What was built:
+- Contracts (`site-search.ts`): `searchDocs` ranks entries that match every word of the query
+  (title, then description, then text, then the path; whole words over word starts; the whole
+  query at the start of a title highest) and returns the title and a snippet as segments marked
+  where they matched; text is folded one character for one, so "cafe" finds "Café" and the
+  marks land on the text as written. `pages.in_site_search` (migration 0052), published with
+  the page like noindex.
+- Server: `createSiteSearch` over the sitemap's `siteSources` (pages and translations, answers,
+  public guides, tools), split by language from the address, rebuilt at most every ten seconds
+  and cleared by every admin write; `GET /api/site/search` (public, rate-limited, `no-store`).
+  Password-protected and left-out pages are never in it. Indexes, topics and author pages are
+  searched by name only, and guides as plain words, not markdown.
+- Site: a Search toggle on the navigation (a button beside the menu) and a `SiteSearch` section;
+  the first on a page draws the dialog and takes ⌘K, Ctrl+K and "/". The dialog searches as you
+  type (150 ms pause), in the page's language, with keyboard navigation, highlighted matches,
+  kind labels, empty and no-results states, and a full-screen layout on phones. The editor's
+  "Search and sharing" has "Show in site search".
+
+Decisions:
+- One index in the server's memory, not a search service: a site has hundreds of entries, a
+  rebuild reads what the sitemap already reads, and there's nothing to keep in step.
+- A site with no search button or block keeps ⌘K and "/" for the browser: the shortcut belongs
+  to the site only when the site offers search.
+- CMS items (PRD 76) join when collections exist; they'll come in as another source.
+- The dialog is transient UI, not an address: results open the page, and the query isn't kept in
+  the URL. A change of page (Back included) closes it.
+- Results aren't cached by browsers: the index is in memory, so `no-store` costs little, and a
+  page that goes behind a password has to drop out at once, not 30 seconds later.
+- Matching works across scripts: combining marks belong to words (Hindi), two characters match
+  inside unspaced text (Japanese, Chinese, Thai), and a Greek final sigma matches any sigma. Only
+  the last part of an address counts, so "fr" or "answers" doesn't match everything.
