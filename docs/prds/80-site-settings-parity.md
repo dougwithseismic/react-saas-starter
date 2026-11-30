@@ -366,3 +366,20 @@ Decisions: Move to folder keeps each page's last part (`slugInFolder`); a rename
 folder's own page and everything under it (`slugInRenamedFolder`). Bulk actions aren't atomic
 (each page stands alone); moves are. Duplicates leave translations, tests and the published
 version behind.
+
+Production (live 1788d2a, PR #67, verified 2026-11-30): no migration. Admin → Pages draws the
+41 production pages as a tree (blog 3, compare 1, customers 1, features 6, guides, integrations,
+legal, use-cases), each page beside its folder; ticking /blog/ ticks its 3 pages and shows the
+bar. Checked from the read-only demo account, so nothing was moved or published in production.
+The move, bulk and duplicate routes answer 401 signed out. Gates: server 374/374, full local
+e2e 424 passed and 16 skipped.
+
+Search follow-up (live 2895320, PR #68): the production check found "pricing" ranking
+/use-cases/pricing-page-tests (33) above /pricing (32), because the longer page says the word in
+its title, description and text. A title that is exactly the query now scores 24, not 12. Live:
+"pricing" → /pricing, /topics/pricing, /use-cases/pricing-page-tests; "answers" → /answers
+first; "features" → /features; "blog" → /blog.
+
+Open: bulk publish and delete still run the single-page methods once per page (two round trips
+each, up to 200). `update()` can still change a shared part's slug from the editor; moves
+refuse it.
