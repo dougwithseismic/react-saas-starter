@@ -397,8 +397,9 @@ applies the chosen winner.
 
 **Unchanged variants.** For a page test, each variant after the control carries `changed`:
 whether its tree differs from the page visitors see now (`baseContent`: the published page, or
-the draft if it was never published). `sameTree` in `tree.ts` compares them as JSON, ignoring key
-order and keys set to undefined. A new blank test's Variant B is a copy of the page, so it
+the draft if it was never published). `sameTree` (in `packages/contracts/src/tree-diff.ts`, shared
+with page versions, and re-exported from `tree.ts`) compares them as JSON, ignoring key order and
+keys set to undefined. A new blank test's Variant B is a copy of the page, so it
 starts `changed: false`. The control and block tests leave `changed` out. Starting a test with
 an unchanged variant isn't refused, since it is a fair way to check the traffic split, but the
 UI asks first ("Variant B is the same as the control", `StartAnywayDialog`).

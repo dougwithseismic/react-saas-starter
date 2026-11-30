@@ -33,6 +33,7 @@ import { createExperiments } from "./modules/experiments/service.js";
 import { createDestinations } from "./modules/forms/destinations.js";
 import { createFormFiles, signFileLinks } from "./modules/forms/files.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
+import { prunePageVersions } from "./modules/pages/versions.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
 
@@ -326,6 +327,23 @@ async function pruneWebhooks() {
 void pruneWebhooks();
 const webhookPruning = setInterval(pruneWebhooks, 60 * 60 * 1000);
 webhookPruning.unref();
+// Page versions beyond the newest 100 per page (PRD 81, part A). The prune
+// claims its week in job_runs, so checking hourly runs it once a week on
+// one replica.
+async function prunePageHistory() {
+  try {
+    const pruned = await prunePageVersions(db);
+    if (pruned !== null) logger.info({ pruned }, "Pruned old page versions");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pruning old page versions failed; the next run retries",
+    );
+  }
+}
+void prunePageHistory();
+const pageVersionPruning = setInterval(prunePageHistory, 60 * 60 * 1000);
+pageVersionPruning.unref();
 async function watchReadyTests() {
   try {
     await alertReadyTests(alerts, experiments);
@@ -368,6 +386,7 @@ async function shutdown() {
   clearInterval(webhookDelivery);
   clearInterval(formDelivery);
   clearInterval(webhookPruning);
+  clearInterval(pageVersionPruning);
   clearInterval(readyTests);
   clearInterval(slowPages);
   server.close(async () => {

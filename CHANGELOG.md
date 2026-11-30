@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+### Look back through every publish and restore any version (PRD 81, part A) · New
+- Every time you publish a page, it's kept as a version with who published it, when, and what
+  changed, such as "Changed 3 blocks, title". The header, footer and not-found page too.
+- Open History from the editor's top bar or a page's details in Admin → Pages. Pick a version
+  to see it next to your draft or the live page, at desktop, tablet or phone width, with every
+  added, removed, changed or moved block outlined and each changed setting shown before and
+  after.
+- **Restore to draft** brings a version back into the draft, never straight to visitors, and
+  keeps the page's address. Publish when you're happy, or press Undo to put your draft back.
+- The last 100 versions of each page are kept, and older ones are cleared out weekly.
+- Try it: open a published page in the editor and click History. Guide: /docs/page-history
+
 ### Screen readers hear one current page in the admin sidebar · Fixed
 - On a page inside site settings, the sidebar also told screen readers that Overview, Site
   settings and General were the current page. Now only the page you're on is.

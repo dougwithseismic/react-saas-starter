@@ -96,6 +96,7 @@ import {
   RemoveFolderPasswordDialog,
   RenameFolderDialog,
 } from "./page-folders";
+import { PageHistorySection } from "./page-history";
 import {
   blankTemplate,
   SaveTemplateDialog,
@@ -339,6 +340,7 @@ function PageInspector({
       )}
       <PageAudiencesSection pageId={page.id} />
       <PageTranslations page={page} />
+      <PageHistorySection page={page} />
       <PanelSection title="Actions">
         <div className="grid gap-2.5 pl-2.5">
           <Button asChild>

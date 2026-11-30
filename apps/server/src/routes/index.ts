@@ -73,6 +73,8 @@ import { pageTemplateRoutes } from "../modules/pages/template-routes.js";
 import { createPageTemplates } from "../modules/pages/templates.js";
 import { translationRoutes } from "../modules/pages/translation-routes.js";
 import { createPageTranslations } from "../modules/pages/translations.js";
+import { pageVersionRoutes } from "../modules/pages/version-routes.js";
+import { createPageVersions } from "../modules/pages/versions.js";
 import { pageRuleRoutes } from "../modules/personalisation/routes.js";
 import {
   createPageRules,
@@ -264,6 +266,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
+    .route("/api", pageVersionRoutes(auth, createPageVersions(db, pages)))
     .route("/api", translationRoutes(auth, translations))
     .route("/api", pageEditRoutes(auth, pageEdits))
     .route(

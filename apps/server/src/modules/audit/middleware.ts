@@ -186,6 +186,9 @@ export function auditChanges(auth: Auth, audit: Audit) {
       details = { variantId: plan.params.variantId, ...details };
     else if (plan.action === "experiment.duplicated")
       details = { from: plan.params.experimentId };
+    // Which version went into the draft (PRD 81, part A).
+    else if (plan.action === "page.version_restored")
+      details = { versionId: plan.params.versionId, ...details };
     // Which file went: its address is in the query, not a body.
     else if (plan.action === "site.file_deleted")
       details = { path: c.req.query("path") ?? null };

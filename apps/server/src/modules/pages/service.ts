@@ -64,6 +64,7 @@ import {
   type PageGate,
   pagePasswordMatches,
 } from "./gate.js";
+import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
 /**
@@ -530,20 +531,27 @@ export function createPages(
     return row ? gateIn(row, folders) : null;
   }
   // Visitors see the draft as it is now; later edits stay in the draft.
+  // Each publish is kept as a version (PRD 81, part A).
   async function publish(actorId: string, id: string) {
-    const current = await find(id);
-    assertStoriesApproved(current.content);
-    const [row] = await db
-      .update(pages)
-      .set({
-        ...publishedCopy(current, now()),
-        agentDraftedAt: null,
-        updatedBy: actorId,
-      })
-      .where(eq(pages.id, id))
-      .returning();
-    if (!row) throw notFound();
-    return row;
+    return db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(pages)
+        .where(eq(pages.id, id))
+        .for("update");
+      if (!current) throw notFound();
+      assertStoriesApproved(current.content);
+      const at = now();
+      const copy = publishedCopy(current, at);
+      const [row] = await tx
+        .update(pages)
+        .set({ ...copy, agentDraftedAt: null, updatedBy: actorId })
+        .where(eq(pages.id, id))
+        .returning();
+      if (!row) throw notFound();
+      await recordVersion(tx, current, copy.published, { actorId, at });
+      return row;
+    });
   }
   async function unpublish(actorId: string, id: string) {
     const [row] = await db
@@ -1299,11 +1307,20 @@ export function createPages(
           updatedAt: at,
         };
       });
-      const created = await db
-        .insert(pages)
-        .values(rows)
-        .onConflictDoNothing({ target: pages.slug })
-        .returning({ slug: pages.slug });
+      const created = await db.transaction(async (tx) => {
+        const inserted = await tx
+          .insert(pages)
+          .values(rows)
+          .onConflictDoNothing({ target: pages.slug })
+          .returning({
+            id: pages.id,
+            slug: pages.slug,
+            published: pages.published,
+          });
+        // Published as they're added: each starts its history (PRD 81).
+        await recordFirstVersions(tx, inserted, { actorId, at });
+        return inserted;
+      });
       return {
         created: created.map((row) => row.slug),
         skipped: rows

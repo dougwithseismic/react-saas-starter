@@ -292,6 +292,13 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/page-templates/{templateId}",
     action: "page.template_deleted",
   },
+  // Page versions (PRD 81, part A): a restore writes the page's draft.
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/versions/{versionId}/restore",
+    action: "page.version_restored",
+    target: { type: "page", param: "pageId" },
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

@@ -47,13 +47,11 @@ import {
   ChevronDown,
   Eye,
   FileText,
+  History,
   Languages,
-  Monitor,
   MousePointer2,
   Plus,
   Redo2,
-  Smartphone,
-  Tablet,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -70,6 +68,7 @@ import {
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { ImportedBadge } from "../admin/import-site";
+import { PageHistoryDialog } from "../admin/page-history";
 import {
   adminKey,
   pageOptions,
@@ -79,6 +78,7 @@ import {
   translationsOptions,
   translationsPath,
 } from "../admin/queries";
+import { closedHistory, type PageHistorySearch } from "../admin/search";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { EditorMedia } from "../media/editor-media";
@@ -86,6 +86,7 @@ import { SiteContext } from "../site/kit/editable";
 import { primitives, upgradeContent } from "../site/primitives";
 import {
   type Changes,
+  inOverlay,
   isTyping,
   noteDraft,
   type Persist,
@@ -116,6 +117,7 @@ import {
   knowDraft,
   useTranslationSave,
 } from "./translation-save";
+import { type ViewportId, viewports } from "./viewports";
 
 /** Editing an experiment's variant instead of the page's draft. */
 export type VariantMode = {
@@ -132,14 +134,6 @@ export type TranslationMode = {
   // Set when a newer draft was saved elsewhere: loads it onto the canvas.
   reload?: () => void;
 };
-
-// The site template's breakpoints: desktop from 1280, tablet from 810, phone below.
-const viewports = [
-  { id: "desktop", label: "Desktop", width: 1440, icon: Monitor },
-  { id: "tablet", label: "Tablet", width: 810, icon: Tablet },
-  { id: "phone", label: "Phone", width: 390, icon: Smartphone },
-] as const;
-type ViewportId = (typeof viewports)[number]["id"];
 
 type InsertName = string;
 // Sections go on the page itself.
@@ -600,6 +594,64 @@ function Canvas({
 }
 
 /**
+ * The page's history (PRD 81, part A), over the editor. The canvas is saved
+ * before it opens and before a restore, and a restored draft replaces it.
+ */
+function EditorHistory({
+  pageId,
+  save,
+  adopt,
+}: {
+  pageId: string;
+  save: () => Promise<void>;
+  adopt: (page: Page, content: Page["content"]) => void;
+}) {
+  const navigate = useNavigate();
+  const search = useSearch({ from: "/admin/pages/$pageId/edit" });
+  const go = (view: PageHistorySearch, replace = true) =>
+    void navigate({
+      to: "/admin/pages/$pageId/edit",
+      params: { pageId },
+      search: (prev) => ({ ...prev, ...view }),
+      replace,
+      // The dialog animates itself; a page crossfade per pick lags the keys.
+      viewTransition: false,
+    });
+  return (
+    <>
+      <Tooltip content="History">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="History"
+          data-state={search.history ? "on" : undefined}
+          onClick={async () => {
+            await save().catch(() => undefined);
+            go({ history: true }, false);
+          }}
+        >
+          <History />
+        </Button>
+      </Tooltip>
+      <PageHistoryDialog
+        pageId={pageId}
+        open={!!search.history}
+        view={search}
+        onView={go}
+        onClose={() => go(closedHistory)}
+        beforeRestore={async () => {
+          await settingsSaved();
+          await save();
+        }}
+        // The canvas gets the content as it loads a page; the cache keeps
+        // the draft as saved, so history compares like with like.
+        onRestored={(page) => adopt(page, upgradeContent(page.content))}
+      />
+    </>
+  );
+}
+
+/**
  * Which language the editor shows, in the top bar (PRD 54): the page itself
  * or one of its translations, and a way to start one that's missing.
  */
@@ -763,6 +815,8 @@ function EditorChrome({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // Keys in a dialog (the page's history) aren't canvas shortcuts.
+      if (inOverlay(event.target)) return;
       if (event.key === "Escape" && preview) {
         setPreview(false);
         return;
@@ -868,6 +922,13 @@ function EditorChrome({
               error={autosave.error}
               reload={autosave.reload}
             />
+            {!variant && !language && (
+              <EditorHistory
+                pageId={page.id}
+                save={autosave.save}
+                adopt={autosave.adopt}
+              />
+            )}
             <Tooltip content={preview ? "Back to editing (Esc)" : "Preview"}>
               <Button
                 variant="ghost"
@@ -1146,7 +1207,11 @@ function TranslationEditor({
 
 export default function PageEditor() {
   const { pageId } = useParams({ from: "/admin/pages/$pageId/edit" });
-  const { language } = useSearch({ from: "/admin/pages/$pageId/edit" });
+  // Only the language: opening the history doesn't render the editor again.
+  const language = useSearch({
+    from: "/admin/pages/$pageId/edit",
+    select: (search) => search.language,
+  });
   const page = useQuery(pageOptions(pageId));
   if (page.isPending) return <Loading />;
   if (page.isError)

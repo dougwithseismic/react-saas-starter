@@ -57,6 +57,8 @@ export const auditActions = {
   "page.template_saved": "Saved a page as a template",
   "page.template_updated": "Renamed a page template",
   "page.template_deleted": "Deleted a page template",
+  // Page versions (PRD 81, part A).
+  "page.version_restored": "Restored a page version to the draft",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
   // Custom code and redirects (PRD 80).
