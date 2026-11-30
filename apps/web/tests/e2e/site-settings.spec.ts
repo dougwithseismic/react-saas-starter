@@ -41,6 +41,12 @@ async function signedInAdmin(page: BrowserPage) {
     (url) => url.pathname.startsWith("/api/admin/site/redirect-rules"),
     (route) => route.fulfill({ json: { redirects: [] } }),
   );
+  await page.route("**/api/admin/site/headers", (route) =>
+    route.fulfill({ json: { headers: [], updatedAt: null } }),
+  );
+  await page.route("**/api/admin/site/files", (route) =>
+    route.fulfill({ json: { files: [] } }),
+  );
   // The admin shell's counts.
   await page.route("**/api/admin/overview", (route) =>
     route.fulfill({
@@ -523,5 +529,175 @@ test("an admin asks visitors before tracking them, with a preview of the banner"
     },
   ]);
   await expect(save).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("an admin adds response headers and a file at a fixed address (PRD 80, part E)", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedInAdmin(page);
+  await page.route("**/api/admin/site/settings", (route) =>
+    route.fulfill({
+      json: {
+        name: "",
+        summary: "",
+        shareImage: "",
+        favicon: "",
+        appIcon: "",
+        robots: "",
+        googleVerification: "",
+        updatedAt: null,
+        defaults: { name: "Starter", summary: "" },
+      },
+    }),
+  );
+  await page.route("**/api/admin/site/redirects*", (route) =>
+    route.fulfill({ json: { redirects: [] } }),
+  );
+  const savedHeaders: unknown[] = [];
+  await page.route("**/api/admin/site/headers", async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as { headers: unknown[] };
+      savedHeaders.push(body);
+      return route.fulfill({ json: { ...body, updatedAt: now } });
+    }
+    return route.fulfill({ json: { headers: [], updatedAt: null } });
+  });
+  // The server's side: files kept by address.
+  const files = new Map<string, string>();
+  const requests: string[] = [];
+  const summary = (path: string, content: string) => ({
+    path,
+    contentType: "text/plain; charset=utf-8",
+    size: content.length,
+    updatedAt: now,
+  });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/admin/site/files"),
+    async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      requests.push(`${request.method()} ${url.pathname}`);
+      const path = url.searchParams.get("path") ?? "";
+      if (url.pathname.endsWith("/one"))
+        return route.fulfill({
+          json: {
+            ...summary(path, files.get(path) ?? ""),
+            content: files.get(path),
+          },
+        });
+      if (request.method() === "PUT") {
+        const body = request.postDataJSON() as {
+          path: string;
+          content: string;
+          previousPath?: string;
+        };
+        if (body.previousPath) files.delete(body.previousPath);
+        files.set(body.path, body.content);
+        return route.fulfill({
+          json: { ...summary(body.path, body.content), content: body.content },
+        });
+      }
+      if (request.method() === "DELETE") {
+        files.delete(path);
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({
+        json: { files: [...files].map(([key, value]) => summary(key, value)) },
+      });
+    },
+  );
+  await page.goto("/admin/site");
+
+  // Headers: a preset, then one typed in, checked as it's typed.
+  const headers = page.locator("#headers");
+  await expect(headers).toContainText("No headers of your own yet");
+  await headers
+    .getByRole("button", { name: "Let other sites see you sent visitors" })
+    .click();
+  await expect(headers.getByLabel("Header").first()).toHaveValue(
+    "Referrer-Policy",
+  );
+  await headers.getByRole("button", { name: "Add a header" }).click();
+  const name = headers.getByLabel("Header").nth(1);
+  const value = headers.getByLabel("Value").nth(1);
+  await name.fill("Set-Cookie");
+  await value.fill("a=b");
+  await expect(headers).toContainText("The site sets Set-Cookie itself");
+  const save = headers.getByRole("button", { name: "Save headers" });
+  await expect(save).toBeDisabled();
+  await name.fill("Content-Security-Policy");
+  await value.fill("default-src 'self'");
+  await expect(headers).toContainText("blocks the site's own inline scripts");
+  await name.fill("X-Robots-Tag");
+  await value.fill("noindex");
+  await headers.getByLabel("Addresses").nth(1).fill("/drafts/*");
+
+  // The preview shows what an address sends, defaults included.
+  const check = headers.getByLabel("Check an address");
+  await check.fill("/drafts/plan");
+  const preview = headers.getByRole("list").last();
+  await expect(preview).toContainText("X-Robots-Tag:noindex");
+  await expect(preview).toContainText(
+    "Referrer-Policy:strict-origin-when-cross-origin",
+  );
+  await expect(preview).toContainText("X-Frame-Options:SAMEORIGIN");
+  await check.fill("/pricing");
+  await expect(preview).not.toContainText("X-Robots-Tag");
+
+  await save.click();
+  await expect(page.getByText("Headers saved")).toBeVisible();
+  expect(savedHeaders).toEqual([
+    {
+      headers: [
+        {
+          path: "/*",
+          name: "Referrer-Policy",
+          value: "strict-origin-when-cross-origin",
+        },
+        { path: "/drafts/*", name: "X-Robots-Tag", value: "noindex" },
+      ],
+    },
+  ]);
+  await expect(save).toBeDisabled();
+
+  // Files: a preset fills it in; it's listed once saved.
+  const filesCard = page.locator("#files");
+  await expect(filesCard).toContainText("No files yet");
+  await filesCard.getByRole("button", { name: "Add a file" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "ads.txt" }).click();
+  await expect(dialog.getByLabel("Address")).toHaveValue("/ads.txt");
+  await expect(dialog).toContainText("Sent as text/plain.");
+  await dialog.getByLabel("Address").fill("/ads.php");
+  await expect(dialog).toContainText("End the name with");
+  await dialog.getByLabel("Address").fill("/ads.txt");
+  await dialog.getByRole("button", { name: "Add file" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(filesCard.getByRole("link", { name: "/ads.txt" })).toBeVisible();
+  await expect(filesCard).toContainText("text/plain");
+
+  // Editing opens it with its contents; moving it keeps one file.
+  await filesCard.getByRole("button", { name: "Edit /ads.txt" }).click();
+  await expect(dialog.getByLabel("Contents")).toHaveValue(/pub-0000/);
+  await dialog.getByLabel("Address").fill("/app-ads.txt");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(
+    filesCard.getByRole("link", { name: "/app-ads.txt" }),
+  ).toBeVisible();
+  await expect(filesCard.getByRole("link", { name: "/ads.txt" })).toHaveCount(
+    0,
+  );
+
+  // Deleting can be undone.
+  await filesCard.getByRole("button", { name: "Delete /app-ads.txt" }).click();
+  await expect(filesCard).toContainText("No files yet");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(
+    filesCard.getByRole("link", { name: "/app-ads.txt" }),
+  ).toBeVisible();
+  expect(requests).toContain("DELETE /api/admin/site/files");
   expect(errors).toEqual([]);
 });

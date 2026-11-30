@@ -57,6 +57,7 @@ export function siteSettingsRoutes(
     countryHeader: _countryHeader,
     code: _code,
     consent: _consent,
+    headers: _headers,
     ...saved
   }: StoredSettings) => ({
     ...saved,

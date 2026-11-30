@@ -16,6 +16,7 @@ import {
 import { cardPath, createShareCards, type ShareCards } from "./og.js";
 import type { Redirect } from "./redirects.js";
 import type { Renderer } from "./renderer.js";
+import type { ServedFile } from "./site-files.js";
 
 type Deps = {
   origin: string;
@@ -30,6 +31,8 @@ type Deps = {
    * renamed page's (PRD 33).
    */
   redirects?: (path: string) => Promise<Redirect | null>;
+  /** A file an admin put at this address (PRD 80, part E), before redirects. */
+  files?: (path: string) => Promise<ServedFile | null>;
   /**
    * True when the address is a password-protected page (PRD 80, part C) this
    * visitor may see. The renderer reads pages without the visitor's
@@ -166,6 +169,23 @@ export function seoRoutes(deps: Deps) {
         "Cache-Control":
           status === 301 ? "public, max-age=3600" : "no-cache, max-age=0",
       });
+    // A file an admin put here (/ads.txt, /.well-known/security.txt): its
+    // address is fixed by whoever reads it, so nothing moves it.
+    const file = await deps.files?.(clean);
+    if (file) {
+      const headers = {
+        ...answered,
+        "Content-Type": file.contentType,
+        "Cache-Control": "public, max-age=300",
+        ETag: file.etag,
+        // Read, never run on the site's own origin: HTML and XML can both
+        // carry scripts. Services that fetch the file don't read this.
+        "Content-Security-Policy": "sandbox",
+      };
+      if (c.req.header("If-None-Match") === file.etag)
+        return c.body(null, 304, headers);
+      return c.body(file.content, 200, headers);
+    }
     // An old address, before anything renders: first, so an old site's
     // /about.html can go somewhere too.
     const moved = await deps.redirects?.(clean);

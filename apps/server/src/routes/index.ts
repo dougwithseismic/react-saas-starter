@@ -87,6 +87,8 @@ import {
   type SiteSettingsStore,
 } from "../modules/seo/settings.js";
 import { siteSettingsRoutes } from "../modules/seo/settings-routes.js";
+import { createSiteFiles, type SiteFiles } from "../modules/seo/site-files.js";
+import { siteFilesRoutes } from "../modules/seo/site-files-routes.js";
 import {
   pagesSource,
   publishedPages,
@@ -138,6 +140,7 @@ export function apiRoutes(
     }),
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
     siteRedirects: givenRedirects,
+    siteFiles = createSiteFiles(db),
     access = pageAccess({
       auth,
       secret: env.BETTER_AUTH_SECRET,
@@ -164,6 +167,8 @@ export function apiRoutes(
     destinations?: Destinations;
     // Redirects admins add (PRD 80); shared with the page renderer.
     siteRedirects?: SiteRedirects;
+    // Files at fixed addresses (PRD 80, part E); shared with the SEO routes.
+    siteFiles?: SiteFiles;
     // Who may see a password-protected page (PRD 80); shared with the page
     // renderer.
     access?: PageAccess;
@@ -249,6 +254,7 @@ export function apiRoutes(
       siteSettingsRoutes(auth, siteSettings, site, pages, [pages, answers]),
     )
     .route("/api", redirectRoutes(auth, siteRedirects))
+    .route("/api", siteFilesRoutes(auth, siteSettings, siteFiles))
     .route("/api", answerRoutes(auth, answers))
     .route(
       "/",

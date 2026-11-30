@@ -184,7 +184,7 @@ Branch `autopilot/80c-page-passwords`, migration `0049_page-passwords` (`pages.p
 
 - The password is not a draft: it applies the moment it's saved, like unpublishing. Publishing
   a page shouldn't be the step that makes it private.
-- One password per page, no folders yet (folders arrive with page folders in part E).
+- One password per page, no folders yet (folders arrive with page folders in part G).
 - The cookie is an HMAC over the page id, expiry and stored hash, so no session table and a
   password change signs everyone out. Hashing is Better Auth's scrypt.
 - Admins and viewers see protected pages without the password: they can read them in the editor
@@ -243,3 +243,41 @@ Production (2026-11-30): live as 1546bb8 (PR #64); 51 migrations applied and
 `site_settings.consent` is jsonb. No banner is set yet, so `GET /api/site/consent` answers
 `{"mode":"off","regional":false,"required":false}` and pages carry
 `<meta name="site-consent" content="off">`; the Cookie banner card shows in the admin.
+
+### Part E: response headers and fixed-path files (built 2026-11-30)
+
+What was built:
+- Contracts (`site-files.ts`): header rules `{path, name, value}` (up to 50; `/*`, `/section/*`
+  or one site address; one line; names the site sets itself refused) with `headersFor` (the most
+  specific rule wins, one value per name), `defaultSiteHeaders`, five presets; files at the top
+  level or under `/.well-known/` (up to 50, 100,000 characters each) with `fileContentType`
+  (by extension, or JSON-sniffed under `/.well-known/`) and four presets.
+- Server: `site_settings.headers` (jsonb) and `site_files` (migration 0051). `siteHeaders` runs
+  outside `secureHeaders`, so a rule can replace a default, on `X-Render: on` answers at site
+  paths only. The SEO catch-all serves files before redirects with an ETag, every one
+  sandboxed (HTML and XML can carry scripts). `GET/PUT /api/admin/site/headers`, `GET/PUT/DELETE /api/admin/site/files` and
+  `GET /api/admin/site/files/one`, audited as `site.headers_updated`, `site.file_saved` and
+  `site.file_deleted`.
+- Admin: Response headers (rows with live validation, presets, a CSP inline-script warning and
+  a "Check an address" preview of what an address sends, defaults included) and Files (add,
+  edit, move, delete with Undo, presets, choose a file, the type it'll be sent as).
+
+Decisions:
+- The app, the admin and the API never get a rule: a strict policy there could keep an admin out
+  of the screen that undoes it. Headers belong to the document, so one from a site page stays
+  in force through client-side navigation into the app until a reload; the card says so.
+- `Cache-Control`, `Vary`, `Set-Cookie` and the rest the server decides stay the server's, and
+  so do every `Access-Control-*`, `Clear-Site-Data` (it would sign every visitor out),
+  `Refresh`, `Content-Disposition` and the CDN cache headers. `Content-Security-Policy` adds to
+  a file's sandbox rather than replacing it.
+- Values are printable ASCII: a curly quote pasted into a value would make `Headers.set` throw
+  and fail every page. The middleware also skips a rule that throws.
+- Rules match addresses whatever their case, because pages do: `/BLOG/post` gets `/blog/*`'s
+  rules.
+- Files are text only and can't take the place of robots.txt, the sitemap, the llms files or
+  a backend path, nor sit under `/.well-known/acme-challenge/` or `pki-validation/` (a file
+  there could get a certificate issued for the domain). A file wins over a redirect from the
+  same address. Adding a file where one exists is refused (409); an edit names the file it
+  edits, so the ads.txt preset can't silently replace a real ads.txt.
+- In development Vite serves the site, so files and headers show only behind Caddy (production,
+  or `docker compose`).

@@ -77,6 +77,7 @@ import { createSiteRedirects } from "./modules/seo/redirects.js";
 import { createRenderer } from "./modules/seo/renderer.js";
 import { seoRoutes } from "./modules/seo/routes.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
+import { createSiteFiles, siteHeaders } from "./modules/seo/site-files.js";
 import {
   pagesSource,
   publishedPages,
@@ -166,6 +167,13 @@ export function createApp(
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
   app.use("*", requestLog(logger));
+  // The admin's response headers (PRD 80, part E) on the site's pages and
+  // files: before the secure defaults below, so it runs after them and a
+  // rule can replace one. Read when a request comes, once settings exist.
+  app.use(
+    "*",
+    siteHeaders(() => siteSettings.current().then((saved) => saved.headers)),
+  );
   // Library files (PRD 75) may be shown on other sites (a newsletter, a
   // partner's page), so they allow cross-origin embedding.
   const pageHeaders = secureHeaders();
@@ -249,6 +257,7 @@ export function createApp(
       published.clear();
       redirects.clear();
       siteRedirects.clear();
+      siteFiles.clear();
     }
   };
   // Admin screens and the agent tools are where pages and tests change.
@@ -298,6 +307,8 @@ export function createApp(
     fallback: redirects,
     logger,
   });
+  // Files at fixed addresses (PRD 80, part E), served before redirects.
+  const siteFiles = createSiteFiles(db);
   // Password-protected pages (PRD 80, part C): who may see one.
   const access = pageAccess({
     auth,
@@ -323,6 +334,7 @@ export function createApp(
       forms,
       destinations,
       siteRedirects,
+      siteFiles,
       access,
     }),
   );
@@ -368,6 +380,7 @@ export function createApp(
       sources: siteSources,
       identity: site.identity,
       redirects: siteRedirects.resolve,
+      files: siteFiles.serve,
       renderer,
       logger,
       opened: async (path, c) => {

@@ -177,9 +177,28 @@ export const siteSettings = pgTable("site_settings", {
     }>()
     .default({ mode: "off", regional: false, text: "", policyUrl: "" })
     .notNull(),
+  // Response headers (PRD 80, part E) added to the site's pages and files by
+  // address: "/*", a section ("/blog/*") or one page.
+  headers: jsonb("headers")
+    .$type<{ path: string; name: string; value: string }[]>()
+    .default([])
+    .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Files served at fixed addresses (PRD 80, part E): /ads.txt,
+// /.well-known/security.txt and the like, which outside services look for
+// there. Text only; the content type comes from the address.
+export const siteFiles = pgTable("site_files", {
+  path: text("path").primaryKey(),
+  content: text("content").notNull(),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: at("created_at").defaultNow().notNull(),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 

@@ -102,6 +102,43 @@ no after a yes reloads the page, since code that ran can't be stopped. The
 banner (`features/site/consent/banner.tsx`) shows on site pages in the site's styles; a link to
 `#cookie-settings` opens it again. Tracking is covered in [Analytics](analytics).
 
+**Response headers (PRD 80, part E).** Admin → Site settings → Response headers keeps up to 50
+rules of `{path, name, value}` in `site_settings.headers`: `path` is `/*`, a section (`/blog/*`,
+which also matches `/blog`) or one address, cleaned like a redirect's and never an app or API
+path. `siteHeaders` in `apps/server/src/modules/seo/site-files.ts` is registered in `app.ts`
+before `secureHeaders`, so it runs after it and a rule replaces a default (`Referrer-Policy:
+no-referrer` is the one admins most often change). It only touches answers marked
+`X-Render: on` (pages, redirects, the crawler files, share cards and admin files) at a site
+path, never the app shell, the admin or the API, so a strict policy can't keep an admin out of
+the screen that undoes it after a reload (headers belong to the document, so one loaded on a
+site page stays in force through client-side navigation into the app until a reload). `headersFor` picks one value per name, the most specific rule
+winning (`/*`, then longer prefixes, then the exact address). `Content-Security-Policy` is
+appended rather than set, so a file's `sandbox` stays. `headerNameProblem` refuses what
+the site sets itself or that would break an answer (`Set-Cookie`, `Cache-Control`,
+`Content-Type`, `Location`, `Vary`, `X-Render`, `Sec-*`, hop-by-hop headers, every
+`Access-Control-*`, `Clear-Site-Data`, `Refresh`, `Content-Disposition`, CDN cache headers);
+values are one line of printable ASCII, since `Headers.set` throws past 0xFF, and the
+middleware skips a rule that still throws rather than failing the answer. Addresses match
+whatever their case, as pages do. The card's preview runs the same
+`headersFor` over the draft and `defaultSiteHeaders`, which a unit test keeps equal to what
+`secureHeaders()` sends. Rules are read with the settings, at most every ten seconds.
+
+**Files at fixed addresses (PRD 80, part E).** Admin → Site settings → Files puts up to 50 text
+files (100,000 characters each) where outside services read them: `/ads.txt`, `/app-ads.txt`,
+a `googleXXXX.html` verification file, or anything under `/.well-known/` (`security.txt`,
+`apple-app-site-association`, `assetlinks.json`). They live in `site_files` (path, content) and
+are read once every ten seconds, and at once after a change. The SEO catch-all serves one
+before redirects, so a file wins over a redirect from the same address, with an `ETag` (304 on
+a match) and five minutes of caching. The type comes from the extension (`.txt`, `.json`,
+`.xml`, `.html`, `.webmanifest`); under `/.well-known/` a name without one is JSON when it
+parses, text otherwise. Every file is sent with `Content-Security-Policy: sandbox` (HTML and
+XML can both carry scripts), so it's read and never runs on the site's origin; services that
+fetch it don't read the header. `filePathProblem` keeps files to the top level or
+`/.well-known/` (never `acme-challenge/` or `pki-validation/`, which prove domain ownership),
+and off `robots.txt`, `sitemap.xml`, the llms files, `index.html` and backend paths. Saving
+takes an advisory lock so two saves can't both pass the limit. A new file needs a free address
+(409 otherwise); an edit sends its own address as `previousPath`, and a different one moves it.
+
 Structured data by page:
 
 - the home page: `Organization` and `WebSite`;
@@ -309,20 +346,26 @@ compare; links stay the original's addresses.
   `pageRedirectSchema`, `publicSiteSchema` (what `/api/pages` sends the site as `site`).
 - `apps/web/src/features/admin/site-settings.tsx`: the admin screen (with the Icons card);
   `site-redirects.tsx` (the Redirects and Renamed pages cards), `site-code.tsx` (Custom code)
-  and `site-consent.tsx` (Cookie banner).
+  and `site-consent.tsx` (Cookie banner), `site-headers.tsx` (Response headers) and
+  `site-files.tsx` (Files).
 - `apps/web/src/features/editor/page-settings.tsx`: the editor's "Search and sharing" and
   "Custom code" sections for a page.
 - `packages/contracts/src/redirects.ts`: redirect rules, `parseRedirectCsv`, `matchRedirect`,
   `withQuery`; `site-code.ts`: custom code limits, schemas and `siteCodeMarkers`. `packages/db/src/schema/pages.ts`: `siteRedirects`, the
   code and icon columns on `site_settings`, and `pages.head_code`, `share_image` and `noindex`.
 - `apps/server/src/modules/seo/redirects.ts`, `redirect-routes.ts`; `apps/web/src/features/site/code.ts`.
+- `packages/contracts/src/site-files.ts`: header rules (`headersFor`, `headerNameProblem`,
+  `headerPresets`, `defaultSiteHeaders`) and files (`filePathProblem`, `fileContentType`,
+  `filePresets`); `apps/server/src/modules/seo/site-files.ts` (the store and `siteHeaders`) and
+  `site-files-routes.ts`; `packages/db/src/schema/pages.ts`: `siteFiles`, `site_settings.headers`.
 - `deploy/Caddyfile`, `deploy/server.Dockerfile` (builds and copies `apps/web/dist-ssr`).
 - Public docs: `docs/public/`, `packages/contracts/src/docs.ts`,
   `apps/server/src/modules/docs/service.ts` and `public-routes.ts` (`/api/docs`, the SEO
   source), `apps/web/src/features/docs/`.
 - `apps/server/tests/unit/seo.test.ts`, `unit/redirects.test.ts`,
   `apps/server/tests/integration/site-settings.test.ts`, `integration/site-code-redirects.test.ts`,
-  `apps/web/tests/e2e/site-settings.spec.ts`, `site-code.spec.ts`.
+  `apps/web/tests/e2e/site-settings.spec.ts`, `site-code.spec.ts`; `unit/site-files.test.ts`,
+  `integration/site-files.test.ts`.
 
 ## Change it
 
@@ -398,6 +441,9 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
   server-rendered public pages and the site's own pages in the app, never the app shell, the
   editor or a preview, and its text never goes into the audit log. With the cookie banner on
   opt-in it never reaches the HTML; the browser adds it after a yes.
+- Header rules and files reach the site only: answers marked `X-Render: on` at a site path. A
+  header the site sets itself is never a rule, and an admin file never takes the place of one the
+  site makes.
 - A signed-in screen goes in `appPaths` (shell, `noindex`, disallowed in robots). A public section
   that only needs its slug kept from site pages goes in `reservedPaths` alone, so it still renders
   and gets crawled.
@@ -410,6 +456,10 @@ pnpm --filter @repo/server exec tsx --test tests/unit/seo.test.ts
 
 ```bash
 pnpm --filter @repo/server exec tsx --test tests/unit/redirects.test.ts
+```
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/site-files.test.ts
 ```
 
 ```bash
