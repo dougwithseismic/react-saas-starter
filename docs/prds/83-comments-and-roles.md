@@ -111,3 +111,10 @@ Split 2026-11-30 so each ships on its own:
   in flight on `pagehide`. View mode also refuses image drops and holds Publish and Restore.
 - Not done here: comment tools for agents, and comments on translations and variants.
 - Production (2026-11-30, d7399fd, demo viewer): `GET …/comments`, `/page-comment-people` and presence answer 200; the viewer's `POST …/comments` and presence beat are 403; the editor shows Comment beside Select and the panel's viewer copy. Not fixed: a pin can sit under the floating toolbar (jumping to it scrolls it clear).
+
+**Polish (2026-11-30):** live as 6bed502 (PR #92, no migration). Pins are placed whole inside the
+canvas, clear of the toolbar, the narrow-window comments button and any panel over the canvas
+(`comments/pins.ts`); the card measures the real chrome; opening a thread pushes a history entry and
+Back/Forward onto `?comment=` open it as its link does (`comments/history.ts`). Verified in
+production as the demo viewer: the editor bundle carries the new placement and the comments layer
+sits above the canvas panels; an unknown `?comment=` clears itself.
