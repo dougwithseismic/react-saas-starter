@@ -196,6 +196,7 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 - [ ] PRD 82 — Automations: weekly report, publish notes, site audit
 - [ ] PRD 83 — Comments, presence and a content-editor role
 - [ ] PRD 84 — Step through a page's experiments and their variants on the live site, with the changed blocks highlighted (user ask 2026-11-30; next after 79C and 81A part A)
+- [ ] PRD 85 — The demo account gets a demo organisation and is already an active affiliate with sample referrals, commissions and payouts (user ask 2026-11-30; with PRD 84, ahead of 81B)
 
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
 
