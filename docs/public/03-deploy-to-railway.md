@@ -7,7 +7,7 @@ updated: 2026-11-30
 
 The quickest and recommended way to put the starter live is the one-click Railway template:
 
-**[Deploy on Railway →](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie)**
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie)
 
 It creates the whole production setup with no input: Postgres, the API and a public web service on one private network, with the auth secret generated, migrations run before each release and only the web service exposed. Setting that up by hand is the rest of an afternoon; the template takes 10 to 20 minutes, most of it the first build. Then you make yourself an admin, connect your own repository and add a domain.
 
