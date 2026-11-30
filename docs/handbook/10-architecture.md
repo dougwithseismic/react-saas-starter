@@ -142,7 +142,7 @@ for it in `design-system/components.tsx`.
 3. Add the screen as `apps/web/src/features/admin/<page>.tsx` with a default export.
 4. Register a lazy route under `adminRoute` in `apps/web/src/app/router.tsx`, with
    `validateSearch` from `apps/web/src/features/admin/search.ts` if it has list state.
-5. Add the nav item to `adminSections` in `apps/web/src/features/admin/shell.tsx`.
+5. Add the nav item to its group in `adminGroups` in `apps/web/src/features/admin/nav.ts`.
 6. Add an e2e test in `apps/web/tests/e2e/` with the API stubbed. See [Testing](testing).
 
 ### Add a web route

@@ -2,6 +2,21 @@
 
 ## 2026-11-30
 
+### The admin sidebar is grouped, and site settings has a page for each part · Improved
+- The admin sidebar puts its screens under Site, Growth, Customers and Settings. Click a heading
+  to fold that group away. Your browser remembers what you folded, and a folded group still shows
+  the screen you're on and any agent proposals waiting.
+- Site settings now opens into its own pages instead of one long scroll: General, Custom code,
+  Cookie banner, Languages, Countries, Redirects, Response headers and Files. Old links to a part
+  of the long page still take you to the right one.
+- Try it: Admin → Settings → Site settings.
+
+### Rows in account lists no longer touch the edges · Fixed
+- Signed-in devices, accounts on this browser, passkeys, connected accounts, API tokens and
+  workspace invitations had no space at the sides of each row, so icons and buttons sat on the
+  border. They're inset now.
+- Try it: Account → Sessions.
+
 ### Password-protect a folder and start pages from templates (PRD 80, part H) · New
 - Put one password on a whole folder from its menu in Admin → Pages. Every page in it asks for
   that password, and visitors enter it once to open them all. It never opens pages outside the

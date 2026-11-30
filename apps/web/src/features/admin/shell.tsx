@@ -1,10 +1,13 @@
-import { type AdminOverview, isReadOnly, opensAdmin } from "@repo/contracts";
+import { isReadOnly, opensAdmin } from "@repo/contracts";
 import {
   Badge,
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -14,7 +17,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   PanelRow,
-  PanelSection,
   SidePanel,
   TopBar,
 } from "@repo/ui";
@@ -25,117 +27,54 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  Bell,
-  BookOpen,
-  Bot,
-  Building2,
-  ChartLine,
-  ChevronDown,
-  ClipboardList,
-  CreditCard,
-  FileText,
-  FlaskConical,
-  Globe,
-  Handshake,
-  Images,
-  Inbox,
-  LayoutGrid,
-  ListChecks,
-  MessageCircleQuestion,
-  ScrollText,
-  Users,
-  Webhook,
-} from "lucide-react";
-import { useEffect } from "react";
+import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Loading } from "../../components/query-state";
+import { useHydrated } from "../../lib/ssr";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
+import {
+  type AdminSection,
+  adminFoot,
+  adminGroups,
+  adminSections,
+  currentSection,
+  siteSettingsPages,
+} from "./nav";
 import { overviewOptions } from "./queries";
-
-export const adminSections = [
-  { to: "/admin", label: "Overview", icon: LayoutGrid, count: null },
-  { to: "/admin/setup", label: "Setup", icon: ListChecks, count: null },
-  { to: "/admin/users", label: "Users", icon: Users, count: "users" },
-  {
-    to: "/admin/organisations",
-    label: "Organisations",
-    icon: Building2,
-    count: "organisations",
-  },
-  {
-    to: "/admin/subscriptions",
-    label: "Subscriptions",
-    icon: CreditCard,
-    count: "activeSubscriptions",
-  },
-  { to: "/admin/pages", label: "Pages", icon: FileText, count: "pages" },
-  // Media library (PRD 75)
-  { to: "/admin/media", label: "Media", icon: Images, count: null },
-  { to: "/admin/site", label: "Site settings", icon: Globe, count: null },
-  // Admin alerts (PRD 48)
-  { to: "/admin/alerts", label: "Alerts", icon: Bell, count: null },
-  // Outbound webhooks (PRD 67)
-  {
-    to: "/admin/integrations",
-    label: "Integrations",
-    icon: Webhook,
-    count: null,
-  },
-  // Answers library (PRD 34)
-  {
-    to: "/admin/answers",
-    label: "Answers",
-    icon: MessageCircleQuestion,
-    count: null,
-  },
-  { to: "/admin/analytics", label: "Analytics", icon: ChartLine, count: null },
-  { to: "/admin/audience", label: "Audience", icon: Inbox, count: null },
-  { to: "/admin/forms", label: "Forms", icon: ClipboardList, count: null },
-  {
-    to: "/admin/experiments",
-    label: "Experiments",
-    icon: FlaskConical,
-    count: null,
-  },
-  {
-    to: "/admin/affiliates",
-    label: "Affiliates",
-    icon: Handshake,
-    count: "affiliates",
-  },
-  { to: "/admin/docs", label: "Docs", icon: BookOpen, count: null },
-  // Only shown while proposals wait for a decision.
-  {
-    to: "/admin/agents",
-    label: "Agents",
-    icon: Bot,
-    count: "pendingProposals",
-  },
-  { to: "/admin/audit", label: "Audit", icon: ScrollText, count: null },
-] as const satisfies readonly {
-  to: string;
-  label: string;
-  icon: unknown;
-  count: keyof AdminOverview | null;
-}[];
-
-function currentSection(pathname: string) {
-  return (
-    [...adminSections]
-      .reverse()
-      .find(
-        (section) =>
-          pathname === section.to || pathname.startsWith(`${section.to}/`),
-      ) ?? adminSections[0]
-  );
-}
 
 // Framer's mode menu (Canvas, CMS, …), here switching admin sections.
 function ModeMenu({ label }: { label: string }) {
   const navigate = useNavigate();
   const ui = useUiStore();
+  const item = (section: AdminSection) => {
+    if (section.to === "/admin/site")
+      return (
+        <DropdownMenuSub key={section.to}>
+          <DropdownMenuSubTrigger>{section.label}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {siteSettingsPages.map((page) => (
+              <DropdownMenuItem
+                key={page.to}
+                onSelect={() => void navigate({ to: page.to })}
+              >
+                {page.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      );
+    const index = adminSections.indexOf(section);
+    return (
+      <DropdownMenuItem
+        key={section.to}
+        onSelect={() => void navigate({ to: section.to })}
+      >
+        {section.label}
+        {index < 9 && <DropdownMenuShortcut>⌥{index + 1}</DropdownMenuShortcut>}
+      </DropdownMenuItem>
+    );
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -145,17 +84,17 @@ function ModeMenu({ label }: { label: string }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-55">
-        {adminSections.map((section, index) => (
-          <DropdownMenuItem
-            key={section.to}
-            onSelect={() => void navigate({ to: section.to })}
-          >
-            {section.label}
-            {index < 9 && (
-              <DropdownMenuShortcut>⌥{index + 1}</DropdownMenuShortcut>
+        {adminGroups.map((group) => (
+          <DropdownMenuGroup key={group.label ?? "top"}>
+            {group.label && <DropdownMenuSeparator />}
+            {group.label && (
+              <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
             )}
-          </DropdownMenuItem>
+            {group.sections.map(item)}
+          </DropdownMenuGroup>
         ))}
+        <DropdownMenuSeparator />
+        {adminFoot.map(item)}
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Theme</DropdownMenuSubTrigger>
@@ -228,10 +167,182 @@ function TourLink() {
   );
 }
 
+/** A section's count, or a warning while agents' proposals wait. */
+function SectionCount({ section }: { section: AdminSection }) {
+  const overview = useQuery(overviewOptions);
+  const value = section.count ? overview.data?.[section.count] : null;
+  const waiting = section.count === "pendingProposals";
+  if (value == null || (waiting && !value)) return null;
+  return (
+    <Badge
+      variant={waiting ? "warning" : "count"}
+      className={waiting ? undefined : "text-muted-foreground"}
+    >
+      {value}
+    </Badge>
+  );
+}
+
+function SectionRow({
+  section,
+  active,
+  ...expand
+}: {
+  section: AdminSection;
+  active: boolean;
+  expandable?: boolean;
+  expanded?: boolean;
+  onToggle?: () => void;
+}) {
+  const Icon = section.icon;
+  return (
+    <PanelRow
+      asChild
+      active={active}
+      icon={<Icon />}
+      label={section.label}
+      trailing={<SectionCount section={section} />}
+      {...expand}
+    >
+      <Link to={section.to} aria-current={active ? "page" : undefined} />
+    </PanelRow>
+  );
+}
+
+/** Site settings, opened into its pages while one of them is showing. */
+function SiteSettingsRow({
+  section,
+  pathname,
+  current,
+}: {
+  section: AdminSection;
+  pathname: string;
+  current: boolean;
+}) {
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  // Arriving at or leaving site settings resets a manual open or close.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival
+  useEffect(() => setToggled(null), [current]);
+  const open = toggled ?? current;
+  return (
+    <>
+      <SectionRow
+        section={section}
+        active={current && !open}
+        expandable
+        expanded={open}
+        onToggle={() => setToggled(!open)}
+      />
+      {open &&
+        siteSettingsPages.map((page) => (
+          <PanelRow
+            key={page.to}
+            asChild
+            depth={1}
+            active={pathname === page.to}
+            label={page.label}
+          >
+            <Link
+              to={page.to}
+              aria-current={pathname === page.to ? "page" : undefined}
+            />
+          </PanelRow>
+        ))}
+    </>
+  );
+}
+
+/**
+ * The admin sidebar: sections in groups that fold away (remembered in this
+ * browser), Docs and the way back at the foot. A folded group still shows
+ * the section you're in, and a waiting count.
+ */
+function AdminNav({
+  pathname,
+  active,
+}: {
+  pathname: string;
+  active: AdminSection;
+}) {
+  // Folds live in this browser, so the server's HTML draws every group open.
+  const hydrated = useHydrated();
+  const stored = useUiStore((state) => state.adminFolded);
+  const folded = hydrated ? stored : [];
+  const toggle = useUiStore((state) => state.toggleAdminGroup);
+  const row = (section: AdminSection) =>
+    section.to === "/admin/site" ? (
+      <SiteSettingsRow
+        key={section.to}
+        section={section}
+        pathname={pathname}
+        current={active === section}
+      />
+    ) : (
+      <SectionRow
+        key={section.to}
+        section={section}
+        active={active === section}
+      />
+    );
+  return (
+    <>
+      <nav aria-label="Admin sections" className="grid pb-2.5">
+        {adminGroups.map((group) => {
+          const sections: readonly AdminSection[] = group.sections;
+          if (!group.label)
+            return <div key={sections[0]?.to}>{sections.map(row)}</div>;
+          const label = group.label;
+          const open = !folded.includes(label);
+          const id = `admin-group-${label.toLowerCase()}`;
+          const shown = open
+            ? sections
+            : sections.filter((section) => section === active);
+          const waiting = open
+            ? undefined
+            : sections.find(
+                (section) =>
+                  section.count === "pendingProposals" && section !== active,
+              );
+          return (
+            <div key={label} className="grid pt-3">
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={id}
+                onClick={() => toggle(label)}
+                className="flex h-7 items-center gap-1.5 rounded-md pr-2.5 pl-1.25 font-[550] text-(--fr-text-muted) text-[11px] outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="flex-1 text-left">{label}</span>
+                {waiting && <SectionCount section={waiting} />}
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    "size-2.5 transition-transform duration-(--duration-fast)",
+                    open && "rotate-90",
+                  )}
+                  strokeWidth={2.5}
+                />
+              </button>
+              <div id={id} className="grid">
+                {shown.map(row)}
+              </div>
+            </div>
+          );
+        })}
+      </nav>
+      <div className="mt-auto grid border-border border-t py-2.5">
+        {adminFoot.map(row)}
+        <PanelRow asChild icon={<ArrowLeft />} label="Back to the app">
+          <Link to="/account" />
+        </PanelRow>
+      </div>
+    </>
+  );
+}
+
 export function AdminShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
-  const overview = useQuery(overviewOptions);
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const section = currentSection(pathname);
@@ -282,50 +393,7 @@ export function AdminShell() {
       )}
       <div className="flex min-h-0 flex-1">
         <SidePanel className="pt-2.5 max-[809px]:hidden" aria-label="Admin">
-          <PanelSection
-            title="Manage"
-            className="[&>div:first-child]:border-t-0"
-          >
-            <nav aria-label="Admin sections" className="grid">
-              {adminSections.map((item) => {
-                const Icon = item.icon;
-                const value = item.count ? overview.data?.[item.count] : null;
-                const waiting = item.count === "pendingProposals";
-                const count = waiting && !value ? null : value;
-                return (
-                  <PanelRow
-                    key={item.to}
-                    asChild
-                    active={item.to === section.to}
-                    icon={<Icon />}
-                    label={item.label}
-                    trailing={
-                      count != null ? (
-                        <Badge
-                          variant={waiting ? "warning" : "count"}
-                          className={
-                            waiting ? undefined : "text-muted-foreground"
-                          }
-                        >
-                          {count}
-                        </Badge>
-                      ) : undefined
-                    }
-                  >
-                    <Link
-                      to={item.to}
-                      aria-current={item.to === section.to ? "page" : undefined}
-                    />
-                  </PanelRow>
-                );
-              })}
-            </nav>
-          </PanelSection>
-          <PanelSection title="Account">
-            <PanelRow asChild icon={<ArrowLeft />} label="Back to the app">
-              <Link to="/account" />
-            </PanelRow>
-          </PanelSection>
+          <AdminNav pathname={pathname} active={section} />
         </SidePanel>
         <main id="main-content" className="flex min-w-0 flex-1 flex-col">
           <Outlet />

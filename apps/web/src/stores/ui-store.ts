@@ -24,6 +24,8 @@ type UiState = {
    * The tour's place itself lives in the URL.
    */
   tourResume: TourStep | null;
+  /** Admin sidebar groups this browser has folded away, by label. */
+  adminFolded: string[];
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
@@ -32,6 +34,7 @@ type UiState = {
   hideChecklist: (userId: string) => void;
   setSiteLanguage: (language: string | null) => void;
   setTourResume: (step: TourStep | null) => void;
+  toggleAdminGroup: (label: string) => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -43,6 +46,7 @@ export const useUiStore = create<UiState>()(
       checklistHidden: [],
       siteLanguage: null,
       tourResume: null,
+      adminFolded: [],
       setTheme: (theme) => set({ theme }),
       toggleNavigation: () =>
         set((state) => ({ navigationOpen: !state.navigationOpen })),
@@ -66,6 +70,12 @@ export const useUiStore = create<UiState>()(
         set((state) =>
           state.tourResume === step ? state : { tourResume: step },
         ),
+      toggleAdminGroup: (label) =>
+        set((state) => ({
+          adminFolded: state.adminFolded.includes(label)
+            ? state.adminFolded.filter((folded) => folded !== label)
+            : [...state.adminFolded, label],
+        })),
     }),
     {
       name: "ui-preferences",
@@ -75,6 +85,7 @@ export const useUiStore = create<UiState>()(
         checklistHidden: state.checklistHidden,
         siteLanguage: state.siteLanguage,
         tourResume: state.tourResume,
+        adminFolded: state.adminFolded,
       }),
     },
   ),

@@ -1,8 +1,9 @@
 /*
- * Admin → Site settings (PRD 33): the site's name and summary, how its links
- * look when shared, what search engines are told, the languages it's served
- * in (PRD 54), custom code and redirects (PRD 80), the cookie banner (PRD 80,
- * part D), and the old addresses of renamed pages.
+ * Admin → Site settings (PRD 33), one page per part: General (the site's
+ * name and summary, how its links look when shared, what search engines are
+ * told), the languages it's served in (PRD 54), custom code and redirects
+ * (PRD 80), the cookie banner (PRD 80, part D), countries, headers and files,
+ * and the old addresses of renamed pages beside the redirects.
  */
 import {
   type SiteSettings,
@@ -20,12 +21,20 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Images } from "lucide-react";
-import { type CSSProperties, useId, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { formatDate } from "../billing/copy";
 import { MediaPicker } from "../media/picker";
+import { siteSettingsPages } from "./nav";
 import { siteSettingsOptions } from "./queries";
 import { CodeCard } from "./site-code";
 import { CookieBannerCard } from "./site-consent";
@@ -379,32 +388,63 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
     </form>
   );
 }
-export default function AdminSiteSettingsPage() {
+function General() {
   const settings = useQuery(siteSettingsOptions);
+  if (settings.isPending) return <Loading />;
+  if (settings.isError)
+    return (
+      <QueryError error={settings.error} retry={() => settings.refetch()} />
+    );
   return (
-    <div className="flex-1 overflow-y-auto">
+    <SettingsForm
+      key={settings.data.updatedAt ?? "defaults"}
+      saved={settings.data}
+    />
+  );
+}
+
+const parts: Record<(typeof siteSettingsPages)[number]["to"], ReactNode> = {
+  "/admin/site": <General />,
+  "/admin/site/code": <CodeCard />,
+  "/admin/site/cookies": <CookieBannerCard />,
+  "/admin/site/languages": <LanguagesCard />,
+  "/admin/site/countries": <CountryCard />,
+  "/admin/site/redirects": (
+    <>
+      <RedirectsCard />
+      <RenamedPagesCard />
+    </>
+  ),
+  "/admin/site/headers": <HeadersCard />,
+  "/admin/site/files": <FilesCard />,
+};
+
+export default function AdminSiteSettingsPage() {
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const page =
+    siteSettingsPages.find((each) => each.to === pathname) ??
+    siteSettingsPages[0];
+  // Links from when site settings was one long page (/admin/site#redirects)
+  // land on that part's own page.
+  const moved = page.hash
+    ? undefined
+    : siteSettingsPages.find((each) => each.hash && each.hash === hash);
+  useEffect(() => {
+    if (moved) void navigate({ to: moved.to, replace: true });
+  }, [moved, navigate]);
+  return (
+    <div key={page.to} className="flex-1 overflow-y-auto">
       <SettingsPage
         title="Site settings"
-        description="How your public site introduces itself to search engines, AI assistants and the people your links are shared with."
+        description={
+          page.hash
+            ? undefined
+            : "How your public site introduces itself to search engines, AI assistants and the people your links are shared with."
+        }
       >
-        {settings.isPending ? (
-          <Loading />
-        ) : settings.isError ? (
-          <QueryError error={settings.error} retry={() => settings.refetch()} />
-        ) : (
-          <SettingsForm
-            key={settings.data.updatedAt ?? "defaults"}
-            saved={settings.data}
-          />
-        )}
-        <CodeCard />
-        <CookieBannerCard />
-        <LanguagesCard />
-        <CountryCard />
-        <RedirectsCard />
-        <RenamedPagesCard />
-        <HeadersCard />
-        <FilesCard />
+        {moved ? <Loading /> : parts[page.to]}
       </SettingsPage>
     </div>
   );

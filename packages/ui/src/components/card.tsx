@@ -91,7 +91,11 @@ export function CardFooter({
   );
 }
 
-/** A line with a label, a value and room for an action, inside a card. */
+/**
+ * A line with a label, a value and room for an action, in a bordered list or
+ * a card without padding. It brings its own inset, so its content never
+ * touches the list's edge.
+ */
 export function ListRow({
   leading,
   title,
@@ -109,7 +113,7 @@ export function ListRow({
     <div
       data-slot="list-row"
       className={cn(
-        "flex min-h-13 flex-wrap items-center gap-3 border-(--fr-card-border) border-b py-2.5 last:border-b-0 sm:flex-nowrap",
+        "flex min-h-13 flex-wrap items-center gap-3 border-(--fr-card-border) border-b px-3 py-2.5 last:border-b-0 sm:flex-nowrap",
         className,
       )}
     >

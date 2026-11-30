@@ -291,12 +291,25 @@ and `pageSize` (1 to 100, default 50). Search uses `ilike` with LIKE wildcards e
 Drizzle renders unqualified columns in single-table selects.
 
 **The shell.** `AdminShell` draws a Framer-style top bar, a left panel of sections, and the
-current page in an `<Outlet />`. The sections come from `adminSections` in `shell.tsx`. Each
-has `to`, `label`, a Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or
-`null`). ⌥ plus the section's position (⌥1 Overview, ⌥2 Users, and so on) switches to the
-first nine sections; Audit is last. The
-mode menu at the top left also switches section and sets the theme (stored in the Zustand
-`ui-store`). The left panel hides below 810px.
+current page in an `<Outlet />`. The sections come from `adminGroups` in
+`apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
+Media, Forms, Answers, Experiments), Growth (Analytics, Audience, Affiliates), Customers (Users,
+Organisations, Subscriptions) and Settings (Site settings, Integrations, Alerts, Agents, Audit),
+with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
+Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
+heading folds it away; the folded labels are a UI preference in the Zustand `ui-store`
+(`adminFolded`), and a folded group still shows the section you're in and Agents' waiting
+count on its heading. ⌥ plus the section's position in `adminSections` (the groups flattened:
+⌥1 Overview, ⌥2 Setup, ⌥3 Pages, and so on) switches to the first nine. The mode menu at the
+top left lists the same groups, opens Site settings into its pages and sets the theme. The left
+panel hides below 810px, where the mode menu is the way round.
+
+**Site settings pages.** Site settings is one page per part, listed in `siteSettingsPages` in
+`nav.ts`: General (`/admin/site`), Custom code, Cookie banner, Languages, Countries, Redirects
+(with renamed pages), Response headers and Files (`/admin/site/<part>`). The sidebar opens Site
+settings into these while one is showing. One component (`site-settings.tsx`) draws them all
+from the path, and an old one-page link (`/admin/site#redirects`) replaces itself with the part's
+page.
 
 **List pages.** Users, Organisations and Subscriptions share the parts in
 `features/admin/list.tsx`:
@@ -413,7 +426,8 @@ wrapped in `AdminGate`.
 - `packages/db/src/schema/auth.ts`: the `user` table with `role`.
 - `packages/db/drizzle/0003_admin-role.sql`: the migration that adds `role`.
 - `apps/web/src/app/router.tsx`: `adminRoute` and its children, lazy imports, `validateSearch`.
-- `apps/web/src/features/admin/shell.tsx`: `adminSections`, `AdminShell`, `AdminGate`, `AdminRefusal`.
+- `apps/web/src/features/admin/nav.ts`: `adminGroups`, `adminFoot`, `adminSections`, `currentSection`, `siteSettingsPages`.
+- `apps/web/src/features/admin/shell.tsx`: `AdminShell` (sidebar, mode menu), `AdminGate`, `AdminRefusal`.
 - `apps/web/src/features/admin/list.tsx`: toolbar, pager, rows, inspector.
 - `apps/web/src/features/admin/search.ts`: URL search schemas.
 - `apps/web/src/features/admin/queries.ts`: TanStack Query options and `adminKey`.
@@ -446,8 +460,8 @@ wrapped in `AdminGate`.
 6. In `apps/web/src/app/router.tsx`, add a `lazy(() => import("../features/admin/<name>"))`,
    a `createRoute({ getParentRoute: () => adminRoute, path: "<name>", component, validateSearch: (search) => adminListSearch.parse(search) })`,
    and add it to `adminRoute.addChildren([...])`.
-7. Add an entry to `adminSections` in `apps/web/src/features/admin/shell.tsx`. Set `count` to a
-   key of `AdminOverview`, or `null`. The ⌥ shortcuts follow the array order.
+7. Add an entry to the right group in `adminGroups` in `apps/web/src/features/admin/nav.ts`. Set
+   `count` to a key of `AdminOverview`, or `null`. The ⌥ shortcuts follow the flattened order.
 8. If the page adds writes, give each an audit rule (below).
 9. Add 401 and 403 checks for the new route to `apps/server/tests/integration/admin.test.ts`,
    and an e2e test with the API stubbed in `apps/web/tests/e2e/admin.spec.ts`. Admins in

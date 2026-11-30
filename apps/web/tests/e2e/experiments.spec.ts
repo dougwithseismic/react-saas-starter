@@ -1903,7 +1903,7 @@ test("results by country explain how to start when no header is named", async ({
   const audience = page.getByRole("region", { name: "By audience" });
   await expect(audience).toContainText("Countries aren't recorded yet.");
   await audience.getByRole("link", { name: "Site settings" }).click();
-  await expect(page).toHaveURL(/\/admin\/site#countries/);
+  await expect(page).toHaveURL(/\/admin\/site\/countries$/);
 });
 
 test("a visitor in an audience sees its content on first load", async ({

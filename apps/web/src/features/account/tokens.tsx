@@ -317,7 +317,7 @@ export function TokensTab({ userId }: { userId: string }) {
           ) : (
             <ul
               aria-label="Your tokens"
-              className="divide-y divide-(--fr-card-border) rounded-lg border border-(--fr-card-border) px-3"
+              className="divide-y divide-(--fr-card-border) rounded-lg border border-(--fr-card-border)"
             >
               {list.map((token) => {
                 const expiresAt = token.expiresAt

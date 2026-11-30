@@ -248,8 +248,7 @@ export function ShowToCountry({ experiment }: { experiment: Experiment }) {
           <span>
             No visitor matches until your host's country header is named in{" "}
             <Link
-              to="/admin/site"
-              hash="countries"
+              to="/admin/site/countries"
               className="text-tint hover:underline"
             >
               Site settings

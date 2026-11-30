@@ -75,6 +75,63 @@ test("someone who isn't an admin is told so", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("the admin sidebar groups its sections, folds a group away and opens site settings into its pages", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The sidebar shows on wide screens; phones switch sections from the menu",
+  );
+  await signedIn(page, "admin");
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({ json: { ...overview, pendingProposals: 2 } }),
+  );
+  await page.route("**/api/admin/site/redirects*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route(
+    (url) => url.pathname.startsWith("/api/admin/site/redirect-rules"),
+    (route) => route.fulfill({ json: { redirects: [] } }),
+  );
+  await page.goto("/admin/site/redirects");
+
+  const nav = page.getByRole("navigation", { name: "Admin sections" });
+  for (const group of ["Site", "Growth", "Customers", "Settings"])
+    await expect(nav.getByRole("button", { name: group })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  // Site settings is open into its pages, with the one showing marked.
+  await expect(nav.getByRole("link", { name: "Redirects" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Renamed pages" }),
+  ).toBeVisible();
+  await nav.getByRole("link", { name: "Custom code" }).click();
+  await expect(page).toHaveURL(/\/admin\/site\/code$/);
+  if (testInfo.project.name === "desktop")
+    await page.screenshot({ path: testInfo.outputPath("admin-sidebar.png") });
+
+  // A folded group keeps the section you're in and says what's waiting.
+  const settings = nav.getByRole("button", { name: /^Settings/ });
+  await settings.click();
+  await expect(settings).toHaveAttribute("aria-expanded", "false");
+  await expect(settings).toContainText("2");
+  await expect(nav.getByRole("link", { name: "Integrations" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Site settings" })).toBeVisible();
+  await nav.getByRole("button", { name: "Customers" }).click();
+  await expect(nav.getByRole("link", { name: /^Users/ })).toHaveCount(0);
+
+  // This browser remembers what it folded.
+  await page.reload();
+  await expect(settings).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.getByRole("link", { name: /^Users/ })).toHaveCount(0);
+  await nav.getByRole("button", { name: "Customers" }).click();
+  await expect(nav.getByRole("link", { name: /^Users/ })).toBeVisible();
+});
+
 test("an admin searches users and changes a role", async ({ page }) => {
   await signedIn(page, "admin");
   await page.route("**/api/admin/analytics/first-touch*", (route) =>

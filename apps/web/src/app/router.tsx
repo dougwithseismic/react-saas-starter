@@ -641,6 +641,42 @@ const adminSite = createRoute({
   path: "site",
   component: AdminSiteSettingsPage,
 });
+// Each part of site settings is its own page; one component draws them all.
+const adminSiteCode = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/code",
+  component: AdminSiteSettingsPage,
+});
+const adminSiteCookies = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/cookies",
+  component: AdminSiteSettingsPage,
+});
+const adminSiteLanguages = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/languages",
+  component: AdminSiteSettingsPage,
+});
+const adminSiteCountries = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/countries",
+  component: AdminSiteSettingsPage,
+});
+const adminSiteRedirects = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/redirects",
+  component: AdminSiteSettingsPage,
+});
+const adminSiteHeaders = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/headers",
+  component: AdminSiteSettingsPage,
+});
+const adminSiteFiles = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/files",
+  component: AdminSiteSettingsPage,
+});
 const adminAnalytics = createRoute({
   getParentRoute: () => adminRoute,
   path: "analytics",
@@ -945,6 +981,13 @@ const routeTree = root.addChildren([
     adminAlerts,
     adminIntegrations,
     adminSite,
+    adminSiteCode,
+    adminSiteCookies,
+    adminSiteLanguages,
+    adminSiteCountries,
+    adminSiteRedirects,
+    adminSiteHeaders,
+    adminSiteFiles,
     adminAnswers,
     adminAudience,
     adminForms,
