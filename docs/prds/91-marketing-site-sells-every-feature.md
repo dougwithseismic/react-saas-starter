@@ -146,6 +146,8 @@ A buyer reading the site can't tell what the product does.
 
 **In production (2026-11-30):** merged as #100 (2fab052), server and web deployed 22:15Z. `site-patch` dry run then `--apply` over `railway ssh`: 0 added, 34 replaced, 3 drafted (home: Build/Grow/Run bands; pricing: billing clip; integrations/slack: webhooks clip; each had been edited by an admin, so they wait for a person to publish), 4 up to date, 0 left alone; the re-run found 38 up to date and 3 left alone (unpublished changes). `/features` serves all 34 features; every checked page answers 200.
 
+The user then chose the template's copy over their edits ("we can ditch my changes completely"): `site-patch --replace home --replace pricing --replace integrations/slack` (#101, 60c0b3d), dry run then `--apply`, replaced those three; their old copies stay in page history. The re-run finds all 41 template pages up to date. Home serves the new hero ("Everything around your SaaS / in one repo / you own"), the 20 feature chips and the Build, Grow and Run bands.
+
 - **Catalogue:** 34 features in `feature-catalogue.ts`, plus the montage (35 clip keys). Leads
   are marked *.
   - Build (14): Page editor*, Forms*, Overlays, Media library, Videos, maps, tabs and
