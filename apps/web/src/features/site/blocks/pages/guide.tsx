@@ -3,15 +3,15 @@
  * band ("Guides" and the guide's tag as the breadcrumb, then the title with
  * the project's mark), then a 1060px column on white: the image on 8px
  * corners, settling from 1.3 as it comes into view, and the sections, each
- * a Tanker heading over grey paragraphs, an optional numbered list in
- * Tanker and an optional pair of images, then the figures as pastel cards
- * three to a row (one below 768).
+ * a Tanker heading over grey paragraphs, an optional button, an optional
+ * numbered list in Tanker and an optional pair of images, then the figures
+ * as pastel cards three to a row (one below 768).
  *
  * The earlier design's call-to-action card (cta, icons) is no longer drawn;
  * the props stay so saved pages still open.
  */
 import type { Tone } from "../../kit/brand";
-import { EImage, EText, Reveal, useEditing } from "../../kit/editable";
+import { EImage, ELink, EText, Reveal, useEditing } from "../../kit/editable";
 import { defineBlock } from "../../kit/ui";
 import {
   checksField,
@@ -35,6 +35,7 @@ export type CaseStudyProps = {
     title?: string;
     paragraphs?: { text?: string }[];
     steps?: { text?: string }[];
+    link?: Link;
     images?: { image?: Image }[];
   }[];
   stats?: { value?: string; text?: string }[];
@@ -85,6 +86,13 @@ function CaseStudyView({ tag, parts = [], stats = [] }: CaseStudyProps) {
                   />
                 ))}
               </div>
+              {(part.link?.label || part.link?.href) && (
+                <ELink
+                  path={`parts.${i}.link`}
+                  variant="accent"
+                  className="pages-hero-btn mt-6"
+                />
+              )}
               {(part.steps ?? []).length > 0 && (
                 <ol>
                   {(part.steps ?? []).map((_, j) => (
@@ -165,6 +173,7 @@ export const CaseStudy = defineBlock(CaseStudyView, {
         { type: "text", key: "title", label: "Heading" },
         paragraphsField(),
         checksField("steps", "Numbered steps"),
+        { type: "link", key: "link", label: "Button" },
         {
           type: "list",
           key: "images",

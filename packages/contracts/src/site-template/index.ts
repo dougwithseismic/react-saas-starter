@@ -15,7 +15,7 @@ export {
   articleStarter,
 } from "./pages/articles.js";
 export { presets } from "./presets/index.js";
-export { sitemap } from "./sitemap.js";
+export { railwayTemplate, sitemap } from "./sitemap.js";
 
 /** Every page of the site template, with its node tree built. */
 export const siteTemplate: TemplatePage[] = [

@@ -63,3 +63,10 @@ export const sitemap = {
   signUp: "/sign-up",
   signIn: "/sign-in",
 } as const;
+
+/**
+ * The starter's one-click Railway template. The link carries the starter's
+ * Railway referral code, as the deploy docs say.
+ */
+export const railwayTemplate =
+  "https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie";

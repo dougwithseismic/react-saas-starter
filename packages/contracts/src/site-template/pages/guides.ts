@@ -5,7 +5,7 @@ import { templateDownload } from "../../audience.js";
 import { pageLimits } from "../../pages.js";
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
-import { sitemap } from "../sitemap.js";
+import { railwayTemplate, sitemap } from "../sitemap.js";
 import { articleGuideCards } from "./articles.js";
 import { facts, img } from "./common.js";
 
@@ -28,6 +28,8 @@ type Part = {
   title: string;
   paragraphs: string[];
   steps?: string[];
+  /** A button under the paragraphs. */
+  link?: { label: string; href: string };
   images?: ReturnType<typeof img>[];
 };
 type Guide = {
@@ -57,6 +59,7 @@ function guidePage(guide: Guide): TemplatePage {
             title: part.title,
             paragraphs: texts(...part.paragraphs),
             steps: texts(...(part.steps ?? [])),
+            ...(part.link ? { link: part.link } : {}),
             images: (part.images ?? []).map((image) => ({ image })),
           })),
           stats: guide.stats,
@@ -211,10 +214,11 @@ const guides: Guide[] = [
       {
         title: "Deploy",
         paragraphs: [
-          "Press the deploy button in the README. Railway generates the auth secret, points the API at the database and gives the web service a domain. The API runs its migrations as a pre-deploy step, so the database is up to date before it starts.",
+          "Press Deploy on Railway: it's the quickest and recommended way. Railway generates the auth secret, points the API at the database and gives the web service a domain. The API runs its migrations as a pre-deploy step, so the database is up to date before it starts.",
         ],
+        link: { label: "Deploy on Railway", href: railwayTemplate },
         steps: [
-          "Deploy the template from the README",
+          "Press Deploy on Railway, then Deploy",
           "Wait for the server to log that it started",
           "Open /health/ready on your domain",
           "Sign up and create an organisation",
