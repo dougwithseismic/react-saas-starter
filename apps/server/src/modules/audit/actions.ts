@@ -257,6 +257,38 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/redirects",
     action: "site.redirect_removed",
   },
+  // Custom code and redirects (PRD 80). Code is recorded as changed, never
+  // kept: it can hold a pixel's or a widget's key.
+  {
+    method: "PUT",
+    path: "/api/admin/site/code",
+    action: "site.code_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/site/redirect-rules",
+    action: "site.redirect_added",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/site/redirect-rules/import",
+    action: "site.redirects_imported",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/site/redirect-rules/delete",
+    action: "site.redirects_deleted",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/site/redirect-rules/{id}",
+    action: "site.redirect_updated",
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/site/redirect-rules/{id}",
+    action: "site.redirect_deleted",
+  },
   // Localised pages (PRD 54). The language is in the path.
   {
     method: "PUT",
@@ -871,6 +903,8 @@ export function matchRule(
 
 // A webhook address carries its own credential (Slack's does), so it goes too.
 const secret = /password|token|secret|payout_?details|webhook_?url/i;
+// Custom code (PRD 80) can carry a pixel's or a widget's key: noted only.
+const noted = /^(headCode|bodyEndCode)$/;
 const maxString = 200;
 const maxJson = 500;
 
@@ -884,7 +918,8 @@ export function summarizeBody(body: unknown): Record<string, unknown> {
   const summary: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
     if (secret.test(key)) continue;
-    if (typeof value === "string")
+    if (noted.test(key)) summary[key] = "(changed)";
+    else if (typeof value === "string")
       summary[key] =
         value.length > maxString ? `${value.slice(0, maxString)}…` : value;
     else if (

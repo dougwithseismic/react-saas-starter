@@ -161,6 +161,7 @@ import { billingSearch } from "../features/billing/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { formSearch, newFormSearch } from "../features/forms/search";
+import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
 import { loadSite } from "../features/site/queries";
 import { presentSearch } from "../features/tools/params";
@@ -292,6 +293,8 @@ function Protected() {
 }
 const root = createRootRoute({
   component: Root,
+  // Custom code from the live site never runs in the app (PRD 80).
+  beforeLoad: ({ location }) => leaveSiteCode(location),
   // Any screen can carry the demo tour's step (PRD 56).
   validateSearch: (search) => tourSearch.parse(search),
   head: () => ({

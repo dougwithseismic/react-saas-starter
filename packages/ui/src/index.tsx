@@ -75,6 +75,7 @@ export function ConfirmAction({
   onConfirm,
   disabled = false,
   confirmLabel = "Confirm",
+  size,
 }: {
   title: string;
   description: string;
@@ -82,11 +83,13 @@ export function ConfirmAction({
   onConfirm: () => void;
   disabled?: boolean;
   confirmLabel?: string;
+  /** The trigger's size: "sm" sits in a toolbar of small buttons. */
+  size?: "default" | "sm";
 }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="danger" disabled={disabled}>
+        <Button variant="danger" size={size} disabled={disabled}>
           {children}
         </Button>
       </AlertDialogTrigger>

@@ -5,6 +5,7 @@
  */
 import {
   defaultSiteLanguages,
+  type SiteCodeInput,
   type SiteCountryInput,
   type SiteLanguagesInput,
   type SiteSettingsInput,
@@ -25,6 +26,8 @@ export type StoredSettings = SiteSettingsInput &
   SiteLanguagesInput & {
     /** Country targeting (PRD 61): the proxy's country header, or empty. */
     countryHeader: string;
+    /** Custom code (PRD 80) for every live page's head and body end. */
+    code: SiteCodeInput;
     updatedAt: Date | null;
   };
 
@@ -52,6 +55,7 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
         ...empty,
         ...defaultSiteLanguages,
         countryHeader: "",
+        code: { headCode: "", bodyEndCode: "" },
         updatedAt: null,
       };
     return {
@@ -62,6 +66,7 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       googleVerification: row.googleVerification,
       ...knownLanguages(row),
       countryHeader: row.countryHeader,
+      code: { headCode: row.headCode, bodyEndCode: row.bodyEndCode },
       updatedAt: row.updatedAt,
     };
   }
@@ -92,6 +97,16 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
         updatedBy: actorId,
         updatedAt: new Date(),
       };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** The custom code (PRD 80); the other settings are left alone. */
+    async saveCode(actorId: string, input: SiteCodeInput) {
+      const values = { ...input, updatedBy: actorId, updatedAt: new Date() };
       await db
         .insert(table)
         .values({ id: rowId, ...values })

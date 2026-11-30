@@ -9,7 +9,12 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { type Head, headHtml } from "@repo/contracts";
+import {
+  type Head,
+  headHtml,
+  type SiteCodeInput,
+  siteCodeMarkers,
+} from "@repo/contracts";
 import type { Logger } from "../../lib/logger.js";
 
 /** What the web bundle's `render` returns (see entry-server.tsx). */
@@ -22,6 +27,8 @@ export type RenderResult = {
   holdMain: boolean;
   /** The page's language tag for `<html lang>` (PRD 54). */
   lang?: string;
+  /** The site page's own head code (PRD 80), as published. */
+  pageHead?: string;
 };
 export type RenderFunction = (input: {
   url: string;
@@ -43,6 +50,8 @@ type Options = {
   logger?: Pick<Logger, "error" | "warn">;
   load?: typeof fetch;
   now?: () => number;
+  /** The site's custom code (PRD 80), for every rendered public page. */
+  siteCode?: () => Promise<SiteCodeInput>;
 };
 
 const templateTtl = 10_000;
@@ -109,7 +118,15 @@ function withoutDefaultHead(html: string) {
     .replace(/<meta name="description"[^>]*>/, "");
 }
 
-export function composePage(template: Template, result: RenderResult) {
+/** Custom code between comments, so the browser can find it again. */
+const marked = (name: string, html: string | undefined) =>
+  html ? `<!--${name}-->${html}<!--/${name}-->` : "";
+
+export function composePage(
+  template: Template,
+  result: RenderResult,
+  code?: SiteCodeInput,
+) {
   const links = template.css
     .filter((href) => !template.html.includes(href))
     .map((href) => `<link rel="stylesheet" crossorigin href="${href}">`)
@@ -118,7 +135,10 @@ export function composePage(template: Template, result: RenderResult) {
     headHtml(result.head) +
     links +
     (result.css ? `<style data-layers-ssr>${result.css}</style>` : "") +
-    (result.holdMain ? holdStyle : "");
+    (result.holdMain ? holdStyle : "") +
+    // Custom code last, so it can rely on what the page already has.
+    marked(siteCodeMarkers.siteHead, code?.headCode) +
+    marked(siteCodeMarkers.pageHead, result.pageHead);
   const root = `<div id="root" data-ssr${result.holdMain ? " data-ssr-hold" : ""}>${result.html}</div>`;
   // The page's own language (PRD 54); tags are letters, digits and hyphens.
   // The template's own stays in data-template-lang, for the app's pages
@@ -144,7 +164,7 @@ export function composePage(template: Template, result: RenderResult) {
     .replace(
       "</body>",
       () =>
-        `<script id="__SSR__" type="application/json">${json(result.state)}</script></body>`,
+        `<script id="__SSR__" type="application/json">${json(result.state)}</script>${marked(siteCodeMarkers.siteBodyEnd, code?.bodyEndCode)}</body>`,
     );
 }
 
@@ -237,14 +257,17 @@ export function createRenderer(options: Options) {
       const render = await renderer();
       if (!render) return { status: 200, html: composeShell(value, false) };
       try {
-        const result = await render({
-          url,
-          origin: options.origin,
-          fetch: (path) => options.fetchApi(path),
-        });
+        const [result, code] = await Promise.all([
+          render({
+            url,
+            origin: options.origin,
+            fetch: (path) => options.fetchApi(path),
+          }),
+          options.siteCode?.(),
+        ]);
         const page = {
           status: result.status,
-          html: composePage(value, result),
+          html: composePage(value, result, code),
         };
         // Only plain addresses are kept: a search or a calculator's inputs
         // would push the site's pages out.

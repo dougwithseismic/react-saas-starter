@@ -1,10 +1,10 @@
 /*
  * Admin → Site settings (PRD 33): the site's name and summary, how its links
  * look when shared, what search engines are told, the languages it's served
- * in (PRD 54), and the old addresses of renamed pages.
+ * in (PRD 54), custom code and redirects (PRD 80), and the old addresses of
+ * renamed pages.
  */
 import {
-  type PageRedirect,
   type SiteSettings,
   type SiteSettingsInput,
   siteSettingsInputSchema,
@@ -20,15 +20,17 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ExternalLink, Images, Trash2 } from "lucide-react";
+import { Images } from "lucide-react";
 import { type CSSProperties, useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post, remove } from "../../lib/api";
+import { post } from "../../lib/api";
 import { formatDate } from "../billing/copy";
 import { MediaPicker } from "../media/picker";
-import { redirectsOptions, siteKey, siteSettingsOptions } from "./queries";
+import { siteSettingsOptions } from "./queries";
+import { CodeCard } from "./site-code";
 import { CountryCard } from "./site-country";
 import { LanguagesCard } from "./site-languages";
+import { RedirectsCard, RenamedPagesCard } from "./site-redirects";
 
 const fields = [
   "name",
@@ -303,85 +305,6 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
     </form>
   );
 }
-function Redirects() {
-  const queryClient = useQueryClient();
-  const list = useQuery(redirectsOptions);
-  const drop = useMutation({
-    mutationFn: (redirect: PageRedirect) =>
-      remove(
-        `/api/admin/site/redirects?from=${encodeURIComponent(redirect.from)}`,
-      ),
-    onSuccess: (_, redirect) => {
-      void queryClient.invalidateQueries({ queryKey: siteKey });
-      toast.success(`${redirect.from} no longer redirects`);
-    },
-    onError: (error) => toast.error(error.message),
-  });
-  return (
-    <SettingsCard
-      title="Redirects"
-      description="When you change a published page's address, its old address sends visitors and search engines to the new one, so links keep working."
-      className="gap-0 p-0"
-    >
-      {list.isPending ? (
-        <div className="p-3.25">
-          <Loading />
-        </div>
-      ) : list.isError ? (
-        <div className="p-3.25">
-          <QueryError error={list.error} retry={() => list.refetch()} />
-        </div>
-      ) : list.data.length === 0 ? (
-        <p className="p-3.25 text-muted-foreground">
-          No redirects yet. Rename a published page in the editor and its old
-          address appears here.
-        </p>
-      ) : (
-        <ul className="m-0 grid list-none p-0">
-          {list.data.map((redirect) => (
-            <li
-              key={redirect.from}
-              className="flex items-center gap-3 border-(--fr-card-border) border-b px-3.25 py-2.5 last:border-b-0"
-            >
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="flex min-w-0 items-center gap-2 font-mono text-[12px]">
-                  <span className="truncate text-muted-foreground line-through decoration-(--fr-text-muted)">
-                    {redirect.from}
-                  </span>
-                  <ArrowRight className="size-3 shrink-0 text-(--fr-text-muted)" />
-                  <a
-                    href={redirect.to}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-w-0 items-center gap-1 truncate"
-                  >
-                    {redirect.to}
-                    <ExternalLink className="size-3 shrink-0" />
-                  </a>
-                </span>
-                <span className="text-(--fr-text-muted)">
-                  {redirect.title} · since {formatDate(redirect.createdAt)}
-                </span>
-              </span>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={`Stop redirecting ${redirect.from}`}
-                loading={
-                  drop.isPending && drop.variables?.from === redirect.from
-                }
-                onClick={() => drop.mutate(redirect)}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </SettingsCard>
-  );
-}
-
 export default function AdminSiteSettingsPage() {
   const settings = useQuery(siteSettingsOptions);
   return (
@@ -400,9 +323,11 @@ export default function AdminSiteSettingsPage() {
             saved={settings.data}
           />
         )}
+        <CodeCard />
         <LanguagesCard />
         <CountryCard />
-        <Redirects />
+        <RedirectsCard />
+        <RenamedPagesCard />
       </SettingsPage>
     </div>
   );

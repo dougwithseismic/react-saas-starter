@@ -67,4 +67,45 @@ The PRD ships in three parts, each live on its own:
 
 ## Implementation Notes
 
-(after shipping)
+### Part A: custom code and redirects (built 2026-11-30)
+
+**What was built**
+
+- Admin → Site settings has a **Redirects** card (add with live validation and a wildcard
+  preview, inline edit, delete with Undo, select several and delete, search, Import CSV with a
+  line-by-line preview before sending, Export, hits and last use per row) and a **Custom code**
+  card (head and body end, a character counter each, Discard, a warning). Renamed pages' own
+  redirects stay in their own "Renamed pages" card.
+- The editor's page settings has **Custom code** for the page's head, saved on blur and published
+  with the page. Publish waits for a settings save still in flight.
+- Server: `site_redirects` (migration 0046) plus `head_code` on `pages` and `head_code`,
+  `body_end_code` on `site_settings`. `siteRedirects.resolve(path)` answers both the page
+  catch-all and `/api/pages/moved`: an admin's redirect (unless a published page is at that
+  address), then a renamed page's. It runs before the missing-file 404, so `/about.html` can
+  redirect. Hits are counted in memory and added in one statement each minute.
+- The renderer wraps code in `<!--site-code-->`, `<!--page-code-->` and `<!--site-code-end-->`
+  comments; the browser swaps the page code between site pages and reloads into the app so site
+  code never runs there.
+- Public docs: `/docs/redirects-and-custom-code`.
+
+**Decisions**
+
+- Two site-wide slots (head, end of body), not four. Head start versus head end makes no
+  practical difference for the tags people paste, and Google Tag Manager's `<noscript>` works at
+  the end of the body. A page adds head code only.
+- Renamed pages' redirects stay in their own card rather than in the same list, because they
+  belong to pages (they go when the page is renamed back) and can't be edited.
+- An address a published page serves is refused when adding, and a wildcard that covers one
+  leaves the page alone. The site's own files (`/robots.txt`, `/sitemap.xml`, `/llms*.txt`,
+  `/og/*`, `/assets/*`), app paths and the API are refused.
+- Addresses are stored decoded (`/über-uns`), as requests arrive, and `Location` is
+  percent-encoded.
+
+**Known limits**
+
+- Up to a minute of hit counts can be lost when the server restarts.
+- `/api/pages` carries the site code in every page's payload (a few KB at most).
+
+**Open (parts B and C)**: per-page social image, noindex and search toggles, favicon and app
+icon, password-protected pages; cookie consent, response headers, fixed-path files, site search,
+page folders and templates.

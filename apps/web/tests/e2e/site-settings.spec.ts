@@ -7,6 +7,28 @@ const now = "2026-11-20T10:00:00.000Z";
 
 async function signedInAdmin(page: BrowserPage) {
   await stubShell(page);
+  // Cards a test doesn't touch. Each test's own routes, added later, win.
+  await page.route("**/api/admin/site/languages", (route) =>
+    route.fulfill({
+      json: { defaultLanguage: "en", languages: [], updatedAt: null },
+    }),
+  );
+  await page.route("**/api/admin/site/country", (route) =>
+    route.fulfill({
+      json: {
+        header: "",
+        updatedAt: null,
+        yours: { country: null, present: [] },
+      },
+    }),
+  );
+  await page.route("**/api/admin/site/code", (route) =>
+    route.fulfill({ json: { headCode: "", bodyEndCode: "", updatedAt: null } }),
+  );
+  await page.route(
+    (url) => url.pathname.startsWith("/api/admin/site/redirect-rules"),
+    (route) => route.fulfill({ json: { redirects: [] } }),
+  );
   // The admin shell's counts.
   await page.route("**/api/admin/overview", (route) =>
     route.fulfill({
@@ -119,7 +141,9 @@ test("an admin names the site, previews its link, verifies Search Console and dr
   const image = page.getByLabel(/Share image/);
   await image.fill("http://cdn.example.com/a.png");
   await expect(page.getByText(/Use an https:\/\/ address/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
   await image.fill("");
 
   await page
@@ -130,7 +154,7 @@ test("an admin names the site, previews its link, verifies Search Console and dr
       path: testInfo.outputPath("site-settings.png"),
       fullPage: true,
     });
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/Site settings saved/)).toBeVisible();
   expect(saves).toEqual([
     {
@@ -148,7 +172,9 @@ test("an admin names the site, previews its link, verifies Search Console and dr
   await page
     .getByRole("button", { name: "Stop redirecting /about-us" })
     .click();
-  await expect(page.getByText(/No redirects yet/)).toBeVisible();
+  await expect(
+    page.getByText(/None yet\. Rename a published page/),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -223,5 +249,169 @@ test("an admin names the country header for their host and sees it arrive", asyn
   await expect(card).not.toContainText("Your request carries");
   await card.scrollIntoViewIfNeeded();
   await card.screenshot({ path: testInfo.outputPath("site-countries.png") });
+  expect(errors).toEqual([]);
+});
+
+test("an admin adds a redirect, imports a CSV, deletes several at once and adds site code (PRD 80)", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedInAdmin(page);
+  await page.route("**/api/admin/site/settings", (route) =>
+    route.fulfill({
+      json: {
+        name: "Acme",
+        summary: "",
+        shareImage: "",
+        robots: "",
+        googleVerification: "",
+        updatedAt: now,
+        defaults: { name: "Acme", summary: "" },
+      },
+    }),
+  );
+  await page.route("**/api/admin/site/redirects*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  type Row = {
+    id: string;
+    from: string;
+    to: string;
+    status: number;
+    hits: number;
+    lastHitAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  let rows: Row[] = [];
+  const row = (from: string, to: string, status = 301): Row => ({
+    id: `r-${rows.length + 1}`,
+    from,
+    to,
+    status,
+    hits: 0,
+    lastHitAt: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const sent: { path: string; body: unknown }[] = [];
+  await page.route(
+    (url) => url.pathname.startsWith("/api/admin/site/redirect-rules"),
+    async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.replace(
+        "/api/admin/site/redirect-rules",
+        "",
+      );
+      if (request.method() === "GET")
+        return route.fulfill({ json: { redirects: rows } });
+      const body = request.postDataJSON();
+      sent.push({ path, body });
+      if (path === "") {
+        const added = row(body.from, body.to, body.status);
+        rows = [added, ...rows];
+        return route.fulfill({ status: 201, json: added });
+      }
+      if (path === "/import") {
+        rows = [
+          row("/old-b", "https://example.com/b", 302),
+          row("/old-a", "/new-a"),
+          ...rows,
+        ];
+        return route.fulfill({ json: { added: 2, updated: 0, refused: [] } });
+      }
+      if (path === "/delete") {
+        const before = rows.length;
+        rows = rows.filter((item) => !body.ids.includes(item.id));
+        return route.fulfill({ json: { deleted: before - rows.length } });
+      }
+      return route.fulfill({ status: 404, json: { error: "No such route" } });
+    },
+  );
+  const codeSaves: unknown[] = [];
+  await page.route("**/api/admin/site/code", async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      codeSaves.push(body);
+      return route.fulfill({ json: { ...body, updatedAt: now } });
+    }
+    await route.fulfill({
+      json: { headCode: "", bodyEndCode: "", updatedAt: null },
+    });
+  });
+
+  await page.goto("/admin/site#redirects");
+  const card = page.locator("#redirects");
+  await expect(card.getByText("No redirects yet")).toBeVisible();
+
+  // The app's own addresses are refused as they're typed.
+  const from = card.getByLabel("Old address");
+  const to = card.getByLabel("New address");
+  await from.fill("/admin/users");
+  await expect(card.getByText(/belongs to the app/)).toBeVisible();
+
+  // A prefix says what it covers before it's added.
+  await from.fill("/blog/*");
+  await to.fill("/articles/*");
+  await expect(card.getByText(/goes to/)).toContainText("/articles/hello");
+  await card.getByRole("button", { name: "Add redirect" }).click();
+  await expect(page.getByText("/blog/* now redirects")).toBeVisible();
+  await expect(card.getByText("Not followed yet")).toBeVisible();
+  await expect(from).toHaveValue("");
+  expect(sent[0]).toEqual({
+    path: "",
+    body: { from: "/blog/*", to: "/articles/*", status: 301 },
+  });
+
+  // A CSV is checked line by line before it's sent.
+  await card.getByRole("button", { name: "Import CSV" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import redirects" });
+  await dialog
+    .getByLabel("Redirect lines")
+    .fill(
+      "from,to,status\n/old-a,/new-a\n/admin,/x\n/old-b,https://example.com/b,302",
+    );
+  await expect(dialog).toContainText("2 redirects ready, 1 line can't be used");
+  await expect(dialog).toContainText("Line 3: /admin,/x");
+  if (testInfo.project.name === "desktop")
+    await dialog.screenshot({
+      path: testInfo.outputPath("redirect-import.png"),
+    });
+  await dialog.getByRole("button", { name: "Import 2 redirects" }).click();
+  await expect(
+    page.getByText("Redirects imported: 2 added, 0 updated"),
+  ).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(card.getByText("302 temporary")).toBeVisible();
+  await expect(card.getByText("3 redirects")).toBeVisible();
+
+  // Several at once, after a confirmation.
+  await card.getByLabel("Select every redirect shown").click();
+  await expect(card.getByText("3 selected")).toBeVisible();
+  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "Delete 3 redirects?",
+  });
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("3 redirects deleted")).toBeVisible();
+  await expect(card.getByText("No redirects yet")).toBeVisible();
+  expect(sent.at(-1)?.path).toBe("/delete");
+
+  // Site code, saved for every live page.
+  const code = page.locator("#custom-code");
+  const tag =
+    '<script defer data-domain="acme.com" src="https://plausible.io/js/script.js"></script>';
+  await code.getByLabel(/In the head/).fill(tag);
+  await expect(code.getByText(/^86 \/ 20,000$/)).toBeVisible();
+  await code.getByRole("button", { name: "Save code" }).click();
+  await expect(page.getByText(/Custom code saved/)).toBeVisible();
+  expect(codeSaves).toEqual([{ headCode: tag, bodyEndCode: "" }]);
+  await expect(code.getByRole("button", { name: "Save code" })).toBeDisabled();
+  if (testInfo.project.name === "desktop")
+    await page.screenshot({
+      path: testInfo.outputPath("site-code-redirects.png"),
+      fullPage: true,
+    });
   expect(errors).toEqual([]);
 });

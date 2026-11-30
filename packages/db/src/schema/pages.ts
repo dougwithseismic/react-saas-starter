@@ -1,5 +1,6 @@
 import {
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -23,8 +24,13 @@ export const pages = pgTable("pages", {
     title: string;
     description: string;
     content: Record<string, unknown>;
+    // The page's own head code (PRD 80), as published.
+    headCode?: string;
   }>(),
   publishedAt: at("published_at"),
+  // Code added to this page's <head> on the live site (PRD 80): the draft,
+  // published with the page.
+  headCode: text("head_code").default("").notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
@@ -141,8 +147,34 @@ export const siteSettings = pgTable("site_settings", {
   // Country targeting (PRD 61): the request header the site's proxy puts
   // the visitor's country in, such as cf-ipcountry. Empty is off.
   countryHeader: text("country_header").default("").notNull(),
+  // Custom code (PRD 80) added to every live site page: at the end of
+  // <head>, and at the end of <body>. Never on app screens or previews.
+  headCode: text("head_code").default("").notNull(),
+  bodyEndCode: text("body_end_code").default("").notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
+
+// Redirects admins add (PRD 80), beside renamed pages' own. `from_path` is a
+// site path, or a prefix ending in `/*` that matches everything under it;
+// `to_path` is a site path (ending in `/*` to carry the rest across) or an
+// https address. Hits are counted in memory and written once a minute.
+export const siteRedirects = pgTable(
+  "site_redirects",
+  {
+    id: text("id").primaryKey(),
+    fromPath: text("from_path").notNull().unique(),
+    toPath: text("to_path").notNull(),
+    status: integer("status").default(301).notNull(),
+    hits: integer("hits").default(0).notNull(),
+    lastHitAt: at("last_hit_at"),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("site_redirects_created_idx").on(t.createdAt)],
+);

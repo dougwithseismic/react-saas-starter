@@ -37,6 +37,23 @@ export function noteDraft(page: Pick<Page, "id" | "updatedAt">) {
   draftBase.set(page.id, page.updatedAt);
 }
 
+// Page settings saved as a field loses focus. Clicking Publish blurs the
+// field first, so publishing waits for these before it reads the draft.
+const settingsSaves = new Set<Promise<unknown>>();
+
+/** Runs a page settings save that publishing waits for. */
+export function trackSettingsSave<T>(work: Promise<T>) {
+  settingsSaves.add(work);
+  work.then(
+    () => settingsSaves.delete(work),
+    () => settingsSaves.delete(work),
+  );
+  return work;
+}
+
+/** Resolves once every page settings save in flight has finished. */
+export const settingsSaved = () => Promise.allSettled([...settingsSaves]);
+
 /** Writes a serialized tree somewhere other than the page's draft. */
 export type Persist = (content: Record<string, unknown>) => Promise<void>;
 

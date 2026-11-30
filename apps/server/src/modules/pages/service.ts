@@ -15,6 +15,7 @@ import {
   pageAlternates,
   pagePath,
   reservedPaths,
+  type SiteCodeInput,
   type SiteLanguagesInput,
   type SitePage,
   siteLanguage,
@@ -52,6 +53,8 @@ type Draft = {
   title: string;
   description: string;
   content: Record<string, unknown>;
+  // Pages only (PRD 80); a translation shares its page's head code.
+  headCode?: string;
   published: Published | null;
   publishedAt: Date | null;
   updatedAt: Date;
@@ -88,6 +91,7 @@ export function publishedCopy(row: Draft, now: Date) {
       title: row.title,
       description: row.description,
       content: row.content,
+      ...(row.headCode ? { headCode: row.headCode } : {}),
     },
     // Never earlier than the last edit, so the draft reads as published.
     publishedAt: new Date(Math.max(now.getTime(), row.updatedAt.getTime())),
@@ -113,6 +117,7 @@ function detail(row: Row): Page {
     ...summary(row),
     description: row.description,
     content: row.content as PageContent,
+    headCode: row.headCode,
   };
 }
 
@@ -152,8 +157,11 @@ export function createPages(
     languages = async () => defaultSiteLanguages,
     now = () => new Date(),
   }: {
-    /** The site's languages (PRD 54), from Site settings. */
-    languages?: () => Promise<SiteLanguagesInput>;
+    /**
+     * Site settings: the languages (PRD 54), and the custom code every live
+     * page carries (PRD 80).
+     */
+    languages?: () => Promise<SiteLanguagesInput & { code?: SiteCodeInput }>;
     now?: () => Date;
   } = {},
 ) {
@@ -620,8 +628,16 @@ export function createPages(
       };
       // A translated page is never in a test or shown to an audience: its
       // variants would be in the default language.
+      // Custom code (PRD 80): the site's, and the page's own as published.
+      const code = {
+        siteHead: site.code?.headCode ?? "",
+        siteBodyEnd: site.code?.bodyEndCode ?? "",
+        pageHead: page.published?.headCode ?? "",
+      };
+      const pageCode = Object.values(code).some(Boolean) ? { code } : {};
       if (language)
         return {
+          ...pageCode,
           page: publicPage(shown),
           header: header ? publicPage(inLanguage(header) ?? header) : null,
           footer: footer ? publicPage(inLanguage(footer) ?? footer) : null,
@@ -631,6 +647,7 @@ export function createPages(
         };
       return {
         ...localised,
+        ...pageCode,
         page: publicPage(shown),
         header: header ? publicPage(header) : null,
         footer: footer ? publicPage(footer) : null,
