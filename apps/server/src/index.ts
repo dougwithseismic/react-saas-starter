@@ -31,7 +31,8 @@ import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
 import { createDestinations } from "./modules/forms/destinations.js";
-import { mediaStorageStatus } from "./modules/media/storage.js";
+import { createFormFiles, signFileLinks } from "./modules/forms/files.js";
+import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
 
@@ -54,6 +55,7 @@ const alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger });
 const webhooks = createWebhooks(db, {
   logger,
   allowLocal: localWebhooksAllowed(env),
+  beforeSend: signFileLinks(env),
 });
 const audience = createAudience(db, env, { logger });
 // Where each form answer goes (PRD 74); retried below.
@@ -301,6 +303,16 @@ webhookDelivery.unref();
 // fall due, and anything a restart interrupted.
 const formDelivery = setInterval(() => void destinations.kick(), 60 * 1000);
 formDelivery.unref();
+// Files sent to forms' file fields (PRD 75): uploads never sent, and files
+// whose submission or form was deleted another way, go after a day.
+const formFiles = createFormFiles(db, {
+  ...storageFromEnv(env),
+  secret: env.BETTER_AUTH_SECRET,
+  origin: env.APP_ORIGIN,
+  logger,
+});
+const formFileSweep = setInterval(() => void formFiles.sweep(), 60 * 60 * 1000);
+formFileSweep.unref();
 async function pruneWebhooks() {
   try {
     await webhooks.prune();

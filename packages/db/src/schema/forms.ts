@@ -131,3 +131,31 @@ export const formDeliveries = pgTable(
     index("form_deliveries_submission_idx").on(t.submissionId),
   ],
 );
+
+// Files visitors send with a form's file upload field (PRD 75, part B). The
+// bytes live in media storage under `forms/`; only admins download them.
+// An upload waits here, unclaimed, until its form is sent; one never sent,
+// or left behind by a deleted submission or form, is swept.
+export const formFiles = pgTable(
+  "form_files",
+  {
+    id: text("id").primaryKey(),
+    formId: text("form_id").references(() => forms.id, {
+      onDelete: "set null",
+    }),
+    submissionId: text("submission_id").references(() => formSubmissions.id, {
+      onDelete: "set null",
+    }),
+    fieldKey: text("field_key").notNull(),
+    name: text("name").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    // The storage key: forms/<id>/<revision>/original.<ext>.
+    key: text("key").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("form_files_submission_idx").on(t.submissionId),
+    index("form_files_created_idx").on(t.createdAt),
+  ],
+);

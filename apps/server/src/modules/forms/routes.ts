@@ -3,6 +3,8 @@ import {
   analyticsWindowSchema,
   formCreateSchema,
   formDetailSchema,
+  formFileSchema,
+  formLimits,
   formListSchema,
   formResultsSchema,
   formSubmitInputSchema,
@@ -16,6 +18,7 @@ import {
   submissionSchema,
   submissionWriteSchema,
 } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -54,6 +57,16 @@ const publicParam = z.object({
     .max(200)
     .openapi({ description: "The form's id or slug" }),
 });
+const fileParam = formParam.extend({
+  fileId: z.string().regex(/^[0-9a-f]{32}$/),
+});
+const binary = {
+  "application/octet-stream": {
+    schema: { type: "string" as const, format: "binary" },
+  },
+};
+// Each address may upload this many files to forms per ten minutes.
+export const formFileLimit = { limit: 30, windowMs: 10 * 60 * 1000 };
 const exportQuery = submissionListQuerySchema.omit({
   page: true,
   pageSize: true,
@@ -64,13 +77,19 @@ export function formRoutes(
   forms: Forms,
   {
     limits = publicFormLimit,
+    fileLimits = formFileLimit,
     countryHeader,
-  }: { limits?: typeof publicFormLimit; countryHeader?: CountryHeader } = {},
+  }: {
+    limits?: typeof publicFormLimit;
+    fileLimits?: typeof formFileLimit;
+    countryHeader?: CountryHeader;
+  } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/forms/:form/submissions", rateLimit(limits));
+  app.use("/forms/:form/files", rateLimit(fileLimits));
   app.use("/admin/forms", requireAdmin(auth));
   app.use("/admin/forms/*", requireAdmin(auth));
 
@@ -137,6 +156,90 @@ export function formRoutes(
             },
           );
           return c.json(result, 200);
+        },
+      )
+
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/forms/{form}/files",
+          tags,
+          request: {
+            params: publicParam,
+            query: z.object({
+              field: z.string().min(1).max(40),
+              name: z.string().max(300).default("file"),
+            }),
+            body: {
+              required: true,
+              content: {
+                "application/octet-stream": {
+                  schema: { type: "string" as const, format: "binary" },
+                },
+              },
+            },
+          },
+          responses: {
+            200: {
+              description: `Stores a file for a live form's file upload field: the raw bytes as the body, the field's key and the file's name in the query. Its type is read from its bytes and must be one the field takes (images, PDFs, Word, Excel or PowerPoint files), up to the field's size limit (at most ${formLimits.fileMb} MB). Answer the field with the returned id; a file not sent with the form within ${formLimits.unclaimedHours} hours is deleted. Public.`,
+              content: json(formFileSchema),
+            },
+            400: errorResponse(
+              "The file is empty or a type the field doesn't take",
+            ),
+            409: errorResponse("The form isn't taking answers right now"),
+            413: errorResponse("The file is larger than the field allows"),
+            429: errorResponse("Too many files sent from this address"),
+            503: errorResponse("File storage isn't set up"),
+            ...notFound,
+          },
+        }),
+        async (c) => {
+          const { field, name } = c.req.valid("query");
+          const file = await forms.upload(
+            c.req.valid("param").form,
+            field,
+            name,
+            c.req.raw,
+          );
+          return c.json(file, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/forms/files/{fileId}",
+          tags,
+          request: {
+            params: fileParam.pick({ fileId: true }),
+            query: z.object({
+              exp: z.string().max(16).optional(),
+              sig: z.string().max(64).optional(),
+            }),
+          },
+          responses: {
+            200: {
+              description: `A file sent with a form, as a download, through the signed link in a \`form.submitted\` webhook. Links work for ${formLimits.fileLinkDays} days.`,
+              content: binary,
+            },
+            403: errorResponse("The link has expired or isn't valid"),
+            404: errorResponse("No such file"),
+          },
+        }),
+        async (c) => {
+          const { exp, sig } = c.req.valid("query");
+          const file = await forms.linkedFile(
+            c.req.valid("param").fileId,
+            exp,
+            sig,
+          );
+          if (c.req.method === "HEAD") return c.body(null, 200, file.headers);
+          const body = await file.read();
+          if (!body)
+            throw new HTTPException(404, {
+              message: "The stored file is missing",
+            });
+          return c.body(body, 200, file.headers);
         },
       )
 
@@ -496,6 +599,47 @@ export function formRoutes(
             ),
             200,
           ),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("get", "/admin/forms/{formId}/files/{fileId}"),
+          request: {
+            params: fileParam,
+            query: z.object({
+              inline: z.enum(["1"]).optional().openapi({
+                description: "Open a JPEG, PNG, WebP or GIF in the browser",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "A file a visitor sent with this form, as a download. Admins only: viewers get 403, since files can hold anything a visitor sends",
+              content: binary,
+            },
+            404: errorResponse("No such file on this form"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          if (c.get("session").user.role !== "admin")
+            throw new HTTPException(403, {
+              message: "Only admins can open files visitors send",
+            });
+          const { formId, fileId } = c.req.valid("param");
+          const file = await forms.file(
+            formId,
+            fileId,
+            c.req.valid("query").inline === "1",
+          );
+          if (c.req.method === "HEAD") return c.body(null, 200, file.headers);
+          const body = await file.read();
+          if (!body)
+            throw new HTTPException(404, {
+              message: "The stored file is missing",
+            });
+          return c.body(body, 200, file.headers);
+        },
       )
   );
 }

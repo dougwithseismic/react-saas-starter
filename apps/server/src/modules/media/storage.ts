@@ -25,7 +25,7 @@ export type MediaStorage = {
 };
 
 const keyPattern =
-  /^[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+  /^(?:forms\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
 
 export class MediaKeyError extends Error {}
 export function checkKey(key: string) {

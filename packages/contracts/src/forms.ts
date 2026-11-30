@@ -23,6 +23,14 @@ export const formLimits = {
   maxDailyCap: 100_000,
   // Rows one CSV export holds.
   exportRows: 10_000,
+  // File upload fields (PRD 75): files per field, the largest a field may
+  // allow and its default (in MB), how long an upload waits for its form to
+  // be sent, and how long a link in a webhook works.
+  files: 10,
+  fileMb: 25,
+  defaultFileMb: 10,
+  unclaimedHours: 24,
+  fileLinkDays: 7,
 } as const;
 
 export const formFieldTypes = [
@@ -37,6 +45,7 @@ export const formFieldTypes = [
   "checkboxes",
   "checkbox",
   "date",
+  "file",
   "rating",
   "hidden",
   "heading",
@@ -66,6 +75,7 @@ export const formFieldTypeInfo: Record<FormFieldType, FieldTypeInfo> = {
   checkbox: { label: "Consent box", group: "Choice" },
   rating: { label: "Rating", group: "Choice" },
   date: { label: "Date", group: "Other" },
+  file: { label: "File upload", group: "Other" },
   hidden: { label: "Hidden value", group: "Other" },
   heading: { label: "Heading", group: "Content", content: true },
   paragraph: { label: "Paragraph", group: "Content", content: true },
@@ -73,6 +83,114 @@ export const formFieldTypeInfo: Record<FormFieldType, FieldTypeInfo> = {
 
 export const isContentField = (type: FormFieldType) =>
   Boolean(formFieldTypeInfo[type].content);
+
+// ---------------------------------------------------------------------------
+// File uploads (PRD 75, part B): what a file field may take, told apart by
+// the file's bytes on the server. Files are private: only admins download
+// them, and webhooks get links that expire.
+
+export const formFileKinds = ["image", "pdf", "document"] as const;
+export type FormFileKind = (typeof formFileKinds)[number];
+
+export const formFileTypes = {
+  "image/jpeg": { kind: "image", ext: "jpg", label: "JPEG" },
+  "image/png": { kind: "image", ext: "png", label: "PNG" },
+  "image/webp": { kind: "image", ext: "webp", label: "WebP" },
+  "image/gif": { kind: "image", ext: "gif", label: "GIF" },
+  "image/avif": { kind: "image", ext: "avif", label: "AVIF" },
+  "image/heic": { kind: "image", ext: "heic", label: "HEIC" },
+  "application/pdf": { kind: "pdf", ext: "pdf", label: "PDF" },
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+    kind: "document",
+    ext: "docx",
+    label: "Word",
+  },
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+    kind: "document",
+    ext: "xlsx",
+    label: "Excel",
+  },
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+    kind: "document",
+    ext: "pptx",
+    label: "PowerPoint",
+  },
+} as const satisfies Record<
+  string,
+  { kind: FormFileKind; ext: string; label: string }
+>;
+export type FormFileMime = keyof typeof formFileTypes;
+
+export const formFileKindInfo: Record<
+  FormFileKind,
+  { label: string; hint: string }
+> = {
+  image: { label: "Images", hint: "JPEG, PNG, WebP, GIF, AVIF or HEIC" },
+  pdf: { label: "PDFs", hint: "PDF" },
+  document: { label: "Office documents", hint: "Word, Excel or PowerPoint" },
+};
+
+const mimesOf = (kinds: readonly FormFileKind[]) =>
+  (Object.keys(formFileTypes) as FormFileMime[]).filter((mime) =>
+    kinds.includes(formFileTypes[mime].kind),
+  );
+
+/** What a file field takes: its kinds, size limit (bytes) and count. */
+export function formFileRules(field: FormField) {
+  const kinds = field.accept?.length ? field.accept : [...formFileKinds];
+  const mimes = mimesOf(kinds);
+  return {
+    kinds,
+    mimes,
+    maxBytes: (field.maxSize ?? formLimits.defaultFileMb) * 1024 * 1024,
+    count: Math.min(field.max ?? 1, formLimits.files),
+    // The file input's accept attribute: types and extensions, as phones
+    // and browsers read either.
+    accept: [
+      ...mimes,
+      ...mimes.map((mime) => `.${formFileTypes[mime].ext}`),
+    ].join(","),
+  };
+}
+
+/** "PDF or Word, up to 10 MB", under a file field. */
+export function formFileHint(field: FormField) {
+  const rules = formFileRules(field);
+  const kinds = rules.kinds.map((kind) => formFileKindInfo[kind].hint);
+  const what =
+    kinds.length > 1
+      ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}`
+      : (kinds[0] ?? "");
+  const count = rules.count > 1 ? `Up to ${rules.count} files: ` : "";
+  return `${count}${what}, up to ${field.maxSize ?? formLimits.defaultFileMb} MB${rules.count > 1 ? " each" : ""}.`;
+}
+
+/** A sent file's id as the browser posts it. */
+export const formFileIdPattern = /^[0-9a-f]{32}$/;
+
+/**
+ * A file answer as stored: `<id>/<name>`, so the inbox, the export and
+ * messages can name the file without a lookup.
+ */
+export function fileAnswers(value: unknown): { id: string; name: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (typeof item !== "string") return [];
+    const slash = item.indexOf("/");
+    const id = slash === -1 ? item : item.slice(0, slash);
+    if (!formFileIdPattern.test(id)) return [];
+    return [{ id, name: slash === -1 ? "File" : item.slice(slash + 1) }];
+  });
+}
+
+/** An uploaded file, as the upload answers and the inbox shows it. */
+export const formFileSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.string(),
+  size: z.number().int(),
+});
+export type FormFile = z.infer<typeof formFileSchema>;
 
 export const formRuleOps = [
   "equals",
@@ -171,6 +289,10 @@ export const formFieldSchema = z.object({
     .regex(/^[a-zA-Z0-9_-]{1,40}$/, "Use letters, numbers, - or _")
     .optional(),
   default: line(formLimits.shortText).optional(),
+  // File upload: which kinds of file, and the largest, in MB. `max` is how
+  // many files.
+  accept: z.array(z.enum(formFileKinds)).min(1).max(3).optional(),
+  maxSize: z.number().int().min(1).max(formLimits.fileMb).optional(),
   showIf: formRuleSchema.optional(),
 });
 export type FormField = z.infer<typeof formFieldSchema>;
@@ -301,6 +423,18 @@ export const formDefinitionSchema = z
             message: "The lowest value is above the highest",
             path: [...path, "min"],
           });
+        if (
+          field.type === "file" &&
+          field.max !== undefined &&
+          (!Number.isInteger(field.max) ||
+            field.max < 1 ||
+            field.max > formLimits.files)
+        )
+          ctx.addIssue({
+            code: "custom",
+            message: `Allow between 1 and ${formLimits.files} files`,
+            path: [...path, "max"],
+          });
         if (!isContentField(field.type) && !field.label.trim())
           ctx.addIssue({
             code: "custom",
@@ -424,6 +558,8 @@ const requiredMessage = (field: FormField) => {
       return "Tick this to continue";
     case "email":
       return "Enter your email address";
+    case "file":
+      return "Add a file";
     default:
       return "Fill this in";
   }
@@ -525,6 +661,19 @@ function checkValue(
     }
     case "checkbox":
       return { value: raw === true || text === "true" };
+    case "file": {
+      // The ids of files uploaded for this field; the server checks they're
+      // this form's and not yet sent.
+      const ids = [...new Set(Array.isArray(raw) ? raw : [text])];
+      if (ids.some((item) => !formFileIdPattern.test(item)))
+        return { error: "Upload the file again" };
+      const { count } = formFileRules(field);
+      if (ids.length > count)
+        return {
+          error: count === 1 ? "Add one file" : `Add up to ${count} files`,
+        };
+      return { value: ids };
+    }
     case "heading":
     case "paragraph":
       return { value: "" };
@@ -581,7 +730,8 @@ export function checkAdminAnswers(
   const values: Record<string, FormValue> = {};
   const errors: Record<string, string> = {};
   for (const field of fields) {
-    if (isContentField(field.type)) continue;
+    // Files come from visitors only; an edit keeps them as they are.
+    if (isContentField(field.type) || field.type === "file") continue;
     const raw = answers[field.key];
     if (!isFilled(raw)) continue;
     const result = checkValue(field, raw as FormValue);
@@ -597,6 +747,10 @@ export function checkAdminAnswers(
 /** An answer as text, for the inbox, the export and emails. */
 export function formatFormValue(field: FormField | undefined, value: unknown) {
   if (value === undefined || value === null || value === "") return "";
+  if (field?.type === "file")
+    return fileAnswers(value)
+      .map((file) => file.name)
+      .join(", ");
   if (Array.isArray(value)) {
     return value
       .map(

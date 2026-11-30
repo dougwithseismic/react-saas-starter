@@ -14,6 +14,10 @@ import {
   formFieldKeySchema,
   formFields,
   formFieldTypeInfo,
+  formFileHint,
+  formFileKindInfo,
+  formFileKinds,
+  formFileRules,
   formLimits,
   formRuleOpLabels,
   formRuleOps,
@@ -898,6 +902,67 @@ export function FieldInspector({
               }
             />
           </Stack>
+        </PanelSection>
+      )}
+
+      {field.type === "file" && (
+        <PanelSection title="Files">
+          {formFileKinds.map((kind) => {
+            const kinds = formFileRules(field).kinds;
+            const on = kinds.includes(kind);
+            return (
+              <PropertyRow
+                key={kind}
+                label={formFileKindInfo[kind].label}
+                htmlFor={`${id}-kind-${kind}`}
+              >
+                <Switch
+                  id={`${id}-kind-${kind}`}
+                  checked={on}
+                  // One kind always stays allowed.
+                  disabled={on && kinds.length === 1}
+                  onCheckedChange={(checked) => {
+                    const next = formFileKinds.filter((each) =>
+                      each === kind ? checked : kinds.includes(each),
+                    );
+                    set({
+                      accept:
+                        next.length === formFileKinds.length ? undefined : next,
+                    });
+                  }}
+                />
+              </PropertyRow>
+            );
+          })}
+          <PropertyRow label="Largest file (MB)">
+            <NumberInput
+              label="Largest file in MB"
+              value={field.maxSize}
+              min={1}
+              max={formLimits.fileMb}
+              placeholder={String(formLimits.defaultFileMb)}
+              onChange={(maxSize) => set({ maxSize })}
+            />
+          </PropertyRow>
+          <PropertyRow label="Number of files">
+            <NumberInput
+              label="Number of files"
+              value={field.max}
+              min={1}
+              max={formLimits.files}
+              placeholder="1"
+              onChange={(max) => set({ max })}
+            />
+          </PropertyRow>
+          {(problemAt("maxSize") || problemAt("max")) && (
+            <span className="pl-2.5 text-destructive">
+              {problemAt("maxSize") ?? problemAt("max")}
+            </span>
+          )}
+          <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
+            Visitors see: {formFileHint(field)} Files stay private: only admins
+            can open them, from the inbox.
+          </p>
         </PanelSection>
       )}
 

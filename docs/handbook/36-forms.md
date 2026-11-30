@@ -38,8 +38,9 @@ A form is a definition: `{ steps, settings }`, typed and validated by `formDefin
   and the CSV. They also have a `type`, `label`, placeholder, help, `required`, `width` (`full` or
   `half`), type-specific options and an optional `showIf`.
 - **Field types**: short text, email, phone, number, URL, long text, select, radio, checkboxes,
-  checkbox (consent), date, rating (1–5 by default; set the range for NPS), hidden (filled from a URL parameter or a fixed
-  value), and two content items, heading and paragraph, that take no answer.
+  checkbox (consent), date, rating (1–5 by default; set the range for NPS), file (see "Files"
+  below), hidden (filled from a URL parameter or a fixed value), and two content items, heading
+  and paragraph, that take no answer.
 - **Rules**: `showIf` is `{ match: "all" | "any", conditions: [{ field, op, value? }] }`, with the
   ops equals, not equals, contains, is filled, is empty, greater than and less than.
   `formVisibility` works out what is showing. A hidden field is never required, and the server
@@ -107,6 +108,57 @@ The context on every answer:
 - locale, device and country when known;
 - each running test's variant for the visitor;
 - the signed-in user, if any.
+
+### Files
+
+A `file` field takes uploads (PRD 75, part B). Its settings: `accept` (any of `image`, `pdf`,
+`document`; all three when unset), `maxSize` in MB (1–25, `formLimits.defaultFileMb` = 10 when
+unset) and `max`, the number of files (1–10, one when unset). `formFileRules(field)` turns these
+into kinds, mime types, bytes, a count and the input's `accept`; `formFileHint` is the line under
+the field.
+
+1. **Upload.** The browser posts each file as it's picked: `POST /api/forms/{form}/files?field=&name=`
+   with the raw bytes (`application/octet-stream`), rate limited at 30 per 10 minutes per IP. It
+   skips the app's 1 MB body limit (`isFormUpload` in `app.ts`) and reads at most the field's
+   size (`413` past it). Uploads are read into memory, so all of them together may hold at most
+   200 MB at once (each reserves its declared size, or the field's limit); past that the route
+   answers `503` "Lots of files are uploading right now". The form must be live and the field must be a file field. `sniffFormFile`
+   decides the type from the bytes: images by their magic numbers (HEIC by its `ftyp` brand),
+   PDF, and Office files by the zip's `[Content_Types].xml` and main part. Office files with
+   macros are refused: a macro part's name in the zip (`vbaProject`, `macrosheet`…), or a macro
+   content type in the inflated `[Content_Types].xml` (`macros()` in `files.ts`).
+   The name is cleaned and its extension forced to the sniffed
+   type. The object goes to the media bucket at `forms/<id>/<rev>/original.<ext>` and a
+   `form_files` row records it, unclaimed (`submission_id` null). The answer is the row's id.
+2. **Send.** The answer is a list of ids. `checkFormAnswers` checks their shape and count. The
+   service then checks each id is this form's and this field's, unclaimed and under a day old
+   (`formLimits.unclaimedHours`), rewrites the answer to `"<id>/<name>"` strings, and claims the
+   rows in the same transaction as the insert. A claim that loses a race rolls the insert back
+   and answers with a field error ("This file was just sent. Upload it again."). The claim also
+   requires the row to be under a day old, so it can't take a row the sweep is deleting. Spam
+   from a bot (the hidden field, or sent too fast) doesn't claim its files: the sweep takes them.
+   Other spam (Turnstile, the daily cap) keeps them, as an admin may mark it not spam.
+3. **Read.** Stored answers keep `"<id>/<name>"`, so `formatFormValue`, emails, Slack and the
+   inbox list name files without a lookup (`fileAnswers` parses them). Admins download through
+   `GET /api/admin/forms/{formId}/files/{fileId}` (`?inline=1` shows JPEG, PNG, WebP and GIF in
+   the browser; everything else downloads). Viewers get `403`: they see names, not files. The
+   CSV cell is `name (admin link)`. Webhooks get `fields[].files` with a signed link
+   (`/api/forms/files/{id}?exp=&sig=`, HMAC over the id and expiry with `BETTER_AUTH_SECRET`,
+   7 days, `formLimits.fileLinkDays`). The stored event has `url: null`: viewers can read the
+   delivery log, so links are signed as each delivery is sent (`beforeSend` on `createWebhooks`,
+   `signFileLinks` in `files.ts`), which also gives retries and redeliveries a fresh week.
+   Downloads send `Cache-Control: private, no-store`,
+   `nosniff` and a sandboxing CSP.
+4. **Delete.** Deleting answers (bulk delete) or the form deletes their rows, then their objects.
+   An hourly sweep in `index.ts` deletes rows without a submission once they're a day old (never
+   sent, or left when a submission went another way), in batches of 500 until none are left; each
+   delete re-checks the row is still unclaimed. Editing an answer by hand keeps its files: the
+   answer editor shows them read-only.
+
+Without storage set up (`MEDIA_*` vars, see [Media](media)) the upload route answers `503` and
+the field shows "This form can't take files right now" against the file. Deletes then leave the
+rows (they lose their submission as it goes) and the sweep waits, so the objects are removed once
+storage is back.
 
 ### Inbox
 
@@ -237,19 +289,25 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   - Migration `0043_form-builder.sql`.
   - `form_destinations` and `form_deliveries` (PRD 74), plus `webhook_endpoints.form_ids`, in
     migration `0045_form-destinations.sql`.
+  - `form_files` (PRD 75, part B): id, form, submission (null until sent), field key, name,
+    mime, size, storage key. Migration `0048_form-files.sql`.
 - Destinations contract: `packages/contracts/src/form-destinations.ts` (kinds, limits, config
   schemas, DTOs, `fillFormTemplate`, `formAnswerLines`).
 - Server: `apps/server/src/modules/forms/`. `routes.ts` holds the public definition and submit
   routes, plus the admin routes behind `requireAdmin`. `service.ts` holds CRUD, publish, submit,
   inbox, export, results and `onSubmitted`. `destinations.ts` holds the destinations, their
-  worker and the Sent to list; `destination-routes.ts` holds the Connect routes.
+  worker and the Sent to list; `destination-routes.ts` holds the Connect routes. `files.ts`
+  holds uploads: sniffing, storing, claiming, downloads, signed links and the sweep.
 - Web, in `apps/web/src/features/forms/`:
   - `renderer.tsx` and `forms.css`;
   - `api.ts`, the query options;
   - `search.ts`, the URL state;
   - `admin/`: list, new (template gallery), form (the full-screen editor shell), builder,
     inspector, draft and save, submissions, results and settings, `connect.tsx` (the Connect
-    tab) and `sent-to.tsx` (the drawer's Sent to list).
+    tab), `sent-to.tsx` (the drawer's Sent to list) and `file-answers.tsx` (a file answer's
+    links);
+  - `file-field.tsx`, the upload control (XHR for progress; the builder's preview fakes the
+    upload).
 - Site block: `apps/web/src/features/site/blocks/form.tsx`, plus its field in `site/kit/fields.tsx`.
 - Routes: `/admin/forms` and `/admin/forms/new` sit inside the admin shell. `/admin/forms/$formId`
   is full-screen, like the page editor, with its own `TooltipProvider`.
@@ -282,6 +340,8 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
 - Once a form is published, a field's key only changes when an admin changes it.
 - Destinations never send on the request path: queue a `form_deliveries` row and kick the worker.
 - Spam and answers added by hand are never sent anywhere. A restored spam answer goes once.
+- Visitors' files are never public: admins open them through the admin route, webhooks through
+  a signed link that expires. Trust the sniffed type, never the name or the browser's type.
 - Never return a Slack or webhook URL whole except to admins on create; never put one in the
   audit log. Webhook secrets are shown once.
 
@@ -294,6 +354,12 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   local receiver) covers every kind sending, skipping and retrying, the reply window, consent,
   tests and samples, signed form webhooks scoped to forms, spam never sending, restore sending
   once, hand-added answers never sending, Sent to and Retry, viewers and the audit entries.
+- `apps/server/tests/integration/form-files.test.ts` (with `TEST_DATABASE_URL`): uploads
+  refused for type, size, emptiness, macros and drafts; names cleaned; sending, reuse and
+  expiry; downloads for admins only; signed links; webhook payloads; edits keeping files; bulk
+  delete, form delete and the sweep removing them.
+- `apps/web/tests/e2e/form-files.spec.ts`: the upload control (refusals, progress, sending
+  waits, remove and replace), the inbox links, a viewer's view and the builder's settings.
 - `apps/web/tests/e2e/form-destinations.spec.ts`: the Connect tab, the drawer's Sent to and a
   viewer's read-only view, with the API stubbed.
 - By hand:

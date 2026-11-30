@@ -54,6 +54,7 @@ const starters: Record<
   },
   checkbox: { label: "I agree to be contacted about my request" },
   date: { label: "Date" },
+  file: { label: "Attach a file" },
   rating: { label: "How would you rate us?" },
   hidden: { label: "Source", param: "source" },
   heading: { label: "A heading for this part" },

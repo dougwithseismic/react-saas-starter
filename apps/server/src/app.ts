@@ -59,11 +59,17 @@ import {
   createDestinations,
   type Destinations,
 } from "./modules/forms/destinations.js";
+import {
+  createFormFiles,
+  isFormUpload,
+  signFileLinks,
+} from "./modules/forms/files.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
+import { storageFromEnv } from "./modules/media/storage.js";
 import { createPages } from "./modules/pages/service.js";
 import { pathsOf } from "./modules/seo/files.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
@@ -101,6 +107,7 @@ export function createApp(
   webhooks: Webhooks = createWebhooks(db, {
     logger,
     allowLocal: localWebhooksAllowed(env),
+    beforeSend: signFileLinks(env),
   }),
   // Forms (PRD 73). Submissions are stored events for experiment goals.
   forms: Forms = createForms(db, {
@@ -114,6 +121,12 @@ export function createApp(
             secretKey: env.TURNSTILE_SECRET_KEY,
           }
         : undefined,
+    files: createFormFiles(db, {
+      ...storageFromEnv(env),
+      secret: env.BETTER_AUTH_SECRET,
+      origin: env.APP_ORIGIN,
+      logger,
+    }),
   }),
   // Where each answer goes (PRD 74): email, Slack, auto-replies, the
   // newsletter, and the form's webhooks.
@@ -185,9 +198,12 @@ export function createApp(
         413,
       ),
   });
-  // Uploads to the media library carry their own, larger limit.
+  // Uploads to the media library and to forms' file fields carry their
+  // own, larger limits.
   app.use("*", (c, next) =>
-    isUpload(c.req.method, c.req.path) ? next() : smallBodies(c, next),
+    isUpload(c.req.method, c.req.path) || isFormUpload(c.req.method, c.req.path)
+      ? next()
+      : smallBodies(c, next),
   );
   app.onError(errorHandler(logger));
   app.use("/api/*", readOnlyAccounts(auth));

@@ -67,6 +67,7 @@ import {
   type SubmittedForm,
   type Webhooks,
 } from "../webhooks/service.js";
+import { linkedFiles } from "./files.js";
 import { type FormSubmitted, liveDefinition } from "./service.js";
 
 const {
@@ -168,6 +169,9 @@ export function submittedForm(
           label: field.label,
           type: field.type,
           value: formatFormValue(field, submission.answers[field.key]),
+          ...(field.type === "file"
+            ? { files: linkedFiles(submission.answers[field.key]) }
+            : {}),
         })),
       context: submission.context as unknown as Record<string, unknown>,
       createdAt: submission.createdAt,
@@ -597,15 +601,17 @@ export function createDestinations(
       answers[field.key] =
         field.type === "email"
           ? "sample@example.com"
-          : field.type === "checkbox"
-            ? true
-            : field.options?.length
-              ? field.type === "checkboxes"
-                ? [field.options[0]?.value]
-                : field.options[0]?.value
-              : field.type === "number" || field.type === "rating"
-                ? (field.max ?? 5)
-                : `Sample ${field.label.toLowerCase()}`;
+          : field.type === "file"
+            ? [`${"0".repeat(32)}/sample.pdf`]
+            : field.type === "checkbox"
+              ? true
+              : field.options?.length
+                ? field.type === "checkboxes"
+                  ? [field.options[0]?.value]
+                  : field.options[0]?.value
+                : field.type === "number" || field.type === "rating"
+                  ? (field.max ?? 5)
+                  : `Sample ${field.label.toLowerCase()}`;
     }
     return {
       form: base,
