@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { SsoProvider } from "@repo/contracts";
-import { stubShell } from "./shell";
+import { organisationTab, stubShell } from "./shell";
 
 // The API is stubbed: these runs prove the screens. Better Auth's SSO plugin,
 // the identity provider round trip, domain proof and "Require SSO" are tested
@@ -117,10 +117,11 @@ test("an owner connects a provider, proves the domain and requires SSO", async (
     return route.fulfill({ json: state });
   });
 
-  await page.goto(`/organisations/${organization.id}/sso`);
-  await expect(
-    page.getByRole("heading", { name: "Single sign-on", level: 1 }),
-  ).toBeVisible();
+  await page.goto("/organisation/sso");
+  await expect(organisationTab(page, "Single sign-on")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.getByText(callbackUrl)).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy" })).toBeVisible();
 
@@ -188,7 +189,7 @@ test("a non-owner is told only owners manage single sign-on", async ({
       },
     }),
   );
-  await page.goto(`/organisations/${organization.id}/sso`);
+  await page.goto("/organisation/sso");
   await expect(page.getByRole("alert")).toContainText(
     "Only the organisation's owners can manage single sign-on",
   );

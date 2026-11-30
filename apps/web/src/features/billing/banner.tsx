@@ -6,7 +6,7 @@ import { paymentProblem } from "./copy";
 import { billingOptions } from "./queries";
 
 // Tells owners and admins of the active organisation that a payment failed,
-// on every page except billing, which says it in place.
+// on every page except its Billing tab, which says it in place.
 export function PaymentBanner() {
   const session = useQuery(sessionOptions);
   const onBilling = useRouterState({
@@ -25,12 +25,7 @@ export function PaymentAlert({ summary }: { summary: BillingSummary }) {
   return (
     <div className="billing-banner" role="alert">
       <p>{paymentProblem(summary)}</p>
-      <Link
-        to="/organisations/$organisationId/billing"
-        params={{ organisationId: summary.organization.id }}
-      >
-        Go to billing
-      </Link>
+      <Link to="/organisation/billing">Go to billing</Link>
     </div>
   );
 }

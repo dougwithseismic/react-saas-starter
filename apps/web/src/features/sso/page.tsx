@@ -21,24 +21,19 @@ import {
   Switch,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
-import { authClient, unwrap } from "../../lib/auth-client";
 import { CopyButton } from "../affiliates/links";
+import { useOrganisation } from "../organisations/context";
 import { ssoKey, ssoOptions, ssoPath } from "./queries";
 
+/** The Single sign-on tab of organisation settings, for the active one. */
 export default function SsoPage() {
-  const { organisationId = "" } = useParams({ strict: false });
+  const { organisation } = useOrganisation();
+  const organisationId = organisation.id;
   const client = useQueryClient();
   const settings = useQuery(ssoOptions(organisationId));
-  const orgs = useQuery({
-    queryKey: ["organisations"],
-    queryFn: async ({ signal }) =>
-      unwrap(await authClient.organization.list({ fetchOptions: { signal } })),
-  });
-  const name = orgs.data?.find((org) => org.id === organisationId)?.name;
   const [notice, setNotice] = useState("");
   const change = useMutation({
     mutationFn: async (input: {
@@ -58,18 +53,12 @@ export default function SsoPage() {
   const path = ssoPath(organisationId);
   const data = settings.data;
   return (
-    <main id="main-content" className="page">
-      <div className="page-title">
-        <h1>Single sign-on</h1>
-        <p>
-          Let people at {name ?? "your organisation"} sign in through your
-          identity provider: Okta, Google Workspace, Microsoft Entra or any
-          other OpenID Connect provider.
-        </p>
-        <Link to="/organisations" search={{ organisationId }}>
-          Back to the organisation
-        </Link>
-      </div>
+    <div className="grid gap-4">
+      <p className="text-(--fr-text-muted) leading-[1.5]">
+        Let people at {organisation.name} sign in through your identity
+        provider: Okta, Google Workspace, Microsoft Entra or any other OpenID
+        Connect provider.
+      </p>
       <Feedback error={change.error?.message} notice={notice} />
       {settings.isPending ? (
         <Loading />
@@ -161,7 +150,7 @@ export default function SsoPage() {
           </>
         )
       )}
-    </main>
+    </div>
   );
 }
 

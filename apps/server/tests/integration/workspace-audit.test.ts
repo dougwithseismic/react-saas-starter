@@ -160,7 +160,19 @@ test("workspace audit log: organisation changes are recorded with the organisati
       owner.cookie,
       "203.0.113.68",
     );
-    const [changed] = await entries(organizationId);
+    const recorded = await entries(organizationId);
+    // Creating it is recorded first, by its owner (PRD 90).
+    assert.ok(
+      recorded.some(
+        (entry) =>
+          entry.action === "organization.created" &&
+          entry.actorId === owner.id &&
+          entry.targetId === organizationId,
+      ),
+    );
+    const changed = recorded.find(
+      (entry) => entry.action === "organization.member_role_changed",
+    );
     assert.ok(changed);
     assert.equal(changed.action, "organization.member_role_changed");
     assert.equal(changed.actorId, owner.id);
@@ -237,7 +249,8 @@ test("workspace audit log: organisation changes are recorded with the organisati
       eventId: event.id,
     });
 
-    // Inviting, joining and renaming are recorded in the organisation too.
+    // Inviting, joining, declining and renaming are recorded in the
+    // organisation too.
     const joiner = await account("joiner");
     const invitation = await ok(
       "/api/auth/organization/invite-member",
@@ -248,6 +261,17 @@ test("workspace audit log: organisation changes are recorded with the organisati
       "/api/auth/organization/accept-invitation",
       { invitationId: invitation.id },
       joiner.cookie,
+    );
+    const decliner = await account("decliner");
+    const declined = await ok(
+      "/api/auth/organization/invite-member",
+      { email: decliner.email, role: "member", organizationId },
+      admin.cookie,
+    );
+    await ok(
+      "/api/auth/organization/reject-invitation",
+      { invitationId: declined.id },
+      decliner.cookie,
     );
     await ok(
       "/api/auth/organization/update",
@@ -264,22 +288,27 @@ test("workspace audit log: organisation changes are recorded with the organisati
         list.entries.map((entry) => entry.action),
         [
           "organization.updated",
+          "organization.invitation_rejected",
+          "organization.member_invited",
           "organization.member_joined",
           "organization.member_invited",
           "organization.plan_changed",
           "organization.member_role_changed",
+          "organization.created",
         ],
       );
-      assert.equal(list.total, 5);
-      const [renamed, joined, invited] = list.entries;
+      assert.equal(list.total, 8);
+      const [renamed, rejected, , joined, invited] = list.entries;
       assert.equal(renamed?.targetLabel, "Heron & Co");
+      assert.equal(rejected?.actorId, decliner.id);
+      assert.equal(rejected?.targetLabel, decliner.email);
       assert.equal(joined?.actorId, joiner.id);
       assert.equal(invited?.targetLabel, joiner.email);
       assert.equal(invited?.actorEmail, admin.email);
-      assert.equal(list.entries[4]?.ipAddress, "203.0.113.68");
+      assert.equal(list.entries[6]?.ipAddress, "203.0.113.68");
       assert.deepEqual(
         list.actors.map((actor) => actor.id).sort(),
-        [owner.id, admin.id, joiner.id, stripeActorId].sort(),
+        [owner.id, admin.id, joiner.id, decliner.id, stripeActorId].sort(),
       );
     }
     // Filters by actor and action.
@@ -309,7 +338,7 @@ test("workspace audit log: organisation changes are recorded with the organisati
     assert.match(csv.headers.get("content-type") ?? "", /^text\/csv/);
     assert.match(csv.headers.get("content-disposition") ?? "", /attachment/);
     const lines = (await csv.text()).split("\r\n");
-    assert.equal(lines.length, 6);
+    assert.equal(lines.length, 9);
     assert.match(lines[0] ?? "", /^When,Who,Action,Target,IP address/);
     const roleLine = lines.find((line) =>
       line.includes("Changed a member's role"),

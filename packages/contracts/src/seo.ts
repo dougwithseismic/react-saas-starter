@@ -49,6 +49,8 @@ export const appPaths = [
   "forgot-password",
   "invitations",
   "onboarding",
+  // Organisation settings (PRD 90); the old address redirects to them.
+  "organisation",
   "organisations",
   "p",
   // Preview links (PRD 81, part B): a draft, never indexed.

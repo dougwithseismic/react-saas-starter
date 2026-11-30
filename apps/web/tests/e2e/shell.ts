@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
 
+/** A tab of organisation settings (PRD 90), by its label. */
+export const organisationTab = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Organisation settings" })
+    .getByRole("link", { name, exact: true });
+
 /**
  * The signed-in shell (org switcher, user menu, dashboard cards) reads a few
  * Better Auth lists in the background. With the session stubbed, the real
@@ -20,6 +26,10 @@ export async function stubShell(
   }));
   await page.route("**/api/auth/organization/list*", (route) =>
     route.fulfill({ json: list }),
+  );
+  // Invitations to the signed-in person (the switcher and the dashboard).
+  await page.route("**/api/auth/organization/list-user-invitations*", (route) =>
+    route.fulfill({ json: [] }),
   );
   await page.route("**/api/auth/organization/get-full-organization*", (route) =>
     route.fulfill({

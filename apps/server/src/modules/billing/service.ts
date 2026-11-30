@@ -79,8 +79,10 @@ export function createBilling(
   // Seats follow members on a per-seat plan (PRD 63). Without keys changes
   // are recorded and nothing is sent.
   const seats = createSeats(db, { enabled, gateway, prices, logger });
+  // The organisation's Billing tab (PRD 90), which makes it the active
+  // organisation first when it isn't.
   const billingUrl = (organizationId: string) =>
-    `${env.APP_ORIGIN}/organisations/${encodeURIComponent(organizationId)}/billing`;
+    `${env.APP_ORIGIN}/organisation/billing?organisationId=${encodeURIComponent(organizationId)}`;
 
   const switchedOff = () =>
     new HTTPException(503, {
@@ -310,8 +312,8 @@ export function createBilling(
           plan,
           quantity,
           trialDays: rows.length === 0 ? plans[plan].trialDays : 0,
-          successUrl: `${billingUrl(organizationId)}?checkout=success`,
-          cancelUrl: `${billingUrl(organizationId)}?checkout=cancelled`,
+          successUrl: `${billingUrl(organizationId)}&checkout=success`,
+          cancelUrl: `${billingUrl(organizationId)}&checkout=cancelled`,
           locale: stripeLocale(language),
         }),
       );

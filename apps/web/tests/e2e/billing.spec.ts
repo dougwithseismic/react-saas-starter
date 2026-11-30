@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { stubShell } from "./shell";
+import { organisationTab, stubShell } from "./shell";
 
 // The API and Stripe are stubbed: these runs prove the page, not the payment.
 // The webhook and the server side of each step are tested in apps/server.
@@ -115,11 +115,14 @@ test("an owner picks a plan, goes to Checkout and sees it active on return", asy
       body: "<title>Checkout</title><h1>Stripe Checkout</h1>",
     }),
   );
-  await page.goto(`/organisations/${organization.id}/billing`);
-  await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible();
+  await page.goto("/organisation/billing");
+  await expect(organisationTab(page, "Billing")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await page.getByRole("button", { name: "Try Pro free for 14 days" }).click();
   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//);
-  await page.goto(`/organisations/${organization.id}/billing?checkout=success`);
+  await page.goto("/organisation/billing?checkout=success");
   await expect(page.getByText(/Confirming the payment/)).toBeVisible();
   paid = true; // Stripe's webhook lands; the page notices on its next check.
   await expect(page.getByText("Thank you. Acme is on Pro.")).toBeVisible({
@@ -135,7 +138,7 @@ test("a member sees the plan but cannot change it", async ({ page }) => {
   await page.route(billingUrl, (route) =>
     route.fulfill({ json: { ...pro, canManage: false } }),
   );
-  await page.goto(`/organisations/${organization.id}/billing`);
+  await page.goto("/organisation/billing");
   await expect(page.locator(".plan-name")).toHaveText("Pro");
   await expect(
     page.getByText("Only owners and admins can change the plan."),
@@ -151,7 +154,7 @@ test("without Stripe keys the billing page says billing is off", async ({
   await page.route(billingUrl, (route) =>
     route.fulfill({ json: { ...free, enabled: false, purchasable: [] } }),
   );
-  await page.goto(`/organisations/${organization.id}/billing`);
+  await page.goto("/organisation/billing");
   await expect(
     page.getByText(
       "Billing is switched off because the server has no Stripe keys.",
@@ -177,9 +180,7 @@ test("a failed payment shows admins a banner that leads to billing", async ({
   const banner = page.locator(".billing-banner");
   await expect(banner).toContainText("A payment for Acme failed.");
   await banner.getByRole("link", { name: "Go to billing" }).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/organisations/${organization.id}/billing$`),
-  );
+  await expect(page).toHaveURL(/\/organisation\/billing$/);
   await expect(banner).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Update payment method" }),
@@ -217,7 +218,7 @@ test("an owner sees seats used and paid on a per-seat plan", async ({
       },
     }),
   );
-  await page.goto(`/organisations/${organization.id}/billing`);
+  await page.goto("/organisation/billing");
   const seats = page.getByTestId("seats");
   await expect(seats.locator(".seat-count")).toHaveText(
     "4 seats used · 3 paid",

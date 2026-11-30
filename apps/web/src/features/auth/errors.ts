@@ -35,6 +35,19 @@ const messages: Record<string, string> = {
   ORGANIZATION_SLUG_ALREADY_TAKEN: "That address is taken. Try another.",
   YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION:
     "You can't create another organisation on this account.",
+  USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION: "Already in the organisation.",
+  USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION:
+    "Already invited: resend it from Pending invitations.",
+  YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE:
+    "Only owners can invite someone as an owner.",
+  INVITATION_LIMIT_REACHED:
+    "This organisation has too many open invitations. Revoke a few first.",
+  YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER:
+    "You're the only owner. Make someone else an owner, or transfer ownership, first.",
+  YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER:
+    "The organisation needs an owner. Make someone else an owner first.",
+  YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER:
+    "Only owners can change an owner's role.",
   READ_ONLY: "The demo account can look around but can't change anything.",
   PASSKEY_REQUIRED:
     "Admin changes need a passkey sign-in from the last 15 minutes.",

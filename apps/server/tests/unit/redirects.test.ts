@@ -43,6 +43,8 @@ test("redirects refuse addresses they can't or shouldn't catch, and say why", ()
     [{ from: "/blog*", to: "/x" }, /only end the address/],
     [{ from: "/admin/users", to: "/x" }, /belongs to the app/],
     [{ from: "/api/*", to: "/x" }, /belongs to the app/],
+    [{ from: "/organisation/x", to: "/x" }, /belongs to the app/],
+    [{ from: "/organisation", to: "/x" }, /belongs to the app/],
     [{ from: "/sitemap.xml", to: "/x" }, /site's own files/],
     [{ from: "/og/*", to: "/x" }, /site's own files/],
     [{ from: "/a", to: "" }, "Say where it goes"],

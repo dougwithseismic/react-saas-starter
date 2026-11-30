@@ -29,8 +29,10 @@ export const auditActions = {
   "organization.sso_required_changed":
     "Turned required single sign-on on or off",
   // An organisation's members and settings, by its people (PRD 68).
+  "organization.created": "Created the organisation",
   "organization.member_invited": "Invited a member",
   "organization.invitation_cancelled": "Cancelled an invitation",
+  "organization.invitation_rejected": "Declined an invitation",
   "organization.member_joined": "Joined the organisation",
   "organization.member_removed": "Removed a member",
   "organization.member_role_changed": "Changed a member's role",
@@ -290,6 +292,7 @@ export function auditActionLabel(action: string): string {
 export const workspaceAuditActions = [
   "organization.member_invited",
   "organization.invitation_cancelled",
+  "organization.invitation_rejected",
   "organization.member_joined",
   "organization.member_removed",
   "organization.member_role_changed",
@@ -300,6 +303,7 @@ export const workspaceAuditActions = [
   "organization.sso_required_changed",
   "organization.plan_changed",
   "organization.seats_changed",
+  "organization.created",
   "organization.updated",
   "organization.deleted",
 ] as const satisfies readonly AuditAction[];

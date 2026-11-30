@@ -81,7 +81,7 @@ export default function InvitationPage() {
                 </Button>
               </div>
             )}
-            <Link to="/organisations">View organisations</Link>
+            <Link to="/organisation">Open organisation settings</Link>
           </>
         ) : (
           <p>This invitation is no longer available.</p>

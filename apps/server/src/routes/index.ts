@@ -69,6 +69,8 @@ import { healthRoutes } from "../modules/health/routes.js";
 import { mediaRoutes } from "../modules/media/routes.js";
 import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
+import { createOrganizationLogos } from "../modules/organizations/logo.js";
+import { organizationRoutes } from "../modules/organizations/routes.js";
 import { overlayRoutes } from "../modules/overlays/routes.js";
 import { createOverlays } from "../modules/overlays/service.js";
 import { pageCommentRoutes } from "../modules/pages/comment-routes.js";
@@ -277,6 +279,17 @@ export function apiRoutes(
     .route("/api", authMethodsRoutes(env))
     .route("/api", billingRoutes(auth, billing))
     .route("/api", ssoRoutes(auth, createSso(db, auth)))
+    .route(
+      "/api",
+      organizationRoutes(
+        auth,
+        createOrganizationLogos(db, auth, {
+          ...storageFromEnv(env),
+          secret: env.BETTER_AUTH_SECRET,
+          logger: createLogger(env),
+        }),
+      ),
+    )
     .route("/api", affiliateRoutes(auth, affiliates, env))
     .route("/", shortLinkRoutes(affiliates, env))
     .route("/api", adminRoutes(auth, createAdmin(db)))

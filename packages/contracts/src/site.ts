@@ -126,6 +126,8 @@ export const reservedPaths = [
   "forgot-password",
   "invitations",
   "onboarding",
+  // Organisation settings (PRD 90); the old address redirects to them.
+  "organisation",
   "organisations",
   "p",
   "reset-password",

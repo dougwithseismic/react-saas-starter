@@ -2,6 +2,25 @@
 
 ## 2026-11-30
 
+### Run your organisation from one settings page, and invite your whole team at once (PRD 90) · Improved
+- Organisation settings are about the organisation you're in: its logo, name, plan and team size
+  at the top, then General, Members, Billing, Single sign-on and Audit log as tabs, each with its
+  own address. People see only the tabs their role can use.
+- Paste a list of email addresses, pick a role and send. Addresses that aren't valid, appear twice,
+  or belong to people already in or already invited are named before anything is sent, and any
+  invitation that can't go out says why, address by address, and stays in the field.
+- Members shows the seats you have left before you send, with Add seats when the list won't fit.
+  Pending invitations show who sent them and when they expire, with Resend, Copy link and Revoke.
+- Change roles and remove people from the member list, search it once it passes ten, and transfer
+  ownership to an admin from General.
+- Upload a logo for your organisation. It shows in the switcher and at the top of settings.
+- Switching and creating organisations happen in the sidebar switcher. Invitations to you show
+  there and on the dashboard, with Join and Decline. A new organisation opens on Members, ready
+  to invite.
+- Old links to the organisations page, its billing, single sign-on and audit log still work, and
+  switch to the right organisation first.
+- Try it: open the organisation switcher → Organisation settings → Members
+
 ### Design overlays over your own pages, starting from a gallery (PRD 88, part A) · New
 - New overlays start from a gallery of 16 starting points in your site's own styles: a
   newsletter signup, a free guide, a discount for an email, a launch announcement, top and bottom

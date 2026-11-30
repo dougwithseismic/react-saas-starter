@@ -9,6 +9,7 @@ import {
   CommandList,
   CommandSeparator,
   Kbd,
+  toast,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import { useUiStore } from "../../stores/ui-store";
+import { friendlyAuthError } from "../auth/errors";
 import { useSetActiveOrganisation, useSignOut } from "../auth/hooks";
 import { organisationsOptions, sessionOptions } from "../auth/queries";
 
@@ -39,6 +41,9 @@ export function CommandMenu() {
   const open = useUiStore((state) => state.commandOpen);
   const setOpen = useUiStore((state) => state.setCommandOpen);
   const setTheme = useUiStore((state) => state.setTheme);
+  const setCreateOrganisationOpen = useUiStore(
+    (state) => state.setCreateOrganisationOpen,
+  );
   const navigate = useNavigate();
   const session = useQuery(sessionOptions);
   const organisations = useQuery({ ...organisationsOptions, enabled: open });
@@ -72,13 +77,15 @@ export function CommandMenu() {
             Dashboard
           </CommandItem>
           <CommandItem
+            keywords={["settings", "logo", "name"]}
+            onSelect={() => run(() => navigate({ to: "/organisation" }))}
+          >
+            <Building2 />
+            Organisation settings
+          </CommandItem>
+          <CommandItem
             onSelect={() =>
-              run(() =>
-                navigate({
-                  to: "/organisations",
-                  search: { organisationId: activeId ?? undefined },
-                }),
-              )
+              run(() => navigate({ to: "/organisation/members" }))
             }
           >
             <Users />
@@ -87,12 +94,7 @@ export function CommandMenu() {
           {activeId && (
             <CommandItem
               onSelect={() =>
-                run(() =>
-                  navigate({
-                    to: "/organisations/$organisationId/billing",
-                    params: { organisationId: activeId },
-                  }),
-                )
+                run(() => navigate({ to: "/organisation/billing" }))
               }
             >
               <CreditCard />
@@ -151,7 +153,15 @@ export function CommandMenu() {
                   <CommandItem
                     key={org.id}
                     value={`switch ${org.name} ${org.slug}`}
-                    onSelect={() => run(() => setActive.mutateAsync(org.id))}
+                    onSelect={() =>
+                      run(() =>
+                        setActive
+                          .mutateAsync(org.id)
+                          .catch((error) =>
+                            toast.error(friendlyAuthError(error)),
+                          ),
+                      )
+                    }
                   >
                     <Avatar
                       name={org.name}
@@ -170,11 +180,7 @@ export function CommandMenu() {
           <CommandItem
             onSelect={() =>
               run(() =>
-                navigate({
-                  to: "/organisations",
-                  search: { organisationId: activeId ?? undefined },
-                  hash: "invite",
-                }),
+                navigate({ to: "/organisation/members", hash: "invite" }),
               )
             }
           >
@@ -183,7 +189,7 @@ export function CommandMenu() {
           </CommandItem>
           <CommandItem
             value="organisation create new"
-            onSelect={() => run(() => navigate({ to: "/organisations" }))}
+            onSelect={() => run(() => setCreateOrganisationOpen(true))}
           >
             <Building2 />
             Create organisation

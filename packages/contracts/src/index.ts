@@ -72,6 +72,7 @@ export * from "./layout.js";
 export * from "./media.js";
 export * from "./money.js";
 export * from "./opportunities.js";
+export * from "./organizations.js";
 export * from "./overlay-starters.js";
 export * from "./overlays.js";
 export * from "./page-comments.js";

@@ -2,18 +2,30 @@
 title: Organisations, members and roles
 summary: How organisations, invitations and member roles work, how the app-wide admin and viewer roles differ, and the rules that stop a team losing its owner.
 section: Accounts and teams
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 Every account works inside an organisation. Owners and admins invite people by email or link and give each member a role. Billing and the affiliate program hang off organisations, so a plan belongs to the team, not to one person. Separately, any user can be an app admin, which opens the admin panel.
 
 ## Organisations
 
-Users create organisations during onboarding or at `/organisations`. Each sign-in lands in an organisation: a new session picks the user's earliest membership if none is active. The organisation switcher in the sidebar moves between them.
+Users create organisations during onboarding or from the organisation switcher in the sidebar. Each sign-in lands in an organisation: a new session picks the user's earliest membership if none is active. The switcher moves between them, creates new ones, and lists invitations waiting for the user with Join and Decline. The dashboard shows the same invitations.
 
-`/organisations` lists the user's organisations with their members and invitations. Adding `?organisationId=` to the address selects one, so a link can point straight at a team.
+Organisation settings, at `/organisation`, are always about the organisation you're in. The top shows its logo, name, plan and member count, then a tab for each part, each with its own address:
 
-An organisation with an open subscription can't be deleted. The owner sees "Cancel this organisation's subscription in billing before deleting it." Cancel in billing first, then delete.
+| Tab | Address | Who sees it |
+| --- | --- | --- |
+| General | `/organisation` | everyone: logo, name and address, leaving, transferring ownership and deleting |
+| Members | `/organisation/members` | everyone; owners and admins invite, change roles and remove people |
+| Billing | `/organisation/billing` | owners and admins |
+| Single sign-on | `/organisation/sso` | owners |
+| Audit log | `/organisation/audit` | owners and admins |
+
+Plain members see General and Members read-only. Adding `?organisationId=` to any of these addresses switches to that organisation first, so a link can point straight at a team. Links to the old addresses, `/organisations?organisationId=…` and `/organisations/<id>/billing`, `/sso` or `/audit`, still work and land on the matching tab. Someone who isn't in the organisation sees "You're not in that organisation".
+
+Owners and admins upload a logo (PNG, JPEG, WebP, GIF or AVIF up to 900 KB). The server stores it as a small square image in the same storage as uploaded media. In production that means `MEDIA_DIR` on a persistent volume or a bucket (`S3_BUCKET` with its endpoint and keys); until one is set, uploads are refused and organisations show their initials.
+
+An organisation with an open subscription can't be deleted. The owner sees "Cancel this organisation's subscription in billing before deleting it." Cancel in billing first, then delete. Deleting asks for the organisation's name to be typed.
 
 ## Member roles
 
@@ -29,9 +41,9 @@ Only owners and admins change an organisation's plan or see its invoices. The se
 
 ## Invitations
 
-Owners and admins invite people from the organisation page. With `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` set, the invitation arrives by email. Without them, the invitation is still created and owners and admins copy its link from the organisation page and share it themselves. The link has the form `https://<your domain>/invitations/<id>`.
+Owners and admins invite people from Members. Paste any number of addresses, separated by commas, spaces or new lines, pick a role and send. Addresses already in the organisation or already invited are skipped, and any invitation that can't be sent, for example past the plan's seats, is listed with its reason and left in the field to try again. With `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` set, the invitation arrives by email. Without them, the invitation is still created and owners and admins copy its link from Pending invitations and share it themselves. The link has the form `https://<your domain>/invitations/<id>`. Pending invitations can also be resent or revoked there.
 
-The invitee signs in, or signs up, and accepts or rejects the invitation at that address. Accepting needs a verified email, so someone who registered an address they don't own can't join a team through it. During onboarding, a pending invitation shows up as the first choice on the workspace step.
+The invitee signs in, or signs up, and accepts or rejects the invitation at that address, or from the organisation switcher. Accepting needs a verified email, so someone who registered an address they don't own can't join a team through it. During onboarding, a pending invitation shows up as the first choice on the workspace step.
 
 ## App admins and viewers
 

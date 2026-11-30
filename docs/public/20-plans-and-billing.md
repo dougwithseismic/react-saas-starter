@@ -2,7 +2,7 @@
 title: Plans and billing
 summary: How plans, prices and entitlements are set, how Stripe Checkout and the webhook keep subscriptions in sync, and how to test payments in Stripe test mode.
 section: Billing
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 Each organisation is on a plan, and organisations pay through Stripe. You define plans and what they unlock in one file; Stripe holds the prices charged. Owners and admins subscribe in Stripe Checkout and manage their card, plan and cancellation in Stripe's Customer Portal. Billing is optional: without Stripe keys every organisation is on Free.
@@ -53,7 +53,7 @@ A price variable can hold several ids separated by commas. Checkout offers the f
 
 ## What your customers see
 
-The billing page at `/organisations/<id>/billing` shows the current plan, the plan cards, **Manage billing** (the Customer Portal), recent invoices and alerts. Every member sees the plan, its limits and any failed payment. Only owners and admins can change the plan or see invoices.
+Billing is a tab of organisation settings, at `/organisation/billing`. It shows the active organisation's current plan, the plan cards, **Manage billing** (the Customer Portal), recent invoices and alerts. Owners and admins see the tab and change the plan; everyone sees the plan at the top of organisation settings. Links to the old address, `/organisations/<id>/billing`, still work and switch to that organisation first.
 
 After Checkout succeeds, the page checks every 2 seconds for up to a minute until the webhook has recorded the plan. If a payment fails, owners and admins of the organisation see a banner on other pages too. A subscription that is `past_due` keeps its plan while Stripe retries the card.
 

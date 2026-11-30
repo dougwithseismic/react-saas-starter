@@ -11,12 +11,13 @@ import {
 } from "@repo/contracts";
 import { Button, Feedback, Panel, Progress } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { analytics } from "../../lib/analytics";
 import { post } from "../../lib/api";
 import { useUiStore } from "../../stores/ui-store";
+import { useOrganisation } from "../organisations/context";
 import {
   entitlementLines,
   formatDate,
@@ -32,8 +33,9 @@ import { billingSearch } from "./search";
 // How long to keep asking after Checkout, while Stripe's webhook arrives.
 const confirmWindow = 60_000;
 
+/** The Billing tab of organisation settings, for the active organisation. */
 export default function BillingPage() {
-  const { organisationId = "" } = useParams({ strict: false });
+  const organisationId = useOrganisation().organisation.id;
   const { checkout } = billingSearch.parse(useSearch({ strict: false }));
   const [confirming, setConfirming] = useState(checkout === "success");
   useEffect(() => {
@@ -79,18 +81,7 @@ export default function BillingPage() {
     openPortal.isPending ||
     openPortal.isSuccess;
   return (
-    <main id="main-content" className="page">
-      <div className="page-title">
-        <h1>Billing</h1>
-        <p>
-          {data
-            ? `The plan, payments and invoices for ${data.organization.name}.`
-            : "The plan, payments and invoices for this organisation."}
-        </p>
-        <Link to="/organisations" search={{ organisationId }}>
-          Back to the organisation
-        </Link>
-      </div>
+    <div className="grid gap-4">
       {checkout === "cancelled" && (
         <p className="feedback" role="status">
           Checkout was cancelled. Nothing was charged.
@@ -130,7 +121,7 @@ export default function BillingPage() {
           />
         )
       )}
-    </main>
+    </div>
   );
 }
 
