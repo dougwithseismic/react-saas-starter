@@ -4,7 +4,7 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
 
 ## How autopilot runs here
 
-- **Status:** Running (since 2026-11-28). Ending (user call 2026-11-30: "ship them as they land and then when we have nothing new to complete, lets call it a day. The last one will be to create some demos of every single feature ... and then have one main demo video"): ship 82B, 87A and the 83A polish, finish the user's open asks (87B, 88, then PRD 90 organisation settings and PRD 91 the marketing site selling every feature, both asked 2026-11-30), then PRD 89 (feature demos and the main video) with PRD 91's clips on every page last, then stop the loop.
+- **Status:** Running (since 2026-11-28). Ending (user call 2026-11-30: "ship them as they land and then when we have nothing new to complete, lets call it a day. The last one will be to create some demos of every single feature ... and then have one main demo video"): ship 82B, 87A and the 83A polish, finish the user's open asks (87B, 88, then PRD 90 organisation settings and PRD 91 the marketing site selling every feature, both asked 2026-11-30, and PRD 92 coming soon and maintenance mode, asked 2026-11-30), then PRD 89 (feature demos and the main video) with PRD 91's clips on every page last, then stop the loop.
 - **Ship rights:** granted on 2026-11-28 ("i give you ship rights yes."). Autopilot may push to
   GitHub's `main`, merge and deploy to the Railway project below without asking, and install or
   patch site pages in production through `railway ssh`. Never bypass branch protection, and
