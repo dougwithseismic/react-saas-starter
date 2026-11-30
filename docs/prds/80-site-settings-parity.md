@@ -157,3 +157,43 @@ the sitemap lists 72 addresses, and the demo viewer sees the Icons card (favicon
 Site settings and "Search and sharing" with "Show in search engines" in the editor.
 
 Open: parts C, D and E.
+
+### Part C: password-protected pages (built 2026-11-30)
+
+Branch `autopilot/80c-page-passwords`, migration `0049_page-passwords` (`pages.password_hash`).
+
+**What was built**
+
+- Editor: "Password" in the page's settings (`PagePassword`): Ask for a password, an inline
+  field (4 to 128 characters, shown as typed since it's a shared password), Change password,
+  Remove, a status line after each change, and a note on what it does. Admin → Pages shows a
+  "Password" badge.
+- Server: `PUT /api/admin/pages/{id}/password` (admin, audited as `page.password_changed`, the
+  password dropped from the row), `POST /api/pages/unlock` (rate-limited 10 per 10 minutes), and
+  `GET /api/pages` answering `locked: true` with an empty "Private page" to anyone without the
+  page cookie or an admin-panel session.
+- Site: `PasswordGate` in the site's own styles, show/hide toggle, plain errors for a wrong
+  password, too many tries and a dropped connection; the page loads in place.
+- SSR: the renderer has no cookies, so a protected page's HTML is the gate; a request carrying a
+  page cookie or session gets the app shell (`private, no-store`) and loads the page itself.
+
+**Decisions**
+
+- The password is not a draft: it applies the moment it's saved, like unpublishing. Publishing
+  a page shouldn't be the step that makes it private.
+- One password per page, no folders yet (folders arrive with page folders in part E).
+- The cookie is an HMAC over the page id, expiry and stored hash, so no session table and a
+  password change signs everyone out. Hashing is Better Auth's scrypt.
+- Admins and viewers see protected pages without the password: they can read them in the editor
+  anyway.
+- A protected page is noindex while it asks, and its share card is the site's own.
+- The header, footer and not-found page can't ask for a password: they're shown with every page or
+  at every missing address.
+
+**Known limits**
+
+- Experiment assignment (`/api/experiments/assign`) doesn't check the password: it takes
+  experiment ids, which locked answers never carry.
+- "At once" is per server: another instance's rendered-HTML cache (60 s) and a browser's cached
+  `/api/pages` (60 s) can hold the open page briefly after a password is set, as with
+  unpublishing.

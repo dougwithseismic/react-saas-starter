@@ -55,6 +55,16 @@ Every save writes the draft. **Publish** copies the draft to what visitors see; 
 
 Published pages are served as finished HTML and listed in the sitemap and llms files. See [Search engines and assistants](/docs/search-engines-and-assistants).
 
+## Password-protected pages
+
+To share a page with only some people (a board pack, a client proposal, a page before launch), select the page itself in the editor and use **Password** in its settings: **Ask for a password**, type the password you'll hand out, and confirm.
+
+- It works at once, without publishing. Visitors see the site's header and footer around one question, "This page is private", and the page opens in place when they enter the password.
+- A visitor enters it once per device and stays in for 7 days. **Change password** signs everyone out; **Remove** opens the page to everyone again.
+- Admins and viewers who are signed in see the page without the password.
+- Nothing of the page is sent until the password is right, and the page is kept out of search engines, the sitemap and the llms files while it asks.
+- Admin → Pages marks protected pages with **Password**.
+
 ## The changelog page
 
 `/changelog` shows `CHANGELOG.md` from the root of your repository, so the file you add release notes to is the page your customers read. Each day is a `## YYYY-MM-DD` heading and each entry a `### Title · New`, `Improved` or `Fixed` heading with bullet points. Links to the changelog show a "New" marker while the latest entry is under 30 days old and the visitor hasn't seen it. The changelog also has a feed at `/changelog/rss.xml`.

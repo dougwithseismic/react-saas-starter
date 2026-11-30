@@ -94,6 +94,7 @@ export function pagesSource(published: Published): SeoSource {
             text: pageText(page.content),
             alternates,
             noindex: page.noindex,
+            private: page.passwordProtected || undefined,
           },
           ...(page.translations ?? []).map((copy) => ({
             path: localisedPath(copy.language, page.slug),
@@ -103,6 +104,7 @@ export function pagesSource(published: Published): SeoSource {
             text: pageText(copy.content),
             alternates,
             noindex: page.noindex,
+            private: page.passwordProtected || undefined,
           })),
         ];
       });
@@ -132,6 +134,10 @@ export function toolsSource(): SeoSource {
   };
 }
 
+/** The published home page, unless it asks for a password (PRD 80). */
+const openHome = (list: Awaited<ReturnType<Published>>) =>
+  list.find((page) => page.slug === homeSlug && !page.passwordProtected);
+
 /**
  * The site's name, summary and the rest of what Site settings holds, with
  * empty settings falling back to the published home page's title and
@@ -143,7 +149,7 @@ export function siteInfo(
 ) {
   async function resolve() {
     const [list, saved] = await Promise.all([published(), settings?.current()]);
-    const home = list.find((page) => page.slug === homeSlug);
+    const home = openHome(list);
     return {
       name: saved?.name || home?.title || siteDefaults.name,
       summary: saved?.summary || home?.description || siteDefaults.summary,
@@ -165,7 +171,7 @@ export function siteInfo(
     },
     /** What empty settings fall back to, for the admin form. */
     async defaults() {
-      const home = (await published()).find((page) => page.slug === homeSlug);
+      const home = openHome(await published());
       return {
         name: home?.title || siteDefaults.name,
         summary: home?.description || siteDefaults.summary,

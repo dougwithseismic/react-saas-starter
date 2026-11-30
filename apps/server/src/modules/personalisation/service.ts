@@ -20,6 +20,7 @@ import {
 import { and, type Database, desc, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { visitorSource } from "../analytics/attribution.js";
+import { locks, type PageAllows } from "../pages/gate.js";
 
 const { pageRules, pages, experiments, experimentVariants } = schema;
 
@@ -144,10 +145,13 @@ export function createPageRules(db: Database) {
 
     /**
      * The content of the newest rule this visitor matches on a published
-     * page, or null. Bots and admins always get the page as published.
+     * page, or null. Bots and admins always get the page as published, and
+     * a page behind a password gives nothing to a visitor without it.
      */
     async match(input: {
       slug: string;
+      /** Whether this visitor may see a password-protected page (PRD 80). */
+      allows?: PageAllows;
       visitorId: string | null;
       bot: boolean;
       admin: boolean;
@@ -165,12 +169,17 @@ export function createPageRules(db: Database) {
           value: pageRules.value,
           content: pageRules.content,
           published: pages.published,
+          pageId: pages.id,
+          passwordHash: pages.passwordHash,
         })
         .from(pageRules)
         .innerJoin(pages, eq(pages.id, pageRules.pageId))
         .where(eq(pages.slug, input.slug))
         .orderBy(desc(pageRules.createdAt));
-      if (!rules.length || !rules[0]?.published) return none;
+      const page = rules[0];
+      if (!page?.published) return none;
+      const gate = { id: page.pageId, passwordHash: page.passwordHash };
+      if (await locks(gate, input.allows)) return none;
       let source: string | undefined;
       const sourceOf = async () =>
         (source ??= await visitorSource(db, input.visitorId, input.referrer));

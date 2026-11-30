@@ -2,6 +2,16 @@
 
 ## 2026-11-30
 
+### Put a page behind a password (PRD 80) · New
+- Share a page with only the people you give the password to: a board pack, a client proposal,
+  a launch page before the launch. Turn it on in the page's settings, under Password.
+- It works at once, without publishing. Visitors see your site's header and footer around one
+  question, and the page opens in place when they get it right. They stay in for 7 days on that
+  device.
+- Changing the password signs everyone out. Nothing of the page is sent until the password is
+  right, and it stays out of search engines while it asks.
+- Try it: open a page in the editor, select the page, then Password → Ask for a password.
+
 ### Forms take files: CVs, briefs, screenshots (PRD 75) · New
 - Add a File upload question and choose what it takes (images, PDFs, Office documents), how big
   (up to 25 MB) and how many (up to 10). Visitors see the limits under the question.

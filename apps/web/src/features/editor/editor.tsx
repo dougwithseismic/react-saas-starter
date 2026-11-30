@@ -102,7 +102,7 @@ import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
 import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
-import { PageCode, PageSharing } from "./page-settings";
+import { PageCode, PagePassword, PageSharing } from "./page-settings";
 import { resolver } from "./panels";
 import { TranslateWithAgent } from "./translate";
 import {
@@ -425,7 +425,12 @@ function StylePanel({
         !variant &&
         !translation &&
         !sitePartSlugs.includes(page.slug) &&
-        page.slug !== notFoundSlug && <PageSharing page={page} />}
+        page.slug !== notFoundSlug && (
+          <>
+            <PageSharing page={page} />
+            <PagePassword page={page} />
+          </>
+        )}
       {isPage &&
         !variant &&
         !translation &&

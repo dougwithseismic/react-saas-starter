@@ -247,7 +247,8 @@ export function createShareCards(deps: {
         deps.entries(),
         deps.identity(),
       ]);
-      const entry = entries.find((item) => item.path === path);
+      // A page behind a password shows nothing of itself (PRD 80).
+      const entry = entries.find((item) => item.path === path && !item.private);
       const card: Card = entry
         ? {
             title: entry.title,

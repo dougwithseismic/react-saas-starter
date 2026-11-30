@@ -26,6 +26,11 @@ export type SeoEntry = {
   alternates?: { hreflang: string; path: string }[];
   /** Kept out of the sitemap and llms files, still a page (PRD 80). */
   noindex?: boolean;
+  /**
+   * Behind a password (PRD 80, part C): its title and words stay off share
+   * cards too. Always noindex.
+   */
+  private?: boolean;
 };
 /** A kind of public content that belongs in the sitemap and llms files. */
 export type SeoSource = { name: string; entries: () => Promise<SeoEntry[]> };

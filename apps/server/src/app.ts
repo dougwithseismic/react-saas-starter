@@ -70,6 +70,7 @@ import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { storageFromEnv } from "./modules/media/storage.js";
+import { pageAccess } from "./modules/pages/gate.js";
 import { createPages } from "./modules/pages/service.js";
 import { pathsOf } from "./modules/seo/files.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
@@ -296,6 +297,12 @@ export function createApp(
     fallback: redirects,
     logger,
   });
+  // Password-protected pages (PRD 80, part C): who may see one.
+  const access = pageAccess({
+    auth,
+    secret: env.BETTER_AUTH_SECRET,
+    secure: env.NODE_ENV === "production",
+  });
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
@@ -315,6 +322,7 @@ export function createApp(
       forms,
       destinations,
       siteRedirects,
+      access,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -361,6 +369,17 @@ export function createApp(
       redirects: siteRedirects.resolve,
       renderer,
       logger,
+      opened: async (path, c) => {
+        if (!access.mayAllow(c)) return false;
+        // Most pages ask for nothing: the cached list says so without a
+        // query, and only a protected one reads its password's hash.
+        const at = await pages.address(path);
+        const listed =
+          at && (await published()).find((page) => page.slug === at.slug);
+        const gate =
+          listed?.passwordProtected && (await pages.gate(listed.slug));
+        return gate ? access.allows(c, gate) : false;
+      },
     }),
   );
   app.notFound((c) =>
