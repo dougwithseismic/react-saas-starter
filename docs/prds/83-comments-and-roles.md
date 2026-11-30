@@ -110,3 +110,4 @@ Split 2026-11-30 so each ships on its own:
   beats can't overwrite, rather than deleting the row, so the client needn't wait for a beat
   in flight on `pagehide`. View mode also refuses image drops and holds Publish and Restore.
 - Not done here: comment tools for agents, and comments on translations and variants.
+- Production (2026-11-30, d7399fd, demo viewer): `GET …/comments`, `/page-comment-people` and presence answer 200; the viewer's `POST …/comments` and presence beat are 403; the editor shows Comment beside Select and the panel's viewer copy. Not fixed: a pin can sit under the floating toolbar (jumping to it scrolls it clear).
