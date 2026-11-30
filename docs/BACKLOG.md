@@ -195,7 +195,7 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 - [~] PRD 81 — Versions, preview links and scheduled publishing (part A: versions, restore and retention LIVE f359f5c (PR #76, migration 0055, verified 2026-11-30: the versions endpoint answers and Admin → Pages shows History, "Kept from the next publish on"; the first version is stored at the next publish; open: live-data blocks show today's data in both previews, Reload/accepting an agent edit skip the legacy-props upgrade (pre-existing)); part B (preview links, scheduling) open)
 - [ ] PRD 82 — Automations: weekly report, publish notes, site audit
 - [ ] PRD 83 — Comments, presence and a content-editor role
-- [ ] PRD 84 — Step through a page's experiments and their variants on the live site, with the changed blocks highlighted (user ask 2026-11-30; next after 79C and 81A part A)
+- [~] PRD 84 — Step through a page's experiments and their variants on the live site, with the changed blocks highlighted (user ask 2026-11-30; building since 2026-11-30, lead session, branch `autopilot/84-experiment-bar`, DB `starter_gate_84`, no migration expected)
 - [x] (live 2026-11-30, b4f68ab, PR #77, no migration; sample data applied in production) PRD 85 — The demo account gets a demo organisation and is already an active affiliate with sample referrals, commissions and payouts (user ask 2026-11-30; with PRD 84, ahead of 81B)
 
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
