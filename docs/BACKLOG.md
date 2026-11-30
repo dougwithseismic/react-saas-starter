@@ -215,7 +215,7 @@ so it follows 68.
 
 ## UX
 
-- [~] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages (user ask 2026-11-30, building since 2026-11-30, lead session, branch `autopilot/admin-nav`, no migration)
+- [x] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages, plus list rows padded (user asks 2026-11-30): live d3188b7 (PR #73, no migration, verified 2026-11-30: groups fold, `/admin/site#redirects` lands on `/admin/site/redirects`, session rows inset); open: parent routes' links also claim `aria-current` (TanStack marks every active parent), fix next
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
 - [x] Results: export a test's daily numbers as CSV
 - [x] The first link click after a cold load of a server-rendered page can leave the router
