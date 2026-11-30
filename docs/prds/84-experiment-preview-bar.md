@@ -62,3 +62,12 @@ Built 2026-11-30.
   completed filter, ordering and content rules.
 - **Open.** Removed blocks are counted ("2 removed") but can't be outlined, since they aren't on
   the page. Tests on other locales' pages aren't listed (translations hide the bar).
+
+**Production (2026-11-30).** Live 5ff04b9 (PR #79). Checked as the demo viewer on /pricing:
+`GET /api/admin/experiments/on-page?slug=pricing` answers 200 `{"experiments":[]}` with
+`Cache-Control: private, no-store`, and 401 signed out; the bar's chunk loads for the viewer and
+renders nothing with no tests. Production has no experiments, so the bar hasn't been seen with live
+data. The first build linked the bar's stylesheet on every visitor's page (SSR collects CSS from
+lazy imports); fc3210f (PR #80) moved the rules into the site kit's stylesheet, checked live: no
+extra stylesheet, the rules ship in the existing outline chunk.
+
