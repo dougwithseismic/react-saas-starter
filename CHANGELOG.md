@@ -2,6 +2,13 @@
 
 ## 2026-11-30
 
+### Pages open after an update, even in a tab left open · Fixed
+- A tab opened before an update could show "Something went wrong" and a block of technical text
+  when it reached a page using something new, such as a corner overlay. It now reloads onto the
+  new version by itself, and asks you to reload if it can't.
+- An overlay the open tab can't show yet is left out, so the page itself always shows.
+- Error messages are plain words, never a validator's raw output.
+
 ### Run your organisation from one settings page, and invite your whole team at once (PRD 90) · Improved
 - Organisation settings are about the organisation you're in: its logo, name, plan and team size
   at the top, then General, Members, Billing, Single sign-on and Audit log as tabs, each with its

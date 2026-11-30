@@ -20,7 +20,8 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { Compass, TriangleAlert } from "lucide-react";
-import { lazy, useEffect, useRef } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 
 const AccountPage = lazy(() => import("../features/account/page"));
 const AffiliatePage = lazy(() => import("../features/affiliates/page"));
@@ -232,6 +233,7 @@ import { useConsent } from "../lib/consent";
 import { routeHead } from "../lib/head";
 import { queryClient } from "../lib/query-client";
 import { isBrowser, siteOrigin, useHydrated } from "../lib/ssr";
+import { ResponseShapeError, reloadOntoNewBuild } from "../lib/stale-build";
 import { useUiStore } from "../stores/ui-store";
 
 function Root() {
@@ -356,19 +358,44 @@ const root = createRootRoute({
       />
     </main>
   ),
-  errorComponent: ({ error, reset }) => (
+  errorComponent: RootError,
+});
+// A tab on the build before a deploy reloads onto the new one; anything
+// else says what went wrong in words, never a validator's raw output.
+function RootError({ error, reset }: { error: unknown; reset: () => void }) {
+  const stale = error instanceof ResponseShapeError;
+  const [reloading, setReloading] = useState(stale);
+  useEffect(() => {
+    if (stale && !reloadOntoNewBuild()) setReloading(false);
+  }, [stale]);
+  if (reloading) return null;
+  const readable =
+    error instanceof Error &&
+    !(error instanceof z.ZodError) &&
+    !error.message.trimStart().startsWith("[");
+  return (
     <main id="main-content" className="grid min-h-dvh place-items-center p-6">
       <EmptyState
         icon={<TriangleAlert />}
-        title="Something went wrong"
+        title={stale ? "This page has been updated" : "Something went wrong"}
         description={
-          error instanceof Error ? error.message : "The page couldn't load."
+          stale
+            ? "Reload to get the latest version."
+            : readable
+              ? error.message
+              : "The page couldn't load."
         }
-        action={<Button onClick={reset}>Try again</Button>}
+        action={
+          stale ? (
+            <Button onClick={() => window.location.reload()}>Reload</Button>
+          ) : (
+            <Button onClick={reset}>Try again</Button>
+          )
+        }
       />
     </main>
-  ),
-});
+  );
+}
 const publicRoute = createRoute({
   getParentRoute: () => root,
   id: "public",

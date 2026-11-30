@@ -4,20 +4,15 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { router } from "./app/router";
 import { queryClient } from "./lib/query-client";
+import { reloadOntoNewBuild } from "./lib/stale-build";
 import { watchVitals } from "./lib/web-vitals";
 import "./app/styles.css";
 
 // A tab opened before a deploy still runs the old build, whose code-split
 // files the new build has replaced: the next page it lazy-loads 404s and
-// draws nothing. Reload once instead, onto the new build. The timestamp
-// keeps a file that is really missing from reloading in a loop.
+// draws nothing. Reload once instead, onto the new build.
 window.addEventListener("vite:preloadError", (event) => {
-  const key = "stale-build-reload";
-  const last = Number(sessionStorage.getItem(key) ?? 0);
-  if (Date.now() - last < 10_000) return;
-  sessionStorage.setItem(key, String(Date.now()));
-  event.preventDefault();
-  window.location.reload();
+  if (reloadOntoNewBuild()) event.preventDefault();
 });
 
 // A sample of visits to site pages report their Core Web Vitals (PRD 69).
