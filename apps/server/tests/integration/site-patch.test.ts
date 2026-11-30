@@ -1,0 +1,402 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { PageContent } from "@repo/contracts";
+import { pagePath } from "@repo/contracts";
+import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { publishedBetween } from "../../src/modules/automations/publishes.js";
+import {
+  pageFingerprint,
+  runSitePatch,
+  sitePatchActor,
+  type TemplatePageRow,
+  templateRows,
+} from "../../src/modules/pages/template-patch.js";
+import { recordVersion } from "../../src/modules/pages/versions.js";
+
+type Node = {
+  type: { resolvedName: string };
+  props: Record<string, unknown>;
+  nodes: string[];
+};
+
+// The site patch against a database: it adds, replaces and drafts in one
+// go, keeps the old copy as a version, records each in the audit log as the
+// site patch, never touches a page with other work on it (or one the site
+// renamed, deleted or skipped), and finds nothing left to do the second
+// time. Then a person restores the old copy, and the owner takes out the
+// clip it was offered: neither is undone by the next run. Its own slugs, so
+// it doesn't meet the template pages other tests install, and a day in 2000
+// for its audit entries, which can't be deleted, so no other test reads them.
+test("the site patch brings pages up to the template without overwriting anyone's work", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const source = templateRows().find(
+    (page) => page.slug === "integrations/stripe",
+  );
+  assert.ok(source);
+  const slug = (name: string) => `patch-${name}-${suffix}`;
+  const page = (name: string): TemplatePageRow => ({
+    ...source,
+    slug: slug(name),
+  });
+  const names = [
+    "new",
+    "old",
+    "own",
+    "busy",
+    "draft",
+    "renamed",
+    "deleted",
+    "skipped",
+    "tested",
+  ];
+  const template = names.map(page);
+
+  // As the release before left it: no clip.
+  const old = structuredClone(source.content) as Record<string, Node>;
+  const root = old.ROOT as Node;
+  const clipId = root.nodes.find(
+    (id) => old[id]?.type.resolvedName === "FeatureClip",
+  );
+  assert.ok(clipId);
+  root.nodes = root.nodes.filter((id) => id !== clipId);
+  delete old[clipId];
+  const oldPage = {
+    title: source.title,
+    description: source.description,
+    content: old as PageContent,
+  };
+  const own = structuredClone(old);
+  const hero = Object.values(own).find(
+    (node) => node.type.resolvedName === "SolutionHero",
+  ) as Node;
+  hero.props.title = "Our own words";
+
+  const updatedAt = new Date("2026-11-01T10:00:00.000Z");
+  const stored = (
+    name: string,
+    content: Record<string, unknown>,
+    draft = content,
+  ) => ({
+    id: `patch_${name}_${suffix}`,
+    slug: slug(name),
+    title: source.title,
+    description: source.description,
+    content: draft,
+    published: {
+      title: source.title,
+      description: source.description,
+      content,
+      headCode: "<meta name=keep>",
+    },
+    publishedAt: updatedAt,
+    updatedAt,
+  });
+  const draftCopy = structuredClone(old);
+  (
+    Object.values(draftCopy).find(
+      (node) => node.type.resolvedName === "SolutionHero",
+    ) as Node
+  ).props.title = "Not yet";
+  const id = (name: string) => `patch_${name}_${suffix}`;
+  const ids = ["old", "own", "busy", "draft", "skipped", "tested"].map(id);
+  const known = Object.fromEntries(
+    template.map((entry) => [entry.slug, [pageFingerprint(oldPage)]]),
+  );
+  const day = 24 * 60 * 60_000;
+  const at = new Date(
+    Date.UTC(2000, 0, 3, 12) + Math.floor(Math.random() * 300) * day,
+  );
+  const options = {
+    known,
+    template,
+    earlier: [slug("deleted")],
+    skip: [slug("skipped")],
+    at,
+  };
+  const person = `patch-person-${suffix}`;
+
+  try {
+    await db
+      .insert(schema.pages)
+      .values([
+        stored("old", old),
+        stored("own", own),
+        stored("busy", old),
+        stored("draft", old, draftCopy),
+        stored("skipped", old),
+        stored("tested", old),
+      ]);
+    // Renamed: its old address redirects to the page it became.
+    await db.insert(schema.pageRedirects).values({
+      fromPath: pagePath(slug("renamed")),
+      pageId: id("own"),
+    });
+    // A test set up to start next week.
+    await db.insert(schema.experiments).values({
+      id: `patch_test_${suffix}`,
+      name: "Hero words",
+      kind: "page",
+      status: "draft",
+      allocation: "split",
+      goal: { kind: "form" },
+      pageId: id("tested"),
+      startsAt: new Date(at.getTime() + 7 * day),
+    });
+    await db.insert(schema.pageTranslations).values({
+      pageId: `patch_busy_${suffix}`,
+      language: "fr",
+      title: "Stripe",
+      content: old,
+      updatedAt,
+    });
+
+    const actions = await runSitePatch(db, { apply: true, ...options });
+    const named = (list: typeof actions) =>
+      list.map((action) => [
+        action.kind,
+        action.slug.split("-")[1],
+        action.kind === "leave" ? action.reason : "",
+      ]);
+    assert.deepEqual(named(actions), [
+      ["add", "new", ""],
+      ["replace", "old", ""],
+      ["draft", "own", ""],
+      ["leave", "busy", "it has translations"],
+      ["leave", "draft", "it has unpublished changes"],
+      [
+        "leave",
+        "renamed",
+        "it's missing, and its address redirects to another page, so it was renamed",
+      ],
+      [
+        "leave",
+        "deleted",
+        "it's missing, and an earlier release's template had it, so it was deleted",
+      ],
+      ["leave", "skipped", "skipped with --skip"],
+      ["leave", "tested", "a test is scheduled to start on it"],
+    ]);
+
+    const rows = await db
+      .select()
+      .from(schema.pages)
+      .where(
+        inArray(
+          schema.pages.slug,
+          template.map((entry) => entry.slug),
+        ),
+      );
+    const bySlug = new Map(rows.map((row) => [row.slug.split("-")[1], row]));
+    const blocks = (content: unknown) => {
+      const nodes = content as Record<string, Node>;
+      return (nodes.ROOT?.nodes ?? []).map(
+        (id) => nodes[id]?.type.resolvedName,
+      );
+    };
+    const withClip = blocks(source.content);
+
+    // Added and published.
+    const added = bySlug.get("new");
+    assert.deepEqual(blocks(added?.content), withClip);
+    assert.deepEqual(blocks(added?.published?.content), withClip);
+
+    // Replaced, keeping its own head code, with the old copy as a version.
+    const replaced = bySlug.get("old");
+    assert.deepEqual(blocks(replaced?.published?.content), withClip);
+    assert.deepEqual(blocks(replaced?.content), withClip);
+    assert.equal(replaced?.published?.headCode, "<meta name=keep>");
+    assert.equal(replaced?.updatedAt.toISOString(), at.toISOString());
+    const versions = await db
+      .select()
+      .from(schema.pageVersions)
+      .where(eq(schema.pageVersions.pageId, `patch_old_${suffix}`));
+    assert.ok(versions.length >= 1);
+
+    // Edited: the clip is in the draft only, with the owner's words.
+    const drafted = bySlug.get("own");
+    assert.deepEqual(blocks(drafted?.content), withClip);
+    assert.deepEqual(blocks(drafted?.published?.content), blocks(own));
+    assert.ok(JSON.stringify(drafted?.content).includes("Our own words"));
+
+    // Left alone.
+    assert.deepEqual(bySlug.get("busy")?.content, old);
+    assert.equal(
+      bySlug.get("busy")?.updatedAt.toISOString(),
+      updatedAt.toISOString(),
+    );
+    assert.deepEqual(bySlug.get("draft")?.content, draftCopy);
+
+    // In the audit log, by the site patch, in the publish notification's
+    // shape: the add and the replacement as publishes, the draft as an edit.
+    const entries = await db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        inArray(schema.auditLog.targetId, [
+          added?.id ?? "",
+          id("old"),
+          id("own"),
+          id("busy"),
+        ]),
+      );
+    const entry = (pageId: string | undefined) =>
+      entries.filter((each) => each.targetId === pageId);
+    assert.equal(entries.length, 3);
+    for (const each of entries) {
+      assert.equal(each.actorId, sitePatchActor.actorId);
+      assert.equal(each.actorEmail, "Site patch");
+      assert.equal(each.targetType, "page");
+      assert.equal(each.createdAt.toISOString(), at.toISOString());
+    }
+    assert.deepEqual(
+      entry(added?.id).map((each) => [
+        each.action,
+        each.targetLabel,
+        each.details.change,
+        each.details.sections,
+      ]),
+      [
+        [
+          "page.published",
+          pagePath(slug("new")),
+          "add",
+          ["FeatureClip:billing:"],
+        ],
+      ],
+    );
+    assert.deepEqual(
+      entry(id("old")).map((each) => [each.action, each.details.change]),
+      [["page.published", "replace"]],
+    );
+    assert.deepEqual(
+      entry(id("own")).map((each) => [
+        each.action,
+        each.details.change,
+        each.details.sections,
+        each.details.added,
+      ]),
+      [
+        [
+          "page.updated",
+          "draft",
+          ["FeatureClip:billing:"],
+          ["FeatureClip (billing clip)"],
+        ],
+      ],
+    );
+    const notified = await publishedBetween(
+      db,
+      "https://example.test",
+      new Date(at.getTime() - 1),
+      at,
+    );
+    assert.deepEqual(
+      notified
+        .filter((item) => item.slug.endsWith(suffix))
+        .map((item) => [item.slug, item.by.email, item.url])
+        .sort(),
+      [
+        [slug("new"), "Site patch", `https://example.test/${slug("new")}`],
+        [slug("old"), "Site patch", `https://example.test/${slug("old")}`],
+      ],
+    );
+
+    // Again: nothing to write.
+    const again = await runSitePatch(db, { apply: false, ...options });
+    assert.deepEqual(
+      again.map((action) => action.kind),
+      ["current", "current", ...names.slice(2).map(() => "leave")],
+    );
+
+    // A person restores the copy from before the patch and publishes it;
+    // the owner of the edited page takes the clip out and publishes that.
+    await db.insert(schema.user).values({
+      id: person,
+      name: "Owner",
+      email: `${person}@example.test`,
+      role: "admin",
+    });
+    const later = new Date(at.getTime() + day);
+    await db.transaction(async (tx) => {
+      const [before] = await tx
+        .select()
+        .from(schema.pages)
+        .where(eq(schema.pages.id, id("old")));
+      assert.ok(before);
+      const restored = { ...oldPage, headCode: "<meta name=keep>" };
+      await recordVersion(tx, before, restored, { actorId: person, at: later });
+      await tx
+        .update(schema.pages)
+        .set({
+          content: old,
+          published: restored,
+          publishedAt: later,
+          updatedBy: person,
+          updatedAt: later,
+        })
+        .where(eq(schema.pages.id, id("old")));
+    });
+    await db
+      .update(schema.pages)
+      .set({
+        content: own,
+        published: { ...oldPage, content: own },
+        updatedAt: later,
+      })
+      .where(eq(schema.pages.id, id("own")));
+    const third = await runSitePatch(db, {
+      apply: true,
+      ...options,
+      at: later,
+    });
+    assert.deepEqual(named(third).slice(0, 3), [
+      ["current", "new", ""],
+      [
+        "leave",
+        "old",
+        "a person published this copy of the template's page (restoring a version, say), so it stays",
+      ],
+      [
+        "leave",
+        "own",
+        "it's been edited, and the template's new sections were offered to it before",
+      ],
+    ]);
+    const [kept] = await db
+      .select({ content: schema.pages.content })
+      .from(schema.pages)
+      .where(eq(schema.pages.id, id("old")));
+    assert.deepEqual(blocks(kept?.content), blocks(old));
+  } finally {
+    await db
+      .delete(schema.pageTranslations)
+      .where(inArray(schema.pageTranslations.pageId, ids));
+    await db.delete(schema.pageVersions).where(
+      inArray(
+        schema.pageVersions.pageId,
+        (
+          await db
+            .select({ id: schema.pages.id })
+            .from(schema.pages)
+            .where(
+              inArray(
+                schema.pages.slug,
+                template.map((entry) => entry.slug),
+              ),
+            )
+        ).map((row) => row.id),
+      ),
+    );
+    await db.delete(schema.pages).where(
+      inArray(
+        schema.pages.slug,
+        template.map((entry) => entry.slug),
+      ),
+    );
+    await db.delete(schema.user).where(eq(schema.user.id, person));
+    await pool.end();
+  }
+});

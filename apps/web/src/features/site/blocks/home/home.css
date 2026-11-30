@@ -70,6 +70,20 @@
     height: 31.25%;
     background: var(--off-white);
   }
+  /* What the product is, in a line under the title (PRD 91). */
+  .home-hero-text {
+    max-width: 34em;
+    margin-top: 28px;
+    color: var(--light-text);
+    text-wrap: balance;
+  }
+  /* The whole product in a clip, under the counters, once it's published. */
+  .home-hero-clip {
+    width: 100%;
+    max-width: 1040px;
+    margin-top: var(--section-gap);
+    color: var(--off-white);
+  }
   /* The features, a badge each, centred in rows: a 32px pill on #3e3c3d
      with the feature's icon in a pastel circle, lifting a pixel on hover. */
   .home-hero-badges {
@@ -317,6 +331,9 @@
     }
     .home-hero-title {
       margin-top: 16px;
+    }
+    .home-hero-text {
+      margin-top: 20px;
     }
     .home-hero-mark {
       width: 32px;

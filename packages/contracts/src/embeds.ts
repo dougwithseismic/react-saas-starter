@@ -6,6 +6,7 @@
 // things with the same words. The web builds the player and map addresses
 // from what these parse, never from the pasted text.
 
+import { demoFeaturePattern, docVideoLimits } from "./doc-video.js";
 import { isNumberIn, numberIn, oneOf } from "./layout.js";
 import { siteCodeLimits } from "./site-code.js";
 
@@ -75,6 +76,7 @@ export type VideoSource =
 export const embedErrors = {
   video: "Paste a YouTube, Vimeo or Loom link, like https://youtu.be/…",
   libraryVideo: "Choose an MP4 or WebM video from the media library.",
+  demo: "Choose a demo clip by its key, like forms.",
   map: "Type an address or paste a Google Maps embed link.",
   mapShortLink:
     "Short Google Maps links can't be shown on a page. Type the address instead, or use Share → Embed a map in Google Maps and paste that.",
@@ -389,6 +391,19 @@ export function embedIssue(name: string, props: Props): string | null {
       const src = props.src;
       if (src !== undefined && src !== "" && !isLibraryVideo(src))
         return embedErrors.libraryVideo;
+      // A feature's demo clip by its key (PRD 91), which plays instead of
+      // both, once it's published.
+      const demo = props.demo;
+      if (
+        demo !== undefined &&
+        demo !== "" &&
+        !(
+          isString(demo) &&
+          demo.length <= docVideoLimits.feature &&
+          demoFeaturePattern.test(demo)
+        )
+      )
+        return embedErrors.demo;
       if (!optional(props.clip, isBoolean))
         return "Whether a video plays as a clip must be true or false.";
       if (!oneOf(videoRatios, props.ratio))

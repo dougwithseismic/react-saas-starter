@@ -68,12 +68,12 @@ test("a use-case page walks through the demo and links the docs", async ({
 
   // Related pages lead on to the next one.
   await page
-    .getByRole("link", { name: /Launch an affiliate program/ })
+    .getByRole("link", { name: /Launch an affiliate programme/ })
     .last()
     .click();
   await expect(page).toHaveURL(/\/use-cases\/affiliate-launch$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "affiliate program",
+    "affiliate programme",
   );
   expect(errors).toEqual([]);
 });

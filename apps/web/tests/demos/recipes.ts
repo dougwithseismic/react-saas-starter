@@ -18,8 +18,39 @@ export type Recipe = {
   docs: string | null;
   /** Recorded signed in as the admin or the demo account (a viewer). */
   as: "admin" | "demo";
+  /**
+   * Not written yet (PRD 91): the clip's slot is on the site, waiting.
+   * `pnpm demos:record` skips it; naming it says to write its steps.
+   */
+  stub?: true;
   run: (director: Director) => Promise<void>;
 };
+
+/**
+ * A clip whose recipe isn't written yet: its key, title, what it will show
+ * and where it's played, so the site can hold a place for it.
+ */
+function stub(
+  feature: string,
+  title: string,
+  alt: string,
+  docs: string,
+  as: Recipe["as"] = "admin",
+): Recipe {
+  return {
+    feature,
+    title,
+    alt,
+    docs,
+    as,
+    stub: true,
+    async run() {
+      throw new Error(
+        `The ${feature} recipe is a stub: write its steps in apps/web/tests/demos/recipes.ts, then record it.`,
+      );
+    },
+  };
+}
 
 export const recipes: Recipe[] = [
   {
@@ -99,4 +130,204 @@ export const recipes: Recipe[] = [
       await d.hold(2200);
     },
   },
+  // Stubs (PRD 91): every feature on the site has a clip slot, recorded
+  // once its recipe is written. Each line says what the clip should show.
+  stub(
+    "montage",
+    "A tour of the starter",
+    "The whole product in quick cuts: a page edited and published, a form, a test's results, an affiliate's earnings, billing and an agent's proposal.",
+    "whats-in-the-starter",
+  ),
+  stub(
+    "page-editor",
+    "Page editor",
+    "A page open in the editor: a heading changed in place, a section inserted and styled for phones, then published.",
+    "edit-pages-in-place",
+  ),
+  stub(
+    "forms",
+    "Forms",
+    "A form built on the canvas with a few questions and an image, placed on a page, then an answer arriving in Admin → Forms.",
+    "forms",
+  ),
+  stub(
+    "overlays",
+    "Overlays",
+    "A newsletter overlay made from its starter, edited at its own size, then opened from a button on the live page.",
+    "overlays",
+  ),
+  stub(
+    "media",
+    "Media library",
+    "Images and a video uploaded to Admin → Media, alt text written once, and the image placed on a page.",
+    "the-media-library",
+  ),
+  stub(
+    "embeds",
+    "Videos, maps, tabs and slideshows",
+    "A video, a map, tabs and a slideshow added to a page from the Insert tab.",
+    "embeds-tabs-and-slideshows",
+  ),
+  stub(
+    "effects",
+    "Hover, press and scroll effects",
+    "A button given a hover state, and a section made to move as the page scrolls.",
+    "hover-press-and-scroll-effects",
+  ),
+  stub(
+    "page-history",
+    "Page history",
+    "A page's history: versions by day, one compared with the draft, then restored.",
+    "page-history",
+  ),
+  stub(
+    "preview-and-schedule",
+    "Preview links and scheduled publishing",
+    "A preview link made for a draft and opened without signing in, then a publish scheduled for later.",
+    "preview-links-and-scheduling",
+  ),
+  stub(
+    "comments",
+    "Comments and presence",
+    "A comment pinned to a heading with a teammate mentioned, a reply, then the thread resolved.",
+    "comments-and-presence",
+  ),
+  stub(
+    "site-search",
+    "Site search",
+    "A visitor opens search with ⌘K and finds a page and an answer as they type.",
+    "site-search",
+  ),
+  stub(
+    "languages",
+    "Languages",
+    "French added in Site settings, a page translated beside the original, then read at /fr.",
+    "languages-and-translations",
+  ),
+  stub(
+    "redirects",
+    "Redirects and custom code",
+    "A redirect added for an old address and followed, then a tag added to every page.",
+    "redirects-and-custom-code",
+  ),
+  stub(
+    "cookie-banner",
+    "Cookie banner",
+    "The cookie banner set to ask first, then declined and accepted on the live site.",
+    "cookie-banner",
+  ),
+  stub(
+    "headers-and-files",
+    "Response headers and files",
+    "A response header and an ads.txt file added in Site settings, then checked at their addresses.",
+    "headers-and-files",
+  ),
+  stub(
+    "personalisation",
+    "Audiences and personalisation",
+    "A finished test's By audience view, with the winning variant kept for phones in one click.",
+    "ab-and-bandit-tests",
+  ),
+  stub(
+    "analytics",
+    "Analytics and speed",
+    "Admin → Analytics: traffic, sources and conversions, then the Speed view's Core Web Vitals by page.",
+    "analytics-and-the-audience",
+  ),
+  stub(
+    "audience",
+    "Audience",
+    "Admin → Audience: subscribers, enquiries and downloads, with an enquiry marked handled.",
+    "analytics-and-the-audience",
+  ),
+  stub(
+    "seo",
+    "Search engines and assistants",
+    "A page's search listing and share card set in the editor, then the sitemap and llms file.",
+    "search-engines-and-assistants",
+  ),
+  stub(
+    "answers",
+    "Answers",
+    "The answers library searched as you type, and an answer opened with its short answer first.",
+    "answers-comparisons-and-free-tools",
+  ),
+  stub(
+    "comparisons",
+    "Comparisons and case studies",
+    "The comparison page narrowed to the rows that differ, then the alternatives list.",
+    "answers-comparisons-and-free-tools",
+  ),
+  stub(
+    "free-tools",
+    "Free tools",
+    "A free calculator filled in, its result shared as a link and emailed.",
+    "answers-comparisons-and-free-tools",
+  ),
+  stub(
+    "sign-in",
+    "Sign-in and accounts",
+    "The sign-in page's methods, a passkey sign-in, then two-factor turned on in Account → Security.",
+    "sign-in-and-accounts",
+  ),
+  stub(
+    "organisations",
+    "Organisations and roles",
+    "An organisation's members: someone invited by email, a role changed, and the invitation link copied.",
+    "organisations-members-and-roles",
+  ),
+  stub(
+    "organisation-settings",
+    "Organisation settings",
+    "Organisation settings: the logo uploaded on General, three addresses invited at once on Members, then the Billing and Audit log tabs.",
+    "organisations-members-and-roles",
+  ),
+  stub(
+    "sso",
+    "Single sign-on and audit log",
+    "Single sign-on settings with the redirect URI copied, then the team's audit log filtered and exported.",
+    "single-sign-on-and-the-audit-log",
+  ),
+  stub(
+    "billing",
+    "Stripe billing",
+    "The billing page's plans, an upgrade through Stripe Checkout, and the plan's limits in place.",
+    "plans-and-billing",
+  ),
+  stub(
+    "admin-panel",
+    "Admin panel",
+    "The admin panel's users and organisations searched and opened, then the audit log.",
+    "the-admin-panel",
+  ),
+  stub(
+    "agents",
+    "Agents and the API",
+    "Admin → Agents: a tool set to Approval, an agent's proposed page edit reviewed and approved.",
+    "agents-and-the-api",
+  ),
+  stub(
+    "automations",
+    "Automations",
+    "The weekly report previewed and sent as a test, then the site audit's broken links.",
+    "automations",
+  ),
+  stub(
+    "webhooks",
+    "Webhooks and alerts",
+    "A webhook added in Admin → Integrations and tested, then a Slack alert switched on.",
+    "webhooks-and-alerts",
+  ),
+  stub(
+    "email",
+    "Email",
+    "Admin → Setup's email checks, then a sign-in link arriving and opening the app.",
+    "email",
+  ),
+  stub(
+    "deploy",
+    "Deploy to Railway",
+    "The Railway template deployed from the deploy guide, then the live site's health check.",
+    "deploy-to-railway",
+  ),
 ];

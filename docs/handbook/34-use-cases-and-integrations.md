@@ -57,6 +57,11 @@ comparison blocks, and use the site's own tokens and helpers (`Frame`, `Chip`, `
 
 The FAQ is the existing `FaqList`; the close is `LetsTalk`.
 
+Under the hero, a page plays the demo clip of each feature it sells (PRD 91): a `FeatureClip`
+per clip, placed by `withFeatureClips` from the feature catalogue's `pages`, so the catalogue
+says which page shows which clip. Visitors see nothing there until the clip is published (see
+[Site editor](site-editor), "Features and their clips").
+
 **Template pages.** `packages/contracts/src/site-template/pages/solutions.ts` holds the eight
 pages as data (`Solution`: hero, points, demo steps, docs, FAQs) and `solutionPage` turns each
 into sections, so every page has the same shape. `useCasesPage` and `integrationsPage` are the

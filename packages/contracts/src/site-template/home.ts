@@ -1,13 +1,22 @@
-// The home page of the site template: seven sections, from the hero down to
-// the questions row, in the order of the reference's marketplace home. Facts
-// come from the repository (plans in billing.ts, affiliate terms in
-// affiliates.ts, the server modules, the site blocks and the README), not
-// from invented proof. The library below holds the props of the home blocks
-// that now live on inner pages, which reuse them through homeProps().
+// The home page of the site template: the hero, a band for each group of
+// features (Build, Grow, Run, from the feature catalogue, PRD 91), then the
+// reference's marketplace home from the steps down to the questions row.
+// Facts come from the repository (plans in billing.ts, affiliate terms in
+// affiliates.ts, the feature catalogue, the server modules, the site blocks
+// and the README), not from invented proof. The library below holds the
+// props of the home blocks that now live on inner pages, which reuse them
+// through homeProps().
 import { affiliateTerms } from "../affiliates.js";
+import {
+  featureByKey,
+  featureCatalogue,
+  featureHref,
+  montageClip,
+} from "../feature-catalogue.js";
 import type { SiteBlockName } from "../site.js";
 import { siteBlockNames } from "../site.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
+import { featureBand } from "./features.js";
 import { sitemap } from "./sitemap.js";
 
 const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
@@ -18,17 +27,17 @@ const refundDays = affiliateTerms.refundWindowDays;
 // Plan facts are tokens filled in from billing.ts when the page renders
 // (plan-facts.ts), so the stored page follows a change to a plan.
 // Counted in this repository.
-const serverModules = 24; // apps/server/src/modules
+const serverModules = 29; // apps/server/src/modules
 const webhookEvents = 8; // the Stripe events the webhook handles (README)
 
 const doc = (slug: string) => `${sitemap.docs}/${slug}`;
 
 /**
- * The hero's badges: one per feature, each linking to its page. Migration
- * 0054_hero-badges.sql writes this same list into stored home pages, so a
- * change here is a change for new sites only.
+ * The hero's badges as migration 0054_hero-badges.sql wrote them into
+ * stored home pages, word for word (its test reads them here). The template's own come
+ * from the feature catalogue (homeHeroBadges).
  */
-export const homeHeroBadges = [
+export const migratedHeroBadges = [
   {
     label: "Sign-in and passkeys",
     href: sitemap.feature.authentication,
@@ -95,20 +104,59 @@ export const homeHeroBadges = [
   },
 ];
 
+/**
+ * The hero's badges (PRD 91): twenty of the catalogue's features across
+ * Build, Grow and Run, each linking to its page or its place on /features.
+ * Twenty keep the badges to four rows on a laptop and three on a phone.
+ */
+const heroFeatures = [
+  "page-editor",
+  "forms",
+  "overlays",
+  "media",
+  "languages",
+  "site-search",
+  "ab-tests",
+  "personalisation",
+  "analytics",
+  "seo",
+  "answers",
+  "affiliates",
+  "sign-in",
+  "organisation-settings",
+  "sso",
+  "billing",
+  "admin-panel",
+  "agents",
+  "webhooks",
+  "deploy",
+];
+export const homeHeroBadges = heroFeatures.map((key) => {
+  const feature = featureByKey(key);
+  if (!feature) throw new Error(`No feature "${key}" for the hero`);
+  return {
+    label: feature.name,
+    href: featureHref(feature),
+    icon: feature.icon,
+  };
+});
+
 const sections: BlockSpec[] = [
   {
     block: "HomeHero",
     props: {
-      title: "The hard parts",
-      accent: "already built",
-      titleEnd: "ship your SaaS",
+      title: "Everything around your SaaS",
+      accent: "in one repo",
+      titleEnd: "you own",
+      text: "A site builder and growth tools on top of accounts, billing and admin.",
       badges: homeHeroBadges,
       stats: [
-        { value: String(serverModules), label: "Server modules" },
+        { value: String(featureCatalogue.length), label: "Features" },
         { value: String(siteBlockNames.length), label: "Site blocks" },
-        { value: String(webhookEvents), label: "Stripe events" },
+        { value: String(serverModules), label: "Server modules" },
         { value: "{plans.count}", label: "Billing plans" },
       ],
+      demo: montageClip.key,
       orbit: [
         { icon: "shield", tone: "pink" },
         { icon: "users", tone: "lemon" },
@@ -121,6 +169,9 @@ const sections: BlockSpec[] = [
       ],
     },
   },
+  featureBand("build", "light"),
+  featureBand("grow", "dark"),
+  featureBand("run", "light"),
   {
     block: "ProcessSteps",
     props: {
@@ -155,6 +206,154 @@ const sections: BlockSpec[] = [
       ],
     },
   },
+  {
+    block: "ValueMosaic",
+    props: {
+      title: "Why build\non the starter",
+      cards: [
+        {
+          icon: "shield",
+          title: "Auth you don't write",
+          text: "Sign-up, sessions and teams come built in, so you never write cookie code.",
+          tone: "sky",
+        },
+        {
+          icon: "card",
+          title: "Billing that can't drift",
+          text: "Plans live in one file, and only Stripe's webhook writes a subscription.",
+          tone: "mint",
+        },
+        {
+          icon: "lock",
+          title: "Checked on the server",
+          text: "Protected routes authorise on the server, never in the browser.",
+          tone: "rose",
+        },
+        {
+          icon: "book",
+          title: "Documented as it works",
+          text: "Each part of the product has a handbook page that changes with it.",
+          tone: "lemon",
+        },
+      ],
+    },
+  },
+  {
+    block: "LogoWall",
+    props: {
+      note: "Built with",
+      title: "An open-source stack",
+      items: [
+        { name: "React" },
+        { name: "TanStack" },
+        { name: "Hono" },
+        { name: "PostgreSQL" },
+        { name: "Stripe" },
+        { name: "Tailwind CSS" },
+        { name: "Vite" },
+        { name: "Playwright" },
+      ],
+      cta: { label: "Let's talk", href: sitemap.contact },
+      joined: true,
+    },
+  },
+  {
+    block: "PostCards",
+    props: {
+      title: "Notes from\nbuilding the starter",
+      explore: { label: "Explore", href: sitemap.blog },
+      posts: [
+        {
+          image: img(
+            "post-a",
+            "Two people talking over a laptop at a round table",
+          ),
+          date: "Nov 1, 2026",
+          tags: "Affiliates, Billing",
+          title: "The affiliate programme is built in",
+          text: "How referral links, commissions from paid invoices and monthly statements work out of the box.",
+          href: sitemap.post.affiliates,
+        },
+        {
+          image: img("post-b", "Three colleagues gathered around a laptop"),
+          date: "Nov 27, 2026",
+          tags: "Admin, Product",
+          title: "One admin panel for the whole app",
+          text: "Search, paging and a details panel for everything an app admin needs to look after.",
+          href: sitemap.post.adminPanel,
+        },
+        {
+          image: img(
+            "post-c",
+            "Two colleagues in conversation at a high table",
+          ),
+          date: "Nov 27, 2026",
+          tags: "Page editor, Content",
+          title: "Publish pages without a deploy",
+          text: "Build marketing pages from blocks, edit text in place and publish when you are ready.",
+          href: sitemap.post.pages,
+        },
+      ],
+    },
+  },
+  {
+    block: "Testimonials",
+    props: {
+      title: "Asked before\nyou build",
+      items: [
+        {
+          quote: `${featureCatalogue.length} features: a page editor, forms and overlays, A/B tests and an affiliate programme, and accounts, teams, Stripe billing and an admin panel underneath.`,
+          question: "What do I get when I clone it?",
+          source: "From the features",
+          href: sitemap.features,
+          icon: "code",
+          tone: "sky",
+        },
+        {
+          quote:
+            "No. Billing stays off, and the billing page says so, until you set the Stripe keys. Accounts and teams work without them.",
+          question: "Do I need Stripe to try it?",
+          source: "From the FAQs",
+          href: sitemap.faqs,
+          icon: "card",
+          tone: "rose",
+        },
+        {
+          quote:
+            "No. Stripe's webhook is the only writer of a subscription, and the server reads a plan's limits itself.",
+          question: "Can a user fake their plan?",
+          source: "From the billing feature",
+          href: sitemap.feature.billing,
+          icon: "lock",
+          tone: "mint",
+        },
+        {
+          quote: `Approved affiliates earn ${commission} of paid invoices for ${months} months, after a ${refundDays}-day refund window.`,
+          question: "How do affiliates get paid?",
+          source: "From the affiliates feature",
+          href: sitemap.feature.affiliates,
+          icon: "handshake",
+          tone: "lemon",
+        },
+        {
+          quote:
+            "Railway has a one-click template. Anywhere else, Docker Compose runs Postgres, the API and a Caddy proxy on one origin.",
+          question: "Where can I deploy it?",
+          source: "From the deploy guide",
+          href: sitemap.guide.deploy,
+          icon: "rocket",
+          tone: "apricot",
+        },
+      ],
+    },
+  },
+];
+
+// The home blocks that left the home page for inner pages, with the props
+// those pages start from (and the editor's Insert defaults).
+const library: BlockSpec[] = [
+  // The six-module grid the home page showed before the feature bands
+  // (PRD 91); the about page still uses it.
   {
     block: "TeamList",
     props: {
@@ -206,10 +405,13 @@ const sections: BlockSpec[] = [
         },
         {
           name: "Audience",
-          text: "Signups and leads",
+          text: "Sign-ups and leads",
           value: "audience",
           caption: "Folder",
-          image: img("home-audience", "The audience screen with email signups"),
+          image: img(
+            "home-audience",
+            "The audience screen with email sign-ups",
+          ),
           link: { label: "All features", href: sitemap.features },
         },
         {
@@ -232,163 +434,13 @@ const sections: BlockSpec[] = [
     },
   },
   {
-    block: "ValueMosaic",
-    props: {
-      title: "Why build\non the starter",
-      cards: [
-        {
-          icon: "shield",
-          title: "Auth you don't write",
-          text: "Better Auth runs sign-up, sessions and teams, so you never write cookie code.",
-          tone: "sky",
-        },
-        {
-          icon: "card",
-          title: "Billing that can't drift",
-          text: "Plans live in one file, and only Stripe's webhook writes a subscription.",
-          tone: "mint",
-        },
-        {
-          icon: "lock",
-          title: "Checked on the server",
-          text: "Protected routes authorise on the server, never in the browser.",
-          tone: "rose",
-        },
-        {
-          icon: "book",
-          title: "Documented as it works",
-          text: "Each part of the product has a handbook page that changes with it.",
-          tone: "lemon",
-        },
-      ],
-    },
-  },
-  {
-    block: "LogoWall",
-    props: {
-      note: "Built with",
-      title: "An open-source stack",
-      items: [
-        { name: "React" },
-        { name: "TanStack" },
-        { name: "Hono" },
-        { name: "Better Auth" },
-        { name: "Drizzle" },
-        { name: "PostgreSQL" },
-        { name: "Stripe" },
-        { name: "Craft.js" },
-        { name: "Tailwind CSS" },
-        { name: "Vite" },
-        { name: "Playwright" },
-      ],
-      cta: { label: "Let's talk", href: sitemap.contact },
-      joined: true,
-    },
-  },
-  {
-    block: "PostCards",
-    props: {
-      title: "Notes from\nbuilding the starter",
-      explore: { label: "Explore", href: sitemap.blog },
-      posts: [
-        {
-          image: img(
-            "post-a",
-            "Two people talking over a laptop at a round table",
-          ),
-          date: "Nov 1, 2026",
-          tags: "Affiliates, Billing",
-          title: "The affiliate program is built in",
-          text: "How referral links, commissions from paid invoices and monthly statements work out of the box.",
-          href: sitemap.post.affiliates,
-        },
-        {
-          image: img("post-b", "Three colleagues gathered around a laptop"),
-          date: "Nov 27, 2026",
-          tags: "Admin, Product",
-          title: "One admin panel for the whole app",
-          text: "Search, paging and a details panel for everything an app admin needs to look after.",
-          href: sitemap.post.adminPanel,
-        },
-        {
-          image: img(
-            "post-c",
-            "Two colleagues in conversation at a high table",
-          ),
-          date: "Nov 27, 2026",
-          tags: "Page editor, Content",
-          title: "Publish pages without a deploy",
-          text: "Build marketing pages from blocks, edit text in place and publish when you are ready.",
-          href: sitemap.post.pages,
-        },
-      ],
-    },
-  },
-  {
-    block: "Testimonials",
-    props: {
-      title: "Asked before\nyou build",
-      items: [
-        {
-          quote:
-            "A React app and a Hono API with accounts, teams, Stripe billing, affiliates, an admin panel and a page editor.",
-          question: "What do I get when I clone it?",
-          source: "From the features",
-          href: sitemap.features,
-          icon: "code",
-          tone: "sky",
-        },
-        {
-          quote:
-            "No. Billing stays off, and the billing page says so, until you set the Stripe keys. Accounts and teams work without them.",
-          question: "Do I need Stripe to try it?",
-          source: "From the FAQs",
-          href: sitemap.faqs,
-          icon: "card",
-          tone: "rose",
-        },
-        {
-          quote:
-            "No. Stripe's webhook is the only writer of a subscription, and the server reads a plan's limits itself.",
-          question: "Can a user fake their plan?",
-          source: "From the billing feature",
-          href: sitemap.feature.billing,
-          icon: "lock",
-          tone: "mint",
-        },
-        {
-          quote: `Approved affiliates earn ${commission} of paid invoices for ${months} months, after a ${refundDays}-day refund window.`,
-          question: "How do affiliates get paid?",
-          source: "From the affiliates feature",
-          href: sitemap.feature.affiliates,
-          icon: "handshake",
-          tone: "lemon",
-        },
-        {
-          quote:
-            "Railway has a one-click template. Anywhere else, Docker Compose runs Postgres, the API and a Caddy proxy on one origin.",
-          question: "Where can I deploy it?",
-          source: "From the deploy guide",
-          href: sitemap.guide.deploy,
-          icon: "rocket",
-          tone: "apricot",
-        },
-      ],
-    },
-  },
-];
-
-// The home blocks that left the home page for inner pages, with the props
-// those pages start from (and the editor's Insert defaults).
-const library: BlockSpec[] = [
-  {
     block: "IntroStatement",
     props: {
       title:
         "We help teams launch a real product sooner by handing them the accounts, billing and admin work every SaaS needs.",
       kicker: "Where a new product starts",
       lead: "React SaaS Starter is a full-stack codebase: a React app on TanStack Router and Query, a Hono API, Better Auth sessions and a Postgres schema managed with Drizzle, each module wired end to end.",
-      text: "Clone it, set a handful of environment variables and you have sign-up, teams, subscriptions and an affiliate program running locally, with tests that cover the flows.",
+      text: "Clone it, set a handful of environment variables and you have sign-up, teams, subscriptions and an affiliate programme running locally, with tests that cover the flows.",
       primary: { label: "Get started now", href: sitemap.signUp },
       secondary: { label: "Our story", href: sitemap.about },
     },
@@ -622,7 +674,7 @@ const library: BlockSpec[] = [
         {
           question: "What do I get when I clone the starter?",
           answer:
-            "A React app and a Hono API with accounts, organisations, Stripe billing, an affiliate program, an admin panel and a page editor, plus the schema, migrations and tests.",
+            "A React app and a Hono API with accounts, organisations, Stripe billing, an affiliate programme, an admin panel and a page editor, plus the schema, migrations and tests.",
         },
         {
           question: "Which plans does billing come with?",
@@ -635,7 +687,7 @@ const library: BlockSpec[] = [
             "No. Billing stays off, and the billing page says so, until you set the Stripe keys. Accounts, teams and everything else work without them.",
         },
         {
-          question: "How does the affiliate program pay out?",
+          question: "How does the affiliate programme pay out?",
           answer: `Approved affiliates earn ${commission} of paid invoices for ${months} months. Commissions wait out a ${refundDays}-day refund window, then you pay them and record the payout.`,
         },
         {
@@ -697,7 +749,7 @@ const library: BlockSpec[] = [
       topics: [
         { text: "Setting up the starter" },
         { text: "Billing and plans" },
-        { text: "The affiliate program" },
+        { text: "The affiliate programme" },
         { text: "The page editor" },
         { text: "Something else" },
       ],

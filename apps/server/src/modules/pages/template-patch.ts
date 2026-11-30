@@ -1,0 +1,701 @@
+/*
+ * Bringing a running site's pages up to the site template (PRD 91), for a
+ * release that changes the template's pages: `node dist/site-patch.mjs`
+ * (src/site-patch.ts) in the server's container, a dry run unless told
+ * `--apply`. Template pages are copied into the database once, so without
+ * it a running site never sees the template's new sections.
+ *
+ * It never overwrites anyone's work. For each template page:
+ *
+ * - Missing from the site: added, published, as installTemplate adds it,
+ *   unless the site took it off: its old address redirects to a page (it
+ *   was renamed), or an earlier release's template had it (it was deleted).
+ * - Still exactly as some version of the template left it (its published
+ *   copy matches a fingerprint in template-versions.json), with no
+ *   unpublished changes, and never published by a person since it was
+ *   added: replaced by the template's page, draft and published, with the
+ *   old copy kept as a version to restore. A person who published an
+ *   older copy (restoring a version, say) chose it, so it stays.
+ * - Edited, with no unpublished changes: the template's new sections (the
+ *   blocks the page doesn't have yet, like a feature's clip) are added to
+ *   its draft only, each beside the section it follows in the template,
+ *   for a person to look over and publish. A section the patch offered a
+ *   page before isn't offered again, so one the owner removed stays gone.
+ * - Anything else (unpublished changes, a test running or set up, audience
+ *   rules, translations, an agent's edits waiting, a scheduled publish, or
+ *   named with --skip): left alone and listed.
+ *
+ * Every page it adds, replaces or drafts is in the audit log, by the "Site
+ * patch" actor, in the same transaction: page.published for adds and
+ * replacements (so the publish notification hears of them), page.updated
+ * for drafts. Each entry's details list the sections it put on the page,
+ * which is how a later run knows what it offered.
+ *
+ * Run again, it finds nothing left to do. `pnpm --filter @repo/server
+ * site:versions` refreshes the fingerprints from the repository's history;
+ * run it whenever the template's pages change.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import {
+  type PageContent,
+  pageContentSchema,
+  pagePath,
+  siteTemplate,
+  templateContent,
+} from "@repo/contracts";
+import {
+  and,
+  type Database,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  schema,
+  type Transaction,
+} from "@repo/db";
+import templateVersions from "./template-versions.json" with { type: "json" };
+import { recordFirstVersions, recordVersion } from "./versions.js";
+
+type Snapshot = { title: string; description: string; content: unknown };
+type Node = {
+  type?: { resolvedName?: string };
+  props?: Record<string, unknown>;
+  custom?: { displayName?: string };
+  nodes?: string[];
+  parent?: string | null;
+};
+
+/** The audit log's actor for what the site patch writes. */
+export const sitePatchActor = {
+  actorId: "site-patch",
+  actorEmail: "Site patch",
+} as const;
+
+/** The section blocks a page can gain from the template as new sections. */
+const newSectionBlocks = new Set([
+  "FeatureClip",
+  "FeatureBand",
+  "FeatureSections",
+]);
+
+/** JSON with every object's keys sorted, as Postgres's jsonb doesn't keep their order. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.keys(value)
+      .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`,
+      )
+      .join(",")}}`;
+  return JSON.stringify(value);
+}
+
+/** A page's title, description and content, as a short hash. */
+export const pageFingerprint = (page: Snapshot) =>
+  createHash("sha256")
+    .update(
+      canonical({
+        title: page.title,
+        description: page.description,
+        content: page.content,
+      }),
+    )
+    .digest("hex")
+    .slice(0, 16);
+
+const same = (a: Snapshot, b: Snapshot) =>
+  pageFingerprint(a) === pageFingerprint(b);
+
+export type StoredPage = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  content: unknown;
+  published: Snapshot | null;
+  /** Why it mustn't change now: a running test, translations and so on. */
+  busy: string[];
+  /** A person published a version of it after the first. */
+  publishedByPerson?: boolean;
+  /** The sections the patch has put on it or offered it before, by key. */
+  offered?: string[];
+};
+
+export type TemplatePageRow = Snapshot & { slug: string; content: PageContent };
+
+export type PatchAction =
+  | { kind: "add"; slug: string }
+  | { kind: "replace"; slug: string; id: string }
+  | {
+      kind: "draft";
+      slug: string;
+      id: string;
+      /** The sections added, by name. */
+      added: string[];
+      /** And by key, for the audit log. */
+      keys: string[];
+      content: PageContent;
+    }
+  | { kind: "current"; slug: string }
+  | { kind: "leave"; slug: string; reason: string };
+
+/** What a section is called in the report: its layer name, or its block's and clip's. */
+function sectionName(node: Node): string {
+  const name = node.custom?.displayName || node.type?.resolvedName || "Section";
+  const demo = node.props?.demo;
+  return typeof demo === "string" && demo ? `${name} (${demo} clip)` : name;
+}
+
+/** A section's identity across trees: its block, and what it's about. */
+const sectionKey = (node: Node) =>
+  [
+    node.type?.resolvedName,
+    node.props?.demo ?? "",
+    node.props?.anchor ?? "",
+  ].join(":");
+
+const isNewSection = (node: Node | undefined): node is Node =>
+  newSectionBlocks.has(node?.type?.resolvedName ?? "");
+
+/** The keys of the new-section blocks on a page, at any depth. */
+export function newSectionKeys(content: PageContent): string[] {
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string) => {
+    const node = content[id] as Node | undefined;
+    if (!node || seen.has(id)) return;
+    seen.add(id);
+    if (isNewSection(node)) keys.push(sectionKey(node));
+    for (const child of node.nodes ?? []) visit(child);
+  };
+  visit("ROOT");
+  return keys;
+}
+
+/**
+ * Which of the page's top-level sections is each of the template's, by
+ * template id. Strongest evidence first, across all of them, so a weak
+ * match never takes a section a stronger one needs: the same new-section
+ * key; the same block with the same props; the same block and layer name,
+ * when only one has it; the same block and id (the template's ids count
+ * blocks of a kind, so they drift when a release inserts one).
+ */
+function counterparts(
+  stored: Record<string, Node>,
+  storedIds: string[],
+  template: PageContent,
+  templateIds: string[],
+) {
+  const placed = new Map<string, string>();
+  const used = new Set<string>();
+  const block = (node: Node | undefined) => node?.type?.resolvedName ?? "";
+  const layer = (node: Node | undefined) => node?.custom?.displayName ?? "";
+  const tests: ((
+    mine: Node,
+    theirs: Node,
+    id: string,
+    own: string,
+  ) => boolean)[] = [
+    (mine, theirs) =>
+      isNewSection(theirs) && sectionKey(mine) === sectionKey(theirs),
+    (mine, theirs) =>
+      block(mine) === block(theirs) &&
+      canonical(mine.props ?? {}) === canonical(theirs.props ?? {}),
+    (mine, theirs) =>
+      Boolean(layer(theirs)) &&
+      block(mine) === block(theirs) &&
+      layer(mine) === layer(theirs) &&
+      storedIds.filter(
+        (each) =>
+          block(stored[each]) === block(theirs) &&
+          layer(stored[each]) === layer(theirs),
+      ).length === 1,
+    (mine, theirs, id, own) => own === id && block(mine) === block(theirs),
+  ];
+  for (const test of tests)
+    for (const id of templateIds) {
+      const theirs = template[id] as Node | undefined;
+      if (!theirs || placed.has(id)) continue;
+      // A new section is only ever itself.
+      if (isNewSection(theirs) && test !== tests[0]) continue;
+      const own = storedIds.find((each) => {
+        const mine = stored[each];
+        return !used.has(each) && mine && test(mine, theirs, id, each);
+      });
+      if (own) {
+        placed.set(id, own);
+        used.add(own);
+      }
+    }
+  return placed;
+}
+
+/**
+ * The template's new sections the stored page doesn't have (and wasn't
+ * offered before), added to a copy of its tree. Each goes after the
+ * section that comes before it in the template, wherever that section is
+ * on the page (one just added counts), else before the next one it has,
+ * else last. Null when there are none.
+ */
+export function withNewSections(
+  stored: PageContent,
+  template: PageContent,
+  offered: Iterable<string> = [],
+): { content: PageContent; added: string[]; keys: string[] } | null {
+  const storedRoot = stored.ROOT as Node | undefined;
+  const templateRoot = template.ROOT as Node | undefined;
+  if (!storedRoot?.nodes || !templateRoot?.nodes) return null;
+  const skip = new Set([...newSectionKeys(stored), ...offered]);
+  const content = structuredClone(stored) as Record<string, Node>;
+  const root = content.ROOT as Node & { nodes: string[] };
+  const order = templateRoot.nodes;
+  const placed = counterparts(content, root.nodes, template, order);
+  const added: string[] = [];
+  const keys: string[] = [];
+  order.forEach((id, index) => {
+    const node = template[id] as Node | undefined;
+    if (!isNewSection(node) || skip.has(sectionKey(node))) return;
+    const after = order
+      .slice(0, index)
+      .reverse()
+      .find((each) => placed.has(each));
+    const before = order.slice(index + 1).find((each) => placed.has(each));
+    const position = after
+      ? root.nodes.indexOf(placed.get(after) as string) + 1
+      : before
+        ? root.nodes.indexOf(placed.get(before) as string)
+        : root.nodes.length;
+    let fresh = id;
+    for (let n = 2; content[fresh]; n++) fresh = `${id}-${n}`;
+    content[fresh] = { ...structuredClone(node), parent: "ROOT", nodes: [] };
+    root.nodes.splice(position, 0, fresh);
+    placed.set(id, fresh);
+    skip.add(sectionKey(node));
+    added.push(sectionName(node));
+    keys.push(sectionKey(node));
+  });
+  return added.length ? { content: content as PageContent, added, keys } : null;
+}
+
+/** Why a template page missing from the site stays missing, if it does. */
+export type Gone = {
+  /** Slugs whose old address redirects to a page: renamed. */
+  redirected?: Iterable<string>;
+  /** Slugs an earlier release's template had: deleted. */
+  earlier?: Iterable<string>;
+};
+
+/** What the patch would do to each template page. */
+export function planSitePatch({
+  template,
+  stored,
+  known,
+  gone = {},
+  skip = [],
+}: {
+  template: TemplatePageRow[];
+  stored: StoredPage[];
+  /** Fingerprints of every version of each template page, by slug. */
+  known: Record<string, string[]>;
+  gone?: Gone;
+  /** Slugs to leave alone whatever their state (--skip). */
+  skip?: Iterable<string>;
+}): PatchAction[] {
+  const bySlug = new Map(stored.map((page) => [page.slug, page]));
+  const redirected = new Set(gone.redirected);
+  const earlier = new Set(gone.earlier);
+  const skipped = new Set(skip);
+  return template.map((page): PatchAction => {
+    const leave = (reason: string): PatchAction => ({
+      kind: "leave",
+      slug: page.slug,
+      reason,
+    });
+    if (skipped.has(page.slug)) return leave("skipped with --skip");
+    const row = bySlug.get(page.slug);
+    if (!row) {
+      if (redirected.has(page.slug))
+        return leave(
+          "it's missing, and its address redirects to another page, so it was renamed",
+        );
+      if (earlier.has(page.slug))
+        return leave(
+          "it's missing, and an earlier release's template had it, so it was deleted",
+        );
+      return { kind: "add", slug: page.slug };
+    }
+    const draft = {
+      title: row.title,
+      description: row.description,
+      content: row.content,
+    };
+    if (row.published && same(row.published, page) && same(draft, page))
+      return { kind: "current", slug: page.slug };
+    if (row.busy.length) return leave(row.busy.join("; "));
+    if (!row.published) return leave("it isn't published");
+    if (!same(draft, row.published)) return leave("it has unpublished changes");
+    if ((known[page.slug] ?? []).includes(pageFingerprint(row.published)))
+      return row.publishedByPerson
+        ? leave(
+            "a person published this copy of the template's page (restoring a version, say), so it stays",
+          )
+        : { kind: "replace", slug: page.slug, id: row.id };
+    const offered = row.offered ?? [];
+    const next = withNewSections(
+      row.content as PageContent,
+      page.content,
+      offered,
+    );
+    if (!next)
+      return leave(
+        offered.length &&
+          withNewSections(row.content as PageContent, page.content)
+          ? "it's been edited, and the template's new sections were offered to it before"
+          : "it's been edited, and the template has no new sections for it",
+      );
+    return {
+      kind: "draft",
+      slug: page.slug,
+      id: row.id,
+      added: next.added,
+      keys: next.keys,
+      content: next.content,
+    };
+  });
+}
+
+/** The template's pages as the patch writes them, each checked like a save. */
+export function templateRows(): TemplatePageRow[] {
+  return siteTemplate.map((page) => {
+    const content = templateContent(page);
+    const check = pageContentSchema.safeParse(content);
+    if (!check.success)
+      throw new Error(
+        `Template page "${page.slug}" is invalid: ${check.error.issues.map((issue) => issue.message).join("; ")}`,
+      );
+    return {
+      slug: page.slug,
+      title: page.title,
+      description: page.description,
+      content,
+    };
+  });
+}
+
+/** Why each page mustn't change now, by page id. */
+async function busyPages(db: Database | Transaction, ids: string[]) {
+  const busy = new Map<string, string[]>();
+  const add = (id: string, reason: string) =>
+    busy.set(id, [...new Set([...(busy.get(id) ?? []), reason])]);
+  if (!ids.length) return busy;
+  // One after another: they share the transaction's connection.
+  const tests = await db
+    .select({
+      id: schema.experiments.pageId,
+      status: schema.experiments.status,
+      startsAt: schema.experiments.startsAt,
+    })
+    .from(schema.experiments)
+    .where(
+      and(
+        inArray(schema.experiments.pageId, ids),
+        inArray(schema.experiments.status, ["draft", "running", "paused"]),
+      ),
+    );
+  const rules = await db
+    .select({ id: schema.pageRules.pageId })
+    .from(schema.pageRules)
+    .where(inArray(schema.pageRules.pageId, ids));
+  const translations = await db
+    .select({ id: schema.pageTranslations.pageId })
+    .from(schema.pageTranslations)
+    .where(inArray(schema.pageTranslations.pageId, ids));
+  const edits = await db
+    .select({ id: schema.pageEdits.pageId })
+    .from(schema.pageEdits)
+    .where(
+      and(
+        inArray(schema.pageEdits.pageId, ids),
+        eq(schema.pageEdits.status, "pending"),
+      ),
+    );
+  const schedules = await db
+    .select({ id: schema.pageSchedules.pageId })
+    .from(schema.pageSchedules)
+    .where(inArray(schema.pageSchedules.pageId, ids));
+  for (const row of tests)
+    add(
+      row.id,
+      row.status !== "draft"
+        ? "a test is running on it"
+        : row.startsAt
+          ? "a test is scheduled to start on it"
+          : "a draft test is set up on it",
+    );
+  for (const row of rules) add(row.id, "it has audience rules");
+  for (const row of translations) add(row.id, "it has translations");
+  for (const row of edits) add(row.id, "an agent's edits are waiting");
+  for (const row of schedules) add(row.id, "it has a scheduled change");
+  return busy;
+}
+
+/** The pages a person published after their first version. */
+async function publishedByPeople(db: Database | Transaction, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const rows = await db
+    .selectDistinct({ id: schema.pageVersions.pageId })
+    .from(schema.pageVersions)
+    .where(
+      and(
+        inArray(schema.pageVersions.pageId, ids),
+        gt(schema.pageVersions.number, 1),
+        isNotNull(schema.pageVersions.publishedBy),
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
+}
+
+/** The sections the patch has put on or offered each page, from its audit entries. */
+async function offeredBefore(db: Database | Transaction, ids: string[]) {
+  const offered = new Map<string, string[]>();
+  if (!ids.length) return offered;
+  const rows = await db
+    .select({
+      id: schema.auditLog.targetId,
+      details: schema.auditLog.details,
+    })
+    .from(schema.auditLog)
+    .where(
+      and(
+        eq(schema.auditLog.actorId, sitePatchActor.actorId),
+        eq(schema.auditLog.targetType, "page"),
+        inArray(schema.auditLog.targetId, ids),
+      ),
+    );
+  for (const row of rows) {
+    if (!row.id || !Array.isArray(row.details.sections)) continue;
+    const keys = row.details.sections.filter(
+      (key): key is string => typeof key === "string",
+    );
+    offered.set(row.id, [...(offered.get(row.id) ?? []), ...keys]);
+  }
+  return offered;
+}
+
+/** The template slugs whose old address redirects to a page. */
+async function redirectedSlugs(
+  db: Database | Transaction,
+  slugs: string[],
+): Promise<string[]> {
+  if (!slugs.length) return [];
+  const byPath = new Map(slugs.map((slug) => [pagePath(slug), slug]));
+  const rows = await db
+    .select({ from: schema.pageRedirects.fromPath })
+    .from(schema.pageRedirects)
+    .where(inArray(schema.pageRedirects.fromPath, [...byPath.keys()]));
+  return rows.flatMap((row) => byPath.get(row.from) ?? []);
+}
+
+/**
+ * Plans the patch against the database and, with `apply`, writes it in one
+ * transaction. Returns what it did (or would do), page by page.
+ */
+export async function runSitePatch(
+  db: Database,
+  {
+    apply,
+    known = templateVersions.versions as Record<string, string[]>,
+    earlier = templateVersions.earlier,
+    template = templateRows(),
+    skip = [],
+    at = new Date(),
+  }: {
+    apply: boolean;
+    known?: Record<string, string[]>;
+    /** Slugs an earlier release's template had. */
+    earlier?: string[];
+    template?: TemplatePageRow[];
+    skip?: string[];
+    at?: Date;
+  },
+): Promise<PatchAction[]> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: schema.pages.id,
+        slug: schema.pages.slug,
+        title: schema.pages.title,
+        description: schema.pages.description,
+        content: schema.pages.content,
+        published: schema.pages.published,
+        publishedAt: schema.pages.publishedAt,
+      })
+      .from(schema.pages)
+      .where(
+        inArray(
+          schema.pages.slug,
+          template.map((page) => page.slug),
+        ),
+      )
+      .for("update");
+    const ids = rows.map((row) => row.id);
+    const busy = await busyPages(tx, ids);
+    const people = await publishedByPeople(tx, ids);
+    const offered = await offeredBefore(tx, ids);
+    const present = new Set(rows.map((row) => row.slug));
+    const redirected = await redirectedSlugs(
+      tx,
+      template.map((page) => page.slug).filter((slug) => !present.has(slug)),
+    );
+    const actions = planSitePatch({
+      template,
+      known,
+      gone: { redirected, earlier },
+      skip,
+      stored: rows.map((row) => ({
+        ...row,
+        busy: busy.get(row.id) ?? [],
+        publishedByPerson: people.has(row.id),
+        offered: offered.get(row.id) ?? [],
+      })),
+    });
+    if (!apply) return actions;
+
+    const bySlug = new Map(template.map((page) => [page.slug, page]));
+    const rowBySlug = new Map(rows.map((row) => [row.slug, row]));
+    const entries: (typeof schema.auditLog.$inferInsert)[] = [];
+    const note = (
+      action: "page.published" | "page.updated",
+      page: { id: string; slug: string },
+      details: { change: PatchAction["kind"]; sections: string[] } & Record<
+        string,
+        unknown
+      >,
+    ) =>
+      entries.push({
+        id: randomUUID(),
+        createdAt: at,
+        ...sitePatchActor,
+        action,
+        targetType: "page",
+        targetId: page.id,
+        targetLabel: pagePath(page.slug),
+        details: { sitePatch: true, ...details },
+      });
+
+    const adds = actions
+      .filter((action) => action.kind === "add")
+      .map((action) => {
+        const page = bySlug.get(action.slug) as TemplatePageRow;
+        const snapshot = {
+          title: page.title,
+          description: page.description,
+          content: page.content,
+        };
+        return {
+          id: randomUUID(),
+          slug: page.slug,
+          ...snapshot,
+          published: snapshot,
+          publishedAt: at,
+          createdAt: at,
+          updatedAt: at,
+        };
+      });
+    if (adds.length) {
+      const inserted = await tx
+        .insert(schema.pages)
+        .values(adds)
+        .onConflictDoNothing({ target: schema.pages.slug })
+        .returning({
+          id: schema.pages.id,
+          slug: schema.pages.slug,
+          published: schema.pages.published,
+        });
+      await recordFirstVersions(tx, inserted, { actorId: null, at });
+      for (const page of inserted)
+        note("page.published", page, {
+          change: "add",
+          sections: newSectionKeys(
+            (bySlug.get(page.slug) as TemplatePageRow).content,
+          ),
+        });
+    }
+    for (const action of actions) {
+      if (action.kind === "replace") {
+        const page = bySlug.get(action.slug) as TemplatePageRow;
+        const row = rowBySlug.get(action.slug);
+        if (!row?.published) continue;
+        // The page's own head code, share image and settings stay.
+        const published = {
+          ...row.published,
+          title: page.title,
+          description: page.description,
+          content: page.content,
+        };
+        await recordVersion(tx, row, published, { actorId: null, at });
+        await tx
+          .update(schema.pages)
+          .set({
+            title: page.title,
+            description: page.description,
+            content: page.content,
+            published,
+            publishedAt: at,
+            updatedBy: null,
+            // An editor open on the old copy is told to reload.
+            updatedAt: at,
+          })
+          .where(eq(schema.pages.id, action.id));
+        note("page.published", row, {
+          change: "replace",
+          sections: newSectionKeys(page.content),
+        });
+      } else if (action.kind === "draft") {
+        await tx
+          .update(schema.pages)
+          .set({ content: action.content, updatedBy: null, updatedAt: at })
+          .where(eq(schema.pages.id, action.id));
+        note(
+          "page.updated",
+          { id: action.id, slug: action.slug },
+          { change: "draft", sections: action.keys, added: action.added },
+        );
+      }
+    }
+    if (entries.length) await tx.insert(schema.auditLog).values(entries);
+    return actions;
+  });
+}
+
+/** The patch's report, a line a page, with a summary on top. */
+export function describeSitePatch(
+  actions: PatchAction[],
+  { apply }: { apply: boolean },
+): string {
+  const count = (kind: PatchAction["kind"]) =>
+    actions.filter((action) => action.kind === kind).length;
+  const lines = [
+    `Site patch${apply ? "" : " (dry run)"}: ${count("add")} to add, ${count("replace")} to replace, ${count("draft")} with new sections in the draft, ${count("current")} up to date, ${count("leave")} left alone.`,
+  ];
+  const order: PatchAction["kind"][] = ["add", "replace", "draft", "leave"];
+  for (const kind of order)
+    for (const action of actions.filter((each) => each.kind === kind)) {
+      const where = pagePath(action.slug);
+      if (action.kind === "add") lines.push(`  add      ${where}`);
+      else if (action.kind === "replace") lines.push(`  replace  ${where}`);
+      else if (action.kind === "draft")
+        lines.push(`  draft    ${where}: adds ${action.added.join(", ")}`);
+      else if (action.kind === "leave")
+        lines.push(`  leave    ${where}: ${action.reason}`);
+    }
+  lines.push(
+    apply
+      ? "Done. Pages with new sections in the draft wait for a person to publish them."
+      : "Nothing was written. Run it again with --apply to write it.",
+  );
+  return lines.join("\n");
+}

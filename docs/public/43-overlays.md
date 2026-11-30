@@ -1,17 +1,19 @@
 ---
 title: Overlays
-summary: Design modals, slide-ins, banners, full-screen takeovers and corner cards right over your pages, open them from any button or by themselves, and collect signups with a form inside.
+summary: Design modals, slide-ins, banners, full-screen takeovers and corner cards right over your pages, open them from any button or by themselves, and collect sign-ups with a form inside.
 section: Your site
 updated: 2026-11-30
 ---
 
 An overlay sits over your pages: a **modal** in the middle of the screen, a **slide-in** from a side or the bottom, a **banner** along the top or bottom, a **full screen** takeover, or a small **corner** card that leaves the page usable. You design it in the page editor, over a real page of your site, from text, images, buttons and forms. It opens when a visitor clicks a button, or by itself when the moment is right.
 
+::video{demo="overlays" title="Overlays"}
+
 ## Start from the gallery
 
 Go to **Admin → Overlays** and choose **New overlay**. The gallery shows every starting point in your site's own styles, over a sketch of a page. Filter by what it's **For** (growing your list, announcing something, converting, asking a question, or starting blank) and how it **Shows as**. The filters stay in the address, so a view can be bookmarked or shared. Point at a card, or tab to it, to see it arrive.
 
-Choose **Use this** and the overlay is made and opens in the editor, named after its starter. Starters that collect something (a signup, a download, a demo request, a rating) also make a draft form named after the overlay. Nothing is live until you publish.
+Choose **Use this** and the overlay is made and opens in the editor, named after its starter. Starters that collect something (a sign-up, a download, a demo request, a rating) also make a draft form named after the overlay. Nothing is live until you publish.
 
 ## Design it over your page
 

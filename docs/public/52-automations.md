@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Admin → Automations has ready-made recipes you switch on, point at the places you want them sent, and test. Each one is off until you turn it on. Only admins can change them; viewers can look.
 
+::video{demo="automations" title="Automations"}
+
 ## The recipes
 
 | Recipe | When it runs | What it sends |

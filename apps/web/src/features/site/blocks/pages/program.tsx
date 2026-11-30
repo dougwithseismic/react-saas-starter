@@ -177,6 +177,6 @@ const fields: Field[] = [
 ];
 
 export const AffiliateProgram = defineBlock(AffiliateProgramView, {
-  label: "Affiliate program",
+  label: "Affiliate programme",
   fields,
 });

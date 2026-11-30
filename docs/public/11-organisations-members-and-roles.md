@@ -5,7 +5,9 @@ section: Accounts and teams
 updated: 2026-11-30
 ---
 
-Every account works inside an organisation. Owners and admins invite people by email or link and give each member a role. Billing and the affiliate program hang off organisations, so a plan belongs to the team, not to one person. Separately, any user can be an app admin, which opens the admin panel.
+Every account works inside an organisation. Owners and admins invite people by email or link and give each member a role. Billing and the affiliate programme hang off organisations, so a plan belongs to the team, not to one person. Separately, any user can be an app admin, which opens the admin panel.
+
+::video{demo="organisations" title="Organisations and roles"}
 
 ## Organisations
 
@@ -20,6 +22,8 @@ Organisation settings, at `/organisation`, are always about the organisation you
 | Billing | `/organisation/billing` | owners and admins |
 | Single sign-on | `/organisation/sso` | owners |
 | Audit log | `/organisation/audit` | owners and admins |
+
+::video{demo="organisation-settings" title="Organisation settings"}
 
 Plain members see General and Members read-only. Adding `?organisationId=` to any of these addresses switches to that organisation first, so a link can point straight at a team. Links to the old addresses, `/organisations?organisationId=…` and `/organisations/<id>/billing`, `/sso` or `/audit`, still work and land on the matching tab. Someone who isn't in the organisation sees "You're not in that organisation".
 

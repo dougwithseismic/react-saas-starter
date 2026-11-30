@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Agents can use your app through tools instead of scraping pages. A remote agent, such as a coding agent or a desktop assistant, connects to the MCP endpoint at `/api/mcp`. A visitor's browser agent gets the same tools through WebMCP on every page. Both run the same code on the server, and each caller sees only the tools for who they are.
 
+::video{demo="agents" title="Agents and the API"}
+
 ## The tools
 
 | Who | Tools |
@@ -75,7 +77,7 @@ The app's API is described by an OpenAPI document. Read it two ways:
 
 Every route checks access on the server. Signed-out requests to protected routes get 401; a signed-in user without the right role or membership gets 403. Admin routes need an admin session, and admin changes need the passkey step-up described in [The admin panel](/docs/the-admin-panel).
 
-Agent tools also have REST routes: `GET /api/agent/tools` lists the caller's tools, and `POST /api/agent/tools/{name}` with `{ "input": ... }` calls one. For read-only affiliate reports from a script, set `AFFILIATES_READ_TOKEN` and send it as a bearer token; see [The affiliate program](/docs/the-affiliate-program).
+Agent tools also have REST routes: `GET /api/agent/tools` lists the caller's tools, and `POST /api/agent/tools/{name}` with `{ "input": ... }` calls one. For read-only affiliate reports from a script, set `AFFILIATES_READ_TOKEN` and send it as a bearer token; see [The affiliate programme](/docs/the-affiliate-program).
 
 ## Adding your own tools
 

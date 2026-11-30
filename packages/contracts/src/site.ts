@@ -66,6 +66,10 @@ export const siteBlockNames = [
   "Form",
   // Site search (PRD 80, part F)
   "SiteSearch",
+  // The features and their demo clips (PRD 91)
+  "FeatureClip",
+  "FeatureBand",
+  "FeatureSections",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -83,6 +87,8 @@ export const blockListLimits = {
   LogoWall: { items: 13 },
   FaqList: { items: 20 },
   LegalText: { sections: 20 },
+  FeatureBand: { items: 24 },
+  FeatureSections: { items: 60 },
 } as const satisfies Partial<Record<SiteBlockName, Record<string, number>>>;
 
 /**

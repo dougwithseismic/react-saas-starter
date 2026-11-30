@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Each time you publish a page, the page as visitors saw it is kept as a version: its content, title, description and its search and sharing settings, with who published it and when. The header, footer and not-found page keep versions too. Nothing changes for visitors until you publish, so you can look back and bring an old version back without any risk.
 
+::video{demo="page-history" title="Page history"}
+
 ## Open a page's history
 
 - In the page editor, click the **History** button (the clock) in the top bar.

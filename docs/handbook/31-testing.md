@@ -126,6 +126,18 @@ which drives the `Director`. Start on a page opened with `director.open(path, re
 through captions, and don't depend on today's date or type a secret. Record it, watch it, then
 publish it.
 
+**Every feature has one (PRD 91).** The recipes are the feature catalogue's clips
+(`featureClipKeys`, see [Site editor](site-editor)): one per feature, and the montage.
+`apps/web/tests/feature-catalogue.test.ts` fails a feature without a recipe, a recipe no feature
+has, or a recipe whose doc doesn't play it, and the other way round, a public docs page or a
+guide, use-case, integration or comparison page that no feature claims (unless it's on the
+test's short list of pages that sell nothing), so a new page can't ship without its clip slot. A recipe not written yet is a `stub(feature, title,
+alt, docs)`: it holds the clip's title and description, and recording it fails with "The
+<feature> recipe is a stub: write its steps in apps/web/tests/demos/recipes.ts, then record it."
+Until a clip is published, the pages and docs that play it show nothing in its place, so a stub
+is safe to ship. Replace a stub with its steps, record it, then publish it, and every page with
+its slot plays it.
+
 **Publishing.** Each file has a fixed library id, from the feature and its role (`demoMediaId`
 in `apps/server/src/modules/demo/clips.ts`: a hash of
 `demo-clip:<feature>:<video|webm|poster|captions>`), so a clip has the same ids on every
@@ -166,8 +178,10 @@ file's id, revision and size, and when it was published. Only a publish whose se
 `starter.withseismic.com` (`demosProductionSite`, from its `APP_ORIGIN`) writes it; any other
 site's goes to `demos/out/published.<site>.json` (or `--published <file>`, or
 `DEMOS_PUBLISHED_FILE`, which can't name the committed file for another site). The docs check
-(`checkDocVideos`, run by `tests/unit/public-docs.test.ts` in `pnpm verify`) fails a doc that
-plays a clip the file doesn't list for production, and an entry for any other site. It holds
+(`checkDocVideos`, run by `tests/unit/public-docs.test.ts` in `pnpm verify`) fails a doc whose
+`demo` isn't a catalogue clip, a `media:` id that isn't the video of a clip the file lists for
+production, and an entry for any other site. A catalogue clip that isn't published yet passes:
+the doc leaves it out until it is (PRD 91). It holds
 nothing secret, and its diff shows when a clip changed. Commit it after every `--apply` against
 production.
 

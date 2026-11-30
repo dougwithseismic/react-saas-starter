@@ -62,7 +62,7 @@ export async function recordVersion(
     publishedAt: Date | null;
   },
   published: Snapshot,
-  { actorId, at }: { actorId: string; at: Date },
+  { actorId, at }: { actorId: string | null; at: Date },
 ) {
   const [newest] = await tx
     .select({ number: pageVersions.number })
@@ -118,7 +118,7 @@ export async function recordVersion(
 export async function recordFirstVersions(
   tx: Transaction,
   rows: { id: string; slug: string; published: Snapshot | null }[],
-  { actorId, at }: { actorId: string; at: Date },
+  { actorId, at }: { actorId: string | null; at: Date },
 ) {
   const published = rows.filter(
     (row): row is typeof row & { published: Snapshot } => !!row.published,

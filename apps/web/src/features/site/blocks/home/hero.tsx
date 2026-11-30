@@ -4,11 +4,16 @@
  * Tanker title (the middle line pink, with the brand mark on its end), a
  * badge for each feature linking to its page, four counters whose digits roll
  * into place, and eight pastel circles holding the product's icons round the
- * rings.
+ * rings. A line under the title says what the product is (PRD 91), and
+ * under the counters a clip of the whole product plays once it's published
+ * (the montage, until the main demo video takes its place); until then
+ * visitors see nothing there and the hero keeps its measured height.
  */
+import { clipOptions } from "@repo/contracts";
 import type { CSSProperties } from "react";
 import { toneField, toneOf } from "../../kit/brand";
-import { EText, SiteLink } from "../../kit/editable";
+import { EText, SiteLink, useEditing } from "../../kit/editable";
+import { ClipPlayer } from "../../kit/feature-clip";
 import type { Field } from "../../kit/fields";
 import { FeatureIconView } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
@@ -20,6 +25,10 @@ export type HomeHeroProps = {
   title?: string;
   accent?: string;
   titleEnd?: string;
+  /** A line under the title. */
+  text?: string;
+  /** The clip under the counters, by its key. */
+  demo?: string;
   badges?: HeroBadge[];
   stats?: { value?: string; label?: string }[];
   orbit?: { icon?: string; tone?: string }[];
@@ -82,7 +91,13 @@ function HeroBadges({ badges }: { badges: HeroBadge[] }) {
   );
 }
 
-function HomeHeroView({ badges = [], stats = [], orbit = [] }: HomeHeroProps) {
+function HomeHeroView({
+  badges = [],
+  stats = [],
+  orbit = [],
+  demo,
+}: HomeHeroProps) {
+  const editing = useEditing();
   return (
     <Block className="home-hero">
       <div className="site-wrap">
@@ -115,6 +130,13 @@ function HomeHeroView({ badges = [], stats = [], orbit = [] }: HomeHeroProps) {
               </span>
               <EText path="titleEnd" className="home-hero-line" />
             </h1>
+            <EText
+              path="text"
+              as="p"
+              multiline
+              className="home-hero-text t-lg site-appear"
+              style={delay(0.1)}
+            />
             <HeroBadges badges={badges} />
             <div className="home-hero-stats">
               {stats.slice(0, 4).map((_, i) => (
@@ -137,6 +159,14 @@ function HomeHeroView({ badges = [], stats = [], orbit = [] }: HomeHeroProps) {
                 </div>
               ))}
             </div>
+            {demo && (
+              <ClipPlayer
+                demo={demo}
+                editing={editing}
+                className="home-hero-clip"
+                sizes="(min-width: 1280px) 1040px, 100vw"
+              />
+            )}
           </div>
         </div>
       </div>
@@ -148,6 +178,8 @@ const fields: Field[] = [
   { type: "text", key: "title", label: "First line" },
   { type: "text", key: "accent", label: "Pink line" },
   { type: "text", key: "titleEnd", label: "Last line" },
+  { type: "text", key: "text", label: "Line under it", multiline: true },
+  { type: "choice", key: "demo", label: "Clip", options: clipOptions },
   {
     type: "list",
     key: "badges",

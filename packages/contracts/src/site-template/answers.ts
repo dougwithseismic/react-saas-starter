@@ -54,7 +54,7 @@ const topics = [
     slug: "affiliates",
     name: "Affiliates",
     description:
-      "Running a partner program: commissions, cookies, refunds and paying people on time.",
+      "Running a partner programme: commissions, cookies, refunds and paying people on time.",
   },
   {
     slug: "being-found",
@@ -198,7 +198,7 @@ The price on the page is a label you write; the amount in checkout comes from yo
   },
   {
     slug: "how-does-an-affiliate-program-pay-out",
-    question: "How does an affiliate program pay affiliates?",
+    question: "How does an affiliate programme pay affiliates?",
     shortAnswer:
       "An affiliate earns a share of each payment from customers they refer. Each commission waits out a refund window, then becomes payable. Once a month you open the statement, pay everyone over the minimum outside the app, by bank, PayPal or Wise, and record each payout so the books match.",
     body: `Paying affiliates well is mostly about being predictable: clear terms, a fixed rhythm and a record of every payment.
@@ -231,9 +231,9 @@ Not every partner should get the same terms. Groups let you give agencies, creat
     author: "sam-rivera",
     topics: ["affiliates"],
     nextStep: {
-      label: "See the partner program",
+      label: "See the partner programme",
       href: sitemap.partners,
-      text: "Our own program runs on these rules. See the terms and apply in a couple of minutes.",
+      text: "Our own programme runs on these rules. See the terms and apply in a couple of minutes.",
     },
     daysAgo: 20,
   },

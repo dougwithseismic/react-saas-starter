@@ -9,6 +9,8 @@ Buyers ask questions before they pay, compare you with the alternatives, and try
 
 ## The answers library
 
+::video{demo="answers" title="Answers"}
+
 Each answer is its own page at `/answers/<slug>`. The question is the heading. A short answer of 40 to 60 words comes first, which is the part search results and assistants quote. The full answer follows with an "On this page" outline. Every answer has a named author, belongs to one or more topics, links to related answers and ends with a next step, pricing by default.
 
 Visitors browse `/answers`. It searches as they type, keeps the search in the address (`?q=`), and filters by topic with chips that show each topic's count. Each topic has a page at `/topics/<slug>` and each author a profile at `/authors/<slug>`. New answers appear in the feed at `/answers/rss.xml`.
@@ -27,6 +29,8 @@ Authors and topics are managed on their own tabs. The site template ships six an
 
 ## Comparison and alternatives pages
 
+::video{demo="comparisons" title="Comparisons and case studies"}
+
 Buyers search "X vs Y" and "alternatives to Y". Three blocks in the page editor's Insert tab cover those pages:
 
 | Block | What it shows |
@@ -42,6 +46,8 @@ To compare yourself with a named competitor, create a page in Admin → Pages at
 > A case study block has **Client approved** off by default, and a page holding an unapproved case study can't be published. The server enforces it, so neither the admin panel, the API nor an agent can publish around it. Send the client the preview, get their agreement in writing, then switch it on.
 
 ## Free tools
+
+::video{demo="free-tools" title="Free tools"}
 
 A free tool lets a visitor put in their own numbers and get an answer at once, then shows a next step that depends on it. The starter ships two:
 

@@ -75,6 +75,21 @@ export const importIconNames = [
   "flask",
   "server",
   "terminal",
+  "building",
+  "image",
+  "history",
+  "calendar",
+  "message",
+  "search",
+  "languages",
+  "target",
+  "cookie",
+  "key",
+  "workflow",
+  "compare",
+  "send",
+  "pointer",
+  "calculator",
 ] as const;
 const icon = z
   .string()

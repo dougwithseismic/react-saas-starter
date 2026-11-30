@@ -8,14 +8,14 @@ import { facts } from "./common.js";
 
 export const partnersPage: TemplatePage = {
   slug: "partners",
-  title: "Partner program",
-  description: `Earn ${facts.commission} of what the customers you refer pay. Apply to the affiliate program.`,
+  title: "Partner programme",
+  description: `Earn ${facts.commission} of what the customers you refer pay. Apply to the affiliate programme.`,
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "Partner\nProgram",
+        title: "Partner\nProgramme",
         text: `Recommend the starter to the people you work with and earn ${facts.commission} of what they pay.`,
       },
     },
@@ -24,7 +24,7 @@ export const partnersPage: TemplatePage = {
       props: {
         title: "Earn On Every Payment",
         intro:
-          "The terms below are the ones the program pays on, read live from its settings.",
+          "The terms below are the ones the programme pays on, read live from its settings.",
         steps: [
           {
             title: "Apply",
@@ -40,7 +40,7 @@ export const partnersPage: TemplatePage = {
           },
         ],
         text: "Track Every Link You Share From Your Own Dashboard",
-        primary: { label: "Apply to the program", href: sitemap.affiliates },
+        primary: { label: "Apply to the programme", href: sitemap.affiliates },
       },
     },
     { block: "FaqList", props: homeProps("FaqList") },

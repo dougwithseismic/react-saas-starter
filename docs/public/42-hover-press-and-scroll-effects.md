@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Select a layer in the page editor (a section, stack, grid, text, button, image, icon, or a tab, question or slide) and the **Style** panel on the right gives you two kinds of effect: how it looks when a visitor points at it or presses it, and what it does as the page scrolls. Both work without any code on the page, so they never slow it down.
 
+::video{demo="effects" title="Hover, press and scroll effects"}
+
 ## Hover and pressed
 
 At the top of the Style panel, switch from **Default** to **Hover** or **Pressed**. The bar under it says **Editing Hover** (or Pressed), and the canvas shows the selected layer in that state, so you see what you're making.

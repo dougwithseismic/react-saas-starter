@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Site search finds what you've published on your site as visitors type: pages, answers, guides and free tools. Results show the best match first, with the words they searched for highlighted.
 
+::video{demo="site-search" title="Site search"}
+
 ## Add search to your site
 
 There are two ways in, and you can use both:

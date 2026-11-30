@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Two ways to get a page out without standing over it. A **preview link** shows someone your draft before it's live, without an account. A **schedule** publishes or unpublishes the page at a time you choose.
 
+::video{demo="preview-and-schedule" title="Preview links and scheduled publishing"}
+
 ## Share a preview
 
 - In the page editor, open the menu next to **Publish** (the arrow) and choose **Share preview link…**.

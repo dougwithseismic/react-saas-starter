@@ -1,6 +1,7 @@
 /*
  * The Video block's source in the inspector (PRD 89): a YouTube, Vimeo or
- * Loom link, or a video from the media library. A library video is chosen
+ * Loom link, a video from the media library, or a feature's demo clip by
+ * its key (PRD 91), which plays once it's published. A library video is chosen
  * or uploaded here (an upload gets a poster from its own frames), plays as
  * a normal video or as a clip, and its poster and captions can be set
  * without leaving the editor: they're kept with the video in Media, so
@@ -11,6 +12,8 @@
  */
 import { useNode } from "@craftjs/core";
 import {
+  clipOptions,
+  demoRecordCommand,
   type MediaAsset,
   mediaAcceptFor,
   mediaIdOf,
@@ -21,6 +24,11 @@ import {
   PropertyRow,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -126,22 +134,28 @@ export function VideoSourceField({
   poster: ReactNode;
 }) {
   const at = (key: string) => (path ? `${path}.${key}` : key);
-  const { src, clip, actions } = useNode((node) => ({
+  const { src, clip, demo, actions } = useNode((node) => ({
     src: getPath(node.data.props, path ? `${path}.src` : "src") as
       | string
       | undefined,
     clip: getPath(node.data.props, path ? `${path}.clip` : "clip") === true,
+    demo: getPath(node.data.props, path ? `${path}.demo` : "demo") as
+      | string
+      | undefined,
   }));
   const id = mediaIdOf(src);
-  const [mode, setMode] = useState<"link" | "library">(id ? "library" : "link");
+  const [mode, setMode] = useState<"link" | "library" | "demo">(
+    demo ? "demo" : id ? "library" : "link",
+  );
   const [picking, setPicking] = useState(false);
-  const source = id ? "library" : mode;
+  const source = demo ? "demo" : id ? "library" : mode;
   // One source at a time; a video's own poster replaces the block's, and its
   // own shape the default one.
   const choose = (asset: MediaAsset) => {
     actions.setProp((props: Props) => {
       setPath(props, at("src"), asset.url);
       setPath(props, at("url"), "");
+      setPath(props, at("demo"), undefined);
       setPath(props, at("poster"), undefined);
       const ratio = getPath(props, at("ratio"));
       if (ratio === undefined || ratio === "16 / 9")
@@ -149,15 +163,39 @@ export function VideoSourceField({
     }, 0);
     setMode("library");
   };
+  // A demo clip plays as a clip unless it's set otherwise, in its own shape.
+  const chooseDemo = (key: string) => {
+    actions.setProp((props: Props) => {
+      setPath(props, at("demo"), key);
+      setPath(props, at("src"), undefined);
+      setPath(props, at("url"), "");
+      setPath(props, at("poster"), undefined);
+      if (!demo) setPath(props, at("clip"), true);
+      const ratio = getPath(props, at("ratio"));
+      if (ratio === undefined || ratio === "16 / 9")
+        setPath(props, at("ratio"), videoOwnRatio);
+    }, 0);
+    setMode("demo");
+  };
   const uploads = useUploads({ onUploaded: choose });
   const toLink = () => {
     actions.setProp((props: Props) => {
       setPath(props, at("src"), undefined);
+      setPath(props, at("demo"), undefined);
       setPath(props, at("clip"), undefined);
       if (getPath(props, at("ratio")) === videoOwnRatio)
         setPath(props, at("ratio"), "16 / 9");
     }, 0);
     setMode("link");
+  };
+  const toLibrary = () => {
+    if (demo)
+      actions.setProp(
+        (props: Props) => setPath(props, at("demo"), undefined),
+        0,
+      );
+    setMode("library");
+    if (!id) setPicking(true);
   };
   // The video's own Upload and Replace, kept right under it, above its
   // poster and captions.
@@ -207,10 +245,8 @@ export function VideoSourceField({
           value={source}
           onValueChange={(next) => {
             if (next === "link") toLink();
-            else if (next === "library") {
-              setMode("library");
-              if (!id) setPicking(true);
-            }
+            else if (next === "library") toLibrary();
+            else if (next === "demo") setMode("demo");
           }}
         >
           <SegmentedItem value="link" className="text-[11px]">
@@ -219,12 +255,70 @@ export function VideoSourceField({
           <SegmentedItem value="library" className="text-[11px]">
             Library
           </SegmentedItem>
+          <SegmentedItem value="demo" className="text-[11px]">
+            Demo clip
+          </SegmentedItem>
         </Segmented>
       </PropertyRow>
       {source === "link" ? (
         <>
           {link}
           {poster}
+        </>
+      ) : source === "demo" ? (
+        <>
+          <PropertyRow label="Clip">
+            <Select
+              value={demo ?? ""}
+              onValueChange={(next) => next && chooseDemo(next)}
+            >
+              <SelectTrigger aria-label="Demo clip">
+                <SelectValue placeholder="Choose a clip" />
+              </SelectTrigger>
+              <SelectContent>
+                {clipOptions
+                  .filter(([key]) => key !== "__none")
+                  .map(([key, name]) => (
+                    <SelectItem key={key} value={key}>
+                      {name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </PropertyRow>
+          <p className="pb-1.25 pl-2.5 text-[11px] text-(--fr-text-muted)">
+            {demo
+              ? `It plays once it's published: ${demoRecordCommand(demo)}, then pnpm demos:publish. Until then visitors see nothing here.`
+              : "A feature's demo clip, by its name. Pages show it once it's recorded and published."}
+          </p>
+          {demo && (
+            <PropertyRow label="Plays">
+              <Segmented
+                type="single"
+                aria-label="Plays"
+                value={clip ? "clip" : "video"}
+                onValueChange={(next) =>
+                  next &&
+                  actions.setProp(
+                    (props: Props) =>
+                      setPath(
+                        props,
+                        at("clip"),
+                        next === "clip" ? true : undefined,
+                      ),
+                    0,
+                  )
+                }
+              >
+                <SegmentedItem value="video" className="text-[11px]">
+                  On press
+                </SegmentedItem>
+                <SegmentedItem value="clip" className="text-[11px]">
+                  As a clip
+                </SegmentedItem>
+              </Segmented>
+            </PropertyRow>
+          )}
         </>
       ) : (
         <>

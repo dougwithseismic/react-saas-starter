@@ -8,6 +8,7 @@ import {
   agentProposalLimits,
   answerPath,
   authorPath,
+  demoClipIdsIn,
   formIdsIn,
   isOverlaySlug,
   isPartSlug,
@@ -1373,13 +1374,16 @@ export function createMedia(db: Database, options: MediaOptions) {
             .from(forms)
             .where(and(inArray(forms.id, formIds), ne(forms.status, "draft")))
         : [];
-      return manifestOf(
-        mediaIdsIn([
-          ...shown,
-          screens.map((row) => row.screens),
-          screens.map((row) => row.layout),
-        ]),
-      );
+      const all = [
+        ...shown,
+        screens.map((row) => row.screens),
+        screens.map((row) => row.layout),
+      ];
+      // And the demo clips it names by key (PRD 91): a clip that isn't
+      // published has no row, so it isn't in the manifest and doesn't show.
+      return manifestOf([
+        ...new Set([...mediaIdsIn(all), ...demoClipIdsIn(all)]),
+      ]);
     },
     manifestOf,
 

@@ -215,7 +215,8 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
   /**
    * A doc with each `::video` line resolved (PRD 89): in canonical form
    * (`src="media:<id>"`) when the library has the video, with its player
-   * in `media`; left out, and logged, when it doesn't parse or isn't there.
+   * in `media`; left out, and logged, when it doesn't parse or isn't there
+   * (quietly for a feature's clip that isn't published yet).
    */
   async function withVideos(doc: Doc): Promise<{
     doc: Doc;
@@ -258,10 +259,12 @@ export function createPublicDocs(options: PublicDocsOptions = {}) {
       }
       const id = docVideoId(video);
       if (!media[id]?.video) {
-        if (unread) return null;
+        // A feature's clip that isn't recorded yet is left out quietly
+        // (PRD 91): the doc is ready for it, and it shows once published.
+        if (unread || video.demo) return null;
         options.logger?.error(
-          { doc: doc.source, directive, video: video.demo ?? `media:${id}` },
-          "A doc's video isn't in the media library; it's left out. Publish it with pnpm demos:publish.",
+          { doc: doc.source, directive, video: `media:${id}` },
+          "A doc's video isn't in the media library; it's left out.",
         );
         return null;
       }

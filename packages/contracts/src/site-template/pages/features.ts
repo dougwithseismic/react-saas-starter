@@ -1,6 +1,10 @@
-// The features page and one detail page per module. Facts come from the
-// README's setup checklist, PRDs 18-21 and the server modules.
+// The features page, every feature in the catalogue at its own anchor (PRD
+// 91), and one detail page per original module. Facts come from the
+// README's setup checklist, PRDs 18-21, the server modules and the feature
+// catalogue (packages/contracts/src/feature-catalogue.ts).
+import { featureCatalogue } from "../../feature-catalogue.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
+import { featureClip, featureSections } from "../features.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
 import { facts } from "./common.js";
@@ -120,7 +124,7 @@ function detailPage(detail: Detail): TemplatePage {
       block: "ServicesGrid",
       props: {
         ...homeProps("ServicesGrid"),
-        kicker: "Six modules, one codebase",
+        kicker: "Part of one codebase",
         title: "See The Other Features",
         cards: others,
       },
@@ -337,29 +341,22 @@ export const featuresPage: TemplatePage = {
   slug: "features",
   title: "Features",
   description:
-    "Accounts, organisations, billing, affiliates, an admin panel and a page editor, wired together.",
+    "Every feature in React SaaS Starter: the site builder, the growth tools, and the accounts, billing and admin underneath, each with its docs.",
   nav: "transparent",
   sections: [
     {
       block: "PageHero",
       props: {
-        title: "Modules You\nLaunch With",
-        text: "Accounts, teams, billing, referrals, an admin panel and a page editor, built on the same database and session and tested together, so you start on the part only you can build.",
+        title: "What You Get\nWhen You Clone",
+        text: `Every feature in the starter, all ${featureCatalogue.length} of them: the site you sell from, the tools that grow it and the business underneath, in one repo you own.`,
         cta: { label: "Start for free", href: sitemap.signUp },
-        cta2: { label: "See pricing", href: sitemap.pricing },
+        cta2: { label: "Read the docs", href: sitemap.docs },
       },
     },
-    {
-      block: "ServicesGrid",
-      props: {
-        ...homeProps("ServicesGrid"),
-        kicker: "Six modules, one codebase",
-        title:
-          "Each module keeps its routes, types and tables in a known place, so it is easy to read and change.",
-      },
-    },
-    { block: "ValueMosaic", props: homeProps("ValueMosaic") },
-    { block: "ProcessSteps", props: homeProps("ProcessSteps") },
+    featureClip("montage"),
+    featureSections("build", "light"),
+    featureSections("grow", "dark"),
+    featureSections("run", "light"),
     { block: "FaqList", props: homeProps("FaqList") },
     { block: "LetsTalk", props: homeProps("LetsTalk") },
   ],

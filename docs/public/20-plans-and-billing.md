@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Each organisation is on a plan, and organisations pay through Stripe. You define plans and what they unlock in one file; Stripe holds the prices charged. Owners and admins subscribe in Stripe Checkout and manage their card, plan and cancellation in Stripe's Customer Portal. Billing is optional: without Stripe keys every organisation is on Free.
 
+::video{demo="billing" title="Stripe billing"}
+
 ## The example plans
 
 The starter ships three plans as a starting point:
@@ -78,4 +80,4 @@ When you go live, add a webhook endpoint in Stripe at `https://<your domain>/api
 
 To change a price later, create the new price in Stripe, put its id first in the variable with the old id after a comma, update the label in `billing.ts`, and allow the new price in the Customer Portal.
 
-Paid invoices also drive affiliate commissions. See [The affiliate program](/docs/the-affiliate-program).
+Paid invoices also drive affiliate commissions. See [The affiliate programme](/docs/the-affiliate-program).

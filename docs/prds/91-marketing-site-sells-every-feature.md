@@ -142,4 +142,118 @@ A buyer reading the site can't tell what the product does.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+**Part A, built 2026-11-30 (branch `autopilot/91a-marketing-features`, no migration).**
+
+- **Catalogue:** 34 features in `feature-catalogue.ts`, plus the montage (35 clip keys). Leads
+  are marked *.
+  - Build (14): Page editor*, Forms*, Overlays, Media library, Videos, maps, tabs and
+    slideshows, Hover, press and scroll effects, Page history, Preview links and scheduled
+    publishing, Comments and presence, Site search, Languages, Redirects and custom code, Cookie
+    banner, Response headers and files.
+  - Grow (9): A/B and bandit tests*, Audiences and personalisation, Analytics and speed,
+    Audience, Search engines and assistants, Answers, Comparisons and case studies, Free tools,
+    Affiliate programme*.
+  - Run (11): Sign-in and accounts, Organisations and roles, Organisation settings (PRD 90,
+    added once it merged), Single sign-on and audit log, Stripe billing*, Admin panel, Agents and
+    the API*, Automations, Webhooks and alerts, Email, Deploy to Railway.
+  - Left out while building: overlay triggers and targeting (88 B/C).
+- **Tests:** `apps/web/tests/feature-catalogue.test.ts` fails a feature without a docs page that
+  plays its clip or without a recipe, a recipe without a feature, a page in a feature's `pages`
+  without its clip, and internal names or American spellings in the copy. Each feature has its
+  own icon. The reverse checks fail a public docs page, or a solutions, use-case, integration,
+  compare, alternatives or guide page, that's neither some feature's nor on the test's short
+  list of pages that sell no one feature (each check was broken once to see it fail). Every recipe is a stub
+  for now (`stub()` in `recipes.ts`), with its title and description.
+- **Clip slots:** blocks and docs name a clip by key. `demoClipId` works out the library id in
+  the browser, the same as `demoMediaId` on the server, and `/api/pages` adds named clips to the
+  page's media manifest. An unpublished clip renders nothing publicly, so there's no frame, gap or
+  layout shift. The editor shows a hint with `pnpm demos:record <key>` and `pnpm demos:publish`.
+  The Video block gains a Demo clip source. The docs check accepts any catalogue clip and leaves
+  an unpublished one out.
+- **Watching with sound:** the press makes the dialog's video and calls `play()` there, before the
+  dialog's lazy chunk loads, since iOS refuses sound started later from an effect. The dialog only
+  puts the video on screen. The inline clip pauses while the dialog is open (`data-paused`).
+- **Pages:**
+  - The hero: "Everything around your SaaS in one repo you own", with the line "A site builder
+    and growth tools on top of accounts, billing and admin." (70 characters, the hero-writer
+    limit, so the agent tools stay in the badges and the FAQ), twenty badges from the catalogue,
+    each with its own icon, the feature count as its first counter, and the montage under the
+    counters.
+  - The home page names the product's parts, not its libraries: Better Auth, Drizzle and Craft.js
+    stay on `/about` and in the docs.
+  - The home page has three bands (`FeatureBand`).
+  - `/features` is rebuilt from the catalogue (`FeatureSections`), with an index of chips and an
+    anchor per feature.
+  - `FeatureClip` sections are on 29 of the 41 template pages (98 slots, home and `/features`
+    included).
+  - Pricing lines that name a feature link to its `/features` card at render.
+  - New public docs: 13 (SSO and the audit log), 47 (media library), 48 (languages) and 53
+    (webhooks and alerts). 30 docs pages carry `::video` lines.
+- **Changelog SSR:** `loadSite` prefetches the changelog for a page with a `ChangelogFeed`, so
+  `/changelog`'s entries are in the server's HTML. The nav's New marker waits for hydration.
+  `tests/ssr-changelog.test.tsx` checks it.
+- **Production patch:** `apps/server/src/site-patch.ts` (`dist/site-patch.mjs` in the image) is a
+  dry run unless given `--apply`.
+  - It adds missing pages, and replaces a page whose published copy matches a known template
+    version and whose draft equals it, keeping its head code and saving the old copy as a
+    version.
+  - An edited page gets the new sections in its draft only. Busy pages are left alone: those
+    with a test (draft and scheduled ones included), audience rules, translations, waiting agent
+    edits, a schedule or unpublished changes.
+  - After review it also leaves alone, and says why:
+    - a page a person published after its first version (a rollback to an older template copy
+      stays rolled back);
+    - a missing page whose address redirects elsewhere (renamed), or that an earlier release's
+      template had (deleted; `template-versions.json` keeps the slugs released before the
+      branch);
+    - a page named with `--skip <slug>` (repeatable);
+    - an edited page that was already offered the same new sections (the audit log remembers
+      which), so a section the owner removed isn't offered again.
+  - New sections go after the template section before them, wherever it sits on the page, so
+    the home bands land build, grow, run.
+  - Every add, replace and draft offer writes an audit row as "Site patch" in the same
+    transaction (`page.published` for the first two, so they reach the publish notifications).
+  - Known versions are fingerprints of every template page in git history
+    (`template-versions.json`, refreshed by `site:versions`).
+  - Dry run on a copy of a site at the release before (`starter_dev_91`, one page edited, one
+    with a pending draft): "0 to add, 27 to replace, 1 with new sections in the draft, 12 up to
+    date, 1 left alone".
+  - Applied there, then rerun: 39 up to date, 2 left alone.
+  - After organisation settings joined, the next dry run there was 3 to replace (home,
+    `/features`, `/features/organisations`).
+  - After review, on a fresh site installed from main's template with the home hero edited, one
+    page deleted, one renamed with a redirect, one restored by a person and a draft test on
+    another: "0 to add, 32 to replace, 1 with new sections in the draft, 4 up to date, 4 left
+    alone", each left page with its reason, and home's draft offered Build, Grow and Run in that
+    order. `--skip pricing --skip /features` left those two as well. Applied, it wrote 33 audit
+    rows as "Site patch", and the rerun was 36 up to date and 5 left alone (home now has
+    unpublished changes).
+- **Decisions:**
+  - Clip ids are deterministic, so pages never store a media id.
+  - "Unpublished" means nothing is shown, rather than a placeholder.
+  - `withFeatureClips` places every `FeatureClip` from the catalogue's `pages`, so placement has
+    one source.
+  - Pricing links are added at render, so stored pages need no edit.
+  - API access isn't linked from pricing, since it has no single feature card.
+  - Fingerprints come from git history, not from a hand-kept list.
+  - Edited pages are only ever drafted.
+  - The New marker moved behind `useHydrated()`, because the server can't know what a browser
+    has seen.
+- **Finished before shipping:**
+  - The dark band's wrapper no longer draws a grey strip (a stray `data-tone`).
+  - `/features` cards fade rather than rise, so an anchor lands where the card stays.
+  - Phone tiles are tighter.
+  - The editor hint says what visitors see.
+  - Organisation settings has its own icon.
+  - The fingerprints file is written in the repository's format.
+  - Speed, with Lighthouse on the home page, this branch against the base commit:
+    - mobile 61 vs 61 (LCP 7.5 s both, CLS 0.014 vs 0.02, TBT 40 vs 70–90 ms, 826 vs 894 KiB);
+    - desktop 88 vs 88 (LCP 1.8 s, CLS 0.059 vs 0.065).
+- **Copy review:** the catalogue, home and docs were checked against the changelog, handbook and
+  backlog. Country claims now say "where your host sends one", overlays list today's five kinds
+  and 16 starting points, webhooks send first payments only, "sign-ups" is the one spelling, and
+  feature names match their docs titles. The affiliate scheme is the "programme" in marketing
+  and docs titles; slugs, links and code names keep `program`.
+- **Open (part B):** record and publish the clips (every recipe is a stub), make the coverage
+  test strict, and apply the patch in production and check it page by page.
+- **Open (later):** the signed-in affiliate and admin screens still say "program".

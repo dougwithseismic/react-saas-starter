@@ -1,6 +1,11 @@
 import { defineConfig } from "tsdown";
 export default defineConfig({
-  entry: ["src/index.ts", "src/migrate.ts", "src/demos-apply.ts"],
+  entry: [
+    "src/index.ts",
+    "src/migrate.ts",
+    "src/demos-apply.ts",
+    "src/site-patch.ts",
+  ],
   format: "esm",
   platform: "node",
   target: "node24",

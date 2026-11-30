@@ -218,6 +218,14 @@ as in the browser. During a render:
 - Experiments aren't assigned. The page renders the control and marks `#root` with
   `data-ssr-hold`, and an inline style hides `main` until the browser has drawn the visitor's arm.
   Without JavaScript the control shows.
+- A site page's own data loads before it draws: `loadSite` (`features/site/queries.ts`) fetches
+  the page, then the forms its Form blocks name and, when it has a `ChangelogFeed`, the changelog
+  (`changelogOptions`), each through `ensureQueryData`. A fetch that fails leaves that block in
+  its loading state, and the browser fetches it after hydrating. So `/changelog`'s entries are
+  in the first response (PRD 91). The nav's "New" marker on Changelog depends on what this
+  browser has already seen, so it waits for `useHydrated()`. `tests/ssr-changelog.test.tsx`
+  renders `/changelog` from the real `CHANGELOG.md` and checks the newest and oldest entries are
+  in the HTML, in order, and that the marker isn't.
 
 `render` returns the status (404 when the route or the site page is missing), the HTML, the head,
 the styles and the dehydrated query cache.

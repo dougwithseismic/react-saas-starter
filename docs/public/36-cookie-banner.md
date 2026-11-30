@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Admin → Site settings → **Cookie banner** chooses what visitors are told about cookies. The banner sits in the corner of every page of your site, in the site's own type and buttons, and never covers what they came to read.
 
+::video{demo="cookie-banner" title="Cookie banner"}
+
 ## Choose a mode
 
 - **Off**: no banner. Analytics, A/B tests and custom code run for everyone. This is how a new site starts.
@@ -35,6 +37,6 @@ A visitor's answer is kept for 180 days. Add a link to `#cookie-settings` anywhe
 
 - The app's own screens (sign-up, the dashboard) follow the same answer. Account events the server records itself, such as a sign-up or a sign-in, are about the account rather than the visitor, so they're kept either way.
 - Clicking **OK** on a notice isn't a yes. If you switch from Notice to Ask first, those visitors are asked. A visitor who declined stays declined if you switch back to Notice.
-- Signing up through an affiliate's link still credits the affiliate: that's part of the program's terms, not analytics.
+- Signing up through an affiliate's link still credits the affiliate: that's part of the programme's terms, not analytics.
 - Page speed samples (Admin → Speed) send only the address and the timings, with no visitor cookie until a yes, so they're collected either way.
 - Changing the banner is recorded in the audit log.
