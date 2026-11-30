@@ -64,7 +64,10 @@ test("the home hero links a badge to each feature's page", async ({
       true,
     );
   } else {
-    expect(height).toBeLessThan(180);
+    // Four rows of badges on a Mac. The rows run nearly full, so Linux's
+    // whole-pixel glyph widths can push one to a fifth: still a short block,
+    // not a stack.
+    expect(height).toBeLessThan(230);
   }
   await page.waitForTimeout(1500);
   await page.screenshot({ path: test.info().outputPath("home-hero.png") });
