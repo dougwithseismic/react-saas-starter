@@ -212,3 +212,13 @@ user, someone invited and the demo viewer, on desktop and phone)
   it stands, with Open Members.
 - Creating an organisation and declining an invitation weren't in the workspace audit log;
   they are now (`organization.created`, `organization.invitation_rejected`).
+
+### In production (2026-11-30)
+
+- Merged as #98 and deployed 19:19Z (web and server), with no migration.
+- Checked as the read-only demo viewer, without writing anything:
+  - Northwind Studio's header shows its initials and "4 members", with the read-only and sample-data notes.
+  - General, Members (4 people with their roles, the invite box and the role choices), Billing (Free, "4 of 1 seat used", billing off with no Stripe keys) and Audit log (the Team-plan upsell listing what it records) all render under one tab bar.
+  - `/organisations?organisationId=nope` lands on `/organisation?organisationId=nope` with "You're not in that organisation", and "Open your organisation" goes to `/organisation`.
+  - `/organisation/billing` serves the app shell with `noindex`, and robots.txt disallows `/organisation/` and `/organisation$`.
+- Local browser tests have to run against vite with no API behind it, as CI does. A real API answers the unstubbed calls with 401, and the app then sends the stubbed session to sign-in.
