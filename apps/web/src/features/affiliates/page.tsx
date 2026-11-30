@@ -610,15 +610,8 @@ function PayoutPanel({
   );
 }
 
-export function CommissionRow({
-  commission,
-  affiliateName,
-}: {
-  commission: Commission;
-  affiliateName?: string;
-}) {
+function CommissionRow({ commission }: { commission: Commission }) {
   const facts = [
-    affiliateName,
     commissionLabels[commission.status],
     `earned ${formatDate(commission.earnedAt)}`,
     commission.tag && `via ${commission.tag}`,

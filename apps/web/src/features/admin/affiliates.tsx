@@ -2,8 +2,6 @@ import {
   type AdminAffiliate,
   type AffiliateDecision,
   adminAffiliateSchema,
-  type CommissionStatus,
-  commissionStatuses,
   isSampleData,
   type PayoutMethod,
   payoutDetailsSchema,
@@ -19,7 +17,6 @@ import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { api, post } from "../../lib/api";
 import {
-  commissionLabels,
   currentMonth,
   formatDate,
   formatMoney,
@@ -28,17 +25,16 @@ import {
   statusLabels,
   termsLines,
 } from "../affiliates/copy";
-import { CommissionRow } from "../affiliates/page";
 import {
   adminKey,
   adminPath,
   affiliatesOptions,
   applicationsOptions,
-  commissionsOptions,
   payoutsOptions,
   statementOptions,
   statementPath,
 } from "../affiliates/queries";
+import { CommissionsTab } from "./affiliate-commissions";
 import { GroupsTab, InvitesTab } from "./affiliate-groups";
 import { AffiliateDetailTab, ProgramOverviewTab } from "./affiliate-growth";
 import { LoadedGroupSelect } from "./group-select";
@@ -93,11 +89,19 @@ export default function AffiliateAdminPage() {
         ))}
       {tab === "groups" && <GroupsTab groupId={search.group} />}
       {tab === "invites" && <InvitesTab />}
-      {tab === "commissions" && <Commissions />}
-      {tab === "statement" && <Statement month={month} />}
-      {tab === "payouts" && <Payouts />}
+      {tab === "commissions" && <CommissionsTab />}
+      {tab === "statement" && (
+        <Statement month={month} selected={search.selected} />
+      )}
+      {tab === "payouts" && <Payouts selected={search.selected} />}
     </div>
   );
+}
+
+// A row a link pointed at (a commission's payout, or the affiliate to pay)
+// scrolls into view once, highlighted by its data-selected.
+function scrollIntoView(element: HTMLElement | null) {
+  element?.scrollIntoView({ block: "center" });
 }
 
 function useDecision() {
@@ -345,52 +349,7 @@ function Affiliates({ groupId }: { groupId?: string }) {
   );
 }
 
-function Commissions() {
-  const [status, setStatus] = useState<CommissionStatus | "">("");
-  const commissions = useQuery(commissionsOptions(status || undefined));
-  return (
-    <Panel title="Commissions">
-      <label>
-        Show
-        <select
-          value={status}
-          onChange={(event) =>
-            setStatus(event.target.value as CommissionStatus | "")
-          }
-        >
-          <option value="">All</option>
-          {commissionStatuses.map((item) => (
-            <option key={item} value={item}>
-              {commissionLabels[item]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {commissions.isPending ? (
-        <Loading />
-      ) : commissions.error ? (
-        <QueryError
-          error={commissions.error}
-          retry={() => void commissions.refetch()}
-        />
-      ) : commissions.data.length === 0 ? (
-        <p>No commissions.</p>
-      ) : (
-        <div>
-          {commissions.data.map((commission) => (
-            <CommissionRow
-              key={commission.id}
-              commission={commission}
-              affiliateName={commission.affiliate.name}
-            />
-          ))}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function Statement({ month }: { month: string }) {
+function Statement({ month, selected }: { month: string; selected?: string }) {
   const navigate = useNavigate();
   const statement = useQuery(statementOptions(month));
   return (
@@ -451,6 +410,7 @@ function Statement({ month }: { month: string }) {
                     key={`${row.affiliate.id}:${row.currency}`}
                     row={row}
                     month={month}
+                    selected={row.affiliate.id === selected}
                   />
                 ))}
               </div>
@@ -471,7 +431,15 @@ function Statement({ month }: { month: string }) {
   );
 }
 
-function StatementLine({ row, month }: { row: StatementRow; month: string }) {
+function StatementLine({
+  row,
+  month,
+  selected,
+}: {
+  row: StatementRow;
+  month: string;
+  selected: boolean;
+}) {
   const client = useQueryClient();
   const [method, setMethod] = useState<PayoutMethod>(
     row.affiliate.payoutMethod,
@@ -498,7 +466,11 @@ function StatementLine({ row, month }: { row: StatementRow; month: string }) {
   });
   const owed = formatMoney(row.owed, row.currency);
   return (
-    <div className="row statement-row">
+    <div
+      className="row statement-row"
+      data-selected={selected || undefined}
+      ref={selected ? scrollIntoView : undefined}
+    >
       <div>
         <b>{row.affiliate.name}</b>
         {isSampleData(row.affiliate.id) && <SampleDataBadge className="ml-2" />}
@@ -581,7 +553,7 @@ function StatementLine({ row, month }: { row: StatementRow; month: string }) {
   );
 }
 
-function Payouts() {
+function Payouts({ selected }: { selected?: string }) {
   const payouts = useQuery(payoutsOptions);
   if (payouts.isPending) return <Loading />;
   if (payouts.error)
@@ -595,7 +567,12 @@ function Payouts() {
       ) : (
         <div>
           {payouts.data.map((payout) => (
-            <div className="row" key={payout.id}>
+            <div
+              className="row"
+              key={payout.id}
+              data-selected={payout.id === selected || undefined}
+              ref={payout.id === selected ? scrollIntoView : undefined}
+            >
               <div>
                 <b>{formatMoney(payout.amount, payout.currency)}</b>
                 <p>

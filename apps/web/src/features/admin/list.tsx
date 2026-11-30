@@ -184,17 +184,22 @@ export function withIds<T>(set: ReadonlySet<T>, ids: Iterable<T>, on: boolean) {
 export function Inspector({
   title,
   onClose,
+  className,
   children,
 }: {
   title: ReactNode;
   onClose: () => void;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <SidePanel
       side="right"
       aria-label="Details"
-      className="max-[1099px]:fixed max-[1099px]:inset-y-0 max-[1099px]:right-0 max-[1099px]:z-20 max-[1099px]:shadow-popover"
+      className={cn(
+        "max-[1099px]:fixed max-[1099px]:inset-y-0 max-[1099px]:right-0 max-[1099px]:z-20 max-[1099px]:shadow-popover",
+        className,
+      )}
     >
       <div className="flex h-12.75 shrink-0 items-center justify-between gap-2.5 pl-2.5">
         <h2 className="truncate font-[550] text-[12px] text-foreground">

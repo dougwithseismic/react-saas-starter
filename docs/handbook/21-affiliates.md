@@ -269,20 +269,33 @@ While unset, every token is refused.
 | `POST /api/affiliates/visits`; `GET /api/affiliates/program`; `GET /r/{key}` | public |
 | `GET`, `POST /api/affiliates/me`; `GET /api/affiliates/me/dashboard`; `PATCH /api/affiliates/me/payout`, `/me/notifications`; `GET`, `POST /api/affiliates/me/links`; `PATCH`, `DELETE /api/affiliates/me/links/{linkId}` | signed in |
 | `GET /api/admin/affiliates`, `/overview`, `/applications`, `/groups`, `/groups/{groupId}`, `/statements/{month}`, `/statements/{month}/export` | admin session or read token |
-| `GET /api/admin/affiliates/commissions`, `/payouts`, `/flags`, `/invites`, `/{affiliateId}`, `/{affiliateId}/payout-details`, `/{affiliateId}/links` | admin session |
+| `GET /api/admin/affiliates/commissions`, `/commissions/export`, `/payouts`, `/flags`, `/invites`, `/{affiliateId}`, `/{affiliateId}/payout-details`, `/{affiliateId}/links` | admin session |
 | `POST /api/admin/affiliates/payouts`, `/flags/{flagId}`, `/{affiliateId}/decision`, `/groups`, `/groups/{groupId}/default`, `/groups/{groupId}/archive`, `/invites`, `/{affiliateId}/links`; `PATCH /api/admin/affiliates/groups/{groupId}`, `/{affiliateId}/links/{linkId}`; `PUT /api/admin/affiliates/{affiliateId}/rate`, `/{affiliateId}/group`; `DELETE /api/admin/affiliates/invites/{inviteId}`, `/{affiliateId}/links/{linkId}` | admin session |
 
 `/api/admin/affiliates` and `/applications` take `?group=<id>` to list one group.
+
+**The commissions table** (PRD 86). `GET /api/admin/affiliates/commissions` takes `status` (one
+or several, comma-separated), `affiliateId`, `groupId`, `tag`, `from` and `to` (UTC days, both
+included), `q` (affiliate name, email or code, customer, invoice id or the commission's id),
+`sort` (`earned`, `amount`, `affiliate`, `status`, `approves`, `paid`; unpaid ones sort last on
+`paid`), `dir`, `page` and `pageSize` (25, 50 or 100; 50 by default). It returns a page of rows
+with their affiliate, group, customer, payout and a Stripe dashboard link for the invoice (test
+or live by the key), the total, and `totals` per currency and status over everything the filter
+matches apart from its status, so each status keeps its figure while one is picked.
+`/commissions/export` takes the same filter and returns every match as CSV (up to 50,000 rows).
+Both are reads: viewers can use them, and they record nothing. Paging is by offset, not a cursor:
+the table jumps to a page and a program's commissions stay in the thousands.
 
 `adminAccess` in `access.ts` answers 401 with no session or a wrong token, 403 for a non-admin
 session, and 403 for the token on an admin-only route. Only a `Bearer` header counts as a
 token, so HTTP Basic auth on a staging site doesn't interfere. Payout details are never in the
 export or the token's views.
 
-**Agent tools.** Four tools in `apps/server/src/modules/agent-tools/tools.ts` reach the program
+**Agent tools.** Five tools in `apps/server/src/modules/agent-tools/tools.ts` reach the program
 through the affiliates service (see [Agent tools](agent-tools)): `get_affiliate_terms`
 (public; the default group's terms), `get_my_affiliate_summary` (signed in; the same data as `GET /api/affiliates/me`),
-`list_affiliate_applications` and `decide_affiliate_application` (admins only; the latter takes
+`list_affiliate_applications`, `list_commissions` (admins only; the commissions table's filters,
+sort and totals, 50 a page) and `decide_affiliate_application` (admins only; it takes
 an affiliate id and any of the four decisions, and sends the same decision emails).
 
 **Web.** `/affiliates` (`features/affiliates/page.tsx`) shows the terms, the application,
@@ -309,10 +322,15 @@ default), `applications`, `affiliates`, `groups`, `invites`, `commissions`, `sta
 | `?tab=affiliates&group=<id>`, `?tab=applications&group=<id>` | the list narrowed to one group |
 | `?tab=affiliates&selected=<id>` | one affiliate: group, rate editor, rate history, flags, short links, coupon codes, tags |
 | `?tab=invites` | the invite form and every invite with its state, link and withdraw button |
+| `?tab=commissions` | every commission in a table: totals per status (click one to filter), search, affiliate, group, campaign and earned-date filters, sortable columns, pages, CSV export, picking rows, a menu per row |
+| `?tab=commissions&status=…&affiliate=…&group=…&tag=…&range=…&from=…&to=…&q=…&sort=…&dir=…&page=…&size=…` | the table filtered, sorted and paged; `range` is `this-month`, `last-month`, `90-days` or `custom` (with `from`/`to`), `sort` is `earned`, `amount`, `affiliate`, `status`, `approves` or `paid` |
+| `?tab=commissions&selected=<commissionId>` | one commission in a drawer: its status dates, money, affiliate, customer, invoice and payout, and its actions |
+| `?tab=statement&month=<YYYY-MM>&selected=<affiliateId>`, `?tab=payouts&selected=<payoutId>` | the statement or payouts with one row highlighted and scrolled to (where a commission's "Record the payout" and "View the payout" lead) |
 
 Applications can be approved into another group from the row. The groups and invites tabs live
 in `features/admin/affiliate-groups.tsx`; the affiliate page, overview and flag rows in
-`features/admin/affiliate-growth.tsx`. The search params are `affiliateAdminSearch` in
+`features/admin/affiliate-growth.tsx`; the commissions table in
+`features/admin/affiliate-commissions.tsx`. The search params are `affiliateAdminSearch` in
 `features/admin/search.ts`.
 
 **The partner page.** `/partners` is a site page from the template
@@ -329,6 +347,7 @@ from Admin → Pages → Install site template.
 - `packages/contracts/src/affiliates.ts`: terms, commission maths, statuses, decisions, campaign tags, rates, flags, notification settings, dashboard and overview DTOs, month helpers, and (PRD 30) groups, short links, invites and the public program.
 - `packages/contracts/src/money.ts`: currency decimals as Stripe counts them.
 - `apps/server/src/modules/affiliates/service.ts`: `createAffiliates`; visits, applications, decisions, statements, CSV, payouts, rates, dashboards, notification settings.
+- `apps/server/src/modules/affiliates/commission-table.ts`: the admin commissions table (PRD 86): filters, sorting, pages, totals and the CSV; `commissionDto`, `stripeInvoiceUrl`.
 - `apps/server/src/modules/affiliates/commissions.ts`: `commissionHooks`, `rateAt`, `approveDueCommissions`, refund maths, referred payments.
 - `apps/server/src/modules/affiliates/groups.ts`: groups, the default group, effective terms, moves, rate history.
 - `apps/server/src/modules/affiliates/links.ts`: short links, `isBot`, resolving `/r/<key>`.

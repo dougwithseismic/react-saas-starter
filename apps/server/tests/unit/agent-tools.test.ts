@@ -100,6 +100,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_growth_opportunities",
     "get_experiment_results",
     "list_affiliate_applications",
+    "list_commissions",
     "decide_affiliate_application",
     "set_experiment_status",
     "get_page_text",

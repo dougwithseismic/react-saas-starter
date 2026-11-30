@@ -9,6 +9,8 @@ import {
   articleDraftInputSchema,
   articleSections,
   buildContent,
+  commissionSorts,
+  commissionStatusSchema,
   contentLimits,
   type ExperimentAction,
   experimentTemplateIdSchema,
@@ -351,6 +353,31 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       annotations: readOnly,
       async handler() {
         return { applications: await affiliates.applications() };
+      },
+    }),
+    defineTool({
+      name: "list_commissions",
+      title: "List commissions",
+      description:
+        "Lists affiliate commissions, 50 a page, with totals per currency and status for everything the filter matches. Filter by status (pending, approved, paid, reversed), affiliate, group, campaign tag, earned dates (YYYY-MM-DD, UTC, both included) or a search over the affiliate, customer and invoice; sort by earned, amount, affiliate, status, approves or paid. Approved commissions are owed; record payouts in Admin → Affiliates.",
+      audience: "admin",
+      input: z
+        .object({
+          status: z.array(commissionStatusSchema).max(4).optional(),
+          affiliateId: id("affiliate").optional(),
+          groupId: id("group").optional(),
+          tag: z.string().trim().min(1).max(100).optional(),
+          from: z.iso.date().optional(),
+          to: z.iso.date().optional(),
+          q: z.string().trim().max(200).optional(),
+          sort: z.enum(commissionSorts).optional(),
+          dir: z.enum(["asc", "desc"]).optional(),
+          page: z.number().int().min(1).max(1000).optional(),
+        })
+        .strict(),
+      annotations: readOnly,
+      async handler(input) {
+        return affiliates.commissions({ ...input, pageSize: 50 });
       },
     }),
     defineTool({
