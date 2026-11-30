@@ -13,6 +13,7 @@ import {
   isPartSlug,
   type MediaAsset,
   type MediaKind,
+  type MediaLinked,
   type MediaList,
   type MediaManifest,
   type MediaManifestEntry,
@@ -20,6 +21,7 @@ import {
   type MediaStorageStatus,
   type MediaUpdate,
   type MediaUsage,
+  type MediaVideoLink,
   mediaErrorCodes,
   mediaIdPattern,
   mediaIdsIn,
@@ -30,7 +32,10 @@ import {
   mediaSizeProblem,
   mediaStorageUnsetMessage,
   mediaTypes,
+  mediaVideoLinkKinds,
+  mediaVideoLinks,
   pagePath,
+  parseVtt,
   type SitePage,
   siteParts,
 } from "@repo/contracts";
@@ -59,6 +64,14 @@ import type { MediaStorage } from "./storage.js";
 const { mediaAssets } = schema;
 type Row = typeof mediaAssets.$inferSelect;
 
+/** A public doc that plays library videos (PRD 89), for "Used on". */
+export type DocVideoUse = {
+  slug: string;
+  title: string;
+  path: string;
+  ids: string[];
+};
+
 export type MediaOptions = {
   storage: MediaStorage;
   /** Whether uploads can be kept (see mediaStorageStatus); ready by default. */
@@ -71,6 +84,33 @@ export type MediaOptions = {
   retireAfterMs?: number;
   logger?: Pick<Logger, "warn" | "info">;
   now?: () => Date;
+  /** The public docs' videos, read when "Used on" is worked out. */
+  docVideos?: () => DocVideoUse[] | Promise<DocVideoUse[]>;
+};
+
+/** Each companion's column on a video's row. */
+const linkColumns = {
+  poster: "posterId",
+  captions: "captionsId",
+  alternate: "alternateId",
+} as const satisfies Record<MediaVideoLink, keyof Row>;
+const linkNames: Record<MediaVideoLink, string> = {
+  poster: "its poster",
+  captions: "its captions",
+  alternate: "its other format",
+};
+const linkKindWords: Record<MediaVideoLink, string> = {
+  poster: "an image",
+  captions: "a WebVTT captions file",
+  alternate: "a video",
+};
+
+const kindWords: Record<MediaKind, string> = {
+  image: "an image",
+  video: "a video",
+  document: "a document",
+  captions: "a captions file",
+  other: "a file",
 };
 
 const quiet = { warn() {}, info() {} };
@@ -87,6 +127,95 @@ const filePattern = /^(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
 const rendition = /^\d{1,4}\.webp$/;
 const webpFile = (width: number) => `${width}.webp`;
 const newRevision = () => randomBytes(4).toString("hex");
+
+/** Checks a file by its bytes and makes what the library keeps of it. */
+export async function prepareMediaFile(bytes: Uint8Array) {
+  const sniffed = sniff(bytes);
+  if (!sniffed.ok) throw fail(415, sniffed.reason, mediaErrorCodes.unsupported);
+  const { mime, kind } = sniffed;
+  const tooLarge = mediaSizeProblem(mime, bytes.length);
+  if (tooLarge) throw fail(413, tooLarge, mediaErrorCodes.tooLarge);
+  if (mime === "image/svg+xml") {
+    const refusal = svgRefusal(bytes);
+    if (refusal) throw fail(415, refusal, mediaErrorCodes.unsupported);
+  }
+  if (mime === "text/vtt") {
+    // Captions are read whole (PRD 89): UTF-8, and WebVTT a browser shows.
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw fail(
+        415,
+        "This captions file isn't UTF-8 text. Save it as UTF-8 WebVTT and upload it again.",
+        mediaErrorCodes.unsupported,
+      );
+    }
+    const vtt = parseVtt(text);
+    if (!vtt.ok) throw fail(415, vtt.problem, mediaErrorCodes.unsupported);
+  }
+  try {
+    const image = kind === "image" ? await prepareImage(mime, bytes) : null;
+    return { mime, kind, bytes, image };
+  } catch (error) {
+    if (error instanceof UnreadableImageError)
+      throw fail(422, error.message, mediaErrorCodes.unreadable);
+    throw error;
+  }
+}
+export type PreparedMediaFile = Awaited<ReturnType<typeof prepareMediaFile>>;
+
+/** What a file's row says about its bytes. */
+export const mediaFileColumns = (prepared: PreparedMediaFile) => ({
+  mime: prepared.mime as MediaMime,
+  kind: prepared.kind as MediaKind,
+  bytes: prepared.bytes.length,
+  width: prepared.image?.width ?? null,
+  height: prepared.image?.height ?? null,
+  renditions: (prepared.image?.renditions ?? []).map(
+    ({ width, height, bytes }) => ({ width, height, bytes }),
+  ),
+  placeholder: prepared.image?.placeholder ?? null,
+  color: prepared.image?.color ?? null,
+});
+export type MediaFileColumns = ReturnType<typeof mediaFileColumns>;
+
+const extensionOf = (mime: string) =>
+  mediaTypes[mime as MediaMime]?.extension ?? "bin";
+/** Where each of a revision's files is kept: the original, then each WebP size. */
+export const mediaKeysOf = (
+  row: Pick<Row, "id" | "revision" | "mime" | "renditions">,
+) => [
+  `${row.id}/${row.revision}/original.${extensionOf(row.mime)}`,
+  ...row.renditions.map(
+    (each) => `${row.id}/${row.revision}/${webpFile(each.width)}`,
+  ),
+];
+
+/** A prepared file's bytes under a revision, with each one's key and type. */
+export const mediaFilesOf = (
+  id: string,
+  revision: string,
+  prepared: PreparedMediaFile,
+) => {
+  const [original, ...sizes] = mediaKeysOf({
+    id,
+    revision,
+    ...mediaFileColumns(prepared),
+  });
+  const renditions = prepared.image?.renditions ?? [];
+  return [
+    { key: original as string, data: prepared.bytes, type: prepared.mime },
+    ...renditions.map((each, index) => ({
+      key: sizes[index] as string,
+      data: each.data as Uint8Array,
+      type: "image/webp",
+    })),
+  ];
+};
+
+/** What adopting a file did, or would do (see Media.adopt). */
+export type MediaAdoptAction = "create" | "replace" | "rename" | "keep";
 
 /** "Home, Pricing and 2 more". */
 function listNames(names: string[]) {
@@ -108,18 +237,14 @@ export function createMedia(db: Database, options: MediaOptions) {
   const now = options.now ?? (() => new Date());
   const publicUrl = options.publicUrl?.replace(/\/+$/, "");
 
-  const extension = (mime: string) =>
-    mediaTypes[mime as MediaMime]?.extension ?? "bin";
   const originalFile = (row: Pick<Row, "mime">) =>
-    `original.${extension(row.mime)}`;
+    `original.${extensionOf(row.mime)}`;
   const keyOf = (row: Pick<Row, "id" | "revision">, file: string) =>
     `${row.id}/${row.revision}/${file}`;
-  const keysOf = (
-    row: Pick<Row, "id" | "revision" | "mime" | "renditions">,
-  ) => [
-    keyOf(row, originalFile(row)),
-    ...row.renditions.map((each) => keyOf(row, webpFile(each.width))),
-  ];
+  const keysOf = mediaKeysOf;
+  const prepare = prepareMediaFile;
+  const fileColumns = mediaFileColumns;
+  type Prepared = PreparedMediaFile;
   // Raster originals stay private (they're the uploaded bytes, metadata and
   // all); their largest WebP is the public file, and the original's address
   // answers with it.
@@ -176,11 +301,57 @@ export function createMedia(db: Database, options: MediaOptions) {
     return fits ? webpFile(fits.width) : originalFile(row);
   };
 
+  /** Another file as a video's companion, or null when it's gone. */
+  function linked(row: Row | undefined): MediaLinked | null {
+    if (!row) return null;
+    return {
+      id: row.id,
+      kind: row.kind as MediaKind,
+      filename: row.filename,
+      mime: row.mime,
+      url: mediaPath(row.id, originalFile(row)),
+      src: fileUrl(row, largestFile(row)),
+      thumb: fileUrl(row, thumbFile(row)),
+    };
+  }
+  /** The ids of a video's companions. */
+  const linkIds = (row: Row) =>
+    row.kind === "video"
+      ? mediaVideoLinks.flatMap((link) => row[linkColumns[link]] ?? [])
+      : [];
+  /** The companions of these videos' rows, by id. */
+  async function companionsOf(rows: Row[], { publicOnly = false } = {}) {
+    const have = new Set(rows.map((row) => row.id));
+    const ids = [...new Set(rows.flatMap(linkIds))].filter(
+      (id) => !have.has(id),
+    );
+    const found = new Map(rows.map((row) => [row.id, row]));
+    if (!ids.length) return found;
+    const more = await db
+      .select()
+      .from(mediaAssets)
+      .where(
+        publicOnly
+          ? and(
+              inArray(mediaAssets.id, ids),
+              eq(mediaAssets.visibility, "public"),
+            )
+          : inArray(mediaAssets.id, ids),
+      );
+    for (const row of more) found.set(row.id, row);
+    return found;
+  }
+
   function toAsset(
     row: Row,
     usedOn: MediaUsage[] = [],
     uploader: { id: string; name: string } | null = null,
+    companions: Map<string, Row> = new Map(),
   ): MediaAsset {
+    const companion = (link: MediaVideoLink) => {
+      const id = row[linkColumns[link]];
+      return linked(id ? companions.get(id) : undefined);
+    };
     return {
       id: row.id,
       kind: row.kind as MediaKind,
@@ -202,13 +373,24 @@ export function createMedia(db: Database, options: MediaOptions) {
       revision: row.revision,
       uploadedBy: uploader,
       usedOn,
+      video:
+        row.kind === "video"
+          ? {
+              poster: companion("poster"),
+              captions: companion("captions"),
+              alternate: companion("alternate"),
+            }
+          : null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
   }
 
-  function manifestEntry(row: Row): MediaManifestEntry {
-    return {
+  function manifestEntry(
+    row: Row,
+    companions: Map<string, Row> = new Map(),
+  ): MediaManifestEntry {
+    const entry: MediaManifestEntry = {
       width: row.width,
       height: row.height,
       alt: row.alt,
@@ -218,6 +400,41 @@ export function createMedia(db: Database, options: MediaOptions) {
       src: fileUrl(row, largestFile(row)),
       srcset: srcset(row),
     };
+    if (row.kind !== "video") return entry;
+    // A video's player (PRD 89): WebM first, as it's the smaller file, for
+    // browsers that play it; the poster by its address, its own entry
+    // beside this one; the captions always from /media/..., same origin
+    // as the page, as a <track> needs.
+    const companion = (link: MediaVideoLink) => {
+      const id = row[linkColumns[link]];
+      const found = id ? companions.get(id) : undefined;
+      return found?.visibility === "public" &&
+        found.kind === mediaVideoLinkKinds[link]
+        ? found
+        : undefined;
+    };
+    // The other format only when it is one: a replacement can have made
+    // the two the same type.
+    const other = companion("alternate");
+    const alternate = other?.mime !== row.mime ? other : undefined;
+    const poster = companion("poster");
+    const captions = companion("captions");
+    const sources = [row, ...(alternate ? [alternate] : [])]
+      .map((each) => ({
+        src: fileUrl(each, originalFile(each)),
+        type: each.mime,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.type === "video/webm") - Number(a.type === "video/webm"),
+      );
+    entry.video = {
+      sources,
+      poster: poster ? mediaPath(poster.id, originalFile(poster)) : null,
+      captions: captions ? fileUrl(captions, originalFile(captions)) : null,
+      uploadedAt: row.createdAt.toISOString(),
+    };
+    return entry;
   }
 
   async function find(id: string) {
@@ -230,7 +447,7 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
   /** An asset with its uploader and, unless it's brand new, where it's used. */
   async function withDetails(row: Row, { isNew = false } = {}) {
-    const [[uploader], used] = await Promise.all([
+    const [[uploader], used, companions] = await Promise.all([
       row.uploadedBy
         ? db
             .select({ id: schema.user.id, name: schema.user.name })
@@ -238,8 +455,9 @@ export function createMedia(db: Database, options: MediaOptions) {
             .where(eq(schema.user.id, row.uploadedBy))
         : [],
       isNew ? new Map<string, MediaUsage[]>() : usages([row.id]),
+      companionsOf([row]),
     ]);
-    return toAsset(row, used.get(row.id) ?? [], uploader ?? null);
+    return toAsset(row, used.get(row.id) ?? [], uploader ?? null, companions);
   }
 
   /**
@@ -260,16 +478,17 @@ export function createMedia(db: Database, options: MediaOptions) {
     const pattern = `/media/(${ids.join("|")})/`;
     const has = (column: SQL | SQL.Aliased | unknown) =>
       sql`${column}::text ~ ${pattern}`;
+    const addId = (id: string, usage: MediaUsage) => {
+      if (!wanted.has(id)) return;
+      const list = found.get(id) ?? [];
+      if (
+        !list.some((each) => each.type === usage.type && each.id === usage.id)
+      )
+        list.push(usage);
+      found.set(id, list);
+    };
     const add = (value: unknown, usage: MediaUsage) => {
-      for (const id of mediaIdsIn(value)) {
-        if (!wanted.has(id)) continue;
-        const list = found.get(id) ?? [];
-        if (
-          !list.some((each) => each.type === usage.type && each.id === usage.id)
-        )
-          list.push(usage);
-        found.set(id, list);
-      }
+      for (const id of mediaIdsIn(value)) addId(id, usage);
     };
     const {
       pages,
@@ -324,6 +543,8 @@ export function createMedia(db: Database, options: MediaOptions) {
       formRows,
       authorRows,
       proposalRows,
+      videoRows,
+      docRows,
     ] = await Promise.all([
       db
         .select({
@@ -480,6 +701,31 @@ export function createMedia(db: Database, options: MediaOptions) {
             has(agentToolProposals.input),
           ),
         ),
+      // Videos it's the poster, captions or other format of (PRD 89).
+      db
+        .select({
+          id: mediaAssets.id,
+          filename: mediaAssets.filename,
+          posterId: mediaAssets.posterId,
+          captionsId: mediaAssets.captionsId,
+          alternateId: mediaAssets.alternateId,
+        })
+        .from(mediaAssets)
+        .where(
+          or(
+            inArray(mediaAssets.posterId, ids),
+            inArray(mediaAssets.captionsId, ids),
+            inArray(mediaAssets.alternateId, ids),
+          ),
+        ),
+      // Public docs that play it, from their ::video lines.
+      Promise.resolve(options.docVideos?.() ?? []).catch((error: unknown) => {
+        logger.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "Reading the docs' videos failed; they're left out of Used on",
+        );
+        return [] as DocVideoUse[];
+      }),
     ]);
     for (const row of own)
       add([row.content, row.published, row.shareImage], page(row));
@@ -550,47 +796,33 @@ export function createMedia(db: Database, options: MediaOptions) {
         path: "",
         edit: "/admin/agents",
       });
+    for (const row of videoRows)
+      for (const link of mediaVideoLinks) {
+        const id = row[linkColumns[link]];
+        if (id)
+          addId(id, {
+            type: "media",
+            id: row.id,
+            title: `${row.filename} (${linkNames[link]})`,
+            path: "",
+            edit: `/admin/media?selected=${row.id}`,
+          });
+      }
+    for (const doc of docRows)
+      for (const id of doc.ids)
+        addId(id, {
+          type: "doc",
+          id: doc.slug,
+          title: `${doc.title} (docs)`,
+          path: doc.path,
+          edit: doc.path,
+        });
     return found;
-  }
-
-  type Prepared = Awaited<ReturnType<typeof prepare>>;
-  /** Checks a file by its bytes and makes what the library keeps of it. */
-  async function prepare(bytes: Uint8Array) {
-    const sniffed = sniff(bytes);
-    if (!sniffed.ok)
-      throw fail(415, sniffed.reason, mediaErrorCodes.unsupported);
-    const { mime, kind } = sniffed;
-    const tooLarge = mediaSizeProblem(mime, bytes.length);
-    if (tooLarge) throw fail(413, tooLarge, mediaErrorCodes.tooLarge);
-    if (mime === "image/svg+xml") {
-      const refusal = svgRefusal(bytes);
-      if (refusal) throw fail(415, refusal, mediaErrorCodes.unsupported);
-    }
-    try {
-      const image = kind === "image" ? await prepareImage(mime, bytes) : null;
-      return { mime, kind, bytes, image };
-    } catch (error) {
-      if (error instanceof UnreadableImageError)
-        throw fail(422, error.message, mediaErrorCodes.unreadable);
-      throw error;
-    }
   }
 
   /** Writes a prepared file under a revision, removing what it wrote if a write fails. */
   async function store(id: string, revision: string, prepared: Prepared) {
-    const at = (file: string) => keyOf({ id, revision }, file);
-    const files = [
-      {
-        key: at(originalFile(prepared)),
-        data: prepared.bytes,
-        type: prepared.mime as string,
-      },
-      ...(prepared.image?.renditions ?? []).map((each) => ({
-        key: at(webpFile(each.width)),
-        data: each.data as Uint8Array,
-        type: "image/webp",
-      })),
-    ];
+    const files = mediaFilesOf(id, revision, prepared);
     const keys = files.map(({ key }) => key);
     // Every write settles before any cleanup, so a write still running
     // can't land after its files were removed.
@@ -617,19 +849,6 @@ export function createMedia(db: Database, options: MediaOptions) {
     }
     return keys;
   }
-
-  const fileColumns = (prepared: Prepared) => ({
-    mime: prepared.mime,
-    kind: prepared.kind,
-    bytes: prepared.bytes.length,
-    width: prepared.image?.width ?? null,
-    height: prepared.image?.height ?? null,
-    renditions: (prepared.image?.renditions ?? []).map(
-      ({ width, height, bytes }) => ({ width, height, bytes }),
-    ),
-    placeholder: prepared.image?.placeholder ?? null,
-    color: prepared.image?.color ?? null,
-  });
 
   async function removeQuietly(keys: string[], what: string) {
     try {
@@ -683,6 +902,8 @@ export function createMedia(db: Database, options: MediaOptions) {
   }
 
   /** Sizes, alt text and placeholder for public assets, by id. */
+  // A video's entry carries its player; its poster gets an entry of its own,
+  // so the page shows it with srcset like any image (PRD 89).
   async function manifestOf(ids: string[]): Promise<MediaManifest> {
     if (!ids.length) return {};
     const rows = await db
@@ -691,7 +912,92 @@ export function createMedia(db: Database, options: MediaOptions) {
       .where(
         and(inArray(mediaAssets.id, ids), eq(mediaAssets.visibility, "public")),
       );
-    return Object.fromEntries(rows.map((row) => [row.id, manifestEntry(row)]));
+    const companions = await companionsOf(rows, { publicOnly: true });
+    const manifest: MediaManifest = {};
+    for (const row of rows) {
+      manifest[row.id] = manifestEntry(row, companions);
+      const posterId = row.kind === "video" ? row.posterId : null;
+      const poster = posterId ? companions.get(posterId) : undefined;
+      if (poster?.kind === "image" && !manifest[poster.id])
+        manifest[poster.id] = manifestEntry(poster);
+    }
+    return manifest;
+  }
+
+  /**
+   * What a change to a video's companions sets, checked: only a video has
+   * them, each is a file of the right kind, never the video itself, and
+   * its other format is the other type (a WebM for an MP4).
+   */
+  async function linkChanges(row: Row, change: MediaUpdate) {
+    const set: Partial<
+      Record<(typeof linkColumns)[MediaVideoLink], string | null>
+    > = {};
+    for (const link of mediaVideoLinks) {
+      const value = change[link];
+      if (value === undefined) continue;
+      if (value !== null && row.kind !== "video")
+        throw fail(
+          400,
+          "Only a video has a poster, captions or another format.",
+          "INVALID_REQUEST",
+        );
+      if (value === null) {
+        set[linkColumns[link]] = null;
+        continue;
+      }
+      if (value === row.id)
+        throw fail(
+          400,
+          `A video can't be ${linkNames[link].replace("its", "its own")}.`,
+          "INVALID_REQUEST",
+        );
+      const other = await find(value);
+      if (!other)
+        throw fail(400, "That file isn't in the library.", "NOT_FOUND");
+      if (other.kind !== mediaVideoLinkKinds[link])
+        throw fail(
+          400,
+          `A video's ${linkNames[link].slice(4)} must be ${linkKindWords[link]}; ${other.filename} isn't.`,
+          "INVALID_REQUEST",
+        );
+      if (link === "alternate" && other.mime === row.mime)
+        throw fail(
+          400,
+          `The other format must be ${row.mime === "video/webm" ? "an MP4" : "a WebM"}: this video is already ${mediaTypes[row.mime as MediaMime]?.label ?? row.mime}.`,
+          "INVALID_REQUEST",
+        );
+      set[linkColumns[link]] = value;
+    }
+    return set;
+  }
+
+  /**
+   * Refuses to make a video the same type as its other format, either way
+   * round, as linking one would (see linkChanges).
+   */
+  async function assertOtherFormat(row: Row, mime: MediaMime) {
+    const label = mediaTypes[mime].label;
+    const clash = await db
+      .select({ id: mediaAssets.id, filename: mediaAssets.filename })
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.mime, mime),
+          or(
+            row.alternateId ? eq(mediaAssets.id, row.alternateId) : sql`false`,
+            eq(mediaAssets.alternateId, row.id),
+          ),
+        ),
+      )
+      .limit(1);
+    const [other] = clash;
+    if (other)
+      throw fail(
+        409,
+        `${other.filename} is this video's other format, and it's ${label} too. Replace this one with ${row.mime === "video/webm" ? "a WebM" : "an MP4"}, or take ${other.filename} off as its other format first.`,
+        mediaErrorCodes.kindMismatch,
+      );
   }
 
   return {
@@ -742,12 +1048,16 @@ export function createMedia(db: Database, options: MediaOptions) {
           .groupBy(mediaAssets.kind),
         db.select({ value: count() }).from(mediaAssets).where(missingAlt),
       ]);
-      const used = await usages(rows.map(({ asset }) => asset.id));
+      const [used, companions] = await Promise.all([
+        usages(rows.map(({ asset }) => asset.id)),
+        companionsOf(rows.map(({ asset }) => asset)),
+      ]);
       const counts = {
         all: 0,
         image: 0,
         video: 0,
         document: 0,
+        captions: 0,
         other: 0,
         missingAlt: missing?.value ?? 0,
       };
@@ -762,6 +1072,7 @@ export function createMedia(db: Database, options: MediaOptions) {
             asset,
             used.get(asset.id) ?? [],
             uploader?.id ? { id: uploader.id, name: uploader.name } : null,
+            companions,
           ),
         ),
         total: total?.value ?? 0,
@@ -827,6 +1138,8 @@ export function createMedia(db: Database, options: MediaOptions) {
           `Replace ${row.kind === "image" ? "an image" : `a ${row.kind}`} with another ${row.kind}: this file is ${mediaTypes[prepared.mime].label}. Upload it as a new file instead.`,
           mediaErrorCodes.kindMismatch,
         );
+      if (row.kind === "video" && prepared.mime !== row.mime)
+        await assertOtherFormat(row, prepared.mime);
       const revision = newRevision();
       const keys = await store(id, revision, prepared);
       const [updated] = await db
@@ -855,13 +1168,136 @@ export function createMedia(db: Database, options: MediaOptions) {
     },
 
     async update(id: string, change: MediaUpdate) {
+      const { poster, captions, alternate, ...fields } = change;
+      let links = {};
+      if ([poster, captions, alternate].some((each) => each !== undefined)) {
+        const current = await find(id);
+        if (!current) throw notFound();
+        links = await linkChanges(current, change);
+      }
       const [row] = await db
         .update(mediaAssets)
-        .set({ ...change, updatedAt: now() })
+        .set({ ...fields, ...links, updatedAt: now() })
         .where(eq(mediaAssets.id, mediaIdPattern.test(id) ? id : ""))
         .returning();
       if (!row) throw notFound();
       return withDetails(row);
+    },
+
+    /**
+     * Points the asset at a known id to a revision whose files are already
+     * in storage, as the demo publisher does (PRD 89; see demo/publish.ts):
+     * it creates the asset, replaces its file in place (keeping its
+     * address), only renames it, or keeps it as it is. Every file of the
+     * revision must be there, kept or not, so a row never points at
+     * nothing. Without `apply` it only says what it would do.
+     *
+     * A replaced revision's files aren't removed: they're returned, for the
+     * caller to remove once pages still loading them are done (`replace`
+     * keeps them for retireAfterMs; the publisher removes them on its next
+     * run).
+     */
+    async adopt(
+      id: string,
+      input: {
+        filename: string;
+        folder: string;
+        alt: string;
+        revision: string;
+        columns: MediaFileColumns;
+      },
+      { apply }: { apply: boolean },
+    ): Promise<{
+      action: MediaAdoptAction;
+      /** The revision's files that aren't in storage. */
+      missing: string[];
+      /** The replaced revision, and its files to remove later. */
+      previous: { revision: string; keys: string[] } | null;
+    }> {
+      assertWritable();
+      if (!mediaIdPattern.test(id)) throw notFound();
+      const { columns } = input;
+      const row = await find(id);
+      if (row && row.revision !== input.revision && row.kind !== columns.kind)
+        throw fail(
+          409,
+          `${row.filename} is ${kindWords[row.kind as MediaKind] ?? "a file"}; this file is ${mediaTypes[columns.mime].label}.`,
+          mediaErrorCodes.kindMismatch,
+        );
+      const keys = keysOf({ id, revision: input.revision, ...columns });
+      const present = await Promise.all(keys.map((key) => storage.head(key)));
+      const missing = keys.filter((_, index) => !present[index]);
+      const named = {
+        filename: input.filename,
+        folder: input.folder,
+        alt: input.alt,
+      };
+      const action: MediaAdoptAction = !row
+        ? "create"
+        : row.revision !== input.revision
+          ? "replace"
+          : row.filename === named.filename &&
+              row.folder === named.folder &&
+              row.alt === named.alt
+            ? "keep"
+            : "rename";
+      const previous =
+        row && action === "replace"
+          ? { revision: row.revision, keys: keysOf(row) }
+          : null;
+      if (!apply) return { action, missing, previous };
+      if (missing.length)
+        throw fail(
+          409,
+          `${input.filename} (${id}) can't point at revision ${input.revision}: ${missing.length} of its ${keys.length} files ${missing.length === 1 ? "isn't" : "aren't"} in storage (${missing.join(", ")}). Upload them first.`,
+          mediaErrorCodes.filesMissing,
+        );
+      if (action === "keep") return { action, missing, previous };
+      if (action === "rename") {
+        await db
+          .update(mediaAssets)
+          .set({ ...named, updatedAt: now() })
+          .where(eq(mediaAssets.id, id));
+        return { action, missing, previous };
+      }
+      const values = {
+        ...columns,
+        ...named,
+        revision: input.revision,
+        updatedAt: now(),
+      };
+      if (action === "create") {
+        const [made] = await db
+          .insert(mediaAssets)
+          .values({ id, visibility: "public", ...values })
+          .onConflictDoNothing()
+          .returning({ id: mediaAssets.id });
+        if (!made)
+          throw fail(
+            409,
+            `${input.filename} (${id}) was added by someone else just now. Run it again.`,
+            "CONFLICT",
+          );
+        return { action, missing, previous };
+      }
+      const [updated] = await db
+        .update(mediaAssets)
+        .set(values)
+        // Unless someone else replaced it meanwhile.
+        .where(
+          and(
+            eq(mediaAssets.id, id),
+            eq(mediaAssets.revision, row?.revision ?? ""),
+          ),
+        )
+        .returning({ id: mediaAssets.id });
+      if (!updated)
+        throw fail(
+          409,
+          `Someone else replaced ${input.filename} (${id}) just now. Run it again.`,
+          "CONFLICT",
+        );
+      return { action, missing, previous };
     },
 
     /** Deletes an asset nothing uses or is about to (see usages). */

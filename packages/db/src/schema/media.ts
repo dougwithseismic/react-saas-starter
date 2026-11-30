@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   index,
   integer,
   jsonb,
@@ -20,7 +21,7 @@ export const mediaAssets = pgTable(
   {
     // 32 hex characters, as in /media/<id>/<file>.
     id: text("id").primaryKey(),
-    // image, video, document or other.
+    // image, video, document, captions (WebVTT) or other.
     kind: text("kind").notNull(),
     // public (served at /media/...) or private (signed links for admins).
     visibility: text("visibility").default("public").notNull(),
@@ -49,11 +50,31 @@ export const mediaAssets = pgTable(
     uploadedBy: text("uploaded_by").references(() => user.id, {
       onDelete: "set null",
     }),
+    // A video's companions (PRD 89), each a library file of its own: the
+    // poster image shown before it plays, its WebVTT captions, and the same
+    // video in another format (a WebM beside an MP4). Kept with the video,
+    // so every page and doc that plays it gets them.
+    posterId: text("poster_id").references((): AnyPgColumn => mediaAssets.id, {
+      onDelete: "set null",
+    }),
+    captionsId: text("captions_id").references(
+      (): AnyPgColumn => mediaAssets.id,
+      { onDelete: "set null" },
+    ),
+    alternateId: text("alternate_id").references(
+      (): AnyPgColumn => mediaAssets.id,
+      { onDelete: "set null" },
+    ),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
   (table) => [
     index("media_assets_created_idx").on(table.createdAt),
     index("media_assets_folder_idx").on(table.folder),
+    // Which videos use a file, for "Used on" and for clearing a deleted
+    // companion's link.
+    index("media_assets_poster_idx").on(table.posterId),
+    index("media_assets_captions_idx").on(table.captionsId),
+    index("media_assets_alternate_idx").on(table.alternateId),
   ],
 );

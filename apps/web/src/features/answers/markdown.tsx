@@ -2,12 +2,13 @@
  * An answer's body: Markdown with GitHub tables and lists, rendered the same
  * on the public page and in the editor's live preview. ## and ### headings
  * get the anchors `answerOutline` lists under "On this page"; links inside
- * the site go through the router.
+ * the site go through the router. A page can add its own syntax (the docs'
+ * ::video lines) with `extend`.
  */
 import { headingId } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
-import { memo, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { memo, type ReactNode, useMemo } from "react";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 type HastNode = {
@@ -76,18 +77,35 @@ const components: Components = {
 const remarkPlugins = [remarkGfm];
 const rehypePlugins = [rehypeAnswerHeadings];
 
+/** More remark plugins and components; keep it a module constant. */
+export type MarkdownExtension = {
+  remarkPlugins: NonNullable<Options["remarkPlugins"]>;
+  components: Components;
+};
+
 /** Memoised: the editor's preview re-renders on every keystroke elsewhere. */
 export const AnswerMarkdown = memo(function AnswerMarkdown({
   body,
+  extend,
 }: {
   body: string;
+  extend?: MarkdownExtension;
 }) {
+  const plugins = useMemo(
+    () =>
+      extend ? [...remarkPlugins, ...extend.remarkPlugins] : remarkPlugins,
+    [extend],
+  );
+  const parts = useMemo(
+    () => (extend ? { ...components, ...extend.components } : components),
+    [extend],
+  );
   return (
     <div className="answer-body">
       <ReactMarkdown
-        remarkPlugins={remarkPlugins}
+        remarkPlugins={plugins}
         rehypePlugins={rehypePlugins}
-        components={components}
+        components={parts}
         skipHtml
       >
         {body}

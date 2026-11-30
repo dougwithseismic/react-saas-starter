@@ -104,14 +104,18 @@ export function countWords(text: string) {
 
 /** Markdown down to its words: no code fences, links, images or marks. */
 export function markdownText(markdown: string) {
-  return markdown
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
-    .replace(/[`*_~|]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    markdown
+      .replace(/```[\s\S]*?```/g, " ")
+      // A docs video line (PRD 89) is a player, not words.
+      .replace(/^::video\b.*$/gm, " ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+      .replace(/[`*_~|]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 /** Minutes to read at 230 words a minute, never less than one. */

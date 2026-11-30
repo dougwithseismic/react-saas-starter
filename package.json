@@ -17,7 +17,9 @@
     "db:generate": "pnpm --filter @repo/db db:generate",
     "db:migrate": "pnpm --filter @repo/db db:migrate",
     "db:studio": "pnpm --filter @repo/db db:studio",
-    "test:e2e": "pnpm --filter @repo/web test:e2e"
+    "test:e2e": "pnpm --filter @repo/web test:e2e",
+    "demos:record": "pnpm --filter @repo/web demos:record",
+    "demos:publish": "pnpm --filter @repo/server demos:publish"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.14",

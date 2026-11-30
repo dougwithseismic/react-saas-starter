@@ -44,7 +44,7 @@ const fileErrors = {
     `Larger than its kind allows (images ${formatBytes(mediaLimits.bytes.image)}, PDFs ${formatBytes(mediaLimits.bytes.document)}, video ${formatBytes(mediaLimits.bytes.video)})`,
   ),
   415: errorResponse(
-    "Not a type the library takes, judged by the file's bytes, or an SVG with scripts or outside links",
+    "Not a type the library takes, judged by the file's bytes, an SVG with scripts or outside links, or captions that aren't valid WebVTT",
   ),
   422: errorResponse("An image that couldn't be read"),
   503: errorResponse(
@@ -284,9 +284,12 @@ export function mediaRoutes(auth: Auth, media: Media) {
         responses: {
           200: {
             description:
-              "Changes the alt text, focal point, folder or name. Pages pick up the alt text at once",
+              "Changes the alt text, focal point, folder or name, or a video's poster, captions or other format (by file id; null takes it off). Pages pick it up at once",
             content: json(mediaAssetSchema),
           },
+          400: errorResponse(
+            "A poster, captions or other format that isn't the right kind of file, or set on a file that isn't a video",
+          ),
           404: errorResponse("Not in the library"),
           ...adminErrors,
         },
@@ -428,7 +431,9 @@ export function mediaRoutes(auth: Auth, media: Media) {
         const { row } = found;
         const etag = `"${row.revision}-${found.file}"`;
         const headers: Record<string, string> = {
-          "Content-Type": found.mime,
+          // Captions are UTF-8 text, checked at upload (PRD 89).
+          "Content-Type":
+            found.mime === "text/vtt" ? "text/vtt; charset=utf-8" : found.mime,
           ETag: etag,
           "Accept-Ranges": "bytes",
           "Cache-Control":
@@ -438,7 +443,10 @@ export function mediaRoutes(auth: Auth, media: Media) {
                 ? year
                 : "public, max-age=300",
         };
-        // An SVG opened on its own can't run anything or load anything.
+        // An SVG, or captions, opened on their own can't run anything or
+        // load anything.
+        if (found.mime === "text/vtt")
+          headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
         if (found.mime === "image/svg+xml")
           headers["Content-Security-Policy"] =
             "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";

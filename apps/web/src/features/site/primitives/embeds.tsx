@@ -14,23 +14,30 @@
  * click, and until consent its poster is the site's own or a plain card, not
  * YouTube's thumbnail. In the editor none of them load: each shows its
  * poster or a placeholder, so clicks select the layer.
+ *
+ * A Video block can instead play a media-library video (PRD 89, `src`),
+ * from the site's own storage with its poster and captions (kit/video.tsx):
+ * no other site is involved, so it needs no consent.
  */
 import type { UserComponent } from "@craftjs/core";
 import {
   embedLimits,
   embedRatios,
   htmlEmbedSandbox,
+  isLibraryVideo,
   isSafeUrl,
   type MapSource,
   type Motion,
   mapEmbedSrc,
   mapOpenHref,
+  mediaIdOf,
   numberIn,
   parseMapPlace,
   parseVideoUrl,
   type Styles,
   type VideoSource,
   videoEmbedSrc,
+  videoOwnRatio,
   videoPoster,
   videoProviders,
 } from "@repo/contracts";
@@ -49,6 +56,7 @@ import { cookieSettingsHref } from "../consent/banner";
 import { useBlockRoot, useEditing } from "../kit/editable";
 import { useMediaImage } from "../kit/media";
 import { mergeRefs } from "../kit/refs";
+import { LibraryVideo, useLibraryVideo, videoShape } from "../kit/video";
 import { cx, textOf, useMotion } from "./layer";
 import { useStyleClass } from "./style";
 import "./interactive.css";
@@ -135,6 +143,14 @@ function ConsentPlaceholder({
 export type VideoEmbedProps = {
   /** A YouTube, Vimeo or Loom link, as pasted. */
   url?: string;
+  /**
+   * A media-library video's address (PRD 89), `/media/<id>/original.mp4`,
+   * which plays instead of the link.
+   */
+  src?: string;
+  /** Muted and looping while it's on screen, like a GIF (library videos). */
+  clip?: boolean;
+  /** A ratio, or "auto": a library video's own shape. */
   ratio?: string;
   /** What the video is, for the play button and the player's title. */
   title?: string;
@@ -146,6 +162,8 @@ export type VideoEmbedProps = {
 
 export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   url = "",
+  src = "",
+  clip = false,
   ratio,
   title = "",
   poster,
@@ -156,6 +174,8 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const enabled = useEditing();
   const className = useStyleClass(style);
   const move = useMotion(motion, "video");
+  const libraryId = isLibraryVideo(src) ? mediaIdOf(src) : null;
+  const library = useLibraryVideo(libraryId);
   const video = useMemo(() => (url ? parseVideoUrl(url) : null), [url]);
   const source = video ? videoEmbedSrc(video) : "";
   // The player that was pressed: a new video waits for its own press.
@@ -163,6 +183,28 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const playing = played !== null && played === source;
   const frame = useFocusOnLoad({ clicked: playing });
   const { allowed } = useConsent();
+  if (libraryId) {
+    if (!library.entry?.video && !enabled) return null;
+    const shape =
+      ratio === videoOwnRatio ? videoShape(library.poster) : ratioOf(ratio);
+    return (
+      <div
+        ref={mergeRefs(connect, move.ref)}
+        className={cx("lp-embed", "lp-video", className, move.className)}
+        data-provider="library"
+        style={{ ...move.style, "--embed-ratio": shape } as CSSProperties}
+        {...move.attributes}
+      >
+        <LibraryVideo
+          id={libraryId}
+          title={textOf(title)}
+          clip={clip}
+          poster={poster?.src}
+          editing={enabled}
+        />
+      </div>
+    );
+  }
   if (!video && !enabled) return null;
   const name = textOf(title) || "Video";
   return (

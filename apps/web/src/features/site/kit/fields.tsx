@@ -69,6 +69,7 @@ import { useUploads } from "../../media/use-uploads";
 import { getPath, markdownFieldId, setPath, useSite } from "./editable";
 import { featureIconOptions } from "./glyph";
 import { MediaContext } from "./media";
+import { VideoSourceField } from "./video-field";
 
 /** Text as typed into a field: what to store, or why it's refused. */
 type FieldParse = (text: string) => { value: string } | { error: string };
@@ -124,6 +125,18 @@ export type Field =
   | { type: "icon"; key: string; label: string }
   /** A form from Admin → Forms, by id. */
   | { type: "form"; key: string; label: string }
+  /**
+   * A Video block's source (PRD 89): `url` (a link, parsed with `parse`)
+   * with its `poster`, or `src` (a library video) and `clip`. Key "" is the
+   * block's own props.
+   */
+  | {
+      type: "video";
+      key: string;
+      label: string;
+      placeholder?: string;
+      parse?: FieldParse;
+    }
   | {
       type: "list";
       key: string;
@@ -1125,6 +1138,26 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
             return (
               <FormPickerField key={path} path={path} label={field.label} />
             );
+          case "video": {
+            const at = (key: string) => (path ? `${path}.${key}` : key);
+            return (
+              <VideoSourceField
+                key={path || "video"}
+                path={path}
+                link={
+                  <TextField
+                    path={at("url")}
+                    label={field.label}
+                    placeholder={field.placeholder}
+                    parse={field.parse}
+                  />
+                }
+                poster={
+                  <ImageField path={at("poster")} label="Poster" optional />
+                }
+              />
+            );
+          }
           case "list":
             // Lists inside list items render inline, without their own section.
             return <ListField key={path} field={field} path={path} />;

@@ -8,12 +8,19 @@ import { z } from "zod";
  * with `srcset` without the page content holding them. See
  * docs/handbook/37-media.md.
  */
-export const mediaKinds = ["image", "video", "document", "other"] as const;
+export const mediaKinds = [
+  "image",
+  "video",
+  "document",
+  "captions",
+  "other",
+] as const;
 export type MediaKind = (typeof mediaKinds)[number];
 export const mediaKindLabels: Record<MediaKind, string> = {
   image: "Images",
   video: "Videos",
   document: "Documents",
+  captions: "Captions",
   other: "Other",
 };
 export const mediaVisibilities = ["public", "private"] as const;
@@ -32,6 +39,8 @@ export const mediaTypes = {
   "application/pdf": { kind: "document", extension: "pdf", label: "PDF" },
   "video/mp4": { kind: "video", extension: "mp4", label: "MP4" },
   "video/webm": { kind: "video", extension: "webm", label: "WebM" },
+  // A video's captions (PRD 89), checked as WebVTT (see captions.ts).
+  "text/vtt": { kind: "captions", extension: "vtt", label: "WebVTT" },
 } as const satisfies Record<
   string,
   { kind: MediaKind; extension: string; label: string }
@@ -48,6 +57,7 @@ export const mediaLimits = {
     image: megabytes(20),
     document: megabytes(25),
     video: megabytes(100),
+    captions: megabytes(1),
     other: 0,
   } satisfies Record<MediaKind, number>,
   /** The largest upload of any kind, checked before the type is known. */
@@ -130,7 +140,9 @@ export type MediaRendition = z.infer<typeof mediaRenditionSchema>;
  * Somewhere an asset shows or is about to: a page (its draft, published
  * copy, a translation, a test variant, an audience's content or an agent's
  * pending edit), an answer or its translation, the site's share image, a
- * download, a form, an author, or an agent's proposal waiting for approval.
+ * download, a form, an author, an agent's proposal waiting for approval,
+ * a video it's the poster, captions or other format of (PRD 89), or a
+ * public doc that plays it.
  */
 export const mediaUsageTypes = [
   "page",
@@ -140,6 +152,8 @@ export const mediaUsageTypes = [
   "form",
   "author",
   "proposal",
+  "media",
+  "doc",
 ] as const;
 export const mediaUsageSchema = z.object({
   type: z.enum(mediaUsageTypes),
@@ -151,6 +165,39 @@ export const mediaUsageSchema = z.object({
   edit: z.string(),
 });
 export type MediaUsage = z.infer<typeof mediaUsageSchema>;
+
+/** Another library file a video points at: its poster, captions or other format. */
+export const mediaLinkedSchema = z.object({
+  id: z.string(),
+  kind: z.enum(mediaKinds),
+  filename: z.string(),
+  mime: z.string(),
+  url: z.string(),
+  src: z.string(),
+  thumb: z.string(),
+});
+export type MediaLinked = z.infer<typeof mediaLinkedSchema>;
+
+/**
+ * What a video carries with it (PRD 89), wherever it's used: a poster image
+ * shown before it plays, WebVTT captions, and the same video in another
+ * format (a WebM beside an MP4). Each is a library file of its own.
+ */
+export const mediaVideoSchema = z.object({
+  poster: mediaLinkedSchema.nullable(),
+  captions: mediaLinkedSchema.nullable(),
+  alternate: mediaLinkedSchema.nullable(),
+});
+export type MediaVideo = z.infer<typeof mediaVideoSchema>;
+/** The update fields that set a video's companions, by the file's id. */
+export const mediaVideoLinks = ["poster", "captions", "alternate"] as const;
+export type MediaVideoLink = (typeof mediaVideoLinks)[number];
+/** The kind of file each companion must be. */
+export const mediaVideoLinkKinds: Record<MediaVideoLink, MediaKind> = {
+  poster: "image",
+  captions: "captions",
+  alternate: "video",
+};
 
 export const mediaAssetSchema = z.object({
   id: z.string(),
@@ -183,6 +230,8 @@ export const mediaAssetSchema = z.object({
   revision: z.string(),
   uploadedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   usedOn: z.array(mediaUsageSchema),
+  /** A video's poster, captions and other format; null for other kinds. */
+  video: mediaVideoSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -236,6 +285,7 @@ export const mediaListSchema = z.object({
     image: z.number().int(),
     video: z.number().int(),
     document: z.number().int(),
+    captions: z.number().int(),
     other: z.number().int(),
     missingAlt: z.number().int(),
   }),
@@ -257,17 +307,27 @@ export const mediaReplaceQuerySchema = z.object({
   filename: mediaFilenameSchema.optional(),
 });
 
+const linkedId = z
+  .string()
+  .regex(mediaIdPattern, "Pick a file from the library")
+  .nullable()
+  .optional();
 export const mediaUpdateSchema = z
   .object({
     alt: z.string().trim().max(mediaLimits.alt).optional(),
     focus: mediaFocusSchema.nullable().optional(),
     folder: mediaFolderSchema.optional(),
     filename: mediaFilenameSchema.optional(),
+    // A video's poster image, captions and other format, by file id; null
+    // takes it off (PRD 89).
+    poster: linkedId,
+    captions: linkedId,
+    alternate: linkedId,
   })
   .strict()
   .refine(
     (value) => Object.values(value).some((field) => field !== undefined),
-    "Change the alt text, focal point, folder or name",
+    "Change the alt text, focal point, folder, name, poster, captions or other format",
   );
 export type MediaUpdate = z.infer<typeof mediaUpdateSchema>;
 
@@ -283,6 +343,19 @@ export const mediaManifestEntrySchema = z.object({
   src: z.string(),
   /** Every WebP size, for `srcset`; empty for files served as they are. */
   srcset: z.string(),
+  /**
+   * A video's player (PRD 89): its files to choose from (WebM first), the
+   * poster's address (its own entry is in the same manifest), the captions
+   * file and when it was uploaded, for VideoObject.
+   */
+  video: z
+    .object({
+      sources: z.array(z.object({ src: z.string(), type: z.string() })),
+      poster: z.string().nullable(),
+      captions: z.string().nullable(),
+      uploadedAt: z.string(),
+    })
+    .optional(),
 });
 export type MediaManifestEntry = z.infer<typeof mediaManifestEntrySchema>;
 /** By asset id, every library asset a page points at. */
@@ -308,6 +381,8 @@ export const mediaErrorCodes = {
   kindMismatch: "MEDIA_KIND_MISMATCH",
   unreadable: "MEDIA_UNREADABLE",
   storageUnset: "MEDIA_STORAGE_NOT_SET_UP",
+  /** A published demo file points at a revision whose files aren't in storage. */
+  filesMissing: "MEDIA_FILES_MISSING",
 } as const;
 
 /** Why a file of this type is too large, or null when it fits. */

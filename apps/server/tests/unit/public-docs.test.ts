@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  demosPublishedSchema,
   docPageSchema,
   docsIndexSchema,
   docsSearchSchema,
   homeHeroBadges,
   siteTemplate,
 } from "@repo/contracts";
+import { checkDocVideos } from "../../src/modules/demo/clips.js";
 import {
   docsSource,
   publicDocsRoutes,
@@ -260,6 +262,34 @@ test("the repo's own docs all parse", async () => {
     assert.ok(parsed.summary, `${file} has a summary`);
     assert.doesNotMatch(source, /^\s*<[a-z]/m, `${file} has no HTML`);
   }
+});
+
+test("the repo's own docs only play published demos", async () => {
+  // A doc's ::video must be in demos/published.json, which `pnpm
+  // demos:publish --apply` writes; a typo or an unpublished clip fails here
+  // instead of shipping a doc with a hole in it.
+  const dir = findDocsFolder("public");
+  assert.ok(dir, "docs/public is in the repo");
+  const published = demosPublishedSchema.parse(
+    JSON.parse(
+      await readFile(join(dir, "..", "..", "demos", "published.json"), "utf8"),
+    ),
+  );
+  const docs: { source: string; markdown: string }[] = [];
+  const read = async (folder: string, prefix: string) => {
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      if (entry.isDirectory())
+        await read(join(folder, entry.name), `${prefix}${entry.name}/`);
+      else if (entry.name.endsWith(".md"))
+        docs.push({
+          source: `docs/public/${prefix}${entry.name}`,
+          markdown: await readFile(join(folder, entry.name), "utf8"),
+        });
+    }
+  };
+  await read(dir, "");
+  assert.ok(docs.length > 0);
+  assert.deepEqual(checkDocVideos(docs, published), []);
 });
 
 test("the home hero's badges link to pages that exist", async () => {

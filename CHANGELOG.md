@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+### Play your own videos on your site, with captions (PRD 89, part A) · New
+- A Video block can now play a video from your media library, as well as YouTube, Vimeo and Loom
+  links. Visitors see its poster first, and nothing loads until it's near the screen; then it
+  plays from your own storage with captions and the browser's controls. No third parties.
+- Choose Plays → As a clip for a muted loop that plays while it's on screen and pauses when it
+  isn't, with a pause button. Visitors who prefer reduced motion see the poster until they press
+  play.
+- In the media library, a video gets a poster (a frame you pick from the video, or any image) and
+  WebVTT captions, and Used on shows the pages and docs that play it.
+- Search engines and assistants get each video's title, poster and file.
+- Try it: Admin → Pages → edit a page → Insert → Video, then Source → Library.
+
 ### Design your forms' Thank you, Error and Closed screens (PRD 87, part A) · New
 - A form's Build tab has a Screens switcher: Form, Thank you, Error and Closed. Each screen opens
   in the page editor, so you can reword it in place, add images, buttons, columns or any block,

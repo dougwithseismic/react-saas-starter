@@ -10,6 +10,7 @@ import {
   handbookSlugSchema,
   hreflangLinks,
   localisedDocPath,
+  withoutDocVideos,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -152,7 +153,7 @@ export function docsSource(docs: PublicDocs): SeoSource {
           title: doc.title,
           description: doc.summary,
           lastmod: doc.updatedAt,
-          text: doc.markdown,
+          text: withoutDocVideos(doc.markdown),
           alternates: alternatesOf(doc.slug),
         })),
         ...translated.languages.flatMap(({ code, docs: copies }) =>
@@ -161,7 +162,7 @@ export function docsSource(docs: PublicDocs): SeoSource {
             title: doc.title,
             description: doc.summary,
             lastmod: doc.updatedAt,
-            text: doc.markdown,
+            text: withoutDocVideos(doc.markdown),
             alternates: alternatesOf(doc.slug),
           })),
         ),

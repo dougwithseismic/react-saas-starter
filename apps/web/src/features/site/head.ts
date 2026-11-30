@@ -45,6 +45,7 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
           title: page.title,
           description: page.description,
           content: page.content,
+          media: data.media,
         }),
   });
   // The changelog page points feed readers at its RSS (PRD 41).

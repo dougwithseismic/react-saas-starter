@@ -1,9 +1,14 @@
 /*
  * Choosing an image from the library, for the editor's image fields and the
  * share image: search, pick (double-click picks at once), or upload one,
- * which is chosen as soon as it's in.
+ * which is chosen as soon as it's in. With `kind`, another kind of file: a
+ * video for the Video block, captions for a video (PRD 89).
  */
-import { imageAccept, type MediaAsset } from "@repo/contracts";
+import {
+  type MediaAsset,
+  type MediaKind,
+  mediaAcceptFor,
+} from "@repo/contracts";
 import {
   Button,
   Dialog,
@@ -24,13 +29,49 @@ import { useUploads } from "./use-uploads";
 
 const pageSize = 40;
 
+/** The words for each kind the picker offers. */
+const words: Record<
+  MediaKind,
+  { one: string; many: string; use: string; empty: string }
+> = {
+  image: {
+    one: "an image",
+    many: "images",
+    use: "Use image",
+    empty: "Drop an image here or upload one. It's sized for every screen.",
+  },
+  video: {
+    one: "a video",
+    many: "videos",
+    use: "Use video",
+    empty:
+      "Drop an MP4 or WebM here or upload one. Its poster is made from its frames.",
+  },
+  captions: {
+    one: "captions",
+    many: "captions",
+    use: "Use captions",
+    empty: "Drop a WebVTT (.vtt) file here or upload one.",
+  },
+  document: {
+    one: "a document",
+    many: "documents",
+    use: "Use document",
+    empty: "Drop a PDF here or upload one.",
+  },
+  other: { one: "a file", many: "files", use: "Use file", empty: "" },
+};
+
 function PickerBody({
+  kind,
   onPick,
   onCancel,
 }: {
+  kind: MediaKind;
   onPick: (asset: MediaAsset) => void;
   onCancel: () => void;
 }) {
+  const word = words[kind];
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -42,10 +83,13 @@ function PickerBody({
     return () => clearTimeout(timer);
   }, [text]);
   const list = useQuery(
-    mediaListOptions({ q: q || undefined, kind: "image", page }, pageSize),
+    mediaListOptions({ q: q || undefined, kind, page }, pageSize),
   );
   const [chosen, setChosen] = useState<MediaAsset | null>(null);
-  const uploads = useUploads({ onUploaded: setChosen });
+  // A file of another kind dropped here goes to the library, unchosen.
+  const uploads = useUploads({
+    onUploaded: (asset) => asset.kind === kind && setChosen(asset),
+  });
   const data = list.data;
   const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
   // Uploads wait for a bucket or MEDIA_DIR in production; picking still works.
@@ -58,7 +102,7 @@ function PickerBody({
     >
       <div className="flex items-center gap-2">
         <SearchField
-          aria-label="Search images"
+          aria-label={`Search ${word.many}`}
           placeholder="Search by name or alt text…"
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -68,8 +112,8 @@ function PickerBody({
           <FileButton
             variant="secondary"
             multiple
-            accept={imageAccept}
-            inputLabel="Images to upload"
+            accept={mediaAcceptFor(kind)}
+            inputLabel={`${word.many[0]?.toUpperCase()}${word.many.slice(1)} to upload`}
             onFiles={uploads.add}
           >
             <Upload />
@@ -85,19 +129,19 @@ function PickerBody({
         ) : data.assets.length === 0 && uploads.pending.length === 0 ? (
           <EmptyState
             icon={<Images />}
-            title={q ? "No images match" : "No images yet"}
+            title={q ? `No ${word.many} match` : `No ${word.many} yet`}
             description={
               uploadsOff
                 ? "Uploads are off until media storage is set up: see Admin → Setup."
                 : q
-                  ? "Try another word, or upload the image."
-                  : "Drop an image here or upload one. It's sized for every screen."
+                  ? `Try another word, or upload ${word.one}.`
+                  : word.empty
             }
             className="border-0"
           />
         ) : (
           <ul
-            aria-label="Images"
+            aria-label={`${word.many[0]?.toUpperCase()}${word.many.slice(1)}`}
             className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1"
           >
             <PendingItems uploads={uploads} />
@@ -142,7 +186,7 @@ function PickerBody({
           Cancel
         </Button>
         <Button disabled={!chosen} onClick={() => chosen && onPick(chosen)}>
-          Use image
+          {word.use}
         </Button>
       </DialogFooter>
     </DropZone>
@@ -153,22 +197,26 @@ export function MediaPicker({
   open,
   onOpenChange,
   onPick,
+  kind = "image",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (asset: MediaAsset) => void;
+  /** What to choose: an image unless told. */
+  kind?: MediaKind;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(760px,calc(100%-32px))]">
         <div className="grid gap-1 pr-8">
-          <DialogTitle>Choose an image</DialogTitle>
+          <DialogTitle>Choose {words[kind].one}</DialogTitle>
           <DialogDescription>
             From the media library, or upload a new one.
           </DialogDescription>
         </div>
         {open && (
           <PickerBody
+            kind={kind}
             onPick={(asset) => {
               onPick(asset);
               onOpenChange(false);
