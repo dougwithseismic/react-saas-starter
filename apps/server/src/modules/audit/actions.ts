@@ -275,6 +275,12 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/redirect-rules",
     action: "site.redirect_added",
   },
+  // The cookie banner (PRD 80, part D).
+  {
+    method: "PUT",
+    path: "/api/admin/site/consent",
+    action: "site.consent_updated",
+  },
   {
     method: "POST",
     path: "/api/admin/site/redirect-rules/import",

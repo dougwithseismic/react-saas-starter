@@ -203,6 +203,7 @@ import {
   onTwoFactorRequired,
 } from "../lib/auth-client";
 import { onRemoteAuthChange } from "../lib/auth-events";
+import { useConsent } from "../lib/consent";
 import { routeHead } from "../lib/head";
 import { queryClient } from "../lib/query-client";
 import { isBrowser, siteOrigin, useHydrated } from "../lib/ssr";
@@ -220,17 +221,22 @@ function Root() {
   useEffect(() => {
     if (session.isSuccess) analytics.identify(session.data?.user.id ?? null);
   }, [session.isSuccess, session.data?.user.id]);
+  // With the cookie banner on opt-in, the page counts once the visitor
+  // says yes (PRD 80, part D).
+  const tracked = useConsent().allowed;
   useEffect(() => {
-    if (!session.isSuccess || lastPage.current === pathname) return;
+    if (!session.isSuccess || !tracked || lastPage.current === pathname) return;
     lastPage.current = pathname;
     const path = analyticsPath(pathname);
     analytics.track("page_viewed", { path });
-  }, [pathname, session.isSuccess]);
+  }, [pathname, session.isSuccess, tracked]);
   // Engagement counts only for a page view that was recorded.
   useEffect(
     () =>
-      session.isSuccess ? watchEngagement(analyticsPath(pathname)) : undefined,
-    [pathname, session.isSuccess],
+      session.isSuccess && tracked
+        ? watchEngagement(analyticsPath(pathname))
+        : undefined,
+    [pathname, session.isSuccess, tracked],
   );
   const theme = useUiStore((state) => state.theme);
   useEffect(() => {

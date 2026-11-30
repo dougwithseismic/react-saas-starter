@@ -18,6 +18,7 @@ import {
   pageTranslationSchema,
   setupChecklistSchema,
   siteCodeSchema,
+  siteConsentSchema,
   siteCountrySchema,
   siteLanguagesSchema,
   siteRedirectListSchema,
@@ -233,6 +234,12 @@ export const redirectsOptions = queryOptions({
 export const siteCodeOptions = queryOptions({
   queryKey: [...siteKey, "code"],
   queryFn: ({ signal }) => api("/api/admin/site/code", siteCodeSchema, signal),
+});
+/** The cookie banner (PRD 80, part D). */
+export const siteConsentOptions = queryOptions({
+  queryKey: [...siteKey, "consent"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/consent", siteConsentSchema, signal),
 });
 /** Redirects admins added (PRD 80). */
 export const redirectRulesOptions = queryOptions({

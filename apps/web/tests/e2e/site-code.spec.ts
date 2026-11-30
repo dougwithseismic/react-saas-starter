@@ -20,6 +20,10 @@ test("site code runs once, each page's own head code swaps as the visitor moves,
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
+  // The dev server's pages carry no consent tag; the server says it's off.
+  await page.route("**/api/site/consent", (route) =>
+    route.fulfill({ json: { mode: "off", regional: false, required: false } }),
+  );
   await page.route(
     (url) => url.pathname === "/api/pages",
     (route) => {

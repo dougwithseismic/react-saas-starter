@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+### A cookie banner that asks before tracking (PRD 80, part D) · New
+- Choose a notice that tells visitors you use cookies, or Ask first: nothing is tracked, no A/B
+  test counts them and none of your custom code runs until they accept. Declining is one click,
+  just like accepting.
+- Show it only where the law expects it (the EU, the EEA, the UK and Switzerland), using your
+  host's country header. Visitors whose country isn't known are asked.
+- Write your own wording, link your cookie policy and see a live preview as you type. A
+  "Cookie settings" link anywhere on your site lets visitors change their answer; declining
+  after accepting stops analytics and your custom code straight away.
+- The banner uses your site's own type and buttons, sits in the corner and never covers the page.
+- Try it: Admin → Site settings → Cookie banner. Guide: /docs/cookie-banner
+
 ### Put a page behind a password (PRD 80) · New
 - Share a page with only the people you give the password to: a board pack, a client proposal,
   a launch page before the launch. Turn it on in the page's settings, under Password.

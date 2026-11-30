@@ -227,6 +227,7 @@ export function createApp(
         ...saved.code,
         favicon: saved.favicon,
         appIcon: saved.appIcon,
+        consent: saved.consent,
       })),
     // Signed out on purpose: a rendered page never holds anyone's data.
     fetchApi: (path) =>

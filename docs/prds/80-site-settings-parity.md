@@ -202,3 +202,36 @@ Production (2026-11-30): live as 0dcb75a (PR #63); 50 migrations applied and `pa
 exists. `/api/pages` answers 200, `POST /api/pages/unlock` on a page with no password answers 400
 with "That password isn't right", and the editor's password strings ship in the editor chunk. No
 page in production has a password yet.
+
+### Part D: cookie consent (built 2026-11-30)
+
+- Settings: `site_settings.consent` (jsonb: `mode` off | notice | opt-in, `regional`, `text` up
+  to 300, `policyUrl` a site path or https). Admin → Site settings → Cookie banner with three
+  mode cards, "Only where the law expects it", the text, the policy link and a live preview of
+  the banner in the site's styles. `GET/PUT /api/admin/site/consent`, audited as
+  `site.consent_updated`.
+- Server: `consentGate` runs on every `/api/*` request and sets `untracked` when an opt-in
+  visitor hasn't said yes (regional: asked in `consentCountries`, and when the country isn't
+  known). `ensureVisitor` then gives no id and sets no `exp_vid`, and an `exp_vid` kept from
+  before is taken out of the request and deleted. `GET /api/site/consent` gives the mode and
+  whether this visitor is asked; `POST` keeps the answer (`yes`, `no`, or `seen` for a notice)
+  in `site_consent` for 180 days and a no deletes `exp_vid`.
+- HTML: `<meta name="site-consent">` on every composed page and the app shell, `off` included,
+  so a page without it is "not known" and allows nothing until the server answers. With opt-in
+  the custom code blocks are left out of the HTML (one HTML for everyone, cached) and added in
+  the browser after a yes.
+- Browser: `lib/consent.ts` (meta or server + cookie + the regional check) gates the analytics
+  singleton; PostHog loads on the first allowed event; `page_viewed` waits for `allowed`. A no
+  after a yes resets PostHog and opts it out, and reloads the page if site code ran. The banner
+  (`features/site/consent/banner.tsx`) sits bottom-left (a bar on phones), Accept and Decline the
+  same size, and a link to `#cookie-settings` reopens it with the current answer (Escape closes).
+
+Decisions:
+- Under opt-in, signed-in screens follow the answer from the site; someone who reaches the app
+  without seeing the banner isn't tracked in the browser. The banner shows only on site pages.
+- Only a yes is consent: a notice's OK is kept as `seen`, so a later switch to opt-in asks
+  again, and a no stands under a notice.
+- Not gated: real-user speed samples (path and timings, no visitor id without a yes), the
+  affiliate referral cookie (part of the program's terms) and the server's account events from
+  database hooks (`account.created`, `session.created`), which are about accounts, not visitors.
+- Events before a yes are dropped, not queued; the page the visitor accepts on counts once.

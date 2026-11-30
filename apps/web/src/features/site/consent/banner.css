@@ -1,0 +1,87 @@
+/*
+ * The cookie banner (PRD 80, part D): a card in the corner on wide screens,
+ * a bar across the bottom on phones. Dark, so it reads on any page.
+ */
+@layer components {
+  .site-consent-root {
+    position: fixed;
+    inset: auto 16px 16px;
+    z-index: 60;
+    display: flex;
+    justify-content: flex-start;
+    pointer-events: none;
+    background: transparent;
+  }
+  .site-consent {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 400px;
+    padding: 20px;
+    border-radius: 16px;
+    background: var(--neutral);
+    color: var(--off-white);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.2),
+      0 12px 40px rgb(0 0 0 / 0.25);
+    animation: site-consent-in 0.4s var(--ease-out-quad) both;
+  }
+  .site-consent-text {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: rgb(254 254 254 / 0.86);
+  }
+  .site-consent-policy {
+    color: var(--off-white);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+  .site-consent-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .site-consent-button {
+    flex: 1;
+    padding-inline: 16px;
+    cursor: pointer;
+  }
+  .site-consent-button:focus-visible,
+  .site-consent-policy:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .site-consent-button[data-variant="light"]:hover {
+    --btn-bg: var(--linen);
+    --btn-border: var(--linen);
+  }
+  .site-consent-button[data-variant="outline-light"]:hover {
+    --btn-bg: rgb(254 254 254 / 0.1);
+  }
+  .site-consent-kept {
+    margin: 12px 0 0;
+    font-size: 13px;
+    color: var(--light-text);
+  }
+  @keyframes site-consent-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site-consent {
+      animation: none;
+    }
+  }
+  @media (max-width: 479px) {
+    .site-consent-root {
+      inset: auto 8px 8px;
+    }
+    .site-consent {
+      max-width: none;
+      padding: 16px;
+    }
+  }
+}

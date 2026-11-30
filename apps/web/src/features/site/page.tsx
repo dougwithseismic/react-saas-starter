@@ -20,6 +20,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useConsent } from "../../lib/consent";
 import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
@@ -30,6 +31,7 @@ import {
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
 import { useSiteCode } from "./code";
+import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
@@ -116,8 +118,9 @@ export default function SiteView(): ReactNode {
     setSiteLanguage(translated && language ? language : null);
   }, [data, translated, language, setSiteLanguage]);
   useDocumentLanguage(language);
-  // The site's and the page's custom code (PRD 80).
-  useSiteCode(data?.code);
+  // The site's and the page's custom code (PRD 80), once the cookie banner
+  // allows it (part D).
+  useSiteCode(data?.code, useConsent().allowed);
   // Library images' sizes and placeholders, by id (PRD 75).
   const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
   if (!data) return <NoSite />;
@@ -177,6 +180,7 @@ export default function SiteView(): ReactNode {
   return (
     <>
       {editing && tools ? null : site}
+      {!editing && <ConsentBanner consent={data.site?.consent} />}
       {tools && (
         <Suspense fallback={null}>
           <LiveSite

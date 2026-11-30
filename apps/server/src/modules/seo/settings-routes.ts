@@ -6,6 +6,8 @@ import {
   type SiteCountry,
   siteCodeInputSchema,
   siteCodeSchema,
+  siteConsentInputSchema,
+  siteConsentSchema,
   siteCountryInputSchema,
   siteCountrySchema,
   siteLanguage,
@@ -54,6 +56,7 @@ export function siteSettingsRoutes(
     languages: _languages,
     countryHeader: _countryHeader,
     code: _code,
+    consent: _consent,
     ...saved
   }: StoredSettings) => ({
     ...saved,
@@ -72,6 +75,11 @@ export function siteSettingsRoutes(
   const code = (saved: StoredSettings) => ({
     ...saved.code,
     updatedAt: saved.updatedAt?.toISOString() ?? null,
+  });
+  const consent = (saved: StoredSettings) => ({
+    ...saved.consent,
+    updatedAt: saved.updatedAt?.toISOString() ?? null,
+    countryKnown: saved.countryHeader !== "",
   });
   // The header, and what the admin's own request carries, so the card can
   // say whether it works before any visitor is counted.
@@ -306,6 +314,52 @@ export function siteSettingsRoutes(
         c.json(
           code(
             await settings.saveCode(
+              c.get("session").user.id,
+              c.req.valid("json"),
+            ),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/site/consent",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The site's cookie banner (PRD 80, part D): off, a notice, or opt-in, which holds back analytics, A/B tests and custom code until the visitor agrees",
+            content: json(siteConsentSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(consent(await settings.current()), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/site/consent",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(siteConsentInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Saves the cookie banner. Live pages show it at once; visitors who already answered keep their answer.",
+            content: json(siteConsentSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          consent(
+            await settings.saveConsent(
               c.get("session").user.id,
               c.req.valid("json"),
             ),

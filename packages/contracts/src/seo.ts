@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { plans, priceParts } from "./billing.js";
+import { siteConsentInputSchema } from "./consent.js";
 import { livePlanProps } from "./plan-facts.js";
 import { homeSlug, notFoundSlug, pagePath } from "./site.js";
 
@@ -142,6 +143,8 @@ export const publicSiteSchema = z.object({
   name: z.string(),
   shareImage: z.string(),
   googleVerification: z.string(),
+  // The cookie banner (PRD 80, part D), when it's on.
+  consent: siteConsentInputSchema.optional(),
 });
 export type PublicSite = z.infer<typeof publicSiteSchema>;
 
