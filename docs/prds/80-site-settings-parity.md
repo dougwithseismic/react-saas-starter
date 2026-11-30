@@ -238,3 +238,8 @@ Decisions:
   affiliate referral cookie (part of the program's terms) and the server's account events from
   database hooks (`account.created`, `session.created`), which are about accounts, not visitors.
 - Events before a yes are dropped, not queued; the page the visitor accepts on counts once.
+
+Production (2026-11-30): live as 1546bb8 (PR #64); 51 migrations applied and
+`site_settings.consent` is jsonb. No banner is set yet, so `GET /api/site/consent` answers
+`{"mode":"off","regional":false,"required":false}` and pages carry
+`<meta name="site-consent" content="off">`; the Cookie banner card shows in the admin.
