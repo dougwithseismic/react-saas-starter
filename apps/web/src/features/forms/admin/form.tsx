@@ -2,17 +2,22 @@
  * A form's page (PRD 73): Build, Settings, Connect, Submissions and Results under one
  * header that names the form, says whether every change is saved, and
  * publishes the draft. Edits save themselves; visitors keep the published
- * version until Publish. ⌘Z and ⇧⌘Z undo and redo while building. Build's
- * Screens switcher opens the Thank you, Error and Closed screens in the
- * page editor (PRD 87, part A); they save and publish with the draft.
+ * version until Publish. Build opens the form in the page editor's canvas
+ * (PRD 87, part B), with its own undo; its Screens switcher opens the Thank
+ * you, Error and Closed screens there too (part A). The layout, the screens
+ * and the definition save and publish together.
  */
 import {
   type FormDefinition,
   type FormDetail,
+  type FormLayout,
   type FormScreenKind,
   type FormScreens,
+  formLayoutIssues,
+  formLayoutSchema,
   formScreenSchema,
   isReadOnly,
+  layoutFromDefinition,
   type PageContent,
 } from "@repo/contracts";
 import {
@@ -45,10 +50,8 @@ import {
   Lock,
   LockOpen,
   MoreHorizontal,
-  Redo2,
   Trash2,
   TriangleAlert,
-  Undo2,
   Upload,
 } from "lucide-react";
 import {
@@ -57,17 +60,15 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
 } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { sessionOptions } from "../../auth/queries";
-import { isTyping } from "../../editor/autosave";
 import { formOptions } from "../api";
 import { type FormTab, formTabs } from "../search";
 import { useFormActions } from "./actions";
-import { Builder, type Selection } from "./builder";
+import type { CanvasRequest } from "./canvas";
 import { ConnectTab } from "./connect";
 import { draftProblems } from "./draft";
 import { DeleteFormDialog, FormStatusBadge } from "./list";
@@ -77,7 +78,9 @@ import { type BuildScreen, ScreenSwitcher } from "./screen-switcher";
 import { FormSettingsTab } from "./settings";
 import { Submissions } from "./submissions";
 
-// The screen editor brings the page editor, so it loads when first opened.
+// The canvas and the screen editor bring the page editor, so they load
+// when first opened.
+const FormCanvas = lazy(() => import("./canvas"));
 const ScreenEditor = lazy(() => import("./screens"));
 
 const tabLabels: Record<FormTab, string> = {
@@ -88,46 +91,22 @@ const tabLabels: Record<FormTab, string> = {
   results: "Results",
 };
 
-/** Undo and redo over the draft; typing into one field counts as one step. */
-function useHistory(initial: FormDefinition) {
-  const present = useRef(initial);
-  const past = useRef<FormDefinition[]>([]);
-  const future = useRef<FormDefinition[]>([]);
-  const last = useRef<{ key?: string; at: number }>({ at: 0 });
-  const [, render] = useReducer((count: number) => count + 1, 0);
-  const set = useCallback((next: FormDefinition, coalesce?: string) => {
-    const now = Date.now();
-    const merge =
-      coalesce && last.current.key === coalesce && now - last.current.at < 1000;
-    if (!merge) past.current = [...past.current.slice(-99), present.current];
-    last.current = { key: coalesce, at: now };
-    future.current = [];
-    present.current = next;
-    render();
-  }, []);
-  const move = useCallback((direction: "undo" | "redo") => {
-    const from = direction === "undo" ? past : future;
-    const to = direction === "undo" ? future : past;
-    const target = from.current.at(-1);
-    if (!target) return null;
-    from.current = from.current.slice(0, -1);
-    to.current = [...to.current, present.current];
-    present.current = target;
-    last.current = { at: 0 };
-    render();
-    return target;
-  }, []);
-  const undo = useCallback(() => move("undo"), [move]);
-  const redo = useCallback(() => move("redo"), [move]);
-  return {
-    present: present.current,
-    set,
-    undo,
-    redo,
-    canUndo: past.current.length > 0,
-    canRedo: future.current.length > 0,
-  };
+/** The same JSON, whatever order its keys were written in. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [
+          key,
+          canonical((value as Record<string, unknown>)[key]),
+        ]),
+    );
+  return value;
 }
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
 function SaveState({
   state,
@@ -231,9 +210,17 @@ function FormEditor({ form }: { form: FormDetail }) {
   const tab = search.tab ?? "build";
   // On Build: the fields, or one of the screens shown instead of them.
   const screen = tab === "build" ? search.screen : undefined;
-  const { save, flush, state, error } = useFormSave(form);
-  const history = useHistory(form.draft);
-  const draft = history.present;
+  const { save, flush, run, state, error } = useFormSave(form);
+  const [draft, setDraft] = useState(form.draft);
+  // The Form screen's layout as last derived (PRD 87, part B): none until
+  // the canvas changes something, which draws the definition.
+  const [layout, setLayout] = useState<FormLayout | null>(form.layout);
+  // A good layout the canvas made while the draft had a problem, so not
+  // sent yet: it goes with the next draft that saves, from the canvas or
+  // the Settings tab.
+  const unsent = useRef<FormLayout | null>(null);
+  // Why the canvas's latest layout can't be saved, if it can't.
+  const [layoutProblem, setLayoutProblem] = useState<string>();
   const [screens, setScreens] = useState<FormScreens>(form.screens);
   const screensNow = useRef(form.screens);
   // A screen edit not saved yet: Publish must offer it.
@@ -243,7 +230,7 @@ function FormEditor({ form }: { form: FormDetail }) {
   }, [state]);
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
-  const [selection, setSelection] = useState<Selection>(null);
+  const [request, setRequest] = useState<CanvasRequest | null>(null);
   const [deleting, setDeleting] = useState(false);
   const problems = useMemo(() => draftProblems(draft), [draft]);
   const { act } = useFormActions({
@@ -255,16 +242,39 @@ function FormEditor({ form }: { form: FormDetail }) {
       }),
   });
 
+  // Settings change the draft, and send the canvas's last good layout if
+  // it's waiting; otherwise the stored layout stays, in step on read.
   const change = useCallback(
-    (next: FormDefinition, coalesce?: string) => {
-      history.set(next, coalesce);
-      if (!draftProblems(next).length) save({ draft: next });
+    (next: FormDefinition) => {
+      setDraft(next);
+      if (draftProblems(next).length) return;
+      const waiting = unsent.current;
+      if (waiting && !formLayoutIssues(waiting, next).length) {
+        unsent.current = null;
+        save({ draft: next, layout: waiting });
+      } else save({ draft: next });
     },
-    [history.set, save],
+    [save],
   );
-  const restore = useCallback(
-    (target: FormDefinition | null) => {
-      if (target && !draftProblems(target).length) save({ draft: target });
+  // The canvas hands up the definition and layout its tree gives. A
+  // layout the server would refuse (too many blocks, a link it can't
+  // take) isn't sent: the canvas says why, and the last good one stays.
+  const changeCanvas = useCallback(
+    (next: FormDefinition, nextLayout: FormLayout) => {
+      setDraft(next);
+      const check = formLayoutSchema.safeParse(nextLayout);
+      const problem = check.success
+        ? formLayoutIssues(check.data, next)[0]
+        : check.error.issues[0]?.message;
+      setLayoutProblem(problem);
+      if (problem) return;
+      setLayout(nextLayout);
+      if (draftProblems(next).length) {
+        unsent.current = nextLayout;
+        return;
+      }
+      unsent.current = null;
+      save({ draft: next, layout: nextLayout });
     },
     [save],
   );
@@ -303,7 +313,13 @@ function FormEditor({ form }: { form: FormDetail }) {
     },
     [putScreens],
   );
-  // Each screen's editor stays open once opened, keeping its undo history.
+  // The canvas stays open once opened, keeping its undo history, and so
+  // does each screen's editor.
+  const building = tab === "build" && !screen;
+  const [canvasOpened, setCanvasOpened] = useState(building);
+  useEffect(() => {
+    if (building) setCanvasOpened(true);
+  }, [building]);
   const [opened, setOpened] = useState<FormScreenKind[]>([]);
   const editors =
     screen && !opened.includes(screen) ? [...opened, screen] : opened;
@@ -319,48 +335,56 @@ function FormEditor({ form }: { form: FormDetail }) {
       }),
     });
 
-  // ⌘Z / ⇧⌘Z, except while typing (inputs keep their own undo). A screen's
-  // editor has its own history.
-  useEffect(() => {
-    if (tab !== "build" || screen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z")
-        return;
-      if (isTyping(event.target)) return;
-      event.preventDefault();
-      restore(event.shiftKey ? history.redo() : history.undo());
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [tab, screen, history.undo, history.redo, restore]);
-
-  // Compared on draft changes only, not on every render. Screens compare as
-  // the server stored them (Postgres orders their keys), and one still
-  // saving counts as a change.
+  // Compared on draft changes only, not on every render, whatever order
+  // keys come in (Postgres orders them). Screens compare as the server
+  // stored them, and one still saving counts as a change. No layout reads
+  // as the plain one its definition gives, as on the server.
   const changed = useMemo(
     () =>
       !form.published ||
-      JSON.stringify(draft) !== JSON.stringify(form.published) ||
+      !same(draft, form.published) ||
       JSON.stringify(form.screens) !==
         JSON.stringify(form.publishedScreens ?? {}) ||
+      screensDirty ||
+      !same(
+        layout ?? layoutFromDefinition(draft),
+        form.publishedLayout ?? layoutFromDefinition(form.published),
+      ),
+    [
+      draft,
+      layout,
+      form.published,
+      form.publishedLayout,
+      form.screens,
+      form.publishedScreens,
       screensDirty,
-    [draft, form.published, form.screens, form.publishedScreens, screensDirty],
+    ],
   );
   // A change that didn't save would publish the version before it.
   const unsaved =
-    state === "failed" || Object.values(screenProblems).some(Boolean);
-  const publishable = !problems.length && state !== "conflict" && !unsaved;
-  const publish = async () => {
-    if (!(await flush())) return;
-    act.mutate({ id: form.id, action: "publish" });
-  };
+    state === "failed" ||
+    Object.values(screenProblems).some(Boolean) ||
+    Boolean(layoutProblem);
+  // A layout that can't be read would go live as the fields alone.
+  const lostLayout = Boolean(form.unreadableLayout);
+  const publishable =
+    !problems.length && state !== "conflict" && !unsaved && !lostLayout;
+  // Publish, close and reopen go in turn with the saves.
+  const perform = (action: "publish" | "close" | "reopen") =>
+    void run(() => act.mutateAsync({ id: form.id, action }), {
+      needsSaved: action === "publish",
+    });
   const firstProblem = () => {
     const problem = problems[0];
     if (!problem) return;
-    if (tab !== "build" && (problem.fieldId || problem.stepId))
-      void navigate({ search: (prev) => ({ ...prev, tab: undefined }) });
-    if (problem.fieldId) setSelection({ kind: "field", id: problem.fieldId });
-    else if (problem.stepId) setSelection({ kind: "step", id: problem.stepId });
+    if (!building && (problem.fieldId || problem.stepId))
+      void navigate({
+        search: (prev) => ({ ...prev, tab: undefined, screen: undefined }),
+      });
+    if (problem.fieldId)
+      setRequest({ kind: "field", id: problem.fieldId, at: Date.now() });
+    else if (problem.stepId)
+      setRequest({ kind: "step", id: problem.stepId, at: Date.now() });
     else void navigate({ search: (prev) => ({ ...prev, tab: "settings" }) });
   };
   // The first page with an address: an overlay (PRD 79, part C) has none.
@@ -406,32 +430,6 @@ function FormEditor({ form }: { form: FormDetail }) {
             onProblem={firstProblem}
           />
         </span>
-        {tab === "build" && !screen && (
-          <>
-            <Tooltip content="Undo (⌘Z)">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Undo"
-                disabled={!history.canUndo}
-                onClick={() => restore(history.undo())}
-              >
-                <Undo2 />
-              </Button>
-            </Tooltip>
-            <Tooltip content="Redo (⇧⌘Z)">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Redo"
-                disabled={!history.canRedo}
-                onClick={() => restore(history.redo())}
-              >
-                <Redo2 />
-              </Button>
-            </Tooltip>
-          </>
-        )}
         {page && (
           <Tooltip content={`Open ${page.path}`}>
             <Button
@@ -463,17 +461,13 @@ function FormEditor({ form }: { form: FormDetail }) {
               Duplicate
             </DropdownMenuItem>
             {form.status === "live" && (
-              <DropdownMenuItem
-                onSelect={() => act.mutate({ id: form.id, action: "close" })}
-              >
+              <DropdownMenuItem onSelect={() => perform("close")}>
                 <Lock />
                 Close form
               </DropdownMenuItem>
             )}
             {form.status === "closed" && (
-              <DropdownMenuItem
-                onSelect={() => act.mutate({ id: form.id, action: "reopen" })}
-              >
+              <DropdownMenuItem onSelect={() => perform("reopen")}>
                 <LockOpen />
                 Reopen form
               </DropdownMenuItem>
@@ -499,11 +493,13 @@ function FormEditor({ form }: { form: FormDetail }) {
               ? "Fix the problems first"
               : unsaved
                 ? "Your last change isn't saved. Fix it or undo it, then publish."
-                : !changed && form.status !== "draft"
-                  ? "Visitors already see this version"
-                  : undefined
+                : lostLayout
+                  ? "This form's layout can't be read. Start a new one in Build, then publish."
+                  : !changed && form.status !== "draft"
+                    ? "Visitors already see this version"
+                    : undefined
           }
-          onClick={() => void publish()}
+          onClick={() => perform("publish")}
         >
           {act.isPending && act.variables?.action === "publish" ? (
             <Spinner className="size-3" />
@@ -535,17 +531,23 @@ function FormEditor({ form }: { form: FormDetail }) {
           </Link>
         ))}
       </nav>
-      {tab === "build" && !screen && (
-        <Builder
-          definition={draft}
-          onChange={change}
-          problems={problems}
-          keyFollowsLabel={!form.published}
-          selection={selection}
-          onSelect={setSelection}
-          screens={screens}
-          switcher={<ScreenSwitcher value="form" onChange={pick} />}
-        />
+      {canvasOpened && (
+        <Suspense fallback={building ? <Loading /> : null}>
+          <FormCanvas
+            active={building}
+            definition={draft}
+            layout={form.layout}
+            unreadable={Boolean(form.unreadableLayout)}
+            problems={problems}
+            problem={layoutProblem}
+            keyFollowsLabel={!form.published}
+            readOnly={readOnly}
+            screens={screens}
+            switcher={<ScreenSwitcher value="form" onChange={pick} />}
+            request={request}
+            onChange={changeCanvas}
+          />
+        </Suspense>
       )}
       {editors.length > 0 && (
         <Suspense fallback={screen ? <Loading /> : null}>
@@ -595,7 +597,17 @@ function FormEditor({ form }: { form: FormDetail }) {
 export default function FormPage() {
   const { formId } = useParams({ from: "/admin/forms/$formId" });
   const query = useQuery(formOptions(formId));
-  if (query.isPending) return <Loading />;
+  // The builder opens on a fresh copy: a cached one gone stale waits for
+  // its refetch, since a newer version arriving once it's open stops
+  // saving (someone else changed the form). Once open, it stays.
+  const opened = useRef<string | null>(null);
+  if (
+    query.data &&
+    (!query.isStale || query.isFetchedAfterMount || !query.isFetching)
+  )
+    opened.current = formId;
+  if (query.isPending || (query.data && opened.current !== formId))
+    return <Loading />;
   if (query.isError || !query.data)
     return (
       <div className="p-5">

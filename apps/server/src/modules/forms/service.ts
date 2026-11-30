@@ -5,6 +5,7 @@ import {
   type FormCreate,
   type FormDefinition,
   type FormDetail,
+  type FormLayout,
   type FormResults,
   type FormScreenKind,
   type FormScreens,
@@ -17,13 +18,17 @@ import {
   formatFormValue,
   formDefinitionSchema,
   formFields,
+  formLayoutIssues,
+  formLayoutSchema,
   formLimits,
   formScreenKinds,
   formScreenSchema,
   formTemplate,
   isContentField,
   isOverlaySlug,
+  layoutFromDefinition,
   type PublicForm,
+  reconcileFormLayout,
   type Submission,
   type SubmissionBulk,
   type SubmissionContext,
@@ -132,6 +137,77 @@ function unreadableScreens(value: unknown): FormScreenKind[] {
   );
 }
 
+/**
+ * A stored layout (PRD 87, part B), read once: checked, and brought in
+ * line with its definition, so a definition an agent or the API wrote
+ * alone shows its new fields, drops its gone ones and keeps the blocks
+ * around them. No layout, or one this version can't read (`unreadable`),
+ * gives null: the form then shows its fields as the definition lists them.
+ */
+function readLayout(
+  value: unknown,
+  definition: FormDefinition,
+): { layout: FormLayout | null; unreadable: boolean } {
+  if (value === null || value === undefined)
+    return { layout: null, unreadable: false };
+  const parsed = formLayoutSchema.safeParse(value);
+  return parsed.success
+    ? {
+        layout: reconcileFormLayout(parsed.data, definition),
+        unreadable: false,
+      }
+    : { layout: null, unreadable: true };
+}
+const layoutOf = (value: unknown, definition: FormDefinition) =>
+  readLayout(value, definition).layout;
+
+/** The same JSON, whatever order its keys were written in. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [
+          key,
+          canonical((value as Record<string, unknown>)[key]),
+        ]),
+    );
+  return value;
+}
+
+/**
+ * Whether two read layouts differ. No layout reads as the plain one its
+ * definition gives, so opening a form in the builder and saving nothing
+ * new isn't a change.
+ */
+const layoutsDiffer = (
+  draft: FormLayout | null,
+  draftDefinition: FormDefinition,
+  live: FormLayout | null,
+  liveDefinition: FormDefinition,
+) =>
+  JSON.stringify(canonical(draft ?? layoutFromDefinition(draftDefinition))) !==
+  JSON.stringify(canonical(live ?? layoutFromDefinition(liveDefinition)));
+
+/**
+ * For the forms list: whether the draft's layout differs from the live
+ * one. Publishing stores the same layout in both, so until the next
+ * layout save they're the same JSON and neither is read.
+ */
+function layoutChanged(form: typeof forms.$inferSelect) {
+  if (sameDefinition(form.layout ?? null, form.publishedLayout ?? null))
+    return false;
+  const draft = definitionOf(form.draft);
+  const live = form.published ? definitionOf(form.published) : draft;
+  return layoutsDiffer(
+    layoutOf(form.layout, draft),
+    draft,
+    layoutOf(form.publishedLayout, live),
+    live,
+  );
+}
+
 /** What the inbox works against: the live form, else the draft. */
 export const liveDefinition = (form: { published: unknown; draft: unknown }) =>
   definitionOf(form.published ?? form.draft);
@@ -204,6 +280,7 @@ export function createForms(
     draft: Record<string, unknown>,
     actorId: string | null,
     screens: Record<string, unknown> = {},
+    layout: (typeof forms.$inferInsert)["layout"] = null,
   ) {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -215,6 +292,7 @@ export function createForms(
             slug: await uniqueSlug(slugFrom),
             draft,
             screens,
+            layout,
             createdBy: actorId,
           })
           .returning();
@@ -293,6 +371,8 @@ export function createForms(
   function summary(
     form: typeof forms.$inferSelect,
     tally?: { total: number; fresh: number; last: Date | string | null },
+    /** Whether the layout changed, when the caller has read it already. */
+    layoutMoved?: boolean,
   ): FormSummary {
     const last = tally?.last ? new Date(tally.last) : null;
     return {
@@ -303,7 +383,8 @@ export function createForms(
       unpublished:
         !form.published ||
         !sameDefinition(form.draft, form.published) ||
-        !sameDefinition(form.screens ?? {}, form.publishedScreens ?? {}),
+        !sameDefinition(form.screens ?? {}, form.publishedScreens ?? {}) ||
+        (layoutMoved ?? layoutChanged(form)),
       submissions: Number(tally?.total ?? 0),
       newSubmissions: Number(tally?.fresh ?? 0),
       lastSubmissionAt: iso(last),
@@ -312,7 +393,14 @@ export function createForms(
     };
   }
 
-  async function detail(form: typeof forms.$inferSelect): Promise<FormDetail> {
+  /**
+   * A form as its page shows it. `saved` is the layout just stored with
+   * it, checked and in line already, so it isn't read again.
+   */
+  async function detail(
+    form: typeof forms.$inferSelect,
+    saved?: FormLayout,
+  ): Promise<FormDetail> {
     // Pages whose draft or live content has a Form block showing this form.
     // jsonb prints as `"key": "value"`, with a space after the colon.
     const needle = `%"formId": "${form.id}"%`;
@@ -330,10 +418,25 @@ export function createForms(
         )
         .limit(20),
     ]);
+    const draft = definitionOf(form.draft);
+    const published = form.published ? definitionOf(form.published) : null;
+    // Each layout is read once (PRD 87, part B).
+    const { layout, unreadable } = saved
+      ? { layout: saved, unreadable: false }
+      : readLayout(form.layout, draft);
+    const publishedLayout = published
+      ? layoutOf(form.publishedLayout, published)
+      : null;
     return {
-      ...summary(form, tallies.get(form.id)),
-      draft: definitionOf(form.draft),
-      published: form.published ? definitionOf(form.published) : null,
+      ...summary(
+        form,
+        tallies.get(form.id),
+        published
+          ? layoutsDiffer(layout, draft, publishedLayout, published)
+          : true,
+      ),
+      draft,
+      published,
       screens: screensOf(form.screens),
       ...(unreadableScreens(form.screens).length
         ? { unreadableScreens: unreadableScreens(form.screens) }
@@ -341,6 +444,11 @@ export function createForms(
       publishedScreens: form.published
         ? screensOf(form.publishedScreens)
         : null,
+      // The Form screen's layout (PRD 87, part B), in line with its
+      // definition.
+      layout,
+      ...(unreadable ? { unreadableLayout: true } : {}),
+      publishedLayout,
       pages: pages.map((page) => ({
         id: page.id,
         title: page.title,
@@ -357,6 +465,8 @@ export function createForms(
   async function touch(
     id: string,
     values: Partial<typeof forms.$inferInsert>,
+    /** The draft layout stored with `values`, read already. */
+    saved?: FormLayout,
   ): Promise<FormDetail> {
     const [updated] = await db
       .update(forms)
@@ -364,7 +474,7 @@ export function createForms(
       .where(eq(forms.id, id))
       .returning();
     if (!updated) throw new FormError(404, "Form not found");
-    return detail(updated);
+    return detail(updated, saved);
   }
 
   /** Visitors' answers that count towards the daily cap, in the last day. */
@@ -668,6 +778,28 @@ export function createForms(
       if (input.name) values.name = input.name;
       if (input.draft) values.draft = input.draft;
       if (input.screens) values.screens = input.screens;
+      // A layout saved with the definition (PRD 87, part B) names its
+      // steps and fields, and is checked again once in line with it,
+      // before it's stored. A definition written alone (an agent, the
+      // API) leaves the stored layout as it is: reads, Publish and the
+      // live form bring it in line, so nothing between the fields is lost
+      // to a write, and putting the old ids back puts every block back.
+      let saved: FormLayout | undefined;
+      if (input.layout) {
+        const definition = input.draft ?? definitionOf(form.draft);
+        const issues = formLayoutIssues(input.layout, definition);
+        if (issues.length > 0) throw new FormError(400, issues[0] as string);
+        const checked = formLayoutSchema.safeParse(
+          reconcileFormLayout(input.layout, definition),
+        );
+        if (!checked.success)
+          throw new FormError(
+            400,
+            checked.error.issues[0]?.message ?? "That layout can't be saved",
+          );
+        saved = checked.data;
+        values.layout = saved;
+      }
       if (input.slug && input.slug !== form.slug) {
         const [clash] = await db
           .select({ id: forms.id })
@@ -677,23 +809,41 @@ export function createForms(
         if (clash) throw new FormError(409, "Another form uses that slug");
         values.slug = input.slug;
       }
-      return touch(form.id, values);
+      return touch(form.id, values, saved);
     },
 
     async publish(id: string) {
       const form = await row(id);
       const draft = formDefinitionSchema.parse(form.draft);
       const screens = screensOf(form.screens);
-      // A case study on a screen needs its client's yes, as on a page.
+      const { layout, unreadable } = readLayout(form.layout, draft);
+      // The fields alone would go live in its place: a layout this
+      // version can't read waits for Build to start a new one.
+      if (unreadable)
+        throw new FormError(
+          409,
+          "This form's layout can't be read, so publishing would lose it. Start a new layout in Build, then publish.",
+        );
+      // A case study on a screen, or between the fields, needs its
+      // client's yes, as on a page.
       for (const screen of Object.values(screens))
         assertStoriesApproved(screen);
-      return touch(form.id, {
-        published: draft,
-        // The screens go live with the definition (PRD 87, part A).
-        publishedScreens: screens,
-        publishedAt: now(),
-        status: form.status === "closed" ? "closed" : "live",
-      });
+      if (layout) assertStoriesApproved(layout);
+      return touch(
+        form.id,
+        {
+          published: draft,
+          // The screens and the layout go live with the definition (PRD
+          // 87). The draft keeps the layout that went live, in line, so
+          // the two match until the next change.
+          publishedScreens: screens,
+          ...(layout ? { layout } : {}),
+          publishedLayout: layout,
+          publishedAt: now(),
+          status: form.status === "closed" ? "closed" : "live",
+        },
+        layout ?? undefined,
+      );
     },
 
     async close(id: string) {
@@ -711,12 +861,19 @@ export function createForms(
     async duplicate(id: string, actorId: string | null) {
       const form = await row(id);
       const name = `${form.name} copy`.slice(0, 120);
+      // A layout this version can't read is copied as it is, for one
+      // that can.
+      const { layout, unreadable } = readLayout(
+        form.layout,
+        definitionOf(form.draft),
+      );
       return insertDraft(
         name,
         name,
         form.draft,
         actorId,
         screensOf(form.screens),
+        unreadable ? form.layout : layout,
       );
     },
 
@@ -776,6 +933,8 @@ export function createForms(
         definition,
         // Never the draft's: an unpublished screen stays unseen.
         screens: definition ? screensOf(form.publishedScreens) : {},
+        // The live layout (PRD 87, part B), in line with the live fields.
+        layout: definition ? layoutOf(form.publishedLayout, definition) : null,
         // Past the cap, answers would only be filed under Spam, so the
         // form shows its Closed screen instead (PRD 87, part A).
         full:

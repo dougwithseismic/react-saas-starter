@@ -50,9 +50,11 @@ export function useImageDrop(
     const placeFor = (id: string | null) => {
       const node = id ? query.getNodes()[id] : undefined;
       if (!id || !node || id === ROOT_NODE) {
-        // A form's screen keeps to its column: the image joins the last band.
+        // A form's screen keeps to its column, and its Form screen to its
+        // steps (PRD 87): the image joins the last band.
         const last = query.node(ROOT_NODE).get().data.nodes.at(-1);
-        if (screen && last && query.node(last).get().data.isCanvas)
+        const band = last ? query.node(last).get().data : undefined;
+        if ((screen || band?.name === "FormStep") && last && band?.isCanvas)
           return { parent: last, index: undefined, ownSection: false };
         return { parent: ROOT_NODE, index: undefined, ownSection: true };
       }

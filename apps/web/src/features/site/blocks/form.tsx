@@ -3,8 +3,8 @@
  * built in Admin → Forms, as a split band, a card, or plain for a narrow
  * place like an overlay (PRD 79, part C). Visitors get the
  * published version, with its designed Thank you, Error and Closed screens
- * (PRD 87, part A); the editor shows the draft, with a note when it
- * differs from what's live.
+ * (PRD 87, part A) and the blocks laid out between its fields (part B);
+ * the editor shows the draft, with a note when it differs from what's live.
  */
 import { useEditor } from "@craftjs/core";
 import { useQuery } from "@tanstack/react-query";
@@ -48,6 +48,7 @@ function LiveForm({
       turnstileSiteKey={data.turnstileSiteKey}
       closed={data.status === "closed" || data.full}
       screens={data.screens}
+      layout={data.layout}
       resolver={query.getOptions().resolver}
     />
   );
@@ -69,6 +70,8 @@ function DraftForm({
   tone: "light" | "dark";
 }) {
   const form = useQuery({ ...formOptions(formId), retry: false });
+  // The draft's layout draws with the page editor's blocks.
+  const { query } = useEditor();
   if (form.isPending) return <EditorNote>Loading the form…</EditorNote>;
   if (!form.data)
     return (
@@ -76,7 +79,7 @@ function DraftForm({
         This form was deleted. Choose another in the panel.
       </EditorNote>
     );
-  const { draft, status, unpublished } = form.data;
+  const { draft, layout, status, unpublished } = form.data;
   const note =
     status === "draft"
       ? "Not published yet: visitors won't see this form until you publish it."
@@ -93,6 +96,8 @@ function DraftForm({
         formId={formId}
         tone={tone}
         mode="editing"
+        layout={layout}
+        resolver={query.getOptions().resolver}
       />
       <a
         href={`/admin/forms/${encodeURIComponent(formId)}`}

@@ -181,3 +181,89 @@ null, default `{}`; `forms.published_screens` jsonb).
 - The Form state in the page editor: fields as blocks bound to the definition, any block between
   them, steps as containers, the outline as the layers panel and the inspector in the right
   panel, with the definition derived from the tree.
+
+### Part B: the Form screen built like a page (built 2026-11-30)
+
+Branch `autopilot/87b-form-canvas`, migration `0064_form-layout` (`forms.layout` and
+`forms.published_layout`, jsonb, null until a form is laid out).
+
+**What was built**
+
+- Contract `packages/contracts/src/form-layout.ts`: `formLayoutSchema` (the page content checks,
+  now shared through `contentTreeSchema` in `pages.ts`, plus `FormStep` and `FormField` blocks;
+  no Form, site parts or split tests, no overlay root, steps only at the top, fields only
+  directly in a step and holding nothing, ids only, nothing hidden, no site sections, at most
+  600 blocks around the fields),
+  `formLayoutIssues`, `layoutFromDefinition`, `reconcileFormLayout`, `inflateFormLayout`,
+  `deriveForm` and `layoutHasBlocks`. `formDetailSchema` gains `layout`, `publishedLayout` and
+  `unreadableLayout`, `formUpdateSchema` takes `layout`, and `publicFormSchema` gains `layout`.
+  `formDefinitionSchema` and `checkFormAnswers` are unchanged.
+- Server (`modules/forms/service.ts`): the layout saves with the draft (same `PATCH`, stale
+  check and `form.updated` audit) after `formLayoutIssues` checks it names only the draft's
+  steps and fields; a definition saved alone (the API, `draft_form`) leaves the stored layout
+  as it is, and reads, Publish, Duplicate and the public form reconcile it (a gone step's
+  blocks move to the step in its place). An unreadable layout is kept until replaced on
+  purpose, and Publish refuses it. A layout change counts
+  toward "Publish changes" (compared key-order-free, no layout reading as the plain one).
+  Publish copies it live and runs `assertStoriesApproved` on it. An unreadable stored layout is
+  reported, not served. Media "Used on", a page's media manifest and the overlays a page carries
+  include the forms' layouts.
+- Build → Form: `admin/canvas.tsx` (lazy) is the page editor's Craft.js surface with the form's
+  own blocks (`admin/blocks.tsx`): a root, a Step per step (progress, intro and inert buttons as
+  visitors see them, a label above when there are several) and a Field per field (drawn inert,
+  with its "Edit …" button for the keyboard). Layers (rooted at "Form"), Insert (the form's
+  field types and Step, then the page's column blocks), the Style panel, Desktop, Tablet and
+  Phone, light and dark, undo and redo, and Try it. The field and step inspectors are the
+  right panel for a selected Field or Step. Each edit derives `{ definition, layout }` from the
+  tree and autosaves both. The old outline builder is gone; `FieldInspector` and
+  `StepInspector` (`admin/inspector.tsx`) stand alone for editing fields from a sheet.
+- Shared editor pieces, small changes: `LayersTab` and `Breadcrumb` take a `rootLabel`; a block
+  can name its own layers (`LayerNamer` in `editor/icons.tsx`) and draw its own selection label
+  (`labelled`, read by `RenderNode`); an image dropped on the Form canvas joins the last step.
+- Site: `features/forms/layout.tsx` draws a layout read-only inside the renderer
+  (`FormRunContext`): only the step on show, each field as the renderer's own question, the
+  blocks in their places, server-rendered with their styles. A form with no layout, or one with
+  nothing between its fields, renders exactly as before.
+- Tests: server unit and integration (`form-layout.test.ts`), web SSR
+  (`ssr-form-layout.test.tsx`) and e2e (`form-canvas.spec.ts`, desktop and mobile).
+
+**Decisions**
+
+- The layout lives in its own columns next to the definition, which stays the one source of
+  what a form asks; the editor derives the definition from the tree, everything else writes the
+  definition and the layout follows. Steps and fields store only their ids.
+- Reconciling is one deterministic function used everywhere (read, save, render): the
+  definition wins, a new field appears right after the field before it in its step, fields fill
+  their step's field places in the definition's order so blocks between them stay put, and gone
+  steps and fields lose their blocks.
+- No data migration: a form gets its layout from its definition when first opened, and stores
+  it on the first edit. Opening a form and saving nothing new isn't a change to publish.
+- All steps show on the canvas, one under the other, so fields can be dragged between them;
+  on the site only the step on show draws, with the renderer's own progress, checks and rules.
+- A field can't sit inside another block (columns hold page blocks, not fields), so a field's
+  place and width keep working as the renderer's grid; blocks between fields take a full row.
+- Viewers get the canvas and the inspectors disabled, as with the screens.
+
+**Finished before shipping (review and polish)**
+
+- Inserting places by the selection: a field or block goes after the selected field or block
+  in its step, into a selected step, or at the end of the last step; a field opens its
+  settings with the label ready to type. Duplicating a field gives it a new id and key;
+  duplicating a step copies its fields and blocks with new ids.
+- ⌥↑ and ⌥↓ move across into the next or previous step at a step's edge, and move steps among
+  steps. Deleting the last step is refused with a note; a form keeps one step.
+- "Fix N problems" in the header selects the first field or step with one (opening the Form
+  screen if needed), puts the cursor in its setting, and a flagged field reads "Needs
+  attention" on the canvas. A layout the browser refuses says why above the canvas and isn't
+  sent; a 400 drops `layout` from the retried save, as with screens.
+- An empty step says how to fill it; a form with no questions says so in the right panel; the
+  right panel's help lists the keys.
+- Below 810px the panels open over the canvas from the toolbar, one at a time, selecting
+  something brings its settings, Esc closes them, and the canvas starts at the phone's width.
+  The panel toggles sit beside the Screens switcher so the toolbar wraps cleanly.
+- Try it hides the side panels and runs the layout as it stands (rules, checks, screens and
+  the send outcomes).
+- A selected step's own label turns into the selection label instead of a second one over it.
+- Insert's Content fields (Heading, Paragraph) note that they show and hide with rules, and
+  point to Basic → Heading or Text for styled words.
+- Long labels shorten in Layers; the canvas's Edit buttons name the field for screen readers.

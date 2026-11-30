@@ -5,14 +5,17 @@
  * same validator the server runs before Next or Send. A failed send keeps
  * every answer, and the server's messages land under their fields. After
  * sending, when sending fails and while it's closed, the form shows its
- * designed screens (PRD 87, part A).
+ * designed screens (PRD 87, part A). A form laid out in the builder (part
+ * B) draws each step from its layout, with the blocks between its fields;
+ * the steps, rules and checks still come from the definition.
  */
-import type { Resolver } from "@craftjs/core";
+import { Editor, Frame, type Resolver } from "@craftjs/core";
 import {
   checkFormAnswers,
   type FormAnswers,
   type FormDefinition,
   type FormField,
+  type FormLayout,
   type FormScreenAction,
   type FormScreens,
   type FormValue,
@@ -21,6 +24,8 @@ import {
   formVisibility,
   isContentField,
   isFilled,
+  layoutHasBlocks,
+  type PageContent,
   ratingRange,
 } from "@repo/contracts";
 import { useMutation } from "@tanstack/react-query";
@@ -42,8 +47,10 @@ import { Honeypot, Spinner } from "../audience/fields";
 import { ButtonArrow } from "../site/kit/glyph";
 import { prefersReducedMotion } from "../site/kit/motion";
 import { useOverlayForm } from "../site/overlays/context";
+import { upgradeContent } from "../site/primitives";
 import { clickIds, submitForm } from "./api";
 import { FileField, type FileItem } from "./file-field";
+import { FormRunContext, layoutResolver } from "./layout";
 import { FormScreen } from "./screen";
 import "./forms.css";
 
@@ -62,16 +69,18 @@ type Props = {
   /** The designed screens; a missing one shows its default. */
   screens?: FormScreens | null;
   /**
+   * The Form screen's layout (PRD 87, part B): each step drawn from it,
+   * with the blocks between the fields. Drawn with `resolver`; without a
+   * layout the fields show as the definition lists them.
+   */
+  layout?: FormLayout | null;
+  /**
    * The blocks screens are drawn with (the site's resolver). Needed
    * wherever the form can be sent or closed, so not when editing.
    */
   resolver?: Resolver;
   /** Preview only: a send fails, to show the Error screen. */
   failSends?: boolean;
-  /** Editing: the step on the canvas, the selected field and how to pick one. */
-  editStep?: string;
-  selected?: string | null;
-  onSelect?: (fieldId: string) => void;
 };
 
 export function FormRenderer({
@@ -82,11 +91,9 @@ export function FormRenderer({
   turnstileSiteKey,
   closed: closedProp = false,
   screens,
+  layout,
   resolver,
   failSends = false,
-  editStep,
-  selected,
-  onSelect,
 }: Props) {
   const id = useId();
   // In an overlay (PRD 79, part C), answers name it; its preview sends nothing.
@@ -169,29 +176,36 @@ export function FormRenderer({
     [definition, answers],
   );
   const editing = mode === "editing";
-  // The builder shows every step and field; rules only hide them for visitors.
-  const building = editing && Boolean(onSelect);
-  const steps = building
-    ? definition.steps
-    : definition.steps.filter((step) => visible.steps.has(step.id));
-  const index = building
-    ? Math.max(
-        steps.findIndex((item) => item.id === editStep),
-        0,
-      )
-    : Math.min(stepIndex, Math.max(steps.length - 1, 0));
+  const steps = definition.steps.filter((step) => visible.steps.has(step.id));
+  const index = Math.min(stepIndex, Math.max(steps.length - 1, 0));
   const step = steps[index];
   const last = index >= steps.length - 1;
 
-  // Focus follows the step: re-run when it changes, though it isn't read.
-  // A screen moves focus to its own heading.
+  // Focus follows the step to its first question (not the spam trap, which
+  // comes first): re-run when it changes, though it isn't read. A screen
+  // moves focus to its own heading.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per step
   useEffect(() => {
     if (!moved.current || screen) return;
     root.current
-      ?.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea")
+      ?.querySelector<HTMLElement>(
+        ".fm-cell input:not([type=hidden]), .fm-cell select, .fm-cell textarea",
+      )
       ?.focus({ preventScroll: true });
   }, [screen, index]);
+
+  // The layout's tree, drawn with the form's own steps and fields. One
+  // with nothing between the fields draws as the fields alone, the same.
+  const drawn = useMemo(
+    () =>
+      layout && resolver && layoutHasBlocks(layout)
+        ? {
+            data: JSON.stringify(upgradeContent(layout as PageContent)),
+            resolver: layoutResolver(resolver),
+          }
+        : null,
+    [layout, resolver],
+  );
 
   const mutation = useMutation({
     mutationFn: (turnstileToken: string | undefined) =>
@@ -422,6 +436,75 @@ export function FormRenderer({
   // Waiting on the check counts as sending.
   const pending = mutation.isPending || queued;
   const disabled = editing;
+  const fields = new Map(
+    definition.steps.flatMap((item) =>
+      item.fields.map((field) => [field.id, field] as const),
+    ),
+  );
+
+  /** A field's place: its question, or nothing while a rule hides it. */
+  function cell(fieldId: string) {
+    const field = fields.get(fieldId);
+    if (!field || field.type === "hidden" || !visible.fields.has(field.id))
+      return null;
+    return (
+      <div
+        key={field.id}
+        className={editing ? "fm-cell" : "fm-cell aud-in"}
+        data-width={fieldWidth(field)}
+        data-key={field.key}
+      >
+        <FieldInput
+          id={`${id}-${field.id}`}
+          field={field}
+          value={answers[field.key]}
+          error={errors[field.key]}
+          disabled={disabled}
+          readOnly={pending}
+          onChange={(value) => set(field.key, value)}
+          onBlur={() => blur(field)}
+          file={
+            field.type === "file"
+              ? {
+                  formId,
+                  mode,
+                  saved: uploads.current.get(field.key),
+                  onSave: (items) => uploads.current.set(field.key, items),
+                  onBusy: (on) => {
+                    setBusy((current) =>
+                      Boolean(current[field.key]) === on
+                        ? current
+                        : { ...current, [field.key]: on },
+                    );
+                    // A file on its way answers "Add a file".
+                    if (on && errors[field.key])
+                      setErrors(({ [field.key]: _gone, ...rest }) => rest);
+                  },
+                }
+              : undefined
+          }
+        />
+      </div>
+    );
+  }
+
+  /** A step on show: its title and description, then its blocks. */
+  function body(stepId: string, children: ReactNode) {
+    const shown = steps.find((item) => item.id === stepId);
+    if (!shown) return null;
+    return (
+      <div
+        key={shown.id}
+        className={moved.current ? "fm-step-in" : undefined}
+        data-direction={direction}
+      >
+        {steps.length > 1 && (
+          <StepIntro step={shown} progress={settings.progress} />
+        )}
+        <div className="fm-grid">{children}</div>
+      </div>
+    );
+  }
 
   return (
     <div ref={root} className="fm" data-tone={tone}>
@@ -434,102 +517,18 @@ export function FormRenderer({
       )}
       <form noValidate onSubmit={submit} className="relative">
         <Honeypot />
-        <div
-          key={step.id}
-          className={moved.current ? "fm-step-in" : undefined}
-          data-direction={direction}
-        >
-          {(step.title || step.description) && steps.length > 1 && (
-            <div className="mb-6 grid gap-2">
-              {step.title && settings.progress === "none" && (
-                <h3 className="t-h5" style={{ color: "var(--fm-ink)" }}>
-                  {step.title}
-                </h3>
-              )}
-              {step.description && (
-                <p className="t-body" style={{ color: "var(--fm-muted)" }}>
-                  {step.description}
-                </p>
-              )}
-            </div>
-          )}
-          <div className="fm-grid">
-            {building && step.fields.length === 0 && (
-              <p className="fm-cell fm-empty t-sm">
-                This step is empty. Add a field from the panel.
-              </p>
-            )}
-            {step.fields.map((field) =>
-              !building &&
-              (field.type === "hidden" ||
-                !visible.fields.has(field.id)) ? null : (
-                <div
-                  key={field.id}
-                  className={editing ? "fm-cell" : "fm-cell aud-in"}
-                  data-width={
-                    isContentField(field.type) || field.type === "hidden"
-                      ? "full"
-                      : (field.width ?? "full")
-                  }
-                  data-key={field.key}
-                  data-selected={building ? selected === field.id : undefined}
-                >
-                  {building && onSelect && (
-                    <button
-                      type="button"
-                      className="fm-pick"
-                      aria-label={`Edit ${field.label || field.key}`}
-                      aria-pressed={selected === field.id}
-                      onClick={() => onSelect(field.id)}
-                    />
-                  )}
-                  {building && (field.showIf || field.type === "hidden") && (
-                    <span className="fm-tag">
-                      {field.type === "hidden"
-                        ? `Hidden · ${field.param ? `?${field.param}=` : field.default || field.key}`
-                        : "Shown by a rule"}
-                    </span>
-                  )}
-                  {field.type === "hidden" ? null : (
-                    <FieldInput
-                      id={`${id}-${field.id}`}
-                      field={field}
-                      value={answers[field.key]}
-                      error={errors[field.key]}
-                      disabled={disabled}
-                      readOnly={pending}
-                      onChange={(value) => set(field.key, value)}
-                      onBlur={() => blur(field)}
-                      file={
-                        field.type === "file"
-                          ? {
-                              formId,
-                              mode,
-                              saved: uploads.current.get(field.key),
-                              onSave: (items) =>
-                                uploads.current.set(field.key, items),
-                              onBusy: (on) => {
-                                setBusy((current) =>
-                                  Boolean(current[field.key]) === on
-                                    ? current
-                                    : { ...current, [field.key]: on },
-                                );
-                                // A file on its way answers "Add a file".
-                                if (on && errors[field.key])
-                                  setErrors(
-                                    ({ [field.key]: _gone, ...rest }) => rest,
-                                  );
-                              },
-                            }
-                          : undefined
-                      }
-                    />
-                  )}
-                </div>
-              ),
-            )}
-          </div>
-        </div>
+        {drawn ? (
+          <FormRunContext.Provider value={{ stepId: step.id, cell, body }}>
+            <Editor key={drawn.data} resolver={drawn.resolver} enabled={false}>
+              <Frame data={drawn.data} />
+            </Editor>
+          </FormRunContext.Provider>
+        ) : (
+          body(
+            step.id,
+            step.fields.map((field) => cell(field.id)),
+          )
+        )}
         {last && turnstileSiteKey && live && (
           <Turnstile
             key={widget}
@@ -580,6 +579,78 @@ export function FormRenderer({
   );
 }
 
+/** How wide a field sits: content and hidden fields take the row. */
+export function fieldWidth(field: FormField) {
+  return isContentField(field.type) || field.type === "hidden"
+    ? "full"
+    : (field.width ?? "full");
+}
+
+/** The builder's note on a field visitors don't see as it is. */
+export function FieldTag({ field }: { field: FormField }) {
+  if (!field.showIf && field.type !== "hidden") return null;
+  return (
+    <span className="fm-tag">
+      {field.type === "hidden"
+        ? `Hidden · ${field.param ? `?${field.param}=` : field.default || field.key}`
+        : "Shown by a rule"}
+    </span>
+  );
+}
+
+/**
+ * A step's title and description above its fields, on a form of several
+ * steps. The title shows here only when there's no progress bar to name it.
+ */
+export function StepIntro({
+  step,
+  progress,
+}: {
+  step: { title?: string; description?: string };
+  progress: FormDefinition["settings"]["progress"];
+}) {
+  const title = step.title && progress === "none";
+  if (!title && !step.description) return null;
+  return (
+    <div className="mb-6 grid gap-2">
+      {title && (
+        <h3 className="t-h5" style={{ color: "var(--fm-ink)" }}>
+          {step.title}
+        </h3>
+      )}
+      {step.description && (
+        <p className="t-body" style={{ color: "var(--fm-muted)" }}>
+          {step.description}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const ignore = () => {};
+
+/** A field as visitors see it, inert: the builder's canvas. */
+export function FieldPreview({ field }: { field: FormField }) {
+  const id = useId();
+  if (field.type === "hidden") return null;
+  return (
+    <FieldInput
+      id={id}
+      field={field}
+      value={undefined}
+      disabled
+      readOnly={false}
+      onChange={ignore}
+      onBlur={ignore}
+      file={
+        field.type === "file"
+          ? { mode: "editing", onSave: ignore, onBusy: ignore }
+          : undefined
+      }
+    />
+  );
+}
+
 /** Answers a form starts with: hidden fields' fixed values. */
 function defaults(definition: FormDefinition): FormAnswers {
   const found: FormAnswers = {};
@@ -589,7 +660,7 @@ function defaults(definition: FormDefinition): FormAnswers {
   return found;
 }
 
-function Progress({
+export function Progress({
   kind,
   titles,
   index,

@@ -655,8 +655,9 @@ export function createMedia(db: Database, options: MediaOptions) {
         })
         .from(downloads)
         .where(or(has(downloads.url), has(downloads.description))),
-      // A form's questions, images and where it sends people after, and
-      // its designed screens (PRD 87, part A).
+      // A form's questions, images and where it sends people after, its
+      // designed screens (PRD 87, part A) and the blocks between its
+      // fields (part B).
       db
         .select({
           id: forms.id,
@@ -665,6 +666,8 @@ export function createMedia(db: Database, options: MediaOptions) {
           published: forms.published,
           screens: forms.screens,
           publishedScreens: forms.publishedScreens,
+          layout: forms.layout,
+          publishedLayout: forms.publishedLayout,
         })
         .from(forms)
         .where(
@@ -673,6 +676,8 @@ export function createMedia(db: Database, options: MediaOptions) {
             has(forms.published),
             has(forms.screens),
             has(forms.publishedScreens),
+            has(forms.layout),
+            has(forms.publishedLayout),
           ),
         ),
       db
@@ -773,13 +778,23 @@ export function createMedia(db: Database, options: MediaOptions) {
         edit: "/admin/audience",
       });
     for (const row of formRows)
-      add([row.draft, row.published, row.screens, row.publishedScreens], {
-        type: "form",
-        id: row.id,
-        title: `${row.name} (form)`,
-        path: "",
-        edit: `/admin/forms/${encodeURIComponent(row.id)}`,
-      });
+      add(
+        [
+          row.draft,
+          row.published,
+          row.screens,
+          row.publishedScreens,
+          row.layout,
+          row.publishedLayout,
+        ],
+        {
+          type: "form",
+          id: row.id,
+          title: `${row.name} (form)`,
+          path: "",
+          edit: `/admin/forms/${encodeURIComponent(row.id)}`,
+        },
+      );
     for (const row of authorRows)
       add([row.photoUrl, row.bio, row.links], {
         type: "author",
@@ -1338,8 +1353,8 @@ export function createMedia(db: Database, options: MediaOptions) {
               .where(eq(pages.slug, site.page.slug))
           : [],
       ]);
-      // Overlays' images too (PRD 79, part C), and the screens of the
-      // forms it shows (PRD 87, part A).
+      // Overlays' images too (PRD 79, part C), and the screens and the
+      // blocks between the fields of the forms it shows (PRD 87).
       const shown = [
         site.page,
         site.header,
@@ -1351,12 +1366,19 @@ export function createMedia(db: Database, options: MediaOptions) {
       const formIds = [...formIdsIn(shown)].slice(0, 20);
       const screens = formIds.length
         ? await db
-            .select({ screens: forms.publishedScreens })
+            .select({
+              screens: forms.publishedScreens,
+              layout: forms.publishedLayout,
+            })
             .from(forms)
             .where(and(inArray(forms.id, formIds), ne(forms.status, "draft")))
         : [];
       return manifestOf(
-        mediaIdsIn([...shown, screens.map((row) => row.screens)]),
+        mediaIdsIn([
+          ...shown,
+          screens.map((row) => row.screens),
+          screens.map((row) => row.layout),
+        ]),
       );
     },
     manifestOf,

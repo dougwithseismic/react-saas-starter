@@ -36,6 +36,8 @@ const form: FormDetail = {
   published: definition,
   screens: {},
   publishedScreens: {},
+  layout: null,
+  publishedLayout: null,
   pages: [],
 };
 

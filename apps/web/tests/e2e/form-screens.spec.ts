@@ -42,6 +42,8 @@ const form: FormDetail = {
   published: definition,
   screens: {},
   publishedScreens: {},
+  layout: null,
+  publishedLayout: null,
   pages: [],
 };
 
@@ -130,6 +132,7 @@ async function visit(page: Page, publicForm: Partial<PublicForm>) {
         status: "live",
         definition,
         screens: {},
+        layout: null,
         full: false,
         turnstileSiteKey: null,
         ...publicForm,
@@ -498,7 +501,8 @@ test("Try it shows each screen: a failed send, Try again, Back to the answers an
     .click();
   const outcome = page.getByRole("radiogroup", { name: "Try it as" });
   await outcome.getByRole("radio", { name: "Send fails" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Ada");
+  // The visible form's field: the canvas behind it keeps its own, hidden.
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Ada");
   await page.getByRole("button", { name: "Send" }).click();
   const failed = page.getByRole("heading", {
     name: "Your answers weren't sent",
@@ -511,7 +515,9 @@ test("Try it shows each screen: a failed send, Try again, Back to the answers an
   await page.getByRole("link", { name: "Try again" }).click();
   await expect(failed).toBeVisible();
   await page.getByRole("link", { name: "Back to your answers" }).click();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Ada");
+  await expect(
+    page.getByRole("textbox", { name: "Name", exact: true }),
+  ).toHaveValue("Ada");
 
   await outcome.getByRole("radio", { name: "Sends" }).click();
   await page.getByRole("button", { name: "Send" }).click();
