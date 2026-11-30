@@ -2,6 +2,13 @@
 
 ## 2026-11-30
 
+### Put an edited page back to the template's latest copy · Improved
+- The site patch can now replace a page you've edited with the template's newest copy, when
+  you'd rather have that than keep your changes. Name it with `--replace`, as often as you like.
+- Your old copy stays in the page's history, so you can restore it. A page with a test or a
+  schedule on it is still left alone.
+- Try it: the site patch in the deployment guide.
+
 ### See every feature on the site, with a place for its clip on every page about it (PRD 91, part A) · Improved
 - The home page says what the product is in one line: everything around your SaaS, in one repo
   you own, a site builder and growth tools on top of accounts, billing and admin. Its badges name

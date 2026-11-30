@@ -378,6 +378,48 @@ test("a missing page the site renamed, deleted or skipped isn't added back", () 
   assert.equal(actions.get("home")?.kind, "current");
 });
 
+test("a page named with --replace is made the template's again, over its edits", () => {
+  const home = row("home");
+  // Edited and published, then changed again in the draft.
+  const edited = storedFrom(home, { title: "Our own words" });
+  edited.published = {
+    title: "Published words",
+    description: edited.description,
+    content: edited.content,
+  };
+  const pricing = row("pricing");
+  const busy = storedFrom(pricing, {
+    title: "Plans",
+    busy: ["a test is running on it"],
+  });
+  const about = row("about");
+  const unpublished = storedFrom(about, { title: "Draft", published: null });
+  const actions = new Map(
+    planSitePatch({
+      template: [home, pricing, about, row("partners"), row("contact")],
+      stored: [edited, busy, unpublished, storedFrom(row("contact"))],
+      known: {},
+      gone: { redirected: ["partners"] },
+      replace: ["home", "pricing", "about", "partners", "contact"],
+    }).map((action) => [action.slug, action]),
+  );
+  assert.deepEqual(actions.get("home"), {
+    kind: "replace",
+    slug: "home",
+    id: "id-home",
+    forced: true,
+  });
+  // Other work on a page, or no published copy, still keeps it out.
+  assert.equal(actions.get("pricing")?.kind, "leave");
+  assert.equal(actions.get("about")?.kind, "leave");
+  // A missing page comes back even though its address was redirected.
+  assert.equal(actions.get("partners")?.kind, "add");
+  // A page that's already the template's needs nothing.
+  assert.equal(actions.get("contact")?.kind, "current");
+  const report = describeSitePatch([...actions.values()], { apply: false });
+  assert.match(report, /replace\s+\/: named with --replace/);
+});
+
 test("every released slug is on record, so a deleted page stays deleted", () => {
   const earlier = templateVersions.earlier as string[];
   assert.ok(Array.isArray(earlier));
