@@ -383,6 +383,17 @@ export function createPages(
               cause: { code: "CONFLICT" },
             });
           const moved = input.slug && input.slug !== before.slug;
+          // The header, footer and not-found page are found by their
+          // slugs: none of them moves, and no page takes their place.
+          if (moved && !pageHasAddress(before.slug))
+            throw new HTTPException(400, {
+              message:
+                "The header, footer and not-found page keep their addresses.",
+            });
+          if (moved && input.slug && !pageHasAddress(input.slug))
+            throw new HTTPException(400, {
+              message: `${pagePath(input.slug)} is kept for the header, footer and not-found page.`,
+            });
           if (moved && input.slug) {
             // The new address is this page's now, not an old one's.
             await tx
