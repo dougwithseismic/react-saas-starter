@@ -54,11 +54,14 @@ Watch paths:
 /.dockerignore
 /CHANGELOG.md
 /docs/handbook/**
+/docs/public/**
 ```
 
 The server image bundles `CHANGELOG.md` (the public changelog page), `docs/handbook` (Admin →
-Docs and the handbook tools) and the web app's server bundle (it renders public pages), so a change
-to any of them must rebuild it.
+Docs and the handbook tools), `docs/public` (the public docs at `/docs`) and the web app's server
+bundle (it renders public pages), so a change to any of them must rebuild it. Without
+`/docs/public/**`, a change that only edits the public docs is skipped and the site keeps the old
+page.
 
 Variables:
 
