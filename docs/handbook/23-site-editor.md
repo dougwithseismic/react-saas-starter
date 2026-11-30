@@ -247,7 +247,8 @@ cascades with the page and the user.
   open thread from `?comment=`, the deep link, C and Escape), `layer.tsx` (`CommentsLayer`: pins
   placed over the canvas each frame from the node's box, the card beside its pin or a bottom
   sheet on phones, and a capture-phase guard on the canvas scroller that stops Craft's select,
-  drag and text editing while commenting or in view mode), `thread.tsx`, `composer.tsx` (the
+  drag and text editing while commenting or in view mode), `pins.ts` (`placePin`, `placeCard`:
+  where they're drawn), `history.ts` (when closing a thread steps back), `thread.tsx`, `composer.tsx` (the
   @ autocomplete as a combobox), `panel.tsx` (the toolbar button, the right panel, and a sheet
   below 1024px), `queries.ts` (optimistic changes that roll back) and `presence.tsx`
   (`usePagePresence`, `PresenceAvatars`, `useSoftLock`, `SoftLockBanner`, `PageOpenBy` for Admin
@@ -255,6 +256,21 @@ cascades with the page and the user.
   starts; editing means an unsaved change, a save in flight, or an edit in the last minute (a
   save stuck in error stops counting after that minute). The tab says goodbye on `pagehide` and
   beats no more; coming back from the back-forward cache starts it with a new tab id.
+- Pins stay whole and in reach. The layer sits over the canvas's own chrome (z 15, above the
+  suggested-edits and old-site images panels) but each pin keeps 6px clear of it: the canvas
+  toolbar (`data-slot="floating-toolbar"`), anything marked `data-canvas-chrome` (the "N
+  comments" button below 1024px) and any positioned panel beside the layer. A pin that would sit
+  under one, or stick out past the canvas's top or edges, moves the shortest way to a clear spot
+  inside it and gets a rounded bottom-left corner to show it's off its point; one whose point is
+  scrolled out of the canvas hides. On phones the open thread's pin (or a new one's) also keeps
+  clear of its sheet. The card opens right of its pin, else left, and when that runs into
+  chrome takes the nearest clear place above, below or on the other side.
+- History: opening a thread (from a pin, the list or another thread) pushes an entry with
+  `?comment=`; closing it steps back when it was opened from this same address with no thread
+  open, so there's no second identical entry to step through and Forward opens it again, and
+  otherwise replaces the entry. Back or Forward onto `?comment=<id>` opens that thread as a
+  link does (comment mode on, its breakpoint, resolved shown if it's resolved, scrolled to its
+  pin; "That comment was deleted." when it's gone); onto an address without it closes the thread.
 - What's typed isn't lost: a post, reply or edit that fails puts its text back (a new thread's
   pin and box come back, and a new thread never puts its pending id in `?comment=`); Escape in a
   box with unsaved text hands the focus to the card, so a second Escape closes; and a click on

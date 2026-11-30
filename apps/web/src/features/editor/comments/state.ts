@@ -1,11 +1,12 @@
 import type { CommentAnchor, PageCommentThread } from "@repo/contracts";
 import { toast } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sessionOptions } from "../../auth/queries";
 import { isTyping } from "../autosave";
 import type { ViewportId } from "../viewports";
+import { closesBack, type HistoryEntry, openedFrom } from "./history";
 import {
   commentPeopleOptions,
   commentsOptions,
@@ -22,7 +23,8 @@ export type ComposerText = {
  * Comments in the page editor (PRD 83, part A): comment mode, the open
  * thread (in the URL as `?comment=`, once it's saved), a pin being written,
  * and the page's threads. Made once in the editor and handed to the pieces
- * that show it.
+ * that show it. Opening a thread adds a history entry; Back and Forward to
+ * an address with a thread open it as its link does (see `history.ts`).
  */
 export function useComments({
   pageId,
@@ -37,6 +39,7 @@ export function useComments({
   setViewportId: (id: ViewportId) => void;
 }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const session = useQuery(sessionOptions);
   const user = session.data?.user;
   const me = useMemo(
@@ -100,17 +103,43 @@ export function useComments({
     openNow.current = urlId;
   }
 
+  // The threads this editor's own navigation is taking the URL to, oldest
+  // first: any other change came from a link, or Back and Forward. (One
+  // that never arrived is forgotten after a few seconds.)
+  const expected = useRef<{ id: string | undefined; at: number }[]>([]);
+  const expect = useCallback((id: string | undefined) => {
+    const now = Date.now();
+    expected.current = expected.current.filter((item) => now - item.at < 5000);
+    expected.current.push({ id, at: now });
+  }, []);
   const go = useCallback(
-    (id: string | undefined, replace: boolean) =>
+    (id: string | undefined, replace: boolean) => {
+      expect(id);
       void navigate({
         to: "/admin/pages/$pageId/edit",
         params: { pageId },
         search: (prev) => ({ ...prev, comment: id }),
         replace,
         viewTransition: false,
-      }),
-    [navigate, pageId],
+      });
+    },
+    [navigate, pageId, expect],
   );
+  // The entry a thread was opened into from none: closing it from there
+  // goes back rather than adding an entry just like the one before.
+  const opened = useRef<HistoryEntry | null>(null);
+  const entry = useCallback(
+    (): HistoryEntry => ({
+      index: router.history.location.state.__TSR_index,
+      href: router.history.location.href,
+    }),
+    [router],
+  );
+  const close = useCallback(() => {
+    if (!closesBack(opened.current, entry())) return go(undefined, true);
+    expect(undefined);
+    router.history.back();
+  }, [go, entry, router, expect]);
   /** Opens a thread; `show` moves the canvas to it as well. */
   const openThread = useCallback(
     (thread: PageCommentThread | null, show = false) => {
@@ -118,7 +147,7 @@ export function useComments({
       const current = openNow.current;
       if (!thread) {
         setPendingId(null);
-        if (current) go(undefined, true);
+        if (current) close();
         openNow.current = undefined;
         return;
       }
@@ -131,12 +160,14 @@ export function useComments({
         setViewportId(thread.anchor.breakpoint);
         setReveal({ id: thread.id, at: Date.now() });
       }
-      // Back closes a thread opened from none; moving between threads
-      // replaces it.
-      if (thread.id !== current) go(thread.id, !!current);
+      // Each thread opened is an entry, so Back returns to the one before.
+      if (thread.id !== current) {
+        if (!current) opened.current = openedFrom(entry());
+        go(thread.id, false);
+      }
       openNow.current = thread.id;
     },
-    [go, setViewportId, setDraft, setPendingId],
+    [go, close, entry, setViewportId, setDraft, setPendingId],
   );
   /** A new thread saved: it opens in place of its pin, if that's still open. */
   const saved = useCallback(
@@ -153,12 +184,23 @@ export function useComments({
     [openThread],
   );
 
-  // A link to a thread (the mention email's) opens it at its pin, in
-  // comment mode. One that's gone says so and is dropped from the URL.
-  const arrived = useRef(false);
+  // A link to a thread (the mention email's), or Back or Forward to one,
+  // opens it at its pin in comment mode: its breakpoint, scrolled to, its
+  // block selected. One that's gone says so and is dropped from the URL.
+  // Back or Forward to no thread closes the open one (it follows the URL).
+  const handled = useRef<{ id: string | undefined } | null>(null);
   useEffect(() => {
-    if (!enabled || arrived.current || !list.data) return;
-    arrived.current = true;
+    if (!enabled || !list.data) return;
+    if (handled.current && handled.current.id === urlId) return;
+    handled.current = { id: urlId };
+    const ours = expected.current.findIndex(
+      (item) => item.id === urlId && Date.now() - item.at < 5000,
+    );
+    if (ours >= 0) {
+      expected.current.splice(0, ours + 1);
+      return;
+    }
+    setPendingId(null);
     if (!urlId) return;
     const found = list.data.threads.find((thread) => thread.id === urlId);
     if (!found) {
@@ -166,11 +208,12 @@ export function useComments({
       go(undefined, true);
       return;
     }
+    setDraft(null);
     setModeState(true);
     if (found.resolvedAt) setShowResolved(true);
     setViewportId(found.anchor.breakpoint);
     setReveal({ id: found.id, at: Date.now() });
-  }, [enabled, list.data, urlId, go, setViewportId]);
+  }, [enabled, list.data, urlId, go, setViewportId, setDraft, setPendingId]);
 
   // Opening a thread reads it, up to the newest comment it shows: a reply
   // that arrives after stays unread until it's shown too.

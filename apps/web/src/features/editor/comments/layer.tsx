@@ -15,6 +15,7 @@ import {
 } from "react";
 import { OverlayContext } from "../overlay";
 import { CommentsSheet } from "./panel";
+import { type Box, placeCard, placePin } from "./pins";
 import { type CommentsState, shownThreads } from "./state";
 import { DraftCard, ThreadCard } from "./thread";
 
@@ -31,8 +32,46 @@ function usePhone() {
   );
 }
 
-// The floating canvas toolbar's height and gap, which a card stays above.
-const toolbarRoom = 72;
+// A pin's size, outside comment mode and in it.
+const pinSize = { small: 18, large: 30 };
+
+/**
+ * The chrome over the canvas that pins and the card keep clear of, in the
+ * layer's coordinates: the canvas toolbar, whatever else is laid over the
+ * canvas (suggested edits, the old site's images), and the layer's own
+ * buttons (the comments list on narrow windows).
+ */
+function chromeOver(container: HTMLElement, origin: DOMRect): Box[] {
+  const found: Element[] = [
+    ...(container.closest("main") ?? document).querySelectorAll(
+      '[data-slot="floating-toolbar"]',
+    ),
+    ...container.querySelectorAll("[data-canvas-chrome]"),
+  ];
+  for (const element of container.parentElement?.children ?? []) {
+    if (element === container) continue;
+    const style = getComputedStyle(element);
+    if (
+      (style.position === "absolute" || style.position === "fixed") &&
+      style.pointerEvents !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.zIndex) > 0
+    )
+      found.push(element);
+  }
+  const boxes: Box[] = [];
+  for (const element of found) {
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    boxes.push({
+      left: rect.left - origin.left,
+      top: rect.top - origin.top,
+      right: rect.right - origin.left,
+      bottom: rect.bottom - origin.top,
+    });
+  }
+  return boxes;
+}
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), Math.max(min, max));
@@ -222,12 +261,14 @@ export function CommentsLayer({
   // Pins and the card follow their blocks as the canvas scrolls, zooms and
   // reflows, the way the selection outline does. Set up again only when
   // what's shown changes; the pins and card are read when it runs.
-  const layout = useRef({ shown, draft, open, sheet });
-  layout.current = { shown, draft, open, sheet };
+  const small = !state.mode;
+  const layout = useRef({ shown, draft, open, sheet, small });
+  layout.current = { shown, draft, open, sheet, small };
   const placed = [
     ...shown.map((thread) => thread.id),
     draft ? `draft:${draft.pageX}:${draft.pageY}` : "",
     open ? `open:${open.id}` : "",
+    small ? "small" : "",
   ].join();
   // Something's on the canvas to keep in place, as edits reflow it.
   const anything = shown.length > 0 || !!draft || !!open;
@@ -238,8 +279,23 @@ export function CommentsLayer({
     if (!container || !viewport) return;
     let frame = 0;
     const run = () => {
-      const { shown, draft, open, sheet } = layout.current;
+      const { shown, draft, open, sheet, small } = layout.current;
       const origin = container.getBoundingClientRect();
+      const chrome = chromeOver(container, origin);
+      // On phones the open thread's sheet covers the canvas's lower part:
+      // its own pin (or the new one) stays in sight above it.
+      const covered = sheet && card.current?.getBoundingClientRect();
+      const withSheet: Box[] = covered
+        ? [
+            ...chrome,
+            {
+              left: covered.left - origin.left,
+              top: covered.top - origin.top,
+              right: covered.right - origin.left,
+              bottom: covered.bottom - origin.top,
+            },
+          ]
+        : chrome;
       const gone: string[] = [];
       const points = new Map<string, { x: number; y: number }>();
       const anchors: [string, CommentAnchor][] = shown.map((thread) => [
@@ -251,28 +307,32 @@ export function CommentsLayer({
         const point = pointOf(anchor);
         const pin = pins.current.get(id);
         if (!point) continue;
-        const x = point.x - origin.left;
-        const y = point.y - origin.top;
-        points.set(id, { x, y });
         if (point.removed) gone.push(id);
+        // Whole, inside the canvas and clear of the toolbar: a pin under
+        // it, or past an edge, is drawn beside it instead.
+        const size = id !== "draft" && small ? pinSize.small : pinSize.large;
+        const at = placePin(
+          { x: point.x - origin.left, y: point.y - origin.top },
+          size,
+          origin,
+          id === "draft" || id === open?.id ? withSheet : chrome,
+        );
+        points.set(id, at);
         if (!pin) continue;
-        pin.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-        pin.style.visibility =
-          x < -8 || y < -8 || x > origin.width + 8 || y > origin.height + 8
-            ? "hidden"
-            : "visible";
+        pin.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+        pin.style.visibility = at.hidden ? "hidden" : "visible";
+        if (at.nudged) pin.dataset.nudged = "";
+        else delete pin.dataset.nudged;
       }
       const target = draft ? points.get("draft") : open && points.get(open.id);
       const element = card.current;
       if (element && !sheet) {
-        const width = element.offsetWidth;
-        const height = element.offsetHeight;
-        const at = target ?? { x: origin.width, y: 0 };
-        let left = at.x + 24;
-        if (left + width > origin.width - 10) left = at.x - width - 16;
-        left = clamp(left, 10, origin.width - width - 10);
-        // Clear of the canvas toolbar along the bottom.
-        const top = clamp(at.y - 24, 10, origin.height - height - toolbarRoom);
+        const { left, top } = placeCard(
+          target ?? { x: origin.width, y: 0 },
+          { width: element.offsetWidth, height: element.offsetHeight },
+          origin,
+          chrome,
+        );
         element.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
       }
       const key = gone.join();
@@ -331,11 +391,12 @@ export function CommentsLayer({
   }, [reveal, overlay, query, actions]);
 
   if (!state.enabled) return null;
-  const small = !state.mode;
   return (
+    // Over the canvas's other chrome, so an open card is never under a
+    // panel; the pins keep clear of that chrome rather than cover it.
     <div
       ref={box}
-      className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+      className="pointer-events-none absolute inset-0 z-[15] overflow-hidden"
     >
       {shown.map((thread) => {
         const author = thread.comments[0]?.author;
@@ -362,7 +423,7 @@ export function CommentsLayer({
               if (element) pins.current.set(thread.id, element);
               else pins.current.delete(thread.id);
             }}
-            className="absolute top-0 left-0"
+            className="group absolute top-0 left-0"
             style={{ visibility: "hidden" }}
           >
             <button
@@ -372,7 +433,9 @@ export function CommentsLayer({
               data-comment-pin={thread.id}
               onClick={() => state.openThread(active ? null : thread)}
               className={cn(
-                "pointer-events-auto absolute bottom-0 left-0 flex animate-in-pop items-center justify-center rounded-full rounded-bl-[3px] bg-(--fr-popover) shadow-popover outline-none transition-[transform,opacity] duration-150 hover:scale-110 focus-visible:ring-2 focus-visible:ring-tint",
+                // Off its point (under the toolbar, or past an edge), its
+                // corner no longer points.
+                "pointer-events-auto absolute bottom-0 left-0 flex animate-in-pop items-center justify-center rounded-full rounded-bl-[3px] bg-(--fr-popover) group-data-nudged:rounded-bl-full shadow-popover outline-none transition-[transform,opacity] duration-150 hover:scale-110 focus-visible:ring-2 focus-visible:ring-tint",
                 small ? "size-4.5 p-px opacity-90" : "size-7.5 p-[3px]",
                 active && "scale-110 ring-2 ring-tint",
                 resolved && !active && "opacity-60",
@@ -409,10 +472,10 @@ export function CommentsLayer({
             if (element) pins.current.set("draft", element);
             else pins.current.delete("draft");
           }}
-          className="absolute top-0 left-0"
+          className="group absolute top-0 left-0"
           style={{ visibility: "hidden" }}
         >
-          <span className="absolute bottom-0 left-0 flex size-7.5 animate-in-pop items-center justify-center rounded-full rounded-bl-[3px] bg-(--fr-popover) p-[3px] shadow-popover ring-2 ring-tint">
+          <span className="absolute bottom-0 left-0 flex size-7.5 animate-in-pop items-center justify-center rounded-full rounded-bl-[3px] bg-(--fr-popover) group-data-nudged:rounded-bl-full p-[3px] shadow-popover ring-2 ring-tint">
             <Avatar
               name={state.me?.name ?? "You"}
               src={state.me?.image}
