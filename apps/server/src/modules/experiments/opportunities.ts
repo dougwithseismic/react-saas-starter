@@ -30,10 +30,12 @@ import {
   eq,
   inArray,
   isNotNull,
+  not,
   notInArray,
   schema,
   sql,
 } from "@repo/db";
+import { overlayPages } from "../overlays/site.js";
 import { armResults, seeded } from "./stats.js";
 import { sameTree, splitTestExperimentIds } from "./tree.js";
 
@@ -596,6 +598,7 @@ export function createOpportunities(
         and(
           isNotNull(schema.pages.published),
           notInArray(schema.pages.slug, [...sitePartSlugs, notFoundSlug]),
+          not(overlayPages),
         ),
       );
     const testRows = await db

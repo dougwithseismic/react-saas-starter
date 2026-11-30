@@ -216,3 +216,77 @@ migration. Selecting a layer in the production editor shows the Default / Hover 
 and the "While scrolling" section; /docs/hover-press-and-scroll-effects answers 200; /about and
 /pricing render. Checked from the read-only demo account, so no production layer has a state or
 scroll effect yet. Gates: server 391/391, web 138/138, full e2e 438 passed and 18 skipped.
+
+### Part C, locked: overlays (built 2026-11-30)
+
+Branch `autopilot/79c-overlays`. No migration: an overlay is a page row under `overlays/`, its
+settings in the root layer's `overlay` prop.
+
+**What was built**
+
+- `packages/contracts/src/overlays.ts`: `overlaySettingsSchema` (kind, position, width, the
+  three ways to close, triggers, pages, frequency, after-submit) with `overlayLimits`, checked on
+  every save through `overlayIssue` in `pageContentSchema`; the `#overlay-<name>` and `#close`
+  links; `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`; the summary, create
+  and country DTOs. `overlay-starters.ts` builds the newsletter (with a Form block), promotion
+  and blank starters. `overlays` is a reserved path and `pageHasAddress` is false for overlays.
+- Server, `modules/overlays/`: list, create from a starter (a new published newsletter form
+  unless one is chosen; audited `overlay.created`) and the draft preview, all admin-only, plus the
+  public `GET /api/site/country` (`private, no-store`). `pages.site` carries the published
+  overlays a page targets or links to, only when there are any; `pages.publish` refuses targets
+  that no longer cover a page; `pages.list` leaves overlays out. Media manifests and running
+  experiments include overlay content.
+- Live site (`features/site/overlays/`): a lazy runtime mounted after hydration, only on pages
+  whose answer has overlays; click, exit intent (fine pointers only), delay, scroll and country
+  triggers; one at a time; modal and drawer as an `aria-modal` dialog with focus inside, Tab
+  wrapping, scroll lock, Escape and focus back to the opener; a banner as a labelled region that
+  doesn't lock scroll or take focus when it opens by itself; enter and leave animations behind
+  reduced motion. Clicks on an overlay link before the runtime lands are held and replayed.
+- Forms: a form in an overlay posts its id; the server stores `context.overlay` for published
+  overlays only, shown in the inbox list and detail, the CSV, Slack, email and webhooks. Close
+  after sending is an option.
+- Analytics: `overlay_shown`, `overlay_closed` and `overlay_converted`, the first and last as
+  goals narrowed to one overlay (`goalFilter: "overlay"`, the goal builder's "Which overlay").
+- Admin: Admin → Overlays (list, empty state, copy link, unpublish, delete), New overlay with
+  starters and inline errors, the editor's canvas at the overlay's size, the Overlay settings
+  panel (closing, triggers, countries, pages and folders with missing-page warnings, frequency,
+  after-submit; refused values kept with their reason, unsaved), the link badge, "Preview on
+  page", and the link field's "Open an overlay" / "Close the overlay" kinds.
+- Public docs: `/docs/overlays`.
+
+**Decisions**
+
+- Reusing pages (like the header and footer) gives overlays the editor, drafts, publishing,
+  undo, autosave, media and split tests for free, with no table or migration. Settings on the
+  root layer save, undo and publish with the content.
+- Frequency is counted in the visitor's browser (`localStorage`, `sessionStorage` for the
+  visit, memory when refused), never a cookie or a server record. That's functional storage
+  that keeps an overlay from nagging, not tracking, so it doesn't wait for the cookie banner;
+  the overlay's analytics events do. A sent form marks it done for good on that browser.
+- Automatic triggers run only on the overlay's pages; a link opens it anywhere. Country is a
+  filter on the other triggers ("as the page opens" when alone), and an unknown country never
+  matches. Triggers wait while the cookie banner asks, so two layers never stack.
+- No overlay markup in the server's HTML: crawlers and no-JS visitors get the page as
+  published, and the button keeps an `#overlay-` link with `aria-haspopup="dialog"`.
+- A form's overlay is a page id checked against published overlays, so a visitor can't label
+  answers with any title.
+- Split-testing: a SplitTest inside an overlay works (its id is in the page's running tests),
+  and overlay goals compare variants on "Saw" or "Acted on" one overlay. Visitors are assigned
+  as the page loads, whether or not the overlay opens, like a section far down a page: both arms
+  alike, so the comparison holds but needs more traffic.
+- A page carries an overlay a link opens wherever the link is: the page, header, footer, its
+  tests' variants, its audiences' content, or another carried overlay.
+- Everyone can close an overlay: the close button, or for a modal or drawer both Escape and a
+  click outside. Escape alone would strand mouse and touch visitors, and a banner has no
+  outside to click.
+
+**Known limits**
+
+- A link from another page (`/pricing#overlay-newsletter`) opens the overlay only when that
+  page carries it (targets or links it); the server never sees the hash.
+- Overlays aren't translated: a translated page shows the overlay as written.
+- Touch screens have no exit intent; use a delay or scrolling there.
+- An existing page whose slug starts with `overlays/` stops having an address.
+- A click on an overlay link before hydration still follows the hash, and the overlay then
+  opens without a link to give focus back to.
+- No per-overlay results page; overlay events are in Admin → Analytics and in experiment goals.

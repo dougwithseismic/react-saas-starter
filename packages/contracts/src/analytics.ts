@@ -50,8 +50,8 @@ type Definition = {
   // Whether an experiment can count it as a conversion.
   goal: boolean;
   // What a goal step can narrow it by: the page's path, or the property of
-  // that name (the link's address, the form, PRD 73).
-  goalFilter?: "path" | "href" | "form";
+  // that name (the link's address, the form, PRD 73, the overlay, PRD 79).
+  goalFilter?: "path" | "href" | "form" | "overlay";
   // Properties kept with the event. Anything else is dropped.
   properties: readonly string[];
 };
@@ -312,6 +312,36 @@ export const analyticsEvents = {
     category: "form",
     goal: false,
     properties: ["form", "step"],
+  },
+  // Overlays (PRD 79, part C), by the overlay's id.
+  overlay_shown: {
+    label: "Saw an overlay",
+    description:
+      "A modal, drawer or banner opened. Sent with what opened it: a click, exit, delay, scroll or country.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "overlay",
+    properties: ["overlay", "trigger"],
+  },
+  overlay_closed: {
+    label: "Closed an overlay",
+    description:
+      "A visitor closed an overlay: with its close button, Escape, a click outside, a close link, or by sending its form.",
+    source: "client",
+    category: "site",
+    goal: false,
+    properties: ["overlay", "how"],
+  },
+  overlay_converted: {
+    label: "Acted on an overlay",
+    description:
+      "A visitor sent the form in an overlay or followed a link in it. Sent once per showing.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "overlay",
+    properties: ["overlay", "action"],
   },
 
   // Server: facts the server is sure of.
@@ -583,6 +613,12 @@ export type AnalyticsIngest = z.infer<typeof analyticsIngestSchema>;
 
 // A goal: one event, or several combined with any or all. A step can narrow
 // a page view by its path, or a link click by its address.
+/** A form or overlay step names one, by id (PRD 73, PRD 79). */
+const pickedById = (name: string) => {
+  const field = analyticsEventDefinition(name)?.goalFilter;
+  return field === "form" || field === "overlay";
+};
+
 export const goalFilterSchema = z.object({
   op: z.enum(["equals", "starts_with"]),
   value: z.string().trim().min(1).max(analyticsLimits.text),
@@ -607,10 +643,8 @@ export const goalStepSchema = z
   )
   .refine(
     (step) =>
-      analyticsEventDefinition(step.name)?.goalFilter !== "form" ||
-      !step.filter ||
-      step.filter.op === "equals",
-    { message: "Pick one form", path: ["filter", "op"] },
+      !pickedById(step.name) || !step.filter || step.filter.op === "equals",
+    { message: "Pick one form or overlay", path: ["filter", "op"] },
   );
 export type GoalStep = z.infer<typeof goalStepSchema>;
 
@@ -638,26 +672,26 @@ export function stepMatches(
     : value.startsWith(step.filter.value);
 }
 
-/** Does any step pick a form, so its label needs the forms' names? */
-export const goalNamesForms = (goal: EventGoal) =>
+/** Does any step pick a form (or overlay), so its label needs their names? */
+export const goalNames = (goal: EventGoal, field: "form" | "overlay") =>
   goal.events.some(
-    (step) => analyticsEventDefinition(step.name)?.goalFilter === "form",
+    (step) => analyticsEventDefinition(step.name)?.goalFilter === field,
   );
 
 /**
  * How a goal reads in a sentence: "Signed up or Clicked a link to /pricing".
- * `formNames` turns a form step's id into its name.
+ * `names` turns a form or overlay step's id into its name.
  */
 export function describeGoal(
   goal: EventGoal,
-  formNames: Record<string, string> = {},
+  names: Record<string, string> = {},
 ) {
   const steps = goal.events.map((step) => {
     const definition = analyticsEventDefinition(step.name);
     const label = definition?.label ?? step.name;
     if (!step.filter) return label;
-    if (definition?.goalFilter === "form")
-      return `${label} “${formNames[step.filter.value] ?? step.filter.value}”`;
+    if (pickedById(step.name))
+      return `${label} “${names[step.filter.value] ?? step.filter.value}”`;
     const where = definition?.goalFilter === "href" ? "to" : "on";
     const how = step.filter.op === "equals" ? "" : "anything under ";
     return `${label} ${where} ${how}${step.filter.value}`;

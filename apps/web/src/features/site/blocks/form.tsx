@@ -1,6 +1,7 @@
 /*
  * The Form block (PRD 73): a heading, a line of text and one of the forms
- * built in Admin → Forms, as a split band or a card. Visitors get the
+ * built in Admin → Forms, as a split band, a card, or plain for a narrow
+ * place like an overlay (PRD 79, part C). Visitors get the
  * published version; the editor shows the draft, with a note when it
  * differs from what's live.
  */
@@ -15,7 +16,7 @@ import { cx, PAD_Y, Section, WRAP } from "./pages/shared";
 export type FormBlockProps = {
   /** A form from Admin → Forms. */
   formId?: string;
-  layout?: "split" | "card";
+  layout?: "split" | "card" | "plain";
   tone?: "light" | "dark";
   kicker?: string;
   title?: string;
@@ -132,25 +133,36 @@ function FormView({
       Choose a form in the panel, or make one in Admin → Forms.
     </EditorNote>
   ) : null;
+  const plain = layout === "plain";
   const heading = (
-    <div className="flex flex-col gap-4">
+    // Plain leaves room at the top right for an overlay's close button.
+    <div className={cx("flex flex-col gap-4", plain && "pr-8")}>
       <Kicker path="kicker" tone={dark ? "light" : "dark"} />
       <EText
         path="title"
         as="h2"
         multiline
-        className="t-h3"
+        className={plain ? "t-h4" : "t-h3"}
         style={{ color: dark ? "#fff" : "var(--ink-2)" }}
       />
       <EText
         path="text"
         as="p"
         multiline
-        className="t-lg"
+        className={plain ? "t-body" : "t-lg"}
         style={{ color: dark ? "var(--fog)" : "var(--muted)" }}
       />
     </div>
   );
+  if (plain)
+    return (
+      <Section style={{ background: dark ? "var(--deep)" : "transparent" }}>
+        <div className="flex flex-col gap-8 p-10 @max-[810px]/page:gap-6 @max-[810px]/page:p-8 @max-[480px]/page:p-6">
+          {heading}
+          {form}
+        </div>
+      </Section>
+    );
   return (
     <Section
       style={{
@@ -194,6 +206,7 @@ export const Form = defineBlock(FormView, {
       options: [
         ["split", "Split"],
         ["card", "Card"],
+        ["plain", "Plain"],
       ],
     },
     {

@@ -661,10 +661,12 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
   );
 
   await page.goto("/admin/affiliates");
-  await expect(page.getByRole("link", { name: "Overview" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // The admin sidebar has an Overview link of its own.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Affiliate admin" })
+      .getByRole("link", { name: "Overview" }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Referred revenue")).toBeVisible();
   await expect(page.getByText("$900.00").first()).toBeVisible();
   await expect(page.getByText("2 applications")).toBeVisible();

@@ -141,6 +141,8 @@ export const reservedPaths = [
   "docs",
   // Uploaded files (PRD 75)
   "media",
+  // Overlays (PRD 79, part C): pages without an address, like the header.
+  "overlays",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

@@ -36,7 +36,7 @@ PostHog is optional. With a key, it gets every event as well, for funnels and re
 | `source` | `client` (sent by the browser) or `server` |
 | `category` | `site`, `account`, `organization`, `billing` or `affiliate` |
 | `goal` | Whether an experiment can count it as a conversion |
-| `goalFilter` | What a goal step can narrow it by: `path` (page views) or `href` (link clicks) |
+| `goalFilter` | What a goal step can narrow it by: `path` (page views), `href` (link clicks), `form` (PRD 73) or `overlay` (PRD 79, part C); a form or overlay step picks one by id (`equals` only) |
 | `properties` | The properties kept with it; anything else is dropped |
 
 The server's `AnalyticsEvent` type is the registry's server events (`ServerEventName`), and the
@@ -49,7 +49,10 @@ Browser events: `page_viewed`, `page_engaged` (10 seconds visible, once per page
 `onboarding_completed`, `two_factor_enabled`, `account_deleted`, `account_action_completed`,
 `organisation_created`, `organisation_switched`, `organisation_action_completed`,
 `billing_plans_viewed`, `affiliate_referral_visit`, `affiliate_applied`, `tool_used` (`slug`, once per
-tool visit), `booking_opened` (`slug` on a tool page). Server events: `account.*`, `session.*`,
+tool visit), `booking_opened` (`slug` on a tool page), and for overlays (PRD 79, part C, by the
+overlay's page id) `overlay_shown` (`overlay`, `trigger`: click, exit, delay, scroll, country),
+`overlay_closed` (`overlay`, `how`: button, escape, backdrop, link, form) and
+`overlay_converted` (`overlay`, `action`: form or link, once per showing). Server events: `account.*`, `session.*`,
 `organization.*`, `billing.*`, `affiliate.*` (the table in Admin → Analytics lists each with
 its meaning).
 
@@ -112,7 +115,9 @@ is the one rule both sides use.
   the page, `SameSite=Lax`); a no also deletes `exp_vid`.
 
 Not gated: the affiliate referral cookie (the program's terms), speed samples (path and timings;
-no visitor id without a yes), and the server's own account events (`account.created`,
+no visitor id without a yes), an overlay's frequency record (`site-overlay:<id>` in the
+visitor's own storage, never sent: functional, so it stops an overlay nagging; the overlay
+events themselves are gated like any other), and the server's own account events (`account.created`,
 `session.created` and the like, sent from database hooks about accounts, not visitors).
 
 ### Ingest (`POST /api/events`)

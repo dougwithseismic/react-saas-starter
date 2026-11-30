@@ -18,6 +18,7 @@ import {
   formLimits,
   formTemplate,
   isContentField,
+  isOverlaySlug,
   type PublicForm,
   type Submission,
   type SubmissionBulk,
@@ -36,6 +37,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   ne,
   or,
   type SQL,
@@ -47,6 +49,7 @@ import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../affiliates/links.js";
 import type { EventStore } from "../analytics/store.js";
 import { cleanPath, referrerHost } from "../analytics/store.js";
+import { overlayPages } from "../overlays/site.js";
 import type { FormFiles } from "./files.js";
 
 const { forms, formSubmissions } = schema;
@@ -303,7 +306,12 @@ export function createForms(
       pages: pages.map((page) => ({
         id: page.id,
         title: page.title,
-        path: page.slug === "home" ? "/" : `/${page.slug}`,
+        // An overlay (PRD 79, part C) has no address of its own.
+        path: isOverlaySlug(page.slug)
+          ? "Overlay"
+          : page.slug === "home"
+            ? "/"
+            : `/${page.slug}`,
       })),
     };
   }
@@ -355,6 +363,24 @@ export function createForms(
     const clickIds = compact(input.clickIds);
     let firstTouch: SubmissionContext["firstTouch"] = null;
     let variants: SubmissionContext["variants"] = [];
+    // The overlay it was sent from (PRD 79, part C): kept only when it's a
+    // published overlay, under the title visitors saw.
+    const sentFrom = input.overlay
+      ? db
+          .select({
+            id: schema.pages.id,
+            title: sql<string | null>`${schema.pages.published}->>'title'`,
+          })
+          .from(schema.pages)
+          .where(
+            and(
+              eq(schema.pages.id, input.overlay),
+              overlayPages,
+              isNotNull(schema.pages.publishedAt),
+            ),
+          )
+          .limit(1)
+      : [];
     if (meta.visitorId) {
       const [[touchRow], assigned] = await Promise.all([
         db
@@ -399,7 +425,11 @@ export function createForms(
         };
       variants = assigned;
     }
+    const [overlay] = await sentFrom;
     return {
+      ...(overlay?.title
+        ? { overlay: { id: overlay.id, title: overlay.title } }
+        : {}),
       page: cleanPath(input.page),
       title: input.title?.slice(0, 300) || null,
       referrer: input.referrer ? referrerHost(input.referrer, ownHost) : null,
@@ -1036,6 +1066,7 @@ export function createForms(
         "Language",
         "Test variants",
         "Signed-in user",
+        "Overlay",
       ];
       return toCsv([
         header,
@@ -1076,6 +1107,7 @@ export function createForms(
               .map((item) => `${item.experiment}: ${item.variant}`)
               .join("; "),
             ctx.userEmail,
+            ctx.overlay?.title,
           ];
         }),
       ]);

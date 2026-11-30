@@ -64,6 +64,8 @@ import { healthRoutes } from "../modules/health/routes.js";
 import { mediaRoutes } from "../modules/media/routes.js";
 import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
+import { overlayRoutes } from "../modules/overlays/routes.js";
+import { createOverlays } from "../modules/overlays/service.js";
 import { pageEditRoutes } from "../modules/pages/edit-routes.js";
 import { createPageEdits } from "../modules/pages/edits.js";
 import { type PageAccess, pageAccess } from "../modules/pages/gate.js";
@@ -267,6 +269,12 @@ export function apiRoutes(
     )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", pageVersionRoutes(auth, createPageVersions(db, pages)))
+    .route(
+      "/api",
+      overlayRoutes(auth, createOverlays(db, { pages, forms }), {
+        countryHeader,
+      }),
+    )
     .route("/api", translationRoutes(auth, translations))
     .route("/api", pageEditRoutes(auth, pageEdits))
     .route(

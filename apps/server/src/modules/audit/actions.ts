@@ -299,6 +299,14 @@ export const auditRules: AuditRule[] = [
     action: "page.version_restored",
     target: { type: "page", param: "pageId" },
   },
+  // Overlays (PRD 79, part C): a new one, and the newsletter form it may
+  // make. Editing, publishing and deleting one are the page routes above.
+  {
+    method: "POST",
+    path: "/api/admin/overlays",
+    action: "overlay.created",
+    target: { type: "page", response: "id" },
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

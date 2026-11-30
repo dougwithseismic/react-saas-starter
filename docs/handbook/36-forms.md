@@ -68,8 +68,9 @@ which applies.
 ### The Form block
 
 The block is in the page editor's Insert tab. It's registered in `features/site/registry.ts`,
-with its code in `features/site/blocks/form.tsx`. Its settings pick the form, a card or plain
-layout and a light or dark tone. With no form chosen, it shows a picker.
+with its code in `features/site/blocks/form.tsx`. Its settings pick the form, a split, card or
+plain layout and a light or dark tone. With no form chosen, it shows a picker. Plain (PRD 79,
+part C) fits a narrow overlay and leaves room for its close button; see [Site editor](site-editor).
 
 On the live site the loader prefetches the published definition (`GET /api/forms/{form}`), so the
 form is in the server-rendered HTML and then hydrates. `features/forms/renderer.tsx` draws it.
@@ -108,6 +109,12 @@ The context on every answer:
 - locale, device and country when known;
 - each running test's variant for the visitor;
 - the signed-in user, if any.
+
+A form inside an overlay (PRD 79, part C) also posts `overlay`, the overlay page's id. The
+server stores `context.overlay` (`{ id, title }`) only when that id is a published overlay, so
+anything else is dropped. The inbox's source column adds the overlay's title, the drawer has an
+Overlay row, the CSV an Overlay column, and Slack, email and webhook payloads carry it. Sending
+it marks the overlay done for that visitor and counts as `overlay_converted`.
 
 ### Files
 

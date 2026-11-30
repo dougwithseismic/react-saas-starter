@@ -7,6 +7,7 @@ import { Editor, Frame } from "@craftjs/core";
 import {
   type NavMode,
   opensAdmin,
+  overlayPreviewParam,
   type PageContent,
   withoutSitePartBlocks,
 } from "@repo/contracts";
@@ -21,6 +22,7 @@ import {
   useState,
 } from "react";
 import { useConsent } from "../../lib/consent";
+import { useHydrated } from "../../lib/ssr";
 import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
@@ -35,6 +37,7 @@ import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
+import { useHeldOverlayLinks } from "./overlays/context";
 import { PasswordGate } from "./password-gate";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
@@ -42,6 +45,8 @@ import { resolver } from "./resolver";
 
 // Editing tools load only for admins; visitors never download them.
 const LiveSite = lazy(() => import("./live-editor"));
+// Overlays (PRD 79, part C) load only on pages that carry one.
+const OverlayRuntime = lazy(() => import("./overlays/runtime"));
 
 export function Content({ content }: { content: PageContent }) {
   return (
@@ -123,6 +128,17 @@ export default function SiteView(): ReactNode {
   useSiteCode(data?.code, useConsent().allowed);
   // Library images' sizes and placeholders, by id (PRD 75).
   const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
+  // Overlays draw in the browser only, so the server's HTML is the page.
+  const hydrated = useHydrated();
+  const previewOverlay = admin
+    ? new URLSearchParams(search).get(overlayPreviewParam)
+    : null;
+  const overlays = data?.overlays ?? [];
+  const overlaysOn =
+    !editing && !data?.locked && (overlays.length > 0 || !!previewOverlay);
+  useHeldOverlayLinks(
+    overlaysOn ? overlays.map((overlay) => overlay.name) : [],
+  );
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
@@ -181,6 +197,23 @@ export default function SiteView(): ReactNode {
     <>
       {editing && tools ? null : site}
       {!editing && <ConsentBanner consent={data.site?.consent} />}
+      {hydrated && overlaysOn && (
+        // Images and split tests inside overlays work as on the page.
+        <MediaContext.Provider value={media}>
+          <ExperimentContext.Provider value={variants}>
+            <Suspense fallback={null}>
+              <OverlayRuntime
+                key={pathname}
+                overlays={overlays}
+                previewId={previewOverlay}
+                nav={nav}
+                languages={languages}
+                language={language}
+              />
+            </Suspense>
+          </ExperimentContext.Provider>
+        </MediaContext.Provider>
+      )}
       {tools && (
         <Suspense fallback={null}>
           <LiveSite

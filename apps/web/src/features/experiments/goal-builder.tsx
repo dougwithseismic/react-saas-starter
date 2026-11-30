@@ -13,11 +13,13 @@ import {
   describeGoal,
   type EventExperimentGoal,
   type GoalStep,
-  goalNamesForms,
+  goalNames,
 } from "@repo/contracts";
 import { Button, Input, Segmented, SegmentedItem } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
+import { useMemo } from "react";
+import { overlaysOptions } from "../admin/queries";
 import { formsOptions, useFormNames } from "../forms/api";
 
 const selectClass =
@@ -47,6 +49,8 @@ export function goalProblem(goal: EventExperimentGoal) {
     if (!step.filter) continue;
     if (field === "form" && !step.filter.value)
       return "Choose which form counts, or count any form.";
+    if (field === "overlay" && !step.filter.value)
+      return "Choose which overlay counts, or count any overlay.";
     if (!step.filter.value.trim())
       return "Give each page or link a value, or remove its filter.";
     if (field === "path" && !step.filter.value.startsWith("/"))
@@ -119,6 +123,9 @@ function StepRow({
       {field === "form" && (
         <FormFilter step={step} onChange={onChange} disabled={disabled} />
       )}
+      {field === "overlay" && (
+        <OverlayFilter step={step} onChange={onChange} disabled={disabled} />
+      )}
       {(field === "path" || field === "href") && (
         <div className="grid grid-cols-[auto_1fr] items-center gap-2">
           <select
@@ -177,25 +184,33 @@ function StepRow({
   );
 }
 
-/** Which form a form event counts for: any, or one from Admin → Forms. */
-function FormFilter({
+/** One of a list by id, or any: which form or overlay a step counts. */
+function PickFilter({
   step,
   onChange,
   disabled,
+  label,
+  any,
+  gone,
+  items,
+  pending,
 }: {
   step: GoalStep;
   onChange: (step: GoalStep) => void;
   disabled?: boolean;
+  label: string;
+  any: string;
+  gone: string;
+  items: { id: string; name: string }[];
+  pending: boolean;
 }) {
-  const forms = useQuery(formsOptions);
-  const list = forms.data?.forms ?? [];
   const value = step.filter?.value ?? "";
   return (
     <select
-      aria-label="Which form"
+      aria-label={label}
       className={`${selectClass} bg-background`}
       value={value}
-      disabled={disabled || forms.isPending}
+      disabled={disabled || pending}
       onChange={(event) =>
         onChange(
           event.target.value
@@ -207,16 +222,81 @@ function FormFilter({
         )
       }
     >
-      <option value="">Any form</option>
-      {value && !list.some((form) => form.id === value) && !forms.isPending && (
-        <option value={value}>A deleted form</option>
+      <option value="">{any}</option>
+      {value && !items.some((item) => item.id === value) && !pending && (
+        <option value={value}>{gone}</option>
       )}
-      {list.map((form) => (
-        <option key={form.id} value={form.id}>
-          {form.name}
+      {items.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.name}
         </option>
       ))}
     </select>
+  );
+}
+
+type FilterProps = {
+  step: GoalStep;
+  onChange: (step: GoalStep) => void;
+  disabled?: boolean;
+};
+
+/** Which form a form event counts for: any, or one from Admin → Forms. */
+function FormFilter(props: FilterProps) {
+  const forms = useQuery(formsOptions);
+  return (
+    <PickFilter
+      {...props}
+      label="Which form"
+      any="Any form"
+      gone="A deleted form"
+      items={forms.data?.forms ?? []}
+      pending={forms.isPending}
+    />
+  );
+}
+
+/** Which overlay an overlay event counts for (PRD 79, part C). */
+function OverlayFilter(props: FilterProps) {
+  const overlays = useQuery(overlaysOptions);
+  const items = useMemo(
+    () =>
+      (overlays.data?.overlays ?? []).map((overlay) => ({
+        id: overlay.id,
+        name: overlay.title,
+      })),
+    [overlays.data],
+  );
+  return (
+    <PickFilter
+      {...props}
+      label="Which overlay"
+      any="Any overlay"
+      gone="A deleted overlay"
+      items={items}
+      pending={overlays.isPending}
+    />
+  );
+}
+
+/** The names a goal's sentence needs: its forms' and overlays'. */
+export function useGoalNames(goal: EventExperimentGoal, enabled = true) {
+  const forms = useFormNames(enabled && goalNames(goal, "form"));
+  const overlays = useQuery({
+    ...overlaysOptions,
+    enabled: enabled && goalNames(goal, "overlay"),
+  });
+  return useMemo(
+    () => ({
+      ...forms,
+      ...Object.fromEntries(
+        (overlays.data?.overlays ?? []).map((overlay) => [
+          overlay.id,
+          overlay.title,
+        ]),
+      ),
+    }),
+    [forms, overlays.data],
   );
 }
 
@@ -235,7 +315,7 @@ export function GoalBuilder({
       events: goal.events.map((item, at) => (at === index ? step : item)),
     });
   const problem = goalProblem(goal);
-  const formNames = useFormNames(goalNamesForms(goal));
+  const names = useGoalNames(goal);
   return (
     <div className="grid gap-2.5">
       {goal.events.length > 1 && (
@@ -295,7 +375,7 @@ export function GoalBuilder({
         }
       >
         {problem ??
-          `Counts a visitor who, after seeing the test: ${describeGoal(goal, formNames)}.`}
+          `Counts a visitor who, after seeing the test: ${describeGoal(goal, names)}.`}
       </span>
     </div>
   );

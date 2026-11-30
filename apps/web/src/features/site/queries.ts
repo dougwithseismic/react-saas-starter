@@ -112,6 +112,12 @@ export async function loadSite(
     await queryClient
       .ensureQueryData(personaliseOptions(data.page.slug))
       .catch(() => undefined);
+  // An overlay's form is ready before it opens (PRD 79, part C), without
+  // holding the page for it.
+  if (!preload && !ssrContext())
+    for (const overlay of data?.overlays ?? [])
+      for (const id of formIdsIn(overlay.content))
+        void queryClient.prefetchQuery(publicFormOptions(id));
   // The page's forms render with it; a missing one leaves its block empty.
   await Promise.all(
     formIdsIn(data?.page?.content).map((id) =>

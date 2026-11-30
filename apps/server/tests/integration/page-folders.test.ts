@@ -179,7 +179,7 @@ test("pages move between folders, change in bulk and duplicate", {
     assert.equal(footer.status, 400);
     assert.match(
       (await footer.json()).error.message,
-      /kept for the header, footer and not-found page/,
+      /kept for the header, footer, not-found page and overlays/,
     );
 
     // Bulk: each page on its own.

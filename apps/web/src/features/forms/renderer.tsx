@@ -32,6 +32,7 @@ import { problem, useFormTimer, visitContext } from "../audience/api";
 import { Honeypot, SentMark, Spinner } from "../audience/fields";
 import { ButtonArrow } from "../site/kit/glyph";
 import { prefersReducedMotion } from "../site/kit/motion";
+import { useOverlayForm } from "../site/overlays/context";
 import { clickIds, submitForm } from "./api";
 import { FileField, type FileItem } from "./file-field";
 import "./forms.css";
@@ -58,7 +59,7 @@ export function FormRenderer({
   definition,
   formId,
   tone = "light",
-  mode = "live",
+  mode: asked = "live",
   turnstileSiteKey,
   closed,
   editStep,
@@ -66,6 +67,9 @@ export function FormRenderer({
   onSelect,
 }: Props) {
   const id = useId();
+  // In an overlay (PRD 79, part C), answers name it; its preview sends nothing.
+  const overlay = useOverlayForm();
+  const mode = asked === "live" && overlay?.preview ? "preview" : asked;
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const elapsed = useFormTimer();
@@ -161,6 +165,7 @@ export function FormRenderer({
             ?.value ?? "",
         elapsedMs: elapsed(),
         turnstileToken: token,
+        ...(overlay ? { overlay: overlay.id } : {}),
       }),
   });
 
@@ -217,6 +222,7 @@ export function FormRenderer({
       return;
     }
     if (!live) {
+      if (mode === "preview") overlay?.onSubmitted();
       moved.current = true;
       setSent(true);
       return;
@@ -237,6 +243,7 @@ export function FormRenderer({
           setTimeout(() => focusFirst(keys), 0);
           return;
         }
+        overlay?.onSubmitted();
         if (settings.redirectUrl) {
           window.location.assign(settings.redirectUrl);
           return;

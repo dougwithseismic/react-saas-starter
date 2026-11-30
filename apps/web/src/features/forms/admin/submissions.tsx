@@ -113,17 +113,18 @@ const sinceDay = (days: string | undefined) => {
 /**
  * Where an answer came from, in a word: the visit's campaign source or the
  * site that sent it, else the first visit's. Visit tags are `source`, first
- * touch keeps the `utm_` names.
+ * touch keeps the `utm_` names. A form in an overlay adds the overlay's name
+ * (PRD 79, part C).
  */
 function sourceOf(submission: Submission) {
-  const { utm, referrer, firstTouch } = submission.context;
-  return (
+  const { utm, referrer, firstTouch, overlay } = submission.context;
+  const source =
     utm.source ??
     referrer ??
     firstTouch?.utm.utm_source ??
     firstTouch?.referrer ??
-    "Direct"
-  );
+    "Direct";
+  return overlay ? `${source} · ${overlay.title}` : source;
 }
 
 const answerText = (field: FormField, submission: Submission) =>
@@ -456,6 +457,9 @@ function Detail({
               {context.title ? `${context.title} · ` : ""}
               {context.page}
             </Row>
+          )}
+          {context.overlay && (
+            <Row label="Overlay">{context.overlay.title}</Row>
           )}
           {!context.addedBy && (
             <Row label="Arrived from">

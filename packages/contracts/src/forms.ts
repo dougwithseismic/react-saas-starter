@@ -851,6 +851,9 @@ export const formSubmitInputSchema = visitContextSchema.extend({
   turnstileToken: z.string().max(2048).optional(),
   nickname: z.string().max(200).optional(),
   elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
+  // The overlay the form was in (PRD 79, part C), by its page's id. The
+  // server keeps it only when it's a published overlay.
+  overlay: z.string().max(200).optional(),
 });
 export type FormSubmitInput = z.input<typeof formSubmitInputSchema>;
 
@@ -901,6 +904,8 @@ export const submissionContextSchema = z.object({
     .nullish(),
   // When an admin restored it from Spam and it was sent on (once).
   restoredAt: z.string().nullish(),
+  // Sent from a form inside an overlay (PRD 79, part C): which one.
+  overlay: z.object({ id: z.string(), title: z.string() }).nullish(),
 });
 export type SubmissionContext = z.infer<typeof submissionContextSchema>;
 

@@ -59,6 +59,12 @@ import { HTTPException } from "hono/http-exception";
 import { copyName, runningExperimentIds } from "../experiments/service.js";
 import { withoutSplitTests } from "../experiments/tree.js";
 import {
+  assertOverlayTargets,
+  carriedOverlays,
+  overlayPages,
+  publishedOverlays,
+} from "../overlays/site.js";
+import {
   locks,
   type PageAllows,
   type PageGate,
@@ -541,6 +547,8 @@ export function createPages(
         .for("update");
       if (!current) throw notFound();
       assertStoriesApproved(current.content);
+      // An overlay's pages still exist (PRD 79, part C).
+      await assertOverlayTargets(db, current.slug, current.content);
       const at = now();
       const copy = publishedCopy(current, at);
       const [row] = await tx
@@ -578,10 +586,17 @@ export function createPages(
   return {
     /** The site's languages, as Site settings has them. */
     languages,
-    /** Every page, and the folders with a password of their own (PRD 80, part H). */
+    /**
+     * Every page, and the folders with a password of their own (PRD 80,
+     * part H). Overlays (PRD 79, part C) have their own list.
+     */
     async list() {
       const [rows, folders] = await Promise.all([
-        db.select().from(pages).orderBy(desc(pages.updatedAt), pages.id),
+        db
+          .select()
+          .from(pages)
+          .where(not(overlayPages))
+          .orderBy(desc(pages.updatedAt), pages.id),
         folderPasswords({ fresh: true }),
       ]);
       return {
@@ -638,7 +653,7 @@ export function createPages(
             });
           if (moved && input.slug && !pageHasAddress(input.slug))
             throw new HTTPException(400, {
-              message: `${pagePath(input.slug)} is kept for the header, footer and not-found page.`,
+              message: `${pagePath(input.slug)} is kept for the header, footer, not-found page and overlays.`,
             });
           if (moved && input.slug) {
             // The new address is this page's now, not an old one's.
@@ -822,7 +837,7 @@ export function createPages(
       const kept = slugs.find((slug) => !pageHasAddress(slug));
       if (kept)
         throw new HTTPException(400, {
-          message: `${pagePath(kept)} is kept for the header, footer and not-found page.`,
+          message: `${pagePath(kept)} is kept for the header, footer, not-found page and overlays.`,
         });
       for (const slug of slugs) await checkLanguagePrefix(slug);
       const rows = await withSlugCheck(() =>
@@ -1071,7 +1086,7 @@ export function createPages(
       const published = isNotNull(pageTranslations.publishedAt);
       // Its own password or its folder's (PRD 80, parts C and H).
       const gate = gateIn(page, folders);
-      const [translated, copies, locked] = await Promise.all([
+      const [translated, copies, locked, overlayRows] = await Promise.all([
         // The languages the page is published in, for the switcher.
         addressed && site.languages.length > 0
           ? db
@@ -1106,6 +1121,7 @@ export function createPages(
               )
           : [],
         locks(gate, allows),
+        publishedOverlays(db),
       ]);
       const inLanguage = (row: Row) => {
         const copy = copies.find((item) => item.pageId === row.id);
@@ -1152,36 +1168,70 @@ export function createPages(
           personalised: false,
           locked: true,
         };
-      if (language)
+      const shownPage = {
+        ...publicPage(shown),
+        ...pageSeo(page, gate !== null),
+      };
+      // Overlays it shows, or that a link on it opens (PRD 79, part C).
+      const contents = [shownPage.content, header?.content, footer?.content];
+      if (language) {
+        const overlays = carriedOverlays(overlayRows, slug, contents);
         return {
           ...pageCode,
-          page: { ...publicPage(shown), ...pageSeo(page, gate !== null) },
+          page: shownPage,
           header,
           footer,
           experiments: [],
           personalised: false,
           ...localised,
+          ...(overlays.length ? { overlays } : {}),
         };
+      }
+      const [experiments, rules] = await Promise.all([
+        // Ids only, so the response stays the same for every visitor. A
+        // section under test inside an overlay counts too.
+        runningExperimentIds(db, page.id, [
+          ...contents,
+          ...carriedOverlays(overlayRows, slug, contents).map(
+            (overlay) => overlay.content,
+          ),
+        ]),
+        // Its audiences' content matters only with overlays to find in it.
+        overlayRows.length
+          ? db
+              .select({ content: schema.pageRules.content })
+              .from(schema.pageRules)
+              .where(eq(schema.pageRules.pageId, page.id))
+          : db
+              .select({ content: sql<null>`null` })
+              .from(schema.pageRules)
+              .where(eq(schema.pageRules.pageId, page.id))
+              .limit(1),
+      ]);
+      // A test's variant or an audience's content can link an overlay too.
+      const variants =
+        experiments.length && overlayRows.length
+          ? await db
+              .select({ content: schema.experimentVariants.content })
+              .from(schema.experimentVariants)
+              .where(
+                inArray(schema.experimentVariants.experimentId, experiments),
+              )
+          : [];
+      const overlays = carriedOverlays(overlayRows, slug, [
+        ...contents,
+        ...variants.map((row) => row.content),
+        ...rules.map((row) => row.content),
+      ]);
       return {
         ...localised,
         ...pageCode,
-        page: { ...publicPage(shown), ...pageSeo(page, gate !== null) },
+        ...(overlays.length ? { overlays } : {}),
+        page: shownPage,
         header,
         footer,
-        // Ids only, so the response stays the same for every visitor.
-        experiments: await runningExperimentIds(
-          db,
-          page.id,
-          [page, ...parts].map((row) => row?.published?.content),
-        ),
-        personalised:
-          (
-            await db
-              .select({ id: schema.pageRules.id })
-              .from(schema.pageRules)
-              .where(eq(schema.pageRules.pageId, page.id))
-              .limit(1)
-          ).length > 0,
+        experiments,
+        personalised: rules.length > 0,
       };
     },
     /**

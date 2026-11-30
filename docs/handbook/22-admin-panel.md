@@ -327,7 +327,7 @@ Drizzle renders unqualified columns in single-table selects.
 **The shell.** `AdminShell` draws a Framer-style top bar, a left panel of sections, and the
 current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
-Media, Forms, Answers, Experiments), Growth (Analytics, Audience, Affiliates), Customers (Users,
+Overlays, Media, Forms, Answers, Experiments), Growth (Analytics, Audience, Affiliates), Customers (Users,
 Organisations, Subscriptions) and Settings (Site settings, Integrations, Alerts, Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
 Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
