@@ -49,7 +49,7 @@ It looks up the Loops template id for `kind` and POSTs to
 | `url` | all | the action link from Better Auth, or the invitation link |
 | `name` | all | the recipient's name (empty for a magic link to a new address); for invitations, the inviter's name |
 | `organizationName` | invitations | the organisation's name |
-| `subject`, `body` | affiliate notices, enquiries | the notice's subject and text |
+| `subject`, `body` | affiliate notices, admin notices (experiment flags, comment mentions), enquiries | the notice's subject and text |
 | `unsubscribeUrl` | `confirmSubscription`, `download` | the one-click unsubscribe page |
 | `title` | `download` | the download's title |
 | `replyTo` | `enquiry` | the visitor's address |
@@ -101,7 +101,7 @@ string counts as unset.
 | `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` | template for `verifyEmail` (also email change) |
 | `LOOPS_INVITATION_TEMPLATE_ID` | template for `invitation` |
 | `LOOPS_AFFILIATE_TEMPLATE_ID` | optional template for `affiliate` notices (see [Affiliates](affiliates)) |
-| `LOOPS_NOTICE_TEMPLATE_ID` | optional template for `notice` emails to admins (the daily experiment flags, see [Experiments](experiments)); unset, the affiliate template is used |
+| `LOOPS_NOTICE_TEMPLATE_ID` | optional template for `notice` emails to admins (the daily experiment flags, see [Experiments](experiments); comment mentions, see [Site editor](site-editor)); unset, the affiliate template is used |
 | `LOOPS_MAGIC_LINK_TEMPLATE_ID` | optional template for `magicLink`; unset, magic links are off |
 | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | template for `confirmSubscription` (see [Audience](audience)) |
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |

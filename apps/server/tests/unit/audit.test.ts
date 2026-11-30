@@ -147,6 +147,19 @@ test("the step-up covers admin writes and passkey changes, not reads or stopping
     false,
   );
   assert.equal(needsStepUp("POST", "/api/organizations/o1/members"), false);
+  // The page editor's heartbeat and unread marks (PRD 83); comments do.
+  assert.equal(needsStepUp("POST", "/api/admin/pages/p1/presence"), false);
+  assert.equal(
+    needsStepUp("DELETE", "/api/admin/pages/p1/presence/tab-0001"),
+    false,
+  );
+  assert.equal(needsStepUp("POST", "/api/admin/pages/p1/comments/read"), false);
+  assert.equal(needsStepUp("POST", "/api/admin/pages/p1/comments"), true);
+  assert.equal(
+    matchRule("POST", "/api/admin/pages/p1/comments")?.rule.action,
+    "page.comment_added",
+  );
+  assert.equal(matchRule("POST", "/api/admin/pages/p1/comments/read"), null);
 });
 
 test("a passkey sign-in counts for the step-up window only", () => {

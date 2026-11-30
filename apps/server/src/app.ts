@@ -74,6 +74,11 @@ import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { storageFromEnv } from "./modules/media/storage.js";
+import { commentPaths } from "./modules/pages/comment-routes.js";
+import {
+  createPageComments,
+  type PageComments,
+} from "./modules/pages/comments.js";
 import { pageAccess } from "./modules/pages/gate.js";
 import {
   createPageSchedules,
@@ -158,6 +163,8 @@ export function createApp(
   // Scheduled publishing (PRD 81, part B). The server's runs it every
   // minute; without one, the app makes its own, which nothing runs.
   givenPageSchedules?: PageSchedulesService,
+  // Comments in the page editor (PRD 83): mentions email admins.
+  comments: PageComments = createPageComments(db, env, { logger }),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -288,7 +295,10 @@ export function createApp(
     givenPageSchedules ?? createPageSchedules(db, { pages, audit, logger });
   pageSchedules.onRun(clearSite);
   // Admin screens and the agent tools are where pages and tests change.
-  app.use("/api/admin/*", clearRendered);
+  app.use("/api/admin/*", (c, next) =>
+    // Comments and presence (PRD 83) change nothing visitors see.
+    commentPaths.test(c.req.path) ? next() : clearRendered(c, next),
+  );
   app.use("/api/mcp", clearRendered);
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
@@ -366,6 +376,7 @@ export function createApp(
       forms,
       destinations,
       automations,
+      comments,
       siteRedirects,
       siteFiles,
       siteSearch,

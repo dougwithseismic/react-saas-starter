@@ -250,7 +250,8 @@ Each row holds the actor and their email, the impersonated user, the action, tar
 label, details (a role change's `from` and `to`, a ban's reason and expiry, an impersonation's
 reason, otherwise the request body with secrets removed and long values shortened by
 `summarizeBody`), IP address, browser and request id. Writes in `notChanges` (signing in and out,
-switching session or organisation, analytics, experiment bookkeeping) aren't recorded. Agent
+switching session or organisation, analytics, experiment bookkeeping, the page editor's presence
+beats and comment reads) aren't recorded. Agent
 write tools are recorded by `auditAgentToolWrites` in `modules/audit/agent-tools.ts` through the
 agent tools service's `onWrite` hook. A database trigger refuses any `UPDATE` or `DELETE` on
 `audit_log`; trimming old rows means an operator disabling it in a migration. The labels for

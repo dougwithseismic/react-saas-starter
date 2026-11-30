@@ -65,6 +65,13 @@ export const auditActions = {
   "page.preview_link_revoked": "Revoked a preview link",
   "page.schedule_set": "Scheduled a page to publish or unpublish",
   "page.schedule_cancelled": "Cancelled a scheduled publish or unpublish",
+  // Comments in the page editor (PRD 83, part A).
+  "page.comment_added": "Commented on a page",
+  "page.comment_replied": "Replied to a comment",
+  "page.comment_edited": "Edited a comment",
+  "page.comment_deleted": "Deleted a comment",
+  "page.comment_resolved": "Resolved a comment",
+  "page.comment_reopened": "Reopened a comment",
   // Overlays (PRD 79, part C); edits and publishing are page changes.
   "overlay.created": "Created an overlay",
   "site.settings_updated": "Changed the site settings",

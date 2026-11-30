@@ -455,6 +455,18 @@
     border-radius: 4px;
     background: var(--fr-tint-dimmed);
   }
+  /* Comment mode (PRD 83): a comment cursor over the page, pinned at its
+     tail. View mode (someone else is editing): a plain pointer. */
+  [data-commenting="on"] .page-editor-frame,
+  [data-commenting="on"] .page-editor-frame * {
+    cursor:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21v-9a9 9 0 1 1 9 9z' fill='%230099ff' stroke='white' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E")
+      3 21,
+      crosshair;
+  }
+  [data-commenting="view"] .page-editor-frame * {
+    cursor: default;
+  }
 
   /* Page history (PRD 81): each block that differs, outlined in its change's
      colour at 2px on screen however far the preview is scaled down. */

@@ -45,6 +45,9 @@ export function noteDraft(page: Pick<Page, "id" | "updatedAt">) {
   draftBase.set(page.id, page.updatedAt);
 }
 
+/** The draft's updatedAt this tab holds, if it has loaded the page. */
+export const draftHeld = (pageId: string) => draftBase.get(pageId);
+
 // Page settings saved as a field loses focus. Clicking Publish blurs the
 // field first, so publishing waits for these before it reads the draft.
 const settingsSaves = new Set<Promise<unknown>>();
@@ -199,6 +202,10 @@ export function useAutosave(
       queryClient.setQueryData(pageOptions(page.id).queryKey, latest);
       conflict.current = false;
       actions.deserialize(JSON.stringify(content));
+      // Undo starts here: it can't step back into the canvas as it was,
+      // which would undo someone else's saved work (the soft lock's
+      // reloads, PRD 83) or a restore.
+      actions.history.clear();
       baseline.current = query.serialize();
       setError(null);
       setState("saved");

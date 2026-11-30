@@ -325,6 +325,43 @@ export const auditRules: AuditRule[] = [
     action: "page.schedule_cancelled",
     target: { type: "page", param: "pageId" },
   },
+  // Comments in the page editor (PRD 83, part A), each on its page.
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/comments",
+    action: "page.comment_added",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/comments/{threadId}/replies",
+    action: "page.comment_replied",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/pages/{pageId}/comments/{threadId}/comments/{commentId}",
+    action: "page.comment_edited",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/pages/{pageId}/comments/{threadId}/comments/{commentId}",
+    action: "page.comment_deleted",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/comments/{threadId}/resolve",
+    action: "page.comment_resolved",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/comments/{threadId}/reopen",
+    action: "page.comment_reopened",
+    target: { type: "page", param: "pageId" },
+  },
   // Overlays (PRD 79, part C): a new one, and the newsletter form it may
   // make. Editing, publishing and deleting one are the page routes above.
   {
@@ -992,6 +1029,9 @@ export const notChanges = [
   /^\/api\/experiments\/(assign|convert)$/,
   /^\/api\/affiliates\/visits$/,
   /^\/api\/admin\/analytics\/conversion$/,
+  // The page editor's heartbeat and unread marks (PRD 83).
+  /^\/api\/admin\/pages\/[^/]+\/presence(\/[^/]+)?$/,
+  /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
   // Agent tool calls: write tools are recorded by the agent tools service.
   /^\/api\/agent\/tools\//,
   /^\/api\/mcp$/,
