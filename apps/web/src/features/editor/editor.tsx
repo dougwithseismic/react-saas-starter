@@ -420,7 +420,13 @@ function StylePanel({
         )}
       </div>
       {!isPage && <Breadcrumb id={selected.id} />}
-      {isPage && !variant && !translation && <PageDetails page={page} />}
+      {isPage && !variant && !translation && (
+        // The header, footer and not-found page keep their addresses.
+        <PageDetails
+          page={page}
+          addressReadOnly={pageHasAddress(page.slug) ? undefined : null}
+        />
+      )}
       {isPage && !variant && !translation && pageHasAddress(page.slug) && (
         <>
           <PageSharing page={page} />

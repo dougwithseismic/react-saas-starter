@@ -2,6 +2,11 @@
 
 ## 2026-11-30
 
+### The header, footer and not-found page keep their addresses · Fixed
+- Their settings no longer show an Address field, and the site refuses to rename them or give
+  their addresses to another page, so the header and footer can't disappear from the site by
+  accident.
+
 ### Organise pages in folders and change many at once (PRD 80, part G) · New
 - Admin → Pages groups pages into folders by their address, so /blog/launch sits in a blog
   folder. Close a folder to tidy the list, or use its menu to start a new page inside it.

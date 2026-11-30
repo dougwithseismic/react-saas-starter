@@ -364,6 +364,26 @@ test("admins manage users and pages; everyone else is refused", {
       (await call("GET", "/api/pages?path=/site-header")).status,
       404,
     );
+    // Their addresses stay theirs: the header can't move, and no page can
+    // take the not-found page's.
+    const parts = await ok(await call("GET", "/api/admin/pages", admin.cookie));
+    const header = parts.pages.find(
+      (item: { slug: string }) => item.slug === "site-header",
+    );
+    assert.ok(header);
+    for (const [id, slug] of [
+      [header.id, "masthead"],
+      [page.id, "not-found"],
+    ])
+      assert.equal(
+        (
+          await call("PATCH", `/api/admin/pages/${id}`, admin.cookie, {
+            slug,
+          })
+        ).status,
+        400,
+        slug,
+      );
 
     await ok(
       await call("POST", `/api/admin/pages/${page.id}/unpublish`, admin.cookie),

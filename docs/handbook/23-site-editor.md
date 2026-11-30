@@ -64,7 +64,9 @@ get copied. Three admin routes, each with its audit action:
   one transaction of five statements whatever the count: every page is locked, parked at `~<id>`
   (no address can start with `~`) and then given its new slug in one `case` update, so swaps
   work, and any clash refuses the lot (409). Moving onto the header's, footer's or not-found
-  page's address is refused (400). Published pages keep a redirect from where they were
+  page's address is refused (400), as it is in `update` (PATCH), which also refuses to change
+  those three pages' own slugs; the editor shows them no Address field. Published pages keep a
+  redirect from where they were
   (`keepOldAddresses`, shared with `update`), and redirects from the new addresses are dropped.
   The panel builds the moves with `slugInFolder` (Move to folder keeps the last part) and
   `slugInRenamedFolder` (a rename moves the folder's own page and everything under it).
