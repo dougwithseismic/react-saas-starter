@@ -3,10 +3,15 @@ import {
   overlayChecksSchema,
   overlayCreateSchema,
   overlayListSchema,
+  overlayOrderInputSchema,
+  overlayRulesSchema,
+  overlaySiteRulesInputSchema,
   overlaySummarySchema,
   siteOverlaySchema,
+  siteVisitorSchema,
   visitorCountrySchema,
 } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -15,6 +20,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
@@ -45,7 +51,8 @@ export function overlayRoutes(
         security: signedIn,
         responses: {
           200: {
-            description: "Every overlay, most recently edited first",
+            description:
+              "Every overlay in priority order: the order set in Admin → Overlays, then the rest, oldest first",
             content: json(overlayListSchema),
           },
           ...adminErrors,
@@ -96,6 +103,79 @@ export function overlayRoutes(
     .openapi(
       createRoute({
         method: "get",
+        path: "/admin/overlays/rules",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The rules every overlay follows (PRD 88, part B): quiet time, the site's time zone (set in Site settings → General) and the priority order, every overlay's id highest first",
+            content: json(overlayRulesSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await overlays.rules(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/overlays/rules",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(overlaySiteRulesInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Quiet time saved: off, one overlay that opens by itself per visit, or one every few minutes. Links always open theirs.",
+            content: json(overlayRulesSchema),
+          },
+          400: errorResponse("The quiet time isn't valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await overlays.saveRules(
+            c.get("session").user.id,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/overlays/order",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(overlayOrderInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "The priority order saved: when several overlays would open at once, the first goes first. Overlays left out follow, oldest first.",
+            content: json(overlayRulesSchema),
+          },
+          400: errorResponse("The list names an overlay that doesn't exist"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await overlays.saveOrder(
+            c.get("session").user.id,
+            c.req.valid("json").order,
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
         path: "/admin/overlays/{pageId}/preview",
         tags,
         security: signedIn,
@@ -129,7 +209,7 @@ export function overlayRoutes(
         responses: {
           200: {
             description:
-              "What publishing an overlay's draft should warn about: whether a published page links to it, the pages it names that are gone, and its forms' states",
+              "What publishing an overlay's draft should warn about: whether a published page links to it, the pages it names that are gone, its forms' states, and whether the site reads a country header",
             content: json(overlayChecksSchema),
           },
           404: errorResponse("No such overlay"),
@@ -138,7 +218,11 @@ export function overlayRoutes(
       }),
       async (c) => {
         c.header("Cache-Control", "private, no-store");
-        return c.json(await overlays.checks(c.req.valid("param").pageId), 200);
+        const [checks, header] = await Promise.all([
+          overlays.checks(c.req.valid("param").pageId),
+          countryHeader?.().catch(() => "") ?? Promise.resolve(""),
+        ]);
+        return c.json({ ...checks, countryHeader: !!header }, 200);
       },
     )
     .openapi(
@@ -160,6 +244,58 @@ export function overlayRoutes(
           { country: await visitorCountry(c.req.raw.headers, countryHeader) },
           200,
         );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/site/visitor",
+        tags,
+        responses: {
+          200: {
+            description:
+              "What only the server knows about the visitor, for overlay rules (PRD 88, part B): their country from the proxy's header, whether the site reads one, whether they're signed in, and their organisation's plan and trial. Flags only, never who they are. Asked only when a rule needs one. Public.",
+            content: json(siteVisitorSchema),
+          },
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        const [country, header, account] = await Promise.all([
+          visitorCountry(c.req.raw.headers, countryHeader),
+          countryHeader?.().catch(() => "") ?? Promise.resolve(""),
+          requestSession(c, auth)
+            .catch(() => null)
+            .then((session) => overlays.account(session)),
+        ]);
+        return c.json({ country, countryHeader: !!header, ...account }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/site/overlays/{name}",
+        tags,
+        request: {
+          params: z.object({ name: z.string().min(1).max(200) }),
+        },
+        responses: {
+          200: {
+            description:
+              "A published overlay by name, for a link to it (`#overlay-name` or `?overlay=name`) on a page that doesn't carry it (PRD 88, part B). Public; cached for a minute.",
+            content: json(siteOverlaySchema),
+          },
+          404: errorResponse("No published overlay has that name"),
+        },
+      }),
+      async (c) => {
+        const overlay = await overlays.published(c.req.valid("param").name);
+        if (!overlay)
+          throw new HTTPException(404, {
+            message: "No published overlay has that name",
+          });
+        c.header("Cache-Control", "public, max-age=60");
+        return c.json(overlay, 200);
       },
     );
 }

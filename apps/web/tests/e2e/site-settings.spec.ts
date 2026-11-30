@@ -181,6 +181,15 @@ test("an admin names the site, previews its link, verifies Search Console and dr
   await expect(
     page.locator('img[src="/media/icon/original.png"]'),
   ).toBeVisible();
+  // The site's time zone, for overlays' dates and hours (PRD 88, part B).
+  const zone = page.getByRole("combobox", { name: "The site's time zone" });
+  await expect(zone).toContainText("UTC");
+  await zone.click();
+  await page
+    .getByRole("combobox", { name: "Search time zones" })
+    .fill("berlin");
+  await page.getByRole("option", { name: "Europe/Berlin" }).click();
+  await expect(zone).toContainText("Europe/Berlin");
   if (testInfo.project.name === "desktop")
     await page.screenshot({
       path: testInfo.outputPath("site-settings.png"),
@@ -197,6 +206,7 @@ test("an admin names the site, previews its link, verifies Search Console and dr
       appIcon: "",
       robots: "",
       googleVerification: "tok-1",
+      timeZone: "Europe/Berlin",
     },
   ]);
   await expect(page.getByText(/^Saved /)).toBeVisible();

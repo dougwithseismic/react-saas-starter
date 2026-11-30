@@ -50,8 +50,10 @@ Browser events: `page_viewed`, `page_engaged` (10 seconds visible, once per page
 `organisation_created`, `organisation_switched`, `organisation_action_completed`,
 `billing_plans_viewed`, `affiliate_referral_visit`, `affiliate_applied`, `tool_used` (`slug`, once per
 tool visit), `booking_opened` (`slug` on a tool page), and for overlays (PRD 79, part C, by the
-overlay's page id) `overlay_shown` (`overlay`, `trigger`: click, exit, delay, scroll, country),
-`overlay_closed` (`overlay`, `how`: button, escape, backdrop, link, form) and
+overlay's page id) `overlay_shown` (`overlay`; `trigger`: click, address, api, anchor, load,
+exit, delay, scroll, view, idle, pages, time, form, country or preview; and `path`, the page it
+opened on, PRD 88 part B), `overlay_closed` (`overlay`, `how`: button, escape, backdrop, link,
+form) and
 `overlay_converted` (`overlay`, `action`: form or link, once per showing). Server events: `account.*`, `session.*`,
 `organization.*`, `billing.*`, `affiliate.*` (the table in Admin → Analytics lists each with
 its meaning).
@@ -117,9 +119,11 @@ is the one rule both sides use.
   the page, `SameSite=Lax`); a no also deletes `exp_vid`.
 
 Not gated: the affiliate referral cookie (the program's terms), speed samples (path and timings;
-no visitor id without a yes), an overlay's frequency record (`site-overlay:<id>` in the
-visitor's own storage, never sent: functional, so it stops an overlay nagging; the overlay
-events themselves are gated like any other), and the server's own account events (`account.created`,
+no visitor id without a yes), an overlay's frequency record (`site-overlay:<id>` and
+`site-overlays:quiet` in the visitor's own storage, never sent: functional, so it stops an
+overlay nagging; the overlay events themselves are gated like any other), the visit facts
+overlay rules read (`site-visit`, `site-visits`, `site-seed`, `site-forms-sent` and
+`site-variants` in `lib/visit.ts`: kept in the browser and never sent, PRD 88 part B), and the server's own account events (`account.created`,
 `session.created` and the like, sent from database hooks about accounts, not visitors).
 
 ### Ingest (`POST /api/events`)

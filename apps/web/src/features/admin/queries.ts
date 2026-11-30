@@ -13,6 +13,7 @@ import {
   handbookPageSchema,
   handbookSearchSchema,
   overlayListSchema,
+  overlayRulesSchema,
   pageEditListSchema,
   pageListSchema,
   pagePreviewLinkListSchema,
@@ -264,6 +265,13 @@ export const overlaysOptions = queryOptions({
   queryKey: [...adminKey, "overlays"],
   queryFn: ({ signal }) =>
     api("/api/admin/overlays", overlayListSchema, signal),
+});
+
+/** Quiet time, priority and the time zone every overlay follows (PRD 88, part B). */
+export const overlayRulesOptions = queryOptions({
+  queryKey: [...adminKey, "overlays", "rules"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/overlays/rules", overlayRulesSchema, signal),
 });
 
 /** Pages saved to start new pages from (PRD 80, part H). */

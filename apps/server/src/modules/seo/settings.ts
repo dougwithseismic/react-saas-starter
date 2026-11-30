@@ -4,8 +4,12 @@
  * row. Empty fields fall back to the defaults (see `siteInfo` in sources.ts).
  */
 import {
+  defaultOverlaySiteRules,
   defaultSiteConsent,
   defaultSiteLanguages,
+  isTimeZone,
+  type OverlaySiteRulesInput,
+  overlaySiteRulesInputSchema,
   type SiteCodeInput,
   type SiteConsentInput,
   type SiteCountryInput,
@@ -27,6 +31,7 @@ const empty = {
   appIcon: "",
   robots: "",
   googleVerification: "",
+  timeZone: "UTC",
 };
 
 export type StoredSettings = SiteSettingsInput &
@@ -42,8 +47,14 @@ export type StoredSettings = SiteSettingsInput &
     consent: SiteConsentInput;
     /** Response headers (PRD 80, part E), by address. */
     headers: SiteHeader[];
+    /** The site's time zone (PRD 88, part B), for overlay rules. */
+    timeZone: string;
+    /** Overlays' quiet time and priority order (PRD 88, part B). */
+    overlayRules: OverlaySiteRulesInput & { order: string[] };
     updatedAt: Date | null;
   };
+
+const defaultOverlayRules = () => ({ ...defaultOverlaySiteRules, order: [] });
 
 // Codes saved before a language left the list are dropped, never served.
 function knownLanguages(row: { defaultLanguage: string; languages: string[] }) {
@@ -59,6 +70,15 @@ function knownLanguages(row: { defaultLanguage: string; languages: string[] }) {
   return { defaultLanguage, languages: [...new Set(languages)] };
 }
 
+function overlayRulesOf(value: unknown): StoredSettings["overlayRules"] {
+  const saved = (value ?? {}) as { order?: unknown };
+  const rules = overlaySiteRulesInputSchema.safeParse(value).data;
+  const order = Array.isArray(saved.order)
+    ? saved.order.filter((id): id is string => typeof id === "string")
+    : [];
+  return { ...(rules ?? defaultOverlaySiteRules), order };
+}
+
 export function createSiteSettings(db: Database, ttl = 10_000) {
   const table = schema.siteSettings;
   let last: { at: number; value: Promise<StoredSettings> } | null = null;
@@ -72,6 +92,7 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
         code: { headCode: "", bodyEndCode: "" },
         consent: defaultSiteConsent,
         headers: [],
+        overlayRules: defaultOverlayRules(),
         updatedAt: null,
       };
     return {
@@ -94,6 +115,9 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       headers: (Array.isArray(row.headers) ? row.headers : []).flatMap(
         (rule) => siteHeaderSchema.safeParse(rule).data ?? [],
       ),
+      // A zone the runtime no longer knows reads as UTC.
+      timeZone: isTimeZone(row.timeZone) ? row.timeZone : "UTC",
+      overlayRules: overlayRulesOf(row.overlayRules),
       updatedAt: row.updatedAt,
     };
   }
@@ -154,6 +178,36 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
     /** Response headers (PRD 80, part E); the rest is left alone. */
     async saveHeaders(actorId: string, headers: SiteHeader[]) {
       const values = { headers, updatedBy: actorId, updatedAt: new Date() };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** Overlays' quiet time (PRD 88, part B); the order is left alone. */
+    async saveOverlayRules(actorId: string, input: OverlaySiteRulesInput) {
+      const { order } = (await load()).overlayRules;
+      const values = {
+        overlayRules: { quiet: input.quiet, minutes: input.minutes, order },
+        updatedBy: actorId,
+        updatedAt: new Date(),
+      };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** Overlays' priority order, by id (PRD 88, part B). */
+    async saveOverlayOrder(actorId: string, order: string[]) {
+      const { quiet, minutes } = (await load()).overlayRules;
+      const values = {
+        overlayRules: { quiet, minutes, order: [...new Set(order)] },
+        updatedBy: actorId,
+        updatedAt: new Date(),
+      };
       await db
         .insert(table)
         .values({ id: rowId, ...values })

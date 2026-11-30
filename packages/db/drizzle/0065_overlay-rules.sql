@@ -1,0 +1,2 @@
+ALTER TABLE "site_settings" ADD COLUMN "time_zone" text DEFAULT 'UTC' NOT NULL;--> statement-breakpoint
+ALTER TABLE "site_settings" ADD COLUMN "overlay_rules" jsonb DEFAULT '{"quiet":"off","minutes":10,"order":[]}'::jsonb NOT NULL;

@@ -1,6 +1,6 @@
 ---
 title: Overlays
-summary: Design modals, slide-ins, banners, full-screen takeovers and corner cards right over your pages, open them from any button or by themselves, and collect sign-ups with a form inside.
+summary: Design modals, slide-ins, banners, full-screen takeovers and corner cards right over your pages, open them from any button or by themselves for the visitors you choose, and collect sign-ups with a form inside.
 section: Your site
 updated: 2026-11-30
 ---
@@ -45,25 +45,81 @@ Every answer sent from an overlay is marked with it, in the form's inbox, the an
 
 Every overlay has a link like `#overlay-newsletter-signup`, shown at the top of the editor, with a button to copy it.
 
-To open it from a button or any linked layer, select the layer, set **Link to** to **Open an overlay** and pick the overlay. It works on any page, in the header and in the footer. Inside an overlay, choose **Close the overlay** to make a button that closes it, like "No thanks".
+To open it from a button or any linked layer, select the layer, set **Link to** to **Open an overlay** and pick the overlay. It works on any page, in the header and in the footer, even on pages the overlay doesn't open on by itself. Inside an overlay, choose **Close the overlay** to make a button that closes it, like "No thanks".
+
+There are three more ways to open it:
+
+- **Its address**: add `?overlay=newsletter-signup` to any page's address, for example in an email or an ad: `/pricing?overlay=newsletter-signup`.
+- **A click on a layer**: under **Opens when**, turn on **A click on a layer** and type an anchor id, then give any section, stack or button that anchor id in its Style panel. A section or stack becomes a button keyboards can reach too, opened with Enter or Space. Links and buttons inside it still do their own thing, so keep the section's own text as the invitation.
+- **From code**: your own scripts can call `window.site.overlays.open("newsletter-signup")`, or send a `site:open-overlay` event with `{ detail: { name: "newsletter-signup" } }`.
+
+These always open it, whoever the visitor is and however often they've seen it. When it closes, the keyboard goes back to what opened it. Opened from its address, that's the first link to it that visitors can see on the page; from code, whatever had the keyboard before.
 
 ## Make it open by itself
 
-Under **Opens when**, turn on any of:
+Under **Opens when**, turn on any of these. Any one of them opens it:
 
-- **Heading to leave**: when the pointer heads for the browser's tabs or address bar. This only happens on computers, so add a delay or scrolling for phones and tablets.
+- **As the page opens**.
+- **Heading to leave**: on a computer, when the pointer heads for the browser's tabs or address bar. On a phone or tablet, a quick scroll back up after reading a third of the page, or coming back to the tab after more than ten seconds away (not after a quick look at another app, to copy a code say).
 - **After a delay**: after a number of seconds on the page (1 to 600).
 - **After scrolling**: once the visitor is a percentage of the way down the page.
-
-Under **Who sees it**, choose **Show on** all pages or **Chosen** pages and folders (a folder covers every page in it), and add any to leave out under **Except**. These decide only where it opens by itself: a button always opens it. **Only in countries** limits it to visitors in the countries you pick; with nothing on under Opens when, it opens as the page loads for visitors there. When a visitor's country isn't known, it doesn't open.
+- **A section comes into view**: when a layer with the anchor id you type scrolls into view. Give a section, stack or button that anchor id in its Style panel.
+- **When they stop**: after a number of seconds without scrolling, typing, moving the pointer or touching the screen.
+- **After a few pages**: on the visit's second page or later (you choose which).
+- **After time on the site**: once they've spent a number of seconds on your site in this visit, across pages.
+- **After a form is sent**: once they send a form you pick, on the page or in another overlay.
 
 If your cookie banner is asking a visitor, an overlay waits until they've answered, so the two never stack.
 
+## Who sees it
+
+**Who sees it** decides who an overlay opens for by itself. With no conditions, it's everyone, on every page. Add conditions to narrow it down:
+
+- **Page**: the page address (is, in a folder, starts with or contains) and the page's language.
+- **Device**: computer, tablet or phone.
+- **Where they're from**: country, how they came (search, social, email, another site or direct), the site that sent them, a UTM tag or a query parameter in the address. The site that sent them matches when its address contains what you type, so `google` matches google.com and google.co.uk.
+- **The visitor**: new or returning, which visit this is, pages seen this visit and time on the site. A visit is every tab of their browser together, and ends after 30 minutes without a page view.
+- **Their account**: signed in, their plan, and whether they're on a trial.
+- **What they've done**: sent a form, seen, closed or acted on another overlay, or which version of an A/B test they're in.
+- **When**: between two dates, on days of the week, or between hours of the day, by your site's time zone (set it in **Site settings → General**), wherever the visitor is.
+- **Other**: a share of visitors (the same visitors each time), and whether they've accepted cookies.
+
+Each condition reads as a sentence, and **is not** turns it round: "They're not on a phone". **Show when** chooses whether **all** of them have to be true, or **any** of them. **Add a group** puts a few conditions together with their own all or any, for rules like "on a computer, and from search or email". When the part is folded, it reads the whole rule as one sentence.
+
+Most of this is worked out in the visitor's browser. Country, being signed in, plan and trial come from your server, which is asked only when a rule needs them, and only gets back yes or no answers: never who the visitor is. When a visitor's country isn't known, a country condition isn't true, turned round with **is not** or not.
+
+Country needs your site to read a country header from your host or CDN: set it in **Site settings → Countries**. Until then no visitor's country is known, so a country condition never matches. The rule says so beside the condition, **Would it show?** says so in its answer, and publishing warns you.
+
+Overlays made before these rules existed keep working as they did: their pages and countries show up here as conditions.
+
+### Would it show?
+
+Under the rule, **Would it show?** tells you whether the overlay would open by itself for a visitor you describe: their page, device, where they came from, which visit it is and the rest. Choose **fill in this browser** to start from your own. It answers yes, no or not known yet, with a reason for each condition. How often and quiet time depend on each visitor's history, so it leaves them out; **Preview on page** counts them for your browser.
+
 ## How often
 
-Under **How often**, choose how often it opens by itself for the same visitor: **Every time**, **Once per visit**, **Once every few days** (you choose the days) or **Once ever**. Someone who sends its form isn't asked again.
+Under **How often**, choose:
+
+- **Opens itself**: **Every time**, **Once per visit**, **Once every few days** (you choose the days) or **Once ever**.
+- **Wait after a close**: a number of days to leave them alone after they close it.
+- **Stop after closes**: stop for good once they've closed it a number of times.
+- **Stops for good**: once they send its form (the default), once they act on it (send its form or follow a link in it), or never.
+
+Closing it after sending its form counts as sending it, never as a close.
 
 This is counted in each visitor's own browser, without cookies, and nothing is sent anywhere. It only stops the overlay repeating itself, so it doesn't need cookie consent. Visitors who clear their browser's data, or use another browser, count as new.
+
+## Priority and quiet time
+
+In **Admin → Overlays**, overlays are listed highest priority first. Drag one by its handle to move it, or focus the handle and press Alt with the up or down arrow. When several overlays would open by themselves at the same moment, the highest one opens first, and the next waits until it closes.
+
+**Quiet time**, above the list, stops visitors being shown one overlay after another:
+
+- **Off**: each overlay follows its own rules.
+- **One per visit**: only one overlay opens by itself in a visit, across all their tabs.
+- **One every few minutes**: you choose the minutes.
+
+Only overlays that open by themselves count. Links, addresses and code always open theirs.
 
 ## Closing
 
@@ -71,7 +127,7 @@ Under **Design**, choose how visitors close it: the **Close button** (an icon, o
 
 ## Preview and publish
 
-**Preview on page** opens the draft over a page of your site, for you only, with a bar to open it each way visitors would: as they head to leave, after the wait, at the scroll point, or from its link. A form in a preview doesn't send anything.
+**Preview on page** opens the draft over a page of your site, for you only, with a bar to open it each way visitors would: as they head to leave, after the wait, at the scroll point, when its section comes into view, after its form, or from its link. The bar also says whether it would open by itself for you on that page, and why, counting how often and quiet time for your browser. A form in a preview doesn't send anything.
 
 **Publish** checks the overlay first, and tells you when:
 
@@ -87,15 +143,15 @@ Under **Design**, choose how visitors close it: the **Close button** (an icon, o
 - Modals, slide-ins and full screen hold the page still behind them, keep the keyboard inside until they close, close with Escape when you allow it, and put the visitor back where they were.
 - Banners and corners leave the page scrolling and usable, and one that opens by itself doesn't take the keyboard away from what the visitor was doing.
 - Visitors who've asked their device for less motion see overlays appear without moving.
-- Overlays aren't part of your page's HTML, so search engines see the page as you published it, and pages without overlays load nothing extra. The one exception is a top banner that **Makes room**: a hidden copy keeps its room from the first paint, so the page never jumps, and it opens with the page. Visitors it won't show to (they've seen it, or sent its form) get no room.
+- Overlays aren't part of your page's HTML, so search engines see the page as you published it, and pages without overlays load nothing extra. The one exception is a top banner that **Makes room** and opens **As the page opens** with nothing else: a hidden copy keeps its room from the first paint, so the page never jumps. Visitors it won't show to (they've seen it, sent its form, or quiet time holds it back) get no room, and if a higher priority overlay opens first, the room goes until the banner's turn. Opened any other way, the page moves down as it arrives.
 
 ## Measure and test
 
-Your analytics count each time an overlay shows (and what opened it), closes (and how) and gets acted on (its form sent or a link in it followed). In an A/B test, choose **Saw an overlay** or **Acted on an overlay** as the goal and pick the overlay. To test two versions of an overlay, put a split test inside it; to test whether it helps at all, test the section with the button that opens it.
+Your analytics count each time an overlay shows (what opened it, and on which page), closes (and how) and gets acted on (its form sent or a link in it followed). In an A/B test, choose **Saw an overlay** or **Acted on an overlay** as the goal and pick the overlay. To test two versions of an overlay, put a split test inside it; to test whether it helps at all, test the section with the button that opens it.
 
 ## Good to know
 
 - One overlay shows at a time. A link in an overlay that opens another replaces it.
-- A link from another page, like `/pricing#overlay-newsletter`, opens the overlay when that page has it: it opens itself there or links to it.
+- A link from another page, like `/pricing#overlay-newsletter` or `/pricing?overlay=newsletter`, opens the overlay on that page, whether or not the page has it.
 - Overlays aren't translated yet: visitors on a translated page see the overlay as you wrote it.
 - A page shows up to 10 overlays.

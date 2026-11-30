@@ -9,6 +9,7 @@ import {
   importOldPath,
   inFolder,
   localisedPath,
+  type OverlaySiteRulesInput,
   type Page,
   type PageBulk,
   type PageBulkResult,
@@ -303,7 +304,15 @@ export function createPages(
      * Site settings: the languages (PRD 54), and the custom code every live
      * page carries (PRD 80).
      */
-    languages?: () => Promise<SiteLanguagesInput & { code?: SiteCodeInput }>;
+    languages?: () => Promise<
+      SiteLanguagesInput & {
+        code?: SiteCodeInput;
+        // Overlays' quiet time and priority, and the site's time zone
+        // (PRD 88, part B).
+        overlayRules?: OverlaySiteRulesInput & { order: string[] };
+        timeZone?: string;
+      }
+    >;
     now?: () => Date;
   } = {},
 ) {
@@ -1332,6 +1341,19 @@ export function createPages(
         ...publicPage(shown),
         ...pageSeo(page, gate !== null),
       };
+      // Highest priority first, with the site-wide rules (PRD 88, part B).
+      const carry = (contents: unknown[]) =>
+        carriedOverlays(
+          overlayRows,
+          slug,
+          contents,
+          site.overlayRules?.order ?? [],
+        );
+      const overlayRules = {
+        quiet: site.overlayRules?.quiet ?? "off",
+        minutes: site.overlayRules?.minutes ?? 10,
+        timeZone: site.timeZone ?? "UTC",
+      } as const;
       // Overlays it shows, or that a link on it opens (PRD 79, part C),
       // its forms' screens and layouts included (PRD 87).
       const shownContents = [
@@ -1344,14 +1366,12 @@ export function createPages(
             ...shownContents,
             ...(await formScreensIn([
               ...shownContents,
-              ...carriedOverlays(overlayRows, slug, shownContents).map(
-                (overlay) => overlay.content,
-              ),
+              ...carry(shownContents).map((overlay) => overlay.content),
             ])),
           ]
         : shownContents;
       if (language) {
-        const overlays = carriedOverlays(overlayRows, slug, contents);
+        const overlays = carry(contents);
         return {
           ...pageCode,
           page: shownPage,
@@ -1360,7 +1380,7 @@ export function createPages(
           experiments: [],
           personalised: false,
           ...localised,
-          ...(overlays.length ? { overlays } : {}),
+          ...(overlays.length ? { overlays, overlayRules } : {}),
         };
       }
       const [experiments, rules] = await Promise.all([
@@ -1368,9 +1388,7 @@ export function createPages(
         // section under test inside an overlay counts too.
         runningExperimentIds(db, page.id, [
           ...contents,
-          ...carriedOverlays(overlayRows, slug, contents).map(
-            (overlay) => overlay.content,
-          ),
+          ...carry(contents).map((overlay) => overlay.content),
         ]),
         // Its audiences' content matters only with overlays to find in it.
         overlayRows.length
@@ -1394,7 +1412,7 @@ export function createPages(
                 inArray(schema.experimentVariants.experimentId, experiments),
               )
           : [];
-      const overlays = carriedOverlays(overlayRows, slug, [
+      const overlays = carry([
         ...contents,
         ...variants.map((row) => row.content),
         ...rules.map((row) => row.content),
@@ -1402,7 +1420,7 @@ export function createPages(
       return {
         ...localised,
         ...pageCode,
-        ...(overlays.length ? { overlays } : {}),
+        ...(overlays.length ? { overlays, overlayRules } : {}),
         page: shownPage,
         header,
         footer,

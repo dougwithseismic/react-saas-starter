@@ -317,12 +317,12 @@ export const analyticsEvents = {
   overlay_shown: {
     label: "Saw an overlay",
     description:
-      "A modal, drawer or banner opened. Sent with what opened it: a click, exit, delay, scroll or country.",
+      "A modal, drawer or banner opened, on the page it opened on. Sent with what opened it: a link, the page opening, exit, delay, scroll, a section in view, idle, the visit's pages, time on the site, a form sent, a click, the address or code.",
     source: "client",
     category: "site",
     goal: true,
     goalFilter: "overlay",
-    properties: ["overlay", "trigger"],
+    properties: ["overlay", "trigger", "path"],
   },
   overlay_closed: {
     label: "Closed an overlay",

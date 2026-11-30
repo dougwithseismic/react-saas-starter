@@ -1,35 +1,52 @@
 /*
  * Overlays on the live site (PRD 79, part C; PRD 88): modals, slide-ins,
  * banners, full-screen takeovers and corner cards built in the page
- * editor. Loaded only on pages whose data carries one, in the browser only,
- * so the server's HTML never holds an overlay over the page. One shows at a
- * time. Modals, slide-ins and full-screen ones are dialogs that hold focus
- * and the page still; banners and corners are regions that leave the page
- * usable and take focus only when a link opens them. On phones each takes
- * its phone layout, and one set to "Not on phones" opens there only from a
- * link.
+ * editor. Loaded only on pages whose data carries one, or when something
+ * asks for one (a link to one the page doesn't carry, `?overlay=`, the
+ * developer call), in the browser only, so the server's HTML never holds
+ * an overlay over the page. One shows at a time. Modals, slide-ins and
+ * full-screen ones are dialogs that hold focus and the page still; banners
+ * and corners are regions that leave the page usable and take focus only
+ * when a link opens them. On phones each takes its phone layout.
  *
- * A link to `#overlay-<name>` opens one anywhere. Its automatic triggers
- * (leaving, a delay, scrolling, the visitor's country) run only on the
- * pages it's set to, as often as its frequency allows, and wait while the
- * cookie banner asks. When it last showed is kept in this browser's
- * storage, never in a cookie: that's functional (it stops the overlay
+ * A link to `#overlay-<name>`, `?overlay=<name>`, a click on its anchor
+ * layer and `window.site.overlays.open("<name>")` open one anywhere,
+ * whatever its rule. Its automatic triggers (the page opening, leaving, a
+ * delay, scrolling, a section in view, idling, the visit's pages, time on
+ * the site, a form sent) run on the pages its rule allows, and open it
+ * only when its whole verdict (`overlayVerdict`: its rule, how often it
+ * shows, the site's quiet time) says yes; when several fire at once, the
+ * highest priority goes first and the others wait for it to close. They
+ * wait while the cookie banner asks. An anchor layer that isn't a control
+ * itself becomes one (a button a keyboard reaches), and a control inside
+ * it (a link, a field) still does its own thing. What this browser has seen is kept in
+ * its storage, never in a cookie: that's functional (it stops overlays
  * nagging), not tracking, so it needs no consent. The overlay's events go
  * through analytics, which the cookie banner does gate.
  */
 import {
-  breakpointMax,
   isExitIntent,
+  isExplicitOverlayTrigger,
+  isPhoneExitIntent,
+  isTabReturnExitIntent,
   type NavMode,
   type OverlaySettings,
+  type OverlayShowTrigger,
+  type OverlaySiteRules,
+  type OverlayVerdict,
+  overlayAddressParam,
   overlayBehaviour,
   overlayCloseHref,
+  overlayHasAutoTrigger,
   overlayNameFromHref,
+  overlayOpensOnLoad,
+  overlayServerNeeds,
+  overlayVerdict,
   type PageAlternate,
   type SiteOverlay,
+  type SiteVisitor,
   scrolledPercent,
   siteOverlaySchema,
-  visitorCountrySchema,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 import { toast } from "@repo/ui";
@@ -51,19 +68,25 @@ import { createPortal } from "react-dom";
 import { analytics } from "../../../lib/analytics";
 import { api } from "../../../lib/api";
 import { useConsent } from "../../../lib/consent";
+import { formSentEvent, noteVisit, visitFacts } from "../../../lib/visit";
 import { SiteContext } from "../kit/editable";
 import { wrapTab } from "../kit/focus";
 import { prefersReducedMotion } from "../kit/motion";
 import { Content } from "../page";
 import { useScrollLock } from "../scroll-lock";
 import {
+  connectOverlayRuntime,
   type OverlayForm,
   OverlayFormContext,
-  releaseOverlayLinks,
-  takeHeldOverlayLink,
 } from "./context";
+import {
+  browserFacts,
+  isPhoneScreen,
+  phoneQuery,
+  visitorOptions,
+} from "./facts";
 import { bannerRoomHeld, overlayRoomOn, releaseBannerRoom } from "./room";
-import { due, writeSeen } from "./seen";
+import { due, noteActed, noteClosed, noteQuiet, writeSeen } from "./seen";
 import {
   type OverlayFrameProps,
   OverlayShell,
@@ -76,7 +99,7 @@ import "./overlays.css";
 const PreviewBar = lazy(() => import("./preview-bar"));
 
 /** What showed it; sent with overlay_shown. */
-type Trigger = "click" | "exit" | "delay" | "scroll" | "country" | "preview";
+type Trigger = OverlayShowTrigger;
 /** How it closed; sent with overlay_closed. */
 type How = "button" | "escape" | "backdrop" | "link" | "form";
 
@@ -90,39 +113,34 @@ type Opened = {
   at?: number;
 };
 
+const quietRules: OverlaySiteRules = {
+  quiet: "off",
+  minutes: 10,
+  timeZone: "UTC",
+};
+
 /* Phones ------------------------------------------------------------------ */
 
-const phoneQuery = `(max-width: ${breakpointMax.phone - 0.02}px)`;
 function subscribePhone(change: () => void) {
   const query = window.matchMedia(phoneQuery);
   query.addEventListener("change", change);
   return () => query.removeEventListener("change", change);
 }
-/** Whether the screen is phone-sized: the site's phone breakpoint. */
-const isPhone = () => window.matchMedia(phoneQuery).matches;
 function usePhone() {
-  return useSyncExternalStore(subscribePhone, isPhone, () => false);
+  return useSyncExternalStore(subscribePhone, isPhoneScreen, () => false);
 }
 
-// Asked only by an overlay that needs it, once a visit; a failure is asked
-// again on the next page.
-const countryOptions = {
-  queryKey: ["site", "country"],
-  queryFn: ({ signal }: { signal: AbortSignal }) =>
-    api("/api/site/country", visitorCountrySchema, signal).then(
-      (body) => body.country,
-    ),
-  staleTime: Number.POSITIVE_INFINITY,
-};
+/* Triggers ---------------------------------------------------------------- */
 
 /**
  * Arms an overlay's automatic triggers; `fire` runs at most once. Returns
  * how to disarm them.
  */
 function arm(
-  { triggers }: OverlaySettings,
+  settings: OverlaySettings,
   fire: (trigger: Trigger) => void,
 ): () => void {
+  const { triggers } = settings;
   const stops: (() => void)[] = [];
   let fired = false;
   const once = (trigger: Trigger) => {
@@ -131,10 +149,23 @@ function arm(
     for (const stop of stops) stop();
     fire(trigger);
   };
-  if (triggers.delay !== null) {
-    const timer = window.setTimeout(() => once("delay"), triggers.delay * 1000);
+  const after = (ms: number, trigger: Trigger) => {
+    const timer = window.setTimeout(() => once(trigger), Math.max(0, ms));
     stops.push(() => window.clearTimeout(timer));
-  }
+  };
+  const listen = (
+    target: EventTarget,
+    type: string,
+    handler: (event: Event) => void,
+  ) => {
+    target.addEventListener(type, handler, { passive: true });
+    stops.push(() => target.removeEventListener(type, handler));
+  };
+  // As the page opens (and, from before part B, a country with nothing
+  // else to open it).
+  if (overlayOpensOnLoad(settings))
+    after(0, triggers.load ? "load" : "country");
+  if (triggers.delay !== null) after(triggers.delay * 1000, "delay");
   if (triggers.scroll !== null) {
     const at = triggers.scroll;
     const check = () => {
@@ -142,33 +173,101 @@ function arm(
       const height = document.documentElement.scrollHeight;
       if (scrolledPercent(scrollY, innerHeight, height) >= at) once("scroll");
     };
-    window.addEventListener("scroll", check, { passive: true });
+    listen(window, "scroll", check);
     // A page too short to scroll counts as scrolled, once it's laid out.
     const first = window.setTimeout(check, 600);
-    stops.push(() => {
-      window.removeEventListener("scroll", check);
-      window.clearTimeout(first);
+    stops.push(() => window.clearTimeout(first));
+  }
+  if (triggers.exitIntent) {
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches)
+      listen(document, "mouseout", (event) => {
+        if (isExitIntent(event as MouseEvent)) once("exit");
+      });
+    else {
+      // A phone or tablet has no pointer to leave by: a quick flick back up once
+      // they've read a third of the page, or coming back to the tab.
+      let deepest = 0;
+      let samples: { y: number; at: number }[] = [];
+      listen(window, "scroll", () => {
+        const now = performance.now();
+        const { scrollY, innerHeight } = window;
+        const height = document.documentElement.scrollHeight;
+        deepest = Math.max(
+          deepest,
+          scrolledPercent(scrollY, innerHeight, height),
+        );
+        samples = [
+          ...samples.filter((sample) => now - sample.at <= 400),
+          { y: scrollY, at: now },
+        ];
+        const top = samples.reduce((a, b) => (b.y > a.y ? b : a));
+        if (
+          isPhoneExitIntent({
+            deepest,
+            from: top.y,
+            to: scrollY,
+            ms: now - top.at,
+            viewport: innerHeight,
+          })
+        )
+          once("exit");
+      });
+      // Coming back after a while away; not after a quick look elsewhere
+      // (copying a one-time code, say).
+      let away: number | null = null;
+      listen(document, "visibilitychange", () => {
+        if (document.visibilityState === "hidden") away = Date.now();
+        else if (away !== null) {
+          const ms = Date.now() - away;
+          away = null;
+          if (isTabReturnExitIntent(ms)) once("exit");
+        }
+      });
+    }
+  }
+  if (triggers.view !== null) {
+    const target = document.getElementById(triggers.view);
+    if (target && "IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) once("view");
+        },
+        { threshold: 0.25 },
+      );
+      observer.observe(target);
+      stops.push(() => observer.disconnect());
+    }
+  }
+  if (triggers.idle !== null) {
+    const wait = triggers.idle * 1000;
+    let timer = window.setTimeout(() => once("idle"), wait);
+    const reset = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => once("idle"), wait);
+    };
+    for (const type of [
+      "scroll",
+      "keydown",
+      "pointermove",
+      "pointerdown",
+      "touchstart",
+      "wheel",
+    ])
+      listen(type === "scroll" ? window : document, type, reset);
+    stops.push(() => window.clearTimeout(timer));
+  }
+  if (triggers.visitPages !== null) {
+    if (visitFacts().pagesThisVisit >= triggers.visitPages) after(0, "pages");
+  }
+  if (triggers.siteTime !== null)
+    after((triggers.siteTime - visitFacts().secondsOnSite) * 1000, "time");
+  if (triggers.afterForm !== null) {
+    const formId = triggers.afterForm;
+    listen(window, formSentEvent, (event) => {
+      if ((event as CustomEvent<{ formId?: string }>).detail?.formId === formId)
+        once("form");
     });
   }
-  // Only a mouse can head for the tabs; touch screens have no such moment.
-  if (
-    triggers.exitIntent &&
-    window.matchMedia("(hover: hover) and (pointer: fine)").matches
-  ) {
-    const leave = (event: MouseEvent) => {
-      if (isExitIntent(event)) once("exit");
-    };
-    document.addEventListener("mouseout", leave);
-    stops.push(() => document.removeEventListener("mouseout", leave));
-  }
-  // Only a country: it shows as the page opens, to visitors there.
-  if (
-    triggers.countries.length > 0 &&
-    !triggers.exitIntent &&
-    triggers.delay === null &&
-    triggers.scroll === null
-  )
-    once("country");
   return () => {
     fired = true;
     for (const stop of stops) stop();
@@ -261,8 +360,8 @@ function OverlayView({
     overlay.id,
   );
   // A banner or corner that arrives by itself doesn't pull focus from the
-  // page; opened from a link, it takes it.
-  const takesFocus = dialog || trigger === "click" || trigger === "preview";
+  // page; opened from a link (or its address, or code), it takes it.
+  const takesFocus = dialog || isExplicitOverlayTrigger(trigger);
   useEffect(() => {
     if (takesFocus) panel.current?.focus({ preventScroll: true });
   }, [takesFocus, panel]);
@@ -317,14 +416,68 @@ function OverlayView({
 
 /* The runtime ----------------------------------------------------------- */
 
+/** A published overlay by name, for a link to one the page doesn't carry. */
+const publishedOptions = (name: string) => ({
+  queryKey: ["site", "overlay", name],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    api(
+      `/api/site/overlays/${encodeURIComponent(name)}`,
+      siteOverlaySchema,
+      signal,
+    ),
+  staleTime: 60_000,
+  retry: false,
+});
+
+/**
+ * Whether a visitor can see and reach it: not in a closed menu, a copy for
+ * another screen size, or anything hidden.
+ */
+function reachable(element: HTMLElement) {
+  if (element.tabIndex < 0) return false;
+  if (element.closest("[inert], [hidden], [aria-hidden='true']")) return false;
+  // Older browsers without checkVisibility: laid out at all.
+  return typeof element.checkVisibility === "function"
+    ? element.checkVisibility({ visibilityProperty: true })
+    : element.getClientRects().length > 0;
+}
+
+/** The first link on the page to it a visitor can reach, for focus to go back to. */
+function linkTo(name: string) {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]"))
+    if (
+      overlayNameFromHref(link.getAttribute("href") ?? "") === name &&
+      reachable(link)
+    )
+      return link;
+  return null;
+}
+
+/** Where focus is now, unless nowhere in particular. */
+function focused() {
+  const held = document.activeElement;
+  return held instanceof HTMLElement && held !== document.body ? held : null;
+}
+
+// An element that's a control already: an anchor layer that's one keeps
+// its own role, and one inside a layer does its own thing when clicked.
+const controls =
+  "a[href], button, input, select, textarea, label, summary, [role=button], [role=link], [tabindex]";
+
 export default function OverlayRuntime({
   overlays,
+  rules,
+  path,
   previewId,
   nav,
   languages,
   language,
 }: {
   overlays: SiteOverlay[];
+  /** The site-wide rules: quiet time, the time zone. */
+  rules?: OverlaySiteRules;
+  /** The page's address in the site's language, for overlay rules. */
+  path: string;
   /** An overlay's draft to open at once, for an admin's Preview on page. */
   previewId?: string | null;
   nav: NavMode;
@@ -336,12 +489,16 @@ export default function OverlayRuntime({
   const router = useRouter();
   const [opened, setOpened] = useState<Opened | null>(null);
   const [closing, setClosing] = useState(false);
-  // An automatic trigger that fired while the cookie banner was asking.
-  const [waiting, setWaiting] = useState<Opened | null>(null);
+  // Overlays fetched by name for a link to one the page doesn't carry.
+  const [fetched, setFetched] = useState<SiteOverlay[]>([]);
   const panel = useRef<HTMLDivElement | null>(null);
   const current = useRef<Opened | null>(null);
   current.current = opened;
   const converted = useRef(false);
+  // Its form was sent: closing it now isn't saying no.
+  const sent = useRef(false);
+  // The banner whose room the page kept, until it opens or won't.
+  const roomFor = useRef<string | null>(null);
   const leavingNow = useRef(false);
   const timers = useRef<number[]>([]);
   const later = useCallback((run: () => void, ms: number) => {
@@ -354,6 +511,11 @@ export default function OverlayRuntime({
   useEffect(() => cancelTimers, [cancelTimers]);
   const asking = useRef(consent.showing);
   asking.current = consent.showing;
+  const allowed = useRef(consent.allowed);
+  allowed.current = consent.allowed;
+  const site = rules ?? quietRules;
+  // The page view counts before any trigger reads the visit.
+  useState(() => noteVisit(window.location.pathname));
 
   const preview = useQuery({
     queryKey: ["overlay-preview", previewId],
@@ -370,10 +532,13 @@ export default function OverlayRuntime({
   });
 
   const byName = useMemo(() => {
-    const map = new Map(overlays.map((overlay) => [overlay.name, overlay]));
+    const map = new Map(fetched.map((overlay) => [overlay.name, overlay]));
+    for (const overlay of overlays) map.set(overlay.name, overlay);
     if (preview.data) map.set(preview.data.name, preview.data);
     return map;
-  }, [overlays, preview.data]);
+  }, [overlays, fetched, preview.data]);
+  const named = useRef(byName);
+  named.current = byName;
 
   const show = useCallback(
     (next: Opened) => {
@@ -387,47 +552,167 @@ export default function OverlayRuntime({
         });
       if (was && was.overlay.id !== next.overlay.id)
         releaseBannerRoom(was.overlay.id);
+      // Another opened first: the kept room goes, and the banner opens
+      // later, if it still may, making its own.
+      const room = roomFor.current;
+      roomFor.current = null;
+      if (room && room !== next.overlay.id) releaseBannerRoom(room);
       current.current = next;
       cancelTimers();
       converted.current = false;
+      sent.current = false;
       leavingNow.current = false;
       setClosing(false);
       setOpened(next);
       if (next.preview) return;
       writeSeen(next.overlay.id, { at: Date.now() });
+      // Quiet time counts the ones that open by themselves.
+      if (!isExplicitOverlayTrigger(next.trigger)) noteQuiet(next.overlay.id);
       analytics.track("overlay_shown", {
         overlay: next.overlay.id,
         trigger: next.trigger,
+        path: window.location.pathname,
       });
     },
     [cancelTimers],
   );
 
-  /** An automatic trigger fired: show it, unless something else is up. */
-  const offer = useCallback(
-    (overlay: SiteOverlay, trigger: Trigger) => {
-      if (current.current) return;
-      // Where focus is now, for it to go back to if it moves into the overlay.
-      const held = document.activeElement;
-      const next = {
+  /** Opens one by name, fetched when the page doesn't carry it. */
+  const openByName = useCallback(
+    async (name: string, trigger: Trigger, opener: HTMLElement | null) => {
+      let overlay = named.current.get(name);
+      if (!overlay) {
+        overlay = await queryClient
+          .fetchQuery(publishedOptions(name))
+          .catch(() => undefined);
+        if (!overlay) return;
+        const found = overlay;
+        setFetched((list) =>
+          list.some((item) => item.id === found.id) ? list : [...list, found],
+        );
+      }
+      if (current.current?.overlay.id === overlay.id) return;
+      show({
         overlay,
         trigger,
-        opener:
-          held instanceof HTMLElement && held !== document.body ? held : null,
-        preview: false,
-      };
-      if (asking.current) setWaiting((first) => first ?? next);
-      else show(next);
+        opener,
+        preview: overlay.id === preview.data?.id,
+      });
     },
-    [show],
+    [queryClient, show, preview.data?.id],
   );
 
-  // Shown once the cookie banner has its answer.
+  /* Deciding: the verdict, with the server's facts when a rule needs them. */
+
+  const visitor = useRef<SiteVisitor | null | undefined>(undefined);
+  const verdictFor = useCallback(
+    (overlay: SiteOverlay): OverlayVerdict =>
+      overlayVerdict(
+        overlay.settings,
+        browserFacts({
+          overlay,
+          path,
+          language: language ?? null,
+          visitor: visitor.current,
+          consent: allowed.current,
+        }),
+        { overlayId: overlay.id, site },
+      ),
+    [path, language, site],
+  );
+  const decide = useCallback(
+    async (overlay: SiteOverlay) => {
+      const verdict = verdictFor(overlay);
+      if (verdict.verdict !== "maybe" || visitor.current !== undefined)
+        return verdict;
+      visitor.current = await queryClient
+        .fetchQuery(visitorOptions)
+        .catch(() => null);
+      return verdictFor(overlay);
+    },
+    [verdictFor, queryClient],
+  );
+
+  // Automatic triggers that fired: the highest priority opens once nothing
+  // else is up and the cookie banner has its answer; the others wait for
+  // it to close, then ask again (quiet time may say no).
+  const pending = useRef(
+    new Map<string, { overlay: SiteOverlay; trigger: Trigger }>(),
+  );
+  const flushing = useRef(false);
+  // A trigger fired while a flush was deciding.
+  const offered = useRef(false);
+  // When quiet time's minutes are up, for those it held back.
+  const retry = useRef<number | undefined>(undefined);
+  const live = useRef(true);
   useEffect(() => {
-    if (!waiting || consent.showing) return;
-    setWaiting(null);
-    if (!current.current) show(waiting);
-  }, [waiting, consent.showing, show]);
+    live.current = true;
+    return () => {
+      live.current = false;
+      window.clearTimeout(retry.current);
+    };
+  }, []);
+  const flush = useCallback(async () => {
+    if (flushing.current || current.current || asking.current) return;
+    flushing.current = true;
+    offered.current = false;
+    try {
+      const waiting = [...pending.current.values()].sort(
+        (a, b) => (a.overlay.priority ?? 999) - (b.overlay.priority ?? 999),
+      );
+      for (const { overlay, trigger } of waiting) {
+        const verdict = await decide(overlay);
+        if (!live.current || current.current) return;
+        if (verdict.show) {
+          pending.current.delete(overlay.id);
+          show({
+            overlay,
+            trigger,
+            // Where focus is now, for it to go back to if it moves in.
+            opener: focused(),
+            preview: false,
+          });
+          return;
+        }
+        // The banner whose room was kept won't open now: the room goes.
+        if (overlay.id === roomFor.current) {
+          roomFor.current = null;
+          releaseBannerRoom(overlay.id);
+        }
+        // Held back only by quiet time's minutes: it asks again once
+        // they're up.
+        const until = verdict.quietUntil;
+        if (until !== null) {
+          window.clearTimeout(retry.current);
+          retry.current = window.setTimeout(
+            () => void flushRef.current(),
+            Math.max(0, until - Date.now()) + 50,
+          );
+        } else pending.current.delete(overlay.id);
+      }
+    } finally {
+      flushing.current = false;
+      // One that fired while this one decided is weighed now.
+      if (offered.current && live.current && !current.current)
+        window.setTimeout(() => void flushRef.current(), 0);
+    }
+  }, [decide, show]);
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+
+  /** An automatic trigger fired: it opens if its verdict says so. */
+  const offer = useCallback((overlay: SiteOverlay, trigger: Trigger) => {
+    if (pending.current.has(overlay.id)) return;
+    pending.current.set(overlay.id, { overlay, trigger });
+    offered.current = true;
+    // Triggers that fire together (as the page opens) are weighed together.
+    window.setTimeout(() => void flushRef.current(), 0);
+  }, []);
+
+  // Once the cookie banner has its answer.
+  useEffect(() => {
+    if (!consent.showing) void flush();
+  }, [consent.showing, flush]);
 
   const finish = useCallback(() => {
     const was = current.current;
@@ -437,12 +722,16 @@ export default function OverlayRuntime({
     const inside =
       !held || held === document.body || panel.current?.contains(held);
     leavingNow.current = false;
+    current.current = null;
     setOpened(null);
     setClosing(false);
     // Its room goes as it does, not before: the page moves up once.
     if (was) releaseBannerRoom(was.overlay.id);
     if (inside && was?.opener?.isConnected)
       was.opener.focus({ preventScroll: true });
+    // Then any that waited.
+    if (pending.current.size)
+      window.setTimeout(() => void flushRef.current(), 400);
   }, []);
 
   const close = useCallback(
@@ -450,8 +739,17 @@ export default function OverlayRuntime({
       const was = current.current;
       if (!was || leavingNow.current) return;
       leavingNow.current = true;
-      if (!was.preview)
-        analytics.track("overlay_closed", { overlay: was.overlay.id, how });
+      if (!was.preview) {
+        // After its form was sent, however it closes, it isn't a no: it
+        // counts as sent, never towards "stop after N closes" or the wait
+        // after a close.
+        const done = sent.current || how === "form";
+        analytics.track("overlay_closed", {
+          overlay: was.overlay.id,
+          how: done ? "form" : how,
+        });
+        if (!done) noteClosed(was.overlay.id);
+      }
       if (prefersReducedMotion()) finish();
       else {
         setClosing(true);
@@ -465,139 +763,215 @@ export default function OverlayRuntime({
     const was = current.current;
     if (!was || was.preview || converted.current) return;
     converted.current = true;
+    noteActed(was.overlay.id);
     analytics.track("overlay_converted", { overlay: was.overlay.id, action });
   }, []);
 
-  // Links: one to an overlay opens it; inside one, a close link closes it
-  // and any other link counts as acting on it.
+  // Links: one to an overlay opens it (fetched when the page doesn't carry
+  // it); inside one, a close link closes it and any other link counts as
+  // acting on it. A click on a layer with an overlay's anchor id opens it,
+  // unless it landed on a control of its own inside (a link, a button, a
+  // field). A layer that isn't a control becomes a button a keyboard
+  // reaches, opened by Enter or Space, for focus to come back to.
   useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      const link = (event.target as Element | null)?.closest?.("a[href]");
-      if (!(link instanceof HTMLAnchorElement)) return;
-      const href = link.getAttribute("href") ?? "";
-      const inside = panel.current?.contains(link) ?? false;
-      if (inside && href === overlayCloseHref) {
-        event.preventDefault();
-        close("link");
-        return;
-      }
-      const name = overlayNameFromHref(href);
-      if (inside && !name) {
-        convert("link");
-        return;
-      }
-      const overlay = name ? byName.get(name) : undefined;
-      if (!overlay || event.button !== 0) return;
-      event.preventDefault();
+    const anchored = overlays.filter(
+      (overlay) => overlay.settings.triggers.click !== null,
+    );
+    const openFrom = (overlay: SiteOverlay, layer: HTMLElement) => {
       if (current.current?.overlay.id === overlay.id) return;
-      show({
-        overlay,
-        trigger: "click",
-        // Opened from inside another, focus goes back past both.
-        opener: inside ? (current.current?.opener ?? null) : link,
-        preview: overlay.id === preview.data?.id,
+      show({ overlay, trigger: "anchor", opener: layer, preview: false });
+    };
+    const made = new Set<HTMLElement>();
+    const makeButtons = () => {
+      for (const overlay of anchored) {
+        const layer = document.getElementById(
+          overlay.settings.triggers.click ?? "",
+        );
+        if (!layer || made.has(layer) || layer.matches(controls)) continue;
+        made.add(layer);
+        layer.dataset.overlayAnchor = "";
+        layer.setAttribute("role", "button");
+        layer.tabIndex = 0;
+        if (overlayBehaviour(overlay.settings, false).dialog)
+          layer.setAttribute("aria-haspopup", "dialog");
+      }
+    };
+    makeButtons();
+    // A layer drawn later (a test's variant, say) becomes one too.
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      frame ||= window.requestAnimationFrame(() => {
+        frame = 0;
+        makeButtons();
       });
+    });
+    if (anchored.length)
+      observer.observe(document.body, { childList: true, subtree: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const layer = event.target;
+      if (!(layer instanceof HTMLElement) || !made.has(layer)) return;
+      const overlay = anchored.find(
+        (each) => each.settings.triggers.click === layer.id,
+      );
+      if (!overlay) return;
+      event.preventDefault();
+      openFrom(overlay, layer);
+    };
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target as Element | null;
+      const link = target?.closest?.("a[href]");
+      const inside = panel.current?.contains(target as Node) ?? false;
+      if (link instanceof HTMLAnchorElement) {
+        const href = link.getAttribute("href") ?? "";
+        if (inside && href === overlayCloseHref) {
+          event.preventDefault();
+          close("link");
+          return;
+        }
+        const name = overlayNameFromHref(href);
+        if (inside && !name) {
+          convert("link");
+          return;
+        }
+        if (name) {
+          event.preventDefault();
+          if (current.current?.overlay.name === name) return;
+          // Opened from inside another, focus goes back past both.
+          void openByName(
+            name,
+            "click",
+            inside ? (current.current?.opener ?? null) : link,
+          );
+          return;
+        }
+      }
+      if (inside) return;
+      for (const overlay of anchored) {
+        const id = overlay.settings.triggers.click ?? "";
+        const layer = target?.closest?.(`#${CSS.escape(id)}`);
+        if (!(layer instanceof HTMLElement)) continue;
+        // A link, button or field inside it does what it does.
+        const control = target?.closest?.(controls);
+        if (control && control !== layer && layer.contains(control)) return;
+        event.preventDefault();
+        openFrom(overlay, layer);
+        return;
+      }
     };
     document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, [byName, close, convert, show, preview.data?.id]);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+      observer.disconnect();
+      window.cancelAnimationFrame(frame);
+      for (const layer of made) {
+        delete layer.dataset.overlayAnchor;
+        layer.removeAttribute("role");
+        layer.removeAttribute("tabindex");
+        layer.removeAttribute("aria-haspopup");
+      }
+    };
+  }, [overlays, close, convert, show, openByName]);
 
-  // A link clicked while this loaded opens it now, as does a link from
-  // another page (`/pricing#overlay-newsletter`) to one this page carries.
+  // A link clicked or the developer call made while this loaded opens now,
+  // as do `?overlay=name` and `#overlay-name` in the address. Focus goes
+  // back to the first link to it a visitor can reach when one opened by its
+  // address closes, and to where it was when code opened one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, on arrival
   useEffect(() => {
-    const held = takeHeldOverlayLink();
-    const href = held?.getAttribute("href") ?? window.location.hash;
-    const overlay = byName.get(overlayNameFromHref(href) ?? "");
-    if (overlay && !held)
+    const disconnect = connectOverlayRuntime(({ name, trigger, link }) => {
+      if (current.current?.overlay.name === name) return;
+      void openByName(name, trigger, link ?? focused());
+    });
+    const fromHash = overlayNameFromHref(window.location.hash);
+    const fromQuery = new URLSearchParams(window.location.search).get(
+      overlayAddressParam,
+    );
+    if (fromHash)
       window.history.replaceState(
         window.history.state,
         "",
         window.location.pathname + window.location.search,
       );
-    if (overlay)
-      show({ overlay, trigger: "click", opener: held, preview: false });
-    return releaseOverlayLinks;
+    const name = fromHash ?? fromQuery;
+    if (name && !current.current)
+      void openByName(name, "address", linkTo(name));
+    return disconnect;
   }, []);
 
   // So does its address typed in, or gone back to.
   useEffect(() => {
     const onHash = () => {
-      const overlay = byName.get(
-        overlayNameFromHref(window.location.hash) ?? "",
-      );
-      if (!overlay) return;
+      const name = overlayNameFromHref(window.location.hash);
+      if (!name) return;
       window.history.replaceState(
         window.history.state,
         "",
         window.location.pathname + window.location.search,
       );
-      if (current.current?.overlay.id !== overlay.id)
-        show({ overlay, trigger: "click", opener: null, preview: false });
+      if (current.current?.overlay.name !== name)
+        void openByName(name, "address", linkTo(name));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [byName, show]);
+  }, [openByName]);
 
-  // Automatic triggers, for the overlays set to show on this page; none
-  // while an admin previews one. A top banner that makes room opens with
-  // the page, over the room the server's HTML kept for it, whatever else
-  // is up: there's nothing for it to wait for.
+  // Automatic triggers, for the overlays whose rule allows this page; none
+  // while an admin previews one. A top banner set to open only as the page
+  // opens keeps the room the server's HTML kept for it while it's weighed
+  // with the others (by priority, as the page opens): it opens over it, or
+  // the room goes when another opens first or it won't show.
   useEffect(() => {
     const room = overlayRoomOn(overlays);
+    roomFor.current = null;
     if (previewId) {
       if (room) releaseBannerRoom(room.id);
       return;
     }
-    let live = true;
     const disarms: (() => void)[] = [];
+    const armed = overlays.filter(
+      (overlay) => overlay.targeted && overlayHasAutoTrigger(overlay.settings),
+    );
     for (const overlay of overlays) {
+      const auto = armed.includes(overlay);
       const skip =
-        !overlay.targeted ||
+        !auto ||
         !due(overlay) ||
         // "Not on phones": there, only its link opens it.
-        (overlay.settings.phone === "hidden" && isPhone());
-      // A phone that shows it another way keeps no room, and waits as usual.
-      const roomed =
-        overlay.id === room?.id &&
-        (overlay.settings.phone === "same" || !isPhone());
-      const open = current.current?.overlay.id;
-      if (
-        overlay.id === room?.id &&
-        (skip || !roomed || (open && open !== overlay.id))
-      )
-        releaseBannerRoom(overlay.id);
-      if (skip) continue;
-      if (roomed) {
-        if (!open)
-          show({ overlay, trigger: "delay", opener: null, preview: false });
-        continue;
+        (overlay.settings.phone === "hidden" && isPhoneScreen());
+      if (overlay.id === room?.id) {
+        // A phone that shows it another way keeps no room.
+        const keeps =
+          !skip &&
+          (overlay.settings.phone === "same" || !isPhoneScreen()) &&
+          !current.current &&
+          verdictFor(overlay).show;
+        if (keeps) roomFor.current = overlay.id;
+        else releaseBannerRoom(overlay.id);
       }
-      const start = () => {
-        if (live)
-          disarms.push(
-            arm(overlay.settings, (trigger) => offer(overlay, trigger)),
-          );
-      };
-      const { countries } = overlay.settings.triggers;
-      // An unknown country never matches.
-      if (countries.length)
-        void queryClient
-          .fetchQuery(countryOptions)
-          .catch(() => null)
-          .then(
-            (code) =>
-              code &&
-              (countries as readonly string[]).includes(code) &&
-              start(),
-          );
-      else start();
+      if (skip) continue;
+      disarms.push(arm(overlay.settings, (trigger) => offer(overlay, trigger)));
     }
+    // The server's facts, asked once and early when a rule here needs them.
+    if (
+      armed.some((overlay) => overlayServerNeeds(overlay.settings).length) &&
+      visitor.current === undefined
+    )
+      void queryClient
+        .fetchQuery(visitorOptions)
+        .then((facts) => {
+          visitor.current = facts;
+        })
+        .catch(() => {
+          visitor.current = null;
+        });
     return () => {
-      live = false;
       for (const disarm of disarms) disarm();
     };
-  }, [overlays, previewId, offer, show, queryClient]);
+  }, [overlays, previewId, offer, verdictFor, queryClient]);
 
   // Preview on page: the draft opens at once.
   useEffect(() => {
@@ -628,6 +1002,7 @@ export default function OverlayRuntime({
             preview: isPreview,
             goesTo: afterSubmit === "redirect" ? redirectTo : null,
             onSubmitted: () => {
+              sent.current = true;
               convert("form");
               if (!isPreview) writeSeen(id, { done: true });
               if (afterSubmit === "close")
@@ -671,8 +1046,11 @@ export default function OverlayRuntime({
         <Suspense fallback={null}>
           <PreviewBar
             overlay={preview.data}
+            path={path}
+            language={language ?? null}
             onHide={() => {
               cancelTimers();
+              current.current = null;
               setOpened(null);
               setClosing(false);
             }}

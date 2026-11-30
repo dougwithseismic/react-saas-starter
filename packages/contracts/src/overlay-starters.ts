@@ -190,7 +190,7 @@ const starters: Record<OverlayStarter, Starter> = {
     settings: (base) => ({
       phone: "sheet",
       triggers: { ...base.triggers, exitIntent: true },
-      frequency: { cap: "days", days: 7 },
+      frequency: { ...base.frequency, cap: "days", days: 7 },
     }),
     form: () =>
       form(
@@ -227,7 +227,7 @@ const starters: Record<OverlayStarter, Starter> = {
       width: 420,
       phone: "sheet",
       triggers: { ...base.triggers, scroll: 50 },
-      frequency: { cap: "days", days: 14 },
+      frequency: { ...base.frequency, cap: "days", days: 14 },
     }),
     form: () =>
       form(
@@ -261,7 +261,7 @@ const starters: Record<OverlayStarter, Starter> = {
       phone: "sheet",
       entrance: { ...base.entrance, type: "pop", easing: "spring" },
       triggers: { ...base.triggers, delay: 8 },
-      frequency: { cap: "days", days: 30 },
+      frequency: { ...base.frequency, cap: "days", days: 30 },
     }),
     form: () =>
       form([email()], {
@@ -289,7 +289,7 @@ const starters: Record<OverlayStarter, Starter> = {
       phone: "sheet",
       entrance: { ...base.entrance, type: "pop", easing: "spring" },
       triggers: { ...base.triggers, delay: 3 },
-      frequency: { cap: "once", days: 7 },
+      frequency: { ...base.frequency, cap: "once", days: 7 },
     }),
     content: () => [
       card("Announcement", [
@@ -361,7 +361,7 @@ const starters: Record<OverlayStarter, Starter> = {
       width: 500,
       phone: "sheet",
       triggers: { ...base.triggers, exitIntent: true },
-      frequency: { cap: "days", days: 7 },
+      frequency: { ...base.frequency, cap: "days", days: 7 },
     }),
     content: () => [
       card("Offer", [
@@ -391,7 +391,7 @@ const starters: Record<OverlayStarter, Starter> = {
       width: 440,
       phone: "sheet",
       triggers: { ...base.triggers, scroll: 60 },
-      frequency: { cap: "days", days: 7 },
+      frequency: { ...base.frequency, cap: "days", days: 7 },
     }),
     form: () =>
       form(
@@ -422,7 +422,12 @@ const starters: Record<OverlayStarter, Starter> = {
     goal: "convert",
     kind: "corner",
     settings: (base) => ({
-      pages: { show: "only", include: ["/pricing"], exclude: [] },
+      audience: {
+        match: "all",
+        conditions: [
+          { type: "page", op: "is", not: false, values: ["/pricing"] },
+        ],
+      },
       triggers: { ...base.triggers, delay: 10 },
     }),
     content: () => [
@@ -453,7 +458,7 @@ const starters: Record<OverlayStarter, Starter> = {
     kind: "corner",
     settings: (base) => ({
       triggers: { ...base.triggers, scroll: 70 },
-      frequency: { cap: "days", days: 30 },
+      frequency: { ...base.frequency, cap: "days", days: 30 },
     }),
     form: () =>
       form(
@@ -489,7 +494,7 @@ const starters: Record<OverlayStarter, Starter> = {
       width: 440,
       phone: "sheet",
       triggers: { ...base.triggers, delay: 15 },
-      frequency: { cap: "once", days: 7 },
+      frequency: { ...base.frequency, cap: "once", days: 7 },
     }),
     form: () =>
       form(

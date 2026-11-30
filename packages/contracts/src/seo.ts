@@ -8,6 +8,7 @@ import { plans, priceParts } from "./billing.js";
 import { siteConsentInputSchema } from "./consent.js";
 import { isLibraryVideo } from "./embeds.js";
 import { type MediaManifest, mediaIdOf } from "./media.js";
+import { timeZoneSchema } from "./overlay-rules.js";
 import { livePlanProps } from "./plan-facts.js";
 import { homeSlug, notFoundSlug, pagePath } from "./site.js";
 
@@ -124,11 +125,15 @@ export const siteSettingsInputSchema = z.object({
     .max(4000)
     .transform((value) => value.replace(/\r\n?/g, "\n").trim()),
   googleVerification: verificationToken,
+  // The site's time zone, for overlay rules' dates, days and hours (PRD 88,
+  // part B). Left out, it stays as it is.
+  timeZone: timeZoneSchema.optional(),
 });
 export type SiteSettingsInput = z.infer<typeof siteSettingsInputSchema>;
 export const siteSettingsSchema = siteSettingsInputSchema.extend({
   favicon: z.string().default(""),
   appIcon: z.string().default(""),
+  timeZone: z.string().default("UTC"),
   updatedAt: z.string().nullable(),
   /** What empty fields fall back to, shown as placeholders. */
   defaults: z.object({ name: z.string(), summary: z.string() }),

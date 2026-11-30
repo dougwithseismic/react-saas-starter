@@ -12,6 +12,7 @@ import {
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { post } from "../../lib/api";
+import { noteVariants } from "../../lib/visit";
 
 /** `?experiment=<id>&variant=<key>` lets an admin preview a variant. */
 export function previewFromSearch(search: string) {
@@ -62,6 +63,8 @@ export const assignOptions = (
         { experimentIds, preview, referrer: referrerHost() },
       );
       rememberGoals(assignments);
+      // For overlay rules on a variant (PRD 88, part B); not a preview's.
+      if (!preview) noteVariants(assignments);
       return assignments;
     },
     // Assignments are sticky; there's nothing to refresh.

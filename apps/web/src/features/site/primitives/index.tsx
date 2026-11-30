@@ -14,6 +14,7 @@ import {
   isSafeUrl,
   type Motion,
   type NavMode,
+  overlayAnchorRule,
   type PageContent,
   primitiveTags,
   type StyleMap,
@@ -159,12 +160,22 @@ Page.craft = {
 
 /* Containers -------------------------------------------------------- */
 
+/**
+ * A layer's anchor id as its element's id, when it's a usable one: a link
+ * to #it scrolls there, and an overlay can open on seeing or clicking it
+ * (PRD 88, part B).
+ */
+const anchorId = (anchor: string | undefined) =>
+  anchor && overlayAnchorRule.test(anchor.trim()) ? anchor.trim() : undefined;
+
 export type BoxProps = {
   tag?: string;
   style?: Styles;
   motion?: Motion;
   /** The whole box links here (a card). */
   href?: string;
+  /** Its element's id ("pricing"), for links to #pricing and overlays. */
+  anchor?: string;
   /** A cover image behind the content. */
   image?: { src?: string; alt?: string };
   imageMotion?: "appear-zoom" | "zoom";
@@ -216,6 +227,7 @@ function Box({
   style,
   motion,
   href,
+  anchor,
   image,
   imageMotion,
   imageEager,
@@ -252,6 +264,7 @@ function Box({
     return (
       <SiteLink
         ref={mergeRefs(connect, move.ref)}
+        id={anchorId(anchor)}
         href={isSafeUrl(href) ? href : ""}
         className={classes}
         style={move.style}
@@ -264,6 +277,7 @@ function Box({
   return (
     <Tag
       ref={mergeRefs(connect, move.ref)}
+      id={anchorId(anchor)}
       className={classes}
       style={move.style}
       {...move.attributes}
@@ -489,6 +503,8 @@ export type ButtonProps = {
     | "outline-dark"
     | "link";
   arrow?: boolean;
+  /** Its element's id, as a box's. */
+  anchor?: string;
   style?: Styles;
   motion?: Motion;
 };
@@ -529,6 +545,7 @@ function ButtonLayer({
   href = "",
   variant = "accent",
   arrow = false,
+  anchor,
   style,
   motion,
 }: ButtonProps) {
@@ -542,6 +559,7 @@ function ButtonLayer({
   return (
     <SiteLink
       ref={mergeRefs(connect, move.ref)}
+      id={anchorId(anchor)}
       href={isSafeUrl(href) ? href : ""}
       className={cx("lp-button", pill && "site-btn", className, move.className)}
       data-variant={pill ? variant : undefined}

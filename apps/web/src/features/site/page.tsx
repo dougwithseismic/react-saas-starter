@@ -7,8 +7,10 @@ import { Editor, Frame } from "@craftjs/core";
 import {
   type NavMode,
   opensAdmin,
+  overlayAddressParam,
   overlayPreviewParam,
   type PageContent,
+  pagePath,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -23,6 +25,7 @@ import {
 } from "react";
 import { useConsent } from "../../lib/consent";
 import { useHydrated } from "../../lib/ssr";
+import { noteVisit } from "../../lib/visit";
 import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
@@ -38,7 +41,7 @@ import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
-import { useHeldOverlayLinks } from "./overlays/context";
+import { useOverlayRequests, useOverlaysWanted } from "./overlays/context";
 import { BannerRoom, overlayRoomOn } from "./overlays/room";
 import { PasswordGate } from "./password-gate";
 import { upgradeContent } from "./primitives";
@@ -152,11 +155,26 @@ export default function SiteView(): ReactNode {
     ? new URLSearchParams(search).get(overlayPreviewParam)
     : null;
   const overlays = data?.overlays ?? [];
+  // A link to an overlay, the developer call, `?overlay=` or
+  // `#overlay-name` opens one this page doesn't carry (PRD 88, part B):
+  // the overlay code loads then, and not before.
+  useOverlayRequests();
+  const wanted = useOverlaysWanted();
+  const hash: string = useRouterState({
+    select: (state) => state.location.hash,
+  });
+  const addressed =
+    hydrated &&
+    (new URLSearchParams(search).has(overlayAddressParam) ||
+      hash.startsWith("overlay-"));
   const overlaysOn =
-    !editing && !data?.locked && (overlays.length > 0 || !!previewOverlay);
-  useHeldOverlayLinks(
-    overlaysOn ? overlays.map((overlay) => overlay.name) : [],
-  );
+    !editing &&
+    !data?.locked &&
+    (overlays.length > 0 || !!previewOverlay || wanted || addressed);
+  // Each page view counts towards overlay rules' visit facts.
+  useEffect(() => {
+    if (data && !data.missing) noteVisit(pathname);
+  }, [data, pathname]);
   // A top banner that makes room keeps it from the server's first paint.
   const room = overlaysOn && !previewOverlay ? overlayRoomOn(overlays) : null;
   // What the page shows without a test, for the preview bar to compare with.
@@ -230,7 +248,14 @@ export default function SiteView(): ReactNode {
   // page again each time and every entrance played over.
   return (
     <>
-      {room && <BannerRoom key={pathname} overlay={room} nav={nav} />}
+      {room && (
+        <BannerRoom
+          key={pathname}
+          overlay={room}
+          nav={nav}
+          rules={data.overlayRules}
+        />
+      )}
       {editing && tools ? null : site}
       {!editing && <ConsentBanner consent={data.site?.consent} />}
       {hydrated && overlaysOn && (
@@ -241,6 +266,8 @@ export default function SiteView(): ReactNode {
               <OverlayRuntime
                 key={pathname}
                 overlays={overlays}
+                rules={data.overlayRules}
+                path={pagePath(data.page.slug)}
                 previewId={previewOverlay}
                 nav={nav}
                 languages={languages}

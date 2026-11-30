@@ -9,11 +9,8 @@
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
-  type CountryCode,
-  countryFlag,
-  countryName,
   defaultOverlaySettings,
-  foldersOver,
+  isReadOnly,
   type OverlayAfterSubmit,
   type OverlayCap,
   type OverlayEntrance,
@@ -22,6 +19,7 @@ import {
   type OverlayPosition,
   type OverlaySection,
   type OverlaySettings,
+  type OverlayStop,
   overlayAfterSummary,
   overlayCapLabels,
   overlayCaps,
@@ -36,6 +34,7 @@ import {
   overlayLimits,
   overlayName,
   overlayOftenSummary,
+  overlayOpensOnlyOnLoad,
   overlayOpensSummary,
   overlayPhoneLabels,
   overlayPhoneOptions,
@@ -45,45 +44,18 @@ import {
   overlaySettingsForKind,
   overlaySettingsSchema,
   overlayShowsOn,
-  overlayTargetCovers,
+  overlayStopLabels,
+  overlayStops,
+  overlayUpgradeSettings,
   overlayWhoSummary,
   type Page,
-  pageHasAddress,
   pagePath,
   type TransitionEasing,
   transitionEasings,
 } from "@repo/contracts";
-import {
-  Button,
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CopyField,
-  cn,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  PropertyRow,
-  Segmented,
-  SegmentedItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-} from "@repo/ui";
+import { Button, CopyField, cn, PropertyRow } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ChevronDown,
-  ChevronRight,
-  Plus,
-  TriangleAlert,
-  X,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -93,9 +65,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { CountryPicker } from "../../components/country-picker";
-import { pagesOptions } from "../admin/queries";
+import { siteSettingsOptions } from "../admin/queries";
+import { sessionOptions } from "../auth/queries";
 import { easingNames, Note, NumberInput } from "./effects-panel";
+import {
+  Choice,
+  NumberField,
+  PagePicker,
+  Pick,
+  Problem,
+  TextField,
+  Toggle,
+  useTargets,
+} from "./overlay-fields";
+import { RuleBuilder, RuleChecker, useRuleLists } from "./overlay-rules";
 import { useEditorSearch } from "./overlay-stage";
 
 /** The overlay settings on the canvas's root layer, as saved; null on a page. */
@@ -127,138 +110,6 @@ export function overlayPreviewPath(
 }
 
 /* Fields ---------------------------------------------------------------- */
-
-function Problem({ children }: { children?: string }) {
-  if (!children) return null;
-  return (
-    <p role="alert" className="px-2.5 pb-1.25 text-[11px] text-destructive">
-      {children}
-    </p>
-  );
-}
-
-/**
- * A whole number, saved on Enter or leaving the field; the arrow keys
- * nudge it (by ten with Shift). One out of range is kept, with its reason.
- */
-function NumberField({
-  label,
-  value,
-  unit,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  unit: string;
-  onCommit: (value: number) => void;
-}) {
-  const id = useId();
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const commit = (raw = text) => {
-    const next = Number(raw.trim());
-    if (!raw.trim() || !Number.isInteger(next)) return setText(String(value));
-    setText(String(next));
-    if (next !== value) onCommit(next);
-  };
-  return (
-    <PropertyRow label={label} htmlFor={id}>
-      <Input
-        id={id}
-        inputMode="numeric"
-        value={text}
-        className="tabular-nums"
-        onChange={(event) => setText(event.target.value)}
-        onBlur={() => commit()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-          event.preventDefault();
-          const base = Number(text.trim());
-          if (!Number.isInteger(base)) return;
-          const step =
-            (event.shiftKey ? 10 : 1) * (event.key === "ArrowUp" ? 1 : -1);
-          commit(String(base + step));
-        }}
-      />
-      <span className="shrink-0 text-(--fr-text-muted)">{unit}</span>
-    </PropertyRow>
-  );
-}
-
-function Toggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <PropertyRow label={label}>
-      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
-    </PropertyRow>
-  );
-}
-
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly (readonly [T, string])[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <PropertyRow label={label}>
-      <Segmented
-        type="single"
-        aria-label={label}
-        value={value}
-        onValueChange={(next) => next && onChange(next as T)}
-      >
-        {options.map(([option, text]) => (
-          <SegmentedItem key={option} value={option} className="text-[11px]">
-            {text}
-          </SegmentedItem>
-        ))}
-      </Segmented>
-    </PropertyRow>
-  );
-}
-
-function Pick<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly (readonly [T, string])[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <PropertyRow label={label}>
-      <Select value={value} onValueChange={(next) => onChange(next as T)}>
-        <SelectTrigger aria-label={label} className="min-w-0 flex-1">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map(([option, text]) => (
-            <SelectItem key={option} value={option}>
-              {text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </PropertyRow>
-  );
-}
 
 const hexColour = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const chequer =
@@ -321,202 +172,6 @@ function ColourField({
         />
       </div>
     </PropertyRow>
-  );
-}
-
-/** A removable line in a list: a page, a folder or a country. */
-function Chip({
-  children,
-  warning,
-  removeLabel,
-  onRemove,
-}: {
-  children: ReactNode;
-  warning?: string;
-  removeLabel: string;
-  onRemove: () => void;
-}) {
-  return (
-    <li className="flex min-h-7.5 items-center gap-1.5 rounded-md bg-(--fr-input) py-1 pr-1 pl-2.5">
-      <span className="grid min-w-0 flex-1">
-        <span className="truncate text-foreground">{children}</span>
-        {warning && (
-          <span className="flex items-center gap-1 text-[11px] text-warning">
-            <TriangleAlert aria-hidden className="size-3 shrink-0" />
-            {warning}
-          </span>
-        )}
-      </span>
-      <button
-        type="button"
-        aria-label={removeLabel}
-        onClick={onRemove}
-        className="flex size-6 shrink-0 items-center justify-center rounded-sm text-(--fr-text-muted) outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <X className="size-3" />
-      </button>
-    </li>
-  );
-}
-
-/** Pages and folders to choose from: every page with an address, and every folder over one. */
-function useTargets() {
-  const pages = useQuery(pagesOptions);
-  return useMemo(() => {
-    const slugs = (pages.data?.pages ?? [])
-      .map((page) => page.slug)
-      .filter(pageHasAddress);
-    const folders = new Set(
-      slugs.flatMap((slug) => foldersOver(slug).slice(0, -1)),
-    );
-    const options = [
-      ...slugs.map(pagePath),
-      ...[...folders].map((folder) => `/${folder}/*`),
-    ].sort((a, b) => a.localeCompare(b));
-    return { slugs, options, loaded: pages.isSuccess };
-  }, [pages.data, pages.isSuccess]);
-}
-
-/** A target as the panel names it: "/pricing", or "Everything in /blog". */
-const targetLabel = (target: string) =>
-  target.endsWith("/*") ? `Everything in ${target.slice(0, -2)}` : target;
-
-/** A search over the site's pages (and folders), in a popover. */
-function PagePicker({
-  trigger,
-  options,
-  label = targetLabel,
-  onPick,
-}: {
-  trigger: ReactNode;
-  options: string[];
-  label?: (option: string) => string;
-  onPick: (option: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="start" className="w-64 overflow-hidden p-0">
-        <Command>
-          <CommandInput
-            placeholder="Search pages"
-            aria-label="Search pages"
-            className="text-[13px]!"
-          />
-          <CommandList className="max-h-[min(300px,50vh)]">
-            <CommandEmpty>No page matches.</CommandEmpty>
-            {options.map((option) => (
-              <CommandItem
-                key={option}
-                value={option}
-                onSelect={() => {
-                  onPick(option);
-                  setOpen(false);
-                }}
-              >
-                <span className="min-w-0 flex-1 truncate">{label(option)}</span>
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function TargetList({
-  label,
-  addLabel,
-  targets,
-  onChange,
-}: {
-  label: string;
-  addLabel: string;
-  targets: string[];
-  onChange: (targets: string[]) => void;
-}) {
-  const { slugs, options, loaded } = useTargets();
-  const left = options.filter((option) => !targets.includes(option));
-  const full = targets.length >= overlayLimits.targets;
-  return (
-    <div className="grid gap-1.5 px-2.5 pb-1.25">
-      <span className="text-label">{label}</span>
-      {targets.length > 0 && (
-        <ul className="grid gap-1" aria-label={label}>
-          {targets.map((target) => (
-            <Chip
-              key={target}
-              removeLabel={`Remove ${target}`}
-              warning={
-                loaded &&
-                !slugs.some((slug) => overlayTargetCovers(target, slug))
-                  ? "No page here now"
-                  : undefined
-              }
-              onRemove={() => onChange(targets.filter((t) => t !== target))}
-            >
-              {targetLabel(target)}
-            </Chip>
-          ))}
-        </ul>
-      )}
-      <PagePicker
-        options={left}
-        onPick={(option) => onChange([...targets, option])}
-        trigger={
-          <Button
-            variant="secondary"
-            size="sm"
-            className="justify-start"
-            disabled={full}
-          >
-            <Plus />
-            {addLabel}
-          </Button>
-        }
-      />
-    </div>
-  );
-}
-
-function CountryList({
-  countries,
-  onChange,
-}: {
-  countries: CountryCode[];
-  onChange: (countries: CountryCode[]) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="grid gap-1.5 px-2.5 pb-1.25">
-      <label htmlFor={id} className="text-label">
-        Only in countries
-      </label>
-      {countries.length > 0 && (
-        <ul className="grid gap-1" aria-label="Countries">
-          {countries.map((code) => (
-            <Chip
-              key={code}
-              removeLabel={`Remove ${countryName(code)}`}
-              onRemove={() => onChange(countries.filter((c) => c !== code))}
-            >
-              <span aria-hidden>{countryFlag(code)} </span>
-              {countryName(code)}
-            </Chip>
-          ))}
-        </ul>
-      )}
-      {countries.length < overlayLimits.countries && (
-        <CountryPicker
-          id={id}
-          value=""
-          onChange={(code) =>
-            !countries.includes(code) && onChange([...countries, code])
-          }
-        />
-      )}
-    </div>
   );
 }
 
@@ -625,7 +280,7 @@ function KindTiles({
 function sectionOf(path: PropertyKey[]): OverlaySection {
   const [first, second] = path.map(String);
   if (first === "triggers") return second === "countries" ? "who" : "opens";
-  if (first === "pages") return "who";
+  if (first === "pages" || first === "audience") return "who";
   if (first === "frequency") return "often";
   if (
     first === "afterSubmit" ||
@@ -649,6 +304,7 @@ const summaries: Record<OverlaySection, (settings: OverlaySettings) => string> =
 function Part({
   section,
   settings,
+  summary,
   open,
   problem,
   onToggle,
@@ -656,6 +312,8 @@ function Part({
 }: {
   section: OverlaySection;
   settings: OverlaySettings;
+  /** What it's set to, when the part's own words need names. */
+  summary?: string;
   open: boolean;
   problem: boolean;
   onToggle: () => void;
@@ -694,7 +352,7 @@ function Part({
             </span>
             {!open && (
               <span className="text-(--fr-text-muted) text-[11px] leading-snug">
-                {summaries[section](settings)}
+                {summary ?? summaries[section](settings)}
               </span>
             )}
           </span>
@@ -712,23 +370,53 @@ function Part({
 const capOptions = overlayCaps.map(
   (cap) => [cap, overlayCapLabels[cap]] as const,
 );
+const stopOptions = overlayStops.map(
+  (stop) => [stop, overlayStopLabels[stop]] as const,
+);
+
+/**
+ * A part's rows: disabled for a viewer, who reads every setting and
+ * changes none.
+ */
+function Rows({
+  readOnly,
+  children,
+}: {
+  readOnly: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <fieldset
+      disabled={readOnly}
+      className="m-0 grid min-w-0 gap-0.5 border-0 p-0"
+    >
+      {children}
+    </fieldset>
+  );
+}
 
 /** The Overlay tab: every setting, in its part. */
 export function OverlayTab({ page }: { page: Page }) {
   const { actions } = useEditor();
   const saved = useOverlaySettings();
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
+  const lists = useRuleLists(page.id);
+  const timeZone = useQuery(siteSettingsOptions).data?.timeZone ?? "UTC";
   const [search, setSearch] = useEditorSearch();
   const current = search.section ?? "design";
   // The open part can be folded too, without losing which one it was.
   const [folded, setFolded] = useState(false);
-  const [draft, setDraft] = useState<OverlaySettings>(
-    () => saved ?? defaultOverlaySettings("modal"),
+  // Settings from before PRD 88 part B show their page lists and
+  // countries as the rule's conditions; the next change saves them so.
+  const [draft, setDraft] = useState<OverlaySettings>(() =>
+    overlayUpgradeSettings(saved ?? defaultOverlaySettings("modal")),
   );
   // Undo, redo or another tab's save puts the panel back in step.
   useEffect(() => {
-    if (saved) setDraft(saved);
+    if (saved) setDraft(overlayUpgradeSettings(saved));
   }, [saved]);
-  const { triggers, pages, frequency, closeLook, backdrop, entrance } = draft;
+  const { triggers, frequency, closeLook, backdrop, entrance } = draft;
   const check = overlaySettingsSchema.safeParse(draft);
   const issues = check.success ? [] : check.error.issues;
   const at = (path: string) =>
@@ -747,20 +435,24 @@ export function OverlayTab({ page }: { page: Page }) {
   ) => change({ ...draft, [key]: value });
   const setTriggers = (value: Partial<OverlaySettings["triggers"]>) =>
     set("triggers", { ...triggers, ...value });
-  const setPages = (value: Partial<OverlaySettings["pages"]>) =>
-    set("pages", { ...pages, ...value });
+  const setOften = (value: Partial<OverlaySettings["frequency"]>) =>
+    set("frequency", { ...frequency, ...value });
   const name = overlayName(page.slug);
   const { kind } = draft;
   const spans =
     kind === "banner" ||
     kind === "fullscreen" ||
     (kind === "drawer" && draft.position === "bottom");
-  const pageOptions = useTargets().options.filter(
+  const targets = useTargets();
+  const pageOptions = targets.options.filter(
     (option) => !option.endsWith("/*"),
   );
+  const previewPath = overlayPreviewPath(draft, targets.slugs);
   const part = (section: OverlaySection) => ({
     section,
     settings: draft,
+    summary:
+      section === "who" ? overlayWhoSummary(draft, lists.names) : undefined,
     open: current === section && !folded,
     problem: issues.some((issue) => sectionOf(issue.path) === section),
     onToggle: () => {
@@ -782,371 +474,522 @@ export function OverlayTab({ page }: { page: Page }) {
         </p>
       )}
       <Part {...part("design")}>
-        <KindTiles
-          value={kind}
-          onChange={(next) => change(overlaySettingsForKind(draft, next))}
-        />
-        {overlayPositions[kind].length > 1 && (
-          <Pick<OverlayPosition>
-            label="Position"
-            value={draft.position}
-            options={overlayPositions[kind].map((position) => [
-              position,
-              overlayPositionLabels[position],
-            ])}
-            onChange={(position) => set("position", position)}
+        <Rows readOnly={readOnly}>
+          <KindTiles
+            value={kind}
+            onChange={(next) => change(overlaySettingsForKind(draft, next))}
           />
-        )}
-        {!spans && (
-          <>
-            <NumberField
-              label="Width"
-              unit="px"
-              value={draft.width}
-              onCommit={(width) => set("width", width)}
-            />
-            <Problem>{at("width")}</Problem>
-          </>
-        )}
-        <Pick<OverlayPhoneMode>
-          label="On phones"
-          value={draft.phone}
-          options={overlayPhoneOptions[kind].map((mode) => [
-            mode,
-            overlayPhoneLabels[mode],
-          ])}
-          onChange={(phone) => set("phone", phone)}
-        />
-        {draft.phone === "hidden" && (
-          <Note>
-            It never opens by itself on phones; its link still opens it.
-          </Note>
-        )}
-        {kind === "banner" && (
-          <>
-            {draft.position === "top" && (
-              <Choice
-                label="On scroll"
-                value={draft.banner.scroll}
-                options={[
-                  ["stays", "Stays"],
-                  ["away", "Scrolls away"],
-                ]}
-                onChange={(scroll) =>
-                  set("banner", { ...draft.banner, scroll })
-                }
-              />
-            )}
-            <Choice
-              label="The page"
-              value={draft.banner.push ? "push" : "over"}
-              options={[
-                ["over", "Under it"],
-                ["push", "Makes room"],
-              ]}
-              onChange={(value) =>
-                set("banner", { ...draft.banner, push: value === "push" })
-              }
-            />
-            {draft.position === "top" && draft.banner.push && (
-              <Note>
-                It opens with the page, not after a delay or scroll, so the page
-                never jumps to make room.
-              </Note>
-            )}
-          </>
-        )}
-        {overlayHasBackdrop(kind) && (
-          <>
-            <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
-              Backdrop
-            </h4>
-            <ColourField
-              label="Colour"
-              value={backdrop.color}
-              onChange={(color) =>
-                color && set("backdrop", { ...backdrop, color })
-              }
-            />
-            <NumberField
-              label="Opacity"
-              unit="%"
-              value={backdrop.opacity}
-              onCommit={(opacity) => set("backdrop", { ...backdrop, opacity })}
-            />
-            <Problem>{at("backdrop.opacity")}</Problem>
-            <NumberField
-              label="Blur"
-              unit="px"
-              value={backdrop.blur}
-              onCommit={(blur) => set("backdrop", { ...backdrop, blur })}
-            />
-            <Problem>{at("backdrop.blur")}</Problem>
-          </>
-        )}
-        <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
-          Entrance
-        </h4>
-        <Pick<OverlayEntrance>
-          label="Animation"
-          value={entrance.type}
-          options={overlayEntrances.map((type) => [
-            type,
-            overlayEntranceLabels[type],
-          ])}
-          onChange={(type) => set("entrance", { ...entrance, type })}
-        />
-        {entrance.type !== "none" && (
-          <>
-            <PropertyRow label="Duration (s)">
-              <NumberInput
-                label="Duration in seconds"
-                value={entrance.duration}
-                onChange={(duration) =>
-                  duration !== undefined &&
-                  set("entrance", { ...entrance, duration })
-                }
-                range={overlayLimits.duration}
-                step={0.05}
-                placeholder="0.3"
-              />
-            </PropertyRow>
-            <Pick<TransitionEasing>
-              label="Easing"
-              value={entrance.easing}
-              options={transitionEasings.map((easing) => [
-                easing,
-                easingNames[easing],
+          {overlayPositions[kind].length > 1 && (
+            <Pick<OverlayPosition>
+              label="Position"
+              value={draft.position}
+              options={overlayPositions[kind].map((position) => [
+                position,
+                overlayPositionLabels[position],
               ])}
-              onChange={(easing) => set("entrance", { ...entrance, easing })}
+              onChange={(position) => set("position", position)}
             />
-            <Note>Visitors who reduce motion see it appear at once.</Note>
-          </>
-        )}
-        <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
-          Closing
-        </h4>
-        <Toggle
-          label="Close button"
-          checked={draft.closeButton}
-          onChange={(on) => set("closeButton", on)}
-        />
-        {draft.closeButton && (
-          <>
-            <Choice
-              label="Button"
-              value={closeLook.style}
-              options={[
-                ["icon", "Icon"],
-                ["label", "Labelled"],
-              ]}
-              onChange={(style) => set("closeLook", { ...closeLook, style })}
-            />
-            {overlayCloseCanSitOutside(kind) && (
+          )}
+          {!spans && (
+            <>
+              <NumberField
+                label="Width"
+                unit="px"
+                value={draft.width}
+                onCommit={(width) => set("width", width)}
+              />
+              <Problem>{at("width")}</Problem>
+            </>
+          )}
+          <Pick<OverlayPhoneMode>
+            label="On phones"
+            value={draft.phone}
+            options={overlayPhoneOptions[kind].map((mode) => [
+              mode,
+              overlayPhoneLabels[mode],
+            ])}
+            onChange={(phone) => set("phone", phone)}
+          />
+          {draft.phone === "hidden" && (
+            <Note>
+              It never opens by itself on phones; its link still opens it.
+            </Note>
+          )}
+          {kind === "banner" && (
+            <>
+              {draft.position === "top" && (
+                <Choice
+                  label="On scroll"
+                  value={draft.banner.scroll}
+                  options={[
+                    ["stays", "Stays"],
+                    ["away", "Scrolls away"],
+                  ]}
+                  onChange={(scroll) =>
+                    set("banner", { ...draft.banner, scroll })
+                  }
+                />
+              )}
               <Choice
-                label="Sits"
-                value={closeLook.placement}
+                label="The page"
+                value={draft.banner.push ? "push" : "over"}
                 options={[
-                  ["inside", "Inside"],
-                  ["outside", "Outside"],
+                  ["over", "Under it"],
+                  ["push", "Makes room"],
                 ]}
-                onChange={(placement) =>
-                  set("closeLook", { ...closeLook, placement })
+                onChange={(value) =>
+                  set("banner", { ...draft.banner, push: value === "push" })
                 }
               />
-            )}
-            {overlayCloseCanSitOutside(kind) &&
-              closeLook.placement === "outside" && (
+              {draft.position === "top" && draft.banner.push && (
                 <Note>
-                  Above it, or below it at the top. Inside on phones, where
-                  there's no room around it.
+                  {overlayOpensOnlyOnLoad(draft)
+                    ? "It opens as the page opens, so its room is kept from the first paint and the page never jumps."
+                    : "Set to open only as the page opens, its room is kept from the first paint. Opened any other way, the page moves down as it arrives."}
                 </Note>
               )}
-            <ColourField
-              label="Its colour"
-              value={closeLook.color}
-              placeholder="The text's"
-              onChange={(color) => set("closeLook", { ...closeLook, color })}
-            />
-          </>
-        )}
-        <Toggle
-          label="Escape key"
-          checked={draft.closeOnEscape}
-          onChange={(on) => set("closeOnEscape", on)}
-        />
-        {overlayHasBackdrop(kind) && kind !== "fullscreen" && (
-          <Toggle
-            label="Click outside"
-            checked={draft.closeOnBackdrop}
-            onChange={(on) => set("closeOnBackdrop", on)}
+            </>
+          )}
+          {overlayHasBackdrop(kind) && (
+            <>
+              <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
+                Backdrop
+              </h4>
+              <ColourField
+                label="Colour"
+                value={backdrop.color}
+                onChange={(color) =>
+                  color && set("backdrop", { ...backdrop, color })
+                }
+              />
+              <NumberField
+                label="Opacity"
+                unit="%"
+                value={backdrop.opacity}
+                onCommit={(opacity) =>
+                  set("backdrop", { ...backdrop, opacity })
+                }
+              />
+              <Problem>{at("backdrop.opacity")}</Problem>
+              <NumberField
+                label="Blur"
+                unit="px"
+                value={backdrop.blur}
+                onCommit={(blur) => set("backdrop", { ...backdrop, blur })}
+              />
+              <Problem>{at("backdrop.blur")}</Problem>
+            </>
+          )}
+          <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
+            Entrance
+          </h4>
+          <Pick<OverlayEntrance>
+            label="Animation"
+            value={entrance.type}
+            options={overlayEntrances.map((type) => [
+              type,
+              overlayEntranceLabels[type],
+            ])}
+            onChange={(type) => set("entrance", { ...entrance, type })}
           />
-        )}
-        <Problem>{at("closeButton")}</Problem>
-        <Note>Inside it, a link to #close closes it too.</Note>
+          {entrance.type !== "none" && (
+            <>
+              <PropertyRow label="Duration (s)">
+                <NumberInput
+                  label="Duration in seconds"
+                  value={entrance.duration}
+                  onChange={(duration) =>
+                    duration !== undefined &&
+                    set("entrance", { ...entrance, duration })
+                  }
+                  range={overlayLimits.duration}
+                  step={0.05}
+                  placeholder="0.3"
+                />
+              </PropertyRow>
+              <Pick<TransitionEasing>
+                label="Easing"
+                value={entrance.easing}
+                options={transitionEasings.map((easing) => [
+                  easing,
+                  easingNames[easing],
+                ])}
+                onChange={(easing) => set("entrance", { ...entrance, easing })}
+              />
+              <Note>Visitors who reduce motion see it appear at once.</Note>
+            </>
+          )}
+          <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
+            Closing
+          </h4>
+          <Toggle
+            label="Close button"
+            checked={draft.closeButton}
+            onChange={(on) => set("closeButton", on)}
+          />
+          {draft.closeButton && (
+            <>
+              <Choice
+                label="Button"
+                value={closeLook.style}
+                options={[
+                  ["icon", "Icon"],
+                  ["label", "Labelled"],
+                ]}
+                onChange={(style) => set("closeLook", { ...closeLook, style })}
+              />
+              {overlayCloseCanSitOutside(kind) && (
+                <Choice
+                  label="Sits"
+                  value={closeLook.placement}
+                  options={[
+                    ["inside", "Inside"],
+                    ["outside", "Outside"],
+                  ]}
+                  onChange={(placement) =>
+                    set("closeLook", { ...closeLook, placement })
+                  }
+                />
+              )}
+              {overlayCloseCanSitOutside(kind) &&
+                closeLook.placement === "outside" && (
+                  <Note>
+                    Above it, or below it at the top. Inside on phones, where
+                    there's no room around it.
+                  </Note>
+                )}
+              <ColourField
+                label="Its colour"
+                value={closeLook.color}
+                placeholder="The text's"
+                onChange={(color) => set("closeLook", { ...closeLook, color })}
+              />
+            </>
+          )}
+          <Toggle
+            label="Escape key"
+            checked={draft.closeOnEscape}
+            onChange={(on) => set("closeOnEscape", on)}
+          />
+          {overlayHasBackdrop(kind) && kind !== "fullscreen" && (
+            <Toggle
+              label="Click outside"
+              checked={draft.closeOnBackdrop}
+              onChange={(on) => set("closeOnBackdrop", on)}
+            />
+          )}
+          <Problem>{at("closeButton")}</Problem>
+          <Note>Inside it, a link to #close closes it too.</Note>
+        </Rows>
       </Part>
       <Part {...part("opens")}>
-        <Toggle
-          label="Heading to leave"
-          checked={triggers.exitIntent}
-          onChange={(on) => setTriggers({ exitIntent: on })}
-        />
-        {triggers.exitIntent && (
-          <Note>
-            When the pointer heads for the tabs, on computers. Phones and
-            tablets have no such moment: add a delay or scrolling for them.
-          </Note>
-        )}
-        <Toggle
-          label="After a delay"
-          checked={triggers.delay !== null}
-          onChange={(on) => setTriggers({ delay: on ? 5 : null })}
-        />
-        {triggers.delay !== null && (
-          <>
-            <NumberField
-              label="Wait"
-              unit="sec"
-              value={triggers.delay}
-              onCommit={(delay) => setTriggers({ delay })}
-            />
-            <Problem>{at("triggers.delay")}</Problem>
-          </>
-        )}
-        <Toggle
-          label="After scrolling"
-          checked={triggers.scroll !== null}
-          onChange={(on) => setTriggers({ scroll: on ? 50 : null })}
-        />
-        {triggers.scroll !== null && (
-          <>
-            <NumberField
-              label="Down the page"
-              unit="%"
-              value={triggers.scroll}
-              onCommit={(scroll) => setTriggers({ scroll })}
-            />
-            <Problem>{at("triggers.scroll")}</Problem>
-          </>
-        )}
+        <Rows readOnly={readOnly}>
+          <Toggle
+            label="As the page opens"
+            checked={triggers.load}
+            onChange={(on) => setTriggers({ load: on })}
+          />
+          <Toggle
+            label="Heading to leave"
+            checked={triggers.exitIntent}
+            onChange={(on) => setTriggers({ exitIntent: on })}
+          />
+          {triggers.exitIntent && (
+            <Note>
+              On a computer, when the pointer heads for the tabs. On a phone, a
+              quick scroll back up after reading a third of the page, or coming
+              back to the tab.
+            </Note>
+          )}
+          <Toggle
+            label="After a delay"
+            checked={triggers.delay !== null}
+            onChange={(on) => setTriggers({ delay: on ? 5 : null })}
+          />
+          {triggers.delay !== null && (
+            <>
+              <NumberField
+                label="Wait"
+                unit="sec"
+                value={triggers.delay}
+                onCommit={(delay) => setTriggers({ delay })}
+              />
+              <Problem>{at("triggers.delay")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="After scrolling"
+            checked={triggers.scroll !== null}
+            onChange={(on) => setTriggers({ scroll: on ? 50 : null })}
+          />
+          {triggers.scroll !== null && (
+            <>
+              <NumberField
+                label="Down the page"
+                unit="%"
+                value={triggers.scroll}
+                onCommit={(scroll) => setTriggers({ scroll })}
+              />
+              <Problem>{at("triggers.scroll")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="A section comes into view"
+            checked={triggers.view !== null}
+            onChange={(on) => setTriggers({ view: on ? "" : null })}
+          />
+          {triggers.view !== null && (
+            <>
+              <TextField
+                label="Its anchor id"
+                prefix="#"
+                value={triggers.view}
+                placeholder="pricing"
+                onCommit={(view) => setTriggers({ view })}
+              />
+              <Problem>{at("triggers.view")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="When they stop"
+            checked={triggers.idle !== null}
+            onChange={(on) => setTriggers({ idle: on ? 20 : null })}
+          />
+          {triggers.idle !== null && (
+            <>
+              <NumberField
+                label="Idle for"
+                unit="sec"
+                value={triggers.idle}
+                onCommit={(idle) => setTriggers({ idle })}
+              />
+              <Problem>{at("triggers.idle")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="After a few pages"
+            checked={triggers.visitPages !== null}
+            onChange={(on) => setTriggers({ visitPages: on ? 3 : null })}
+          />
+          {triggers.visitPages !== null && (
+            <>
+              <NumberField
+                label="On page"
+                unit="of a visit"
+                value={triggers.visitPages}
+                onCommit={(visitPages) => setTriggers({ visitPages })}
+              />
+              <Problem>{at("triggers.visitPages")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="After time on the site"
+            checked={triggers.siteTime !== null}
+            onChange={(on) => setTriggers({ siteTime: on ? 60 : null })}
+          />
+          {triggers.siteTime !== null && (
+            <>
+              <NumberField
+                label="On the site"
+                unit="sec"
+                value={triggers.siteTime}
+                onCommit={(siteTime) => setTriggers({ siteTime })}
+              />
+              <Problem>{at("triggers.siteTime")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="After a form is sent"
+            checked={triggers.afterForm !== null}
+            onChange={(on) =>
+              setTriggers({
+                afterForm: on ? (lists.forms[0]?.[0] ?? "") : null,
+              })
+            }
+          />
+          {triggers.afterForm !== null && (
+            <>
+              <Pick
+                label="Form"
+                value={triggers.afterForm}
+                placeholder="Choose a form"
+                options={lists.forms}
+                onChange={(afterForm) => setTriggers({ afterForm })}
+              />
+              <Problem>
+                {at("triggers.afterForm") && "Choose the form to wait for"}
+              </Problem>
+            </>
+          )}
+          <Toggle
+            label="A click on a layer"
+            checked={triggers.click !== null}
+            onChange={(on) => setTriggers({ click: on ? "" : null })}
+          />
+          {triggers.click !== null && (
+            <>
+              <TextField
+                label="Its anchor id"
+                prefix="#"
+                value={triggers.click}
+                placeholder="get-the-guide"
+                onCommit={(click) => setTriggers({ click })}
+              />
+              <Problem>{at("triggers.click")}</Problem>
+            </>
+          )}
+          {(triggers.view !== null || triggers.click !== null) && (
+            <Note>
+              Give a section, stack or button that anchor id in its Style panel.
+            </Note>
+          )}
+        </Rows>
         <div className="grid gap-1.5 px-2.5 pt-2.5 pb-1.25">
           <label htmlFor={`overlay-link-${name}`} className="text-label">
             Link to open it
           </label>
           <CopyField id={`overlay-link-${name}`} value={overlayHref(name)} />
           <p className="text-(--fr-text-muted) text-[11px] leading-[1.5]">
-            Pick it as any button's or layer's link, on any page. The ones above
-            run only where Who sees it says.
+            Pick it as any button's or layer's link, on any page, or add
+            ?overlay={name} to any address. Links always open it; the ones above
+            follow Who sees it, How often and quiet time.
           </p>
         </div>
       </Part>
       <Part {...part("who")}>
-        <Choice
-          label="Show on"
-          value={pages.show}
-          options={[
-            ["all", "All"],
-            ["only", "Chosen"],
-          ]}
-          onChange={(show) => setPages({ show })}
-        />
-        {pages.show === "only" && (
-          <TargetList
-            label="Pages and folders"
-            addLabel="Add a page or folder"
-            targets={pages.include}
-            onChange={(include) => setPages({ include })}
+        <Rows readOnly={readOnly}>
+          <RuleBuilder
+            audience={draft.audience}
+            onChange={(audience) => set("audience", audience)}
+            issues={issues}
+            lists={lists}
+            timeZone={timeZone}
           />
-        )}
-        <Problem>{at("pages.include")}</Problem>
-        <TargetList
-          label="Except"
-          addLabel="Leave out a page or folder"
-          targets={pages.exclude}
-          onChange={(exclude) => setPages({ exclude })}
+        </Rows>
+        <RuleChecker
+          settings={draft}
+          overlayId={page.id}
+          path={previewPath}
+          lists={lists}
+          timeZone={timeZone}
         />
-        <CountryList
-          countries={triggers.countries}
-          onChange={(countries) => setTriggers({ countries })}
-        />
-        <Note>
-          {triggers.countries.length
-            ? "Only visitors there see it open by itself, as the page loads unless Opens when says otherwise. When a visitor's country isn't known, it doesn't open."
-            : "Leave empty for every country."}
-        </Note>
       </Part>
       <Part {...part("often")}>
-        <Pick<OverlayCap>
-          label="Opens itself"
-          value={frequency.cap}
-          options={capOptions}
-          onChange={(cap) => set("frequency", { ...frequency, cap })}
-        />
-        {frequency.cap === "days" && (
-          <>
-            <NumberField
-              label="Every"
-              unit="days"
-              value={frequency.days}
-              onCommit={(days) => set("frequency", { ...frequency, days })}
-            />
-            <Problem>{at("frequency.days")}</Problem>
-          </>
-        )}
+        <Rows readOnly={readOnly}>
+          <Pick<OverlayCap>
+            label="Opens itself"
+            value={frequency.cap}
+            options={capOptions}
+            onChange={(cap) => setOften({ cap })}
+          />
+          {frequency.cap === "days" && (
+            <>
+              <NumberField
+                label="Every"
+                unit="days"
+                value={frequency.days}
+                onCommit={(days) => setOften({ days })}
+              />
+              <Problem>{at("frequency.days")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="Wait after a close"
+            checked={frequency.closeWait !== null}
+            onChange={(on) => setOften({ closeWait: on ? 7 : null })}
+          />
+          {frequency.closeWait !== null && (
+            <>
+              <NumberField
+                label="Wait"
+                unit="days"
+                value={frequency.closeWait}
+                onCommit={(closeWait) => setOften({ closeWait })}
+              />
+              <Problem>{at("frequency.closeWait")}</Problem>
+            </>
+          )}
+          <Toggle
+            label="Stop after closes"
+            checked={frequency.closes !== null}
+            onChange={(on) => setOften({ closes: on ? 2 : null })}
+          />
+          {frequency.closes !== null && (
+            <>
+              <NumberField
+                label="After"
+                unit={frequency.closes === 1 ? "close" : "closes"}
+                value={frequency.closes}
+                onCommit={(closes) => setOften({ closes })}
+              />
+              <Problem>{at("frequency.closes")}</Problem>
+            </>
+          )}
+          <Pick<OverlayStop>
+            label="Stops for good"
+            value={frequency.stopWhen}
+            options={stopOptions}
+            onChange={(stopWhen) => setOften({ stopWhen })}
+          />
+        </Rows>
         <Note>
-          Counted in each visitor's browser, without cookies. Its link always
-          opens it, and someone who sends its form isn't asked again.
+          Counted in each visitor's browser, without cookies. Acting on it means
+          sending its form or following a link in it. Its link always opens it.
+          Priority and quiet time across overlays are set in Admin → Overlays.
         </Note>
       </Part>
       <Part {...part("after")}>
-        <Pick<OverlayAfterSubmit>
-          label="Once sent"
-          value={draft.afterSubmit}
-          options={[
-            ["success", "Thank you inside"],
-            ["close", "Thank you, then close"],
-            ["redirect", "Go to a page"],
-          ]}
-          onChange={(afterSubmit) => set("afterSubmit", afterSubmit)}
-        />
-        {draft.afterSubmit === "close" && (
-          <>
-            <NumberField
-              label="Close after"
-              unit="sec"
-              value={draft.closeAfter}
-              onCommit={(closeAfter) => set("closeAfter", closeAfter)}
-            />
-            <Problem>{at("closeAfter")}</Problem>
-          </>
-        )}
-        {draft.afterSubmit === "redirect" && (
-          <>
-            <PropertyRow label="Page">
-              <PagePicker
-                options={pageOptions}
-                label={(option) => option}
-                onPick={(redirectTo) => set("redirectTo", redirectTo)}
-                trigger={
-                  <Button
-                    variant="secondary"
-                    className="w-full min-w-0 justify-between px-2"
-                    aria-label="Page to go to"
-                  >
-                    <span className="truncate">
-                      {draft.redirectTo ?? "Choose a page"}
-                    </span>
-                    <ChevronDown className="size-2!" />
-                  </Button>
-                }
+        <Rows readOnly={readOnly}>
+          <Pick<OverlayAfterSubmit>
+            label="Once sent"
+            value={draft.afterSubmit}
+            options={[
+              ["success", "Thank you inside"],
+              ["close", "Thank you, then close"],
+              ["redirect", "Go to a page"],
+            ]}
+            onChange={(afterSubmit) => set("afterSubmit", afterSubmit)}
+          />
+          {draft.afterSubmit === "close" && (
+            <>
+              <NumberField
+                label="Close after"
+                unit="sec"
+                value={draft.closeAfter}
+                onCommit={(closeAfter) => set("closeAfter", closeAfter)}
               />
-            </PropertyRow>
-            <Problem>{at("redirectTo")}</Problem>
-          </>
-        )}
-        <Note>
-          For a Form block inside it. Its answers are marked with this overlay.
-        </Note>
+              <Problem>{at("closeAfter")}</Problem>
+            </>
+          )}
+          {draft.afterSubmit === "redirect" && (
+            <>
+              <PropertyRow label="Page">
+                <PagePicker
+                  options={pageOptions}
+                  label={(option) => option}
+                  onPick={(redirectTo) => set("redirectTo", redirectTo)}
+                  trigger={
+                    <Button
+                      variant="secondary"
+                      className="w-full min-w-0 justify-between px-2"
+                      aria-label="Page to go to"
+                    >
+                      <span className="truncate">
+                        {draft.redirectTo ?? "Choose a page"}
+                      </span>
+                      <ChevronDown className="size-2!" />
+                    </Button>
+                  }
+                />
+              </PropertyRow>
+              <Problem>{at("redirectTo")}</Problem>
+            </>
+          )}
+          <Note>
+            For a Form block inside it. Its answers are marked with this
+            overlay.
+          </Note>
+        </Rows>
       </Part>
     </div>
   );

@@ -403,6 +403,17 @@ export const auditRules: AuditRule[] = [
     action: "overlay.created",
     target: { type: "page", response: "id" },
   },
+  // Overlay priority and quiet time (PRD 88, part B).
+  {
+    method: "PUT",
+    path: "/api/admin/overlays/order",
+    action: "overlay.reordered",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/overlays/rules",
+    action: "overlay.rules_updated",
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

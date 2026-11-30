@@ -4,10 +4,18 @@
  * inserts nothing, and no organisation, user or page changes. The screens'
  * guards keep the sample rows from being decided or shown to visitors. The
  * daily refresh keeps an applied proposal pending and creates nothing.
+ * The sample overlays (PRD 88, part B) are drafts with valid rules, never
+ * carried to visitors, and their draft forms go with them on --remove.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sampleTour, starterPageContent } from "@repo/contracts";
+import {
+  formDefinitionSchema,
+  overlaySettingsOf,
+  overlayStarterContent,
+  sampleTour,
+  starterPageContent,
+} from "@repo/contracts";
 import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAgentTools } from "../../src/modules/agent-tools/service.js";
@@ -21,7 +29,12 @@ import {
   SampleDataError,
   sampleTestDays,
 } from "../../src/modules/demo/sample-data.js";
+import {
+  sampleOverlayFormIds,
+  sampleOverlayIds,
+} from "../../src/modules/demo/sample-overlays.js";
 import { createExperiments } from "../../src/modules/experiments/service.js";
+import { publishedOverlays } from "../../src/modules/overlays/site.js";
 import { createPageRules } from "../../src/modules/personalisation/service.js";
 
 test("the sample-data seed is idempotent and touches nothing else", {
@@ -34,6 +47,7 @@ test("the sample-data seed is idempotent and touches nothing else", {
     admin: `admin-${suffix}`,
     page: `page-${suffix}`,
     org: `org-${suffix}`,
+    guide: `guide-${suffix}`,
   };
   const slug = `sample-home-${suffix}`;
   const now = new Date("2026-11-29T12:00:00.000Z");
@@ -44,13 +58,15 @@ test("the sample-data seed is idempotent and touches nothing else", {
         members: string;
         users: string;
         pages: string;
+        forms: string;
         experiments: string;
         proposals: string;
       }>(sql`select
       (select count(*) from organization where id not like 'sample\\_%') as organisations,
       (select count(*) from member where id not like 'sample\\_%') as members,
       (select count(*) from "user" where id not like 'sample\\_%') as users,
-      (select count(*) from pages) as pages,
+      (select count(*) from pages where id not like 'sample\\_%') as pages,
+      (select count(*) from forms where id not like 'sample\\_%') as forms,
       (select count(*) from experiments where id not like 'sample\\_%') as experiments,
       (select count(*) from agent_tool_proposals where id not like 'sample\\_%') as proposals`)
       .then((result) => result.rows);
@@ -108,6 +124,38 @@ test("the sample-data seed is idempotent and touches nothing else", {
       createdAt: now,
     });
     const content = starterPageContent("Ship your SaaS");
+    // A live overlay the owner published before part B (PRD 88, part A):
+    // settings with no rule. The samples leave it as it is.
+    const blank = overlayStarterContent("blank-modal", { title: "Free guide" });
+    const guide = {
+      ...blank,
+      ROOT: {
+        ...blank.ROOT,
+        props: {
+          ...(blank.ROOT?.props ?? {}),
+          overlay: {
+            kind: "corner",
+            position: "bottom-right",
+            pages: { show: "all", include: [], exclude: [] },
+            triggers: {
+              exitIntent: false,
+              delay: null,
+              scroll: 50,
+              countries: [],
+            },
+            frequency: { cap: "days", days: 14 },
+          },
+        },
+      },
+    };
+    await db.insert(schema.pages).values({
+      id: ids.guide,
+      slug: `overlays/free-guide-${suffix}`,
+      title: "Free guide",
+      content: guide,
+      published: { title: "Free guide", description: "", content: guide },
+      publishedAt: now,
+    });
     await db.insert(schema.pages).values({
       id: ids.page,
       slug,
@@ -214,7 +262,74 @@ test("the sample-data seed is idempotent and touches nothing else", {
       payouts: 0,
     });
 
-    // Organisations, members, users, pages and real tests are untouched:
+    // Three draft overlays, two with a draft form, once (PRD 88, part B).
+    assert.deepEqual(first.overlays, { overlays: 3, forms: 2 });
+    assert.deepEqual(second.overlays, { overlays: 0, forms: 0 });
+    assert.deepEqual(
+      replan.overlays.existing.sort(),
+      [
+        ...Object.values(sampleOverlayIds),
+        ...Object.values(sampleOverlayFormIds),
+      ].sort(),
+    );
+    assert.match(description, /Overlays, as drafts no visitor sees/);
+    const overlays = await db
+      .select()
+      .from(schema.pages)
+      .where(inArray(schema.pages.id, Object.values(sampleOverlayIds)));
+    assert.equal(overlays.length, 3);
+    for (const overlay of overlays) {
+      assert.match(overlay.slug, /^overlays\/sample-/);
+      assert.equal(overlay.published, null);
+      assert.equal(overlay.publishedAt, null);
+      const settings = overlaySettingsOf(overlay.content);
+      assert.ok(settings, `${overlay.slug} has valid settings`);
+      assert.ok(settings.audience.conditions.length >= 2);
+    }
+    const forms = await db
+      .select()
+      .from(schema.forms)
+      .where(inArray(schema.forms.id, Object.values(sampleOverlayFormIds)));
+    assert.equal(forms.length, 2);
+    for (const form of forms) {
+      assert.equal(form.status, "draft");
+      assert.equal(form.published, null);
+      assert.ok(formDefinitionSchema.safeParse(form.draft).success);
+    }
+    // The newsletter's Form block names its own draft form.
+    const newsletter = overlays.find(
+      (overlay) => overlay.id === sampleOverlayIds.newsletter,
+    );
+    assert.match(
+      JSON.stringify(newsletter?.content),
+      new RegExp(sampleOverlayFormIds.newsletter),
+    );
+    // Drafts: the live site carries none of them, and still carries the
+    // owner's overlay, unchanged.
+    const live = await publishedOverlays(db);
+    assert.ok(
+      live.every(
+        (row) =>
+          !(Object.values(sampleOverlayIds) as string[]).includes(row.id),
+      ),
+    );
+    const owners = async () =>
+      (
+        await db
+          .select({
+            content: schema.pages.content,
+            live: schema.pages.published,
+          })
+          .from(schema.pages)
+          .where(eq(schema.pages.id, ids.guide))
+      )[0];
+    assert.deepEqual(await owners(), {
+      content: guide,
+      live: { title: "Free guide", description: "", content: guide },
+    });
+    assert.ok(live.some((row) => row.id === ids.guide));
+
+    // Organisations, members, users, pages, forms and real tests are untouched:
     // the sample's own rows all have `sample_` ids.
     assert.deepEqual(await counts(), before);
     const [page] = await db
@@ -275,6 +390,19 @@ test("the sample-data seed is idempotent and touches nothing else", {
     assert.equal(removed.experiments, 1);
     assert.equal(removed.proposals, 1);
     assert.equal(removed.affiliates, 1);
+    assert.equal(removed.overlays, 3);
+    assert.equal(removed.overlayForms, 2);
+    assert.equal(
+      (
+        await db
+          .select({ id: schema.pages.id })
+          .from(schema.pages)
+          .where(inArray(schema.pages.id, Object.values(sampleOverlayIds)))
+      ).length,
+      0,
+    );
+    // The owner's overlay stays.
+    assert.deepEqual((await owners())?.content, guide);
     assert.deepEqual(await sampleRows(), {
       experiments: 0,
       variants: 0,
@@ -283,7 +411,9 @@ test("the sample-data seed is idempotent and touches nothing else", {
     });
   } finally {
     await removeSampleData(db);
-    await db.delete(schema.pages).where(eq(schema.pages.id, ids.page));
+    await db
+      .delete(schema.pages)
+      .where(inArray(schema.pages.id, [ids.page, ids.guide]));
     await db
       .delete(schema.organization)
       .where(eq(schema.organization.id, ids.org));

@@ -58,6 +58,7 @@ export function siteSettingsRoutes(
     code: _code,
     consent: _consent,
     headers: _headers,
+    overlayRules: _overlayRules,
     ...saved
   }: StoredSettings) => ({
     ...saved,

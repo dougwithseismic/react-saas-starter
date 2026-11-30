@@ -1,6 +1,17 @@
 import { z } from "zod";
 import { countryName, isCountryCode } from "./countries.js";
 import { transitionEasings } from "./layout.js";
+import {
+  emptyOverlayAudience,
+  type OverlayAudience,
+  type OverlayCondition,
+  overlayAnchorSchema,
+  overlayAudienceSchema,
+  overlayConditionsOf,
+  overlayPathCovers,
+  overlayRuleLimits,
+  overlayRuleOnPage,
+} from "./overlay-rules.js";
 import { notFoundSlug, pagePath, sitePartSlugs } from "./site.js";
 
 /*
@@ -42,6 +53,8 @@ export function overlayNameFromHref(href: unknown): string | null {
 export const overlayCloseHref = "#close";
 /** The search parameter that opens an overlay's draft on a page, for an admin. */
 export const overlayPreviewParam = "overlay-preview";
+/** `?overlay=newsletter` opens it on any page (PRD 88, part B). */
+export const overlayAddressParam = "overlay";
 
 /** A new overlay's slug from its title, unused by any in `taken`. */
 export function overlaySlugFor(title: string, taken: ReadonlySet<string>) {
@@ -185,6 +198,19 @@ export const overlayCapLabels: Record<OverlayCap, string> = {
   once: "Once ever",
 };
 
+/**
+ * When it stops opening by itself for good: once they send its form (the
+ * default, as before PRD 88 part B), once they act on it (send its form or
+ * follow a link in it), or never.
+ */
+export const overlayStops = ["sent", "acted", "never"] as const;
+export type OverlayStop = (typeof overlayStops)[number];
+export const overlayStopLabels: Record<OverlayStop, string> = {
+  sent: "Once they send its form",
+  acted: "Once they act on it",
+  never: "Never",
+};
+
 /** What a form inside does once sent. */
 export const overlayAfterSubmits = ["success", "close", "redirect"] as const;
 export type OverlayAfterSubmit = (typeof overlayAfterSubmits)[number];
@@ -214,6 +240,34 @@ export const overlayLimits = {
 
 /** The phone screen the editor and the publish checks measure against. */
 export const overlayPhoneScreen = { width: 390, height: 844 } as const;
+
+const whole = (range: { min: number; max: number }, what: string) =>
+  z
+    .number()
+    .int(`Use a whole number of ${what}`)
+    .min(range.min, `Choose ${range.min} to ${range.max} ${what}`)
+    .max(range.max, `Choose ${range.min} to ${range.max} ${what}`);
+
+const emptyTriggers = {
+  load: false,
+  exitIntent: false,
+  delay: null,
+  scroll: null,
+  view: null,
+  idle: null,
+  visitPages: null,
+  siteTime: null,
+  click: null,
+  afterForm: null,
+  countries: [] as string[],
+};
+const defaultFrequency = {
+  cap: "session",
+  days: 7,
+  closes: null,
+  closeWait: null,
+  stopWhen: "sent",
+} as const;
 
 const segment = "[a-z0-9]+(?:-[a-z0-9]+)*";
 /** A page ("/pricing", "/" for home) or a folder and everything in it ("/blog/*"). */
@@ -325,9 +379,20 @@ export const overlaySettingsSchema = z
         exclude: targetsSchema.default([]),
       })
       .default({ show: "all", include: [], exclude: [] }),
+    // Who sees it (PRD 88, part B): the rule its automatic triggers follow.
+    audience: overlayAudienceSchema.default(() => ({
+      ...emptyOverlayAudience,
+      conditions: [],
+    })),
+    // What opens it by itself (any one does; the rule decides whether it
+    // may). A link to it, `?overlay=` and the developer call always open it.
     triggers: z
       .object({
-        // The pointer leaving through the top of the window (desktop only).
+        // As the page opens.
+        load: z.boolean().default(false),
+        // Heading to leave: the pointer leaving through the top on a
+        // computer; on a phone, a quick scroll back up after reading a
+        // third of the page, or coming back to the tab.
         exitIntent: z.boolean().default(false),
         delay: z
           .number()
@@ -346,8 +411,25 @@ export const overlaySettingsSchema = z
           .max(overlayLimits.scroll.max, "Choose 1 to 100% of the page")
           .nullable()
           .default(null),
-        // Only visitors in these countries (PRD 61). An unknown country
-        // never matches.
+        // A layer with this anchor id scrolls into view.
+        view: overlayAnchorSchema.nullable().default(null),
+        // Seconds with no scrolling, typing, pointer or touch.
+        idle: whole(overlayRuleLimits.idle, "seconds").nullable().default(null),
+        // The visit's Nth page (or later).
+        visitPages: whole(overlayRuleLimits.visitPages, "pages")
+          .nullable()
+          .default(null),
+        // Seconds since the visit began, across pages.
+        siteTime: whole(overlayRuleLimits.siteTime, "seconds")
+          .nullable()
+          .default(null),
+        // A click on a layer with this anchor id, as on a link to it.
+        click: overlayAnchorSchema.nullable().default(null),
+        // Once this form is sent, on the page or in another overlay.
+        afterForm: z.string().min(1).max(200).nullable().default(null),
+        // Before part B: only visitors in these countries (PRD 61), which
+        // opened it as the page loaded when nothing else did. Read as a
+        // country condition; the editor moves it into the rule.
         countries: z
           .array(z.string().refine(isCountryCode, "Choose a country"))
           .max(
@@ -356,7 +438,7 @@ export const overlaySettingsSchema = z
           )
           .default([]),
       })
-      .default({ exitIntent: false, delay: null, scroll: null, countries: [] }),
+      .default(() => ({ ...emptyTriggers, countries: [] })),
     frequency: z
       .object({
         cap: z.enum(overlayCaps).default("session"),
@@ -366,8 +448,17 @@ export const overlaySettingsSchema = z
           .min(overlayLimits.days.min, "Choose 1 to 365 days")
           .max(overlayLimits.days.max, "Choose 1 to 365 days")
           .default(7),
+        // Stops for good after they've closed it this many times.
+        closes: whole(overlayRuleLimits.closes, "closes")
+          .nullable()
+          .default(null),
+        // Waits this many days after they close it.
+        closeWait: whole(overlayRuleLimits.closeWait, "days")
+          .nullable()
+          .default(null),
+        stopWhen: z.enum(overlayStops).default("sent"),
       })
-      .default({ cap: "session", days: 7 }),
+      .default(() => ({ ...defaultFrequency })),
     // What a form inside does once sent: show its thank-you, close after a
     // few seconds, or go to a page.
     afterSubmit: z.enum(overlayAfterSubmits).default("success"),
@@ -482,9 +573,10 @@ export function overlayBehaviour(settings: OverlaySettings, phone: boolean) {
 }
 
 /**
- * A top banner that makes room: the page moves down by its height. It
- * arrives with the page (whatever its other triggers), and the server's
- * HTML keeps its room from the first paint, so nothing jumps (PRD 88).
+ * A top banner that makes room: the page moves down by its height. One
+ * set to open only as the page opens has its room kept by the server's
+ * HTML from the first paint, so nothing jumps (PRD 88); opened any other
+ * way, the page moves down as it arrives.
  */
 export const overlayPushesPage = (settings: OverlaySettings) =>
   settings.kind === "banner" &&
@@ -562,41 +654,148 @@ export function overlaySettingsOf(content: unknown): OverlaySettings | null {
 
 /** The pages and folders an overlay's settings name. */
 export function overlayTargets(settings: OverlaySettings) {
+  const named = overlayConditionsOf(settings.audience).flatMap((condition) =>
+    condition.type === "page" && condition.op === "is" ? condition.values : [],
+  );
   return [
-    ...(settings.pages.show === "only" ? settings.pages.include : []),
-    ...settings.pages.exclude,
+    ...new Set([
+      ...(settings.pages.show === "only" ? settings.pages.include : []),
+      ...settings.pages.exclude,
+      ...named,
+    ]),
   ];
 }
 
 /** Whether a page ("/pricing") or folder ("/blog/*") target covers a page's slug. */
 export function overlayTargetCovers(target: string, slug: string) {
-  const path = pagePath(slug);
-  if (!target.endsWith("/*")) return path === target;
-  const folder = target.slice(0, -2);
-  return path === folder || path.startsWith(`${folder}/`);
+  return overlayPathCovers(target, pagePath(slug));
 }
 
 /**
- * Whether an overlay's automatic triggers run on the page with this slug:
- * its pages, never one it leaves out, and never the header, footer,
- * not-found page or another overlay.
+ * Whether an overlay's automatic triggers may run on the page with this
+ * slug, from its address alone: never the header, footer, not-found page
+ * or another overlay; never a page its rule (or, before PRD 88 part B, its
+ * page lists) leaves out. The rule's other conditions decide in the browser.
  */
 export function overlayShowsOn(settings: OverlaySettings, slug: string) {
   if (isPartSlug(slug) || slug === notFoundSlug) return false;
   const covered = (targets: string[]) =>
     targets.some((target) => overlayTargetCovers(target, slug));
   if (covered(settings.pages.exclude)) return false;
-  return settings.pages.show === "all" || covered(settings.pages.include);
+  if (settings.pages.show === "only" && !covered(settings.pages.include))
+    return false;
+  return overlayRuleOnPage(settings.audience, pagePath(slug)) !== false;
 }
 
-/** Whether anything but a link shows it. */
+/** Whether anything but a link or a click shows it. */
 export function overlayHasAutoTrigger({ triggers }: OverlaySettings) {
   return (
+    triggers.load ||
     triggers.exitIntent ||
     triggers.delay !== null ||
     triggers.scroll !== null ||
+    triggers.view !== null ||
+    triggers.idle !== null ||
+    triggers.visitPages !== null ||
+    triggers.siteTime !== null ||
+    triggers.afterForm !== null ||
     triggers.countries.length > 0
   );
+}
+
+/**
+ * Whether a page needs it on hand: something there opens it by itself, or
+ * a click on a layer with its anchor id does.
+ */
+export const overlayHasPageTrigger = (settings: OverlaySettings) =>
+  overlayHasAutoTrigger(settings) || settings.triggers.click !== null;
+
+/**
+ * Whether the page opening is all that opens it by itself: a top banner
+ * that makes room keeps its room from the first paint only then.
+ */
+export function overlayOpensOnlyOnLoad({ triggers }: OverlaySettings) {
+  return (
+    triggers.load &&
+    !triggers.exitIntent &&
+    triggers.delay === null &&
+    triggers.scroll === null &&
+    triggers.view === null &&
+    triggers.idle === null &&
+    triggers.visitPages === null &&
+    triggers.siteTime === null &&
+    triggers.afterForm === null &&
+    triggers.countries.length === 0
+  );
+}
+
+/**
+ * Whether it opens as the page loads: asked to, or (before PRD 88 part B)
+ * shown only in some countries with nothing else to open it.
+ */
+export function overlayOpensOnLoad({ triggers }: OverlaySettings) {
+  if (triggers.load) return true;
+  return (
+    triggers.countries.length > 0 &&
+    !triggers.exitIntent &&
+    triggers.delay === null &&
+    triggers.scroll === null &&
+    triggers.view === null &&
+    triggers.idle === null &&
+    triggers.visitPages === null &&
+    triggers.siteTime === null &&
+    triggers.afterForm === null
+  );
+}
+
+/**
+ * Settings from before PRD 88 part B, with their page lists and countries
+ * moved into the rule ("Who sees it"), as the editor shows them. Settings
+ * already in the rule come back as they are.
+ */
+export function overlayUpgradeSettings(
+  settings: OverlaySettings,
+): OverlaySettings {
+  const { pages, triggers } = settings;
+  const include = pages.show === "only" ? pages.include : [];
+  if (!include.length && !pages.exclude.length && !triggers.countries.length)
+    return settings;
+  const extra: OverlayCondition[] = [];
+  if (include.length)
+    extra.push({ type: "page", op: "is", not: false, values: include });
+  if (pages.exclude.length)
+    extra.push({ type: "page", op: "is", not: true, values: pages.exclude });
+  if (triggers.countries.length)
+    extra.push({ type: "country", not: false, values: triggers.countries });
+  const audience: OverlayAudience =
+    settings.audience.match === "all" || !settings.audience.conditions.length
+      ? {
+          match: "all",
+          conditions: [...extra, ...settings.audience.conditions],
+        }
+      : {
+          match: "all",
+          conditions: [
+            ...extra,
+            {
+              type: "group",
+              match: "any",
+              conditions: overlayConditionsOf(settings.audience),
+            },
+          ],
+        };
+  if (audience.conditions.length > overlayRuleLimits.conditions)
+    return settings;
+  return {
+    ...settings,
+    audience,
+    pages: { show: "all", include: [], exclude: [] },
+    triggers: {
+      ...triggers,
+      load: overlayOpensOnLoad(settings),
+      countries: [],
+    },
+  };
 }
 
 /**
@@ -632,6 +831,68 @@ export function isExitIntent(event: {
   return event.relatedTarget === null && event.clientY <= 10;
 }
 
+/**
+ * Heading to leave on a phone, where there's no pointer to leave by: a
+ * quick flick back up (a quarter of the screen within 400ms) once they've
+ * read a third of the page. Coming back to the tab after a while away
+ * counts too (`isTabReturnExitIntent`; the runtime listens for that).
+ */
+export function isPhoneExitIntent({
+  deepest,
+  from,
+  to,
+  ms,
+  viewport,
+}: {
+  /** The furthest they've scrolled, in percent. */
+  deepest: number;
+  from: number;
+  to: number;
+  ms: number;
+  viewport: number;
+}) {
+  return deepest >= 33 && from - to >= viewport * 0.25 && ms <= 400;
+}
+
+/**
+ * How long a visitor has to be away from the tab for coming back to count
+ * as heading to leave: a quick look elsewhere (copying a one-time code,
+ * say) doesn't.
+ */
+export const overlayTabAwayMs = 10_000;
+export const isTabReturnExitIntent = (awayMs: number) =>
+  awayMs >= overlayTabAwayMs;
+
+/** What opened an overlay; sent with overlay_shown as its trigger. */
+export const overlayShowTriggers = [
+  "click",
+  "address",
+  "api",
+  "anchor",
+  "load",
+  "exit",
+  "delay",
+  "scroll",
+  "view",
+  "idle",
+  "pages",
+  "time",
+  "form",
+  "country",
+  "preview",
+] as const;
+export type OverlayShowTrigger = (typeof overlayShowTriggers)[number];
+/**
+ * Opens it whatever its rule, how often it shows and quiet time: a link
+ * to it, its address, the developer call, a click on its anchor layer.
+ */
+export const isExplicitOverlayTrigger = (trigger: OverlayShowTrigger) =>
+  trigger === "click" ||
+  trigger === "address" ||
+  trigger === "api" ||
+  trigger === "anchor" ||
+  trigger === "preview";
+
 /** How far down the page a visitor has scrolled, in percent; 100 when it can't scroll. */
 export function scrolledPercent(
   scrollY: number,
@@ -647,9 +908,16 @@ export function scrolledPercent(
 export function overlayTriggerSummary(settings: OverlaySettings) {
   const { triggers } = settings;
   const parts: string[] = [];
+  if (overlayOpensOnLoad(settings)) parts.push("On load");
   if (triggers.exitIntent) parts.push("On exit");
   if (triggers.delay !== null) parts.push(`After ${triggers.delay}s`);
   if (triggers.scroll !== null) parts.push(`At ${triggers.scroll}% scroll`);
+  if (triggers.view !== null) parts.push(`At #${triggers.view}`);
+  if (triggers.idle !== null) parts.push(`Idle ${triggers.idle}s`);
+  if (triggers.visitPages !== null) parts.push(`Page ${triggers.visitPages}`);
+  if (triggers.siteTime !== null) parts.push(`${triggers.siteTime}s on site`);
+  if (triggers.afterForm !== null) parts.push("After a form");
+  if (triggers.click !== null) parts.push(`Click #${triggers.click}`);
   if (triggers.countries.length > 0)
     parts.push(
       triggers.countries.length === 1
@@ -744,6 +1012,9 @@ export const overlayChecksSchema = z.object({
       status: z.enum(["draft", "live", "closed", "missing"]),
     }),
   ),
+  // Whether the site reads a country header (Site settings → Countries):
+  // without one no visitor's country is known.
+  countryHeader: z.boolean().optional(),
 });
 export type OverlayChecks = z.infer<typeof overlayChecksSchema>;
 
@@ -771,7 +1042,8 @@ export type OverlayProblem = {
     | "form-draft"
     | "form-closed"
     | "form-missing"
-    | "banner-tall";
+    | "banner-tall"
+    | "country-unknown";
   message: string;
   /** Where in the Overlay tab it's fixed, when it's a setting. */
   section: OverlaySection | null;
@@ -848,6 +1120,18 @@ export function overlayPublishProblems(
       section: "who",
       message: `${target.endsWith("/*") ? `${target.slice(0, -2)} has no pages` : `${target} isn't a page`} any more, so it never shows there.`,
     });
+  if (
+    checks.countryHeader === false &&
+    overlayConditionsOf(overlayUpgradeSettings(settings).audience).some(
+      (condition) => condition.type === "country",
+    )
+  )
+    problems.push({
+      code: "country-unknown",
+      section: "who",
+      message:
+        "Its rule asks for a country, but this site reads no country header, so no visitor's country is known and that condition never matches, turned round or not. Set one in Site settings → Countries.",
+    });
   problems.push(...formPublishProblems(checks.forms, { closed: true }));
   if (
     overlayMeasuresOnPhone(settings) &&
@@ -887,48 +1171,59 @@ export function overlayDesignSummary(settings: OverlaySettings) {
   return `${kind === "slide-in" ? "A slide-in" : `A ${kind}`} ${where}${phone}`;
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 /** "Opens when someone heads to leave, or after 8 seconds". */
 export function overlayOpensSummary(settings: OverlaySettings) {
   const { triggers } = settings;
   const parts: string[] = [];
-  if (triggers.exitIntent) parts.push("someone heads to leave");
+  if (overlayOpensOnLoad(settings)) parts.push("as the page opens");
+  if (triggers.exitIntent) parts.push("when someone heads to leave");
   if (triggers.delay !== null)
-    parts.push(
-      `after ${triggers.delay} second${triggers.delay === 1 ? "" : "s"}`,
-    );
+    parts.push(`after ${plural(triggers.delay, "second")}`);
   if (triggers.scroll !== null)
     parts.push(`at ${triggers.scroll}% down the page`);
-  if (!parts.length)
-    return triggers.countries.length
-      ? "Opens as the page loads, and from its link"
-      : "Opens only from its link";
-  return `Opens ${parts[0]?.startsWith("someone") ? "when " : ""}${and(parts, "or")}`;
+  if (triggers.view !== null)
+    parts.push(`when #${triggers.view} comes into view`);
+  if (triggers.idle !== null)
+    parts.push(`after ${plural(triggers.idle, "second")} idle`);
+  if (triggers.visitPages !== null)
+    parts.push(`on the visit's ${overlayOrdinal(triggers.visitPages)} page`);
+  if (triggers.siteTime !== null)
+    parts.push(`after ${plural(triggers.siteTime, "second")} on the site`);
+  if (triggers.afterForm !== null) parts.push("after a form is sent");
+  if (triggers.click !== null) parts.push(`on a click on #${triggers.click}`);
+  if (!parts.length) return "Opens only from its link";
+  return `Opens ${and(parts, "or")}`;
 }
 
-/** "On every page, in Germany". */
-export function overlayWhoSummary(settings: OverlaySettings) {
-  const { pages, triggers } = settings;
-  const named = (targets: string[]) =>
-    targets.length > 2
-      ? `${targets.slice(0, 2).join(", ")} and ${targets.length - 2} more`
-      : and(targets);
-  let where =
-    pages.show === "all" ? "On every page" : `On ${named(pages.include)}`;
-  if (pages.exclude.length) where += `, not on ${named(pages.exclude)}`;
-  const countries = triggers.countries;
-  if (countries.length === 1)
-    where += `, in ${countryName(countries[0] ?? "")}`;
-  else if (countries.length > 1) where += `, in ${countries.length} countries`;
-  if (settings.phone === "hidden") where += ", not on phones";
-  return where;
+/** 1st, 2nd, 3rd, 4th, 11th, 22nd. */
+export function overlayOrdinal(n: number) {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13
+      ? "th"
+      : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ??
+        "th");
+  return `${n}${suffix}`;
 }
 
-/** "Once per visit, never again after they send its form". */
+/** "Once per visit, waits 3 days after a close". */
 export function overlayOftenSummary(settings: OverlaySettings) {
   const { frequency } = settings;
-  if (frequency.cap === "days")
-    return `At most once every ${frequency.days} day${frequency.days === 1 ? "" : "s"}`;
-  return overlayCapLabels[frequency.cap];
+  const parts = [
+    frequency.cap === "days"
+      ? `At most once every ${plural(frequency.days, "day")}`
+      : overlayCapLabels[frequency.cap],
+  ];
+  if (frequency.closeWait !== null)
+    parts.push(`waits ${plural(frequency.closeWait, "day")} after a close`);
+  if (frequency.closes !== null)
+    parts.push(`stops after ${plural(frequency.closes, "close")}`);
+  if (frequency.stopWhen === "acted") parts.push("stops once they act on it");
+  if (frequency.stopWhen === "never")
+    parts.push("keeps opening after they send its form");
+  return parts.join(", ");
 }
 
 /** "Shows the form's thank-you", "Closes 2 seconds after", "Goes to /thanks". */

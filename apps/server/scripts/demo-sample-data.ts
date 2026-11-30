@@ -5,7 +5,11 @@
  * (PRD 85) the demo account's organisation, Northwind Studio, with three
  * teammates and the Pro plan, and its approved affiliate account with five
  * months of visits, referred sign-ups, commissions and payouts, labelled on
- * Team and Refer and earn.
+ * Team and Refer and earn. And (PRD 88, part B) three draft overlays made
+ * from their starters, with rules to read: a newsletter modal and a free
+ * guide slide-in, each with its draft form, and a launch week top bar.
+ * Drafts never reach visitors; the demo account opens them in the editor
+ * over a page, read-only.
  *
  * A dry run by default: it prints what it would insert and writes nothing.
  *
@@ -23,7 +27,8 @@
  * code as sample events and the payouts through the affiliates service, so
  * it reads the server's whole environment (run it where the server runs,
  * or with its variables); it never calls Stripe or sends email. --remove
- * deletes the sample organisations, people, affiliate account and events.
+ * deletes the sample organisations, people, affiliate account and events,
+ * and the sample overlays with their forms.
  */
 import { createDatabase } from "@repo/db";
 import { readEnvironment } from "../src/config/env.js";
@@ -55,6 +60,9 @@ try {
     console.log(
       `Removed ${removed.affiliates} sample affiliate account(s) with ${removed.commissions} commission(s) and ${removed.payouts} payout(s), ${removed.organizations} organisation(s), ${removed.users} sample people and ${removed.events} sample billing event(s).`,
     );
+    console.log(
+      `Removed ${removed.overlays} sample overlay(s) and ${removed.overlayForms} sample form(s).`,
+    );
   } else {
     if (!demoEmail) throw new Error("Set DEMO_EMAIL to the demo login");
     const plan = await planSampleData(db, {
@@ -75,6 +83,9 @@ try {
       const { affiliate } = result;
       console.log(
         `Inserted ${affiliate.organizations} organisation(s), ${affiliate.users} people, ${affiliate.members} membership(s), ${affiliate.visits} day/tag visit counts, ${affiliate.signups} sign-up(s) and ${affiliate.referrals} referral(s); billing applied ${affiliate.events} sample event(s), which earned ${affiliate.commissions} commission(s); ${affiliate.payouts} payout(s) recorded.`,
+      );
+      console.log(
+        `Inserted ${result.overlays.overlays} draft overlay(s) and ${result.overlays.forms} draft form(s).`,
       );
       if (result.refreshedProposal)
         console.log(

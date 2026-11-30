@@ -42,6 +42,7 @@ import {
 } from "react";
 import { analytics } from "../../lib/analytics";
 import { ApiError } from "../../lib/auth-client";
+import { noteFormSent } from "../../lib/visit";
 import { problem, useFormTimer, visitContext } from "../audience/api";
 import { Honeypot, Spinner } from "../audience/fields";
 import { ButtonArrow } from "../site/kit/glyph";
@@ -333,6 +334,9 @@ export function FormRenderer({
           setTimeout(() => focusFirst(keys), 0);
           return;
         }
+        // For overlays opened by a sent form, or shown to those who sent one
+        // (PRD 88, part B).
+        if (formId) noteFormSent(formId);
         overlay?.onSubmitted();
         if (settings.redirectUrl && !overlay?.goesTo) {
           window.location.assign(settings.redirectUrl);

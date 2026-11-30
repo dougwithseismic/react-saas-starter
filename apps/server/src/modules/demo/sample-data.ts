@@ -3,6 +3,8 @@
  * daily numbers on an existing page, and one agent proposal waiting for
  * approval. Since PRD 85 it also gives the demo account an organisation and
  * an approved affiliate account with its history (see sample-affiliate.ts).
+ * Since PRD 88, part B, three draft overlays with their rules, two with a
+ * draft form (see sample-overlays.ts).
  * Every row has a fixed id from `sampleTour` or starting `sample_`, which
  * makes a second run insert nothing and lets the screens label it.
  *
@@ -29,6 +31,14 @@ import {
   type SampleAffiliatePlan,
   type SampleAffiliateResult,
 } from "./sample-affiliate.js";
+import {
+  applySampleOverlays,
+  describeSampleOverlays,
+  planSampleOverlays,
+  removeSampleOverlays,
+  type SampleOverlaysPlan,
+  type SampleOverlaysResult,
+} from "./sample-overlays.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
 const minuteMs = 60 * 1000;
@@ -69,6 +79,8 @@ export type SampleDataPlan = {
   proposal: ProposalRow;
   /** The demo organisation and affiliate account (PRD 85). */
   affiliate: SampleAffiliatePlan;
+  /** Three draft overlays and their forms (PRD 88, part B). */
+  overlays: SampleOverlaysPlan;
   /** What is already stored under the sample ids. */
   existing: {
     experiment: boolean;
@@ -327,6 +339,7 @@ export async function planSampleData(
     },
     sampleDataError,
   );
+  const overlays = await planSampleOverlays(db, { now });
 
   return {
     demoUser: { id: demoUser.id, email: demoUser.email },
@@ -336,6 +349,7 @@ export async function planSampleData(
     assignments: sampleAssignments(firstDay),
     proposal,
     affiliate,
+    overlays,
     existing: {
       experiment: Boolean(storedExperiment),
       variants: storedVariants?.count ?? 0,
@@ -356,6 +370,8 @@ export type SampleDataResult = {
   refreshedProposal: boolean;
   /** The demo organisation and affiliate account (PRD 85). */
   affiliate: SampleAffiliateResult;
+  /** Draft overlays and forms written (PRD 88, part B). */
+  overlays: SampleOverlaysResult;
 };
 
 /**
@@ -397,6 +413,7 @@ export async function applySampleData(
     const refreshedProposal =
       !proposals.length &&
       (await refreshSampleProposal(tx, plan.proposal.createdAt as Date));
+    const overlays = await applySampleOverlays(tx, plan.overlays);
     return {
       inserted: {
         experiments: experiments.length,
@@ -405,6 +422,7 @@ export async function applySampleData(
         proposals: proposals.length,
       },
       refreshedProposal,
+      overlays,
     };
   });
   const affiliate = await applySampleAffiliate(
@@ -498,10 +516,13 @@ export async function removeSampleData(db: Database) {
       .delete(schema.agentToolProposals)
       .where(inArray(schema.agentToolProposals.id, [sampleTour.proposalId]))
       .returning({ id: schema.agentToolProposals.id });
+    const overlays = await removeSampleOverlays(tx);
     const affiliate = await removeSampleAffiliate(tx);
     return {
       experiments: experiments.length,
       proposals: proposals.length,
+      overlays: overlays.overlays,
+      overlayForms: overlays.forms,
       ...affiliate,
     };
   });
@@ -550,6 +571,8 @@ export function describeSampleData(plan: SampleDataPlan) {
     `  proposal: ${plan.existing.proposal ? `${plan.existing.proposal.status}, created ${plan.existing.proposal.createdAt.toISOString()}` : "no"}`,
     "",
     describeSampleAffiliate(plan.affiliate),
+    "",
+    describeSampleOverlays(plan.overlays),
   ];
   return lines.join("\n");
 }

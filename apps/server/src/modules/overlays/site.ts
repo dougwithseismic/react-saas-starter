@@ -7,10 +7,11 @@
 import {
   isOverlaySlug,
   overlayFolder,
-  overlayHasAutoTrigger,
+  overlayHasPageTrigger,
   overlayLimits,
   overlayName,
   overlayNamesIn,
+  overlayPriorityOrder,
   overlaySettingsOf,
   overlayShowsOn,
   type PageContent,
@@ -29,7 +30,43 @@ export function publishedOverlays(db: Database) {
     .select({ id: pages.id, slug: pages.slug, published: pages.published })
     .from(pages)
     .where(and(overlayPages, isNotNull(pages.publishedAt)))
-    .orderBy(asc(pages.slug));
+    .orderBy(asc(pages.createdAt), asc(pages.slug));
+}
+type OverlayRow = Awaited<ReturnType<typeof publishedOverlays>>[number];
+
+/** A published overlay as the site gets it. */
+function siteOverlay(
+  row: OverlayRow,
+  priority: number,
+  targeted: boolean,
+): SiteOverlay | null {
+  if (!row.published) return null;
+  const settings = overlaySettingsOf(row.published.content);
+  if (!settings) return null;
+  return {
+    id: row.id,
+    name: overlayName(row.slug),
+    title: row.published.title,
+    settings,
+    content: row.published.content as PageContent,
+    targeted,
+    priority,
+  };
+}
+
+/**
+ * One published overlay by name, for a link to it on a page that doesn't
+ * carry it (PRD 88, part B); null for none, or a draft.
+ */
+export function overlayByName(
+  rows: OverlayRow[],
+  name: string,
+  order: readonly string[],
+): SiteOverlay | null {
+  const sorted = overlayPriorityOrder(rows, order);
+  const index = sorted.findIndex((row) => overlayName(row.slug) === name);
+  const row = sorted[index];
+  return row ? siteOverlay(row, index, false) : null;
 }
 
 /**
@@ -39,38 +76,41 @@ export function publishedOverlays(db: Database) {
  * overlay brings the overlay it opens too.
  */
 export function carriedOverlays(
-  rows: Awaited<ReturnType<typeof publishedOverlays>>,
+  rows: OverlayRow[],
   slug: string,
   contents: unknown[],
+  order: readonly string[] = [],
 ): SiteOverlay[] {
   if (!rows.length) return [];
+  // Highest priority first (PRD 88, part B), so a page with more than it
+  // carries keeps the ones that go first.
+  const sorted = overlayPriorityOrder(rows, order);
   const linked = overlayNamesIn(contents);
   const carried = new Map<string, SiteOverlay>();
   // Again until a pass finds nothing new: an overlay can link one before it.
   for (let before = -1; before !== carried.size; ) {
     before = carried.size;
-    for (const row of rows) {
+    for (const [priority, row] of sorted.entries()) {
       if (carried.size === overlayLimits.perPage) break;
       const name = overlayName(row.slug);
       if (!row.published || carried.has(name)) continue;
       const settings = overlaySettingsOf(row.published.content);
       if (!settings) continue;
+      // Something on the page opens it by itself (its rule's page
+      // conditions allow it here), or a click on a layer with its anchor.
       const targeted =
-        overlayHasAutoTrigger(settings) && overlayShowsOn(settings, slug);
+        overlayHasPageTrigger(settings) && overlayShowsOn(settings, slug);
       if (!targeted && !linked.has(name)) continue;
-      carried.set(name, {
-        id: row.id,
-        name,
-        title: row.published.title,
-        settings,
-        content: row.published.content as PageContent,
-        targeted,
-      });
+      const overlay = siteOverlay(row, priority, targeted);
+      if (!overlay) continue;
+      carried.set(name, overlay);
       for (const other of overlayNamesIn([row.published.content]))
         linked.add(other);
     }
   }
-  return [...carried.values()];
+  return [...carried.values()].sort(
+    (a, b) => (a.priority ?? 0) - (b.priority ?? 0),
+  );
 }
 
 /**

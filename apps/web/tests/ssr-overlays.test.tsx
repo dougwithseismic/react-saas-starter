@@ -78,13 +78,17 @@ const overlay: SiteOverlay = {
   title: "Newsletter",
   settings: {
     ...defaultOverlaySettings("modal"),
-    triggers: { exitIntent: true, delay: 1, scroll: null, countries: [] },
+    triggers: {
+      ...defaultOverlaySettings("modal").triggers,
+      exitIntent: true,
+      delay: 1,
+    },
   },
   content: overlayContent(),
   targeted: true,
 };
 
-/** A top banner set to make room, shown by itself on every page. */
+/** A top banner set to make room, shown as every page opens. */
 const banner: SiteOverlay = {
   id: "banner-1",
   name: "launch",
@@ -93,7 +97,7 @@ const banner: SiteOverlay = {
     ...defaultOverlaySettings("banner"),
     position: "top",
     banner: { scroll: "stays", push: true },
-    triggers: { exitIntent: false, delay: 1, scroll: null, countries: [] },
+    triggers: { ...defaultOverlaySettings("banner").triggers, load: true },
   },
   content: withNodes(starterPageContent("Launch"), [
     ["line", "Text", { text: "We launched the new plans" }],
@@ -137,12 +141,23 @@ const renderOffers = (overlays: SiteOverlay[]) =>
     },
   });
 
+/** The same banner, waiting a second before it opens. */
+const later: SiteOverlay = {
+  ...banner,
+  settings: {
+    ...banner.settings,
+    triggers: { ...banner.settings.triggers, load: false, delay: 1 },
+  },
+};
+
 let html = "";
 let status = 0;
 let roomed = "";
+let delayed = "";
 beforeAll(async () => {
   ({ html, status } = await renderOffers([overlay]));
   ({ html: roomed } = await renderOffers([banner, overlay]));
+  ({ html: delayed } = await renderOffers([later, overlay]));
   // A cold run transforms the whole app first.
 }, 30_000);
 
@@ -180,14 +195,35 @@ describe("a top banner that makes room", () => {
     const script = roomed.match(
       /data-overlay-room="banner-1"[\s\S]*?<script>([\s\S]*?)<\/script>/,
     );
-    // Its key in this browser's storage, and how often it shows.
-    expect(script?.[1]).toContain('("site-overlay:banner-1","session",0)');
+    // Its key in this browser's storage, how often it shows, when it stops
+    // for good, its closes and wait after a close (none here), the site's
+    // quiet time, and the visit it reads "this visit" from.
+    const args = script?.[1]?.match(/\)\((\{.*\})\)$/)?.[1];
+    expect(JSON.parse(args ?? "{}")).toEqual({
+      key: "site-overlay:banner-1",
+      cap: "session",
+      days: 0,
+      stop: "sent",
+      closes: 0,
+      wait: 0,
+      quiet: "off",
+      minutes: 0,
+      quietKey: "site-overlays:quiet",
+      visitKey: "site-visit",
+      timeout: 1_800_000,
+    });
     expect(script?.[1]).toContain("--site-banner-offset");
   });
 
   it("keeps none for a banner that sits over the page", () => {
     expect(html).not.toContain("data-overlay-room");
     expect(html).not.toContain("site-banner-room");
+  });
+
+  it("keeps none for one that waits for anything but the page opening", () => {
+    expect(delayed).toContain("Everything on the page");
+    expect(delayed).not.toContain("data-overlay-room");
+    expect(delayed).not.toContain("We launched the new plans");
   });
 });
 
