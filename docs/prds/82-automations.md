@@ -141,6 +141,12 @@ per paid invoice for the report's revenue).
 - The publish window ends at the ticking server's clock less five seconds; replicas with clocks
   more than five seconds apart could miss an entry (production runs one replica).
 
+**Production** (2026-11-30): live 85dc4d4 (PR #86), migration 0056 applied by the pre-deploy step.
+As the read-only demo viewer, Admin → Automations lists both recipes off; this week's preview
+shows 25 visitors, 3 sign-ups and the top pages (/, /pricing, /answers); the run log is empty;
+`PATCH /api/admin/automations/weekly-report` and `POST …/test` answer 403. Production has no
+Loops or Slack set up, so only a webhook channel could send today.
+
 **Open**
 
 - Part B (site audit and stale-content nudge).
