@@ -101,6 +101,11 @@ The PRD ships in three parts, each live on its own:
 - Addresses are stored decoded (`/über-uns`), as requests arrive, and `Location` is
   percent-encoded.
 
+**In production (2026-11-30)**: merged as 14386b7 (PR #60), server and web deployed; 47 migrations
+applied, no redirects or code set yet, so the live HTML carries no code comments. Admin → Site
+settings shows Redirects, Custom code and Renamed pages; a viewer sees them without the add and
+import controls.
+
 **Known limits**
 
 - Up to a minute of hit counts can be lost when the server restarts.
