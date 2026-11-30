@@ -3,9 +3,10 @@
 ## 2026-11-30
 
 ### Design overlays over your own pages, starting from a gallery (PRD 88, part A) · New
-- New overlays start from a gallery of 16 starting points in your site's own styles: newsletter
-  signups, guide downloads, announcements, offers, quick questions and a blank one. Filter by
-  what it's for and how it shows, and point at a card to see it arrive.
+- New overlays start from a gallery of 16 starting points in your site's own styles: a
+  newsletter signup, a free guide, a discount for an email, a launch announcement, top and bottom
+  bars, an exit offer, a demo booking, a pricing nudge, two quick questions, and a blank one of
+  each kind. Filter by what it's for and how it shows, and point at a card to see it arrive.
 - The editor shows the overlay over a page of your site, dimmed by its backdrop, as visitors will
   see it. Pick the page behind it, play its entrance again, and switch to a phone to see what it
   becomes there.
