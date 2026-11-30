@@ -430,6 +430,21 @@ Split so each part ships on its own:
   - the demo needs sample draft overlays so the editor can be seen.
 
 
+**In production (part B, 2026-11-30)**
+
+- Live in #102 (00d47d0, migration 0065; production has 66 migrations). Server and web were
+  deployed at 22:50Z.
+- `site_settings` has `time_zone` (`UTC`) and `overlay_rules` (`{"order": [], "quiet": "off",
+  "minutes": 10}`).
+- `GET /api/site/visitor` answers 200 with `Cache-Control: private, no-store`
+  (`countryHeader: false`: production still has no country header, so country rules can't match
+  and the publish warning says so).
+- `GET /api/site/overlays/free-guide` answers 200; the drafts answer 404.
+- The demo sample data was applied in production (bundled seed over `railway ssh`, dry run then
+  `--apply`): 3 draft overlays and 2 draft forms, the rest already stored. Admin → Overlays lists
+  four, in priority order, each with its trigger and its rules in words (for example "It's their
+  2nd visit or later and they haven't sent a form").
+
 **Part B (built on `autopilot/88b-overlay-targeting`)**
 
 Migration `0065_overlay-rules.sql` adds two `site_settings` columns: `time_zone` (text, default
