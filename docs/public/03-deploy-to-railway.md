@@ -1,15 +1,21 @@
 ---
 title: Deploy to Railway
-summary: Put the starter on a public HTTPS address with the Railway template, connect your repository, add your own domain and switch on the extras.
+summary: Deploy the starter in one click with the Railway template, the quickest and recommended way, then connect your repository, add your own domain and switch on the extras.
 section: Get started
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
-The README's **Deploy on Railway** button creates the whole production setup with no input: Postgres, the API and a public web service, on one private network. The first deploy takes 10 to 20 minutes. Then you make yourself an admin, connect your own repository and add a domain.
+The quickest and recommended way to put the starter live is the one-click Railway template:
+
+**[Deploy on Railway →](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie)**
+
+It creates the whole production setup with no input: Postgres, the API and a public web service on one private network, with the auth secret generated, migrations run before each release and only the web service exposed. Setting that up by hand is the rest of an afternoon; the template takes 10 to 20 minutes, most of it the first build. Then you make yourself an admin, connect your own repository and add a domain.
+
+The link carries the starter's Railway referral code.
 
 ## Deploy the template
 
-1. Open the README on GitHub and click **Deploy on Railway**. Sign in to Railway if asked.
+1. Click [**Deploy on Railway**](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie) and sign in to Railway if asked. There's nothing to fill in: click **Deploy**.
 2. The template creates three services: `Postgres`, `server` (the API, which runs migrations before each deploy) and `web` (the app behind a Caddy proxy, the only public service). It also generates the auth secret.
 3. Wait for `server` and `web` to show **Active**. The first build is the slowest.
 4. Open the `web` service's public domain (Settings → Networking) and add `/health/ready`. It says `{"status":"ready"}`.
@@ -27,7 +33,7 @@ Railway bills by usage. Check their pricing before you deploy.
 
 ## Deploy your own copy
 
-The button builds the starter's own repository. To deploy your copy, and have every push redeploy, open `server` and `web` in Railway in turn, go to **Settings → Source** and connect your GitHub repository. Keep the root directory and the Dockerfile paths the template set: `deploy/server.Dockerfile` and `deploy/web.Dockerfile`, held in each service's `RAILWAY_DOCKERFILE_PATH` variable.
+The template builds the starter's own repository. To deploy your copy, and have every push redeploy, open `server` and `web` in Railway in turn, go to **Settings → Source** and connect your GitHub repository. Keep the root directory and the Dockerfile paths the template set: `deploy/server.Dockerfile` and `deploy/web.Dockerfile`, held in each service's `RAILWAY_DOCKERFILE_PATH` variable.
 
 Keep `server` and Postgres private. Only `web` gets a public domain. The app and the API share that one HTTPS address, and sign-in cookies depend on it.
 
