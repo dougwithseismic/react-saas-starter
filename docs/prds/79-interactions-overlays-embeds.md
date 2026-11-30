@@ -210,3 +210,9 @@ Branch `autopilot/79b-states-scroll`. No migration: everything is page content, 
   clip or scroll their items; "While scrolling" says so.
 - Parallax moves a layer by up to half its pass; a background image's own Scroll motion is
   separate.
+
+**Part B production** (live ab5a34c, PR #71, deployed 07:00Z, verified 2026-11-30): no
+migration. Selecting a layer in the production editor shows the Default / Hover / Pressed switch
+and the "While scrolling" section; /docs/hover-press-and-scroll-effects answers 200; /about and
+/pricing render. Checked from the read-only demo account, so no production layer has a state or
+scroll effect yet. Gates: server 391/391, web 138/138, full e2e 438 passed and 18 skipped.
