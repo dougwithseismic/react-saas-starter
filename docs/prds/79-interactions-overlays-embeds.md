@@ -290,3 +290,12 @@ settings in the root layer's `overlay` prop.
 - A click on an overlay link before hydration still follows the hash, and the overlay then
   opens without a link to give focus back to.
 - No per-overlay results page; overlay events are in Admin → Analytics and in experiment goals.
+
+**Production (part C, 2026-11-30):** live as aefc2bb (PR #78, no migration). Admin → Overlays shows
+the empty state and New overlay offers the three starters and three kinds; `/docs/overlays` is
+published; `/api/admin/overlays` answers 401 signed out; `/overlays/<name>` has no address (404).
+No overlay is published yet, so page answers carry none. `/api/site/country` answers
+`{"country":null}`: no country header is saved in Site settings (PRD 61), so overlays limited to
+countries don't show in production until the proxy sends one and it's set. The PR also scoped the
+affiliate admin e2e's Overview tab check to its own navigation (the grouped sidebar added a second
+Overview link, so it failed on main too).
