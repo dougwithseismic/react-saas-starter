@@ -418,3 +418,14 @@ Split so each part ships on its own:
 ## Implementation Notes
 
 (Filled in as each part ships.)
+
+**In production (part A, 2026-11-30)**
+
+- Live in #97 (no migration). Server and web were deployed at 18:36Z.
+- Checked as the read-only demo viewer:
+  - `/admin/overlays/new` shows 16 rendered starters, filtered by For (Grow your list, Announce, Convert, Ask, Start blank) and Shows as (Modal, Slide-in, Banner, Full screen, Corner), with "Your role can look at these, but not make overlays".
+  - Production has no overlays yet (`GET /api/admin/overlays` returns an empty list).
+- Two gaps found, both fixed in part B:
+  - the empty list gave viewers no link to the gallery;
+  - the demo needs sample draft overlays so the editor can be seen.
+
