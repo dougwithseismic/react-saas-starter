@@ -127,12 +127,31 @@ user's affiliate row before the user row goes; if that fails, the account stays.
   ("Cancel this organisation's subscription in billing before deleting it.").
 - Invitation emails are sent only when `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` are
   set. The link is `${APP_ORIGIN}/invitations/<id>`. Without email, owners and admins copy the
-  same link from the organisation page.
+  same link from Members in organisation settings.
 - A database trigger (`protect_last_organisation_owner`, migration `0001_owner-guard.sql`)
   refuses to remove or demote an organisation's final owner.
-- Invitations, joins, removals, role changes, leaving, renaming and deleting are recorded in
-  the organisation's own audit log (PRD 68), which its owners and admins read on a plan with
-  `auditLog`; see [Admin panel](admin-panel), "Workspace audit log".
+- Invitations, joins, removals, role changes, leaving, renaming, logo changes and deleting are
+  recorded in the organisation's own audit log (PRD 68), which its owners and admins read on a
+  plan with `auditLog`; see [Admin panel](admin-panel), "Workspace audit log".
+- **Logos** (PRD 90, `modules/organizations/logo.ts` and `routes.ts`). Owners and admins
+  upload one image with `PUT /api/organizations/{id}/logo` (raw bytes, PNG, JPEG, WebP, GIF
+  or AVIF, at most 900 KB; the browser shrinks big ones to 512 px first) and remove it with
+  `DELETE`. The server checks the role in `member`, turns the image into a 256 px square WebP
+  without metadata, keeps it in media storage under `logos/<asset>/<rev>/256.webp` and sets
+  the organisation's `logo` through the plugin's `updateOrganization`, so Better Auth still
+  decides who may change it. `<asset>` is an HMAC of the organisation's id keyed with
+  `BETTER_AUTH_SECRET` (`logoAsset`), so each organisation has a folder no other can name;
+  each upload gets a new `<rev>` and address, `GET /api/organization-logos/<asset>/<rev>.webp`
+  (public, cached for a year). Uploads and removals for one organisation take turns (a
+  Postgres advisory lock); after each, every other file in its folder is deleted
+  (`tidyLogos`, using the storage's `list`), and deleting the organisation empties it. Only
+  the logo service sets a logo: `beforeCreateOrganization` refuses any, and
+  `beforeUpdateOrganization` refuses one the service isn't writing or that isn't in the
+  organisation's own folder (`LOGO_NOT_UPLOADED`), so a logo can't point at another site or
+  at another organisation's file, and removing or replacing a copied address never touches
+  the owner's file. `logo: null` through `/api/auth/organization/update` is allowed and
+  deletes the file. Without media storage the upload answers 503. No migration: it's the
+  plugin's own `logo` column.
 
 **Single sign-on** (PRD 64) is Better Auth's `@better-auth/sso` plugin, OpenID Connect only
 (the plugin also does SAML; it isn't turned on). `ssoPlugin()` in
@@ -302,9 +321,51 @@ The screens, in `apps/web/src/features/`:
   or all others). Tokens (`tokens.tsx`): personal access tokens for the MCP endpoint through
   `apiKeyClient` (make with a name and expiry, shown once with connect snippets, last used,
   revoke). How the server accepts them is in [Agent tools](32-agent-tools.md).
+- **Organisation settings** (`organisations/`, `/organisation`, PRD 90) are always about the
+  active organisation. `layout.tsx` heads every tab with its logo, name, plan and member count
+  ("Invite people" for owners and admins), then the tabs, each its own address: General,
+  Members, Billing, Single sign-on and Audit log. Plain members see only General and Members;
+  Single sign-on is the owners' alone, as the server decides (`visibleTabs` in `tabs.ts`).
+  `context.tsx` hands each tab the organisation, the person's role and `canManage`, which is
+  false for the read-only viewer, so every control is disabled and nothing saves.
+  - **General** (`general.tsx`, `logo.tsx`): logo (upload, replace, remove), name and address
+    (the slug, checked with `checkSlug` as you type, with a warning that old links stop
+    working), then a danger zone: leave (not for the only owner), transfer ownership to an
+    admin, and delete after typing the name (blocked while a subscription is live). Better
+    Auth has no transfer endpoint, so the transfer is two role changes (them to owner, then
+    you to admin); if the second fails it says so: they're an owner, you still are, change
+    your role on Members.
+  - **Members** (`members.tsx`, `invite.ts`): a multi-address invite (commas, spaces or new
+    lines, "Name <address>" too, read by `parseInviteEmails`; repeats and people already in or
+    invited are skipped with a note, and anything that isn't an address is named) with a role
+    picker and the seats left.
+    Invitations are sent one by one through `inviteMember`; any that fail are listed with
+    their reason (and "Add seats" for `SEAT_LIMIT_REACHED`) and stay in the field. Then pending
+    invitations (resend, copy link, revoke) and members (role, remove, search past ten; the
+    last owner is locked, promoting to owner and changing your own role ask first). A team of
+    one gets a nudge to invite. `#invite` focuses the field.
+  - Billing, Single sign-on and Audit log are the billing, SSO and workspace audit pages
+    without their own headers.
+  - **Old addresses** redirect (`legacyOrganisationHref`): `/organisations?organisationId=X`
+    to General (Members with `#invite`), `/organisations/X/{billing,sso,audit}` to that tab,
+    query and hash kept. `?organisationId=` on any tab makes that organisation the active one
+    first and is then dropped (`settleActiveOrganisation` in `switch.ts`, "Switched to …",
+    run on navigation, never on hover preload). The list of your organisations is fetched
+    again if the cached one doesn't have it (you may have joined since); someone who still
+    isn't in it sees "You're not in that organisation", and a member whose switch the server
+    refused sees "Couldn't open …" with the reason, Try again and Stay where you are. Billing's
+    Stripe return addresses use the same parameter.
+  - **Switching** starts every tab afresh: the tabs are keyed by organisation, so nothing typed
+    (a new name, invite addresses, Billing's confirmation) carries over, and switching on a
+    tab drops its query (the audit `?actor=` filter, `?checkout=`). A refused switch from the
+    switcher, ⌘K or the picker says why in a toast.
+  - **No organisation** shows "Create your organisation" and any invitations to you.
 - **App shell** (`shell/`): sidebar with the organisation switcher (`org-switcher.tsx`), user
   menu with account switching and theme (`user-menu.tsx`), and a ⌘K command menu
-  (`command-menu.tsx`).
+  (`command-menu.tsx`). The switcher is where you switch, create (the dialog, then Members to
+  invite) and answer invitations to you (Join makes that organisation active and opens it;
+  Decline clears it), with a count on the trigger. The dashboard shows the same invitations.
+  The sidebar's Team opens Members and Billing opens the Billing tab (owners and admins).
 
 The query client sends any 401 to `/sign-in`, except on the sign-in pages themselves and for
 wrong-code or wrong-password answers (`INVALID_CODE`, `INVALID_PASSWORD` and the like), which
@@ -318,10 +379,15 @@ the form shows.
 | `/dashboard` | signed in | getting-started checklist and summary cards |
 | `/account` | signed in | profile, security (password, two-factor, passkeys, connected accounts), sessions |
 | `/design-system` | anyone | the UI kit and patterns (see [Architecture](architecture)) |
-| `/organisations` | signed in | organisations, members, invitations (`?organisationId=` selects one) |
+| `/organisation` | signed in | the active organisation's General tab: logo, name, address, leave, transfer, delete (`?organisationId=` switches to that one first) |
+| `/organisation/members` | signed in | invite (`#invite`), pending invitations and members; read-only for plain members |
+| `/organisation/billing` | owners and admins | plan, seats, invoices (see [Billing](billing)) |
+| `/organisation/sso` | owners | single sign-on: provider, domain proof, Require SSO (`features/sso/page.tsx`) |
+| `/organisation/audit` | owners and admins | the organisation's audit log, or the upgrade prompt without `auditLog` (`features/organisations/audit.tsx`) |
+| `/organisations`, `/organisations/$id/{billing,sso,audit}` | signed in | redirect to the matching tab |
 | `/invitations/$invitationId` | signed in | accept or reject one invitation |
-| `/organisations/$organisationId/sso` | owners | single sign-on: provider, domain proof, Require SSO (`features/sso/page.tsx`) |
-| `/organisations/$organisationId/audit` | owners and admins | the organisation's audit log, or the upgrade prompt without `auditLog` (`features/organisations/audit.tsx`) |
+| `PUT`, `DELETE /api/organizations/{id}/logo` | owners and admins | upload or remove the logo |
+| `GET /api/organization-logos/{asset}/{file}` | anyone | a logo |
 | `/admin/*` | role `admin` | the admin panel |
 | `GET /api/me` | signed in | the current user without session credentials |
 | `GET /api/auth-methods` | anyone | which sign-in methods this deployment offers |
@@ -336,6 +402,9 @@ the form shows.
 - `apps/server/src/middleware/read-only.ts`: what a `viewer` may still write.
 - `packages/contracts/src/auth.ts`: `socialProviderIds`, `authMethodsResponseSchema`, `AuthMethods`.
 - `apps/server/src/modules/organizations/plugin.ts`: the organisation plugin, hooks and invitations.
+- `apps/server/src/modules/organizations/logo.ts` and `routes.ts`: organisation logos.
+- `packages/contracts/src/organizations.ts`: logo limits and types, the roles with their copy,
+  `managesOrganization`.
 - `apps/server/src/modules/sso/`: `plugin.ts` (the SSO plugin and its policy hooks),
   `service.ts` and `routes.ts` (the owners' settings), `domain.ts` (pure rules).
 - `packages/contracts/src/sso.ts` and `packages/db/src/schema/sso.ts` (`sso_provider`, with
@@ -363,7 +432,11 @@ the form shows.
   (`useAccountAction`, `PasswordPrompt`).
 - `apps/web/src/features/onboarding/page.tsx` and `apps/web/src/features/dashboard/page.tsx`.
 - `apps/web/src/features/shell/`: `app-shell.tsx`, `org-switcher.tsx`, `user-menu.tsx`, `command-menu.tsx`.
-- `apps/web/src/features/organisations/`: `page.tsx`, `invitation.tsx`, `search.ts`.
+- `apps/web/src/features/organisations/`: `layout.tsx` (header, tabs, empty states),
+  `general.tsx`, `logo.tsx`, `members.tsx`, `invite.ts` (reading pasted addresses),
+  `tabs.ts` (tabs and old addresses), `switch.ts` (`?organisationId=`), `context.tsx`,
+  `queries.ts` (the organisation, invitations to you, Join and Decline), `invitations.tsx`,
+  `create.tsx`, `audit.tsx`, `invitation.tsx` (one invitation's page) and `search.ts`.
 - `apps/web/src/features/admin/shell.tsx`: `AdminGate` and the admin sections.
 
 ## Change it
@@ -408,7 +481,7 @@ the form shows.
 
 ### Connect an organisation's identity provider
 
-Open Organisations, pick the organisation, then Single sign-on (owners only). Copy the redirect
+Switch to the organisation, open its settings, then Single sign-on (owners only). Copy the redirect
 URI from step 1, then:
 
 - **Okta.** Applications → Create App Integration → OIDC, Web Application. Put the redirect URI
@@ -472,12 +545,25 @@ turning it on signs out everyone in the domain except the owners.
   audit log) and `tests/integration/sso-hardening.test.ts` (another organisation's provider
   can't vouch for the domain, unproven accounts lose their password on SSO, Require SSO signs
   the domain out and refuses verify-email and old emailed links, overlapping domains, the TXT
-  record renewal, SAML routes off).
+  record renewal, SAML routes off) and `tests/integration/organization-logos.test.ts`
+  (owners and admins upload, members, the read-only viewer and signed-out callers can't, only
+  images, the stored WebP and its caching, replaced, removed and deleted logos' files gone,
+  outside addresses refused, another organisation's address refused on create and update and
+  its file surviving a copy that's replaced, removed or deleted, `logo: null` deleting the
+  file, concurrent uploads leaving one file, the audit entry) and
+  `tests/unit/organization-logos.test.ts` (the per-organisation folder, listing on disk and
+  in a bucket).
 - `pnpm --filter @repo/server exec tsx --test tests/unit/auth-methods.test.ts`: the
   `/api/auth-methods` answer with and without email and providers, and the breach-check
   default.
 - `pnpm test:e2e` runs `apps/web/tests/e2e/auth.spec.ts` (sign-in redirect, errors, invitation
   return path, missing reset token, password strength, which methods show, the two-factor
-  step), `sso.spec.ts` (the settings screen and "Sign in with SSO") and `admin.spec.ts`.
+  step), `sso.spec.ts` (the settings screen and "Sign in with SSO"), `organisation-settings.spec.ts`
+  (tabs and their addresses, a plain member, old links switching the organisation, a
+  multi-address invite with per-address problems, Join from the switcher, a switch clearing
+  what was typed, a refused switch with its retry, a transfer that stops halfway, no
+  organisation, the read-only viewer), `organisations.spec.ts` (the seat limit on invite) and `admin.spec.ts`.
+- `apps/web/tests/organisations.test.ts`: reading pasted addresses, which tabs each role sees,
+  and where old addresses go.
 - By hand: `pnpm dev`, open `http://localhost:4300/sign-up`, go through onboarding, then
-  `/dashboard`, `/account?tab=security` and `/organisations`. The API reference is at `/docs/api`.
+  `/dashboard`, `/account?tab=security` and `/organisation`. The API reference is at `/docs/api`.

@@ -140,6 +140,23 @@ export const auditRules: AuditRule[] = [
   },
   // An organisation's members and settings (PRD 68), through Better Auth's
   // organization plugin, which decides who may make each change.
+  // Creating one and declining an invitation are a click in the switcher
+  // (PRD 90).
+  {
+    method: "POST",
+    path: "/api/auth/organization/create",
+    action: "organization.created",
+    target: { type: "organization", response: "id" },
+    everyone: true,
+  },
+  {
+    method: "POST",
+    path: "/api/auth/organization/reject-invitation",
+    action: "organization.invitation_rejected",
+    target: { type: "invitation", body: "invitationId" },
+    organization: { response: "invitation.organizationId" },
+    everyone: true,
+  },
   {
     method: "POST",
     path: "/api/auth/organization/invite-member",
@@ -200,6 +217,21 @@ export const auditRules: AuditRule[] = [
     path: "/api/auth/organization/delete",
     action: "organization.deleted",
     target: { type: "organization", body: "organizationId" },
+    everyone: true,
+  },
+  // Its logo (PRD 90), set and removed by owners and admins.
+  {
+    method: "PUT",
+    path: "/api/organizations/{organizationId}/logo",
+    action: "organization.updated",
+    target: { type: "organization", param: "organizationId" },
+    everyone: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/organizations/{organizationId}/logo",
+    action: "organization.updated",
+    target: { type: "organization", param: "organizationId" },
     everyone: true,
   },
   // Pages.

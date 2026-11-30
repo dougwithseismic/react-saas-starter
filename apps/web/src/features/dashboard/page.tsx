@@ -35,6 +35,8 @@ import {
   sessionOptions,
 } from "../auth/queries";
 import { billingOptions } from "../billing/queries";
+import { InvitationsCard } from "../organisations/invitations";
+import { organisationOptions } from "../organisations/queries";
 import { AppPage } from "../shell/app-shell";
 
 function greeting() {
@@ -44,20 +46,6 @@ function greeting() {
     : hour < 18
       ? "Good afternoon"
       : "Good evening";
-}
-
-function useActiveOrganisation(id: string | null | undefined) {
-  return useQuery({
-    queryKey: ["organisation", id],
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await authClient.organization.getFullOrganization({
-          query: { organizationId: id ?? undefined },
-          fetchOptions: { signal },
-        }),
-      ),
-    enabled: !!id,
-  });
 }
 
 function VerifyEmail({ email }: { email: string }) {
@@ -104,10 +92,13 @@ export default function DashboardPage() {
   const passkeys = useQuery(passkeysOptions);
   const methods = useQuery(authMethodsOptions);
   const activeId = session.data?.session.activeOrganizationId;
-  const organisation = useActiveOrganisation(activeId);
+  const organisation = useQuery(organisationOptions(activeId));
   const billing = useQuery({ ...billingOptions(activeId ?? ""), retry: false });
   const hidden = useUiStore((state) => state.checklistHidden);
   const hide = useUiStore((state) => state.hideChecklist);
+  const createOrganisation = useUiStore(
+    (state) => state.setCreateOrganisationOpen,
+  );
   const toasted = useRef(false);
   useEffect(() => {
     if (search.verified && !toasted.current) {
@@ -146,7 +137,7 @@ export default function DashboardPage() {
       title: "Create a workspace",
       description: "Where your team, projects and billing live.",
       done: (organisations.data?.length ?? 0) > 0,
-      onSelect: () => navigate({ to: "/organisations" }),
+      onSelect: () => createOrganisation(true),
     },
     {
       id: "invite",
@@ -154,11 +145,9 @@ export default function DashboardPage() {
       description: "Work is better together, and it's free to add people.",
       done: members.length > 1 || invitations.length > 0,
       onSelect: () =>
-        navigate({
-          to: "/organisations",
-          search: { organisationId: activeId ?? undefined },
-          hash: "invite",
-        }),
+        activeId
+          ? navigate({ to: "/organisation/members", hash: "invite" })
+          : createOrganisation(true),
     },
     {
       id: "secure",
@@ -177,11 +166,7 @@ export default function DashboardPage() {
             description: "Unlock more seats, projects and support.",
             done: plan.plan !== "free",
             onSelect: () =>
-              activeId &&
-              navigate({
-                to: "/organisations/$organisationId/billing",
-                params: { organisationId: activeId },
-              }),
+              activeId && navigate({ to: "/organisation/billing" }),
           },
         ]
       : []),
@@ -202,11 +187,7 @@ export default function DashboardPage() {
       actions={
         activeId && (
           <Button asChild variant="secondary">
-            <Link
-              to="/organisations"
-              search={{ organisationId: activeId }}
-              hash="invite"
-            >
+            <Link to="/organisation/members" hash="invite">
               <Users /> Invite people
             </Link>
           </Button>
@@ -216,6 +197,7 @@ export default function DashboardPage() {
       {askToVerify && !isReadOnly(user.role) && (
         <VerifyEmail email={user.email} />
       )}
+      <InvitationsCard />
       {showChecklist && (
         <Checklist
           title="Get started"
@@ -297,19 +279,22 @@ export default function DashboardPage() {
               </p>
             )}
             {plan?.enabled && activeId ? (
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="justify-self-start"
-              >
-                <Link
-                  to="/organisations/$organisationId/billing"
-                  params={{ organisationId: activeId }}
+              plan.canManage ? (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start"
                 >
-                  {plan.plan === "free" ? "See plans" : "Manage billing"}
-                </Link>
-              </Button>
+                  <Link to="/organisation/billing">
+                    {plan.plan === "free" ? "See plans" : "Manage billing"}
+                  </Link>
+                </Button>
+              ) : (
+                <p className="text-muted-foreground">
+                  Owners and admins manage the plan.
+                </p>
+              )
             ) : (
               <p className="text-muted-foreground">
                 Add Stripe keys to turn on billing.

@@ -71,7 +71,7 @@ In production, new passwords are checked against Have I Been Pwned, which needs 
 
 1. The `server` deploy log shows `Migrations up to date`, then `API started`.
 2. `curl https://<domain>/health/ready` returns `{"status":"ready"}`.
-3. Sign up, sign out, sign in, and create an organisation at `/organisations`.
+3. Sign up, sign out, sign in, and create an organisation from the organisation switcher.
 4. Without Stripe keys, the billing page says billing is off. With them, subscribe with a test card and check the webhook's delivery log in Stripe shows 200s.
 
 ## Not using Railway

@@ -256,8 +256,8 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       // Pro is flat: one of it, whatever the team's size.
       quantity: 1,
       trialDays: 14,
-      successUrl: `http://localhost:4300/organisations/${org.id}/billing?checkout=success`,
-      cancelUrl: `http://localhost:4300/organisations/${org.id}/billing?checkout=cancelled`,
+      successUrl: `http://localhost:4300/organisation/billing?organisationId=${org.id}&checkout=success`,
+      cancelUrl: `http://localhost:4300/organisation/billing?organisationId=${org.id}&checkout=cancelled`,
       // No language sent (a default-language page): Stripe chooses ("auto").
       locale: undefined,
     });
@@ -360,7 +360,7 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
     assert.deepEqual(portals, [
       {
         customerId: `cus_${suffix}`,
-        returnUrl: `http://localhost:4300/organisations/${org.id}/billing`,
+        returnUrl: `http://localhost:4300/organisation/billing?organisationId=${org.id}`,
       },
     ]);
     const listed = await call(`${billingPath}/invoices`, owner.cookie);

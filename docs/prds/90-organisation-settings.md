@@ -97,4 +97,118 @@ Billing, single sign-on and the audit log live on separate routes (`/organisatio
 
 ## Implementation Notes
 
-(Filled in when it ships.)
+Built on `autopilot/90-organisation-settings`. No migration: the logo is Better Auth's own
+`organization.logo` column.
+
+**What was built**
+
+- `/organisation` is a layout route with five children (General, Members, Billing, Single
+  sign-on, Audit log), each its own URL, under a header with the logo or initials, name, plan
+  badge (Free, "Pro trial · N days left", Pro) and member count, plus "Invite people" for owners
+  and admins. The tab row scrolls sideways on phones. `visibleTabs` hides Billing and the audit
+  log from plain members and Single sign-on from everyone but owners (the server's SSO rule);
+  the tab you're on always shows, so a followed link still says where you are.
+- Old links redirect before anything renders: `/organisations` (with `?organisationId=` and
+  `#invite`) and `/organisations/<id>/{billing,sso,audit}` go to the matching tab, carrying the
+  id as `?organisationId=`, other parameters and the hash. Any tab given `?organisationId=`
+  makes that organisation active with Better Auth's `setActive` when you're in it ("Switched to
+  …"), then drops the parameter; otherwise it shows "You're not in that organisation" with a
+  link to your own. Billing's Stripe success, cancel and portal return URLs use the same form,
+  so a checkout finished after switching lands on the right organisation.
+- The switcher owns switching and creating. "Create organisation" opens the existing dialog
+  (now opened through the UI store, so the dashboard checklist, the ⌘K menu and the empty state
+  share it) and, once created, opens Members at `#invite` with "Name is ready. Invite your team
+  next." Invitations to you (Better Auth's `listUserInvitations`, open and unexpired) show as a
+  count on the trigger and a row each with Join and Decline; the dashboard shows the same as a
+  card. Join accepts, makes it active and opens `/organisation`.
+- With no organisation, `/organisation` shows "Create your organisation" and any invitations.
+- General: logo (upload, replace, remove), name and address saved in place, the address checked
+  with `checkSlug` as you type and a warning that old links stop working; then a danger zone with
+  leave (disabled with the reason for the only owner), transfer ownership to an admin (the
+  admin becomes owner first, then you become admin, so there's always an owner) and delete,
+  which says what goes, needs the name typed, and is blocked with a link to Billing while a
+  subscription is live. Members see the details read-only.
+- Members: the nudge when you're on your own, then the invite card: many addresses at once
+  (commas, semicolons, spaces, new lines, "Name <address>"), the role picker with each role's
+  line from `organizationRoleCopy`, and seats used of included. Invalid addresses are named
+  before sending; repeats, people already in and people already invited are skipped with a
+  note. When the addresses won't fit the seats left, it says so with "Add seats" before
+  sending. Invitations go one at a time through `inviteMember`; anything the server refuses is
+  listed per address with its message (and "Add seats" for `SEAT_LIMIT_REACHED`) and stays in
+  the field. Pending invitations show role, sender and expiry with Resend (`resend: true`), Copy
+  link (`/invitations/<id>`, which works with or without email) and Revoke. Members show avatar,
+  name, email, "You", joined date, a role select (only owners change owners, the last owner is
+  locked, promoting to owner and changing your own role ask first) and Remove with a confirm;
+  over ten there's a search box. `#invite` focuses the field.
+- Billing, Single sign-on and the audit log render inside the tabs without their own headers,
+  taking the organisation from the active one; billing's `?checkout=` and the audit filters
+  stay in the URL.
+- Logos: `PUT`/`DELETE /api/organizations/{id}/logo` for owners and admins, served from
+  `/api/organization-logos/<asset>/<rev>.webp`, audited as `organization.updated`.
+- Every link moved: the sidebar (Team opens Members; Billing opens the Billing tab and shows
+  only to owners and admins), the switcher's settings and invite items, the ⌘K menu (adds
+  "Organisation settings" and "Create organisation"), the dashboard checklist and plan card,
+  the payment banner, the upgrade card, the invitation page, billing's Stripe URLs, the handbook
+  and the public docs.
+- The read-only demo account sees every tab with the read-only notice; every control is
+  disabled and the server refuses writes as before.
+
+**Decisions**
+
+- One way for a link to name an organisation: `?organisationId=` on any settings URL, handled in
+  the layout route's `beforeLoad`, so old links, emails and Stripe all behave the same.
+- Invites are sent one by one rather than through a new batch endpoint, so Better Auth stays the
+  only thing that creates invitations and each address gets the server's own answer, seat limit
+  included. The seat check before sending is advice; the server still decides.
+- The logo has its own small endpoint because Better Auth's update takes an address, not a file.
+  The server makes a 256 px square WebP without metadata, keeps it in media storage under
+  `logos/<asset>/` (not in the media library, so it never shows among site images), where
+  `<asset>` is an HMAC of the organisation's id keyed with `BETTER_AUTH_SECRET`, and sets it
+  through the plugin's `updateOrganization` with the caller's headers, so Better Auth's
+  permission check still applies. Only that service sets a logo: hooks refuse any on create,
+  and on update any the service isn't writing or that isn't in the organisation's own folder,
+  so a logo can't point at another site or at another organisation's file. Clearing it
+  (`logo: null`) is allowed and deletes the file. Each upload gets a new address, cached for a
+  year; writes for one organisation take turns on a Postgres advisory lock, and after each
+  every other file in its folder goes, as does the folder of a deleted organisation.
+- Better Auth has no transfer-ownership endpoint, so a transfer stays two role changes; if the
+  second fails, the page says the new owner is an owner, you still are, and to change your
+  role on Members.
+- Analytics keep their names (`organisation_created`, `organisation_switched`,
+  `organisation_action_completed`). Each tab is its own URL, so `page_viewed` already counts tab
+  views; no new event was needed.
+
+**Finished before shipping** (from the UX pass as an owner with a team, a plain member, a new
+user, someone invited and the demo viewer, on desktop and phone)
+
+- General and Members were both marked current on the Members tab; tabs now match exactly.
+- A plain member saw logo buttons, the address hint and the slug warning they can't use; they
+  now see the logo and plain details only.
+- The only owner had no leave row at all; it now shows, disabled, with "Transfer ownership
+  first, or delete it."
+- On phones, member rows' role and remove controls squeezed the name; they now wrap to their own
+  line, long emails break, and pending invitations' details wrap. Nothing scrolls sideways.
+- Admins saw a Single sign-on tab that only answered with an error; it's now owners only.
+- The dashboard's plan card and the sidebar offered Billing to plain members, who can't change
+  it; they now say who manages the plan.
+- `/organisation` was missing from the app's own paths, so `/organisation/billing` could be
+  served as a site page and indexed, and a redirect or page could take the address. It's now in
+  `appPaths` and `reservedPaths` beside `organisations`.
+- One organisation could set its logo to another's address, then delete that file by replacing
+  or removing its own. Logos now live in a folder only the owning organisation can name, and
+  only the logo service sets one (see Decisions).
+- Replaced logos could be left behind when two uploads raced; every write now tidies the folder
+  under a lock.
+- After a switch, the tabs kept what was typed for the previous organisation (a new name,
+  invite addresses, Billing's confirmation, the audit filter). The tabs are now keyed by
+  organisation, and switching on a tab drops its query.
+- Hovering a link with `?organisationId=` switched organisation, because the layout's
+  `beforeLoad` also runs on preload. It now waits for the click.
+- A member following a link to an organisation they'd just joined saw "You're not in that
+  organisation" from a stale list, and a refused switch said the same. The list is fetched again
+  when it lacks the organisation, and a refused switch shows "Couldn't open …" with the reason
+  and Try again. A refused switch from the switcher, ⌘K or the picker shows a toast.
+- A transfer whose second step failed said only that something went wrong; it now says where
+  it stands, with Open Members.
+- Creating an organisation and declining an invitation weren't in the workspace audit log;
+  they are now (`organization.created`, `organization.invitation_rejected`).

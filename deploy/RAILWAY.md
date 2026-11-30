@@ -195,7 +195,7 @@ The server starts without Loops, PostHog or Stripe and logs a warning that names
 - Sign-up, sign-in, sign-out, sessions and organisations work.
 - Password reset answers with the usual "if this account exists" message but sends nothing. The server log shows `Email delivery is not configured`.
 - Verification and email change requests return 503 with "Email delivery is not configured. Contact your administrator."
-- Invitations are created and their links can be copied from the organisation page, but accepting one needs a verified email, so it cannot complete until Loops is configured.
+- Invitations are created and their links can be copied from Members in organisation settings, but accepting one needs a verified email, so it cannot complete until Loops is configured.
 - Analytics are off in the server and the browser.
 - Billing is switched off. Every organisation is on Free, the billing page says billing is off, and the webhook answers 503.
 
@@ -230,7 +230,7 @@ The reliable route is to build a working project first and generate the template
 
 1. The `server` deploy log shows the pre-deploy step logging `Migrations up to date`, then `API started`.
 2. `https://<web domain>/health/ready` returns `{"status":"ready"}`.
-3. Sign up at `/sign-up`, sign out, sign in again and create an organisation at `/organisations`.
+3. Sign up at `/sign-up`, sign out, sign in again and create an organisation from the organisation switcher.
 4. In the database, `select ip_address from session order by created_at desc limit 1;` returns your own public address. A private address means `X-Real-IP` did not arrive or a trust range is wrong.
 5. Redeploy `server`: the pre-deploy step runs again and applies nothing new. Restart it: no migration runs.
 

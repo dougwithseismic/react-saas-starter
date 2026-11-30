@@ -82,10 +82,7 @@ function UpgradeCard({ organisationId }: { organisationId: string }) {
           : "More members, more projects and priority support."}
       </p>
       <Button asChild size="sm" block className="mt-2.5">
-        <Link
-          to="/organisations/$organisationId/billing"
-          params={{ organisationId }}
-        >
+        <Link to="/organisation/billing">
           {data.trialAvailable ? "Start free trial" : "See plans"}
         </Link>
       </Button>
@@ -108,6 +105,9 @@ export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeId = session.data?.session.activeOrganizationId ?? null;
   const role = session.data?.user.role;
+  // Billing is for owners and admins: hidden once billing says you're neither.
+  const billing = useQuery({ ...billingOptions(activeId ?? ""), retry: false });
+  const managesBilling = billing.data?.canManage ?? true;
   // Close the drawer when the page changes (back button included).
   // biome-ignore lint/correctness/useExhaustiveDependencies: on navigation
   useEffect(() => close(), [pathname, close]);
@@ -169,17 +169,16 @@ export function AppShell() {
           </NavItem>
           <NavItem
             icon={Users}
-            to="/organisations"
-            search={{ organisationId: activeId ?? undefined }}
-            activeOptions={{ exact: true, includeSearch: false }}
+            to="/organisation/members"
+            activeOptions={{ includeSearch: false }}
           >
             Team
           </NavItem>
-          {activeId && (
+          {activeId && managesBilling && (
             <NavItem
               icon={CreditCard}
-              to="/organisations/$organisationId/billing"
-              params={{ organisationId: activeId }}
+              to="/organisation/billing"
+              activeOptions={{ includeSearch: false }}
             >
               Billing
             </NavItem>
@@ -257,6 +256,7 @@ export function AppPage({
   title,
   description,
   actions,
+  leading,
   children,
   width = "default",
   className,
@@ -264,6 +264,8 @@ export function AppPage({
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  /** Before the title, such as an organisation's logo. */
+  leading?: ReactNode;
   children: ReactNode;
   width?: "narrow" | "default" | "wide";
   className?: string;
@@ -278,15 +280,18 @@ export function AppPage({
       )}
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="grid gap-1">
-          <h1 className="font-[600] text-[22px] text-foreground tracking-[-0.01em]">
-            {title}
-          </h1>
-          {description && (
-            <p className="max-w-150 text-[13px] text-muted-foreground leading-[1.55]">
-              {description}
-            </p>
-          )}
+        <div className="flex min-w-0 items-center gap-3">
+          {leading}
+          <div className="grid min-w-0 gap-1">
+            <h1 className="break-words font-[600] text-[22px] text-foreground tracking-[-0.01em]">
+              {title}
+            </h1>
+            {description && (
+              <p className="max-w-150 text-[13px] text-muted-foreground leading-[1.55]">
+                {description}
+              </p>
+            )}
+          </div>
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>

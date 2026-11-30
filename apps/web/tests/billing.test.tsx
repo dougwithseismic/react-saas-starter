@@ -315,7 +315,7 @@ describe("payment banner", () => {
     );
     expect(screen.getByRole("link", { name: "Go to billing" })).toHaveAttribute(
       "href",
-      "/organisations/org_1/billing",
+      "/organisation/billing",
     );
   });
   it("stays hidden from members and when payments are fine", async () => {

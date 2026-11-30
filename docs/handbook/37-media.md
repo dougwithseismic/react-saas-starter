@@ -101,7 +101,11 @@ bucket, signed with `aws4fetch` (Railway Buckets, S3, R2, MinIO), at
 `https://<bucket>.<endpoint host>/<key>`, or `<endpoint>/<bucket>/<key>` with `S3_URL_STYLE=path`
 or `S3_FORCE_PATH_STYLE=true`. Otherwise they're kept on disk in `MEDIA_DIR` (`.data/media` under
 the server's working directory when unset). Both check every key against one pattern first, so a
-key can't reach outside its asset's folder. Tests use the disk store in a temporary folder.
+key can't reach outside its asset's folder. Library files sit at the root, form uploads under
+`forms/` and organisation logos under `logos/` (see [Auth and organisations](auth-and-organisations)).
+`list(folder)` returns the keys in one asset's folder (`logos/<asset>/`; ListObjectsV2 on a
+bucket, following continuation tokens), which the logo service uses to delete replaced files.
+Tests use the disk store in a temporary folder.
 
 `mediaStorageStatus()` says whether uploads can be kept. In production (`NODE_ENV=production`)
 they need a complete bucket or an explicit `MEDIA_DIR` (a folder on a persistent volume): the
@@ -216,7 +220,7 @@ revision it replaced as `from`) and `media.updated` for a new name or a video's 
 - `apps/server/src/modules/media/sniff.ts`: type detection and the SVG check.
 - `apps/server/src/modules/media/images.ts`: `sharp`: renditions, placeholder, colour.
 - `apps/server/src/modules/media/storage.ts`: the disk and S3 stores (`put`, `get`, `head`,
-  `remove`) and the key pattern.
+  `remove`, `list`) and the key and folder patterns.
 - `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage,
   manifests, signed links for private files, reading a file for serving, and `adopt` for the
   demo publisher. `prepareMediaFile`, `mediaFileColumns`, `mediaFilesOf` and `mediaKeysOf` are
@@ -271,7 +275,8 @@ Admin → Setup shows "Media storage" as done once either is set.
 ### Move files to a bucket
 
 Set the bucket's variables as above, then copy `MEDIA_DIR`'s folders into the bucket with the same
-keys (`<id>/<revision>/<file>`). Rows don't change.
+keys (`<id>/<revision>/<file>`, with the `forms/` and `logos/` folders as they are). Rows don't
+change.
 
 ## Rules
 

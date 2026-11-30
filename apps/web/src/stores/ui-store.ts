@@ -10,6 +10,8 @@ type UiState = {
   changelogSeen: string | null;
   /** The ⌘K command menu. */
   commandOpen: boolean;
+  /** The create-organisation dialog, opened from the switcher or anywhere. */
+  createOrganisationOpen: boolean;
   /** Getting-started checklists this browser has hidden, by user id. */
   checklistHidden: string[];
   /**
@@ -31,6 +33,7 @@ type UiState = {
   closeNavigation: () => void;
   markChangelogSeen: (date: string) => void;
   setCommandOpen: (open: boolean) => void;
+  setCreateOrganisationOpen: (open: boolean) => void;
   hideChecklist: (userId: string) => void;
   setSiteLanguage: (language: string | null) => void;
   setTourResume: (step: TourStep | null) => void;
@@ -43,6 +46,7 @@ export const useUiStore = create<UiState>()(
       navigationOpen: false,
       changelogSeen: null,
       commandOpen: false,
+      createOrganisationOpen: false,
       checklistHidden: [],
       siteLanguage: null,
       tourResume: null,
@@ -58,6 +62,8 @@ export const useUiStore = create<UiState>()(
             : { changelogSeen: date },
         ),
       setCommandOpen: (open) => set({ commandOpen: open }),
+      setCreateOrganisationOpen: (open) =>
+        set({ createOrganisationOpen: open }),
       hideChecklist: (userId) =>
         set((state) => ({
           checklistHidden: [...new Set([...state.checklistHidden, userId])],

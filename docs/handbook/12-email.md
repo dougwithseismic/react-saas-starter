@@ -79,7 +79,7 @@ Who calls it:
 - `createOrganizationPlugin` (`modules/organizations/plugin.ts`) gets the same sender. It sets
   `sendInvitationEmail` only when `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` are both
   set. Otherwise invitations are created without email, and owners and admins share the link
-  (`/invitations/<id>`) from the organisation page.
+  (`/invitations/<id>`) from Members in organisation settings (Copy link).
 
 **Development mail log: audience emails only.** Account emails are not printed to the console.
 Audience emails whose template isn't set are logged with their link in development only
@@ -178,5 +178,5 @@ logs instead of sending while the id or `LOOPS_API_KEY` is unset. See
   survives a failing verification email, and a magic link sent through it signs in.
 - Start the server without the `LOOPS_*` variables and look for the warning in the log.
 - With Loops configured: request a reset at `/forgot-password`, send a verification email from
-  `/account`, ask for a sign-in link at `/sign-in`, and invite someone at `/organisations`.
+  `/account`, ask for a sign-in link at `/sign-in`, and invite someone at `/organisation/members`.
   Check each arrives and its link works.

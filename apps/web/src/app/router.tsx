@@ -191,7 +191,15 @@ import {
 const InvitationPage = lazy(
   () => import("../features/organisations/invitation"),
 );
-const OrganisationsPage = lazy(() => import("../features/organisations/page"));
+const OrganisationLayout = lazy(
+  () => import("../features/organisations/layout"),
+);
+const OrganisationGeneral = lazy(
+  () => import("../features/organisations/general"),
+);
+const OrganisationMembers = lazy(
+  () => import("../features/organisations/members"),
+);
 const OrganisationAuditPage = lazy(
   () => import("../features/organisations/audit"),
 );
@@ -203,6 +211,8 @@ import {
   organisationSearch,
   workspaceAuditSearch,
 } from "../features/organisations/search";
+import { settleActiveOrganisation } from "../features/organisations/switch";
+import { legacyOrganisationHref } from "../features/organisations/tabs";
 import { AppShell } from "../features/shell/app-shell";
 import { TourHost } from "../features/tour/host";
 import { tourSearch } from "../features/tour/steps";
@@ -594,29 +604,77 @@ const account = createRoute({
   component: AccountPage,
   validateSearch: (search) => accountSearch.parse(search),
 });
-const organisations = createRoute({
+// Organisation settings (PRD 90): the active organisation, a tab per
+// address. `?organisationId=` switches to that organisation first.
+const organisation = createRoute({
   getParentRoute: () => protectedRoute,
-  path: "/organisations",
-  component: OrganisationsPage,
+  path: "/organisation",
+  component: OrganisationLayout,
   validateSearch: (search) => organisationSearch.parse(search),
+  // Not on a hover's preload: switching is for when you actually go there.
+  beforeLoad: async ({ location, search, preload }) => {
+    if (preload) return;
+    return {
+      organisationSwitch: await settleActiveOrganisation(
+        location,
+        search.organisationId,
+      ),
+    };
+  },
+});
+const organisationGeneral = createRoute({
+  getParentRoute: () => organisation,
+  path: "/",
+  component: OrganisationGeneral,
+});
+const organisationMembers = createRoute({
+  getParentRoute: () => organisation,
+  path: "/members",
+  component: OrganisationMembers,
 });
 const billing = createRoute({
-  getParentRoute: () => protectedRoute,
-  path: "/organisations/$organisationId/billing",
+  getParentRoute: () => organisation,
+  path: "/billing",
   component: BillingPage,
   validateSearch: (search) => billingSearch.parse(search),
 });
 const sso = createRoute({
-  getParentRoute: () => protectedRoute,
-  path: "/organisations/$organisationId/sso",
+  getParentRoute: () => organisation,
+  path: "/sso",
   component: SsoPage,
 });
 // An organisation's own audit log (PRD 68).
 const organisationAudit = createRoute({
-  getParentRoute: () => protectedRoute,
-  path: "/organisations/$organisationId/audit",
+  getParentRoute: () => organisation,
+  path: "/audit",
   component: OrganisationAuditPage,
   validateSearch: (search) => workspaceAuditSearch.parse(search),
+});
+// The old Organisations page's addresses, in emails and bookmarks:
+// `/organisations` and `/organisations/<id>/<billing|sso|audit>`.
+const toOrganisation = ({
+  location,
+}: {
+  location: { pathname: string; searchStr: string; hash: string };
+}) => {
+  throw redirect({
+    href: legacyOrganisationHref(
+      location.pathname,
+      location.searchStr,
+      location.hash,
+    ),
+    replace: true,
+  });
+};
+const legacyOrganisations = createRoute({
+  getParentRoute: () => root,
+  path: "/organisations",
+  beforeLoad: toOrganisation,
+});
+const legacyOrganisation = createRoute({
+  getParentRoute: () => root,
+  path: "/organisations/$",
+  beforeLoad: toOrganisation,
 });
 const affiliates = createRoute({
   getParentRoute: () => protectedRoute,
@@ -1003,13 +1061,18 @@ const routeTree = root.addChildren([
   emailConfirm,
   emailUnsubscribe,
   emailDownload,
+  legacyOrganisations,
+  legacyOrganisation,
   protectedRoute.addChildren([
     dashboard,
     account,
-    organisations,
-    billing,
-    sso,
-    organisationAudit,
+    organisation.addChildren([
+      organisationGeneral,
+      organisationMembers,
+      billing,
+      sso,
+      organisationAudit,
+    ]),
     affiliates,
     invitation,
   ]),

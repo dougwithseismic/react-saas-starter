@@ -8,6 +8,22 @@ import type { createEmailSender } from "../auth/email.js";
 import { missingBillingSettings, planPrices } from "../billing/config.js";
 import { organizationSubscriptions } from "../billing/queries.js";
 import { createSeats, type SeatCheck, type Seats } from "../billing/seats.js";
+import { storageFromEnv } from "../media/storage.js";
+import {
+  inServiceLogoWrite,
+  isServiceLogoWrite,
+  ownLogoKey,
+  tidyLogos,
+  withLogoLock,
+} from "./logo.js";
+
+// A logo is only ever uploaded through /api/organizations/{id}/logo
+// (PRD 90): never another site's address, nor another organisation's file.
+const logoNotUploaded = () =>
+  new APIError("BAD_REQUEST", {
+    message: "Upload the logo from the organisation's settings.",
+    code: "LOGO_NOT_UPLOADED",
+  });
 
 function refuseFullSeats(check: SeatCheck) {
   if (!check.ok)
@@ -30,25 +46,59 @@ export function createOrganizationPlugin(
     prices: planPrices(env),
   }),
 ) {
+  const secret = env.BETTER_AUTH_SECRET;
+  const logoStorage = () => storageFromEnv(env).storage;
   const plugin = organization({
     // Delete the parent first so PostgreSQL cascades can distinguish an
     // authorised organisation deletion from removing its final owner.
     organizationHooks: {
+      // A new organisation starts with its initials; the logo comes after.
+      beforeCreateOrganization: async ({ organization }) => {
+        if (organization.logo) throw logoNotUploaded();
+      },
+      // Clearing the logo is anyone's who may update; setting one is the
+      // logo service's alone, with a file in the organisation's own folder.
+      beforeUpdateOrganization: async ({ organization: data, member }) => {
+        if (data.logo === undefined || data.logo === null) return;
+        if (data.logo === "") return { data: { ...data, logo: null } };
+        if (
+          !isServiceLogoWrite(member.organizationId, data.logo) ||
+          !ownLogoKey(secret, member.organizationId, data.logo)
+        )
+          throw logoNotUploaded();
+      },
       afterCreateOrganization: async ({ organization, user }) => {
         analytics.capture("organization.created", user.id, {
           organizationId: organization.id,
         });
       },
       afterUpdateOrganization: async ({ organization, user }) => {
-        if (organization)
-          analytics.capture("organization.updated", user.id, {
-            organizationId: organization.id,
+        if (!organization) return;
+        analytics.capture("organization.updated", user.id, {
+          organizationId: organization.id,
+        });
+        // A logo cleared through Better Auth's own endpoint takes its file
+        // with it. (The logo service tidies after its own changes.)
+        if (!organization.logo && !inServiceLogoWrite())
+          await withLogoLock(db, organization.id, async () => {
+            const [row] = await db
+              .select({ logo: schema.organization.logo })
+              .from(schema.organization)
+              .where(eq(schema.organization.id, organization.id));
+            await tidyLogos(
+              logoStorage(),
+              secret,
+              organization.id,
+              row?.logo ?? null,
+            );
           });
       },
       afterDeleteOrganization: async ({ organization, user }) => {
         analytics.capture("organization.deleted", user.id, {
           organizationId: organization.id,
         });
+        // Its logo's files go with it.
+        await tidyLogos(logoStorage(), secret, organization.id, null);
       },
       afterAddMember: async ({ member, user }) => {
         analytics.capture("organization.member_added", user.id, {

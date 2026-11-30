@@ -167,7 +167,7 @@ and `mcp.starter.withseismic.com`.
 
 1. The `server` deploy log shows `Migrations up to date`, then `API started`.
 2. `curl https://<domain>/health/ready` returns `{"status":"ready"}`.
-3. Sign up at `/sign-up`, sign out, sign in, and create an organisation at `/organisations`.
+3. Sign up at `/sign-up`, sign out, sign in, and create an organisation from the organisation switcher.
 4. In the database, `select ip_address from session order by created_at desc limit 1;` shows your
    public address. A private address means a trust range is wrong.
 5. Without Stripe keys the server logs `Billing is switched off; set the Stripe keys to take

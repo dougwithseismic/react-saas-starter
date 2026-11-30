@@ -82,6 +82,8 @@ test("robots.txt welcomes crawlers, keeps them out of the app and names the site
   assert.match(text, /^Disallow: \/admin\/$/m);
   assert.match(text, /^Disallow: \/account\/$/m);
   assert.match(text, /^Disallow: \/dashboard\/$/m);
+  assert.match(text, /^Disallow: \/organisation\/$/m);
+  assert.match(text, /^Disallow: \/organisation\$$/m);
   // Reserved for a public section, not an app screen.
   assert.doesNotMatch(text, /Disallow: \/tools/);
   assert.match(text, /^User-agent: X$/m);
@@ -358,6 +360,14 @@ test("app paths get the shell with noindex, and missing files a plain 404", asyn
   const body = await admin.text();
   assert.match(body, /noindex/);
   assert.ok(!body.includes("<h1>Pricing</h1>"));
+  // Organisation settings (PRD 90), Stripe's return address included.
+  const settings = await server.request(
+    "/organisation/billing?organisationId=org_1&checkout=success",
+    page,
+  );
+  const shell = await settings.text();
+  assert.match(shell, /noindex/);
+  assert.ok(!shell.includes("<h1>Pricing</h1>"));
   const file = await server.request("/assets/gone.js", page);
   assert.equal(file.status, 404);
   assert.equal(file.headers.get("X-Render"), "on");

@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { mkdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import type { MediaStorageStatus } from "@repo/contracts";
@@ -24,16 +24,27 @@ export type MediaStorage = {
   /** Whether the file is there (PRD 89: publishing checks before it relies on one). */
   head(key: string): Promise<boolean>;
   remove(keys: string[]): Promise<void>;
+  /** Every file in one asset's folder (`logos/<asset>/`), all revisions. */
+  list(folder: string): Promise<string[]>;
 };
 
+// Library files at the root, form uploads under forms/, organisation logos
+// (PRD 90) under logos/.
 const keyPattern =
-  /^(?:forms\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+  /^(?:forms\/|logos\/)?[0-9a-f]{32}\/[0-9a-f]{8}\/(?:original\.[a-z0-9]{2,5}|\d{1,4}\.webp)$/;
+
+const folderPattern = /^(?:forms\/|logos\/)?[0-9a-f]{32}\/$/;
 
 export class MediaKeyError extends Error {}
 export function checkKey(key: string) {
   if (!keyPattern.test(key))
     throw new MediaKeyError(`Not a media storage key: ${key.slice(0, 80)}`);
   return key;
+}
+function checkFolder(folder: string) {
+  if (!folderPattern.test(folder))
+    throw new MediaKeyError(`Not an asset folder: ${folder.slice(0, 80)}`);
+  return folder;
 }
 
 /** Files in a folder, by default `.data/media` under the working directory. */
@@ -75,6 +86,22 @@ export function diskStorage(dir: string): MediaStorage {
         for (const each of [folder, dirname(folder)])
           await rmdir(each).catch(() => {});
     },
+    async list(folder) {
+      const dir = join(root, checkFolder(folder));
+      const keys: string[] = [];
+      const revisions = await readdir(dir, { withFileTypes: true }).catch(
+        () => [],
+      );
+      for (const revision of revisions) {
+        if (!revision.isDirectory()) continue;
+        const names = await readdir(join(dir, revision.name)).catch(() => []);
+        for (const name of names) {
+          const key = `${folder}${revision.name}/${name}`;
+          if (keyPattern.test(key)) keys.push(key);
+        }
+      }
+      return keys.sort();
+    },
   };
 }
 
@@ -106,14 +133,11 @@ export function s3Storage(
     service: "s3",
   });
   const endpoint = new URL(settings.endpoint);
-  const urlOf = (key: string) => {
-    checkKey(key);
-    const base =
-      settings.urlStyle === "path"
-        ? `${endpoint.origin}/${encodeURIComponent(settings.bucket)}`
-        : `${endpoint.protocol}//${settings.bucket}.${endpoint.host}`;
-    return `${base}/${key}`;
-  };
+  const base =
+    settings.urlStyle === "path"
+      ? `${endpoint.origin}/${encodeURIComponent(settings.bucket)}`
+      : `${endpoint.protocol}//${settings.bucket}.${endpoint.host}`;
+  const urlOf = (key: string) => `${base}/${checkKey(key)}`;
   const send = async (key: string, init: RequestInit) => {
     const request = await client.sign(urlOf(key), init);
     return fetchImpl(request);
@@ -168,6 +192,31 @@ export function s3Storage(
             throw await failed(response, "delete a file");
         }),
       );
+    },
+    // ListObjectsV2, a page at a time.
+    async list(folder) {
+      checkFolder(folder);
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const url = new URL(`${base}/`);
+        url.searchParams.set("list-type", "2");
+        url.searchParams.set("prefix", folder);
+        if (token) url.searchParams.set("continuation-token", token);
+        const response = await fetchImpl(
+          await client.sign(url.toString(), { method: "GET" }),
+        );
+        if (!response.ok) throw await failed(response, "list files");
+        const xml = await response.text();
+        for (const [, key] of xml.matchAll(/<Key>([^<]+)<\/Key>/g))
+          if (key && keyPattern.test(key)) keys.push(key);
+        token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+          ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(
+              xml,
+            )?.[1]
+          : undefined;
+      } while (token);
+      return keys.sort();
     },
   };
 }

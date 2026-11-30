@@ -29,8 +29,8 @@
       "payment_status": "paid",
       "status": "complete",
       "subscription": "sub_{{suffix}}",
-      "success_url": "http://localhost:4300/organisations/{{organizationId}}/billing?checkout=success",
-      "cancel_url": "http://localhost:4300/organisations/{{organizationId}}/billing?checkout=cancelled",
+      "success_url": "http://localhost:4300/organisation/billing?organisationId={{organizationId}}&checkout=success",
+      "cancel_url": "http://localhost:4300/organisation/billing?organisationId={{organizationId}}&checkout=cancelled",
       "url": null
     }
   }

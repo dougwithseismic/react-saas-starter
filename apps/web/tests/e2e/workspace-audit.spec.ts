@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { WorkspaceAuditList } from "@repo/contracts";
-import { stubShell } from "./shell";
+import { organisationTab, stubShell } from "./shell";
 
 // The API is stubbed: these runs prove the screen. Recording, the role and
 // plan checks and the CSV are tested against Postgres in apps/server
@@ -118,10 +118,11 @@ test("a Team owner reads the audit log, filters it and exports it", async ({
         : list,
     });
   });
-  await page.goto(`/organisations/${organization.id}/audit`);
-  await expect(
-    page.getByRole("heading", { name: "Audit log", level: 1 }),
-  ).toBeVisible();
+  await page.goto("/organisation/audit");
+  await expect(organisationTab(page, "Audit log")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   const table = page.getByRole("table", { name: "Audit log" });
   await expect(table.getByRole("row")).toHaveCount(3);
   const roleRow = table.getByRole("row").nth(1);
@@ -177,7 +178,7 @@ test("without the audit log on its plan, the page shows what it records and the 
       },
     }),
   );
-  await page.goto(`/organisations/${organization.id}/audit`);
+  await page.goto("/organisation/audit");
   await expect(
     page.getByRole("heading", {
       name: "The audit log comes with the Team plan",
@@ -186,9 +187,7 @@ test("without the audit log on its plan, the page shows what it records and the 
   await expect(page.getByText("Changed a member's role")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await page.getByRole("link", { name: "Upgrade in billing" }).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/organisations/${organization.id}/billing`),
-  );
+  await expect(page).toHaveURL(/\/organisation\/billing$/);
 });
 
 test("a member is told only owners and admins read the audit log", async ({
@@ -208,7 +207,7 @@ test("a member is told only owners and admins read the audit log", async ({
       },
     }),
   );
-  await page.goto(`/organisations/${organization.id}/audit`);
+  await page.goto("/organisation/audit");
   await expect(page.getByRole("alert")).toContainText(
     "Only the organisation's owners and admins can read its audit log",
   );

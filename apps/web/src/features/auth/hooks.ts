@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { analytics } from "../../lib/analytics";
 import { authClient, unwrap } from "../../lib/auth-client";
 import { publishAuthChange } from "../../lib/auth-events";
+import { tabOf } from "../organisations/tabs";
 
 /** Forget everything cached for the previous user and tell other tabs. */
 export function useResetAuthState() {
@@ -41,15 +42,23 @@ export function useSwitchAccount() {
   });
 }
 
-/** Make an organisation the active one for this session. */
+/**
+ * Make an organisation the active one for this session. On organisation
+ * settings the tab stays, without the last organisation's filters or
+ * checkout state in its address.
+ */
 export function useSetActiveOrganisation() {
   const client = useQueryClient();
+  const router = useRouter();
   return useMutation({
     mutationFn: async (organizationId: string) =>
       unwrap(await authClient.organization.setActive({ organizationId })),
     onSuccess: async () => {
       analytics.track("organisation_switched");
       await client.invalidateQueries();
+      const { pathname, searchStr } = router.state.location;
+      if (tabOf(pathname) && searchStr)
+        await router.navigate({ href: pathname, replace: true });
     },
   });
 }

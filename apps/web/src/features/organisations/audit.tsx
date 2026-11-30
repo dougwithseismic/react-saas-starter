@@ -27,15 +27,11 @@ import {
   queryOptions,
   useQuery,
 } from "@tanstack/react-query";
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearch,
-} from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { api } from "../../lib/api";
-import { ApiError, authClient, unwrap } from "../../lib/auth-client";
+import { ApiError } from "../../lib/auth-client";
+import { useOrganisation } from "./context";
 import { type WorkspaceAuditSearch, workspaceAuditSearch } from "./search";
 
 const auditPath = (organisationId: string) =>
@@ -78,21 +74,16 @@ function change(details: Record<string, unknown>) {
   return `${side(details.from)} → ${side(details.to)}`;
 }
 
+/** The Audit log tab of organisation settings, for the active one. */
 export default function OrganisationAuditPage() {
-  const { organisationId = "" } = useParams({ strict: false });
+  const { organisation } = useOrganisation();
+  const organisationId = organisation.id;
   const search = workspaceAuditSearch.parse(useSearch({ strict: false }));
   const navigate = useNavigate();
   const audit = useQuery(auditOptions(organisationId, search));
-  const orgs = useQuery({
-    queryKey: ["organisations"],
-    queryFn: async ({ signal }) =>
-      unwrap(await authClient.organization.list({ fetchOptions: { signal } })),
-  });
-  const name = orgs.data?.find((org) => org.id === organisationId)?.name;
   const filter = (next: Partial<WorkspaceAuditSearch>) =>
     void navigate({
-      to: "/organisations/$organisationId/audit",
-      params: { organisationId },
+      to: "/organisation/audit",
       search: { ...search, page: undefined, ...next },
     });
   const upgrade =
@@ -101,17 +92,11 @@ export default function OrganisationAuditPage() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const page = search.page ?? 1;
   return (
-    <main id="main-content" className="page">
-      <div className="page-title">
-        <h1>Audit log</h1>
-        <p>
-          Who changed what at {name ?? "your organisation"}, when, and from
-          where, for the last {workspaceAuditDays} days.
-        </p>
-        <Link to="/organisations" search={{ organisationId }}>
-          Back to the organisation
-        </Link>
-      </div>
+    <div className="grid gap-4">
+      <p className="text-(--fr-text-muted) leading-[1.5]">
+        Who changed what at {organisation.name}, when, and from where, for the
+        last {workspaceAuditDays} days.
+      </p>
       {audit.isPending ? (
         <Loading />
       ) : upgrade ? (
@@ -127,11 +112,7 @@ export default function OrganisationAuditPage() {
             ))}
           </ul>
           <div className="actions">
-            <Link
-              className="button"
-              to="/organisations/$organisationId/billing"
-              params={{ organisationId }}
-            >
+            <Link className="button" to="/organisation/billing">
               Upgrade in billing
             </Link>
           </div>
@@ -238,7 +219,7 @@ export default function OrganisationAuditPage() {
           </section>
         )
       )}
-    </main>
+    </div>
   );
 }
 

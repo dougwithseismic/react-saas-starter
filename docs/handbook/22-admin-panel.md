@@ -272,7 +272,8 @@ what the Team plan's `auditLog` feature sells. A row belongs to an organisation 
   organisation. A rule whose target is an organisation (the single sign-on rules) uses the
   target's id.
 - `everyone` rules cover Better Auth's organization endpoints under `/api/auth/organization/`:
-  `invite-member`, `cancel-invitation`, `accept-invitation` (member joined), `remove-member`,
+  `create`, `invite-member`, `cancel-invitation`, `accept-invitation` (member joined),
+  `reject-invitation` (declined, filed under the inviting organisation), `remove-member`,
   `update-member-role` (details `from` and `to`), `leave`, `update` and `delete`. Better Auth
   decides who may make each change; the log only records it.
 - Plan and seat changes come from Stripe's webhook: `syncSubscription` in
@@ -292,7 +293,7 @@ answer 403 to anyone who isn't an owner or admin of the organisation, and 403
 `UPGRADE_REQUIRED` when `billing.entitlements` lacks `auditLog`. Entries are never deleted (the
 trigger above), so nothing is pruned: older entries stay for platform admins.
 
-Organisation settings → Audit log (`/organisations/$organisationId/audit`,
+Organisation settings → Audit log (`/organisation/audit`, the active organisation,
 `features/organisations/audit.tsx`, shown to owners and admins) has the table (when, who,
 action, target, IP), the person and action filters in the URL (`workspaceAuditSearch`) and
 Export CSV. Without the feature it lists what the log records and links to billing.

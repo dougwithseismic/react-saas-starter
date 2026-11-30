@@ -54,9 +54,6 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
-  await page.route("**/api/auth/organization/list-user-invitations*", (route) =>
-    route.fulfill({ json: [] }),
-  );
   await page.route("**/api/auth/list-sessions*", (route) =>
     route.fulfill({ json: [] }),
   );
@@ -65,7 +62,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("an invitation past the plan's seats says how to upgrade", async ({
+test("an invitation past the plan's seats says how to add seats", async ({
   page,
 }) => {
   const message =
@@ -76,17 +73,19 @@ test("an invitation past the plan's seats says how to upgrade", async ({
       json: { code: "SEAT_LIMIT_REACHED", message },
     }),
   );
-  await page.goto(`/organisations?organisationId=${organization.id}`);
-  const invite = page.locator("section, div").filter({
-    has: page.getByRole("heading", { name: "Invite someone" }),
-  });
-  await page.getByLabel("Email").fill("new@example.com");
-  await page.getByRole("button", { name: "Create invitation" }).click();
-  const alert = page.getByRole("alert").filter({ hasText: message });
-  await expect(alert).toBeVisible();
-  await expect(invite.first()).toContainText(message);
-  await alert.getByRole("link", { name: "See plans in Billing" }).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/organisations/${organization.id}/billing$`),
+  // The old address still lands on the invite form.
+  await page.goto(`/organisations?organisationId=${organization.id}#invite`);
+  await expect(page).toHaveURL(/\/organisation\/members#invite$/);
+  await expect(page.getByLabel("Email addresses")).toBeFocused();
+  await page.getByLabel("Email addresses").fill("new@example.com");
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "1 invitation wasn't sent" });
+  await expect(alert).toContainText(`new@example.com: ${message}`);
+  await expect(page.getByLabel("Email addresses")).toHaveValue(
+    "new@example.com",
   );
+  await alert.getByRole("link", { name: "Add seats" }).click();
+  await expect(page).toHaveURL(/\/organisation\/billing$/);
 });

@@ -126,8 +126,10 @@ Non-members get 403; signed-out requests get 401.
 **Checkout** (`startCheckout` in `service.ts`) reuses or creates the organisation's Stripe
 customer (stored in `billing_customers`), then creates a subscription Checkout Session with
 `organizationId`, `userId` and `plan` in its metadata. It returns to
-`/organisations/<id>/billing?checkout=success` or `?checkout=cancelled`. After success the page
-polls every 2 seconds for up to a minute until the webhook has recorded the plan.
+`/organisation/billing?organisationId=<id>&checkout=success` or `&checkout=cancelled`, which
+makes that organisation the active one again if the buyer switched meanwhile (PRD 90). After
+success the page polls every 2 seconds for up to a minute until the webhook has recorded the
+plan.
 
 Checkout opens in the visitor's language (PRD 54). The language of the last translated site
 page a visitor read (`siteLanguage` in the UI store; a default-language page clears it) goes with
@@ -171,12 +173,15 @@ that revenue (PRD 62). It never writes billing state. When Stripe sends an invoi
 the invoice once with discounts expanded (`BillingGateway.invoicePromotionCodes`) before opening
 the transaction; affiliate coupon codes use it (see the affiliates page).
 
-**Web**: `/organisations/$organisationId/billing` (`features/billing/page.tsx`) shows the plan,
-plan cards, Manage billing, invoices and alerts. Owners and admins also see Seats
+**Web**: the Billing tab of organisation settings, `/organisation/billing`
+(`features/billing/page.tsx`, PRD 90), shows the active organisation's plan, plan cards, Manage
+billing, invoices and alerts. Owners and admins see the tab and the sidebar's Billing; the
+settings header shows everyone the plan. Owners and admins also see Seats
 (`seatStatus` in `copy.ts`): seats used against the limit with a meter, open invitations, on a
 per-seat plan the paid count Stripe confirmed, a line while a change is on its way to
-Stripe, and a line when one failed (on any plan) or billing gave up retrying. The organisation page shows a refused invitation's message by the invite form
-with a "See plans in Billing" link. `PaymentBanner` (`banner.tsx`) shows owners and
+Stripe, and a line when one failed (on any plan) or billing gave up retrying. The Members tab
+counts the seats left before sending and holds back invitations that wouldn't fit; a refused
+invitation is listed with its message and an "Add seats" link to Billing. `PaymentBanner` (`banner.tsx`) shows owners and
 admins of the active organisation a failed-payment banner on other pages.
 
 ## Where it lives

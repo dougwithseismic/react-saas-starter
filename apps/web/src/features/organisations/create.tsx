@@ -28,9 +28,9 @@ export function slugify(name: string) {
     .slice(0, 48);
 }
 
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function useDebounced<T>(value: T, delay = 350) {
+export function useDebounced<T>(value: T, delay = 350) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), delay);

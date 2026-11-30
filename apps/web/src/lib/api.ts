@@ -57,6 +57,19 @@ export function post<T extends z.ZodType>(
     body: JSON.stringify(body),
   });
 }
+// A file as the request's whole body (an organisation's logo).
+export function upload<T extends z.ZodType>(
+  path: string,
+  schema: T,
+  body: Blob,
+  method: "POST" | "PUT" = "PUT",
+): Promise<z.infer<T>> {
+  return request(path, schema, {
+    method,
+    headers: { "Content-Type": "application/octet-stream" },
+    body,
+  });
+}
 // DELETE answers 204 with no body, or with what it changed when a schema
 // is given (such as the list that's left).
 export function remove(path: string): Promise<null>;
