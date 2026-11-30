@@ -2,6 +2,12 @@
 
 ## 2026-11-30
 
+### Deploy in one click from the deploy guide · Improved
+- The Deploy to Railway guide now opens with the one-click template link, so you can launch
+  the whole production setup straight from the docs instead of hunting for the button in the
+  README.
+- Try it: /docs/deploy-to-railway
+
 ### Step through a page's tests on the live site (PRD 84) · New
 - Signed in as an admin, a page with an A/B test on it shows a bar at the bottom: the test's
   name and its variants. Choose one and the page swaps to it in place, with an address you can

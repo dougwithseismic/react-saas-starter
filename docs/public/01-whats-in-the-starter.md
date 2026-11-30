@@ -51,10 +51,10 @@ Passkeys and two-factor need no outside account.
 
 ## How it runs in production
 
-Production is three services: Postgres, the API and a Caddy web server. Only Caddy is public. It serves the app and forwards API calls to the server, so the app and the API share one HTTPS address and sign-in cookies stay first-party. Migrations run before each API release. The Railway template sets all of this up in one click; Docker Compose with Caddy works anywhere else. See [Deploy to Railway](/docs/deploy-to-railway).
+Production is three services: Postgres, the API and a Caddy web server. Only Caddy is public. It serves the app and forwards API calls to the server, so the app and the API share one HTTPS address and sign-in cookies stay first-party. Migrations run before each API release. The [Railway template](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie) sets all of this up in one click and is the quickest way live; Docker Compose with Caddy works anywhere else. See [Deploy to Railway](/docs/deploy-to-railway).
 
 ## Where to go next
 
 1. [Run it locally](/docs/run-it-locally) to get your own copy working on your machine.
-2. [Deploy to Railway](/docs/deploy-to-railway) to put it on a public address.
+2. [Deploy to Railway](/docs/deploy-to-railway) to put it on a public address in one click.
 3. [Plans and billing](/docs/plans-and-billing) to set your prices and take a test payment.
