@@ -1,4 +1,8 @@
-import { affiliateCodeSchema, parseCampaignTag } from "@repo/contracts";
+import {
+  affiliateCodeSchema,
+  isSampleData,
+  parseCampaignTag,
+} from "@repo/contracts";
 import { and, type Database, eq, schema, sql } from "@repo/db";
 import { parse } from "hono/utils/cookie";
 import type { Logger } from "../../lib/logger.js";
@@ -60,7 +64,10 @@ export function createReferrals(db: Database, options: Options) {
         ),
       )
       .limit(1);
-    return row ?? null;
+    // The demo seed's affiliate (PRD 85) is made up, so it refers nobody,
+    // even from a referral cookie written by hand.
+    if (!row || isSampleData(row.id)) return null;
+    return row;
   }
 
   return {

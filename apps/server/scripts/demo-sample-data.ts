@@ -1,7 +1,11 @@
 /*
  * Sample data for the demo tour (PRD 56): a finished headline test with
  * daily numbers on the home page, and an agent proposal waiting in
- * Admin → Agents. Both are labelled sample data in the admin panel.
+ * Admin → Agents. Both are labelled sample data in the admin panel. And
+ * (PRD 85) the demo account's organisation, Northwind Studio, with three
+ * teammates and the Pro plan, and its approved affiliate account with five
+ * months of visits, referred sign-ups, commissions and payouts, labelled on
+ * Team and Refer and earn.
  *
  * A dry run by default: it prints what it would insert and writes nothing.
  *
@@ -15,9 +19,14 @@
  * resets the pending proposal's clock. There's no need to: once applied,
  * the server does that daily, so the proposal never reads as expired.
  * DEMO_EMAIL must belong to a viewer, the same rule as the sign-in page's
- * demo login. Nothing here touches organisations, users or pages.
+ * demo login. The invoices, refund and plan go through billing's webhook
+ * code as sample events and the payouts through the affiliates service, so
+ * it reads the server's whole environment (run it where the server runs,
+ * or with its variables); it never calls Stripe or sends email. --remove
+ * deletes the sample organisations, people, affiliate account and events.
  */
 import { createDatabase } from "@repo/db";
+import { readEnvironment } from "../src/config/env.js";
 import {
   applySampleData,
   describeSampleData,
@@ -43,9 +52,16 @@ try {
     console.log(
       `Removed ${removed.experiments} sample experiment(s) (with their variants and assignments) and ${removed.proposals} sample proposal(s).`,
     );
+    console.log(
+      `Removed ${removed.affiliates} sample affiliate account(s) with ${removed.commissions} commission(s) and ${removed.payouts} payout(s), ${removed.organizations} organisation(s), ${removed.users} sample people and ${removed.events} sample billing event(s).`,
+    );
   } else {
     if (!demoEmail) throw new Error("Set DEMO_EMAIL to the demo login");
-    const plan = await planSampleData(db, { demoEmail, pageSlug });
+    const plan = await planSampleData(db, {
+      demoEmail,
+      pageSlug,
+      env: readEnvironment(),
+    });
     console.log(describeSampleData(plan));
     console.log("");
     if (!apply) {
@@ -55,6 +71,10 @@ try {
       const { inserted } = result;
       console.log(
         `Inserted ${inserted.experiments} experiment, ${inserted.variants} variants, ${inserted.assignments} assignments and ${inserted.proposals} proposal.`,
+      );
+      const { affiliate } = result;
+      console.log(
+        `Inserted ${affiliate.organizations} organisation(s), ${affiliate.users} people, ${affiliate.members} membership(s), ${affiliate.visits} day/tag visit counts, ${affiliate.signups} sign-up(s) and ${affiliate.referrals} referral(s); billing applied ${affiliate.events} sample event(s), which earned ${affiliate.commissions} commission(s); ${affiliate.payouts} payout(s) recorded.`,
       );
       if (result.refreshedProposal)
         console.log(

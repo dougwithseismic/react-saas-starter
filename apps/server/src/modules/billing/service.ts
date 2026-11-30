@@ -4,6 +4,7 @@ import {
   entitlementsFor,
   isPaymentFailing,
   isPerSeat,
+  isSampleData,
   type PaidPlanId,
   paidPlanIdSchema,
   paidPlanIds,
@@ -195,6 +196,15 @@ export function createBilling(
     if (!id) return [];
     return stripeCall(() => stripeGateway.invoicePromotionCodes(id));
   }
+  // The demo seed's organisation (PRD 85) has a sample customer that Stripe
+  // has never heard of, so nothing sends it there.
+  function refuseSample(customer: string | null) {
+    if (isSampleData(customer))
+      throw new HTTPException(409, {
+        message:
+          "This is the demo's sample organisation, so it has no billing account to change.",
+      });
+  }
   async function customerId(organizationId: string) {
     const [row] = await db
       .select({ id: schema.billingCustomers.stripeCustomerId })
@@ -276,6 +286,7 @@ export function createBilling(
           message: seatCheckoutMessage(plan, quantity),
         });
       let customer = await customerId(organizationId);
+      refuseSample(customer);
       if (!customer) {
         const created = await stripeCall(() =>
           stripeGateway.createCustomer({
@@ -318,6 +329,7 @@ export function createBilling(
         throw new HTTPException(409, {
           message: "There is no billing account yet. Choose a plan first.",
         });
+      refuseSample(customer);
       return stripeCall(() =>
         stripeGateway.createPortal({
           customerId: customer,
@@ -329,7 +341,8 @@ export function createBilling(
       const stripeGateway = live();
       await manager(organizationId, userId);
       const customer = await customerId(organizationId);
-      if (!customer) return [];
+      // The demo seed's sample customer has no invoices at Stripe (PRD 85).
+      if (!customer || isSampleData(customer)) return [];
       return stripeCall(() => stripeGateway.listInvoices(customer));
     },
     async receiveWebhook(payload: string, signature: string) {

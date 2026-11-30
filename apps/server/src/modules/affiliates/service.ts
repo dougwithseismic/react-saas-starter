@@ -19,6 +19,7 @@ import {
   decimalAmount,
   type FlagAction,
   growthDays,
+  isSampleData,
   type JoinQuery,
   monthBounds,
   type NotificationSettings,
@@ -808,6 +809,9 @@ export function createAffiliates(
     },
     cookieHeader: string | undefined,
   ) {
+    // The demo seed's affiliate (PRD 85) is made up: its link counts nothing
+    // and refers nobody.
+    if (isSampleData(target.affiliateId)) return null;
     const existing = referralCode(cookieHeader);
     const [, keep] = await Promise.all([
       referrals.countVisit(target.affiliateId, target.tag),

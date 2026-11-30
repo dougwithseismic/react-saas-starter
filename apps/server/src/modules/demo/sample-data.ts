@@ -1,10 +1,10 @@
 /*
  * Sample data for the demo tour (PRD 56): one finished headline test with
  * daily numbers on an existing page, and one agent proposal waiting for
- * approval. Experiments, pages and proposals belong to the site, not to an
- * organisation, so nothing here reads or writes organisation rows. Every row
- * has a fixed id from `sampleTour` (prefix `sample_`), which makes a second
- * run insert nothing and lets the screens label it.
+ * approval. Since PRD 85 it also gives the demo account an organisation and
+ * an approved affiliate account with its history (see sample-affiliate.ts).
+ * Every row has a fixed id from `sampleTour` or starting `sample_`, which
+ * makes a second run insert nothing and lets the screens label it.
  *
  * The numbers come from a seeded generator, so a dry run prints exactly what
  * an apply would write. Run it with apps/server/scripts/demo-sample-data.ts.
@@ -20,6 +20,15 @@ import {
   sitePartSlugs,
 } from "@repo/contracts";
 import { and, type Database, eq, inArray, schema, sql } from "@repo/db";
+import type { Environment } from "../../config/env.js";
+import {
+  applySampleAffiliate,
+  describeSampleAffiliate,
+  planSampleAffiliate,
+  removeSampleAffiliate,
+  type SampleAffiliatePlan,
+  type SampleAffiliateResult,
+} from "./sample-affiliate.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
 const minuteMs = 60 * 1000;
@@ -34,6 +43,7 @@ const headline = "Launch your SaaS this week, not next quarter";
 const rates = { a: 0.031, b: 0.04 } as const;
 
 export class SampleDataError extends Error {}
+const sampleDataError = (message: string) => new SampleDataError(message);
 
 export type SampleDataOptions = {
   /** DEMO_EMAIL: the shared read-only account the sign-in page offers. */
@@ -41,6 +51,8 @@ export type SampleDataOptions = {
   /** The page the test ran on; the home page unless given. */
   pageSlug?: string;
   now?: Date;
+  /** For billing's webhook code and the affiliates service (PRD 85). */
+  env: Environment;
 };
 
 type ExperimentRow = typeof schema.experiments.$inferInsert;
@@ -55,6 +67,8 @@ export type SampleDataPlan = {
   variants: VariantRow[];
   assignments: AssignmentRow[];
   proposal: ProposalRow;
+  /** The demo organisation and affiliate account (PRD 85). */
+  affiliate: SampleAffiliatePlan;
   /** What is already stored under the sample ids. */
   existing: {
     experiment: boolean;
@@ -304,6 +318,16 @@ export async function planSampleData(
     .from(schema.agentToolProposals)
     .where(eq(schema.agentToolProposals.id, sampleTour.proposalId));
 
+  const affiliate = await planSampleAffiliate(
+    db,
+    {
+      demoUser: { id: demoUser.id, email: demoUser.email },
+      now,
+      env: options.env,
+    },
+    sampleDataError,
+  );
+
   return {
     demoUser: { id: demoUser.id, email: demoUser.email },
     page: { id: page.id, slug: page.slug, title: page.title },
@@ -311,6 +335,7 @@ export async function planSampleData(
     variants,
     assignments: sampleAssignments(firstDay),
     proposal,
+    affiliate,
     existing: {
       experiment: Boolean(storedExperiment),
       variants: storedVariants?.count ?? 0,
@@ -329,18 +354,22 @@ export type SampleDataResult = {
   };
   /** The pending proposal's clock was reset so it doesn't read as expired. */
   refreshedProposal: boolean;
+  /** The demo organisation and affiliate account (PRD 85). */
+  affiliate: SampleAffiliateResult;
 };
 
 /**
  * Writes the plan. Every insert skips a row whose id is already stored, so
  * a second run inserts nothing. A pending sample proposal gets a fresh
  * created time instead, because proposals read as expired after 7 days.
+ * The organisation and affiliate account follow, through billing's webhook
+ * code and the affiliates service, each step skipping what is stored.
  */
 export async function applySampleData(
   db: Database,
   plan: SampleDataPlan,
 ): Promise<SampleDataResult> {
-  return db.transaction(async (tx) => {
+  const tour = await db.transaction(async (tx) => {
     const experiments = await tx
       .insert(schema.experiments)
       .values(plan.experiment)
@@ -378,6 +407,12 @@ export async function applySampleData(
       refreshedProposal,
     };
   });
+  const affiliate = await applySampleAffiliate(
+    db,
+    plan.affiliate,
+    sampleDataError,
+  );
+  return { ...tour, affiliate };
 }
 
 /**
@@ -463,7 +498,12 @@ export async function removeSampleData(db: Database) {
       .delete(schema.agentToolProposals)
       .where(inArray(schema.agentToolProposals.id, [sampleTour.proposalId]))
       .returning({ id: schema.agentToolProposals.id });
-    return { experiments: experiments.length, proposals: proposals.length };
+    const affiliate = await removeSampleAffiliate(tx);
+    return {
+      experiments: experiments.length,
+      proposals: proposals.length,
+      ...affiliate,
+    };
   });
 }
 
@@ -508,6 +548,8 @@ export function describeSampleData(plan: SampleDataPlan) {
     "Already stored:",
     `  experiment: ${plan.existing.experiment ? "yes" : "no"}, variants: ${plan.existing.variants}, assignments: ${plan.existing.assignments}`,
     `  proposal: ${plan.existing.proposal ? `${plan.existing.proposal.status}, created ${plan.existing.proposal.createdAt.toISOString()}` : "no"}`,
+    "",
+    describeSampleAffiliate(plan.affiliate),
   ];
   return lines.join("\n");
 }

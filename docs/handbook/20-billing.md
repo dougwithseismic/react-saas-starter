@@ -260,6 +260,9 @@ admins of the active organisation a failed-payment banner on other pages.
 - Only the per-seat price's item, and a flat price's item going back to one seat, are ever
   resized. Never call Stripe inside a transaction or while holding a lock.
 - Only owners and admins of an organisation change its billing; check it on the server.
+- A Stripe customer id starting `sample_` is the demo seed's (PRD 85; see the admin panel page)
+  and Stripe has never seen it: invoices come back empty and checkout and the portal are refused
+  (409). Keep any new call that takes a customer id behind the same check.
 
 ## Check it
 

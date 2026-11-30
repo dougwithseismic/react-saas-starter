@@ -22,6 +22,7 @@ export {
   ne,
   not,
   notInArray,
+  notLike,
   or,
   sql,
   sum,

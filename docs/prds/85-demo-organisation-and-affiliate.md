@@ -32,4 +32,36 @@ referred sign-ups, commissions in each state and past payouts.
 
 ## Implementation Notes
 
-(after shipping)
+Built inline on `autopilot/85-demo-org-affiliate`, no migration.
+
+- `apps/server/src/modules/demo/sample-affiliate.ts` plans and applies Northwind Studio (the demo
+  account as owner, three sample teammates, and Pro from a sample
+  `customer.subscription.created` event where a Pro price is set; production has billing
+  switched off, so there it has no plan) and the approved affiliate `sample_demo_affiliate` (code `northwind-demo`). The plan
+  builds 7,876 visits over 151 days (seeded generator, newsletter spikes on Tuesdays, YouTube
+  steady, untagged small), 18 sign-ups, 12 referred organisations and 30 `invoice.paid` events
+  for 10 paying customers ($1,777.45), plus one full refund. Applying runs the subscription,
+  invoices and refund in date order through `applyStripeEvent` with the affiliates hooks on a
+  set-back clock, so the commission listener writes them; any warning or error it logs fails
+  the run. Payouts go through `recordPayout` at the 5th of the next month, skipping months
+  under the minimum. At the default terms that is 10 pending, 7 approved, 12 paid and 1
+  reversed commission, and payouts for 2026-09 and 2026-10 ($62.80 each).
+- Reruns: the plan anchors every date to the stored organisation's `createdAt` + 160 days, so a
+  later run plans identical rows; inserts skip stored ids, billing skips recorded event ids, and
+  payouts skip months already paid. Planning refuses, before the tour's rows are written, when
+  the demo account already has a different affiliate account, when stored sample rows belong to
+  another account or the sample affiliate was closed, when a real organisation, person,
+  affiliate code or short link uses a sample slug, email or `northwind-demo`, or when there is
+  no default group. After applying, fewer commissions than planned (billing records an event
+  even when its listener failed) fails the run with "Run --remove, then --apply".
+- Guards: billing returns no invoices for a `sample_` customer and refuses checkout and the
+  portal (409); the affiliates `visit()` counts nothing and sets no cookie for a `sample_`
+  affiliate, `liveAffiliate` ignores it (so a hand-written referral cookie credits nobody), and
+  coupon codes can't be created for it. Labels on Team, Refer and earn, and Admin → Users, Organisations and Affiliates.
+- `apps/server/scripts/demo-sample-data.ts` now reads the server's environment (for the Pro
+  price) and prints the affiliate counts; `--remove` takes the sample organisations, people,
+  affiliate account, its commissions and payouts, and the sample billing events.
+- Tests: `demo-sample-affiliate.test.ts` (dry run, states, payouts, overview and dashboard,
+  inert link, a hand-written cookie credits nobody, Stripe never called, idempotent rerun,
+  remove and re-apply);
+  `demo-sample-data.test.ts` updated for the combined seed.

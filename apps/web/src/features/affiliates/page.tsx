@@ -5,12 +5,14 @@ import {
   affiliateApplicationSchema,
   affiliateOverviewSchema,
   type Commission,
+  isSampleData,
   type NotificationSettings,
   notificationSettingsSchema,
   type PayoutMethod,
   type PublicProgram,
   payoutMethods,
   payoutSettingsSchema,
+  sampleDataCopy,
 } from "@repo/contracts";
 import { Button, Feedback, Panel } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -151,6 +153,9 @@ export default function AffiliatePage() {
         }
         notice={notice}
       />
+      {isSampleData(overview.data?.affiliate?.id) && (
+        <p className="feedback">{sampleDataCopy.affiliate}</p>
+      )}
       {overview.isPending ? (
         <Loading />
       ) : overview.error ? (

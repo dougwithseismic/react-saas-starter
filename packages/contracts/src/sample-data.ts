@@ -12,6 +12,9 @@ export const sampleTour = {
   controlVariantId: "sample_tour_headline_a",
   variantId: "sample_tour_headline_b",
   proposalId: "sample_tour_agent_proposal",
+  // PRD 85: the demo account's organisation and its affiliate account.
+  organizationId: "sample_demo_org",
+  affiliateId: "sample_demo_affiliate",
 } as const;
 
 /** True for a row the sample-data seed wrote. */
@@ -25,6 +28,10 @@ export const sampleDataCopy = {
     "Sample data: the demo seed made these numbers up to show how a finished test reads. They are not real visitors.",
   proposal:
     "Sample data: the demo seed wrote this proposal to show what your agent's look like. In your copy, Approve runs the tool as you.",
+  organization:
+    "Sample data: the demo seed made this organisation and its teammates up to show what a team looks like. They can't sign in.",
+  affiliate:
+    "Sample data: the demo seed made up these visits, sign-ups, commissions and payouts to show a working affiliate account. Nobody is paid, and visits through this link aren't counted.",
   refused:
     "This is sample data for the demo tour, so it can't be approved, declined or shown to visitors. Delete it, or remove it with the sample-data script.",
 } as const;

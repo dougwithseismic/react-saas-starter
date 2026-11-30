@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sampleTour, starterPageContent } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
+import { readEnvironment } from "../../src/config/env.js";
 import { createAgentTools } from "../../src/modules/agent-tools/service.js";
 import type { AgentToolServices } from "../../src/modules/agent-tools/tools.js";
 import {
@@ -46,9 +47,9 @@ test("the sample-data seed is idempotent and touches nothing else", {
         experiments: string;
         proposals: string;
       }>(sql`select
-      (select count(*) from organization) as organisations,
-      (select count(*) from member) as members,
-      (select count(*) from "user") as users,
+      (select count(*) from organization where id not like 'sample\\_%') as organisations,
+      (select count(*) from member where id not like 'sample\\_%') as members,
+      (select count(*) from "user" where id not like 'sample\\_%') as users,
       (select count(*) from pages) as pages,
       (select count(*) from experiments where id not like 'sample\\_%') as experiments,
       (select count(*) from agent_tool_proposals where id not like 'sample\\_%') as proposals`)
@@ -119,6 +120,16 @@ test("the sample-data seed is idempotent and touches nothing else", {
       demoEmail: `${ids.demo.toUpperCase()}@example.com`,
       pageSlug: slug,
       now,
+      env: readEnvironment({
+        DATABASE_URL: process.env.TEST_DATABASE_URL,
+        BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+        BETTER_AUTH_URL: "http://localhost:4300",
+        APP_ORIGIN: "http://localhost:4300",
+        NODE_ENV: "test",
+        LOG_LEVEL: "silent",
+        STRIPE_PRICE_PRO: "price_sample_pro",
+        STRIPE_PRICE_TEAM: "price_sample_team",
+      }),
     };
 
     // Only the read-only demo account, and only a page that exists.
@@ -188,8 +199,23 @@ test("the sample-data seed is idempotent and touches nothing else", {
     });
     assert.equal(second.refreshedProposal, true);
     assert.deepEqual(await sampleRows(), written);
+    // The organisation and affiliate history count back from the first
+    // apply, so a later run adds nothing there either (PRD 85).
+    assert.ok(first.affiliate.commissions > 0);
+    assert.deepEqual(second.affiliate, {
+      users: 0,
+      organizations: 0,
+      members: 0,
+      visits: 0,
+      signups: 0,
+      referrals: 0,
+      events: 0,
+      commissions: 0,
+      payouts: 0,
+    });
 
-    // Organisations, members, users, pages and real tests are untouched.
+    // Organisations, members, users, pages and real tests are untouched:
+    // the sample's own rows all have `sample_` ids.
     assert.deepEqual(await counts(), before);
     const [page] = await db
       .select()
@@ -245,10 +271,10 @@ test("the sample-data seed is idempotent and touches nothing else", {
     );
 
     // --remove takes it all away.
-    assert.deepEqual(await removeSampleData(db), {
-      experiments: 1,
-      proposals: 1,
-    });
+    const removed = await removeSampleData(db);
+    assert.equal(removed.experiments, 1);
+    assert.equal(removed.proposals, 1);
+    assert.equal(removed.affiliates, 1);
     assert.deepEqual(await sampleRows(), {
       experiments: 0,
       variants: 0,
