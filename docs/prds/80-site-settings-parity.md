@@ -23,7 +23,7 @@ inventory found.
 
 ## Parts
 
-The PRD ships in four parts, each live on its own:
+The PRD ships in five parts, each live on its own:
 
 - **Part A: moving a site over.** Custom code (site-wide head and body end, plus each page's own
   head code) and a redirects manager (add, edit, wildcards, 301 or 302, CSV import, hit counts).
@@ -31,9 +31,14 @@ The PRD ships in four parts, each live on its own:
   or its analytics and chat tags.
 - **Part B: page settings.** Per-page share image (from the media library) and "Show in search
   engines", and the site's favicon and app icon.
-- **Part C: gates.** Password-protected pages and the cookie consent banner: both hold content
-  back until the visitor does something, and both need a cookie the server reads.
-- **Part D: the rest.** Custom response headers and fixed-path files, site search (a Search block
+- **Part C: password-protected pages.** One password per page, asked for in the site's own look;
+  a signed cookie the server reads lets the visitor back in; protected pages are kept out of
+  search engines, the sitemap and `llms.txt`.
+- **Part D: cookie consent.** The banner (off, notice, or opt-in, where analytics and custom code
+  wait for consent), region-aware when the country is known. Split from part C on 2026-11-30:
+  both need a cookie the server reads, but consent also touches analytics, experiments and
+  custom code, so each ships on its own.
+- **Part E: the rest.** Custom response headers and fixed-path files, site search (a Search block
   and ⌘K, with each page's include-in-search toggle), and page folders and templates in the
   pages panel.
 
@@ -151,4 +156,4 @@ no `shareImage` or `noindex` (none set), `/pricing` has no `data-site-icon` link
 the sitemap lists 72 addresses, and the demo viewer sees the Icons card (favicon, app icon) in
 Site settings and "Search and sharing" with "Show in search engines" in the editor.
 
-Open: parts C and D.
+Open: parts C, D and E.
