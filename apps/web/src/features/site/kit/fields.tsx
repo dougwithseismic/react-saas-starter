@@ -53,6 +53,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { CodeCount } from "../../../components/code-count";
 import { formsOptions } from "../../forms/api";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
@@ -61,8 +62,31 @@ import { getPath, markdownFieldId, setPath } from "./editable";
 import { featureIconOptions } from "./glyph";
 import { MediaContext } from "./media";
 
+/** Text as typed into a field: what to store, or why it's refused. */
+type FieldParse = (text: string) => { value: string } | { error: string };
+
 export type Field =
-  | { type: "text"; key: string; label: string; multiline?: boolean }
+  | {
+      type: "text";
+      key: string;
+      label: string;
+      multiline?: boolean;
+      placeholder?: string;
+      /** Checks and tidies what's typed (an embed's link); refused text isn't saved. */
+      parse?: FieldParse;
+    }
+  /**
+   * Code kept as typed (an HTML embed's), counted against `max`; what
+   * `validate` refuses isn't saved.
+   */
+  | {
+      type: "code";
+      key: string;
+      label: string;
+      max: number;
+      validate?: (code: string) => string | null;
+      hint?: string;
+    }
   /** A Markdown body, in its own panel section; the canvas renders it live. */
   | { type: "markdown"; key: string; label: string }
   /** { label, href } */
@@ -78,8 +102,17 @@ export type Field =
       options: [value: string, label: string][];
     }
   | { type: "number"; key: string; label: string; min?: number; max?: number }
-  /** fallback: what an unset value means (the toggle shows it). */
-  | { type: "toggle"; key: string; label: string; fallback?: boolean }
+  /**
+   * fallback: what an unset value means (the toggle shows it). labels: the
+   * words for on and off, "Show" and "Hide" unless given.
+   */
+  | {
+      type: "toggle";
+      key: string;
+      label: string;
+      fallback?: boolean;
+      labels?: [on: string, off: string];
+    }
   | { type: "icon"; key: string; label: string }
   /** A form from Admin → Forms, by id. */
   | { type: "form"; key: string; label: string }
@@ -205,12 +238,14 @@ function TextField({
   label,
   multiline,
   placeholder,
+  parse,
 }: {
   path: string;
   label: string;
   multiline?: boolean;
   /** Shown while empty, such as the library's alt text an image falls back to. */
   placeholder?: string;
+  parse?: FieldParse;
 }) {
   const id = useId();
   const [value, setValue] = usePath<string>(path);
@@ -225,7 +260,18 @@ function TextField({
           value={value ?? ""}
           multiline={multiline}
           placeholder={placeholder}
-          onCommit={(next) => setValue(next, 0)}
+          validate={
+            parse
+              ? (text) => {
+                  const result = parse(text);
+                  return "error" in result ? result.error : null;
+                }
+              : undefined
+          }
+          onCommit={(next) => {
+            const result = parse?.(next);
+            setValue(result && "value" in result ? result.value : next, 0);
+          }}
         />
         {hasPlanTokens(value ?? "") && (
           <p className="text-[11px] text-(--fr-text-muted)">
@@ -335,6 +381,61 @@ function MarkdownField({ path, label }: { path: string; label: string }) {
         />
       </FormField>
     </PanelSection>
+  );
+}
+
+/**
+ * Code kept exactly as typed, saved when the box loses focus, with its
+ * length against `max`. What `validate` refuses (too long for the server,
+ * say) shows under it as it's typed and isn't saved.
+ */
+function CodeField({
+  path,
+  label,
+  max,
+  validate,
+  hint,
+}: {
+  path: string;
+  label: string;
+  max: number;
+  validate?: (code: string) => string | null;
+  hint?: string;
+}) {
+  const id = useId();
+  const [value, setValue] = usePath<string>(path);
+  const [draft, setDraft] = useState(value ?? "");
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (document.activeElement !== box.current) setDraft(value ?? "");
+  }, [value]);
+  const error = validate?.(draft) ?? null;
+  return (
+    <FormField
+      className="px-2.5 pb-1"
+      label={label}
+      htmlFor={id}
+      labelAction={<CodeCount value={draft} max={max} />}
+      hint={hint}
+      error={error ?? undefined}
+    >
+      <Textarea
+        ref={box}
+        id={id}
+        rows={10}
+        value={draft}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        aria-invalid={error ? true : undefined}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={(event) => {
+          const text = event.target.value;
+          if (!validate?.(text) && text !== (value ?? "")) setValue(text, 0);
+        }}
+        className="min-h-40 font-mono text-[12px] leading-[1.6]"
+      />
+    </FormField>
   );
 }
 
@@ -624,10 +725,12 @@ function ToggleField({
   path,
   label,
   fallback = false,
+  labels = ["Show", "Hide"],
 }: {
   path: string;
   label: string;
   fallback?: boolean;
+  labels?: [on: string, off: string];
 }) {
   const [stored, setValue] = usePath<boolean>(path);
   const value = stored ?? fallback;
@@ -640,10 +743,10 @@ function ToggleField({
         onValueChange={(next) => next && setValue(next === "on", 0)}
       >
         <SegmentedItem value="on" className="text-[11px]">
-          Show
+          {labels[0]}
         </SegmentedItem>
         <SegmentedItem value="off" className="text-[11px]">
-          Hide
+          {labels[1]}
         </SegmentedItem>
       </Segmented>
     </PropertyRow>
@@ -745,12 +848,16 @@ function ListField({
   );
 }
 
-function IconButton({
+/** A small square button with an icon, named by `label`. */
+export function IconButton({
   label,
+  title,
   onClick,
   children,
 }: {
   label: string;
+  /** A tooltip, when the icon alone may not say enough. */
+  title?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -758,6 +865,7 @@ function IconButton({
     <button
       type="button"
       aria-label={label}
+      title={title}
       onClick={onClick}
       className="flex size-6 items-center justify-center rounded-md text-(--fr-text-muted) hover:bg-input hover:text-foreground"
     >
@@ -779,6 +887,19 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 path={path}
                 label={field.label}
                 multiline={field.multiline}
+                placeholder={field.placeholder}
+                parse={field.parse}
+              />
+            );
+          case "code":
+            return (
+              <CodeField
+                key={path}
+                path={path}
+                label={field.label}
+                max={field.max}
+                validate={field.validate}
+                hint={field.hint}
               />
             );
           case "markdown":
@@ -827,6 +948,7 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 path={path}
                 label={field.label}
                 fallback={field.fallback}
+                labels={field.labels}
               />
             );
           case "icon":

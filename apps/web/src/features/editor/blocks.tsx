@@ -4,7 +4,6 @@
  * editable tree of primitives; the rest arrive as whole blocks with the
  * template's content.
  */
-import { Element } from "@craftjs/core";
 import {
   type BlockSpec,
   expand,
@@ -12,29 +11,12 @@ import {
   siteBlockNames,
   sitePartBlockNames,
 } from "@repo/contracts";
-import type { ElementType, ReactElement } from "react";
+import type { ReactElement } from "react";
 import { SplitTest } from "../experiments/split-test";
 import { templateProps } from "../site/registry";
+import { itemSpec } from "./items";
 import { resolver } from "./panels";
-
-/** A template spec as the element tree Craft parses into nodes. */
-export function specElement(spec: BlockSpec, key?: number): ReactElement {
-  const Component = resolver[spec.block] as unknown as ElementType;
-  const custom = spec.name ? { displayName: spec.name } : undefined;
-  return (
-    <Element
-      key={key}
-      is={Component}
-      canvas={spec.children !== undefined}
-      custom={custom}
-      {...(spec.props ?? {})}
-    >
-      {spec.children?.length
-        ? spec.children.map((child, index) => specElement(child, index))
-        : undefined}
-    </Element>
-  );
-}
+import { specElement } from "./spec-element";
 
 const text = (value: string, preset: string, tag: string): BlockSpec => ({
   block: "Text",
@@ -123,6 +105,49 @@ const basics: Record<string, () => BlockSpec> = {
     block: "Spacer",
     props: { style: { desktop: { height: 40 } } },
   }),
+  // Embeds and containers that take turns (PRD 79). An embed starts empty:
+  // the editor shows where to paste, visitors see nothing until it's set.
+  VideoEmbed: () => ({
+    block: "VideoEmbed",
+    props: { url: "", ratio: "16 / 9", title: "" },
+  }),
+  MapEmbed: () => ({
+    block: "MapEmbed",
+    props: { place: "", zoom: 14, ratio: "16 / 9", title: "" },
+  }),
+  HtmlEmbed: () => ({
+    block: "HtmlEmbed",
+    props: { html: "", height: 360, title: "" },
+  }),
+  Tabs: () => ({
+    block: "Tabs",
+    props: { look: "pills" },
+    children: ["Overview", "Features", "Pricing"].map((label, index) =>
+      itemSpec("Tabs", index, label),
+    ),
+  }),
+  Accordion: () => ({
+    block: "Accordion",
+    props: { look: "cards", multiple: false, first: true },
+    children: [
+      "What does it cost?",
+      "Can I cancel any time?",
+      "Do you offer support?",
+    ].map((label, index) => itemSpec("Accordion", index, label)),
+  }),
+  Slideshow: () => ({
+    block: "Slideshow",
+    props: {
+      label: "",
+      perView: 1,
+      autoplay: false,
+      interval: 5,
+      loop: true,
+      arrows: true,
+      dots: true,
+    },
+    children: [0, 1, 2].map((index) => itemSpec("Slideshow", index)),
+  }),
 };
 
 /**
@@ -138,7 +163,7 @@ export const insertables: Record<string, () => ReactElement> = {
   ...Object.fromEntries(
     Object.entries(basics).map(([name, make]) => [
       name,
-      () => specElement(make()),
+      () => specElement(make(), resolver),
     ]),
   ),
   ...Object.fromEntries(
@@ -150,6 +175,7 @@ export const insertables: Record<string, () => ReactElement> = {
             block: name as SiteBlockName,
             props: templateProps(name as SiteBlockName),
           }),
+          resolver,
         ),
     ]),
   ),
@@ -183,14 +209,16 @@ export function imageElement(
       },
     },
   };
-  if (!ownSection) return specElement(image);
+  if (!ownSection) return specElement(image, resolver);
   const section = basics.Section?.() as BlockSpec;
-  return specElement({ ...section, children: [image] });
+  return specElement({ ...section, children: [image] }, resolver);
 }
 
 export const insertGroups: [string, string[]][] = [
   ["Layout", ["Section", "Stack", "Row", "Grid", "Spacer", "Divider"]],
   ["Basic", ["Heading", "Text", "Button", "Image", "Icon"]],
+  ["Interactive", ["Tabs", "Accordion", "Slideshow"]],
+  ["Embeds", ["VideoEmbed", "MapEmbed", "HtmlEmbed"]],
   ["Sections", siteInsertables],
   ["Testing", ["SplitTest"]],
 ];

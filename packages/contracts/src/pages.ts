@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { mediaManifestSchema } from "./media.js";
 import { imageAddressSchema, publicSiteSchema } from "./seo.js";
@@ -34,7 +35,10 @@ export const pageComponentNames = [
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
-/** `markdown` props (the Article block's body) hold a whole post. */
+/**
+ * `markdown` props (the Article block's body) hold a whole post; `html` props
+ * (an HTML embed's code) hold up to `embedLimits.html`.
+ */
 export const pageLimits = {
   nodes: 1500,
   string: 10_000,
@@ -64,7 +68,12 @@ function propIssues(value: unknown, key: string, depth = 0): Issue[] {
   if (depth > 8) return value === undefined || value === null ? [] : ["unsafe"];
   if (typeof value === "string") {
     const issues: Issue[] = [];
-    const max = key === "markdown" ? pageLimits.markdown : pageLimits.string;
+    const max =
+      key === "markdown"
+        ? pageLimits.markdown
+        : key === "html"
+          ? embedLimits.html
+          : pageLimits.string;
     if (value.length > max) issues.push("long");
     if (urlProps.has(key) && !isSafeUrl(value)) issues.push("unsafe");
     return issues;
@@ -167,6 +176,8 @@ export const pageContentSchema = z
           code: "custom",
           message: `Element ${id} has an unsupported ${layout[0]}`,
         });
+      const embed = embedIssue(node.type.resolvedName, node.props);
+      if (embed) ctx.addIssue({ code: "custom", message: embed });
       const issues = new Set(propIssues(node.props, ""));
       if (issues.has("long"))
         ctx.addIssue({ code: "custom", message: "A text is too long" });

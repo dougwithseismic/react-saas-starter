@@ -1,17 +1,24 @@
 import {
+  CodeXml,
   Columns3,
   Frame,
+  GalleryHorizontalEnd,
   Grid3x3,
   Heading as HeadingIcon,
   Image,
   LayoutTemplate,
+  ListCollapse,
   type LucideIcon,
+  MapPin,
   Minus,
   MoveVertical,
+  PanelsTopLeft,
   PanelTop,
   RectangleHorizontal,
   Rows3,
   Shapes,
+  Square,
+  SquarePlay,
   Type,
 } from "lucide-react";
 
@@ -28,6 +35,13 @@ export const blockIcons: Record<string, LucideIcon> = {
   Icon: Shapes,
   Spacer: MoveVertical,
   Divider: Minus,
+  VideoEmbed: SquarePlay,
+  MapEmbed: MapPin,
+  HtmlEmbed: CodeXml,
+  Tabs: PanelsTopLeft,
+  Accordion: ListCollapse,
+  Slideshow: GalleryHorizontalEnd,
+  Item: Square,
 };
 
 /** A block's icon by its type; site section blocks share one. */

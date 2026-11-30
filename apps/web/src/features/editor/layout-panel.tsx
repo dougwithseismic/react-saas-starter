@@ -5,18 +5,26 @@
  * resets it. Site tokens (colours, the type scale, the gutter, the section
  * rhythm) are presets; any other value can be typed.
  */
-import { useNode } from "@craftjs/core";
+import { useEditor, useNode } from "@craftjs/core";
 import {
   type Breakpoint,
   breakpointMax,
   effectiveStyle,
+  embedErrors,
+  embedLimits,
+  embedRatios,
+  type ItemContainerName,
+  isItemContainer,
   isSafeStyleValue,
+  itemNames,
+  mapInput,
   motionTypes,
   primitiveTags,
   type StyleKey,
   type Styles,
   type StyleValue,
   typePresets,
+  videoInput,
 } from "@repo/contracts";
 import {
   cn,
@@ -50,6 +58,7 @@ import {
 } from "react";
 import { type Field, Fields } from "../site/kit/fields";
 import { iconNames } from "../site/primitives";
+import { ItemsSection } from "./items";
 
 /** The breakpoint the canvas shows, which the Style panel edits. */
 export const BreakpointContext = createContext<Breakpoint>("desktop");
@@ -750,6 +759,167 @@ function contentFields(name: string, hasImage: boolean): Field[] {
         },
         { type: "toggle", key: "hoverZoom", label: "Zoom on hover" },
         { type: "toggle", key: "eager", label: "Load first" },
+        {
+          type: "toggle",
+          key: "lightbox",
+          label: "Full screen",
+          labels: ["On click", "Off"],
+        },
+      ];
+    // PRD 79's embeds and the containers that take turns.
+    case "VideoEmbed":
+      return [
+        {
+          type: "text",
+          key: "url",
+          label: "Video",
+          placeholder: "YouTube, Vimeo or Loom link",
+          parse: videoInput,
+        },
+        {
+          type: "text",
+          key: "title",
+          label: "Title",
+          placeholder: "Names the play button",
+        },
+        { type: "choice", key: "ratio", label: "Shape", options: ratioOptions },
+        { type: "image", key: "poster", label: "Poster", optional: true },
+      ];
+    case "MapEmbed":
+      return [
+        {
+          type: "text",
+          key: "place",
+          label: "Place",
+          placeholder: "Address, place or embed link",
+          parse: mapInput,
+        },
+        {
+          type: "number",
+          key: "zoom",
+          label: "Zoom",
+          min: embedLimits.zoom.min,
+          max: embedLimits.zoom.max,
+        },
+        { type: "choice", key: "ratio", label: "Shape", options: ratioOptions },
+        {
+          type: "text",
+          key: "title",
+          label: "Title",
+          placeholder: "Map of the place",
+        },
+      ];
+    case "HtmlEmbed":
+      return [
+        {
+          type: "code",
+          key: "html",
+          label: "Embed code",
+          max: embedLimits.html,
+          validate: (code) =>
+            code.length > embedLimits.html ? embedErrors.html : null,
+          hint: "It runs in a sandbox on the live page, never on the canvas.",
+        },
+        {
+          type: "number",
+          key: "height",
+          label: "Height",
+          min: embedLimits.height.min,
+          max: embedLimits.height.max,
+        },
+        {
+          type: "toggle",
+          key: "fit",
+          label: "Fit content",
+          labels: ["On", "Off"],
+        },
+        {
+          type: "text",
+          key: "title",
+          label: "Title",
+          placeholder: "Embedded content",
+        },
+      ];
+    case "Tabs":
+      return [
+        {
+          type: "text",
+          key: "label",
+          label: "Name",
+          placeholder: "For screen readers",
+        },
+        {
+          type: "choice",
+          key: "look",
+          label: "Look",
+          options: [
+            ["pills", "Pills"],
+            ["line", "Line"],
+          ],
+        },
+      ];
+    case "Accordion":
+      return [
+        {
+          type: "choice",
+          key: "look",
+          label: "Look",
+          options: [
+            ["cards", "Cards"],
+            ["lines", "Lines"],
+          ],
+        },
+        {
+          type: "toggle",
+          key: "multiple",
+          label: "Open at once",
+          labels: ["Several", "One"],
+        },
+        {
+          type: "toggle",
+          key: "first",
+          label: "First answer",
+          fallback: true,
+          labels: ["Open", "Closed"],
+        },
+      ];
+    case "Slideshow":
+      return [
+        {
+          type: "text",
+          key: "label",
+          label: "Name",
+          placeholder: "For screen readers",
+        },
+        {
+          type: "number",
+          key: "perView",
+          label: "Per view",
+          min: embedLimits.perView.min,
+          max: embedLimits.perView.max,
+        },
+        {
+          type: "toggle",
+          key: "autoplay",
+          label: "Autoplay",
+          labels: ["On", "Off"],
+        },
+        {
+          type: "number",
+          key: "interval",
+          label: "Seconds",
+          min: embedLimits.interval.min,
+          max: embedLimits.interval.max,
+        },
+        {
+          type: "toggle",
+          key: "loop",
+          label: "Loop",
+          fallback: true,
+          labels: ["On", "Off"],
+        },
+        { type: "toggle", key: "arrows", label: "Arrows", fallback: true },
+        { type: "toggle", key: "dots", label: "Dots", fallback: true },
       ];
     case "Icon":
       return [
@@ -794,17 +964,64 @@ const naturalDisplay: Record<string, string> = {
   Grid: "grid",
   Button: "inline-flex",
   Icon: "flex",
+  Tabs: "flex",
+  Accordion: "flex",
+  Slideshow: "flex",
+  Item: "flex",
 };
+
+const ratioOptions: [string, string][] = embedRatios.map((ratio) => [
+  ratio,
+  ratio === "1 / 1" ? "Square" : ratio.replace(" / ", ":"),
+]);
+
+const panelTitles: Record<string, string> = {
+  VideoEmbed: "Video",
+  MapEmbed: "Map",
+  HtmlEmbed: "HTML embed",
+};
+
+/** An Item's own field: its words, named for what its container makes it. */
+function itemFields(container: ItemContainerName | null): Field[] {
+  if (container === "Slideshow")
+    return [
+      {
+        type: "text",
+        key: "label",
+        label: "Name",
+        placeholder: "Shows in Layers",
+      },
+    ];
+  return [
+    {
+      type: "text",
+      key: "label",
+      label: container ? itemNames[container] : "Label",
+    },
+  ];
+}
 
 /** The panel for a primitive: content, then styles for the shown breakpoint. */
 export function PrimitivePanel({ name }: { name: string }) {
   const breakpoint = useContext(BreakpointContext);
-  const box = name === "Section" || name === "Stack" || name === "Grid";
+  const box =
+    name === "Section" ||
+    name === "Stack" ||
+    name === "Grid" ||
+    name === "Item";
   const textual = name === "Text" || name === "Heading" || name === "Button";
-  const { hasImage } = useNode((node) => ({
+  const { hasImage, parent } = useNode((node) => ({
     hasImage: Boolean((node.data.props as { image?: unknown }).image),
+    parent: node.data.parent,
   }));
-  const content = contentFields(name, hasImage);
+  const { parentName } = useEditor((state) => ({
+    parentName: parent ? state.nodes[parent]?.data.name : undefined,
+  }));
+  const holder = isItemContainer(parentName) ? parentName : null;
+  const content =
+    name === "Item" ? itemFields(holder) : contentFields(name, hasImage);
+  const title =
+    name === "Item" && holder ? itemNames[holder] : (panelTitles[name] ?? name);
   return (
     <>
       <div
@@ -825,10 +1042,11 @@ export function PrimitivePanel({ name }: { name: string }) {
         </span>
       </div>
       {content.length > 0 && (
-        <PanelSection title={name}>
+        <PanelSection title={title}>
           <Fields fields={content} />
         </PanelSection>
       )}
+      {isItemContainer(name) && <ItemsSection container={name} />}
       <PanelSection title="Visibility">
         <VisibleRow />
         <VisibilityRow display={naturalDisplay[name] ?? "block"} />

@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+### Add videos, maps, tabs, FAQs and slideshows to any page (PRD 79, part A) · New
+- Paste a YouTube, Vimeo or Loom link and the page shows a poster with a play button. The
+  player only loads when a visitor presses play, so pages stay fast and private.
+- Show a map from an address, or paste your own embed code (a booking widget, a podcast player)
+  to run in a sealed frame that can't touch the rest of your site. When your cookie banner asks
+  first, maps and embeds wait for consent or a click on "Show map" or "Load content".
+- Organise content into tabs, an FAQ accordion or a slideshow with arrows, dots and swipe. Each
+  tab, answer and slide holds any blocks, and all of them work by keyboard and on phones.
+- Let visitors open an image full screen and move through the section's images with the arrows.
+- Try it: open a page in the editor, then Insert → Interactive or Embeds. Guide:
+  /docs/embeds-tabs-and-slideshows
+
 ### The header, footer and not-found page keep their addresses · Fixed
 - Their settings no longer show an Address field, and the site refuses to rename them or give
   their addresses to another page, so the header and footer can't disappear from the site by

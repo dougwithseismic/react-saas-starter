@@ -310,6 +310,10 @@ const settingKeys = new Set([
   "joined",
   "experimentId",
   "key",
+  // An HTML embed's code, a video's link and an embed's shape (PRD 79).
+  "html",
+  "url",
+  "ratio",
 ]);
 const notWords = /^(#|\/|https?:|mailto:|[a-z]+(-[a-z]+)*$|\d+(px|%|rem)?$)/;
 

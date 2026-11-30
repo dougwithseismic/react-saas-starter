@@ -55,6 +55,7 @@ export * from "./changelog.js";
 export * from "./consent.js";
 export * from "./countries.js";
 export * from "./docs.js";
+export * from "./embeds.js";
 export * from "./experiment-templates.js";
 export * from "./experiments.js";
 export * from "./form-destinations.js";
