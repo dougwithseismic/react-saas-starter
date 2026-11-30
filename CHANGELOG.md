@@ -2,6 +2,11 @@
 
 ## 2026-11-30
 
+### The site shows in Inter on every device · Fixed
+- The site's text now loads its own Inter font, so it looks the same for every visitor instead
+  of falling back to a wider system font on machines without Inter installed.
+- Try it: open the home page on Windows, Linux or a phone.
+
 ### "Unpublished changes" only shows when there's something to publish · Fixed
 - A page, translation or overlay saved without a real change, or changed and changed back, now
   reads as published instead of saying it has unpublished changes.

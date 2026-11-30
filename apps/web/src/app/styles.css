@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Inter, self-hosted: the site and the app name it first, and without it
+   visitors get their system's wider sans. */
+@import "@fontsource-variable/inter";
 @import "@repo/ui/styles.css";
 @source "../../../../packages/ui/src";
 
