@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -61,6 +61,17 @@ library's files with their alt text, the pages showing each and a 640 px preview
 fetch and look at (`missingAlt: true` for only the images without it); `set_media_alt` saves an
 image's alt text in the library, which every page showing the image uses unless that page set
 its own. See [Media library](media).
+
+`get_site_audit` (PRD 82, part B; no input, reads only) returns the latest finished site audit
+from Admin → Automations (`{ audit, running, failed }`): broken links (on the site and to other
+sites), links to other sites that couldn't be reached, missing alt text, missing or long
+descriptions and slow pages, grouped by page with each problem's block, plus the pages nobody
+has changed in a while. It returns at most 25 pages, 150 problems and 25 pages to
+refresh (`siteAuditExcerpt`); `more` and `pagesLeftOut` count the rest and the counts cover
+everything. It runs nothing (Run now and the schedule do) and returns `audit: null` before the
+first run. Its description points the agent at `get_page_text` and
+`propose_page_edit` to propose fixes, typos included, and `set_media_alt` for alt text, so every
+fix is a proposal an admin reviews. See [Automations](automations).
 
 Agents write the site's copy; the server never calls a model and needs no model key. These tools
 read and write it.

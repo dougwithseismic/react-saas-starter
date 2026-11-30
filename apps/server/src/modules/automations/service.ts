@@ -1,10 +1,13 @@
 /*
- * Automations (PRD 82, part A): the weekly report and the publish
- * notification, each sent to the channels an admin picked: email through
- * Loops, the Slack channel from Admin → Alerts, and one endpoint from Admin →
- * Integrations. Every run is logged with each channel's outcome. A tick
- * every minute sends the report when it's due (claimed in `job_runs`, so once
- * across servers) and reads new publishes from the audit log.
+ * Automations (PRD 82): the weekly report, the publish notification (part A)
+ * and the site audit (part B), each sent to the channels an admin picked:
+ * email through Loops, the Slack channel from Admin → Alerts, and one
+ * endpoint from Admin → Integrations. Every run is logged with each
+ * channel's outcome. A tick every minute sends the report and starts the
+ * audit when they're due (claimed in `job_runs`, so once across servers) and
+ * reads new publishes from the audit log. An audit in progress is a
+ * "running" row in `automation_runs`, one per recipe across servers, with its
+ * progress; it becomes the run when it ends.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -26,6 +29,14 @@ import {
   defaultAutomationChannels,
   defaultAutomationSchedule,
   type PublishedItem,
+  type SiteAudit,
+  type SiteAuditProgress,
+  type SiteAuditStart,
+  type SiteAuditState,
+  type SiteAuditSummary,
+  siteAuditLimits,
+  siteAuditProgressSchema,
+  siteAuditSchema,
   type WeeklyReport,
   webhookHeaders,
 } from "@repo/contracts";
@@ -36,6 +47,8 @@ import {
   desc,
   eq,
   inArray,
+  lt,
+  ne,
   schema,
   sql,
   type Transaction,
@@ -53,6 +66,15 @@ import type { BillingHooks } from "../billing/hooks.js";
 import type { AddressPolicy } from "../webhooks/address.js";
 import { sendWebhook, signatureHeader } from "../webhooks/send.js";
 import { maskWebhookUrl } from "../webhooks/service.js";
+import { SiteAuditTimeout, siteAudit } from "./audit.js";
+import {
+  auditHtml,
+  auditSlack,
+  auditSubject,
+  auditSummary,
+  auditText,
+} from "./audit-message.js";
+import { createLinkProbe, type LinkProbe } from "./links.js";
 import {
   publishBatchEnd,
   publishedBetween,
@@ -72,6 +94,12 @@ import {
 } from "./report.js";
 
 const weeklyJob = "automations.weekly-report";
+const auditJob = "automations.site-audit";
+/** Each scheduled recipe's claim in `job_runs`. */
+const scheduleJobs: Partial<Record<AutomationRecipe, string>> = {
+  "weekly-report": weeklyJob,
+  "site-audit": auditJob,
+};
 const cursorJob = "automations.publish-cursor";
 const hourMs = 60 * 60 * 1000;
 const dayMs = 24 * hourMs;
@@ -84,8 +112,20 @@ const settleMs = 5_000;
 const userAgent = "SaaS-Starter-Automations/1.0";
 
 const quiet = { warn() {}, info() {} };
+/** What a run that couldn't finish says, in the run log and on the page. */
+const auditFailed =
+  "The audit stopped before it finished, so nothing was sent. Run it again; if it keeps stopping, the server log says why.";
+const auditTimedOut = `The audit took longer than ${siteAuditLimits.timeLimitMinutes} minutes, so it stopped and nothing was sent. Run it again; if it keeps stopping, the server log says why.`;
+const auditAbandoned =
+  "The audit stopped answering, perhaps because the server restarted, so nothing was sent. Run it again.";
+/** The run status of an audit in progress; never in the run log. */
+const running = "running";
+const minuteMs = 60_000;
 const clip = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
+/** An error's message for the server log, never shown to visitors. */
+const reasonOf = (error: unknown) =>
+  clip(error instanceof Error ? error.message : String(error), 300);
 
 type Row = typeof schema.automations.$inferSelect;
 type RunRow = typeof schema.automationRuns.$inferSelect;
@@ -94,6 +134,8 @@ type Settings = {
   enabledAt: Date | null;
   schedule: AutomationSchedule;
   channels: AutomationChannels;
+  /** The site audit's stale-content nudge, in days. */
+  staleDays: number;
   updatedAt: Date | null;
 };
 
@@ -130,6 +172,8 @@ export type AutomationsDeps = {
   /** The HTTP post to Slack and webhooks; replaced in tests. */
   post?: typeof sendWebhook;
   policy?: AddressPolicy;
+  /** The site audit's check of a link to another site; replaced in tests. */
+  probe?: LinkProbe;
   now?: () => Date;
   logger?: Pick<Logger, "warn" | "info">;
 };
@@ -143,6 +187,7 @@ export function createAutomations(
   const logger = deps.logger ?? quiet;
   const post = deps.post ?? sendWebhook;
   const policy = deps.policy ?? {};
+  const probe = deps.probe ?? createLinkProbe(policy);
   const sendEmail = deps.sendEmail ?? createEmailSender(env);
   const origin = env.APP_ORIGIN;
   /** The name from Admin → Site settings, or the product's. */
@@ -179,6 +224,7 @@ export function createAutomations(
               ...row.channels.webhook,
             },
           },
+          staleDays: row.options.staleDays ?? siteAuditLimits.staleDays,
           updatedAt: row.updatedAt,
         }
       : {
@@ -186,6 +232,7 @@ export function createAutomations(
           enabledAt: null,
           schedule: defaultAutomationSchedule,
           channels: defaultAutomationChannels,
+          staleDays: siteAuditLimits.staleDays,
           updatedAt: null,
         };
   }
@@ -201,7 +248,51 @@ export function createAutomations(
     return settingsOf(row);
   }
 
+  /** A saved audit, with defaults for fields added since it was saved. */
+  function auditIn(saved: unknown): SiteAudit | null {
+    const parsed = siteAuditSchema.safeParse(saved);
+    return parsed.success ? parsed.data : ((saved as SiteAudit) ?? null);
+  }
+
+  /** An audit's counts for the run log: its problems stay on the server. */
+  function auditOf(audit: SiteAudit | SiteAuditSummary): SiteAuditSummary {
+    const {
+      checkedAt,
+      staleDays,
+      checked,
+      counts,
+      externalLinks,
+      externalChecked,
+      externalSkipped,
+    } = audit;
+    return {
+      checkedAt,
+      staleDays,
+      checked,
+      counts,
+      externalLinks,
+      externalChecked,
+      externalSkipped,
+    };
+  }
+
+  /** A run's columns, the stored audit's problems left out: the run log shows counts. */
+  const runColumns = {
+    id: schema.automationRuns.id,
+    recipe: schema.automationRuns.recipe,
+    trigger: schema.automationRuns.trigger,
+    status: schema.automationRuns.status,
+    summary: schema.automationRuns.summary,
+    channels: schema.automationRuns.channels,
+    output: sql<
+      Record<string, unknown>
+    >`case when ${schema.automationRuns.output}->'audit' ? 'pages' then jsonb_set(${schema.automationRuns.output}, '{audit}', (${schema.automationRuns.output}->'audit') - 'pages' - 'stale') else ${schema.automationRuns.output} end`,
+    actorEmail: schema.automationRuns.actorEmail,
+    createdAt: schema.automationRuns.createdAt,
+  };
+
   function runDto(row: RunRow): AutomationRun {
+    const output = row.output as AutomationRun["output"];
     return {
       id: row.id,
       recipe: row.recipe as AutomationRecipe,
@@ -209,7 +300,9 @@ export function createAutomations(
       status: row.status as AutomationRun["status"],
       summary: row.summary,
       channels: row.channels,
-      output: row.output as AutomationRun["output"],
+      output: output.audit
+        ? { ...output, audit: auditOf(output.audit) }
+        : output,
       actorEmail: row.actorEmail,
       createdAt: row.createdAt.toISOString(),
     };
@@ -387,14 +480,52 @@ export function createAutomations(
         };
   }
 
-  /** Sends to every channel that's on, then logs the run. */
-  async function run(
+  /** Keeps each recipe's newest runs; older ones go. */
+  async function prune(recipe: AutomationRecipe) {
+    await db.execute(sql`
+      delete from automation_runs
+      where recipe = ${recipe} and id not in (
+        select id from automation_runs where recipe = ${recipe}
+        order by created_at desc, id desc
+        limit ${automationLimits.runsKept}
+      )`);
+  }
+
+  /** Logs a run, keeping each recipe's newest. */
+  async function saveRun(
+    recipe: AutomationRecipe,
+    trigger: AutomationTrigger,
+    status: AutomationRun["status"],
+    summary: string,
+    channels: AutomationChannelResult[],
+    output: Record<string, unknown>,
+    actorEmail: string | null,
+  ) {
+    const [row] = await db
+      .insert(schema.automationRuns)
+      .values({
+        id: `run_${randomUUID().replaceAll("-", "")}`,
+        recipe,
+        trigger,
+        status,
+        summary: clip(summary, 500),
+        channels,
+        output,
+        actorEmail,
+        createdAt: now(),
+      })
+      .returning();
+    await prune(recipe);
+    if (!row) throw new Error("The run wasn't saved");
+    return runDto(row);
+  }
+
+  /** Sends to every channel that's on: each one's outcome. */
+  async function send(
     recipe: AutomationRecipe,
     trigger: AutomationTrigger,
     settings: Settings,
     message: Message,
-    output: AutomationRun["output"],
-    actorEmail: string | null = null,
   ) {
     const { channels } = settings;
     const results = await Promise.all([
@@ -406,28 +537,6 @@ export function createAutomations(
       (result): result is AutomationChannelResult => result !== null,
     );
     const status = automationRunStatus(done);
-    const [row] = await db
-      .insert(schema.automationRuns)
-      .values({
-        id: `run_${randomUUID().replaceAll("-", "")}`,
-        recipe,
-        trigger,
-        status,
-        summary: clip(message.summary, 500),
-        channels: done,
-        output,
-        actorEmail,
-        createdAt: now(),
-      })
-      .returning();
-    // The newest runs of each recipe are kept; older ones go now.
-    await db.execute(sql`
-      delete from automation_runs
-      where recipe = ${recipe} and id not in (
-        select id from automation_runs where recipe = ${recipe}
-        order by created_at desc, id desc
-        limit ${automationLimits.runsKept}
-      )`);
     if (status === "failed" || status === "partial")
       logger.warn(
         {
@@ -439,8 +548,28 @@ export function createAutomations(
         },
         "An automation didn't send everywhere",
       );
-    if (!row) throw new Error("The run wasn't saved");
-    return runDto(row);
+    return { status, results: done };
+  }
+
+  /** Sends to every channel that's on, then logs the run. */
+  async function run(
+    recipe: AutomationRecipe,
+    trigger: AutomationTrigger,
+    settings: Settings,
+    message: Message,
+    output: Record<string, unknown>,
+    actorEmail: string | null = null,
+  ) {
+    const { status, results } = await send(recipe, trigger, settings, message);
+    return saveRun(
+      recipe,
+      trigger,
+      status,
+      message.summary,
+      results,
+      output,
+      actorEmail,
+    );
   }
 
   /* Recipes ------------------------------------------------------------- */
@@ -481,6 +610,226 @@ export function createAutomations(
     };
   }
 
+  function auditMessage(
+    audit: SiteAudit,
+    site: string,
+    test: boolean,
+  ): Message {
+    const url = link("/admin/automations?recipe=site-audit");
+    const options = { site, url, test };
+    const subject = auditSubject(audit, site, test);
+    return {
+      event: "automation.site_audit",
+      title: subject,
+      summary: auditSummary(audit),
+      email: {
+        subject,
+        body: auditText(audit, options),
+        html: auditHtml(audit, options),
+        url,
+      },
+      slack: auditSlack(audit, options),
+      data: { ...(test ? { test: true } : {}), audit, url },
+    };
+  }
+
+  const auditRuns = schema.automationRuns;
+  const isAudit = eq(auditRuns.recipe, "site-audit");
+
+  /** Gives up audits still running past the limit: their server stopped. */
+  async function expireAudits(at = now()) {
+    const gaveUp = await db
+      .update(auditRuns)
+      .set({
+        status: "failed",
+        summary: "The audit couldn't finish",
+        output: { error: auditAbandoned },
+      })
+      .where(
+        and(
+          isAudit,
+          eq(auditRuns.status, running),
+          lt(
+            auditRuns.createdAt,
+            new Date(at.getTime() - siteAuditLimits.staleRunMinutes * minuteMs),
+          ),
+        ),
+      )
+      .returning({ id: auditRuns.id });
+    for (const row of gaveUp)
+      logger.warn({ runId: row.id }, "A site audit stopped answering");
+  }
+
+  /** Ends the running row as the run: what it found and sent, or why it stopped. */
+  async function endAudit(
+    runId: string,
+    end: {
+      status: AutomationRun["status"];
+      summary: string;
+      channels: AutomationChannelResult[];
+      output: Record<string, unknown>;
+    },
+  ) {
+    const [row] = await db
+      .update(auditRuns)
+      .set({ ...end, summary: clip(end.summary, 500), createdAt: now() })
+      .where(and(eq(auditRuns.id, runId), eq(auditRuns.status, running)))
+      .returning();
+    if (row?.output.audit) {
+      // Only the newest audit keeps its problems; older runs keep counts.
+      await db.execute(sql`
+        update automation_runs
+        set output = jsonb_set(output, '{audit}', (output->'audit') - 'pages' - 'stale')
+        where recipe = 'site-audit' and id <> ${runId}
+          and output->'audit' ? 'pages'`);
+    }
+    await prune("site-audit");
+    if (row) return runDto(row);
+    // Given up while it ran (it took far too long): the row says so.
+    const [current] = await db
+      .select()
+      .from(auditRuns)
+      .where(eq(auditRuns.id, runId));
+    if (!current) throw new Error("The run wasn't saved");
+    return runDto(current);
+  }
+
+  /** Reads the site, sends what it found and ends the running row. */
+  async function finishAudit(
+    runId: string,
+    progress: SiteAuditProgress,
+  ): Promise<AutomationRun> {
+    const trigger = progress.trigger;
+    let written = performance.now();
+    const settings = await load("site-audit");
+    let audit: SiteAudit;
+    try {
+      audit = await siteAudit(db, {
+        origin,
+        now: now(),
+        staleDays: settings.staleDays,
+        timeLimitMs: siteAuditLimits.timeLimitMinutes * minuteMs,
+        probe,
+        async onProgress(checked, total, links) {
+          // At most once a second, and as each stage starts and ends: the
+          // pages, then the links to other sites.
+          const first = checked === 0 || (links && !progress.links);
+          const last = links
+            ? links.checked === links.total
+            : checked === total;
+          progress.checked = checked;
+          progress.total = total;
+          if (links) progress.links = links;
+          const at = performance.now();
+          if (!first && !last && at - written < 1000) return;
+          written = at;
+          await db
+            .update(auditRuns)
+            .set({ output: { progress } })
+            .where(and(eq(auditRuns.id, runId), eq(auditRuns.status, running)));
+        },
+        onPageError(page, error) {
+          logger.warn(
+            { ...page, pageId: page.id, reason: reasonOf(error) },
+            "The site audit couldn't check a page",
+          );
+        },
+      });
+    } catch (error) {
+      logger.warn(
+        {
+          errorName: error instanceof Error ? error.name : "Error",
+          reason: reasonOf(error),
+        },
+        "The site audit couldn't finish",
+      );
+      return endAudit(runId, {
+        status: "failed",
+        summary: "The audit couldn't finish",
+        channels: [],
+        output: {
+          error:
+            error instanceof SiteAuditTimeout ? auditTimedOut : auditFailed,
+        },
+      });
+    }
+    const message = auditMessage(audit, await siteName(), trigger === "test");
+    const { status, results } = await send(
+      "site-audit",
+      trigger,
+      settings,
+      message,
+    );
+    return endAudit(runId, {
+      status,
+      summary: message.summary,
+      channels: results,
+      output: { audit },
+    });
+  }
+
+  /** The audit this server is running, once it has the running row. */
+  let auditing: Promise<AutomationRun | null> | null = null;
+
+  /**
+   * Starts the site audit unless one is running on any server: the
+   * "running" row is unique per recipe, so only one start wins. Resolves
+   * once it has started (true) or found one running (false); the audit goes
+   * on in the background, and a failure is saved as a failed run.
+   */
+  async function startAuditRun(
+    trigger: AutomationTrigger,
+    actorEmail: string | null = null,
+  ) {
+    if (auditing) return false;
+    await expireAudits();
+    const progress: SiteAuditProgress = {
+      startedAt: now().toISOString(),
+      checked: 0,
+      total: 0,
+      startedBy: actorEmail,
+      trigger,
+    };
+    const runId = `run_${randomUUID().replaceAll("-", "")}`;
+    const [claimed] = await db
+      .insert(auditRuns)
+      .values({
+        id: runId,
+        recipe: "site-audit",
+        trigger,
+        status: running,
+        summary: "Running",
+        channels: [],
+        output: { progress },
+        actorEmail,
+        createdAt: now(),
+      })
+      .onConflictDoNothing()
+      .returning({ id: auditRuns.id });
+    if (!claimed) return false;
+    auditing = finishAudit(runId, progress)
+      .catch(async (error) => {
+        logger.warn(
+          {
+            errorName: error instanceof Error ? error.name : "Error",
+            reason: reasonOf(error),
+          },
+          "The site audit's run wasn't saved",
+        );
+        await endAudit(runId, {
+          status: "failed",
+          summary: "The audit couldn't finish",
+          channels: [],
+          output: { error: auditFailed },
+        }).catch(() => null);
+        return null;
+      })
+      .finally(() => {
+        auditing = null;
+      });
+    return true;
+  }
+
   async function sendReport(
     trigger: AutomationTrigger,
     settings: Settings,
@@ -500,11 +849,11 @@ export function createAutomations(
     );
   }
 
-  /** Claims this week's report, or says it isn't due or another run has it. */
-  async function claimWeek(at: Date, due: Date) {
+  /** Claims this week's run, or says it isn't due or another run has it. */
+  async function claimWeek(job: string, at: Date, due: Date) {
     const rows = await db
       .insert(schema.jobRuns)
-      .values({ name: weeklyJob, lastRunAt: at })
+      .values({ name: job, lastRunAt: at })
       .onConflictDoUpdate({
         target: schema.jobRuns.name,
         set: { lastRunAt: at },
@@ -521,11 +870,31 @@ export function createAutomations(
     if (
       due < settings.enabledAt ||
       at.getTime() - due.getTime() > graceMs ||
-      !(await claimWeek(at, due))
+      !(await claimWeek(weeklyJob, at, due))
     )
       return "not-due" as const;
     await sendReport("schedule", settings);
     return "sent" as const;
+  }
+
+  /**
+   * The site audit on its schedule, claimed the way the report is. Only its
+   * start is awaited: the tick goes on to the report and publishes.
+   */
+  async function scheduledAudit(at: Date) {
+    const settings = await load("site-audit");
+    if (!settings.enabled || !settings.enabledAt) return "off" as const;
+    const due = lastDue(settings.schedule, at);
+    if (
+      due < settings.enabledAt ||
+      at.getTime() - due.getTime() > graceMs ||
+      !(await claimWeek(auditJob, at, due))
+    )
+      return "not-due" as const;
+    // One already running (a Run now) stands in for this week's.
+    return (await startAuditRun("schedule"))
+      ? ("started" as const)
+      : ("running" as const);
   }
 
   /**
@@ -624,27 +993,29 @@ export function createAutomations(
 
   const automations = {
     async list(): Promise<AutomationList> {
-      const [rows, lastRuns, options, [weekly]] = await Promise.all([
+      const [rows, lastRuns, options, claims] = await Promise.all([
         db.select().from(schema.automations),
         db
-          .selectDistinctOn([schema.automationRuns.recipe])
+          .selectDistinctOn([schema.automationRuns.recipe], runColumns)
           .from(schema.automationRuns)
+          .where(ne(schema.automationRuns.status, running))
           .orderBy(
             schema.automationRuns.recipe,
             desc(schema.automationRuns.createdAt),
           ),
         adminOptions(),
         db
-          .select({ at: schema.jobRuns.lastRunAt })
+          .select({ name: schema.jobRuns.name, at: schema.jobRuns.lastRunAt })
           .from(schema.jobRuns)
-          .where(eq(schema.jobRuns.name, weeklyJob)),
+          .where(inArray(schema.jobRuns.name, [weeklyJob, auditJob])),
       ]);
       const at = now();
       // The next due time, skipping one that would come within four days of
-      // the last report (as after moving the day), as the tick does.
-      const nextRun = (schedule: AutomationSchedule) => {
+      // the last run (as after moving the day), as the tick does.
+      const nextRun = (id: AutomationRecipe, schedule: AutomationSchedule) => {
+        const last = claims.find((claim) => claim.name === scheduleJobs[id]);
         let next = lastDue(schedule, at).getTime() + 7 * dayMs;
-        if (weekly && next - weekly.at.getTime() <= minGapMs) next += 7 * dayMs;
+        if (last && next - last.at.getTime() <= minGapMs) next += 7 * dayMs;
         return new Date(next).toISOString();
       };
       return {
@@ -660,9 +1031,12 @@ export function createAutomations(
             trigger: recipe.trigger,
             enabled: settings.enabled,
             schedule: scheduled ? settings.schedule : null,
+            staleDays: id === "site-audit" ? settings.staleDays : null,
             channels: settings.channels,
             nextRunAt:
-              scheduled && settings.enabled ? nextRun(settings.schedule) : null,
+              scheduled && settings.enabled
+                ? nextRun(id, settings.schedule)
+                : null,
             lastRun: last ? runDto(last) : null,
             updatedAt: settings.updatedAt?.toISOString() ?? null,
           };
@@ -681,6 +1055,10 @@ export function createAutomations(
         throw new HTTPException(400, {
           message:
             "This automation runs when something happens, not on a schedule",
+        });
+      if (input.staleDays !== undefined && recipe !== "site-audit")
+        throw new HTTPException(400, {
+          message: "Only the site audit lists pages to refresh",
         });
       await db.transaction(async (tx) => {
         // One change at a time per automation: two quick edits from the page
@@ -742,6 +1120,10 @@ export function createAutomations(
           weekday: schedule.weekday,
           hour: schedule.hour,
           channels,
+          options:
+            recipe === "site-audit"
+              ? { staleDays: input.staleDays ?? current.staleDays }
+              : {},
           updatedBy: userId,
           updatedAt: at,
         };
@@ -761,6 +1143,12 @@ export function createAutomations(
       recipe: AutomationRecipe,
       actor: { id: string; email: string; name: string },
     ) {
+      // The audit has Run now instead, which answers before it finishes.
+      if (recipe === "site-audit")
+        throw new HTTPException(400, {
+          message:
+            "The site audit has no test send: use Run now, which runs it for real",
+        });
       const settings = await load(recipe);
       if (recipe === "weekly-report")
         return sendReport("test", settings, actor.email);
@@ -803,26 +1191,87 @@ export function createAutomations(
       recipe: AutomationRecipe,
       limit: number,
     ): Promise<AutomationRunList> {
+      const kept = and(
+        eq(schema.automationRuns.recipe, recipe),
+        ne(schema.automationRuns.status, running),
+      );
       const [rows, [total]] = await Promise.all([
         db
-          .select()
+          .select(runColumns)
           .from(schema.automationRuns)
-          .where(eq(schema.automationRuns.recipe, recipe))
+          .where(kept)
           .orderBy(
             desc(schema.automationRuns.createdAt),
             desc(schema.automationRuns.id),
           )
           .limit(limit),
-        db
-          .select({ n: count() })
-          .from(schema.automationRuns)
-          .where(eq(schema.automationRuns.recipe, recipe)),
+        db.select({ n: count() }).from(schema.automationRuns).where(kept),
       ]);
       return { runs: rows.map(runDto), total: total?.n ?? 0 };
     },
 
     /** This week's numbers, exactly as the report would send them now. */
     preview: () => weeklyReport(db, now()),
+
+    /**
+     * Starts the site audit for an admin's Run now and answers at once with
+     * its progress, or says one is already running and who started it; the
+     * page polls `latestAudit` until it's done.
+     */
+    async startAudit(actorEmail: string): Promise<SiteAuditStart> {
+      const started = await startAuditRun("manual", actorEmail);
+      return { ...(await automations.latestAudit()), alreadyRunning: !started };
+    },
+
+    /** Waits for the audit in progress on this server, if any (tests, shutdown). */
+    async auditSettled() {
+      await auditing;
+    },
+
+    /**
+     * The latest audit that finished, with its problems; the one running
+     * now on any server; and why the latest run stopped, when it did.
+     */
+    async latestAudit(): Promise<SiteAuditState> {
+      const newest = (where: ReturnType<typeof and>) =>
+        db
+          .select()
+          .from(auditRuns)
+          .where(and(isAudit, where))
+          .orderBy(desc(auditRuns.createdAt), desc(auditRuns.id))
+          .limit(1);
+      const ended = ne(auditRuns.status, running);
+      const [[current], [latest], [finished]] = await Promise.all([
+        newest(eq(auditRuns.status, running)),
+        newest(ended),
+        newest(and(ended, sql`${auditRuns.output}->'audit' ? 'pages'`)),
+      ]);
+      const progress = current
+        ? siteAuditProgressSchema.safeParse(current.output.progress)
+        : null;
+      const error = latest?.output.error;
+      return {
+        // Read through the schema, so a run saved before a field was added
+        // gets its default.
+        audit: finished ? auditIn(finished.output.audit) : null,
+        run: finished ? runDto(finished) : null,
+        running: current
+          ? progress?.success
+            ? progress.data
+            : {
+                startedAt: current.createdAt.toISOString(),
+                checked: 0,
+                total: 0,
+                startedBy: current.actorEmail,
+                trigger: current.trigger as AutomationTrigger,
+              }
+          : null,
+        failed:
+          latest && !latest.output.audit && typeof error === "string"
+            ? { at: latest.createdAt.toISOString(), message: error }
+            : null,
+      };
+    },
 
     /** Due reports and new publishes; the server calls this every minute. */
     async tick() {
@@ -833,6 +1282,8 @@ export function createAutomations(
         for (const [name, work] of [
           ["weekly report", () => scheduledReport(at)],
           ["publish notification", () => newPublishes(at)],
+          ["stale site audits", () => expireAudits(at)],
+          ["site audit", () => scheduledAudit(at)],
         ] as const)
           try {
             await work();
@@ -853,6 +1304,8 @@ export function createAutomations(
     /** For tests: run one part of the tick at a given time. */
     scheduledReport,
     newPublishes,
+    scheduledAudit,
+    expireAudits,
 
     /** Billing's listener: each paid invoice, once, for the report's revenue. */
     hooks: {

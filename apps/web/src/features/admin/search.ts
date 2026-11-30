@@ -11,6 +11,7 @@ import {
   mediaKinds,
   mediaLimits,
   monthSchema,
+  siteAuditGroupIds,
   variantKeySchema,
 } from "@repo/contracts";
 import { z } from "zod";
@@ -135,9 +136,14 @@ export const mediaSearch = adminListSearch.extend({
 });
 export type MediaSearch = z.infer<typeof mediaSearch>;
 
-// Admin → Automations (PRD 82): the recipe that's open.
+// Admin → Automations (PRD 82): the recipe that's open, and which of the
+// site audit's findings show (part B).
 export const automationsSearch = z.object({
   recipe: automationRecipeSchema.optional().catch(undefined),
+  issues: z
+    .enum([...siteAuditGroupIds, "stale"])
+    .optional()
+    .catch(undefined),
 });
 
 // Admin → Integrations (PRD 67): the endpoint whose deliveries are open.

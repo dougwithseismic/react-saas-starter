@@ -1,6 +1,6 @@
 ---
 title: Automations
-summary: Admin → Automations sends a weekly report and a note on every publish by email, to the Alerts Slack channel or to an Integrations webhook, claimed once across servers and logged run by run.
+summary: Admin → Automations sends a weekly report, a note on every publish and a weekly site audit (broken links, missing alt text, descriptions, slow pages, pages to refresh) by email, to the Alerts Slack channel or to an Integrations webhook, claimed once across servers and logged run by run.
 area: Product
 order: 38
 ---
@@ -8,13 +8,20 @@ order: 38
 ## What it does
 
 Admin → Automations (`/admin/automations`) holds ready-made recipes an admin turns on, points at
-channels and tests. Part A of PRD 82 ships two:
+channels and tests. Part A of PRD 82 ships the first two; part B the third:
 
 - **Weekly report**: on a chosen weekday and hour (UTC, Monday 08:00 by default), the last 7
   whole UTC days against the 7 before: visitors, the top 5 site pages, form answers, sign-ups
   and revenue, each with its change. The page previews the numbers it would send now.
 - **Publish notification**: who published which page, the header or the footer, with a link.
   Publishes in the same minute go as one message.
+- **Site audit**: on the same weekly schedule as the report (Monday 08:00 UTC by default), or
+  on **Run now**, reads every published page, translation, answer and site part and lists what
+  a visitor would trip over: broken links on the site and to other sites, in-page `#anchors`
+  that land nowhere, images without alt text, missing or too-long meta descriptions and slow
+  pages (real-user speed in [Analytics](analytics), PRD 69), plus the pages nobody has changed
+  in N days (180 by default, chosen on the recipe). Findings are grouped by page with a link
+  that opens the editor at the block; the channels get the counts and the worst pages.
 
 Each recipe sends to any of three channels, each switched on its own and remembering its
 choice while off:
@@ -25,7 +32,8 @@ choice while off:
 - **Webhook**: one endpoint from Admin → Integrations, signed with its own secret and the same
   headers as [Outbound webhooks](webhooks).
 
-Every run (scheduled, on an event, or a test) is logged with each channel's outcome.
+Every run (scheduled, on an event, a test, or the audit's Run now) is logged with each channel's
+outcome.
 
 ## How it works
 
@@ -77,28 +85,169 @@ or `automation.pages_published` (`data.published`), plus `test: true` on tests.
 
 **Tests.** "Send a test now" runs the recipe immediately on the channels that are on, whether
 the recipe is on or not, marked as a test. The publish test uses the latest real publish, or a
-sample page when there's none.
+sample page when there's none. The site audit has no test send: Run now is a real run, and
+`POST …/site-audit/test` answers 400.
+
+## The site audit
+
+**Running it.** A run in progress is an `automation_runs` row with status `running`, claimed with
+an insert the partial unique index `automation_runs_running_idx` (one per recipe) lets through
+once, so one audit runs at a time across every server. The row's `output.progress`
+(`SiteAuditProgress`: checked, total, who started it and how) is written at most once a second,
+so any server answers `GET …/site-audit/latest` with it; the row becomes the run when the audit
+ends. `POST /api/admin/automations/site-audit/run` (`startAudit`) starts it in the background and
+answers at once with `SiteAuditStart`: the state plus `alreadyRunning`, true when another admin,
+the schedule or another server got there first (the page says "Already running, started by …").
+The page polls `latest` every second while `running` is set and shows "Checking page X of Y" (then
+"Checking links to other sites: X of Y", from `progress.links`) and who started it; when the run ends it says "finished" only if a new result was saved, else it
+shows the failure. The tick only starts the scheduled audit (`scheduledAudit` answers `started`)
+and never waits for it. The schedule is the weekly report's model: the same `lastDue`, a day's
+grace and a `job_runs` claim (`automations.site-audit`) that never sends twice within four days.
+Run now (trigger `manual`) sends to the channels that are on even when the recipe is off, like a
+test.
+
+A run stops at `siteAuditLimits.timeLimitMinutes` (10); one that throws or runs out of time is
+saved as `failed` with `output.error` (a plain sentence; the error's name and message go to the
+server log) and nothing is sent. Each tick first runs `expireAudits`: a `running` row older than
+`siteAuditLimits.staleRunMinutes` (15), left by a server that restarted mid-run, is marked failed
+with "The audit stopped answering…". Running rows never show in the run log or the recipe's last
+run.
+
+**What it reads** (`modules/automations/audit.ts`, `siteAudit`): only published copies, with the
+automations module's own queries (the pages module is never called). It holds what each copy says
+about itself (title, description, noindex, password) for every page, and reads the blocks
+`siteAuditLimits.batch` (50) copies at a time, twice: first for the ids each address's anchors
+may land on, then for the checks, yielding to the server between batches. Translations are
+filtered in SQL to the offered languages and published copies.
+
+- *Subjects*: published pages with an address and their published translations in the site's
+  languages (`site_settings.languages`), the header, footer (and their translations, listed as
+  "Header · FR"), not-found page and live overlays, published answers (Markdown body and next
+  step) and their published translations in the offered languages (`answer_translations`, the
+  translation's own body; listed as "· FR", opening `/admin/answers/<id>/translations/<lang>`).
+- *The address set*: every published page and translation path, the answers, tools and public
+  docs sitemap sources (`pathsOf`, so `/docs/<slug>` lands only on a doc that exists),
+  `/design-system`, and redirects (site, page and answer redirects count as landing). Page
+  addresses match whatever the case; redirects match as the server does: case-sensitive, on the
+  decoded path without `?`/`#`, trailing slashes trimmed. App screens (`isSitePath`) and other
+  file addresses (`/robots.txt`) aren't checked.
+- *Links*: every `href` in a visible block (hidden blocks and what they hold are skipped) and
+  every link in Article Markdown and answers. A site path with no page is "goes nowhere"; one
+  whose page is a draft is "isn't published"; `#overlay-…` needs a live overlay, on this page or
+  another (`/pricing#overlay-newsletter` opens it over pricing); `#id` needs a
+  matching block id (anchor props, FAQ items, `answerOutline` headings in Article Markdown,
+  `main-content` and `top`) on the page or its header or footer; `/path#id` checks the other
+  page's ids. Full addresses on the site's own origin are treated as site paths;
+  `mailto:`/`tel:` are ignored.
+- *Anchors on shared parts*: a `#id` in the header, footer or an overlay is judged on every page
+  it's shown on. The header and footer show on each page in their language (the translation if
+  published, else the default; translated answers take the home page's language's copy only
+  when the home page has one). An overlay shows where its own trigger targets the page
+  (`overlayHasAutoTrigger` and `overlayShowsOn`) or a link on the page, its header or footer, or
+  another overlay there opens it, as the pages module carries them. The problem says on how many
+  ("2 of the 14 pages it's shown on, like /pricing") and, when some pages have the id, suggests
+  putting the page in the link (`/about#team`).
+- *How to fix an anchor*: anchor problems end with the fix as the editor offers it: a heading in
+  an Article block (`## Getting started` is `#getting-started`) or an FAQ list's Anchor id in
+  its Style panel; for answers, one of the answer's headings.
+- *Library files and referral links*, looked up together once every page is read:
+  `/media/<id>/…` needs a `media_assets` row with `visibility` public ("isn't in the media
+  library any more", "goes to a private file"); `/r/<key>` needs a live `affiliate_links` key of
+  an approved affiliate with a code, or an approved affiliate's own `code` (the redirect sends an
+  unknown key to the home page). Only the affiliate tables are read; the affiliates module isn't
+  called.
+- *Links to other sites* (`links.ts`), checked last: each address once per run (the fragment
+  dropped, `//host` read as https), the first `siteAuditLimits.externalLinks` (300), four at a
+  time (`externalAtOnce`). Each goes through the webhooks' address guard (`resolveTarget` with
+  `allowHttp`, so plain http on port 80 too): public addresses only, the connection pinned to
+  the address checked, redirects never followed. A HEAD, then a GET when HEAD isn't 2xx/3xx, the
+  body never read, no cookies, credentials or referrer sent, one 5-second deadline
+  (`externalTimeoutSeconds`) for DNS and both. 2xx and 3xx are fine; 404 and 410 are broken
+  links; anything else (another status, a timeout, a refused connection, a bad certificate, an
+  address that doesn't lead to a public site) is "Couldn't reach" (`unreachable-link`), counted
+  apart as it may be the other site's bad day. No check starts in the last 5 seconds of
+  the run's time limit. `externalChecked` and `externalSkipped` say how many were checked and left;
+  the card, the messages and `siteAuditSkippedText` say why ("a run checks the first 300").
+- *Images*: an image prop `{src, alt}` with empty alt, unless it's a library file
+  (`/media/<id>/…`, `mediaIdOf`) whose `media_assets.alt` isn't empty: the site shows that
+  (`kit/media.tsx`). The library's alt is read in one query after the pages. Markdown images
+  show only their own alt, so one without is flagged. Backgrounds on Section/Stack/Grid and video
+  posters are decorative and skipped.
+- *Descriptions*: pages and translations (not site parts, noindex pages, or pages behind a page
+  or folder password) with none, or over `siteAuditLimits.descriptionMax` (160).
+- *Slow pages*: `createSpeed(...).summary({ days: 28 })` (the top 100 paths); readings for paths
+  that read the same ("/Pricing/" and "/pricing") are merged, keeping the one with the most
+  samples per number. A page is slow when LCP, INP or CLS has a p75 in the "poor" band over at
+  least `vitalsLimits.minSamples` (50): one problem per page naming each poor number.
+- *Couldn't check*: a page whose published copy can't be read (a damaged snapshot) is listed with
+  an `unchecked-page` problem, the page id and error message go to the server log, and the rest
+  of the audit carries on.
+- *Pages to refresh*: published pages whose newest meaningful `page_versions` row (something
+  added, changed, removed, moved or a field changed; or the first or baseline version) is older
+  than `staleDays`, else their `published_at`. Oldest first, at most 100.
+
+Each problem carries its block (`id`, the Layers name, a few words of its text). "Open in editor"
+adds `?node=<id>` to the page editor's address (translations too: `?language=fr&node=…`): the
+editor selects the block, switches to the first breakpoint that shows it and its parents, and
+scrolls it to the middle once the canvas has settled (see [Site editor](site-editor)). Repeats
+of the same problem in the same block collapse. A run keeps at most 500 problems (50 per page); pages with none kept are
+counted in `pagesLeftOut`, and the counts always cover all of them.
+
+**Stored.** The full audit is the run's `output.audit`. When a run ends, older runs keep only the
+summary (`pages` and `stale` are stripped), so one full audit is stored. The run log and the
+recipe list read the summary only (counts, what was checked, external links checked and left) and `latestAudit()`
+serves the newest finished one, read through `siteAuditSchema` so a run saved before a field was
+added gets its default. `automations.options.staleDays` and the running index (migration
+`0061_site-audit`) are its schema.
+
+**Messages** (`audit-message.ts`): a subject with the count ("found 12 things to fix" or "all
+clear"), the five pages with the most problems (three each), five pages to refresh, the links to other
+sites left unchecked and why (when any were), and a link to `/admin/automations?recipe=site-audit`. In Slack, `*`, `_`, `~` and
+backticks in titles and problems are swapped for look-alikes so they can't break the bold, and
+each section is cut without splitting an `&amp;`. The webhook's `type` is
+`automation.site_audit` with `data.audit` (the full audit) and `data.url`.
+
+**Agents.** `get_site_audit` (admin, read-only, no input) returns `{ audit, running, failed }`,
+the audit cut by `siteAuditExcerpt` to `siteAuditLimits.agentPages` (25) pages,
+`agentIssues` (150) problems and `agentStale` (25) pages to refresh; `more` and `pagesLeftOut`
+count the rest.
+Its description tells an agent to fix problems through `get_page_text` and `propose_page_edit`
+(and `set_media_alt` for alt text), and to look for typos the same way. The server calls no
+model.
 
 ## Where it lives
 
 - `packages/contracts/src/automations.ts`: recipes, channels, limits, the report and publish
   shapes, formatting helpers and every DTO.
-- `packages/db/src/schema/automations.ts`: `automations`, `automation_runs`, `paid_invoices`
-  (migration `0056_automations`).
+- `packages/db/src/schema/automations.ts`: `automations` (with `options` for the audit's
+  `staleDays`), `automation_runs` (with the one-running-audit index), `paid_invoices`
+  (migrations `0056_automations`, `0061_site-audit`).
 - `apps/server/src/modules/automations/service.ts`: settings, channels, runs and pruning, the
   weekly claim, the publish cursor, tests and the billing listener.
 - `apps/server/src/modules/automations/report.ts`: the numbers and the report in text, HTML and
   Slack blocks.
 - `apps/server/src/modules/automations/publishes.ts`: publishes from the audit log and their
   messages.
+- `apps/server/src/modules/automations/audit.ts`: the site audit's reads and checks;
+  `links.ts`: the check of links to other sites (`createLinkProbe`, `probeAll`);
+  `audit-message.ts`: its email, Slack and text.
+- `apps/server/src/modules/webhooks/address.ts`: the address guard the link check shares
+  (`allowHttp` is the audit's).
 - `apps/server/src/modules/automations/routes.ts`: `GET /api/admin/automations`,
   `GET /api/admin/automations/weekly-report/preview`, `PATCH /api/admin/automations/{recipe}`,
-  `POST /api/admin/automations/{recipe}/test`, `GET /api/admin/automations/{recipe}/runs`, all
-  behind `requireAdmin`.
-- `apps/server/src/modules/audit/actions.ts`: `automation.updated` and `automation.test_sent`.
+  `POST /api/admin/automations/{recipe}/test`, `GET /api/admin/automations/{recipe}/runs`,
+  `GET /api/admin/automations/site-audit/latest`, `POST /api/admin/automations/site-audit/run`,
+  all behind `requireAdmin`.
+- `apps/server/src/modules/audit/actions.ts`: `automation.updated`, `automation.test_sent` and
+  `automation.audit_run`.
+- `apps/server/src/modules/agent-tools/tools.ts`: `get_site_audit`.
 - `apps/server/src/app.ts`, `routes/index.ts`, `index.ts`: wiring, the billing listener and the
   one-minute tick.
 - `apps/web/src/features/admin/automations.tsx`: the page; the open recipe is `?recipe=`.
+- `apps/web/src/features/admin/site-audit.tsx`: the audit's findings card (counts that filter by
+  `?issues=`, findings by page with "Open in editor" at the block, pages to refresh, progress and
+  who started it, the clean and failed states).
+- `apps/web/src/features/editor/search.ts` and `editor.tsx`: the editor's `?node=` (one effect).
 
 ## Change it
 
@@ -113,6 +262,17 @@ sample page when there's none.
 
 Webhook payload fields are a contract with other people's Zaps: add fields, never rename them.
 
+### Add a site audit check
+
+1. Add the kind to `siteAuditIssueKinds` and to a group in `siteAuditGroups` (or a new group with
+   its label and count) in the contracts.
+2. Find it in `check()` in `siteAudit` and `add(...)` it on its subject, with the block when
+   there is one, in a plain sentence that says what's wrong. Anything a page's copy needs is read
+   in `copiesOf`, a batch at a time: never load every copy at once.
+3. Never fetch a URL from the audit except through `links.ts`, which keeps every request behind
+   the address guard; tests pass a `probe` stub.
+4. Cover it in the integration test's seeded page.
+
 ## Rules
 
 - Never touch the pages module or the publish UI to detect publishes: read the audit log.
@@ -122,8 +282,12 @@ Webhook payload fields are a contract with other people's Zaps: add fields, neve
 - Never show the Alerts webhook or an endpoint's full URL: they're masked.
 - Admin routes check the role on the server; viewers read, writes need an admin and a passkey
   step-up, and both writes are audited.
-- No agent tools for automations yet.
-- Tests never call Slack, Loops or any URL: the service takes `sendEmail` and `post` stubs.
+- Agents read the audit (`get_site_audit`) and change nothing through it; fixes go through the
+  page tools' proposals. No server-side model calls.
+- The audit fetches only links to other sites, only through the address guard, HEAD or a GET
+  whose body is never read, with no cookies, at most 300 a run, four at a time.
+- Tests never call Slack, Loops or any URL: the service takes `sendEmail`, `post` and `probe`
+  stubs; `links.ts` is tested against a server on this machine.
 
 ## Check it
 
@@ -138,7 +302,31 @@ pnpm --filter @repo/web test:e2e tests/e2e/automations.spec.ts
   four days, skipped when a day late; each channel's payload and the webhook signature; a failed
   Slack post, failed email, missing channel, disabled endpoint and missing Loops recorded; the
   publish cursor (nothing old, a batch with repeats collapsed, the settling window, one send from
-  two servers); the audit entries; and pruning to 200.
+  two servers); the audit entries; and pruning to 200. The site audit: each broken link (nowhere,
+  a draft, a missing anchor on the page and on another page, a missing overlay opened from
+  another page, a redirect typed in the wrong case) and missing alt text listed with its page and
+  block (a library alt passes; missing both fails), long and missing descriptions (none needed
+  behind a password), one slow-page problem with each poor number from seeded vitals, a damaged
+  page listed as couldn't check, the header's French copy and its `#anchor` judged on the French
+  pages, overlays' anchors on the pages that open them, an answer's French copy, library files
+  (deleted, private), referral links (an approved code and short link pass; a suspended code and
+  an unknown one don't), `/docs/<slug>` and `/design-system`, the fix in each anchor problem,
+  links to other sites through a stub (a 404, a refused connection, one address typed three ways
+  checked once, the 300 cap with four at a time), a page to refresh past the chosen days, Run now
+  audited and logged, Run now during another server's run, a run given up after 15 minutes, the
+  test route refused, the Slack payload, viewers refused, the agent tool, the tick returning
+  while a scheduled audit is held at its links, and older runs stripped to their summary.
+  `tests/unit/site-audit-links.test.ts` checks `links.ts` against a local server (HEAD, GET after
+  a refused HEAD, 404/410, 500, a timeout, redirects not followed, no cookies, private and
+  unresolvable addresses never requested, concurrency and stopping);
+  `tests/unit/agent-tools.test.ts` covers the agent excerpt's limits and
+  `tests/unit/site-audit-message.test.ts` the Slack escaping.
 - `apps/web/tests/e2e/automations.spec.ts`: turning the report on, picking channels, the day, a
   test with a failed channel, the run log and its details, the recipe in the URL, "Show more", a
-  viewer's read-only view and the load error, on desktop and mobile with the API stubbed.
+  viewer's read-only view and the load error, on desktop and mobile with the API stubbed. The
+  site audit: Run now with progress and who started it, the counts filtering in the URL, each
+  finding's editor link (with `?node=`), the links-to-other-sites progress and the unchecked
+  note, the days for pages to refresh, "Open in editor" landing on a block hidden on desktop
+  (phone width, selected, in view), the clean state, a stopped run, Run now
+  during another admin's run ("Already running, started by …") ending in a failure with no
+  "finished", and a viewer without Run now.

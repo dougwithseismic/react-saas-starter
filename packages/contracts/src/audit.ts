@@ -104,9 +104,10 @@ export const auditActions = {
   "alerts.settings_updated": "Changed the admin alerts",
   "alerts.test_sent": "Sent a test alert",
   "alerts.delivery_retried": "Retried an alert",
-  // Automations (PRD 82, part A).
+  // Automations (PRD 82): part A, and part B's site audit Run now.
   "automation.updated": "Changed an automation",
   "automation.test_sent": "Sent a test automation",
+  "automation.audit_run": "Ran the site audit",
   // Outbound webhooks (PRD 67). The secret is never recorded.
   "webhook.created": "Added a webhook",
   "webhook.updated": "Edited a webhook",

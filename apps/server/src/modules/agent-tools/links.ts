@@ -60,6 +60,33 @@ export function renderedTargets(markdown: string) {
   return { links, images };
 }
 
+/**
+ * The images a piece of Markdown renders with their alt text (PRD 82, the
+ * site audit): inline images and image references resolved to their
+ * definition, as `renderedTargets` reads them.
+ */
+export function renderedImages(markdown: string) {
+  const tree = fromMarkdown(markdown, {
+    extensions: [gfm()],
+    mdastExtensions: [gfmFromMarkdown()],
+  });
+  const definitions = new Map<string, string>();
+  visit(tree as Nodes, "definition", (node) => {
+    const id = node.identifier.toLowerCase();
+    if (!definitions.has(id)) definitions.set(id, node.url);
+  });
+  const images: { url: string; alt: string }[] = [];
+  visit(tree as Nodes, (node) => {
+    if (node.type === "image")
+      images.push({ url: node.url, alt: node.alt ?? "" });
+    else if (node.type === "imageReference") {
+      const url = definitions.get(node.identifier.toLowerCase());
+      if (url !== undefined) images.push({ url, alt: node.alt ?? "" });
+    }
+  });
+  return images;
+}
+
 /** "/pricing/?a=1#b" → "/pricing": how a link is matched to a page. */
 function sitePath(path: string) {
   const bare = path.replace(/[?#].*$/, "");

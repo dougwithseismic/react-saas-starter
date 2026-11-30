@@ -507,8 +507,8 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/alerts/deliveries/{id}/retry",
     action: "alerts.delivery_retried",
   },
-  // Automations (PRD 82, part A): a recipe's switch, schedule and channels,
-  // and a test send.
+  // Automations (PRD 82): a recipe's switch, schedule and channels, a test
+  // send, and the site audit's Run now (part B).
   {
     method: "PATCH",
     path: "/api/admin/automations/{recipe}",
@@ -520,6 +520,12 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/automations/{recipe}/test",
     action: "automation.test_sent",
     target: { type: "automation", param: "recipe" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/automations/site-audit/run",
+    action: "automation.audit_run",
+    target: { type: "automation", fixed: "site-audit" },
   },
   // Outbound webhooks (PRD 67). Created and rolled secrets are only in the
   // response, which is never recorded.
