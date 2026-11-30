@@ -7,6 +7,8 @@ import {
   docPageSchema,
   docsIndexSchema,
   docsSearchSchema,
+  homeHeroBadges,
+  siteTemplate,
 } from "@repo/contracts";
 import {
   docsSource,
@@ -257,5 +259,23 @@ test("the repo's own docs all parse", async () => {
     assert.ok(parsed, `${file} is a doc`);
     assert.ok(parsed.summary, `${file} has a summary`);
     assert.doesNotMatch(source, /^\s*<[a-z]/m, `${file} has no HTML`);
+  }
+});
+
+test("the home hero's badges link to pages that exist", async () => {
+  const dir = findDocsFolder("public");
+  assert.ok(dir, "docs/public is in the repo");
+  const docs = new Set(
+    (await readdir(dir))
+      .filter((file) => file.endsWith(".md"))
+      .map((file) => file.replace(/^\d+-/, "").replace(/\.md$/, "")),
+  );
+  const pages = new Set(siteTemplate.map((page) => `/${page.slug}`));
+  for (const badge of homeHeroBadges) {
+    const doc = badge.href.match(/^\/docs\/([a-z0-9-]+)$/)?.[1];
+    assert.ok(
+      doc ? docs.has(doc) : pages.has(badge.href),
+      `${badge.label} links to ${badge.href}, which exists`,
+    );
   }
 });

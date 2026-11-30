@@ -2,27 +2,25 @@
  * The home hero, measured from the reference's marketplace home: the near-black
  * band under the floating header, three dashed half-rings behind a three-line
  * Tanker title (the middle line pink, with the brand mark on its end), a
- * search box that opens the answers library, four counters whose digits roll
+ * badge for each feature linking to its page, four counters whose digits roll
  * into place, and eight pastel circles holding the product's icons round the
  * rings.
  */
-import { useRouter } from "@tanstack/react-router";
-import { Search } from "lucide-react";
-import type { CSSProperties, FormEvent } from "react";
+import type { CSSProperties } from "react";
 import { toneField, toneOf } from "../../kit/brand";
-import { EText, useBlockProp, useEditing } from "../../kit/editable";
+import { EText, SiteLink } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
 import { FeatureIconView } from "../../kit/glyph";
 import { Block, defineBlock } from "../../kit/ui";
 import { RollNumber } from "./shared";
 
+type HeroBadge = { label?: string; href?: string; icon?: string };
+
 export type HomeHeroProps = {
   title?: string;
   accent?: string;
   titleEnd?: string;
-  placeholder?: string;
-  button?: string;
-  action?: string;
+  badges?: HeroBadge[];
   stats?: { value?: string; label?: string }[];
   orbit?: { icon?: string; tone?: string }[];
 };
@@ -43,62 +41,48 @@ function HeroMark() {
   );
 }
 
-/** The search box: a real GET form to the answers library (?q=). */
-function HeroSearch({ action }: { action: string }) {
-  const editing = useEditing();
-  const router = useRouter();
-  const [placeholder] = useBlockProp<string>("placeholder");
-  const [button] = useBlockProp<string>("button");
-  function submit(event: FormEvent<HTMLFormElement>) {
-    if (editing) {
-      event.preventDefault();
-      return;
-    }
-    if (!action.startsWith("/")) return;
-    event.preventDefault();
-    const q = String(new FormData(event.currentTarget).get("q") ?? "").trim();
-    router.navigate({
-      href: q ? `${action}?q=${encodeURIComponent(q)}` : action,
-    });
-  }
+const badgeTones = [
+  "pink",
+  "lemon",
+  "leaf",
+  "cyan",
+  "peach",
+  "sky",
+  "mint",
+  "lilac",
+] as const;
+
+/** The features, a badge each, linking to its page. */
+function HeroBadges({ badges }: { badges: HeroBadge[] }) {
+  if (!badges.length) return null;
   return (
-    <search className="home-hero-form-wrap">
-      <form
-        action={action}
-        method="get"
-        className="home-hero-form"
-        onSubmit={submit}
-      >
-        <label className="home-hero-field">
-          <span className="sr-only">{placeholder || "Search"}</span>
-          <Search aria-hidden="true" size={24} strokeWidth={1.5} />
-          <input
-            type="search"
-            name="q"
-            placeholder={placeholder}
-            autoComplete="off"
-            maxLength={200}
-            className="t-btn"
-            readOnly={editing}
-          />
-        </label>
-        <button type="submit" className="home-hero-btn t-btn">
-          {editing ? (
-            <EText path="button" placeholder="Search" />
-          ) : (
-            button || "Search"
-          )}
-        </button>
-      </form>
-    </search>
+    <nav
+      aria-label="Features"
+      className="home-hero-badges site-appear"
+      style={delay(0.2)}
+    >
+      <ul>
+        {badges.map((badge, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: badges sit by position
+          <li key={i}>
+            <SiteLink href={badge.href ?? ""} className="home-hero-badge">
+              <span
+                aria-hidden="true"
+                className="home-hero-badge-icon"
+                data-tone={badgeTones[i % badgeTones.length]}
+              >
+                <FeatureIconView name={badge.icon ?? "sparkles"} />
+              </span>
+              <EText path={`badges.${i}.label`} placeholder="Feature" />
+            </SiteLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
-function HomeHeroView({
-  action = "/answers",
-  stats = [],
-  orbit = [],
-}: HomeHeroProps) {
+function HomeHeroView({ badges = [], stats = [], orbit = [] }: HomeHeroProps) {
   return (
     <Block className="home-hero">
       <div className="site-wrap">
@@ -131,7 +115,7 @@ function HomeHeroView({
               </span>
               <EText path="titleEnd" className="home-hero-line" />
             </h1>
-            <HeroSearch action={action} />
+            <HeroBadges badges={badges} />
             <div className="home-hero-stats">
               {stats.slice(0, 4).map((_, i) => (
                 <div
@@ -164,9 +148,18 @@ const fields: Field[] = [
   { type: "text", key: "title", label: "First line" },
   { type: "text", key: "accent", label: "Pink line" },
   { type: "text", key: "titleEnd", label: "Last line" },
-  { type: "text", key: "placeholder", label: "Search placeholder" },
-  { type: "text", key: "button", label: "Search button" },
-  { type: "href", key: "action", label: "Search page" },
+  {
+    type: "list",
+    key: "badges",
+    label: "Badges",
+    title: "label",
+    fields: [
+      { type: "text", key: "label", label: "Label" },
+      { type: "href", key: "href", label: "Link" },
+      { type: "icon", key: "icon", label: "Icon" },
+    ],
+    make: () => ({ label: "New feature", href: "/features", icon: "sparkles" }),
+  },
   {
     type: "list",
     key: "stats",

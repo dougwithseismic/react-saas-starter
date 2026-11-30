@@ -70,65 +70,64 @@
     height: 31.25%;
     background: var(--off-white);
   }
-  /* The search: 550px, 8px in on #3e3c3d; the field takes three of four
-     columns. */
-  .home-hero-form-wrap {
+  /* The features, a badge each, centred in rows: a 32px pill on #3e3c3d
+     with the feature's icon in a pastel circle, lifting a pixel on hover. */
+  .home-hero-badges {
     width: 100%;
-    max-width: 550px;
+    max-width: 1040px;
     margin: 48px 0 var(--section-gap);
-    padding: 8px;
-    border-radius: 8px;
-    background: var(--faq);
   }
-  .home-hero-form {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .home-hero-badges ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .home-hero-field {
-    position: relative;
-    grid-column: span 3;
-    display: block;
-  }
-  .home-hero-field svg {
-    position: absolute;
-    top: 8px;
-    left: 12px;
-    color: var(--light-text);
-    pointer-events: none;
-  }
-  .site .home-hero-field input {
-    width: 100%;
-    height: 40px;
-    padding: 8px 12px 8px 48px;
-    border-radius: 8px;
-    background: var(--neutral);
+  .home-hero-badge {
+    display: inline-flex;
+    height: 36px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px 0 4px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--faq);
     color: var(--off-white);
-    outline: none;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      background-color 0.3s var(--ease-out-quad),
+      border-color 0.3s var(--ease-out-quad),
+      transform 0.3s var(--ease-out-quad);
   }
-  .home-hero-field input::placeholder {
-    color: var(--light-text);
-    opacity: 1;
+  .home-hero-badge:hover {
+    border-color: #5a5859;
+    background: #4a4849;
+    transform: translateY(-1px);
   }
-  .home-hero-field input::-webkit-search-cancel-button {
-    filter: invert(0.6);
+  .home-hero-badge:focus-visible {
+    outline: 2px solid var(--off-white);
+    outline-offset: 2px;
   }
-  .home-hero-field input:focus-visible {
-    box-shadow: 0 0 0 1px var(--light-text);
+  .home-hero-badge-icon {
+    display: flex;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: var(--neutral);
   }
-  .home-hero-btn {
-    height: 40px;
-    padding: 4px;
-    border: 1px solid var(--primary);
-    border-radius: 8px;
-    background: var(--primary);
-    color: var(--off-white);
-    cursor: pointer;
-    transition: background-color 0.4s var(--ease-out-quad);
-  }
-  .home-hero-btn:hover {
-    border-color: var(--primary-2);
-    background: var(--primary-2);
+  .home-hero-badge-icon svg {
+    width: 15px;
+    height: 15px;
   }
   /* Four counters across, section gap apart. */
   .home-hero-stats {
@@ -269,7 +268,7 @@
       width: 64px;
       height: 64px;
     }
-    .home-hero-form-wrap {
+    .home-hero-badges {
       margin-top: 56px;
     }
   }
@@ -279,7 +278,7 @@
       width: 80px;
       height: 80px;
     }
-    .home-hero-form-wrap {
+    .home-hero-badges {
       margin-top: 64px;
     }
   }
@@ -292,7 +291,7 @@
       width: 40px;
       height: 40px;
     }
-    .home-hero-form-wrap {
+    .home-hero-badges {
       margin-top: 40px;
     }
     .home-hero-stats {
@@ -323,12 +322,30 @@
       width: 32px;
       height: 32px;
     }
-    .home-hero-form-wrap {
+    /* Rows wrapped at a fixed width (three for the template's badges) that
+       scroll sideways, edge to edge, fading at the ends. */
+    .home-hero-badges {
+      width: calc(100% + 2 * var(--gutter));
       margin-top: 32px;
+      margin-inline: calc(-1 * var(--gutter));
+      overflow-x: auto;
+      padding-block: 2px;
+      scrollbar-width: none;
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--gutter),
+        #000 calc(100% - 32px),
+        transparent
+      );
     }
-    .home-hero-form {
-      display: flex;
-      flex-direction: column;
+    .home-hero-badges::-webkit-scrollbar {
+      display: none;
+    }
+    .home-hero-badges ul {
+      width: 1560px;
+      justify-content: flex-start;
+      padding-inline: var(--gutter);
     }
     .home-hero-stats {
       row-gap: 32px;
@@ -338,7 +355,7 @@
     }
   }
   @container page (max-width: 479.98px) {
-    .home-hero-form-wrap {
+    .home-hero-badges {
       margin-top: 24px;
     }
     .home-hero-stats {

@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+import { homeHeroBadges, siteTemplate, templateContent } from "@repo/contracts";
+
+// The home hero's feature badges, from the template. The API is stubbed.
+const now = "2026-11-30T10:00:00.000Z";
+const stored = (slug: string) => {
+  const page = siteTemplate.find((entry) => entry.slug === slug);
+  if (!page) throw new Error(`No template page ${slug}`);
+  return {
+    slug: page.slug,
+    title: page.title,
+    description: page.description,
+    content: templateContent(page),
+    publishedAt: now,
+  };
+};
+
+test("the home hero links a badge to each feature's page", async ({
+  page,
+  isMobile,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) => {
+      const path = new URL(route.request().url()).searchParams.get("path");
+      return route.fulfill({
+        json: {
+          page: stored(path === "/" ? "home" : "features/billing"),
+          header: stored("site-header"),
+          footer: null,
+          experiments: [],
+          personalised: false,
+        },
+      });
+    },
+  );
+  await page.goto("/");
+
+  const badges = page.getByRole("navigation", { name: "Features" });
+  await expect(badges.getByRole("link")).toHaveCount(homeHeroBadges.length);
+  for (const badge of homeHeroBadges)
+    await expect(
+      badges.getByRole("link", { name: badge.label }),
+    ).toHaveAttribute("href", badge.href);
+  await expect(page.locator(".home-hero").getByRole("searchbox")).toHaveCount(
+    0,
+  );
+
+  const height = await badges.evaluate(
+    (el) => el.getBoundingClientRect().height,
+  );
+  if (isMobile) {
+    // Three rows that scroll sideways, rather than a tall stack.
+    expect(height).toBeLessThan(140);
+    expect(await badges.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+      true,
+    );
+  } else {
+    expect(height).toBeLessThan(180);
+  }
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: test.info().outputPath("home-hero.png") });
+
+  await badges.getByRole("link", { name: "Stripe billing" }).click();
+  await expect(page).toHaveURL(/\/features\/billing$/);
+  expect(errors).toEqual([]);
+});
