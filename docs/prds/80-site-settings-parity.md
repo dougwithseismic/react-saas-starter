@@ -197,3 +197,8 @@ Branch `autopilot/80c-page-passwords`, migration `0049_page-passwords` (`pages.p
 - "At once" is per server: another instance's rendered-HTML cache (60 s) and a browser's cached
   `/api/pages` (60 s) can hold the open page briefly after a password is set, as with
   unpublishing.
+
+Production (2026-11-30): live as 0dcb75a (PR #63); 50 migrations applied and `pages.password_hash`
+exists. `/api/pages` answers 200, `POST /api/pages/unlock` on a page with no password answers 400
+with "That password isn't right", and the editor's password strings ship in the editor chunk. No
+page in production has a password yet.

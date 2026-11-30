@@ -191,7 +191,7 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 - [ ] PRD 77 — Site styles (colours, text styles, fonts) and editor speed (copy/paste, multi-select, zoom, shortcuts)
 - [ ] PRD 78 — Reusable components with variants (after 77)
 - [ ] PRD 79 — Interactions, overlays with triggers, slideshows, embeds
-- [~] PRD 80 — Site settings parity: custom code, redirects, passwords, cookie consent, headers, site search (part A live 14386b7, PR #60, migration 0046, verified 2026-11-30; part B live 2911f7d, PR #61, migration 0047, verified 2026-11-30; part C (password-protected pages) in review, PR #63, migration 0049; part D (cookie consent) building since 2026-11-30, lead session, branch `autopilot/80d-cookie-consent`, migration 0050 reserved, DB `starter_gate_test`; part E open)
+- [~] PRD 80 — Site settings parity: custom code, redirects, passwords, cookie consent, headers, site search (part A live 14386b7, PR #60, migration 0046, verified 2026-11-30; part B live 2911f7d, PR #61, migration 0047, verified 2026-11-30; part C live 0dcb75a, PR #63, migration 0049, verified 2026-11-30; part D (cookie consent) building since 2026-11-30, lead session, branch `autopilot/80d-cookie-consent`, migration 0050 reserved, DB `starter_gate_test`; part E open)
 - [ ] PRD 81 — Versions, preview links and scheduled publishing
 - [ ] PRD 82 — Automations: weekly report, publish notes, site audit
 - [ ] PRD 83 — Comments, presence and a content-editor role
