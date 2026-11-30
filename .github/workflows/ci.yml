@@ -6,7 +6,8 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # ubuntu-latest moved to 26.04, where Playwright can't install its browsers' packages.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17-alpine
