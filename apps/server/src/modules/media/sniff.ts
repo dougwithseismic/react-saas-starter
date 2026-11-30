@@ -9,7 +9,8 @@ export type Sniffed =
   | { ok: true; mime: MediaMime; kind: MediaKind }
   | { ok: false; reason: string };
 
-const takes = "JPEG, PNG, WebP, AVIF, GIF, SVG, PDF, MP4 or WebM";
+const takes =
+  "JPEG, PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM or WebVTT captions";
 const refuse = (what: string, instead = `Upload ${takes}.`): Sniffed => ({
   ok: false,
   reason: `This is ${what}, which the library doesn't take. ${instead}`,
@@ -162,6 +163,15 @@ export function sniff(bytes: Uint8Array): Sniffed {
     return refuse("an audio file");
 
   if (looksLikeSvg(bytes)) return found("image/svg+xml");
+  // A video's captions (PRD 89): WebVTT says so on its first line, after
+  // at most a byte-order mark. prepare() reads the whole file.
+  const start = text(bytes, 512);
+  if (/^WEBVTT(?:[ \t\r\n]|$)/.test(start)) return found("text/vtt");
+  if (/^\d+[ \t]*\r?\n\d{2}:\d{2}:\d{2},\d{3}[ \t]+-->/.test(start))
+    return refuse(
+      "an SRT subtitle file",
+      "Captions are taken as WebVTT: export them from your subtitle tool as WebVTT (.vtt), or convert the SRT, and upload that.",
+    );
   if (/^\s*(<!doctype html|<html)/i.test(text(bytes, 512)))
     return refuse("a web page (HTML)");
   return {

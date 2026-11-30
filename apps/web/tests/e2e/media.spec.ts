@@ -70,6 +70,7 @@ const asset = (
   revision: "0a1b2c3d",
   uploadedBy: { id: "user_e2e", name: "Grace" },
   usedOn: [],
+  video: null,
   createdAt: now,
   updatedAt: now,
   ...overrides,
@@ -90,6 +91,7 @@ const listOf = (
     image: assets.filter((each) => each.kind === "image").length,
     video: 0,
     document: 0,
+    captions: 0,
     other: 0,
     missingAlt: assets.filter((each) => each.kind === "image" && !each.alt)
       .length,
@@ -101,7 +103,26 @@ const listOf = (
   },
 });
 
+/** Another file as a video's poster, captions or other format. */
+const linkedOf = (each: MediaAsset) => ({
+  id: each.id,
+  kind: each.kind,
+  filename: each.filename,
+  mime: each.mime,
+  url: each.url,
+  src: each.src,
+  thumb: each.thumb,
+});
+
 const entryOf = (each: MediaAsset): MediaManifestEntry => ({
+  ...(each.video && {
+    video: {
+      sources: [{ src: each.url, type: each.mime }],
+      poster: each.video.poster?.url ?? null,
+      captions: each.video.captions?.url ?? null,
+      uploadedAt: each.createdAt,
+    },
+  }),
   width: each.width,
   height: each.height,
   alt: each.alt,
@@ -176,8 +197,13 @@ async function library(page: BrowserPage, initial: MediaAsset[]) {
     (url) => url.pathname === "/api/admin/media",
     async (route) => {
       const request = route.request();
-      if (request.method() !== "POST")
-        return route.fulfill({ json: listOf(state.assets) });
+      if (request.method() !== "POST") {
+        const kind = new URL(request.url()).searchParams.get("kind");
+        const shown = state.assets.filter(
+          (each) => !kind || each.kind === kind,
+        );
+        return route.fulfill({ json: listOf(shown) });
+      }
       const filename =
         new URL(request.url()).searchParams.get("filename") ?? "";
       state.uploads.push(filename);
@@ -209,10 +235,18 @@ async function library(page: BrowserPage, initial: MediaAsset[]) {
       const ids = (
         new URL(route.request().url()).searchParams.get("ids") ?? ""
       ).split(",");
+      // A video brings its poster's entry, as the server's manifest does.
+      const posters = state.assets.flatMap((each) =>
+        ids.includes(each.id) && each.video?.poster
+          ? [each.video.poster.id]
+          : [],
+      );
       return route.fulfill({
         json: Object.fromEntries(
           state.assets
-            .filter((each) => ids.includes(each.id))
+            .filter(
+              (each) => ids.includes(each.id) || posters.includes(each.id),
+            )
             .map((each) => [each.id, entryOf(each)]),
         ),
       });
@@ -225,9 +259,24 @@ async function library(page: BrowserPage, initial: MediaAsset[]) {
       const found = state.assets.find((each) => each.id === id);
       if (!found) return route.fulfill({ status: 404, json: {} });
       if (route.request().method() === "PATCH") {
-        const change = route.request().postDataJSON() as Partial<MediaAsset>;
+        const change = route.request().postDataJSON() as Record<
+          string,
+          unknown
+        >;
         state.patches.push(change);
-        Object.assign(found, change);
+        // A video's poster, captions and other format arrive as file ids.
+        const { poster, captions, alternate, ...rest } = change;
+        Object.assign(found, rest);
+        if (found.video)
+          for (const [key, value] of Object.entries({
+            poster,
+            captions,
+            alternate,
+          })) {
+            if (value === undefined) continue;
+            const file = state.assets.find((each) => each.id === value);
+            found.video[key as "poster"] = file ? linkedOf(file) : null;
+          }
       }
       return route.fulfill({ json: found });
     },
@@ -418,6 +467,147 @@ test("an admin picks a library image for an Image layer in the editor", async ({
   );
   await expect(page.getByRole("status")).toHaveText("Saved");
   expect(JSON.stringify(draft.content)).toContain(photo.url);
+});
+
+test("an admin plays a library video in a Video block, gives it captions and makes it a clip", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The Insert panel needs a wide screen",
+  );
+  await signedInAdmin(page);
+  const poster = asset("c".repeat(32), {
+    filename: "tour-poster.jpg",
+    width: 1728,
+    height: 1080,
+  });
+  const captions = asset("d".repeat(32), {
+    kind: "captions",
+    filename: "tour.vtt",
+    mime: "text/vtt",
+    bytes: 420,
+    width: null,
+    height: null,
+    renditions: [],
+    placeholder: null,
+    color: null,
+    url: `/media/${"d".repeat(32)}/original.vtt`,
+    src: `/media/${"d".repeat(32)}/original.vtt`,
+    thumb: `/media/${"d".repeat(32)}/original.vtt`,
+  });
+  const tour = asset("a".repeat(32), {
+    kind: "video",
+    filename: "tour.mp4",
+    mime: "video/mp4",
+    bytes: 4_200_000,
+    width: null,
+    height: null,
+    alt: "The dashboard's charts filling in",
+    renditions: [],
+    placeholder: null,
+    color: null,
+    url: `/media/${"a".repeat(32)}/original.mp4`,
+    src: `/media/${"a".repeat(32)}/original.mp4`,
+    thumb: poster.thumb,
+    video: { poster: linkedOf(poster), captions: null, alternate: null },
+  });
+  const { state } = await library(page, [tour, poster, captions]);
+  let draft = {
+    id: "page_3",
+    slug: "tour",
+    title: "Tour",
+    description: "",
+    status: "draft",
+    hasUnpublishedChanges: true,
+    publishedAt: null as string | null,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: starterPageContent("Tour"),
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) => {
+    if (route.request().method() === "PATCH")
+      draft = {
+        ...draft,
+        ...route.request().postDataJSON(),
+        hasUnpublishedChanges: true,
+      };
+    return route.fulfill({ json: draft });
+  });
+  const saved = () =>
+    Object.values(draft.content).find(
+      (node) => node.type.resolvedName === "VideoEmbed",
+    )?.props;
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.getByRole("button", { name: /^Section/ }).click();
+  await page.getByRole("tab", { name: "Insert" }).click();
+  await page.getByRole("button", { name: /^Video/ }).click();
+
+  // Library opens the picker, which lists videos only.
+  await page.getByRole("radio", { name: "Library" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a video" });
+  await expect(
+    dialog.getByRole("button", { name: /^tour\.mp4/ }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: /^tour-poster\.jpg/ }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: /^tour\.mp4/ }).click();
+  await dialog.getByRole("button", { name: "Use video" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // The canvas shows the video's poster and never loads the video itself.
+  const block = page.locator('[data-block="video"]');
+  await expect(block.locator(".lp-libvideo img")).toHaveAttribute(
+    "srcset",
+    /320\.webp\?v=0a1b2c3d 320w/,
+  );
+  await expect(block.locator("video")).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  expect(saved()).toMatchObject({ src: tour.url, url: "", ratio: "auto" });
+
+  // The inspector: the video, its own buttons, then its poster and captions.
+  await expect(page.getByText("tour.mp4", { exact: true })).toBeVisible();
+  await expect(page.getByText("On its own")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Choose a video from the library" }),
+  ).toHaveText("Replace");
+  await expect(page.getByText("tour-poster.jpg")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Choose the captions from the library" })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Choose captions" });
+  await picker.getByRole("button", { name: /^tour\.vtt/ }).click();
+  await picker.getByRole("button", { name: "Use captions" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(page.getByText("With captions")).toBeVisible();
+  await expect(page.getByText("tour.vtt", { exact: true })).toBeVisible();
+  expect(state.patches).toContainEqual({ captions: captions.id });
+
+  // As a clip: muted and looping, with its own pause button.
+  await page.getByRole("radio", { name: "As a clip" }).click();
+  await expect(
+    page.getByText(/Muted and looping while it's on screen/),
+  ).toBeVisible();
+  await expect(block.locator(".lp-libvideo")).toHaveAttribute(
+    "data-clip",
+    "true",
+  );
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  expect(saved()).toMatchObject({ src: tour.url, clip: true });
+
+  // Back to a link: the library video and its clip setting go.
+  await page.getByRole("radio", { name: "Link" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  expect(saved()?.src).toBeUndefined();
+  expect(saved()?.clip).toBeUndefined();
+  expect(saved()?.ratio).toBe("16 / 9");
 });
 
 test("a published page renders library images with sizes, dimensions and a placeholder", async ({

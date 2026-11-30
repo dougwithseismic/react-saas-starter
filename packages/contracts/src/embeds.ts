@@ -26,6 +26,22 @@ export const embedLimits = {
 
 /** The shapes an embed can take, as CSS aspect ratios. */
 export const embedRatios = ["16 / 9", "4 / 3", "1 / 1", "9 / 16", "21 / 9"];
+/**
+ * A library video can also take its own shape, read from its poster
+ * (PRD 89): a 16:10 screen recording shows without bars.
+ */
+export const videoOwnRatio = "auto";
+export const videoRatios = [videoOwnRatio, ...embedRatios];
+
+/**
+ * A media-library video as a Video block keeps it: the canonical address
+ * of its MP4 or WebM (`/media/<id>/original.mp4`), which stays the same
+ * when the file is replaced. Its poster, captions and other format come
+ * with it from the library.
+ */
+const libraryVideo = /^\/media\/[0-9a-f]{32}\/original\.(?:mp4|webm)$/;
+export const isLibraryVideo = (value: unknown): value is string =>
+  typeof value === "string" && libraryVideo.test(value);
 
 /** The primitives that hold Items: one per tab, question or slide. */
 export const itemContainerNames = ["Tabs", "Accordion", "Slideshow"] as const;
@@ -58,6 +74,7 @@ export type VideoSource =
 
 export const embedErrors = {
   video: "Paste a YouTube, Vimeo or Loom link, like https://youtu.be/…",
+  libraryVideo: "Choose an MP4 or WebM video from the media library.",
   map: "Type an address or paste a Google Maps embed link.",
   mapShortLink:
     "Short Google Maps links can't be shown on a page. Type the address instead, or use Share → Embed a map in Google Maps and paste that.",
@@ -368,7 +385,13 @@ export function embedIssue(name: string, props: Props): string | null {
         !(isString(url) && parseVideoUrl(url))
       )
         return embedErrors.video;
-      if (!oneOf(embedRatios, props.ratio))
+      // A library video (PRD 89), which plays instead of the link.
+      const src = props.src;
+      if (src !== undefined && src !== "" && !isLibraryVideo(src))
+        return embedErrors.libraryVideo;
+      if (!optional(props.clip, isBoolean))
+        return "Whether a video plays as a clip must be true or false.";
+      if (!oneOf(videoRatios, props.ratio))
         return "A video's shape must be one of the listed ratios.";
       return null;
     }

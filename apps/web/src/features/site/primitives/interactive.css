@@ -101,6 +101,117 @@
     transform: scale(1.06);
   }
 
+  /* A media-library video (PRD 89, kit/video.tsx): the video, with its
+     poster over it until it shows a frame, a play button, and a clip's
+     small pause button. */
+  .site .lp-libvideo {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(120% 90% at 20% 0%, #ffffff14, transparent 60%),
+      var(--secondary);
+  }
+  .site .lp-libvideo-media,
+  .site .lp-libvideo-poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .site .lp-libvideo-media {
+    background: #000;
+  }
+  .site .lp-libvideo-poster {
+    transition: opacity 0.3s ease;
+  }
+  .site img.lp-libvideo-poster {
+    border-radius: 0;
+  }
+  .site .lp-libvideo[data-shown] .lp-libvideo-poster {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .site .lp-libvideo-start {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--off-white);
+    cursor: pointer;
+  }
+  .site .lp-libvideo[data-editor-poster] .lp-libvideo-start {
+    cursor: default;
+  }
+  .site .lp-libvideo-start:hover .lp-video-play {
+    transform: scale(1.06);
+  }
+  /* A clip plays itself: its play button only shows when it can't (reduced
+     motion, or a browser that wouldn't). */
+  .site
+    .lp-libvideo[data-clip]:not([data-blocked], [data-editor-poster])
+    .lp-libvideo-start {
+    display: none;
+  }
+  .site .lp-libvideo-toggle {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #000000a6;
+    color: #fff;
+    cursor: pointer;
+    opacity: 0.85;
+    transition: opacity 0.2s ease;
+  }
+  .site .lp-libvideo-toggle:hover {
+    opacity: 1;
+  }
+  .site .lp-libvideo-toggle svg {
+    width: 16px;
+    height: 16px;
+  }
+  .site .lp-libvideo[data-blocked]:not([data-started]) .lp-libvideo-toggle {
+    display: none;
+  }
+  .site .lp-libvideo-error {
+    position: absolute;
+    inset: auto 12px 12px;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    background: #000000b3;
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .site .lp-libvideo-error a {
+    color: inherit;
+    text-decoration: underline;
+  }
+  /* In the docs, under a video: its title. */
+  .site .doc-video {
+    margin-inline: 0;
+  }
+  .site .doc-video figcaption {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
   /* What an embed shows in the editor, where it doesn't load. */
   .site .lp-embed-placeholder {
     position: absolute;
@@ -729,6 +840,8 @@
   /* Focus rings (a tab's and a question's are with them, above) -------- */
   /* Inside the edge of a poster or an image that fills its box. */
   .site .lp-video-poster:focus-visible,
+  .site .lp-libvideo-start:focus-visible,
+  .site .lp-libvideo-media:focus-visible,
   .site .lp-lightbox-trigger:focus-visible {
     outline: 3px solid var(--primary);
     outline-offset: -3px;
@@ -736,6 +849,7 @@
   /* Just outside a button or link. */
   .site .lp-embed-load:focus-visible,
   .site .lp-embed-links a:focus-visible,
+  .site .lp-libvideo-toggle:focus-visible,
   .site .lp-slides-arrow:focus-visible,
   .site .lp-slides-dot:focus-visible,
   .site .lp-slides-play:focus-visible,
@@ -752,8 +866,16 @@
     .site .lp-acc-plus,
     .site .lp-tab,
     .site .lp-video-play,
+    .site .lp-libvideo-poster,
     .site .lp-slides-dot::before {
       transition: none;
+    }
+    /* A clip waits on its poster with a play button. */
+    .site .lp-libvideo[data-clip]:not([data-started]) .lp-libvideo-start {
+      display: grid;
+    }
+    .site .lp-libvideo[data-clip]:not([data-started]) .lp-libvideo-toggle {
+      display: none;
     }
     .site .lp-lightbox[open] {
       animation: none;

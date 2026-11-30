@@ -21,6 +21,8 @@ export type MediaStorage = {
     key: string,
     range?: { start: number; end: number },
   ): Promise<ReadableStream<Uint8Array> | null>;
+  /** Whether the file is there (PRD 89: publishing checks before it relies on one). */
+  head(key: string): Promise<boolean>;
   remove(keys: string[]): Promise<void>;
 };
 
@@ -56,6 +58,10 @@ export function diskStorage(dir: string): MediaStorage {
       return Readable.toWeb(
         createReadStream(path, range),
       ) as ReadableStream<Uint8Array>;
+    },
+    async head(key) {
+      const found = await stat(pathOf(key)).catch(() => null);
+      return Boolean(found?.isFile());
     },
     async remove(keys) {
       const folders = new Set<string>();
@@ -145,6 +151,13 @@ export function s3Storage(
       if (!response.ok || !response.body)
         throw await failed(response, "read a file");
       return response.body;
+    },
+    async head(key) {
+      const response = await send(key, { method: "HEAD" });
+      await response.body?.cancel();
+      if (response.status === 404) return false;
+      if (!response.ok) throw await failed(response, "check a file");
+      return true;
     },
     async remove(keys) {
       await Promise.all(

@@ -28,6 +28,7 @@ import {
   styleStates,
   typePresets,
   videoInput,
+  videoOwnRatio,
 } from "@repo/contracts";
 import {
   Button,
@@ -1034,8 +1035,8 @@ function contentFields(name: string, hasImage: boolean): Field[] {
     case "VideoEmbed":
       return [
         {
-          type: "text",
-          key: "url",
+          type: "video",
+          key: "",
           label: "Video",
           placeholder: "YouTube, Vimeo or Loom link",
           parse: videoInput,
@@ -1046,8 +1047,12 @@ function contentFields(name: string, hasImage: boolean): Field[] {
           label: "Title",
           placeholder: "Names the play button",
         },
-        { type: "choice", key: "ratio", label: "Shape", options: ratioOptions },
-        { type: "image", key: "poster", label: "Poster", optional: true },
+        {
+          type: "choice",
+          key: "ratio",
+          label: "Shape",
+          options: videoRatioOptions,
+        },
       ];
     case "MapEmbed":
       return [
@@ -1238,6 +1243,11 @@ const ratioOptions: [string, string][] = embedRatios.map((ratio) => [
   ratio,
   ratio === "1 / 1" ? "Square" : ratio.replace(" / ", ":"),
 ]);
+/** A library video can keep its own shape (its poster's); a link is 16:9. */
+const videoRatioOptions: [string, string][] = [
+  [videoOwnRatio, "Video's own"],
+  ...ratioOptions,
+];
 
 const panelTitles: Record<string, string> = {
   VideoEmbed: "Video",

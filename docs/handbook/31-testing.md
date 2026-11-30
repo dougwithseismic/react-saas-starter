@@ -1,6 +1,6 @@
 ---
 title: Testing and gates
-summary: What `pnpm verify` runs, how unit, integration and Playwright tests are split, and the hooks and CI that enforce them.
+summary: What `pnpm verify` runs, how unit, integration and Playwright tests are split, the hooks and CI that enforce them, and how the feature demo clips are recorded and published.
 area: Operate
 order: 31
 ---
@@ -66,6 +66,111 @@ from `tests/e2e/shell.ts` first, which answers the organisation, device-session,
 linked-account lists the shell reads. The specs record page errors and console errors in
 `beforeEach` and fail in `afterEach` if any occurred.
 
+### Demo clips (PRD 89)
+
+Every feature can have a short demo clip, recorded from the product itself by a script, so a
+clip is redone with one command when the screen changes. Two commands, run from the repository
+root:
+
+- **`pnpm demos:record [feature…]`** (`apps/web/tests/demos/record.ts`) records each feature's
+  recipe (`recipes.ts`; all of them when none is named) into `demos/out/<feature>/`, which is
+  git-ignored. Each clip is an H.264 MP4 (`+faststart`) and a VP9 WebM, 1728 × 1080 at 30 fps, a
+  JPEG poster, WebVTT captions (nothing is burned into the picture) and `manifest.json`
+  (feature, title, description, docs slug, duration, size, files; `demoManifestSchema`).
+- **`pnpm demos:publish [feature…] [--apply]`** (`apps/server/scripts/demos-publish.ts`) puts
+  them in a site's media library and records what it published (production's clips in
+  `demos/published.json`). Without `--apply` it only prints what it would do.
+
+**Recording.** `record.ts` builds the web app and the server (`--no-build` reuses the last
+build), then `stack.ts`:
+
+1. resets the database in `DEMOS_RECORD_DATABASE_URL` (its own variable: publishing never reads
+   it) and stages it with `apps/server/scripts/demos-stage.ts`. Since it drops the database,
+   staging refuses one that isn't on this machine (`localhost`, `127.0.0.1` or `::1`), one
+   without `demo` in its name, and the one `apps/server/.env` or the root `.env` gives the app
+   as `DATABASE_URL`. It runs migrations, then adds the site template and answers, two
+   accounts (Avery Chen, an admin, and Jordan Ellis, a viewer, `@northwind.example`, with random
+   passwords that are never printed), and the demo organisation's sample data
+   (`planSampleData`/`applySampleData`) with Jordan's sessions in it;
+2. starts the built server (`node dist/index.mjs`) with `NODE_ENV=production` and an environment
+   built from nothing: no `.env`, no bucket, Stripe or email, a random `BETTER_AUTH_SECRET`, a
+   temporary `MEDIA_DIR`, and `ADMIN_PASSKEY_STEP_UP=off`. Its log goes to
+   `demos/out/.logs/server.log`;
+3. serves the site as `https://starter.withseismic.com` (`demosProductionSite`, the address the
+   clips show, in referral links and all) through `proxy.ts`, which routes like
+   `deploy/Caddyfile` (the API's paths to the server, built files from `apps/web/dist`,
+   everything else server-rendered) over HTTPS on `DEMOS_WEB_PORT`, with a certificate `openssl`
+   makes for the run. Nothing can reach production: Chromium maps `starter.withseismic.com`, and
+   only it, to the front door (`--host-resolver-rules`) and every other `withseismic.com` name to
+   nowhere, and the server is started with a lookup guard that fails any `withseismic.com` name.
+
+Each recipe then runs in Chromium at 1440 × 900 with a device scale factor of 2, `en-US` and
+`Europe/London`, signed in by cookie as its account (`as: "admin" | "demo"`), so no password is
+typed on camera. `Recorder` (`recorder.ts`) takes the browser's screencast over CDP, every frame
+with its time. `Director` (`director.ts`) does what a person would: a drawn cursor glides to
+what it presses on an eased arc and ripples where it clicks, typing goes at a human pace, scrolls
+are smooth, and `caption`, `hold` and `poster` mark the timeline. Page loads and waits happen
+`offCamera`. Every wobble comes from a generator seeded with the feature's name, so a clip
+records the same way each time.
+
+`timeline.ts` (pure, unit-tested) cuts the recording: time off camera goes and any still stretch
+over 4 seconds is held for 4, so a clip never sits on a frame where nothing happens. ffmpeg then
+writes each frame for exactly its time (the concat demuxer), at 30 fps, downscaled with lanczos
+to 1080 lines; the poster is the frame at the recipe's `poster()` mark (40% in without one); the
+captions run from each `caption()` mark to the next, at least 1.2 seconds each.
+
+**Add a clip.** Add a `Recipe` to `recipes.ts`: its `feature` (the folder and the key it's
+published under), `title`, `alt` (a sentence on what it shows: the video's description), the
+public doc it belongs on (`docs`, a slug, or null), the account it's recorded as, and `run`,
+which drives the `Director`. Start on a page opened with `director.open(path, ready)`, speak
+through captions, and don't depend on today's date or type a secret. Record it, watch it, then
+publish it.
+
+**Publishing.** Each file has a fixed library id, from the feature and its role (`demoMediaId`
+in `apps/server/src/modules/demo/clips.ts`: a hash of
+`demo-clip:<feature>:<video|webm|poster|captions>`), so a clip has the same ids on every
+machine and in production, and a revision that's a hash of its bytes (`demoRevision`). Files go
+in the library's "Demos" folder. Run again with nothing re-recorded, it changes nothing.
+
+It works in two halves (`apps/server/src/modules/demo/publish.ts`), so production's database
+never needs a public address:
+
+1. **The files, from this machine.** `demos:publish` reads each clip's manifest and files
+   (checking the captions with `parseVtt`), prepares each as the library would
+   (`prepareMediaFile`: the poster's WebP sizes and all) and asks the storage in its variables
+   (`storageFromEnv`) for every key by HEAD. With `--apply` it uploads the ones that aren't
+   there, a kept file's included.
+2. **The rows, by the server.** It sends a plan (each file's id, revision and row, and where the
+   files went, without keys) to `applyDemoPlan`, which points each id at its revision
+   (`media.adopt`: add, replace in place, rename or keep) and links the video's poster, captions
+   and WebM. It refuses a plan whose storage isn't its own, and won't point a row at a revision
+   whose files storage lacks. Each write is in the audit log (`media.uploaded`,
+   `media.replaced`, `media.updated`) by the demo publisher (`demosActorId`). Where it runs
+   follows `DATABASE_URL`: on Railway's private network, inside the server's container over
+   `railway ssh` (`node apps/server/dist/demos-apply.mjs <dry-run|apply> <plan>`, the plan
+   gzipped into one shell-safe word, about 60 KB at most per call); on this machine, in the
+   same process. `DEMOS_APPLY_COMMAND` runs it with any command instead, the mode and plan
+   appended. A local database won't take a remote bucket's files, nor production's database
+   files on this machine.
+
+A dry run does both halves without writing, so the plan it prints is checked by the server.
+A replaced revision's files stay in storage for pages still loading them; the next `--apply`
+ten minutes or more later removes them (`demos/out/.retired.json`). Both halves print hosts and
+bucket names only, never a password or key, and errors show their message only. `--out <dir>`
+reads clips from elsewhere.
+
+**Why `demos/published.json` is committed.** The docs ship with the code, and a doc's
+`::video{demo="affiliates"}` must play something that's in production's library. The file is
+that list: per feature, the site it's on, the title, description, docs slug, duration, each
+file's id, revision and size, and when it was published. Only a publish whose server answers as
+`starter.withseismic.com` (`demosProductionSite`, from its `APP_ORIGIN`) writes it; any other
+site's goes to `demos/out/published.<site>.json` (or `--published <file>`, or
+`DEMOS_PUBLISHED_FILE`, which can't name the committed file for another site). The docs check
+(`checkDocVideos`, run by `tests/unit/public-docs.test.ts` in `pnpm verify`) fails a doc that
+plays a clip the file doesn't list for production, and an entry for any other site. It holds
+nothing secret, and its diff shows when a clip changed. Commit it after every `--apply` against
+production.
+
 ### Biome and lefthook
 
 `biome.json` uses the recommended rules, 2-space indent and organised imports, and ignores
@@ -90,6 +195,12 @@ the hooks through the `prepare` script.
 - `apps/web/playwright.config.ts`, `apps/web/vitest.config.ts`: test runners.
 - `biome.json`, `lefthook.yml`: lint and git hooks.
 - `.github/workflows/ci.yml`: the CI pipeline.
+- `apps/web/tests/demos/`: the demo recorder (`record.ts`, `stack.ts`, `proxy.ts`,
+  `recorder.ts`, `director.ts`, `timeline.ts`, `manifest.ts`, `recipes.ts`);
+  `apps/server/scripts/demos-stage.ts` and `demos-publish.ts`;
+  `apps/server/src/modules/demo/clips.ts` and `publish.ts`; `apps/server/src/demos-apply.ts`
+  (built to `dist/demos-apply.mjs`, in the server's image); `packages/contracts/src/demos.ts`;
+  `demos/out/` (git-ignored) and `demos/published.json`.
 
 ## Change it
 
@@ -120,6 +231,41 @@ the hooks through the `prepare` script.
    other `/api/...` call the page makes.
 3. Keep the page-error and console-error checks from the existing specs.
 
+### Record and publish the demos
+
+Needs ffmpeg and ffprobe (`brew install ffmpeg`), Playwright's Chromium
+(`pnpm --filter @repo/web exec playwright install chromium`) and a local Postgres.
+
+1. Record, into a database of its own (it's reset; staging refuses one without `demo` in its
+   name, and the app's own):
+
+   ```sh
+   docker compose exec postgres createdb -U starter starter_demos   # once
+   DEMOS_RECORD_DATABASE_URL=postgresql://starter:starter@localhost:5433/starter_demos pnpm demos:record
+   ```
+
+   Name features to record only those (`pnpm demos:record affiliates ab-tests`). Ports are
+   `DEMOS_WEB_PORT` (7500) and `DEMOS_API_PORT` (5996). Watch each MP4 in `demos/out/<feature>/`.
+2. Try the publish locally first, into your development database and its `MEDIA_DIR` (from
+   `apps/server/.env`); the record goes to `demos/out/published.<site>.json`:
+
+   ```sh
+   pnpm demos:publish            # dry run
+   pnpm demos:publish --apply
+   ```
+
+3. Publish to production once the server running it is deployed (its image has
+   `dist/demos-apply.mjs`). The Railway CLI must be logged in and linked to the project. Run it
+   with the server's variables: files go to its bucket from this machine, and the rows are
+   written inside its container over `railway ssh`, so the database stays private:
+
+   ```sh
+   railway run -s server -- pnpm demos:publish            # dry run: read the plan
+   railway run -s server -- pnpm demos:publish --apply    # upload and write it
+   ```
+
+   Then commit `demos/published.json`. Docs can play the clips from that commit on.
+
 ### Run e2e on another port
 
 1. Run `WEB_PORT=4310 pnpm test:e2e`. Vite and Playwright both read `WEB_PORT`.
@@ -134,6 +280,10 @@ the hooks through the `prepare` script.
 - Every admin page e2e test stubs `/api/admin/pages`, and every other `/api/...` route it calls.
 - Authorization is proven in server integration tests. e2e tests only prove the screens.
 - Do not change `turbo.json` without reading the installed Turborepo docs first.
+- Never commit demo video files: `demos/out/` is git-ignored, and the clips live in the media
+  library. Never point `demos:record` at a database you want to keep.
+- Never open a public proxy on production's database to publish: the server applies the plan
+  itself.
 
 ## Check it
 

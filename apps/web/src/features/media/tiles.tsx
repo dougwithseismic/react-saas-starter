@@ -5,7 +5,16 @@
  */
 import { formatBytes, type MediaAsset, mediaTypes } from "@repo/contracts";
 import { Badge, Button, type ButtonProps, cn, Progress } from "@repo/ui";
-import { FileText, Film, ImageIcon, RotateCcw, Upload, X } from "lucide-react";
+import {
+  Captions,
+  FileText,
+  Film,
+  ImageIcon,
+  Play,
+  RotateCcw,
+  Upload,
+  X,
+} from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import type { PendingUpload, Uploads } from "./use-uploads";
 
@@ -37,7 +46,11 @@ export function AssetThumb({
       ? Film
       : asset.kind === "document"
         ? FileText
-        : ImageIcon;
+        : asset.kind === "captions"
+          ? Captions
+          : ImageIcon;
+  // A video shows its poster (PRD 89), marked as a video.
+  const poster = asset.kind === "video" ? asset.video?.poster : null;
   return (
     <span
       className={cn(
@@ -62,6 +75,19 @@ export function AssetThumb({
             asset.placeholder ? "object-cover" : "object-contain",
           )}
         />
+      ) : poster ? (
+        <>
+          <img
+            src={poster.thumb}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="size-full bg-black object-contain"
+          />
+          <span className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-black/65 text-white">
+            <Play className="size-2.5 fill-current" aria-hidden />
+          </span>
+        </>
       ) : (
         <span className="grid justify-items-center gap-1 text-muted-foreground">
           <Icon className="size-5" aria-hidden />

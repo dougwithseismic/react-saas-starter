@@ -43,3 +43,7 @@ dist-ssr
 
 # Uploads kept on disk in development (MEDIA_DIR)
 .data/
+
+# Recorded feature clips (pnpm demos:record); published ones are listed
+# in demos/published.json
+demos/out/

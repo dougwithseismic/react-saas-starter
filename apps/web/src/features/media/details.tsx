@@ -1,8 +1,10 @@
 /*
  * The selected file in Admin → Media: its preview with the focal point,
  * alt text, name and folder, where it's used, and replace, copy, download
- * and delete. Delete waits until nothing uses the file. Viewers can look,
- * but not download originals (they keep a photo's location).
+ * and delete. A video also has its description, poster, captions and other
+ * format (PRD 89, video-details.tsx). Delete waits until nothing uses the
+ * file. Viewers can look, but not download originals (they keep a photo's
+ * location).
  */
 import {
   type MediaAsset,
@@ -26,12 +28,14 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  BookOpen,
   Bot,
   ClipboardList,
   Copy,
   Download,
   ExternalLink,
   FileText,
+  Film,
   Globe,
   MessageCircleQuestion,
   RefreshCw,
@@ -49,9 +53,11 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { Fact, Inspector } from "../admin/list";
 import { formatDate } from "../billing/copy";
+import { currentFile } from "./poster";
 import { mediaAssetOptions, refreshMedia } from "./queries";
 import { AssetThumb, FileButton, typeLabel } from "./tiles";
 import { uploadMedia } from "./upload";
+import { VideoCompanions } from "./video-details";
 
 /** Copies the full address, for pasting anywhere. */
 function copyAddress(asset: MediaAsset) {
@@ -242,6 +248,8 @@ const usageIcon = {
   form: ClipboardList,
   author: UserRound,
   proposal: Bot,
+  media: Film,
+  doc: BookOpen,
 } satisfies Record<MediaUsage["type"], unknown>;
 
 export function MediaDetails({
@@ -267,7 +275,12 @@ export function MediaDetails({
     placeholderData: placeholder,
   });
   const [replacing, setReplacing] = useState<number | null>(null);
+  const preview = useRef<HTMLVideoElement | null>(null);
   const refresh = () => refreshMedia(queryClient);
+  const saved = (asset: MediaAsset) => {
+    queryClient.setQueryData(mediaAssetOptions(id).queryKey, asset);
+    void refresh();
+  };
   const update = useMutation({
     mutationFn: (change: MediaUpdate) =>
       post(
@@ -322,13 +335,26 @@ export function MediaDetails({
                 onChange={(focus) => update.mutate({ focus })}
               />
             ) : data.kind === "video" ? (
-              // biome-ignore lint/a11y/useMediaCaption: a preview of an upload, before it's placed anywhere
+              // biome-ignore lint/a11y/useMediaCaption: captions show when the video has them
               <video
-                src={data.src}
+                ref={preview}
+                // Same origin as the admin, so a frame can be used as the poster.
+                src={currentFile(data)}
+                poster={data.video?.poster?.src}
                 controls
                 preload="metadata"
+                playsInline
                 className="max-h-60 w-full rounded-(--fr-radius) bg-black"
-              />
+              >
+                {data.video?.captions && (
+                  <track
+                    kind="captions"
+                    src={data.video.captions.src}
+                    label="Captions"
+                    default
+                  />
+                )}
+              </video>
             ) : (
               <AssetThumb
                 asset={data}
@@ -391,6 +417,17 @@ export function MediaDetails({
                 onSave={(alt) => update.mutate({ alt })}
               />
             )}
+            {data.kind === "video" && (
+              <SavedText
+                label="Description"
+                multiline
+                value={data.alt}
+                maxLength={mediaLimits.alt}
+                disabled={readOnly || update.isPending}
+                hint="What the video shows, in a sentence: its name for screen readers and in search results, unless a block names it."
+                onSave={(alt) => update.mutate({ alt })}
+              />
+            )}
             <SavedText
               label="Name"
               value={data.filename}
@@ -438,6 +475,15 @@ export function MediaDetails({
               </Fact>
             )}
           </PanelSection>
+          {data.kind === "video" && (
+            <VideoCompanions
+              asset={data}
+              preview={preview}
+              readOnly={readOnly}
+              storageReady={storageReady}
+              onSaved={saved}
+            />
+          )}
           <PanelSection
             title={`Used on${data.usedOn.length ? ` (${data.usedOn.length})` : ""}`}
           >
@@ -457,7 +503,15 @@ export function MediaDetails({
                     label={usage.title}
                     trailing={usage.path}
                   >
-                    <Link to={usage.edit} />
+                    {usage.type === "media" ? (
+                      // The video it goes with, in this library.
+                      <Link
+                        to="/admin/media"
+                        search={(prev) => ({ ...prev, selected: usage.id })}
+                      />
+                    ) : (
+                      <Link to={usage.edit} />
+                    )}
                   </PanelRow>
                 );
               })

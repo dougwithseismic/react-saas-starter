@@ -1,6 +1,6 @@
 ---
 title: Videos, maps, tabs and slideshows
-summary: Put YouTube, Vimeo and Loom videos, Google Maps and your own embed code on any page, organise content into tabs, an FAQ accordion or a slideshow, and let visitors open images full screen.
+summary: Put YouTube, Vimeo and Loom videos, your own videos from the media library, Google Maps and your own embed code on any page, organise content into tabs, an FAQ accordion or a slideshow, and let visitors open images full screen.
 section: Your site
 updated: 2026-11-30
 ---
@@ -17,6 +17,33 @@ The page editor's **Insert** tab has two groups for richer pages: **Interactive*
 Visitors see a poster with a play button. The player only loads when they press play, so the page stays fast and nothing from YouTube or Vimeo is loaded before then. YouTube plays from its privacy-enhanced address and Vimeo with tracking off. The poster is your own **Poster** image if you choose one. Otherwise a YouTube video shows its own picture once the visitor has accepted cookies (or your site doesn't ask), and until then a plain dark poster with the title and "Plays from YouTube". Vimeo and Loom videos always show the plain poster unless you choose your own.
 
 A link from anywhere else is refused, in the panel and when the page saves, with what the field takes. Links must start with https.
+
+## Play your own video
+
+A Video block can also play an MP4 or WebM from your media library (Admin → Media), from your own storage, with no other company involved.
+
+1. Select the Video block and set **Source** to **Library**.
+2. Choose **Upload** to add a file from your computer, or **Library** to pick one already there.
+3. Give it a **Poster**: the still shown before it plays. The library captures one from the video when you upload it, and you can upload or pick another image, or capture the frame the preview is paused on in the library.
+4. Add **Captions**: a WebVTT (`.vtt`) file. Subtitle tools export it; an SRT file is refused with how to convert it. Captions are on by default and visitors can turn them off.
+5. Choose how it **Plays**:
+   - **On press** waits on the poster with a play button, then plays with the browser's own controls: sound, captions, full screen and picture in picture.
+   - **As a clip** plays muted and on a loop while it's on screen, and pauses when it scrolls away, like a moving picture. A small button pauses it. Visitors who've asked their device for less motion see the poster and a play button instead.
+6. Pick a **Shape**. **Video's own** takes the shape of the poster, so a screen recording shows without black bars.
+
+The page loads only the poster until the video is about to scroll into view, and the video file itself only when it plays. Search engines are told about the video with its title, description and poster. The block's **Title** names it, and the video's description in the library is used when it has none.
+
+Replace the video in the library and every page that plays it gets the new one. The library won't delete a video, poster or captions file while something uses it, and **Used on** lists where.
+
+## Videos in the docs
+
+These docs play feature videos the same way. A line of its own in a doc
+
+```md
+::video{demo="affiliates" title="Refer and earn"}
+```
+
+plays a published demo clip with its poster and captions, and `::video{src="media:<id>" clip}` plays any library video by its id as a clip. A video line that names a clip that isn't published, or a video that isn't in the library, fails the checks that run before a release (`pnpm verify`), so a doc never ships with a hole in it.
 
 ## Add a map
 
@@ -73,4 +100,4 @@ An image inside a box that links somewhere (a card with **Link to**) opens the l
 ## Good to know
 
 - Everything here is in the page's HTML, so it loads without jumping about and search engines see the text in every tab and answer.
-- Nothing you insert steals your clicks in the editor: clicking a tab, question or slide selects it, and videos, maps and embeds never play on the canvas.
+- Nothing you insert steals your clicks in the editor: clicking a tab, question or slide selects it, and videos, maps and embeds never play on the canvas. A library video shows its poster there.

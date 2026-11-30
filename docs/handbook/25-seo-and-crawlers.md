@@ -361,6 +361,44 @@ handbook stays internal.
 - The interactive API reference (Scalar) moved to `/docs/api`; the slugs `api` and `search` are
   reserved.
 
+**Videos in docs (PRD 89).** A line of its own plays a media-library video with the site's own
+player (`LibraryVideo`, the same as a Video block's):
+
+```md
+::video{demo="affiliates" title="Refer and earn"}
+::video{src="media:<32-character id>" clip}
+```
+
+`demo` names a published feature clip (see [Testing](testing), "Record and publish the demos"),
+`src` any library video by id; give one, not both. `title` (up to 200 characters) is the
+figure's caption and the player's name (the video's description in the library otherwise), and
+`clip` plays it muted and looping while it's on screen. Attributes are `name="value"` in double
+quotes, `clip` bare, in any order. Lines inside fenced code blocks are left alone, so the syntax
+can be shown. `packages/contracts/src/doc-video.ts` parses them (`parseDocVideo`, `docVideosIn`,
+`replaceDocVideos`, `withoutDocVideos`).
+
+- The server resolves each line when it serves a doc (`withVideos` in `docs/service.ts`): a
+  `demo` becomes its fixed media id (`demoMediaId(feature, "video")`), the doc's `media` carries
+  each video's manifest entry and its poster's, and the line comes back as
+  `::video{src="media:<id>" …}` on a block of its own. A line that doesn't parse, or a video the
+  library doesn't have (or has as private), is left out of the page and logged as an error with
+  the doc and the line as written. If the library can't be read at all (`manifestOf` throws),
+  the doc still serves, without its videos, and the failure is logged once with the doc.
+- `features/docs/doc-page.tsx` renders the doc's Markdown with `docVideoMarkdown`
+  (`features/docs/doc-video.tsx`, a remark plugin passed to `AnswerMarkdown` as `extend`), inside
+  a `MediaContext` holding the doc's `media`: a `<figure class="doc-video">` with the player and
+  the title as its caption.
+- `docStructuredData` adds a `VideoObject` for each. Search, `llms.txt` and the sitemap text read
+  the title in a video line's place (`withoutDocVideos`). Admin → Media lists the doc under the
+  video's Used on (`videoUses()`).
+- **The docs check.** `apps/server/tests/unit/public-docs.test.ts` ("the repo's own docs only
+  play published demos") runs `checkDocVideos` (`modules/demo/clips.ts`) over every file in
+  `docs/public` against `demos/published.json`: a line that doesn't parse, a `demo` that isn't
+  published to `starter.withseismic.com` (`demosProductionSite`), or a `src` that isn't such a
+  clip's video fails `pnpm verify`, naming the file and line. Each entry records the site it was
+  published to, and an entry for any other site fails the check too. Docs ship with the code,
+  so they may only play what production has.
+
 **Translated docs (PRD 60).** A doc's translation is a file with the same number and slug in a
 folder named for the language: `docs/public/fr/02-run-locally.md`, with its own frontmatter
 (translate `title`, `summary` and `section` too). An agent adds one with a repo edit, like any
@@ -408,7 +446,8 @@ compare; links stay the original's addresses.
 - `deploy/Caddyfile`, `deploy/server.Dockerfile` (builds and copies `apps/web/dist-ssr`).
 - Public docs: `docs/public/`, `packages/contracts/src/docs.ts`,
   `apps/server/src/modules/docs/service.ts` and `public-routes.ts` (`/api/docs`, the SEO
-  source), `apps/web/src/features/docs/`.
+  source), `apps/web/src/features/docs/`; their videos in `packages/contracts/src/doc-video.ts`,
+  `features/docs/doc-video.tsx` and `apps/server/src/modules/demo/clips.ts` (`checkDocVideos`).
 - `packages/contracts/src/site-search.ts` (`searchDocs`, `indexEntry`, `searchTerms`, the
   query and result schemas); `apps/server/src/modules/seo/search.ts` and `search-routes.ts`;
   `apps/web/src/features/site/search/` (dialog, store, queries) and `site/blocks/search.tsx`;
@@ -515,7 +554,9 @@ pnpm --filter @repo/server exec tsx --test tests/unit/site-files.test.ts
 ```
 
 ```bash
-pnpm --filter @repo/server exec tsx --test tests/unit/public-docs.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/public-docs.test.ts tests/unit/demo-video.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-video.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/video.spec.ts
 ```
 
 ```bash

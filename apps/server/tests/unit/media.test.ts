@@ -82,6 +82,10 @@ test("files are recognised by their bytes, not their names", () => {
       ),
       "image/svg+xml",
     ],
+    // A video's captions (PRD 89).
+    [text("WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n"), "text/vtt"],
+    [text("\uFEFFWEBVTT - Captions\r\n\r\n"), "text/vtt"],
+    [text("WEBVTT"), "text/vtt"],
   ];
   for (const [input, mime] of cases) {
     const result = sniff(input);
@@ -95,6 +99,7 @@ test("files are recognised by their bytes, not their names", () => {
     "MP4 is video",
   );
   assert.equal((sniff(text("%PDF-1.4")) as { kind: string }).kind, "document");
+  assert.equal((sniff(text("WEBVTT\n")) as { kind: string }).kind, "captions");
 });
 
 test("files the library doesn't take are refused, named, with what to do", () => {
@@ -118,6 +123,8 @@ test("files the library doesn't take are refused, named, with what to do", () =>
     [text("<p>not a pdf</p>\n%PDF-1.7\n"), /doesn't recognise/],
     [text(`${"x".repeat(200)}%PDF-1.7`), /doesn't recognise/],
     [bytes(1, 2), /empty or truncated/],
+    [text("1\n00:00:01,000 --> 00:00:02,000\nHello\n"), /SRT subtitle.*WebVTT/],
+    [text("WEBVTTX\n"), /doesn't recognise/],
   ];
   for (const [input, reason] of refused) {
     const result = sniff(input);
@@ -303,6 +310,9 @@ test("disk storage keeps keys inside its folder and supports ranges", async () =
       "hello",
     );
     assert.equal(await storage.get(key("640.webp")), null);
+    assert.equal(await storage.head(key("320.webp")), true);
+    assert.equal(await storage.head(key("640.webp")), false);
+    await assert.rejects(storage.head("../x"), MediaKeyError);
     for (const bad of [
       "../../etc/passwd",
       `${id}/a1b2c3d4/../../x.webp`,
@@ -374,6 +384,14 @@ test("bucket storage signs S3 requests, without a network", async () => {
     assert.match(error.message, /403 AccessDenied/);
     return true;
   });
+  // Whether a file is there, by HEAD.
+  answer = () => new Response(null, { status: 200 });
+  assert.equal(await bucket.head(key("640.webp")), true);
+  assert.equal(requests.at(-1)?.method, "HEAD");
+  answer = () => new Response(null, { status: 404 });
+  assert.equal(await bucket.head(key("640.webp")), false);
+  answer = () => new Response(null, { status: 403 });
+  await assert.rejects(bucket.head(key("640.webp")), /check a file \(403\)/);
   answer = () => new Response(null, { status: 204 });
   const before = requests.length;
   await bucket.remove([key("original.jpg"), key("320.webp")]);

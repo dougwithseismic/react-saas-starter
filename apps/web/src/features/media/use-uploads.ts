@@ -6,6 +6,7 @@
 import type { MediaAsset } from "@repo/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { makePoster } from "./poster";
 import { mediaListsKey } from "./queries";
 import { uploadMedia } from "./upload";
 
@@ -64,7 +65,16 @@ export function useUploads({
         folder: entry.folder,
         onProgress: (progress) => patch(key, { progress }),
       })
-        .then(async (asset) => {
+        .then(async (uploadedAsset) => {
+          // A video gets a poster from its own frames (PRD 89), drawn here
+          // from the file: the server has no way to. One that can't be
+          // drawn (a format this browser can't play) goes without.
+          const asset =
+            uploadedAsset.kind === "video" && !uploadedAsset.video?.poster
+              ? ((await makePoster(uploadedAsset, entry.file).catch(
+                  () => null,
+                )) ?? uploadedAsset)
+              : uploadedAsset;
           // The tile stays until the list that holds the new file arrives.
           await queryClient.invalidateQueries({ queryKey: mediaListsKey });
           drop(key);

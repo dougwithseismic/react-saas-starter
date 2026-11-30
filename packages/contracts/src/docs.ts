@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { countWords, markdownText } from "./answers.js";
+import { docVideosIn } from "./doc-video.js";
 import { handbookHeadingSchema, handbookSlugSchema } from "./handbook.js";
 import { languageTag } from "./languages.js";
+import { mediaManifestSchema } from "./media.js";
 import { pageAlternateSchema } from "./pages.js";
-import { absoluteUrl, breadcrumbs } from "./seo.js";
+import { absoluteUrl, breadcrumbs, videoStructuredData } from "./seo.js";
 
 // Public product docs (PRD 40): Markdown files in `docs/public/NN-slug.md`,
 // served to everyone at /docs. The handbook (`docs/handbook`) stays internal.
@@ -64,6 +66,9 @@ export const docPageSchema = z.object({
   language: z.string().optional(),
   path: z.string().optional(),
   alternates: z.array(pageAlternateSchema).optional(),
+  // The library videos the doc plays (PRD 89), with their posters, by id.
+  // Its `::video` lines name them as src="media:<id>" by then.
+  media: mediaManifestSchema.optional(),
 });
 export type DocPage = z.infer<typeof docPageSchema>;
 
@@ -85,7 +90,7 @@ export const docsSearchSchema = z.object({
   results: z.array(docSearchResultSchema),
 });
 
-/** A doc's JSON-LD: a TechArticle and its breadcrumbs. */
+/** A doc's JSON-LD: a TechArticle, its breadcrumbs and any videos it plays. */
 export function docStructuredData(origin: string, page: DocPage) {
   const { doc } = page;
   const path = page.path ?? docPath(doc.slug);
@@ -107,5 +112,15 @@ export function docStructuredData(origin: string, page: DocPage) {
       { name: docsCopy.kicker, path: docsPath },
       { name: doc.title, path },
     ]),
+    ...videoStructuredData(
+      origin,
+      docVideosIn(doc.markdown).videos.flatMap((video) =>
+        video.id
+          ? [{ id: video.id, ...(video.title ? { title: video.title } : {}) }]
+          : [],
+      ),
+      page.media,
+      { title: doc.title, description: doc.summary },
+    ),
   ];
 }

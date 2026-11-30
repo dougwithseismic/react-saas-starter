@@ -73,6 +73,7 @@ import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
+import { createMedia } from "./modules/media/service.js";
 import { storageFromEnv } from "./modules/media/storage.js";
 import { commentPaths } from "./modules/pages/comment-routes.js";
 import {
@@ -329,6 +330,16 @@ export function createApp(
     logger,
     // Translations in `docs/public/<code>/` show for the offered languages.
     languages: () => siteSettings.current(),
+    // The library videos docs play (PRD 89).
+    media: { manifestOf: (ids) => media.manifestOf(ids) },
+  });
+  // The media library (PRD 75), which counts the docs' videos as uses.
+  const media = createMedia(db, {
+    ...storageFromEnv(env),
+    secret: env.BETTER_AUTH_SECRET,
+    publicUrl: env.S3_PUBLIC_URL,
+    logger,
+    docVideos: () => publicDocs.videoUses(),
   });
   // Every public address, which an admin's redirect never shadows.
   const siteSources = [
@@ -382,6 +393,7 @@ export function createApp(
       siteSearch,
       access,
       pageSchedules,
+      media,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

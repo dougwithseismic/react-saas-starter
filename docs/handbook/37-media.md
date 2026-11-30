@@ -1,6 +1,6 @@
 ---
 title: Media library
-summary: Admin → Media and the editor's Upload and Library buttons put the business's own images, PDFs and videos on its pages, checked by their bytes, resized to WebP and served with srcset from a bucket or the server's disk.
+summary: Admin → Media and the editor's Upload and Library buttons put the business's own images, PDFs, videos and their captions on its pages, checked by their bytes, resized to WebP and served with srcset from a bucket or the server's disk.
 area: Product
 order: 37
 ---
@@ -10,7 +10,7 @@ order: 37
 Admins upload their own files and use them on the site without a deploy:
 
 - **Admin → Media** (`/admin/media`) lists every file in a grid or a list, with search (name and
-  alt text), a kind filter (images, videos, documents, with counts), "Missing alt text", and
+  alt text), a kind filter (images, videos, documents, captions, with counts), "Missing alt text", and
   folders. Drop files anywhere on the page or use Upload: each file shows straight away as a tile
   with its progress, then "Making sizes…", and a refused file says why with Retry and Dismiss.
 - Selecting a file opens its details: the preview (click it to set the focal point, or focus it
@@ -20,6 +20,15 @@ Admins upload their own files and use them on the site without a deploy:
   calls waiting for approval, each linking to its editor), Replace file and Delete. Delete is
   offered only while nothing uses the file; otherwise the panel says to take it off those places
   first. The file's changes link to the audit log.
+- A video's details also have a **Description** and **Plays with** (PRD 89): its **Poster**
+  (an image shown before it plays: Capture this frame takes the frame the preview is paused on,
+  or upload or pick one), its **Captions** (a WebVTT file: upload or pick) and its **Other
+  format** (a WebM beside an MP4, or the other way round, which browsers choose between). Each
+  is a library file of its own, linked by id, and opens in its own details. Uploading a video
+  captures a poster about a second in, in the browser (`features/media/poster.ts`): the server
+  has no ffmpeg. A format the browser can't decode goes without, and the panel says so. The
+  preview and Capture this frame load the current revision's address (`?v=<revision>`,
+  `currentFile` in `poster.ts`), so after Replace file they never show the old, cached video.
 - Until storage is set up in production (see [Set up storage](#set-up-storage)), the page says
   "Media storage needs setting up" with what to set, and offers no upload, drop or replace.
   Files kept before still show, under a warning.
@@ -52,7 +61,9 @@ can report progress (`features/media/upload.ts`). Three files go at a time
    to set) before reading a byte, when there's nowhere lasting to keep it (see Storage);
 2. refuses a `Content-Length` over 100 MB at once, and reads the type from the first 4 KB
    (`modules/media/sniff.ts`), never the name or the type the browser claimed. It takes JPEG,
-   PNG, WebP, AVIF, GIF, SVG, PDF, MP4 and WebM, and names what it refuses ("a HEIC photo", "an
+   PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM and WebVTT captions (a file whose first line is
+   `WEBVTT`, after at most a byte-order mark), and names what it refuses (an SRT file is told to
+   export WebVTT instead) ("a HEIC photo", "an
    MP3 audio file", "a ZIP archive (or a Word, Excel or PowerPoint file)") with what to upload
    instead (415). A PDF must start with `%PDF-` (after at most a byte-order mark and blank space);
 3. checks the size for that kind, images 20 MB, PDFs 25 MB, video 100 MB (413), from the
@@ -63,14 +74,19 @@ can report progress (`features/media/upload.ts`). Three files go at a time
    entities, elements with a namespace prefix (`<s:script>`) or character references inside a tag
    (`href="jav&#97;script:…"`), rather than trying to clean it (`svgRefusal`, 415). An SVG is
    served as it is, with a `Content-Security-Policy` that runs nothing;
-5. for raster images, decodes with `sharp` (`images.ts`), at most two images at a time
+5. reads captions whole (1 MB at most): UTF-8, and WebVTT a browser would show, line by line
+   (`parseVtt` in `packages/contracts/src/captions.ts`: the header, every timing, a cue that ends
+   after it starts, no STYLE or REGION after the first cue, at least one cue). A file that isn't
+   is 415 with the line that's wrong. Captions are served as `text/vtt; charset=utf-8` with a
+   `Content-Security-Policy` that runs nothing;
+6. for raster images, decodes with `sharp` (`images.ts`), at most two images at a time
    (`limitConcurrency`) so a burst of uploads can't exhaust memory: refuses more than 100 million
    pixels, applies the EXIF rotation, and writes WebP at 320, 640, 960, 1280 and 1920 px wide that
    are narrower than the image, plus one at the image's own width when it's under 1920 (never
    upscaled). It stores a 16 px blurred WebP as a data URL and the dominant colour, for opaque
    images only. An animated GIF or WebP gets one animated WebP at its own width (up to 1920),
    every frame kept. An image sharp can't read is 422;
-6. writes the files under `<id>/<revision>/` (`original.<ext>` and `<width>.webp`) and inserts the
+7. writes the files under `<id>/<revision>/` (`original.<ext>` and `<width>.webp`) and inserts the
    `media_assets` row. If a write or the insert fails, it waits for every write to settle, then
    removes what was written.
 
@@ -107,6 +123,19 @@ storage".
   `/media`, which adds their sandboxing headers.
 - `thumb`, the 640 px rendition for previews.
 
+**Videos** (PRD 89). A video row points at up to three other library files by id:
+`poster_id` (an image), `captions_id` (a captions file) and `alternate_id` (the same video in the
+other format). `PATCH /api/admin/media/{id}` sets them with `poster`, `captions` and `alternate`
+(an id, or null to take it off) and checks each: only a video has them, each must be the right
+kind, never the video itself, and the other format must be the other type (400
+`INVALID_REQUEST` with what's wrong). The asset's `video` carries each as a small `MediaLinked`
+(id, kind, name, addresses). Deleting a companion file is refused while a video points at it
+(Used on says "clip.mp4 (its poster)"); deleting the video leaves its companions in the library.
+Replacing a video with a file of its other format's type is refused too (see Replace), and a
+manifest never offers an other format of the video's own type: one set straight in the database
+is dropped from `video.sources`. The three columns are indexed, since usage and delete look
+videos up by them.
+
 **Serving** (`GET /media/{id}/{file}`, public). `<width>.webp` serves the largest rendition no
 wider than the width asked for, so an address keeps working whatever sizes exist. A raster
 image's original is never served here (its largest WebP is): originals keep the uploaded bytes,
@@ -123,7 +152,9 @@ each library asset the page, header and footer point at, the variants of its run
 and its audiences' content (which replace it in the browser), its overlays, and the published
 screens of the forms it shows (a form's Thank you, Error and Closed screens), with `width`, `height`, `alt`,
 `focus`, `placeholder`, `color`, `src` and `srcset` (`media.siteManifest()` finds ids with
-`mediaIdsIn`). The site page puts it in `MediaContext` (`features/site/kit/media.tsx`), and
+`mediaIdsIn`). A video's entry also has `video`: its `sources` (the WebM first, then the MP4), its
+poster's `url`, its captions' address and `uploadedAt`; the poster gets an entry of its own, so
+it shows with `srcset` like any image. Only public companions are included. The site page puts it in `MediaContext` (`features/site/kit/media.tsx`), and
 `useMediaImage` turns an address into the `<img>` attributes. The Image layer, section images
 (`EImage`), backgrounds (`BoxImage`) and the navigation's feature card use it. Addresses from
 anywhere else render unchanged. `sizes` is `100vw` unless the caller passes its own: lazy
@@ -140,7 +171,9 @@ translations, test variants, audience content, agents' page edits waiting for re
 (text, next step, sources and an agent's pending revision) and their translations, the site's
 share image, downloads (address and description), forms (drafts and published copies: images,
 links and where they send people after, and their designed screens, draft and live), authors (photo, bio and links), and agents' tool calls
-waiting for approval (within their expiry). Delete answers 409 `MEDIA_IN_USE` naming them, and
+waiting for approval (within their expiry), videos it's the poster, captions or other format of
+(`media`), and public docs whose `::video` lines play it (`doc`, from `publicDocs.videoUses()`,
+passed in as `docVideos`; a failure there is logged and left out). Delete answers 409 `MEDIA_IN_USE` naming them, and
 the panel lists the same places under Used on. Not searched: profile pictures and organisation
 logos (set by their owners), the audit log, analytics, alerts, and a translation's copy of its
 source answer.
@@ -150,11 +183,25 @@ source answer.
 shows the new file at the same address. The old revision's files go 10 minutes later
 (`retireAfterMs`), so pages cached with direct bucket links keep working meanwhile; deleting the
 asset removes them at once. The timer lives in the server process, so a restart in between leaves
-those files in storage, unused and unreachable through `/media`.
+those files in storage, unused and unreachable through `/media`. A video can't become the same
+type as its other format (an MP4 whose other format is an MP4): replace refuses with 409
+`MEDIA_KIND_MISMATCH`, naming the other file and what to do.
+
+**Published demo clips** (PRD 89). `pnpm demos:publish` (see [Testing](testing), "Record and
+publish the demos") uploads a clip's files to storage itself, then `adopt(id, …, { apply })` in
+`service.ts` points the clip's fixed id at that revision: it checks every file of the revision
+is in storage (`storage.head`), and creates the row, replaces its revision, renames it or keeps
+it. With `apply: false` it only says which, and which files are missing; with `apply: true` a
+missing file refuses with 409 `MEDIA_FILES_MISSING` (even for a row it would keep), and a row
+that changed meanwhile with 409 `CONFLICT`. It never deletes the old revision's files: the
+publisher removes them on a publish at least 10 minutes later, like Replace. Only
+`applyDemoPlan` (`modules/demo/publish.ts`) calls it.
 
 **Audit.** Uploads, edits, replacements and deletions are recorded as `media.uploaded`,
 `media.updated`, `media.replaced` and `media.deleted`. For uploads the log keeps the file's name,
-type and size, never its bytes.
+type and size, never its bytes. The demo publisher records its writes the same way, as
+`demo-publisher` ("Demo publisher"): `media.uploaded` for a new file, `media.replaced` (with the
+revision it replaced as `from`) and `media.updated` for a new name or a video's companions.
 
 ## Where it lives
 
@@ -163,23 +210,31 @@ type and size, never its bytes.
   the error codes.
 - `packages/db/src/schema/media.ts`: `media_assets` (migration `0044_media-library`): kind,
   visibility (`public`, `private` for forms' file fields), filename, mime, bytes, width, height,
-  alt, focus, folder, renditions, placeholder, colour, revision, uploaded by.
+  alt, focus, folder, renditions, placeholder, colour, revision, uploaded by, and a video's
+  `poster_id`, `captions_id` and `alternate_id`, each indexed (migration `0063_video-companions`).
+- `packages/contracts/src/captions.ts`: `parseVtt`, `formatVtt`, `vttTime`.
 - `apps/server/src/modules/media/sniff.ts`: type detection and the SVG check.
 - `apps/server/src/modules/media/images.ts`: `sharp`: renditions, placeholder, colour.
-- `apps/server/src/modules/media/storage.ts`: the disk and S3 stores and the key pattern.
+- `apps/server/src/modules/media/storage.ts`: the disk and S3 stores (`put`, `get`, `head`,
+  `remove`) and the key pattern.
 - `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage,
-  manifests, signed links for private files, and reading a file for serving.
+  manifests, signed links for private files, reading a file for serving, and `adopt` for the
+  demo publisher. `prepareMediaFile`, `mediaFileColumns`, `mediaFilesOf` and `mediaKeysOf` are
+  exported so the publisher makes exactly the files and keys an upload would.
 - `apps/server/src/modules/media/routes.ts`: `/api/admin/media` (list, upload, `/manifest`,
   `/{id}` read, update and delete, `/{id}/file` replace, `/{id}/original`) behind
   `requireAdmin`, and the public `/media/{id}/{file}`.
 - `apps/server/src/config/env.ts`: `MEDIA_DIR` and the `S3_*` settings (`S3_FORCE_PATH_STYLE`
   too); `index.ts` logs whether uploads can be kept, and `modules/setup/service.ts` lists it in
   Admin → Setup.
-- `apps/web/src/features/media/`: the library page (`library.tsx`), details (`details.tsx`),
+- `apps/web/src/features/media/`: the library page (`library.tsx`), details (`details.tsx`), a
+  video's Plays with rows (`video-details.tsx`), the poster captured in the browser (`poster.ts`),
   tiles, the file button and drop zone every upload shares (`tiles.tsx`), the picker
   (`picker.tsx`), uploads (`upload.ts`, `use-uploads.ts`), queries and `EditorMedia`.
 - `apps/web/src/features/site/kit/media.tsx`: `MediaContext`, `useMediaImage`, `MediaImg`.
-- `apps/web/src/features/site/kit/fields.tsx`: the image field's Upload and Library.
+- `apps/web/src/features/site/kit/fields.tsx`: the image field's Upload and Library;
+  `kit/video-field.tsx`, the Video block's Source (link or library); `kit/video.tsx`,
+  `LibraryVideo`, the player pages and docs share (see [Site editor](site-editor)).
 - `apps/web/src/features/editor/image-drop.tsx`: dropping image files on the canvas;
   `imageElement` in `editor/blocks.tsx` builds the layer.
 
@@ -228,6 +283,7 @@ keys (`<id>/<revision>/<file>`). Rows don't change.
   `/media` adds the headers that keep them from running anything. If you set `S3_PUBLIC_URL`, the
   bucket or CDN must serve only `*.webp` files and video originals (`original.mp4`,
   `original.webm`): asset ids and revisions are public, so anything else it serves can be found.
+  Captions always go through `/media`, like SVGs.
 - Refuse uploads you can't keep: in production, never fall back to the server's own disk.
 - Pages store the canonical `url`, never `src` or a bucket address, so replacing a file and
   moving storage don't touch page content.
@@ -236,13 +292,15 @@ keys (`<id>/<revision>/<file>`). Rows don't change.
   audited. Keep the upload routes in `isUpload` and reading through `readUpload`, so their own
   limits apply before the body is read.
 - Tests never call a network store: use the disk store in a temporary folder.
+- Never make posters or transcode on the server: the browser draws posters, and `pnpm
+  demos:record` makes the demo clips' files on the machine that records them.
 
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/integration/media.test.ts
-pnpm --filter @repo/web exec vitest run tests/ssr-media.test.tsx
-pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/unit/media.test.ts tests/unit/demo-video.test.ts tests/integration/media.test.ts tests/integration/video-companions.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-media.test.tsx tests/ssr-video.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
 ```
 
 - `apps/server/tests/unit/media.test.ts`: type sniffing for every accepted and named type (a
@@ -259,8 +317,16 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts
   reference blocking delete (pages, downloads, forms, authors, answer translations, pending agent
   edits and calls), replace keeping the address and removing the old files after the delay, and
   the audit entries. `tests/integration/setup.test.ts` covers the "Media storage" item. `tests/unit/agent-tools.test.ts` covers `list_media` and `set_media_alt`.
+- `apps/server/tests/integration/video-companions.test.ts`: captions upload, poster, captions
+  and other format set and refused, Used on and delete blocked by them, the manifest's sources
+  (and a same-type other format dropped), replace refusing the other format's type both ways,
+  and the demo publisher's `applyDemoPlan` end to end on a temporary folder: a dry run that
+  writes nothing, apply refused before the upload, created rows, links and audit entries,
+  publishing again changing nothing, a lost file found and refused, and a re-recording replacing
+  in place with the old files kept. `tests/unit/media.test.ts` covers `head` on both stores.
 - `apps/web/tests/ssr-media.test.tsx`: the server render's `srcset`, `width`, `height`, alt text,
   focal point and placeholder.
 - `apps/web/tests/e2e/media.spec.ts`: with the API stubbed, uploading with progress and a refused
   file, alt text saving, Used on blocking delete; the page without storage set up; picking a
-  library image in the editor; and a published page's image attributes.
+  library image in the editor; playing a library video in a Video block and giving it captions
+  from the inspector; and a published page's image attributes.

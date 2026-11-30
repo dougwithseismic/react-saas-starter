@@ -10,7 +10,8 @@
     "lint": "biome check .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "build:ssr": "vite build --ssr src/entry-server.tsx --outDir dist-ssr"
+    "build:ssr": "vite build --ssr src/entry-server.tsx --outDir dist-ssr",
+    "demos:record": "tsx tests/demos/record.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
@@ -26,6 +27,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "jsdom": "^30.1.1",
     "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"

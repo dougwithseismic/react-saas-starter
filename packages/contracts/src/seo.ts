@@ -6,6 +6,8 @@
 import { z } from "zod";
 import { plans, priceParts } from "./billing.js";
 import { siteConsentInputSchema } from "./consent.js";
+import { isLibraryVideo } from "./embeds.js";
+import { type MediaManifest, mediaIdOf } from "./media.js";
 import { livePlanProps } from "./plan-facts.js";
 import { homeSlug, notFoundSlug, pagePath } from "./site.js";
 
@@ -435,7 +437,67 @@ type SitePageInput = {
   siteName?: string;
   /** The page's last publish, for the sitemap and Article-like dates. */
   publishedAt?: string;
+  /** The page's library assets, for its videos' VideoObject (PRD 89). */
+  media?: MediaManifest;
 };
+
+/** A library video a page or doc plays, by id, with the title it gives it. */
+export type VideoMention = { id: string; title?: string };
+
+/** A file's address as crawlers fetch it: a bucket's as it is, ours absolute. */
+const fileAddress = (origin: string, src: string) =>
+  /^https?:\/\//i.test(src) ? src : absoluteUrl(origin, src);
+
+/**
+ * VideoObject for each library video a page or doc plays (PRD 89), from
+ * its media manifest: the name the block gives it (else the video's
+ * description), its description, poster, upload date and file. A video
+ * without a poster is left out, since search engines need a thumbnail.
+ */
+export function videoStructuredData(
+  origin: string,
+  videos: VideoMention[],
+  media: MediaManifest | undefined,
+  fallback: { title: string; description: string },
+) {
+  const data: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+  for (const video of videos) {
+    if (seen.has(video.id)) continue;
+    seen.add(video.id);
+    const entry = media?.[video.id];
+    const player = entry?.video;
+    const posterId = mediaIdOf(player?.poster);
+    const poster = posterId ? media?.[posterId] : undefined;
+    if (!entry || !player || !poster) continue;
+    const file =
+      player.sources.find((source) => source.type === "video/mp4") ??
+      player.sources[0];
+    const name = video.title || entry.alt || fallback.title;
+    data.push({
+      "@context": "https://schema.org",
+      "@type": "VideoObject",
+      name: name.slice(0, 200),
+      description: entry.alt || name || fallback.description,
+      thumbnailUrl: fileAddress(origin, poster.src),
+      uploadDate: player.uploadedAt,
+      ...(file ? { contentUrl: fileAddress(origin, file.src) } : {}),
+    });
+  }
+  return data;
+}
+
+/** The library videos a page's Video blocks play, in reading order. */
+export function pageVideos(content: Content): VideoMention[] {
+  return walkStored(content).flatMap((node) => {
+    const props = node.props ?? {};
+    if (node.type.resolvedName !== "VideoEmbed" || !isLibraryVideo(props.src))
+      return [];
+    const id = mediaIdOf(props.src);
+    const title = typeof props.title === "string" ? props.title.trim() : "";
+    return id ? [{ id, ...(title ? { title } : {}) }] : [];
+  });
+}
 
 /** Structured data for a site page, by what the page is and holds. */
 export function sitePageStructuredData(input: SitePageInput) {
@@ -516,6 +578,10 @@ export function sitePageStructuredData(input: SitePageInput) {
       origin,
       absoluteUrl(origin, pagePath(input.slug)),
     ),
+    ...videoStructuredData(origin, pageVideos(input.content), input.media, {
+      title: input.title,
+      description: input.description,
+    }),
   );
   return data;
 }

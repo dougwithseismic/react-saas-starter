@@ -1,0 +1,173 @@
+/*
+ * Stages a database on this machine for recording the feature clips (PRD
+ * 89): drops and recreates it, migrates it, installs the site template,
+ * signs up an admin and the demo account (Jordan Ellis, a viewer who owns
+ * Northwind Studio), and adds the demo organisation's sample data (PRD 56
+ * and 85). Then it writes both accounts' session cookies to --out, for the
+ * recorder (apps/web/tests/demos/record.ts), which runs this with the same
+ * variables as the server it starts.
+ *
+ *   DATABASE_URL=postgres://...@127.0.0.1:5499/starter_demos \
+ *     BETTER_AUTH_SECRET=... BETTER_AUTH_URL=https://starter.withseismic.com \
+ *     APP_ORIGIN=https://starter.withseismic.com \
+ *     pnpm --filter @repo/server exec tsx scripts/demos-stage.ts --out sessions.json
+ *
+ * It deletes everything in the database, so it only takes one on this
+ * machine whose name says it's for demos (has "demo" in it), and never the
+ * one a .env file gives the app (apps/server/.env or the root .env). The
+ * accounts' passwords are random and never written down; the clips sign
+ * in with the cookies.
+ */
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+import {
+  pageContentSchema,
+  siteTemplate,
+  templateContent,
+} from "@repo/contracts";
+import { createDatabase, eq, schema } from "@repo/db";
+import { migrateDatabase } from "@repo/db/migrate";
+import { readEnvironment } from "../src/config/env.js";
+import { createAnswers } from "../src/modules/answers/service.js";
+import { createAuth } from "../src/modules/auth/auth.js";
+import {
+  applySampleData,
+  planSampleData,
+} from "../src/modules/demo/sample-data.js";
+
+const localHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+const demoAccounts = {
+  admin: { name: "Avery Chen", email: "avery@northwind.example" },
+  demo: { name: "Jordan Ellis", email: "jordan@northwind.example" },
+} as const;
+
+const args = process.argv.slice(2);
+const outAt = args.indexOf("--out");
+const out = outAt >= 0 ? args[outAt + 1] : undefined;
+const env = readEnvironment();
+const target = new URL(env.DATABASE_URL);
+const name = decodeURIComponent(target.pathname.slice(1));
+if (!localHosts.has(target.hostname))
+  throw new Error(
+    `demos:stage only resets a database on this machine, not ${target.hostname}`,
+  );
+if (!/^[a-z][a-z0-9_]*$/.test(name))
+  throw new Error(`"${name}" isn't a database name demos:stage will reset`);
+if (!name.includes("demo"))
+  throw new Error(
+    `demos:stage resets the database it's given, so it only takes one named for demos: "${name}" has no "demo" in it. Create one like starter_demos and use that.`,
+  );
+// The app's own database, from whichever .env files there are.
+const sameDatabase = (a: URL, b: URL) =>
+  localHosts.has(a.hostname) === localHosts.has(b.hostname) &&
+  (localHosts.has(a.hostname) || a.hostname === b.hostname) &&
+  (a.port || "5432") === (b.port || "5432") &&
+  a.pathname === b.pathname;
+for (const file of ["../.env", "../../../.env"]) {
+  const path = fileURLToPath(new URL(file, import.meta.url));
+  if (!existsSync(path)) continue;
+  const configured = parseEnv(readFileSync(path, "utf8")).DATABASE_URL;
+  const app = configured ? URL.parse(configured) : null;
+  if (app && sameDatabase(app, target))
+    throw new Error(
+      `${name} is the database ${path} gives the app, and demos:stage would wipe it. Record into a database of its own, like starter_demos.`,
+    );
+}
+if (!out) throw new Error("Pass --out <file> for the sessions");
+
+// A fresh database, from the server's maintenance one.
+const maintenance = new URL(target);
+maintenance.pathname = "/postgres";
+const admin = createDatabase(maintenance.href);
+try {
+  await admin.pool.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+  await admin.pool.query(`CREATE DATABASE "${name}"`);
+} finally {
+  await admin.pool.end();
+}
+await migrateDatabase(
+  env.DATABASE_URL,
+  fileURLToPath(new URL("../../../packages/db/drizzle", import.meta.url)),
+);
+
+const { db, pool } = createDatabase(env.DATABASE_URL);
+try {
+  // The site as it ships (site:reset), with its answers library.
+  const at = new Date();
+  await db.insert(schema.pages).values(
+    siteTemplate.map((page) => {
+      const content = pageContentSchema.parse(templateContent(page));
+      return {
+        id: crypto.randomUUID(),
+        slug: page.slug,
+        title: page.title,
+        description: page.description,
+        content,
+        published: {
+          title: page.title,
+          description: page.description,
+          content,
+        },
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      };
+    }),
+  );
+  await createAnswers(db).installTemplate(null);
+
+  const auth = createAuth(db, env);
+  const sessions: Record<string, { name: string; value: string }[]> = {};
+  const ids: Record<string, string> = {};
+  for (const [key, account] of Object.entries(demoAccounts)) {
+    const response = await auth.api.signUpEmail({
+      body: {
+        ...account,
+        password: randomBytes(24).toString("base64url"),
+      },
+      asResponse: true,
+    });
+    if (!response.ok)
+      throw new Error(`Couldn't sign up ${account.email}: ${response.status}`);
+    const { user } = (await response.json()) as { user: { id: string } };
+    ids[key] = user.id;
+    await db
+      .update(schema.user)
+      .set({
+        role: key === "admin" ? "admin" : "viewer",
+        emailVerified: true,
+      })
+      .where(eq(schema.user.id, user.id));
+    sessions[key] = response.headers.getSetCookie().map((cookie) => {
+      const [pair = ""] = cookie.split(";");
+      const at = pair.indexOf("=");
+      return { name: pair.slice(0, at), value: pair.slice(at + 1) };
+    });
+  }
+
+  const plan = await planSampleData(db, {
+    demoEmail: demoAccounts.demo.email,
+    env,
+  });
+  await applySampleData(db, plan);
+  // The demo account opens on its organisation, Northwind Studio.
+  const [membership] = await db
+    .select({ organizationId: schema.member.organizationId })
+    .from(schema.member)
+    .where(eq(schema.member.userId, ids.demo ?? ""));
+  if (membership)
+    await db
+      .update(schema.session)
+      .set({ activeOrganizationId: membership.organizationId })
+      .where(eq(schema.session.userId, ids.demo ?? ""));
+  await writeFile(out, JSON.stringify({ accounts: demoAccounts, sessions }));
+  console.log(
+    `Staged ${name}: the site template, ${demoAccounts.admin.email} (admin), ${demoAccounts.demo.email} (the demo account) and the sample data.`,
+  );
+} finally {
+  await pool.end();
+}

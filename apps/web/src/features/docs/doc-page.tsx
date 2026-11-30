@@ -1,7 +1,8 @@
 /*
  * /docs/<slug> (PRD 40): a doc with every other doc beside it, "On this
  * page" on the right on wide screens, and the docs either side of it at the
- * end. On phones both lists fold above the text.
+ * end. On phones both lists fold above the text. Its ::video lines play
+ * library videos (doc-video.tsx), from the entries the doc came with.
  */
 import {
   answerOutline,
@@ -12,12 +13,15 @@ import {
 } from "@repo/contracts";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { formatDay } from "../answers/format";
 import { AnswerMarkdown } from "../answers/markdown";
 import { OnThisPage } from "../answers/outline";
 import { AnswersFrame } from "../answers/site-frame";
 import { BOTTOM, Breadcrumbs, TOP } from "../answers/ui";
 import { cx, WRAP } from "../site/blocks/pages/shared";
+import { MediaContext } from "../site/kit/media";
+import { docVideoMarkdown } from "./doc-video";
 import { docOptions } from "./queries";
 import {
   contactHref,
@@ -32,9 +36,10 @@ export default function DocPage() {
   const params = useParams({ strict: false });
   const slug = params.slug ?? "";
   const language = params.lang ?? null;
-  const { doc, sections, previous, next, alternates } = useSuspenseQuery(
+  const { doc, sections, previous, next, alternates, media } = useSuspenseQuery(
     docOptions(slug, language),
   ).data;
+  const videos = useMemo(() => ({ entries: media ?? {} }), [media]);
   const outline = answerOutline(doc.markdown);
   // A translation's search would search the default language's docs.
   const search = !language;
@@ -121,7 +126,9 @@ export default function DocPage() {
                   "@max-[1280px]/page:border-t-0 @max-[1280px]/page:pt-0",
               )}
             >
-              <AnswerMarkdown body={doc.markdown} />
+              <MediaContext.Provider value={videos}>
+                <AnswerMarkdown body={doc.markdown} extend={docVideoMarkdown} />
+              </MediaContext.Provider>
             </div>
             {(previous || next) && (
               <nav

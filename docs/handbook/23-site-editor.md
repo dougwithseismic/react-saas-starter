@@ -718,6 +718,30 @@ and nothing changes on hydration:
   with `dnt=1`. The editor shows the poster and never the player. `ratio` is one of
   `embedRatios` (16:9 by default), as `--embed-ratio`, so the box is reserved in the server's
   HTML.
+- **A library video** (PRD 89): `VideoEmbed` with `src`, a media-library video's canonical
+  address (`/media/<id>/original.mp4` or `.webm`, `isLibraryVideo`), plays it instead of the
+  link, from the site's own storage, so it needs no consent. `clip` (a boolean) plays it muted and
+  looping, and `ratio` may also be `auto` (`videoOwnRatio`): the poster's own shape. The player is
+  `LibraryVideo` (`kit/video.tsx`), shared with the docs' `::video` lines. It reads the video
+  from the page's media manifest (its `video` entry: sources, poster, captions) and renders the
+  poster (`useMediaImage`, lazy, with `srcset`), a play button and a `<video preload="none"
+  playsinline>` with no sources. Within 200px of the screen (`IntersectionObserver`) it adds the
+  sources (WebM first) and a default captions `<track>`; the file itself loads when it plays.
+  Pressed, it plays with the browser's own controls and takes focus. As a clip it plays while a
+  quarter of it is on screen and pauses off it, with a small pause button, and a clip the visitor
+  paused stays paused; with `prefers-reduced-motion`, or when the browser refuses to autoplay,
+  it waits on its poster and play button. A source that fails says "This video can't play in
+  this browser" with a download link. The canvas shows the poster alone. The block's own
+  `poster` still overrides the library's. A video missing from the manifest (deleted, private)
+  renders nothing on the live site. The inspector's **Source** (`kit/video-field.tsx`,
+  `VideoSourceField`, the `video` field type in `kit/fields.tsx`) switches between Link and
+  Library: Library shows the chosen video with its poster, then its own Upload and Replace (the
+  picker filtered to videos) right under it, then the video's Poster and Captions rows from the
+  library (`CompanionRows`), and **Plays** (On press, As a clip). Switching back to Link drops
+  the library video and its clip setting. Choosing a video sets the shape to "Video's own" when it was
+  16:9. `sitePageStructuredData` adds a `VideoObject` for each library video the page plays
+  (`pageVideos`, `videoStructuredData`: name, description, poster, upload date and file); one
+  without a poster is left out.
 - **`MapEmbed`** (`place`, `zoom`, `ratio`, `title`). A lazy Google Maps iframe titled "Map of
   <place>"; a place needs no API key. It runs in
   `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"` (its
@@ -1382,6 +1406,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
 pnpm --filter @repo/web exec vitest run tests/article.test.tsx
 pnpm --filter @repo/server exec tsx --test tests/unit/embeds.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-embeds.test.tsx
+pnpm --filter @repo/server exec tsx --test tests/unit/demo-video.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-video.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/video.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/overlays.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/overlays.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-overlays.test.tsx
@@ -1441,6 +1468,16 @@ pnpm --filter @repo/server site:reset
   placeholders, Cookie settings, "Show map" and "Load content" loading one embed each, a fitted
   embed shrinking, and Accept loading the rest; desktop and 375px; inserting tabs and a video in
   the editor and the refused link).
+- Library videos (PRD 89): `apps/server/tests/unit/demo-video.test.ts` (a Video block's `src`,
+  `clip` and `auto` shape accepted and anything else refused; `pageVideos` and the VideoObject),
+  `apps/web/tests/ssr-video.test.tsx` (the poster, play button and a `<video preload="none">`
+  with no sources in the HTML; a clip muted and looping; a missing video left out; VideoObject)
+  and `apps/web/tests/e2e/video.spec.ts` (nothing loads off screen; sources and captions near it;
+  press to play with controls; a clip playing on screen, pausing off it and staying paused once
+  paused; reduced motion waiting on the poster; a doc's `::video`; desktop and mobile, with
+  `play()` and `pause()` recorded instead of run). `apps/web/tests/e2e/media.spec.ts` covers the
+  inspector: choosing a library video (the picker lists videos only), the canvas showing its
+  poster and no `<video>`, setting its captions, As a clip, and back to a link.
 - States and scroll effects: `apps/server/tests/unit/pages.test.ts` (states, transitions and
   scroll effects accepted, and refused out of range or with unknown keys; the compiled hover,
   focus and press rules, the moves behind reduced motion, the spring's fallback, the canvas and

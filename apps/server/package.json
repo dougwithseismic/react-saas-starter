@@ -11,7 +11,8 @@
     "lint": "biome check .",
     "check:site-styles": "tsx scripts/check-site-styles.ts",
     "site:reset": "tsx --env-file-if-exists=.env scripts/site-reset.ts",
-    "demo:sample-data": "tsx --env-file-if-exists=.env scripts/demo-sample-data.ts"
+    "demo:sample-data": "tsx --env-file-if-exists=.env scripts/demo-sample-data.ts",
+    "demos:publish": "tsx --env-file-if-exists=.env scripts/demos-publish.ts"
   },
   "dependencies": {
     "@better-auth/api-key": "^1.7.28",
