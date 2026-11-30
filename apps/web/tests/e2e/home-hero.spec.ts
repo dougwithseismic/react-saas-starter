@@ -51,6 +51,8 @@ test("the home hero links a badge to each feature's page", async ({
     0,
   );
 
+  // Measured with the site's fonts: the wider fallback adds a row.
+  await page.evaluate(() => document.fonts.ready);
   const height = await badges.evaluate(
     (el) => el.getBoundingClientRect().height,
   );
