@@ -448,3 +448,9 @@ folder never moves the home page. A folder's password goes with its last page in
 the folder's own page too; the move dialog and delete confirmations name the published pages
 that stop asking first. A duplicate landing outside its page's folder keeps that password as
 its own.
+
+Production (live 36bdfbd, PR #72, verified 2026-11-30): migration 0053 applied, server and
+web deployed. From the read-only demo account, New page shows "Start from" and each folder's
+menu offers "Ask for a password"; `/about` and `/api/pages?path=/` still answer 200. Nothing
+was saved or locked in production. Open: the page summary still carries both
+`passwordProtected` and `passwordFolder`; collapsing them into one field was left for later.
