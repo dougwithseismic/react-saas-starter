@@ -9,9 +9,11 @@ import {
   type SiteCodeInput,
   type SiteConsentInput,
   type SiteCountryInput,
+  type SiteHeader,
   type SiteLanguagesInput,
   type SiteSettingsInput,
   siteConsentInputSchema,
+  siteHeaderSchema,
   siteLanguage,
 } from "@repo/contracts";
 import { type Database, eq, schema } from "@repo/db";
@@ -38,6 +40,8 @@ export type StoredSettings = SiteSettingsInput &
     code: SiteCodeInput;
     /** The cookie banner (PRD 80, part D). */
     consent: SiteConsentInput;
+    /** Response headers (PRD 80, part E), by address. */
+    headers: SiteHeader[];
     updatedAt: Date | null;
   };
 
@@ -67,6 +71,7 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
         countryHeader: "",
         code: { headCode: "", bodyEndCode: "" },
         consent: defaultSiteConsent,
+        headers: [],
         updatedAt: null,
       };
     return {
@@ -84,6 +89,11 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       consent:
         siteConsentInputSchema.safeParse(row.consent).data ??
         defaultSiteConsent,
+      // A rule a later build refuses (a header it now sets itself) is
+      // dropped, never served; the others still are.
+      headers: (Array.isArray(row.headers) ? row.headers : []).flatMap(
+        (rule) => siteHeaderSchema.safeParse(rule).data ?? [],
+      ),
       updatedAt: row.updatedAt,
     };
   }
@@ -134,6 +144,16 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
     /** The cookie banner (PRD 80, part D); the rest is left alone. */
     async saveConsent(actorId: string, consent: SiteConsentInput) {
       const values = { consent, updatedBy: actorId, updatedAt: new Date() };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** Response headers (PRD 80, part E); the rest is left alone. */
+    async saveHeaders(actorId: string, headers: SiteHeader[]) {
+      const values = { headers, updatedBy: actorId, updatedAt: new Date() };
       await db
         .insert(table)
         .values({ id: rowId, ...values })

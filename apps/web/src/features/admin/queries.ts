@@ -20,6 +20,8 @@ import {
   siteCodeSchema,
   siteConsentSchema,
   siteCountrySchema,
+  siteFileListSchema,
+  siteHeadersSchema,
   siteLanguagesSchema,
   siteRedirectListSchema,
   siteSettingsSchema,
@@ -240,6 +242,18 @@ export const siteConsentOptions = queryOptions({
   queryKey: [...siteKey, "consent"],
   queryFn: ({ signal }) =>
     api("/api/admin/site/consent", siteConsentSchema, signal),
+});
+/** Response headers by address (PRD 80, part E). */
+export const siteHeadersOptions = queryOptions({
+  queryKey: [...siteKey, "headers"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/headers", siteHeadersSchema, signal),
+});
+/** Files at fixed addresses, such as /ads.txt (PRD 80, part E). */
+export const siteFilesOptions = queryOptions({
+  queryKey: [...siteKey, "files"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/files", siteFileListSchema, signal),
 });
 /** Redirects admins added (PRD 80). */
 export const redirectRulesOptions = queryOptions({

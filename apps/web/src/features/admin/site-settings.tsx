@@ -30,6 +30,8 @@ import { siteSettingsOptions } from "./queries";
 import { CodeCard } from "./site-code";
 import { CookieBannerCard } from "./site-consent";
 import { CountryCard } from "./site-country";
+import { FilesCard } from "./site-files";
+import { HeadersCard } from "./site-headers";
 import { LanguagesCard } from "./site-languages";
 import { RedirectsCard, RenamedPagesCard } from "./site-redirects";
 
@@ -401,6 +403,8 @@ export default function AdminSiteSettingsPage() {
         <CountryCard />
         <RedirectsCard />
         <RenamedPagesCard />
+        <HeadersCard />
+        <FilesCard />
       </SettingsPage>
     </div>
   );

@@ -76,6 +76,7 @@ export * from "./seo.js";
 export * from "./setup.js";
 export * from "./site.js";
 export * from "./site-code.js";
+export * from "./site-files.js";
 export * from "./site-import.js";
 export * from "./site-template/index.js";
 export * from "./sso.js";

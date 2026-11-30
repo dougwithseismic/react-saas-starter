@@ -186,6 +186,9 @@ export function auditChanges(auth: Auth, audit: Audit) {
       details = { variantId: plan.params.variantId, ...details };
     else if (plan.action === "experiment.duplicated")
       details = { from: plan.params.experimentId };
+    // Which file went: its address is in the query, not a body.
+    else if (plan.action === "site.file_deleted")
+      details = { path: c.req.query("path") ?? null };
     else if (plan.action === "user.impersonation_stopped")
       details = {
         startedAt: startedAt ? new Date(startedAt).toISOString() : null,

@@ -281,6 +281,22 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/consent",
     action: "site.consent_updated",
   },
+  // Response headers and fixed-path files (PRD 80, part E).
+  {
+    method: "PUT",
+    path: "/api/admin/site/headers",
+    action: "site.headers_updated",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/site/files",
+    action: "site.file_saved",
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/site/files",
+    action: "site.file_deleted",
+  },
   {
     method: "POST",
     path: "/api/admin/site/redirect-rules/import",

@@ -2,6 +2,17 @@
 
 ## 2026-11-30
 
+### Response headers and files at fixed addresses (PRD 80, part E) · New
+- Add headers to your live pages: a security policy, a search instruction for one section, or a
+  referrer policy so partners see you sent them visitors. Rules cover every page, a section or
+  one address, and the most specific wins.
+- Check any address to see exactly what it sends, your headers and the secure defaults together.
+  The card warns you about a policy that would stop pages working, and never touches the app or
+  the admin.
+- Put files where services look for them: ads.txt, security.txt, app links for your iPhone and
+  Android apps, or a verification file. Paste the text or choose the file, and it's live at once.
+- Try it: Admin → Site settings → Response headers and Files. Guide: /docs/headers-and-files
+
 ### A cookie banner that asks before tracking (PRD 80, part D) · New
 - Choose a notice that tells visitors you use cookies, or Ask first: nothing is tracked, no A/B
   test counts them and none of your custom code runs until they accept. Declining is one click,
