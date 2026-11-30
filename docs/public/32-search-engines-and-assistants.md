@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Every public page answers with finished HTML in the first response: its words, styles, title, description, canonical address, Open Graph and Twitter tags, and structured data. Crawlers that don't run JavaScript, such as GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot, read the same page a visitor sees. Around the pages, the server builds a sitemap, robots and llms files from published content only.
 
+::video{demo="seo" title="Search engines and assistants"}
+
 ## Server-rendered pages
 
 Site pages, answers, topics, authors, the free tools and these docs all render on the server. Visitors see the page painted before the JavaScript arrives.

@@ -2,6 +2,34 @@
 
 ## 2026-11-30
 
+### See every feature on the site, with a place for its clip on every page about it (PRD 91, part A) · Improved
+- The home page says what the product is in one line: everything around your SaaS, in one repo
+  you own, a site builder and growth tools on top of accounts, billing and admin. Its badges name
+  the newest features, organisation settings and overlays among them, each with its own icon.
+- Under the hero, three bands, Build, Grow and Run, name all 34 features, each with a line on what
+  it lets you do and links to its page and its docs.
+- /features is the full list: a card per feature with three or four points, its docs, and its own
+  address to link to from anywhere, like /features#forms.
+- Every page about a feature has a place for its demo clip: the home page, /features, the use-case,
+  integration, guide and comparison pages, and the docs. Until a clip is published, visitors see
+  nothing there and nothing on the page moves. Lines on the pricing cards that name a feature
+  link to its card on /features.
+- In the editor, an empty clip slot names the clip that goes there and the command that records
+  it. The Video block can show a feature's clip too: choose it under Demo clip, and it plays once
+  the clip is published.
+- New docs pages for single sign-on and the audit log, the media library, languages and
+  translations, and webhooks and alerts.
+- The changelog's entries are in the page as the server first sends it, so search engines and
+  assistants that don't run scripts read them too.
+- For a site that's already running, the site patch command brings its pages up to the new
+  template (see the deployment guide). It adds missing pages and replaces those nobody has changed,
+  keeping the old copy in their history. A page you've edited gets the new sections in its draft
+  for you to publish, each in its place, and never the same section twice. A page you've deleted,
+  renamed or restored to an older copy, or one with a test, unpublished changes or a scheduled
+  publish, is left alone. It only shows what it would do until you run it with --apply, and the
+  audit log and publish notifications show each page it changed.
+- Try it: open the home page and choose any feature, or go to /features#forms.
+
 ### Pages open after an update, even in a tab left open · Fixed
 - A tab opened before an update could show "Something went wrong" and a block of technical text
   when it reached a page using something new, such as a corner overlay. It now reloads onto the

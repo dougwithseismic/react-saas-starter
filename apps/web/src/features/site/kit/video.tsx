@@ -74,6 +74,8 @@ export type LibraryVideoProps = {
   poster?: string;
   /** In the editor: the poster alone, loading nothing. */
   editing?: boolean;
+  /** As a clip: resting while something else plays it (a full-screen player). */
+  paused?: boolean;
   /** How wide it shows, for picking the poster's size. */
   sizes?: string;
 };
@@ -88,6 +90,7 @@ export function LibraryVideo({
   clip = false,
   poster: posterOverride,
   editing = false,
+  paused = false,
   sizes = "(max-width: 810px) 100vw, 60vw",
 }: LibraryVideoProps) {
   const { entry } = useLibraryVideo(id);
@@ -140,8 +143,10 @@ export function LibraryVideo({
   }, [editing, player, clip]);
 
   // A clip plays itself while it's on screen, unless motion is reduced (it
-  // waits for a press then), the browser refused, or the visitor paused it.
-  const autoplay = clip && !held && !blocked && (!reduced || started);
+  // waits for a press then), the browser refused, the visitor paused it, or
+  // it's open full screen.
+  const autoplay =
+    clip && !held && !blocked && !paused && (!reduced || started);
   useEffect(() => {
     const element = video.current;
     if (!clip || !element || !near || editing) return;
@@ -232,6 +237,7 @@ export function LibraryVideo({
       data-clip={clip || undefined}
       data-started={started || undefined}
       data-blocked={blocked || undefined}
+      data-paused={(clip && paused) || undefined}
       data-shown={shown || undefined}
     >
       <video

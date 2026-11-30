@@ -14,6 +14,7 @@ import { api, post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { ssrContext } from "../../lib/ssr";
+import { changelogOptions } from "../changelog/queries";
 import {
   assignOptions,
   experimentIdsFor,
@@ -21,6 +22,16 @@ import {
   referrerHost,
 } from "../experiments/runtime";
 import { formIdsIn, publicFormOptions } from "../forms/api";
+
+/** Whether a page's content has a block of this kind. */
+function hasBlock(content: unknown, block: string) {
+  if (!content || typeof content !== "object") return false;
+  return Object.values(content as Record<string, unknown>).some(
+    (node) =>
+      (node as { type?: { resolvedName?: string } } | null)?.type
+        ?.resolvedName === block,
+  );
+}
 
 export type SiteResult = (SitePage & { missing: boolean }) | null;
 
@@ -138,10 +149,16 @@ export async function loadSite(
       for (const id of formIdsIn(overlay.content))
         void queryClient.prefetchQuery(publicFormOptions(id));
   // The page's forms render with it; a missing one leaves its block empty.
-  await Promise.all(
-    formIdsIn(data?.page?.content).map((id) =>
+  // So does the changelog's feed, so crawlers and link previews read what
+  // has shipped; if it fails, the browser asks again.
+  const content = data?.page?.content;
+  await Promise.all([
+    ...formIdsIn(content).map((id) =>
       queryClient.ensureQueryData(publicFormOptions(id)).catch(() => undefined),
     ),
-  );
+    hasBlock(content, "ChangelogFeed")
+      ? queryClient.ensureQueryData(changelogOptions).catch(() => undefined)
+      : undefined,
+  ]);
   return data;
 }

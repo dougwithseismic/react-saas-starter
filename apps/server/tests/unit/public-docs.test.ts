@@ -8,6 +8,7 @@ import {
   docPageSchema,
   docsIndexSchema,
   docsSearchSchema,
+  featureCatalogue,
   homeHeroBadges,
   siteTemplate,
 } from "@repo/contracts";
@@ -264,10 +265,11 @@ test("the repo's own docs all parse", async () => {
   }
 });
 
-test("the repo's own docs only play published demos", async () => {
-  // A doc's ::video must be in demos/published.json, which `pnpm
-  // demos:publish --apply` writes; a typo or an unpublished clip fails here
-  // instead of shipping a doc with a hole in it.
+test("the repo's own docs only play the site's clips", async () => {
+  // A doc's ::video names a feature's clip (the feature catalogue's) or a
+  // clip in demos/published.json, which `pnpm demos:publish --apply`
+  // writes; a typo fails here instead of shipping a doc with a hole in it.
+  // A clip that isn't published yet is left out until it is.
   const dir = findDocsFolder("public");
   assert.ok(dir, "docs/public is in the repo");
   const published = demosPublishedSchema.parse(
@@ -301,10 +303,17 @@ test("the home hero's badges link to pages that exist", async () => {
       .map((file) => file.replace(/^\d+-/, "").replace(/\.md$/, "")),
   );
   const pages = new Set(siteTemplate.map((page) => `/${page.slug}`));
+  const anchors = new Set(featureCatalogue.map((feature) => feature.key));
   for (const badge of homeHeroBadges) {
     const doc = badge.href.match(/^\/docs\/([a-z0-9-]+)$/)?.[1];
+    // A feature without a page of its own has a section on /features.
+    const anchor = badge.href.match(/^\/features#([a-z0-9-]+)$/)?.[1];
     assert.ok(
-      doc ? docs.has(doc) : pages.has(badge.href),
+      doc
+        ? docs.has(doc)
+        : anchor
+          ? anchors.has(anchor)
+          : pages.has(badge.href),
       `${badge.label} links to ${badge.href}, which exists`,
     );
   }

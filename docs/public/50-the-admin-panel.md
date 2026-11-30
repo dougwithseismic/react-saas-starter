@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it. The server checks the role on every request; hiding the panel in the web app is not what protects it.
 
+::video{demo="admin-panel" title="Admin panel"}
+
 ## The screens
 
 | Screen | What you do there |
@@ -67,6 +69,7 @@ Admin → Alerts posts the moments that need an admin to one Slack incoming webh
 | Someone applied to be an affiliate | A new affiliate application arrives |
 | An agent is waiting for approval | An agent's call to a tool in Approval mode is queued |
 | A customer's payment failed | Stripe reports a failed invoice payment |
+| A page got slow for visitors | A page's loading time or layout shift was Poor for a day |
 
 Each moment is sent once. A failed post is retried after 1 minute, 5 minutes, 30 minutes and 2 hours; after five attempts it's marked failed with the webhook's answer, and you can retry it from the list of the last 20 deliveries. **Send a test** checks the webhook. The webhook address is treated as a secret: it's only ever shown masked, and the audit log leaves it out.
 

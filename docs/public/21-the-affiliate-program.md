@@ -1,11 +1,13 @@
 ---
-title: The affiliate program
+title: The affiliate programme
 summary: How people apply and promote the product, how referrals turn into commissions on paid invoices, and how admins approve affiliates and record monthly payouts.
 section: Billing
 updated: 2026-11-29
 ---
 
-The starter includes an affiliate program. People apply, an admin approves them, and they share a link. When a visitor comes through it, signs up and their organisation pays, the affiliate earns a share of each payment for a set number of months. Each month an admin opens the statement, pays affiliates outside the app and records each payout.
+The starter includes an affiliate programme. People apply, an admin approves them, and they share a link. When a visitor comes through it, signs up and their organisation pays, the affiliate earns a share of each payment for a set number of months. Each month an admin opens the statement, pays affiliates outside the app and records each payout.
+
+::video{demo="affiliates" title="Affiliate programme"}
 
 ## The terms
 
@@ -55,7 +57,7 @@ Approved affiliates see a dashboard at `/affiliates` with 30-day trends, convers
 
 The statement exports as CSV, one line per commission.
 
-## Running the program
+## Running the programme
 
 Admin → Affiliates has tabs for the overview, applications, affiliates, groups, invites, commissions, the statement and payouts. The overview shows daily visits, referred sign-ups, referred revenue and commissions, the top five affiliates, waiting applications and open flags.
 
@@ -69,4 +71,4 @@ Flags help you spot abuse. Nothing is rejected automatically:
 
 You can dismiss a flag, or reverse the referral so its unpaid commissions are voided and later payments earn nothing. A paused affiliate's link stops counting and new invoices earn nothing; what they already earned still gets paid.
 
-To let a script or agent read reports, set `AFFILIATES_READ_TOKEN` (at least 32 characters) and send it as `Authorization: Bearer <token>`. It reads the program reports, such as affiliates, applications and statements, and never payout details. See [Agents and the API](/docs/agents-and-the-api).
+To let a script or agent read reports, set `AFFILIATES_READ_TOKEN` (at least 32 characters) and send it as `Authorization: Bearer <token>`. It reads the programme reports, such as affiliates, applications and statements, and never payout details. See [Agents and the API](/docs/agents-and-the-api).

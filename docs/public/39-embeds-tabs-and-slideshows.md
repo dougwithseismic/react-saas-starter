@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 The page editor's **Insert** tab has two groups for richer pages: **Interactive** (Tabs, Accordion, Slideshow) and **Embeds** (Video, Map, HTML embed). Each works on phones and desktops, with the keyboard and a screen reader, and uses your site's colours and type.
 
+::video{demo="embeds" title="Videos, maps, tabs and slideshows"}
+
 ## Add a video
 
 1. In the editor, select a section, open **Insert** and choose **Video**.
@@ -43,7 +45,7 @@ These docs play feature videos the same way. A line of its own in a doc
 ::video{demo="affiliates" title="Refer and earn"}
 ```
 
-plays a published demo clip with its poster and captions, and `::video{src="media:<id>" clip}` plays any library video by its id as a clip. A video line that names a clip that isn't published, or a video that isn't in the library, fails the checks that run before a release (`pnpm verify`), so a doc never ships with a hole in it.
+plays a feature's demo clip with its poster and captions, and `::video{src="media:<id>" clip}` plays a published demo's video by its library id. A `demo` line whose clip isn't published yet is left out quietly, and the video shows up once the clip is published. A line that names a clip that isn't in the feature catalogue, or a `media:<id>` that isn't a published demo's video, fails the checks that run before a release (`pnpm verify`), so a typo never ships.
 
 ## Add a map
 

@@ -134,6 +134,26 @@ makes pages load files from the bucket's public address or a CDN instead of thro
 The starter's own demo runs this way at `starter.withseismic.com`, `api.starter.withseismic.com`
 and `mcp.starter.withseismic.com`.
 
+### Bring the site's pages up to the template
+
+A release that changes template pages (new sections, new pages) doesn't touch a running site's
+pages: they were copied in when the site was installed. The site patch (PRD 91; how it decides
+is in [Site editor](site-editor)) brings them up to date without overwriting anyone's work, and
+is in the server image:
+
+1. Read what it would do: `railway ssh -s server -- node apps/server/dist/site-patch.mjs` (with
+   Compose, `docker compose … exec server node apps/server/dist/site-patch.mjs`). It lists each
+   page as add, replace, draft (new sections added to an edited page's draft), up to date or
+   left alone, with the reason. Pages the site deleted or renamed, or that a person restored to
+   an older copy, are left alone by themselves.
+2. To keep any other page out, add `--skip <slug>` (or its address, like `--skip /pricing`), as
+   often as needed. A slug that isn't a template page stops it before it reads anything.
+3. If the plan is right, run it again with `--apply` (and the same `--skip`s). It writes in one
+   transaction, keeps each replaced page's old copy in its history, records each page it adds,
+   replaces or drafts in the audit log as "Site patch" (adds and replacements reach the publish
+   notification), and a second run finds nothing left to do.
+4. Publish the drafts it named, after a look, from the editor.
+
 ### Change browser analytics settings
 
 1. Change `VITE_POSTHOG_PROJECT_KEY` or `VITE_POSTHOG_HOST` on `web` (Railway) or in

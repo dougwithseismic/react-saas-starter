@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Leave feedback where it belongs: on the block itself. Comments sit on the page in the editor, next to the heading, image or button they're about, and visitors never see them. The editor also shows who else has the page open, so two people don't overwrite each other's work.
 
+::video{demo="comments" title="Comments and presence"}
+
 ## Leave a comment
 
 1. Open a page in the editor.

@@ -33,7 +33,7 @@ const useCaseCards: Card[] = [
   {
     label: "Use case",
     icon: "handshake",
-    title: "Launch an affiliate program",
+    title: "Launch an affiliate programme",
     text: "Referral links and coupon codes, with commissions paid from Stripe invoices.",
     link: { label: "Read the use case", href: sitemap.useCase.affiliateLaunch },
   },
@@ -301,11 +301,11 @@ const pages: Solution[] = [
   {
     kind: "use case",
     href: sitemap.useCase.affiliateLaunch,
-    title: "Launch a Stripe affiliate program",
-    description: `An affiliate program built into your SaaS: referral links, coupon codes and commissions from paid Stripe invoices, ${terms.commissionPercent}% for ${terms.commissionMonths} months by default.`,
+    title: "Launch a Stripe affiliate programme",
+    description: `An affiliate programme built into your SaaS: referral links, coupon codes and commissions from paid Stripe invoices, ${terms.commissionPercent}% for ${terms.commissionMonths} months by default.`,
     hero: {
-      title: "Launch an affiliate program paid from Stripe invoices.",
-      text: "The program is already built: applications, links, coupon codes, commissions and monthly statements. Set your terms in one file and start recruiting affiliates the day you launch.",
+      title: "Launch an affiliate programme paid from Stripe invoices.",
+      text: "The programme is already built: applications, links, coupon codes, commissions and monthly statements. Set your terms in one file and start recruiting affiliates the day you launch.",
       icon: "handshake",
       cardTitle: "The example terms",
       facts: [
@@ -327,7 +327,7 @@ const pages: Solution[] = [
     },
     points: {
       kicker: "What you get",
-      title: "A program you can open on launch day, not next quarter.",
+      title: "A programme you can open on launch day, not next quarter.",
       text: "The partner page, the affiliate dashboard and the server read the same terms, so the numbers you promise are the ones you pay.",
       items: [
         {
@@ -348,8 +348,8 @@ const pages: Solution[] = [
       ],
     },
     demo: {
-      title: "Walk through the program as its admin.",
-      text: "Sign in to the demo, then look at the screens you'd run the program from.",
+      title: "Walk through the programme as its admin.",
+      text: "Sign in to the demo, then look at the screens you'd run the programme from.",
       steps: [
         {
           title: "Open the demo",
@@ -371,7 +371,7 @@ const pages: Solution[] = [
     },
     docs: [
       {
-        label: "The affiliate program",
+        label: "The affiliate programme",
         href: docPath("the-affiliate-program"),
       },
       { label: "Plans and billing", href: docPath("plans-and-billing") },
@@ -659,7 +659,7 @@ const pages: Solution[] = [
     docs: [
       { label: "Plans and billing", href: docPath("plans-and-billing") },
       {
-        label: "The affiliate program",
+        label: "The affiliate programme",
         href: docPath("the-affiliate-program"),
       },
     ],
@@ -955,7 +955,7 @@ function indexPage(kind: "use case" | "integration"): TemplatePage {
     slug: (useCases ? sitemap.useCases : sitemap.integrations).slice(1),
     title: useCases ? "Use cases" : "Integrations",
     description: useCases
-      ? "What teams build with the starter: pricing page tests, an affiliate program, agent-run growth and self-serve onboarding."
+      ? "What teams build with the starter: pricing page tests, an affiliate programme, agent-run growth and self-serve onboarding."
       : "The services the starter connects to: Stripe for billing, Slack for alerts, Claude Code and other MCP clients, and Railway for hosting.",
     nav: "transparent",
     sections: [

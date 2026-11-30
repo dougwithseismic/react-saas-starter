@@ -5,19 +5,21 @@ section: Get started
 updated: 2026-11-29
 ---
 
-The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests and an affiliate program are already built.
+The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests and an affiliate programme are already built.
+
+::video{demo="montage" title="A tour of the starter"}
 
 ## What you get
 
 - **Accounts and sign-in** by password, emailed link, passkey, Google or GitHub, with two-factor, several accounts per browser, email verification and password reset. See [Sign-in and accounts](/docs/sign-in-and-accounts).
 - **Organisations** with members, roles (owner, admin, member) and invitations. See [Organisations, members and roles](/docs/organisations-members-and-roles).
 - **Stripe billing per organisation**, with example Free, Pro and Team plans and the entitlements each one grants. See [Plans and billing](/docs/plans-and-billing).
-- **An affiliate program** with groups, referral and short links, commissions from paid invoices, monthly statements and recorded payouts. See [The affiliate program](/docs/the-affiliate-program).
+- **An affiliate programme** with groups, referral and short links, commissions from paid invoices, monthly statements and recorded payouts. See [The affiliate programme](/docs/the-affiliate-program).
 - **A marketing site** whose pages you edit in place and publish without a deploy, served as finished HTML. See [Edit pages in place](/docs/edit-pages-in-place).
 - **An answers library, comparison pages and free tools** for the questions buyers ask before they pay. See [Answers, comparisons and free tools](/docs/answers-comparisons-and-free-tools).
 - **Sitemap, robots, llms files and share cards** for search engines and AI assistants. See [Search engines and assistants](/docs/search-engines-and-assistants).
 - **A/B and multi-armed bandit tests** on site pages. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
-- **First-party analytics** stored in your own database, plus email signups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience).
+- **First-party analytics** stored in your own database, plus email sign-ups, enquiries and gated downloads. See [Analytics and the audience](/docs/analytics-and-the-audience).
 - **An admin panel** for users, organisations, subscriptions, pages, experiments, affiliates and an audit log. See [The admin panel](/docs/the-admin-panel).
 - **Tools for AI agents** over MCP and WebMCP, and an OpenAPI reference for the API. See [Agents and the API](/docs/agents-and-the-api).
 

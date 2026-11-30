@@ -1,4 +1,5 @@
 import { buildContent, type TemplatePage } from "./build.js";
+import { withFeatureClips } from "./features.js";
 import { globalParts } from "./global.js";
 import { homePage } from "./home.js";
 import { innerPages } from "./inner.js";
@@ -6,7 +7,12 @@ import { innerPages } from "./inner.js";
 export { templateAnswers } from "./answers.js";
 export type { BlockSpec, NavMode, TemplatePage } from "./build.js";
 export { buildContent, expand, type Preset } from "./build.js";
-export { homeHeroBadges, homeProps } from "./home.js";
+export {
+  featureBand,
+  featureClip,
+  featureSections,
+} from "./features.js";
+export { homeHeroBadges, homeProps, migratedHeroBadges } from "./home.js";
 export {
   type ArticlePreset,
   articlePresetIds,
@@ -17,12 +23,15 @@ export {
 export { presets } from "./presets/index.js";
 export { railwayTemplate, sitemap } from "./sitemap.js";
 
-/** Every page of the site template, with its node tree built. */
-export const siteTemplate: TemplatePage[] = [
+/**
+ * Every page of the site template, with its node tree built, and each page
+ * that sells a feature carrying its clip (PRD 91).
+ */
+export const siteTemplate: TemplatePage[] = withFeatureClips([
   ...globalParts,
   homePage,
   ...innerPages,
-];
+]);
 export function templateContent(page: TemplatePage) {
   return buildContent(page.sections, { nav: page.nav });
 }

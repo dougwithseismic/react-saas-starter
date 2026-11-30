@@ -700,4 +700,18 @@
       transition: none;
     }
   }
+
+  /* A pricing card's line that names a feature links to it (PRD 91):
+     dotted until hovered. */
+  .site .pricing-feature-link {
+    color: inherit;
+    text-decoration: underline dotted;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+    text-underline-offset: 4px;
+    transition: text-decoration-color 0.2s ease;
+  }
+  .site .pricing-feature-link:hover {
+    text-decoration-style: solid;
+    text-decoration-color: currentColor;
+  }
 }

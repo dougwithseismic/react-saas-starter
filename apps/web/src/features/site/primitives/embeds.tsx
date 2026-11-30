@@ -17,10 +17,14 @@
  *
  * A Video block can instead play a media-library video (PRD 89, `src`),
  * from the site's own storage with its poster and captions (kit/video.tsx):
- * no other site is involved, so it needs no consent.
+ * no other site is involved, so it needs no consent. Or a feature's demo
+ * clip by its key (PRD 91, `demo`), the library video `pnpm demos:publish`
+ * gives that key: visitors see nothing until it's published, the editor a
+ * hint naming the command that records it.
  */
 import type { UserComponent } from "@craftjs/core";
 import {
+  demoClipId,
   embedLimits,
   embedRatios,
   htmlEmbedSandbox,
@@ -54,6 +58,7 @@ import {
 import { useConsent } from "../../../lib/consent";
 import { cookieSettingsHref } from "../consent/banner";
 import { useBlockRoot, useEditing } from "../kit/editable";
+import { ClipHint } from "../kit/feature-clip";
 import { useMediaImage } from "../kit/media";
 import { mergeRefs } from "../kit/refs";
 import { LibraryVideo, useLibraryVideo, videoShape } from "../kit/video";
@@ -148,6 +153,11 @@ export type VideoEmbedProps = {
    * which plays instead of the link.
    */
   src?: string;
+  /**
+   * A feature's demo clip by its key (PRD 91), like "forms": the library
+   * video published for it, which plays instead of `src` or the link.
+   */
+  demo?: string;
   /** Muted and looping while it's on screen, like a GIF (library videos). */
   clip?: boolean;
   /** A ratio, or "auto": a library video's own shape. */
@@ -163,6 +173,7 @@ export type VideoEmbedProps = {
 export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   url = "",
   src = "",
+  demo = "",
   clip = false,
   ratio,
   title = "",
@@ -174,7 +185,11 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const enabled = useEditing();
   const className = useStyleClass(style);
   const move = useMotion(motion, "video");
-  const libraryId = isLibraryVideo(src) ? mediaIdOf(src) : null;
+  const libraryId = demo
+    ? demoClipId(demo)
+    : isLibraryVideo(src)
+      ? mediaIdOf(src)
+      : null;
   const library = useLibraryVideo(libraryId);
   const video = useMemo(() => (url ? parseVideoUrl(url) : null), [url]);
   const source = video ? videoEmbedSrc(video) : "";
@@ -185,6 +200,23 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const { allowed } = useConsent();
   if (libraryId) {
     if (!library.entry?.video && !enabled) return null;
+    // A clip that isn't published yet: where it goes, and how to record it.
+    if (demo && !library.entry?.video)
+      return (
+        <div
+          ref={mergeRefs(connect, move.ref)}
+          className={cx("lp-embed", className, move.className)}
+          data-clip-slot={demo}
+          style={
+            { ...move.style, "--embed-ratio": ratioOf(ratio) } as CSSProperties
+          }
+          {...move.attributes}
+        >
+          <div className="lp-embed-placeholder">
+            <ClipHint demo={demo} />
+          </div>
+        </div>
+      );
     const shape =
       ratio === videoOwnRatio ? videoShape(library.poster) : ratioOf(ratio);
     return (

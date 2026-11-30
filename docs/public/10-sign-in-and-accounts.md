@@ -7,6 +7,8 @@ updated: 2026-11-29
 
 Your users sign up with an email and password, then sign in by password, emailed link, passkey, Google or GitHub. They can add two-factor, keep several accounts signed in on one browser, and manage everything from the account page. Better Auth handles all of it; the starter never writes its own password or cookie code.
 
+::video{demo="sign-in" title="Sign-in and accounts"}
+
 ## Sign-in methods
 
 The sign-in page shows only the methods this deployment has switched on.

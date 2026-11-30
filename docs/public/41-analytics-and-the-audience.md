@@ -1,18 +1,20 @@
 ---
 title: Analytics and the audience
-summary: First-party analytics stored in your own database, the content report and funnel, PostHog as an option, and email signups, enquiries and gated downloads.
+summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, PostHog as an option, and email sign-ups, enquiries and gated downloads.
 section: Growth
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
-The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email signups with double opt-in, contact enquiries and gated downloads.
+The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.
 
 ## What's measured
+
+::video{demo="analytics" title="Analytics and speed"}
 
 Admin → Analytics shows traffic, sessions, bounce rate, top pages, referrers and every registered event with its count, over 7, 30 or 90 days.
 
 - **Page views and engagement.** A page view on each new page, an engaged signal after 10 seconds visible, and every link followed.
-- **Product events** from the browser and server: sign-ups and sign-ins, onboarding, organisations, billing, affiliates, tool use, bookings, signups, downloads and enquiries.
+- **Product events** from the browser and server: sign-ups and sign-ins, onboarding, organisations, billing, affiliates, tool use, bookings, email sign-ups, downloads and enquiries.
 - **Sessions and bounces** follow GA4's rules. A session is engaged with two or more page views, an engaged signal or any other event; a bounce is a session that isn't engaged.
 
 Every event is named once, in a registry in code. Unregistered names and unexpected properties are dropped. Bots, admins and viewers are never stored from the browser. Paths have ids, queries and fragments removed, and referrers are reduced to a host. Events are kept for 400 days.
@@ -29,6 +31,25 @@ Admin → Analytics → Content answers which pages bring in customers.
 
 The user and organisation panels in Admin show where each one first came from. Experiments count their goals from the same stored events. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
 
+## Speed
+
+Admin → Analytics → **Speed** shows how fast your site is for real visitors, measured in their own browsers: Google's Core Web Vitals for the whole site and for each page. Choose the last 7 or 28 days, and **All devices**, **Mobile** or **Desktop**. Tablets count as mobile.
+
+Each metric has a tile with its 75th percentile: three in four visits were at least that good. It's banded the way Google bands it, with **Needs work** between Good and Poor:
+
+| Metric | What it measures | Good | Poor |
+| --- | --- | --- | --- |
+| LCP, Largest Contentful Paint | How long until the page's main content is on screen | 2.5 s or less | Over 4 s |
+| CLS, Cumulative Layout Shift | How much the page jumps around while it loads | 0.1 or less | Over 0.25 |
+| INP, Interaction to Next Paint | How quickly the page answers a tap, click or key | 200 ms or less | Over 500 ms |
+| TTFB, Time to First Byte | How long the server takes to start answering | 0.8 s or less | Over 1.8 s |
+
+**Pages** lists the most sampled pages, up to 100, with each metric for each one, so the slow ones stand out. **Experiments** shows LCP and CLS for each variant of a test. A test's results page also says when a variant loads meaningfully slower than the control: its LCP at least 10% and 200 ms worse, once each side has 50 readings.
+
+One visit in four to a site page reports, measured on the page it landed on. The app's own screens, bots and admins aren't counted. No cookie is set for it and nothing goes to PostHog, so it's collected even when the cookie banner asks first. Readings are kept for 90 days.
+
+When a page's LCP or CLS is Poor for a day, from at least 50 readings, Admin → Alerts can tell you; see [Webhooks and alerts](/docs/webhooks-and-alerts). The weekly site audit in [Automations](/docs/automations) lists slow pages too.
+
 ## PostHog
 
 PostHog is optional. With keys set, it receives every event as well, for funnels and retention. Your own store keeps working either way.
@@ -42,7 +63,9 @@ Autocapture, session recording and automatic page views stay off in PostHog.
 
 ## Your audience
 
-- **Email signups.** The footer signup and the **Email signup** block take an address and a consent line. The visitor confirms from an email before anything else is sent. Every audience email carries a one-click unsubscribe link that needs no sign-in.
+::video{demo="audience" title="Audience"}
+
+- **Email sign-ups.** The footer's sign-up form and the **Email signup** block take an address and a consent line. The visitor confirms from an email before anything else is sent. Every audience email carries a one-click unsubscribe link that needs no sign-in.
 - **Enquiries.** The contact page and the home page's contact section post to the server. Each enquiry is stored and emailed to `CONTACT_EMAIL`, or to every admin when that's unset, with the visitor's address as the reply-to.
 - **Gated downloads.** The **Gated download** block emails a link to a file. An optional opt-in box also signs the address up, and opening the link confirms it. The template's guides page offers a launch checklist; add the download itself from the Downloads tab.
 
@@ -56,4 +79,4 @@ Admin → Audience has three tabs, **Subscribers**, **Enquiries** and **Download
 
 The audience emails need three Loops templates. Admin → Audience warns while any is missing, and in development an unsent email is logged with its link so you can try the flow without Loops. To copy confirmed subscribers into your Loops audience, set `LOOPS_AUDIENCE_SYNC=true`. See [Email](/docs/email).
 
-Signups, confirmations, enquiries and download requests are goal events, so experiments and Admin → Analytics can count them.
+Sign-ups, confirmations, enquiries and download requests are goal events, so experiments and Admin → Analytics can count them.

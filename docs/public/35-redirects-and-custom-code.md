@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Admin → Site settings has two cards for moving to this site from another one: **Redirects**, so old links and search rankings carry over, and **Custom code**, for the analytics, chat widget and verification tags your old site had.
 
+::video{demo="redirects" title="Redirects and custom code"}
+
 ## Redirects
 
 Add a redirect by typing the old address and where it goes, then choosing **Permanent (301)** or **Temporary (302)**. Use permanent for a page that has moved for good: search engines move its ranking to the new address. Use temporary for a campaign or a page that's coming back.

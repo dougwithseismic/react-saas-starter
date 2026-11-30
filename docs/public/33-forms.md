@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Admin → Forms builds the forms your site needs: contact, lead capture, demo requests, job applications, feedback, RSVPs. Forms can have several steps and rules that show or hide questions. You don't need a form tool, and answers stay in your own database.
 
+::video{demo="forms" title="Forms"}
+
 ## Build a form
 
 1. Go to Admin → Forms and choose **New form**. Pick a template (Contact, Lead capture, Demo request, Newsletter, Email only, Job application, Feedback with NPS, Event RSVP) or start blank.

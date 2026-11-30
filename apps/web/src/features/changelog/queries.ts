@@ -5,6 +5,7 @@ import { changelogSchema, latestChangelogDate } from "@repo/contracts";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "../../lib/api";
+import { useHydrated } from "../../lib/ssr";
 import { useUiStore } from "../../stores/ui-store";
 
 export const changelogOptions = queryOptions({
@@ -29,11 +30,18 @@ export function isChangelogNews(
   return latest >= since && (!seen || latest > seen);
 }
 
-/** Whether to show the "New" marker next to links to the changelog. */
+/**
+ * Whether to show the "New" marker next to links to the changelog. Only
+ * once the page has hydrated: what this browser has seen is stored in it,
+ * and the server render (which may hold the changelog) can't know.
+ */
 export function useChangelogNews() {
+  const hydrated = useHydrated();
   const seen = useUiStore((state) => state.changelogSeen);
   const { data } = useQuery(changelogOptions);
-  return isChangelogNews(data ? latestChangelogDate(data) : null, seen);
+  return (
+    hydrated && isChangelogNews(data ? latestChangelogDate(data) : null, seen)
+  );
 }
 
 /** Opening the changelog clears the marker until the next day's entries. */

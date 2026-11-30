@@ -17,10 +17,11 @@
 import {
   plans as billingPlans,
   planIds,
+  planLineHref,
   pricingBindings,
 } from "@repo/contracts";
 import { type Tone, toneField, toneOf } from "../../kit/brand";
-import { ELink, EText, Reveal, useEditing } from "../../kit/editable";
+import { ELink, EText, Reveal, SiteLink, useEditing } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
 import { defineBlock } from "../../kit/ui";
 import { cx, PAD_Y, Section, WRAP } from "./shared";
@@ -178,6 +179,10 @@ function PricingPlansView({
                         // A line billing says no longer applies (a trial on a
                         // plan without one) isn't shown.
                         if (bound[path] === "") return null;
+                        // A line naming a feature links to it (PRD 91).
+                        const href = feature.off
+                          ? undefined
+                          : planLineHref(bound[path] ?? feature.text);
                         return (
                           <li
                             // biome-ignore lint/suspicious/noArrayIndexKey: features have no ids
@@ -196,14 +201,27 @@ function PricingPlansView({
                             {feature.off && (
                               <span className="sr-only">Not included: </span>
                             )}
-                            <EText
-                              path={path}
-                              bound={bound[path]}
-                              className={cx(
-                                "t-body",
-                                feature.off && "line-through",
-                              )}
-                            />
+                            {href ? (
+                              <SiteLink
+                                href={href}
+                                className="pricing-feature-link"
+                              >
+                                <EText
+                                  path={path}
+                                  bound={bound[path]}
+                                  className="t-body"
+                                />
+                              </SiteLink>
+                            ) : (
+                              <EText
+                                path={path}
+                                bound={bound[path]}
+                                className={cx(
+                                  "t-body",
+                                  feature.off && "line-through",
+                                )}
+                              />
+                            )}
                           </li>
                         );
                       })}

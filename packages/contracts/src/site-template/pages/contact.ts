@@ -40,7 +40,7 @@ export const contactPage: TemplatePage = {
   slug: "contact",
   title: "Contact",
   description:
-    "Ask about the starter: setup, billing, the affiliate program or the page editor.",
+    "Ask about the starter: setup, billing, the affiliate programme or the page editor.",
   nav: "transparent",
   sections: [
     {
@@ -141,9 +141,9 @@ export const termsPage: TemplatePage = {
             after: [],
           },
           {
-            title: "Affiliate program",
+            title: "Affiliate programme",
             paragraphs: texts(
-              "If you join the affiliate program, its terms (the commission rate, how long a referral counts and when commissions are paid) are shown on your affiliate page and form part of these terms.",
+              "If you join the affiliate programme, its terms (the commission rate, how long a referral counts and when commissions are paid) are shown on your affiliate page and form part of these terms.",
             ),
             bullets: [],
             after: [],
@@ -210,7 +210,7 @@ export const privacyPage: TemplatePage = {
               "Your sessions, with the address and browser they came from",
               "The organisations you belong to and your role in each",
               "Billing records from Stripe, which holds your card details",
-              "Referral records, if you join or use the affiliate program",
+              "Referral records, if you join or use the affiliate programme",
             ),
             after: [],
           },

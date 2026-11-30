@@ -13,6 +13,8 @@ It creates the whole production setup with no input: Postgres, the API and a pub
 
 The link carries the starter's Railway referral code.
 
+::video{demo="deploy" title="Deploy to Railway"}
+
 ## Deploy the template
 
 1. Click [**Deploy on Railway**](https://railway.com/deploy/saas-starter-with-react-hono-and-better-auth--saas-starter-with-react-hono-and-better-?referralCode=dougie) and sign in to Railway if asked. There's nothing to fill in: click **Deploy**.
@@ -59,7 +61,7 @@ Each one is off until its variables are set on `server` in Railway, or in `apps/
 | Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` | [Sign-in and accounts](/docs/sign-in-and-accounts) |
 | Analytics in PostHog | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST` on `server`, plus `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` on `web` | [Analytics and the audience](/docs/analytics-and-the-audience) |
 | A public demo login | `DEMO_EMAIL` and `DEMO_PASSWORD` for an account whose role is `viewer` | [The admin panel](/docs/the-admin-panel) |
-| Affiliate report access for scripts | `AFFILIATES_READ_TOKEN`, at least 32 characters | [The affiliate program](/docs/the-affiliate-program) |
+| Affiliate report access for scripts | `AFFILIATES_READ_TOKEN`, at least 32 characters | [The affiliate programme](/docs/the-affiliate-program) |
 
 The `VITE_POSTHOG_*` values are compiled into the web app, so change them and rebuild `web`.
 
@@ -73,6 +75,16 @@ In production, new passwords are checked against Have I Been Pwned, which needs 
 2. `curl https://<domain>/health/ready` returns `{"status":"ready"}`.
 3. Sign up, sign out, sign in, and create an organisation from the organisation switcher.
 4. Without Stripe keys, the billing page says billing is off. With them, subscribe with a test card and check the webhook's delivery log in Stripe shows 200s.
+
+## Bring a running site's pages up to date
+
+A new release can add pages or sections to the site template, such as a feature's clip. Your site's pages were copied from the template when it was installed, so a release doesn't change them. The site patch does, without overwriting your work. In the server's container:
+
+1. Run `node apps/server/dist/site-patch.mjs` (on Railway, `railway ssh -s server -- node apps/server/dist/site-patch.mjs`). It changes nothing: it lists what it would add, replace or put in a page's draft, and what it leaves alone and why.
+2. If that's right, run it again with `--apply`. Add `--skip pricing` (any page's slug, as often as you like) to keep a page out.
+3. Look over the pages it gave new sections in their draft, and publish them from the editor.
+
+It adds pages the template gained and replaces pages nobody has changed, keeping the old copy in their history. A page you edited gets only the new sections, in its draft, each once. Pages you deleted, renamed or restored to an older copy, and pages with a test, translations, audience rules, unpublished changes or a scheduled publish, are left alone. Each page it changes is in the audit log, by "Site patch".
 
 ## Not using Railway
 

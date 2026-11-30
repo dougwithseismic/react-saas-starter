@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { homeHeroBadges } from "@repo/contracts";
+import { migratedHeroBadges } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 
 // Migration 0054 swaps the home hero's search for the feature badges, only
@@ -102,7 +102,7 @@ test("the hero badges migration changes only heroes with the template's search",
     assert.ok(changed && kept);
     for (const content of [changed.content, changed.published?.content]) {
       const next = props(content);
-      assert.deepEqual(next?.badges, homeHeroBadges);
+      assert.deepEqual(next?.badges, migratedHeroBadges);
       assert.equal(next?.placeholder, undefined);
       assert.equal(next?.button, undefined);
       assert.equal(next?.action, undefined);
@@ -125,13 +125,13 @@ test("the hero badges migration changes only heroes with the template's search",
       "Rechercher dans les réponses...",
     );
     assert.equal(props(fr?.content)?.badges, undefined);
-    assert.deepEqual(props(de?.content)?.badges, homeHeroBadges);
+    assert.deepEqual(props(de?.content)?.badges, migratedHeroBadges);
 
     const [saved] = await db
       .select()
       .from(schema.pageTemplates)
       .where(eq(schema.pageTemplates.id, templateId));
-    assert.deepEqual(props(saved?.content)?.badges, homeHeroBadges);
+    assert.deepEqual(props(saved?.content)?.badges, migratedHeroBadges);
   } finally {
     await db
       .delete(schema.pageTemplates)

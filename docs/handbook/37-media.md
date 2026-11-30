@@ -201,6 +201,15 @@ that changed meanwhile with 409 `CONFLICT`. It never deletes the old revision's 
 publisher removes them on a publish at least 10 minutes later, like Replace. Only
 `applyDemoPlan` (`modules/demo/publish.ts`) calls it.
 
+**Clips by key** (PRD 91). Site blocks and docs name a demo clip by its feature's key
+(`demo: "forms"`, `::video{demo="forms"}`), never by upload. Because a clip's ids are fixed,
+`demoClipId` (`packages/contracts/src/demo-clip.ts`) works them out in the browser and on the
+server alike, the same as `demoMediaId` (a unit test holds them equal). A page's media manifest
+(`/api/pages`) adds the clips its blocks name (`demoClipIdsIn`) to the images and videos it
+uses. A clip that isn't published has no row, so it isn't in the manifest and the page shows
+nothing in its place; once `demos:publish` adopts it, every page and doc that names it plays it,
+with no page edit.
+
 **Audit.** Uploads, edits, replacements and deletions are recorded as `media.uploaded`,
 `media.updated`, `media.replaced` and `media.deleted`. For uploads the log keeps the file's name,
 type and size, never its bytes. The demo publisher records its writes the same way, as

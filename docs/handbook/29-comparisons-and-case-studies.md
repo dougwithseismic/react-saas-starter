@@ -38,7 +38,10 @@ rows it wins. The case study is this site's own, with figures read from the code
 `blocks/story.tsx` (CustomerStory), registered in `features/site/registry.ts`, with their names
 in `siteBlockNames` (`packages/contracts/src/site.ts`). They stay whole in the editor (no
 preset), like Book a call. The matrix is a real `<table>` laid out as a grid, so it stacks to the
-feature over the two verdicts on a phone, and screen readers read it as a table.
+feature over the two verdicts on a phone, and screen readers read it as a table. The pages about the
+product as a whole (`/compare/starter-vs-building-it-yourself`, `/alternatives` and
+`/customers/this-site`) play the tour of the whole product, the montage clip, under their hero
+(a `FeatureClip`, PRD 91; see [Site editor](site-editor), "Features and their clips").
 
 **The approval check.** `storiesAwaitingApproval(content)` in `packages/contracts/src/site.ts`
 counts CustomerStory nodes whose `approved` prop isn't `true`. `pages.publish` in

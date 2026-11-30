@@ -40,9 +40,20 @@ async function main() {
     throw new Error(
       `No recipe for ${unknown.join(", ")}. Recipes: ${recipes.map((recipe) => recipe.feature).join(", ")}`,
     );
+  // A stub has no steps yet (PRD 91): every clip skips them, and naming
+  // one says to write it first.
+  const stubs = recipes.filter(
+    (recipe) => recipe.stub && wanted.includes(recipe.feature),
+  );
+  if (stubs.length)
+    throw new Error(
+      `${stubs.map((recipe) => recipe.feature).join(", ")} ${stubs.length === 1 ? "is a stub" : "are stubs"}: write the steps in apps/web/tests/demos/recipes.ts first.`,
+    );
   const chosen = wanted.length
     ? recipes.filter((recipe) => wanted.includes(recipe.feature))
-    : recipes;
+    : recipes.filter((recipe) => !recipe.stub);
+  const skipped = wanted.length ? 0 : recipes.length - chosen.length;
+  if (skipped) console.log(`Skipping ${skipped} recipes that are still stubs.`);
   for (const tool of ["ffmpeg", "ffprobe"])
     try {
       execFileSync(tool, ["-version"], { stdio: "ignore" });

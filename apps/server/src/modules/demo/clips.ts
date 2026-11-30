@@ -17,6 +17,7 @@ import {
   type DemosPublished,
   demosProductionSite,
   docVideosIn,
+  featureClipKeys,
   type PublishedDemo,
 } from "@repo/contracts";
 
@@ -77,10 +78,13 @@ export const docVideoId = (video: { id?: string; demo?: string }) =>
 
 /**
  * What's wrong with the docs' videos, a line each: a `::video` line that
- * doesn't parse, a demo that isn't published to production, or a media id
- * that isn't a production clip's video. Docs ship with the code, so they
- * may only play what demos/published.json says production
- * (demosProductionSite) has; an entry for any other site doesn't count.
+ * doesn't parse, a demo that isn't one of the site's clips (the feature
+ * catalogue's, `featureClipKeys`), or a media id that isn't a production
+ * clip's video. A demo that's in the catalogue but not published yet is
+ * fine (PRD 91): the doc leaves it out until it is, like a page's clip
+ * slot. Docs ship with the code, so a media id may only be one that
+ * demos/published.json says production (demosProductionSite) has; an entry
+ * for any other site doesn't count.
  */
 export function checkDocVideos(
   docs: { source: string; markdown: string }[],
@@ -94,6 +98,7 @@ export function checkDocVideos(
   const videoIds = new Set(
     Object.values(live).map((demo) => demo.files.video.id),
   );
+  const clips = new Set(featureClipKeys);
   const problems: string[] = [];
   for (const [feature, demo] of Object.entries(published))
     if (demo.site !== demosProductionSite)
@@ -105,9 +110,9 @@ export function checkDocVideos(
     for (const each of unreadable)
       problems.push(`${doc.source}:${each.line}: ${each.problem}`);
     for (const video of videos) {
-      if (video.demo && !live[video.demo])
+      if (video.demo && !clips.has(video.demo))
         problems.push(
-          `${doc.source}:${video.line}: the "${video.demo}" demo isn't published to ${demosProductionSite}. Record it and publish it (pnpm demos:publish --apply under railway run -s server), then commit demos/published.json.`,
+          `${doc.source}:${video.line}: there's no "${video.demo}" clip. Use a feature's clip key from packages/contracts/src/feature-catalogue.ts, or add the feature there with a recipe in apps/web/tests/demos/recipes.ts.`,
         );
       if (video.id && !videoIds.has(video.id))
         problems.push(

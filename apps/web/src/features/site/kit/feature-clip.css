@@ -1,0 +1,179 @@
+/*
+ * A feature's demo clip (PRD 91, feature-clip.tsx): the player with its
+ * Watch button, a tile's poster that plays on hover, the full-screen
+ * dialog, and the editor's stand-ins for a clip that isn't published.
+ * Imported with the module, never lazily, so a server-rendered page links
+ * it (the stylesheet guard, PRD 69).
+ */
+@layer components {
+  .site .fc-frame {
+    position: relative;
+    width: 100%;
+  }
+
+  /* The full-screen button, bottom left (the clip's pause button is bottom
+     right). */
+  .site .fc-watch,
+  .site .fc-peek-button {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: #000000a6;
+    color: #fff;
+    font: 500 14px / 1 var(--font-body);
+    cursor: pointer;
+    transition:
+      background-color 0.2s ease,
+      transform 0.2s ease;
+  }
+  .site .fc-watch:hover,
+  .site .fc-peek-button:hover {
+    background: #000000d9;
+  }
+  .site .fc-watch:active,
+  .site .fc-peek-button:active {
+    transform: scale(0.97);
+  }
+  .site .fc-watch:focus-visible,
+  .site .fc-peek-button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .site .fc-watch svg,
+  .site .fc-peek-button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .site .fc-peek-button:disabled {
+    cursor: default;
+  }
+
+  /* A tile's clip: its poster, playing in place while the tile is hovered. */
+  .site .fc-peek {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--embed-ratio, 16 / 9);
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--secondary);
+  }
+  .site .fc-peek-media,
+  .site .fc-peek-media > img,
+  .site .fc-peek-media > video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .site .fc-peek-media > img {
+    border-radius: 0;
+  }
+  .site .fc-peek-media > video {
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  .site .fc-peek[data-playing] .fc-peek-media > video {
+    opacity: 1;
+  }
+  .site .fc-peek[data-playing] .fc-peek-button {
+    background: #000000d9;
+  }
+
+  /* The dialog's player: as large as the screen allows, in its own shape. */
+  .site .fc-dialog .lp-lightbox-stage {
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 16px;
+  }
+  /* The video goes in from the press that opened it; it lays out as if
+     it were the stage's own. */
+  .site .fc-dialog-slot {
+    display: contents;
+  }
+  .site .fc-dialog-video {
+    width: 100%;
+    max-width: min(1280px, 100%);
+    max-height: 100%;
+    border-radius: var(--radius);
+    background: #000;
+  }
+  .site .fc-dialog-title {
+    color: var(--light-text);
+    font-size: 16px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  /* The editor's stand-ins. Visitors never see them. */
+  .site .fc-frame[data-empty] {
+    display: grid;
+    min-height: 180px;
+    place-items: center;
+    padding: 24px;
+    border: 1.5px dashed color-mix(in srgb, currentColor 30%, transparent);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, currentColor 4%, transparent);
+  }
+  .site .fc-hint {
+    display: grid;
+    max-width: 440px;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+  .site .fc-hint-icon {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 4px;
+    opacity: 0.6;
+  }
+  .site .fc-hint-title {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .site .fc-hint-text {
+    font-size: 14px;
+    line-height: 1.5;
+    opacity: 0.75;
+  }
+  .site .fc-hint code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .site .fc-hint-chip {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px dashed color-mix(in srgb, currentColor 35%, transparent);
+    border-radius: 999px;
+    font-size: 13px;
+    line-height: 1.4;
+    opacity: 0.8;
+  }
+  .site .fc-hint-chip svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* The dialog sits outside the page, so it reads the screen's width. */
+  @media (max-width: 479.98px) {
+    .site .fc-dialog .lp-lightbox-stage {
+      padding: 64px 12px 24px;
+    }
+  }
+}

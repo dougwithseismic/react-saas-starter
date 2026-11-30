@@ -67,7 +67,7 @@ const articles: Article[] = [
   {
     slug: "blog/affiliate-program-built-in",
     href: sitemap.post.affiliates,
-    lead: "Most products add a referral program once they have customers, and most of that work is the same every time: links, attribution, commissions, refunds and payouts. The starter ships it, wired to billing from the first paid invoice.",
+    lead: "Most products add a referral programme once they have customers, and most of that work is the same every time: links, attribution, commissions, refunds and payouts. The starter ships it, wired to billing from the first paid invoice.",
     paragraphs: [
       [
         "Applying and sharing a link",

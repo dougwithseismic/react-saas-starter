@@ -688,7 +688,7 @@ render.
 | Page (1) | `Page`, the root | `apps/web/src/features/site/primitives/index.tsx`, settings in `features/editor/settings.tsx` |
 | Primitives (10) | `Section`, `Stack`, `Grid`, `Text`, `Heading`, `Button`, `Image`, `Icon`, `Divider`, `Spacer` | `apps/web/src/features/site/primitives/` |
 | Embeds and interactive (7) | `VideoEmbed`, `MapEmbed`, `HtmlEmbed`, `Tabs`, `Accordion`, `Slideshow` and their `Item` (PRD 79) | `primitives/embeds.tsx`, `interactive.tsx`; the Image lightbox in `lightbox.tsx` |
-| Site sections (51) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
+| Site sections (51) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)), `FeatureBand`, `FeatureSections` and `FeatureClip` (the features and their demo clips, below) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
 `resolver` in `features/site/resolver.ts` joins them: `primitives`, `siteResolver` from
@@ -1100,6 +1100,46 @@ so links point at real pages. Two ways to load it:
   reinstalls every template slug in the `DATABASE_URL` database. Edits to template pages are
   lost; other pages are kept. For development only.
 
+To bring a live site up to a newer template without overwriting anyone's work, there is the site
+patch (PRD 91, `modules/pages/template-patch.ts`, `apps/server/src/site-patch.ts`). It reads every
+template page against the stored one and, per page:
+
+- **Missing**: adds it, published, unless the site took it off: a `page_redirects` row from its
+  address means it was renamed, and a slug in `template-versions.json`'s `earlier` (every slug a
+  released template had: the commits on main) means it was deleted. Both are left alone.
+- **Matches the template**: up to date.
+- **Published copy is exactly an older template's** (known by fingerprint): replaced, keeping its
+  head code, with the old copy saved as a version. Unless a person published a version after the
+  first (`page_versions.number > 1` with `published_by` set): someone chose that copy, say by
+  restoring it, so it's left alone.
+- **Edited**: the template's new sections (`FeatureClip`, `FeatureBand`, `FeatureSections`) go
+  into its draft for the owner to publish, each after the section that precedes it in the
+  template. Which page section is which template section is matched strongest first (the same
+  clip or anchor, the same props, the same layer name, then the same id, as the template's ids
+  count blocks of a kind and drift between releases), and a section just added counts, so the
+  home bands land build, grow, run. A section the patch put on or offered a page before isn't
+  offered again, so one the owner removed stays gone.
+- **Anything else**: left alone with the reason: unpublished changes, a test running, paused,
+  set up or scheduled to start, audience rules, translations, an agent's waiting edits, a
+  scheduled change, no published copy, or `--skip <slug>` (repeatable, a slug or an address).
+
+Every add, replacement and draft is in the audit log in the same transaction, by the actor
+`site-patch` ("Site patch", `sitePatchActor`): `page.published` for adds and replacements (so
+the publish notification reports them), `page.updated` for drafts, each with `details.change`
+and `details.sections`, the keys of the sections it put on the page. Those keys are how a later
+run knows what it offered. It knows an older template's page by fingerprint (`pageFingerprint`,
+a hash of title, description and content with keys sorted): `template-versions.json` holds every
+version from git history. Refresh it with `pnpm --filter @repo/server site:versions` whenever
+template pages change, and commit it; the patch warns when it's behind. A dry run by default:
+
+```bash
+pnpm --filter @repo/server site:patch                 # what it would do, page by page
+pnpm --filter @repo/server site:patch --skip pricing  # the same, leaving /pricing out
+pnpm --filter @repo/server site:patch --apply         # do it, in one transaction
+```
+
+In production it runs in the server's container: see [Deployment](deployment).
+
 **Plan prices and limits (live from billing).** Installing copies the template into rows once,
 so a figure written into a page's props would stay as it was the day it was installed. Pages
 name plan facts instead, and `packages/contracts/src/plan-facts.ts` fills them in from `plans`
@@ -1133,12 +1173,55 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   or trial into template text; use a token, so stored pages never need such a migration again.
 - **Hero badges.** The home hero lists the features as badges (`badges: { label, href, icon }[]`,
   edited in the Style panel's Badges list), each linking to its feature page or doc; the template's
-  list is `homeHeroBadges` in `home.ts`, and a unit test checks every link is a template page or a
-  file in `docs/public`. They wrap in centred rows, and on phones in three rows that scroll
+  list is `homeHeroBadges` in `home.ts`, twenty of the feature catalogue's features
+  (`heroFeatures`, below), and a unit test checks every link is a template page or a file in
+  `docs/public`. They wrap in centred rows, and on phones in three rows that scroll
   sideways. The hero used to hold a search box for the answers library; migration
   `0054_hero-badges.sql` swapped it for the badges only where the placeholder was still the
   template's "Search the answers...", so a reworded or translated hero keeps its words (and draws
   no search box now).
+
+**Features and their clips (PRD 91).** `packages/contracts/src/feature-catalogue.ts` lists every
+feature a visitor or owner can see, in three groups, Build, Grow and Run (`featureGroupInfo`
+holds each band's heading and line): its `key` (its anchor, `/features#<key>`), name, a line,
+three or four points, its public docs page, its clip's key, its own page when it has one, the
+template pages that sell it (`pages`), its `icon` (its own: no two features share one; the
+names are `featureIcons` in `kit/glyph.tsx`) and `lead` for the few shown big. Add a feature
+there when it ships, with a docs page that plays its clip and a recipe (see [Testing](testing));
+a feature still being built stays out. A new public docs page, or a new guide, use-case,
+integration or comparison page, fails the catalogue test until a feature claims it (or it goes
+on that test's short list of pages that sell nothing). `montageClip` is the whole product in one clip, for the hero and the
+pages about the product as a whole. The template builds from the list (`site-template/features.ts`):
+
+- **`FeatureBand`** (`blocks/features.tsx`): the home page's Build, Grow and Run bands, each at
+  its group's anchor (`/#build`). Leads are big cards with their clip playing; the rest are tiles
+  whose published clip peeks in and opens in a dialog with sound ("Watch", `kit/clip-dialog.tsx`).
+  The dialog's video is made and started in the Watch press itself (`useClipDialog` in
+  `kit/feature-clip.tsx`), as iOS refuses `play()` with sound anywhere else, such as an effect
+  after the dialog's lazy chunk loads; the dialog only puts it on screen. The card's own clip
+  rests (`LibraryVideo`'s `paused`) while the dialog is open.
+  Every card links to its page (else its `/features` card) and its docs.
+- **`FeatureSections`**: `/features`, a card per feature (its points, docs and page links, its
+  clip) under an index of chips. Each card's anchor sits `--nav-space` below the top
+  (`scroll-margin-top`), and cards fade in rather than rise, so `/features#forms` lands where the
+  card stays.
+- **`FeatureClip`**: one clip with a heading, on the pages in a feature's `pages` (use cases,
+  integrations, guides, comparisons, feature pages). `withFeatureClips` (`site-template/index.ts`)
+  puts it under each page's hero unless the page already names that clip, so the catalogue is
+  the one place that says which page shows which clip.
+- **The hero** has a line under the title (`text`) and a clip under the counters (`demo`, the
+  montage in the template).
+- **The Video block** has a third source, **Demo clip** (`demo`, a clip key from
+  `clipOptions`), which sets it to play as a clip in its own shape.
+
+A clip is found by key, not by upload: `demoClipId(key)` (`demo-clip.ts`) is the media id
+`pnpm demos:publish` gives it, and the page's media manifest carries the clips a page names
+(`demoClipIdsIn`). `useDemoClip` reads it. A clip that isn't published has no row, so visitors
+see nothing there: no frame, no gap, no layout shift. The editor shows a hint in its place
+naming the clip, "Visitors see nothing here until it's published" (or that the section is
+hidden, for `FeatureClip`), and the commands, `pnpm demos:record <key>` then
+`pnpm demos:publish`. The pricing cards' lines that name a feature (`planLineHref`) link to its
+`/features` card at render, so stored pages get the links without an edit.
 
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from
@@ -1581,6 +1664,30 @@ pnpm --filter @repo/server site:reset
   `play()` and `pause()` recorded instead of run). `apps/web/tests/e2e/media.spec.ts` covers the
   inspector: choosing a library video (the picker lists videos only), the canvas showing its
   poster and no `<video>`, setting its captions, As a clip, and back to a link.
+- Features and their clips (PRD 91): `apps/web/tests/feature-catalogue.test.ts` (every feature has
+  a docs page that plays its clip and a recipe, every recipe is a feature's, every page in a
+  feature's `pages` carries its clip, the home page and `/features` carry them all, every feature
+  has its anchor, every feature has its own icon, and no internal names or American spellings
+  in the copy; and the other way, every `docs/public` page is a feature's or on
+  `docsSellingNone`, and every guide, use-case, integration and comparison page is in a
+  feature's `pages` or on `pagesSellingNone`),
+  `apps/web/tests/e2e/feature-clips.spec.ts` (the three bands name every feature; nothing in
+  place of an unpublished clip; a published clip playing in its card and Watch opening it with
+  sound, its video started inside the click, the card's clip resting while it's open;
+  `/features#webhooks` landing below the header; desktop and mobile),
+  `apps/server/tests/unit/demo-video.test.ts` (a clip's ids the same in the browser as when
+  published, the clips a page names, a Video block's `demo` key, and a doc's clip that isn't
+  published yet left out rather than failing the docs check).
+- The site patch: `apps/server/tests/unit/site-patch.test.ts` (fingerprints ignore key order;
+  add, current, replace from an older version, new sections in an edited page's draft in the
+  template's order (the home bands build, grow, run; /features' clip and groups; pages whose ids
+  aren't the template's, or that have none of the sections before them) with fresh ids and the
+  owner's words kept, nothing added twice, nothing offered again, a person's restored copy left,
+  renamed, deleted and skipped pages left, the reasons, the report) and
+  `apps/server/tests/integration/site-patch.test.ts` (all of it against a database: the old copy
+  kept as a version, head code kept, the audit entries and the publish notification's items, a
+  redirect, an earlier slug, `--skip` and a scheduled draft test leaving pages alone, a second
+  run with nothing to do, then a person's restore and an owner's removed clip both kept).
 - States and scroll effects: `apps/server/tests/unit/pages.test.ts` (states, transitions and
   scroll effects accepted, and refused out of range or with unknown keys; the compiled hover,
   focus and press rules, the moves behind reduced motion, the spring's fallback, the canvas and

@@ -7,6 +7,8 @@ updated: 2026-11-29
 
 The starter sends its transactional email through Loops, using templates you publish there. Email is optional: without the Loops settings the app runs, but those emails aren't sent and the sign-in page leaves out emailed links. Recipients are never added to a marketing audience.
 
+::video{demo="email" title="Email"}
+
 ## The emails
 
 | Email | When it goes | Template variable |
@@ -58,7 +60,7 @@ The sign-in link template needs `url` for its button and may greet with `name`. 
 - Invitations are created without email; owners and admins copy the link from the organisation page.
 - Affiliate notices are logged in development and skipped elsewhere.
 
-Account emails are not printed to the console. To test reset and verification locally, configure Loops with test templates. Audience emails are the exception: in development, one whose template isn't set is logged with its link, so you can try signups and downloads without Loops. Admin → Audience warns while any of the three audience templates is missing.
+Account emails are not printed to the console. To test reset and verification locally, configure Loops with test templates. Audience emails are the exception: in development, one whose template isn't set is logged with its link, so you can try sign-ups and downloads without Loops. Admin → Audience warns while any of the three audience templates is missing.
 
 ## Audience sync
 

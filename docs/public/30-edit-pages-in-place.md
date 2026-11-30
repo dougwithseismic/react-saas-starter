@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Every word, link and image on the marketing site can be changed in the browser and published without a deploy. Pages live in the database. Visitors always see the last published version while you keep working on a draft.
 
+::video{demo="page-editor" title="Page editor"}
+
 ## Install the site template
 
 Open Admin → Pages and click **Install site template**. It adds a full marketing site, published: home, about, features and six feature pages, pricing, guides, a blog, a changelog, contact, terms, privacy, a partner page and a not-found page, plus a shared header and footer. It creates pages only for addresses that are still free and never overwrites your edits, so running it again later adds any new template pages.
@@ -30,7 +32,7 @@ Both editors save the draft shortly after each change, so you never need to save
 
 Pages are trees of small layers. A **Section** holds **Stack**s, **Row**s and **Grid**s, which hold **Heading**, **Text**, **Button**, **Image** and **Icon**. Each layer has its own styles per width: a value set for Tablet or Phone overrides Desktop and shows a reset. The style panel offers the site's spacing, colours and type scale, and accepts any custom value.
 
-The Insert tab also offers ready-made **Sections**: heroes, feature grids, pricing plans, FAQs, testimonials, email signup, gated downloads, comparisons, a booking section and more. Many arrive as plain layers you can rearrange. A few, such as the FAQ accordion, the navigation menu and forms, stay whole blocks because they have behaviour.
+The Insert tab also offers ready-made **Sections**: heroes, feature grids, pricing plans, FAQs, testimonials, email sign-up, gated downloads, comparisons, a booking section and more. Many arrive as plain layers you can rearrange. A few, such as the FAQ accordion, the navigation menu and forms, stay whole blocks because they have behaviour.
 
 The header's links can open a mega menu with an intro, items and a featured card. Below tablet width they fold into a drawer.
 

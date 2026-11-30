@@ -6,7 +6,11 @@ import test from "node:test";
 import {
   type DemoManifest,
   type DemosPublished,
+  demoClipId,
+  demoClipIdsIn,
+  demoKeysIn,
   demoManifestSchema,
+  demoRoles,
   demosProductionSite,
   demosPublishedSchema,
   demoVideoAddress,
@@ -14,6 +18,7 @@ import {
   docStructuredData,
   docVideosIn,
   embedErrors,
+  featureClipKeys,
   formatDocVideo,
   formatVtt,
   type MediaManifest,
@@ -526,7 +531,28 @@ test("a published clip is recorded by feature and site, with its files' ids", ()
   assert.ok(!demosPublishedSchema.safeParse({ affiliates: siteless }).success);
 });
 
-test("the docs check fails on a video that isn't published to production", () => {
+test("a clip's library ids are the same in the browser as when published", () => {
+  // The browser works clip ids out with its own SHA-256 (demo-clip.ts);
+  // they must be the ids `pnpm demos:publish` gives the files.
+  for (const key of [...featureClipKeys, "a", "x".repeat(40)])
+    for (const role of demoRoles)
+      assert.equal(demoClipId(key, role), demoMediaId(key, role), key);
+  assert.equal(demoClipId("forms"), demoMediaId("forms", "video"));
+  // A page names a clip by its key, in any block's `demo` prop.
+  const content = {
+    a: { props: { demo: "forms", title: "x" } },
+    b: { props: { items: [{ demo: "ab-tests" }, { demo: "forms" }] } },
+    c: { props: { demo: { label: "Try the demo", href: "/sign-in" } } },
+    d: { props: { demo: "Not A Key" } },
+  };
+  assert.deepEqual(demoKeysIn(content), ["forms", "ab-tests"]);
+  assert.deepEqual(demoClipIdsIn(content), [
+    demoMediaId("forms", "video"),
+    demoMediaId("ab-tests", "video"),
+  ]);
+});
+
+test("the docs check fails on a clip no feature has, or a video that isn't a production clip", () => {
   const published: DemosPublished = {
     affiliates: publishedEntry(manifest, publishedFiles(), production),
   };
@@ -541,9 +567,15 @@ test("the docs check fails on a video that isn't published to production", () =>
     ),
     [],
   );
+  // A feature's clip that isn't published yet is fine: the doc leaves it
+  // out until it is.
+  assert.deepEqual(
+    checkDocVideos(doc('::video{demo="billing"}'), published),
+    [],
+  );
   const problems = checkDocVideos(
     doc(
-      `Intro\n\n::video{demo="billing"}\n\n::video{src="media:${id(4)}"}\n\n::video{demo=billing}`,
+      `Intro\n\n::video{demo="billing-portal"}\n\n::video{src="media:${id(4)}"}\n\n::video{demo=billing}`,
     ),
     published,
   );
@@ -551,13 +583,13 @@ test("the docs check fails on a video that isn't published to production", () =>
   assert.match(problems[0] ?? "", /^39-embeds\.md:7: demo needs a value/);
   assert.match(
     problems[1] ?? "",
-    /^39-embeds\.md:3: the "billing" demo isn't published to starter\.withseismic\.com/,
+    /^39-embeds\.md:3: there's no "billing-portal" clip/,
   );
   assert.match(
     problems[2] ?? "",
     /^39-embeds\.md:5: media:0+4 isn't a published demo's video/,
   );
-  assert.equal(checkDocVideos(doc('::video{demo="affiliates"}'), {}).length, 1);
+  assert.equal(checkDocVideos(doc('::video{demo="affiliates"}'), {}).length, 0);
   // A local publish doesn't count, and doesn't belong in the record.
   const local: DemosPublished = {
     affiliates: publishedEntry(manifest, publishedFiles(), {
@@ -566,14 +598,10 @@ test("the docs check fails on a video that isn't published to production", () =>
     }),
   };
   const fromLocal = checkDocVideos(doc('::video{demo="affiliates"}'), local);
-  assert.equal(fromLocal.length, 2);
+  assert.equal(fromLocal.length, 1);
   assert.match(
     fromLocal[0] ?? "",
     /^demos\/published\.json: "affiliates" was published to starter\.localhost:7500, not starter\.withseismic\.com/,
-  );
-  assert.match(
-    fromLocal[1] ?? "",
-    /isn't published to starter\.withseismic\.com/,
   );
 });
 
@@ -639,6 +667,19 @@ test("a Video block takes a library video, as a clip, in its own shape", () => {
     refusal(pageWith("VideoEmbed", { url: "", src, ratio: "2 / 1" })),
     ["A video's shape must be one of the listed ratios."],
   );
+  // Or a feature's demo clip, by its key (PRD 91).
+  assert.equal(
+    refusal(pageWith("VideoEmbed", { url: "", demo: "forms", clip: true })),
+    null,
+  );
+  assert.equal(refusal(pageWith("VideoEmbed", { url: "", demo: "" })), null);
+  for (const bad of ["Forms", "forms!", "x".repeat(41), 7])
+    assert.ok(
+      refusal(pageWith("VideoEmbed", { url: "", demo: bad }))?.includes(
+        embedErrors.demo,
+      ),
+      String(bad),
+    );
 });
 
 const posterId = id(11);
@@ -746,7 +787,7 @@ test("a library video a page plays is described to search engines", () => {
 
 // ---- Docs that play videos -------------------------------------------------
 
-test("a doc's ::video plays from the library, and one that isn't there is left out loudly", async () => {
+test("a doc's ::video plays from the library, and one that isn't there is left out", async () => {
   const dir = await mkdtemp(join(tmpdir(), "doc-videos-"));
   const published = demoMediaId("affiliates", "video");
   await writeFile(
@@ -795,9 +836,11 @@ test("a doc's ::video plays from the library, and one that isn't there is left o
   );
   assert.doesNotMatch(page.doc.markdown, /billing|oops/);
   assert.ok(page.media?.[published]?.video);
+  // A clip that isn't published yet is left out quietly; a line that
+  // doesn't parse is logged.
   assert.deepEqual(
     errors.map((each) => each.directive),
-    ['::video{demo="billing"}', "::video{oops}"],
+    ["::video{oops}"],
   );
   const videos = docStructuredData("https://example.com", {
     ...page,

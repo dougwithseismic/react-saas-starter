@@ -7,6 +7,8 @@ updated: 2026-11-30
 
 Admin → Site settings has two cards for the parts of a site visitors never see but other services read: **Response headers**, sent with every page, and **Files**, kept at fixed addresses.
 
+::video{demo="headers-and-files" title="Response headers and files"}
+
 ## Response headers
 
 Every page already goes out with secure defaults: HTTPS only, no sniffing of file types, no framing by other sites, and no referrer sent to sites you link to. The card lists them under **Check an address**.

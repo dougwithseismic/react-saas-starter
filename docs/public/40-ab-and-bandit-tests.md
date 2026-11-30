@@ -1,11 +1,13 @@
 ---
 title: A/B and bandit tests
-summary: How to run split and multi-armed bandit tests on site pages, choose a goal, read the results and apply the winner, with no deploy or third-party script.
+summary: How to run split and multi-armed bandit tests on site pages, choose a goal, read the results, apply the winner and keep showing it to the audiences it won, with no deploy or third-party script.
 section: Growth
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 You can test what converts on the marketing site without a deploy or a third-party script. Pick a published page and a goal, build each variant in the page editor, and start the test. Each visitor sees one variant, always the same one. When the evidence is strong, the results page suggests a winner, and applying it writes the winner into the page's draft, ready to publish.
+
+::video{demo="ab-tests" title="A/B and bandit tests"}
 
 ## Start a test
 
@@ -30,7 +32,7 @@ Only one page test can run on a page at a time. Variants, goal and traffic can c
 
 ## Goals
 
-A goal is one to five events from the analytics registry, counted when any or all of them happen. Each can be narrowed to a page or a link address where the event allows it. Examples: a sign-up, a click on the pricing button, a visit to `/pricing`, a newsletter signup or a new paid subscription. Each visitor converts at most once per test, and only after they were assigned.
+A goal is one to five events from the analytics registry, counted when any or all of them happen. Each can be narrowed to a page or a link address where the event allows it. Examples: a sign-up, a click on the pricing button, a visit to `/pricing`, a newsletter sign-up or a new paid subscription. Each visitor converts at most once per test, and only after they were assigned.
 
 Visitors are assigned before the page renders, so the control never flashes. The assignment lives in a first-party cookie with no personal data. Bots get the control and aren't counted. Admins are never counted; they preview any variant by adding `?experiment=<id>&variant=<key>` to the page address.
 
@@ -67,3 +69,40 @@ Admin → Experiments opens on a dashboard: tests running, visitors and conversi
 Pausing keeps showing returning visitors their variant and assigns nobody new. Completing records a winner, or none to keep the control. **Apply winner to page** copies the winning variant into the page's draft (for a section test, it replaces the Split test block with the winning version). Publish the page to make it live.
 
 **Duplicate** makes a new draft with the same page, goal, traffic and variants, and none of the counts.
+
+## Audiences and countries
+
+::video{demo="personalisation" title="Audiences and personalisation"}
+
+A variant can lose overall and still win with one group: phones, say, or visitors from search. Once a page test is complete, you can keep showing its winner to just that audience, and everyone else gets the page as published.
+
+1. Open the finished test's results. Under **By audience**, choose **Device**, **Source** or **Country** in **Split results by**.
+2. A group whose leader isn't the control, once every variant in it has at least 100 visitors, offers a button such as **Show Variant B to phones**.
+3. Choose it. From the next page load, that audience gets the variant, with no test running.
+
+The audiences are desktops, phones or tablets; search, social or direct visitors, or visitors from other sites; and countries. Device comes from the visitor's browser, and source from where they first came from.
+
+Visitors get their version on the first load, with no flicker: the page waits for the answer before it shows, just as it does for a test. Bots and admins always get the page as published, so search engines index what you published and the editor edits it.
+
+Each rule is listed under **Shown to audiences** in the page's details in Admin → Pages, and under its group on the results page. **Stop** it there, and that audience gets the published page on its next load. A newer rule for the same audience replaces the old one, a test running on the same page takes priority while it runs, and deleting the test keeps its rules.
+
+### Show a variant to a country
+
+The **Country** view lists the eight biggest countries with at least 2% of the visitors whose country is known, and adds the rest up as **Other countries**. Below it, **Show a variant to a country** picks any variant and any country, even one too small for the table, so a market you know is different needn't wait for traffic.
+
+A bandit can learn per audience too: set **Learn per** to **Device**, **Source** or **Country** and it finds the best variant for each one, such as "Best for phones: Variant B".
+
+### Turn on countries
+
+A visitor's country comes from a header your host adds to each request. There's no IP lookup. In **Admin → Site settings → Countries**, enter the **Country header** and choose **Save country header**:
+
+| Host | Header |
+| --- | --- |
+| Cloudflare, with the domain proxied (the orange cloud) | `cf-ipcountry` |
+| Vercel | `x-vercel-ip-country` |
+| Amazon CloudFront | `cloudfront-viewer-country`, added to the origin request policy |
+| Railway | None. Proxy your domain through Cloudflare and use `cf-ipcountry` |
+
+The card checks your own request and says whether the header is working. Only name a header your proxy sets on every request, and behind Cloudflare keep the host's own address private, or visitors who reach it directly can choose their own country.
+
+Until a header is named, nothing changes: countries aren't recorded and a country rule matches nobody. Visitors from before then show as **Not recorded**. A country is a hint, like device and source, so don't make it the only thing between a visitor and a price.

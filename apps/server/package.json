@@ -11,6 +11,8 @@
     "lint": "biome check .",
     "check:site-styles": "tsx scripts/check-site-styles.ts",
     "site:reset": "tsx --env-file-if-exists=.env scripts/site-reset.ts",
+    "site:patch": "tsx --env-file-if-exists=.env src/site-patch.ts",
+    "site:versions": "tsx scripts/template-versions.ts",
     "demo:sample-data": "tsx --env-file-if-exists=.env scripts/demo-sample-data.ts",
     "demos:publish": "tsx --env-file-if-exists=.env scripts/demos-publish.ts"
   },

@@ -16,6 +16,7 @@ import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
 import { Alternatives, Comparison } from "./blocks/compare";
+import { FeatureBand, FeatureClip, FeatureSections } from "./blocks/features";
 import { Form } from "./blocks/form";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
@@ -57,6 +58,10 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   Form: Form as UserComponent<never>,
   // Site search (PRD 80, part F)
   SiteSearch: SiteSearch as UserComponent<never>,
+  // The features and their demo clips (PRD 91)
+  FeatureClip: FeatureClip as UserComponent<never>,
+  FeatureBand: FeatureBand as UserComponent<never>,
+  FeatureSections: FeatureSections as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {

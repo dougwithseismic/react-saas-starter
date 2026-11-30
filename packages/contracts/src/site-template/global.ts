@@ -210,7 +210,7 @@ export const navProps = {
           href: sitemap.about,
         },
         {
-          label: "Partner program",
+          label: "Partner programme",
           text: "Earn on every payment your referrals make.",
           icon: "handshake",
           href: sitemap.partners,

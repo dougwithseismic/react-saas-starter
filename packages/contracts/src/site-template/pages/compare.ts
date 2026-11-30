@@ -66,7 +66,7 @@ export const comparisonPage: TemplatePage = {
             them: "no",
           },
           {
-            feature: "An affiliate program paid from invoices",
+            feature: "An affiliate programme paid from invoices",
             note: `${facts.commission} commission by default, held for the ${facts.refundDays}-day refund window.`,
             us: "yes",
             them: "no",
