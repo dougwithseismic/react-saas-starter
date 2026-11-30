@@ -101,11 +101,13 @@ test("the admin sidebar groups its sections, folds a group away and opens site s
       "aria-expanded",
       "true",
     );
-  // Site settings is open into its pages, with the one showing marked.
+  // Site settings is open into its pages, with the one showing marked, and
+  // only that one: not Overview, Site settings or General above it.
   await expect(nav.getByRole("link", { name: "Redirects" })).toHaveAttribute(
     "aria-current",
     "page",
   );
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(
     page.getByRole("heading", { name: "Renamed pages" }),
   ).toBeVisible();

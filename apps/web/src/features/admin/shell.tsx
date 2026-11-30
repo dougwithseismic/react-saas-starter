@@ -23,12 +23,19 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  type LinkOptions,
   Outlet,
+  useLinkProps,
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  type AnchorHTMLAttributes,
+  type ForwardedRef,
+  useEffect,
+  useState,
+} from "react";
 import { Loading } from "../../components/query-state";
 import { useHydrated } from "../../lib/ssr";
 import { useUiStore } from "../../stores/ui-store";
@@ -183,6 +190,32 @@ function SectionCount({ section }: { section: AdminSection }) {
   );
 }
 
+/**
+ * A sidebar link that says it's the current page only when the sidebar does.
+ * The router's own Link also marks every parent of the open page, so Overview
+ * and Site settings would claim to be current on every page under them.
+ */
+function RowLink({
+  to,
+  current,
+  ref,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & {
+  to: LinkOptions["to"];
+  current: boolean;
+  ref?: ForwardedRef<Element>;
+}) {
+  const link = useLinkProps({ to }, ref);
+  return (
+    <a
+      {...link}
+      {...rest}
+      aria-current={current ? "page" : undefined}
+      data-status={undefined}
+    />
+  );
+}
+
 function SectionRow({
   section,
   active,
@@ -204,7 +237,7 @@ function SectionRow({
       trailing={<SectionCount section={section} />}
       {...expand}
     >
-      <Link to={section.to} aria-current={active ? "page" : undefined} />
+      <RowLink to={section.to} current={active} />
     </PanelRow>
   );
 }
@@ -242,10 +275,7 @@ function SiteSettingsRow({
             active={pathname === page.to}
             label={page.label}
           >
-            <Link
-              to={page.to}
-              aria-current={pathname === page.to ? "page" : undefined}
-            />
+            <RowLink to={page.to} current={pathname === page.to} />
           </PanelRow>
         ))}
     </>

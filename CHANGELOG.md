@@ -2,6 +2,11 @@
 
 ## 2026-11-30
 
+### Screen readers hear one current page in the admin sidebar · Fixed
+- On a page inside site settings, the sidebar also told screen readers that Overview, Site
+  settings and General were the current page. Now only the page you're on is.
+- Try it: Admin → Settings → Site settings → Redirects, with a screen reader.
+
 ### The home page shows every feature as a badge you can click · Improved
 - The search box under the home page's headline is now a badge for each feature: sign-in,
   organisations, billing, affiliates, the admin panel, the page editor, forms and webhooks, tests,
