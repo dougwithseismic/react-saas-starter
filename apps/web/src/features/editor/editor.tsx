@@ -1,13 +1,23 @@
-import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
 import {
+  Editor,
+  Frame,
+  NodeProvider,
+  ROOT_NODE,
+  useEditor,
+} from "@craftjs/core";
+import {
+  defaultOverlaySettings,
   effectiveStyle,
   isOverlaySlug,
   isPartSlug,
+  isReadOnly,
   localisedPath,
   overlayHref,
   overlayName,
   overlayPreviewParam,
+  overlaySettingsSchema,
   type Page,
+  type PageContent,
   pageHasAddress,
   pagePath,
   pageSchema,
@@ -54,6 +64,7 @@ import {
 import {
   ArrowLeft,
   ChevronDown,
+  Copy,
   ExternalLink,
   Eye,
   FileText,
@@ -79,6 +90,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { ImportedBadge } from "../admin/import-site";
 import { PageHistoryDialog } from "../admin/page-history";
+import { usePublishChecks } from "../admin/publish-checks";
 import {
   adminKey,
   pageOptions,
@@ -90,9 +102,12 @@ import {
 } from "../admin/queries";
 import { closedHistory, type PageHistorySearch } from "../admin/search";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
+import { sessionOptions } from "../auth/queries";
 import { TestWithAgent } from "../experiments/test-with-agent";
+import { formsQueryKey } from "../forms/api";
 import { EditorMedia } from "../media/editor-media";
 import { SiteContext } from "../site/kit/editable";
+import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
 import { primitives, upgradeContent } from "../site/primitives";
 import {
   type Changes,
@@ -104,6 +119,7 @@ import {
   settingsSaved,
   trackSettingsSave,
   useAutosave,
+  workspaceOpen,
 } from "./autosave";
 import { insertables, insertGroups, siteInsertables } from "./blocks";
 import { CommentsLayer } from "./comments/layer";
@@ -119,14 +135,20 @@ import { iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
 import { Breadcrumb, LayersTab } from "./layers";
-import { BreakpointContext } from "./layout-panel";
+import { BreakpointContext, FrameStyleSections } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
 import {
-  OverlaySettingsPanel,
-  overlayFrame,
+  OverlayTab,
   overlayPreviewPath,
   useOverlaySettings,
 } from "./overlay-panel";
+import {
+  OverlayStage,
+  StageControls,
+  stageHeights,
+  useBehind,
+  useEditorSearch,
+} from "./overlay-stage";
 import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
 import {
   PageCode,
@@ -304,29 +326,14 @@ function TranslationDetails({
 /** The right panel when the page itself is selected: its details. */
 type DetailsChange = Partial<Pick<Page, "title" | "slug" | "description">>;
 
-function PageDetails({
-  page,
-  save,
-  addressReadOnly,
-  note,
-}: {
-  page: Page;
-  /** Saves elsewhere than the page itself (a translation's draft). */
-  save?: (input: DetailsChange) => Promise<unknown>;
-  /** Shown instead of the address field; null hides the address. */
-  addressReadOnly?: string | null;
-  note?: string;
-}) {
+/** Saves a page's title, address or description, beside its draft. */
+function useDetailsSave(
+  page: Page,
+  onError: () => void,
+  save?: (input: DetailsChange) => Promise<unknown>,
+) {
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(page.title);
-  const [slug, setSlug] = useState(page.slug);
-  const [description, setDescription] = useState(page.description);
-  useEffect(() => {
-    setTitle(page.title);
-    setSlug(page.slug);
-    setDescription(page.description);
-  }, [page.title, page.slug, page.description]);
-  const update = useMutation({
+  return useMutation({
     mutationFn: (input: DetailsChange) =>
       trackSettingsSave(
         (async () => {
@@ -344,12 +351,40 @@ function PageDetails({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
     },
-    onError: () => {
+    onError,
+  });
+}
+
+function PageDetails({
+  page,
+  save,
+  addressReadOnly,
+  note,
+}: {
+  page: Page;
+  /** Saves elsewhere than the page itself (a translation's draft). */
+  save?: (input: DetailsChange) => Promise<unknown>;
+  /** Shown instead of the address field; null hides the address. */
+  addressReadOnly?: string | null;
+  note?: string;
+}) {
+  const [title, setTitle] = useState(page.title);
+  const [slug, setSlug] = useState(page.slug);
+  const [description, setDescription] = useState(page.description);
+  useEffect(() => {
+    setTitle(page.title);
+    setSlug(page.slug);
+    setDescription(page.description);
+  }, [page.title, page.slug, page.description]);
+  const update = useDetailsSave(
+    page,
+    () => {
       setTitle(page.title);
       setSlug(page.slug);
       setDescription(page.description);
     },
-  });
+    save,
+  );
   const commit = (field: "title" | "slug" | "description", value: string) => {
     if (value.trim() !== page[field]) update.mutate({ [field]: value });
   };
@@ -409,6 +444,109 @@ function PageDetails({
   );
 }
 
+/**
+ * An overlay's name in the top bar (PRD 88): a click renames it in place,
+ * Enter or leaving keeps it, Escape puts it back. Viewers read it.
+ */
+function OverlayTitle({ page }: { page: Page }) {
+  const session = useQuery(sessionOptions);
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(page.title);
+  useEffect(() => setTitle(page.title), [page.title]);
+  const update = useDetailsSave(page, () => setTitle(page.title));
+  if (isReadOnly(session.data?.user.role))
+    return <span className="truncate">{page.title}</span>;
+  if (!editing)
+    return (
+      <Tooltip content="Rename">
+        <button
+          type="button"
+          aria-label={`Rename ${page.title}`}
+          onClick={() => setEditing(true)}
+          className="min-w-0 truncate rounded-sm px-1 outline-none hover:bg-button focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {title}
+        </button>
+      </Tooltip>
+    );
+  const commit = () => {
+    setEditing(false);
+    const next = title.trim();
+    if (next && next !== page.title) update.mutate({ title: next });
+    else setTitle(page.title);
+  };
+  return (
+    <Input
+      autoFocus
+      aria-label="Overlay name"
+      value={title}
+      maxLength={200}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setTitle(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setTitle(page.title);
+          setEditing(false);
+        }
+      }}
+      className="h-6 w-56"
+    />
+  );
+}
+
+/** An overlay's link in the top bar: a click copies it. */
+function OverlayLinkBadge({ name }: { name: string }) {
+  const href = overlayHref(name);
+  return (
+    <Tooltip content="Copy its link: any button can open it">
+      <button
+        type="button"
+        aria-label={`Copy the link ${href}`}
+        onClick={() =>
+          void navigator.clipboard
+            .writeText(href)
+            .then(() => toast.success(`Copied ${href}`))
+            .catch(() => toast.error("The browser didn't allow copying."))
+        }
+        className="flex h-4.5 shrink-0 items-center gap-1 rounded-sm bg-button px-1.25 font-mono text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {href}
+        <Copy aria-hidden className="size-2.5" />
+      </button>
+    </Tooltip>
+  );
+}
+
+/** An overlay's right panel, with its frame or nothing selected: two tabs. */
+function OverlayPanels({ page }: { page: Page }) {
+  const [search, setSearch] = useEditorSearch();
+  return (
+    <Tabs
+      value={search.panel ?? "overlay"}
+      onValueChange={(panel) =>
+        setSearch({ panel: panel === "style" ? "style" : "overlay" })
+      }
+    >
+      <TabsList className="pb-2.5">
+        <TabsTrigger value="overlay">Overlay</TabsTrigger>
+        <TabsTrigger value="style">Style</TabsTrigger>
+      </TabsList>
+      <TabsContent value="overlay">
+        <OverlayTab page={page} />
+        <EditCopyWithAgent page={page} />
+      </TabsContent>
+      <TabsContent value="style">
+        {/* The frame is the overlay's root layer. */}
+        <NodeProvider id={ROOT_NODE}>
+          <FrameStyleSections />
+        </NodeProvider>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
 function StylePanel({
   page,
   variant,
@@ -442,8 +580,21 @@ function StylePanel({
     };
   });
   const isPage = !selected || selected.id === ROOT_NODE;
-  // An overlay (PRD 79, part C): a page without an address, with settings.
-  const overlay = isOverlaySlug(page.slug);
+  // An overlay (PRD 79, part C; PRD 88): its frame, with its settings.
+  const frame = isOverlaySlug(page.slug) && isPage && !variant && !translation;
+  if (frame)
+    return (
+      <SidePanel
+        side="right"
+        aria-label="Style"
+        className="max-[1023px]:hidden"
+      >
+        <div className="flex h-12.75 shrink-0 items-center pl-1.25">
+          <span className="font-[550] text-foreground">Frame</span>
+        </div>
+        <OverlayPanels page={page} />
+      </SidePanel>
+    );
   return (
     <SidePanel side="right" aria-label="Style" className="max-[1023px]:hidden">
       <div className="flex h-12.75 shrink-0 items-center justify-between pl-1.25">
@@ -470,9 +621,6 @@ function StylePanel({
           page={page}
           addressReadOnly={pageHasAddress(page.slug) ? undefined : null}
         />
-      )}
-      {isPage && !variant && !translation && overlay && (
-        <OverlaySettingsPanel page={page} />
       )}
       {isPage && !variant && !translation && pageHasAddress(page.slug) && (
         <>
@@ -535,7 +683,8 @@ function StylePanel({
 export function Canvas({
   page,
   viewport,
-  frame,
+  height,
+  note,
   zoom,
   preview,
   aside,
@@ -543,27 +692,42 @@ export function Canvas({
 }: {
   page: Pick<Page, "title">;
   viewport: (typeof viewports)[number];
-  /** An overlay's size and corners at this breakpoint, instead of the page's. */
-  frame?: { width: number; radius: number };
+  /**
+   * A screen's height (an overlay's stage, PRD 88): the frame is that tall
+   * and fits whole, instead of growing with the page.
+   */
+  height?: number;
+  /** Said beside the frame's name, above it. */
+  note?: ReactNode;
   zoom: number | "fit";
   preview: boolean;
   /** Floats over the canvas, with the overlay layer to draw on. */
   aside?: ReactNode;
   children: ReactNode;
 }) {
-  const width = frame?.width ?? viewport.width;
+  const width = viewport.width;
   const scroller = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
+    // The room around the frame: its sides, and its label and the toolbar.
     const observer = new ResizeObserver(() =>
-      setFit(Math.min(1, (element.clientWidth - 80) / width)),
+      setFit(
+        Math.max(
+          0.1,
+          Math.min(
+            1,
+            (element.clientWidth - 80) / width,
+            height ? (element.clientHeight - 200) / height : 1,
+          ),
+        ),
+      ),
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [width]);
+  }, [width, height]);
   const scale = zoom === "fit" ? fit : zoom / 100;
   const { actions } = useEditor();
   const overlay = useMemo(() => ({ layer, viewport: scroller }), []);
@@ -599,18 +763,25 @@ export function Canvas({
                 <span className="truncate font-[550] text-muted-foreground">
                   {page.title}
                 </span>
-                <span className="ml-auto text-muted-foreground opacity-72">
-                  {width}
+                {note && (
+                  <span className="truncate text-muted-foreground opacity-72">
+                    {note}
+                  </span>
+                )}
+                <span className="ml-auto shrink-0 text-muted-foreground tabular-nums opacity-72">
+                  {height ? `${width} × ${height}` : width}
                 </span>
               </div>
             )}
+            {/* Isolated, so the page's own stacking (a sticky nav, an
+                overlay's stage) stays under the selection layer. */}
             <div
-              className="page-editor-frame shrink-0 shadow-[0_0_0_1px_#0000000d,0_2px_8px_#00000014]"
+              className="page-editor-frame isolate shrink-0 shadow-[0_0_0_1px_#0000000d,0_2px_8px_#00000014]"
               style={{
                 width,
                 zoom: scale,
-                ...(frame?.radius
-                  ? { borderRadius: frame.radius, overflow: "clip" }
+                ...(height
+                  ? { height, position: "relative", overflow: "clip" }
                   : {}),
               }}
             >
@@ -882,10 +1053,14 @@ function EditorChrome({
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const viewport =
     viewports.find((item) => item.id === viewportId) ?? viewports[0];
-  const frame =
-    overlay && overlaySettings
-      ? overlayFrame(overlaySettings, viewport.width)
-      : undefined;
+  // An overlay's stage (PRD 88): the page behind it, and Play's clicks.
+  const behind = useBehind(overlaySettings);
+  const [played, setPlayed] = useState(0);
+  const stage = overlay && !variant && !language;
+  // The canvas reads its content once, as it starts.
+  const [initialContent] = useState(() =>
+    JSON.stringify(upgradeContent(page.content)),
+  );
   // Comments, presence and the soft lock (PRD 83), on the page's own draft.
   const own = !variant && !language;
   const comments = useComments({
@@ -944,7 +1119,8 @@ function EditorChrome({
     if (reload && autosave.state === "saved") reload();
   }, [reload, autosave.state]);
   const publish = useMutation({
-    mutationFn: async () => {
+    // `forms`: draft forms on it that go live with it (PRD 88).
+    mutationFn: async (forms: string[] = []) => {
       await settingsSaved();
       await autosave.save();
       if (language) {
@@ -954,17 +1130,50 @@ function EditorChrome({
       const saved = await post(
         `/api/admin/pages/${encodeURIComponent(page.id)}/publish`,
         pageSchema,
+        forms.length ? { forms } : {},
       );
       queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
+      if (forms.length)
+        void queryClient.invalidateQueries({ queryKey: formsQueryKey });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
     },
   });
+  // The draft is checked before it goes live (PRD 88): an overlay's way
+  // in, its pages and its forms; a page's forms.
+  const [, setSearch] = useEditorSearch();
+  const checks = usePublishChecks({
+    pageId: page.id,
+    title: page.title,
+    prepare: async () => {
+      await settingsSaved();
+      await autosave.save();
+      const content = JSON.parse(query.serialize()) as PageContent;
+      return {
+        overlay,
+        settings: overlay
+          ? (overlaySettingsSchema.safeParse(content.ROOT?.props.overlay)
+              .data ?? null)
+          : null,
+        content,
+      };
+    },
+    publish: (forms) => publish.mutateAsync(forms),
+    fix: (section) => {
+      actions.selectNode();
+      setSearch({ panel: "overlay", section });
+    },
+  });
+  // Its Form blocks show their forms again next time (PRD 88).
+  useEffect(() => () => forgetFormScreens(page.id), [page.id]);
   const upToDate =
     page.status === "published" &&
     !page.hasUnpublishedChanges &&
     autosave.state === "saved";
+  // A translation's publish says why it failed itself; the page's, through
+  // its checks, once their dialog isn't there to say it.
+  const publishError = language ? publish.error : checks.error;
 
   async function open(id: string) {
     await autosave.save().catch(() => undefined);
@@ -973,8 +1182,9 @@ function EditorChrome({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      // Keys in a dialog (the page's history) aren't canvas shortcuts.
-      if (inOverlay(event.target)) return;
+      // Keys in a dialog (the page's history) aren't canvas shortcuts, nor
+      // are a workspace's over the editor (a form's fields, PRD 88).
+      if (inOverlay(event.target) || workspaceOpen()) return;
       if (event.key === "Escape" && preview) {
         setPreview(false);
         return;
@@ -1056,13 +1266,22 @@ function EditorChrome({
         }
         center={
           <span className="flex min-w-0 items-center gap-2 max-md:hidden">
-            <span className="truncate">{variant?.title ?? page.title}</span>
-            <Badge
-              variant="label"
-              className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
-            >
-              {overlay ? overlayHref(overlayName(page.slug)) : livePath}
-            </Badge>
+            {stage ? (
+              <>
+                <OverlayTitle page={page} />
+                <OverlayLinkBadge name={overlayName(page.slug)} />
+              </>
+            ) : (
+              <>
+                <span className="truncate">{variant?.title ?? page.title}</span>
+                <Badge
+                  variant="label"
+                  className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
+                >
+                  {livePath}
+                </Badge>
+              </>
+            )}
             {!variant &&
               (page.importedFrom ? (
                 <ImportedBadge from={page.importedFrom} />
@@ -1135,9 +1354,10 @@ function EditorChrome({
             {!variant && (
               <PublishControls
                 page={page}
-                publishing={publish.isPending}
+                publishing={publish.isPending || checks.pending}
                 upToDate={upToDate}
-                onPublish={() => publish.mutate()}
+                onPublish={language ? () => publish.mutate([]) : checks.start}
+                beforeSchedule={checks.schedule}
                 // A translation publishes on its own; scheduling and
                 // preview links are the page's (PRD 81, part B).
                 extras={!language}
@@ -1152,79 +1372,106 @@ function EditorChrome({
         }
       />
       <SoftLockBanner lock={lock} />
-      {publish.error && (
+      {publishError && (
         <div className="border-border border-b bg-panel px-2.5 py-1.25">
-          <Feedback error={publish.error.message} />
+          <Feedback error={publishError.message} />
         </div>
       )}
-      <StyleStateProvider>
-        <div className="flex min-h-0 flex-1">
-          {!preview && (
-            <SidePanel
-              aria-label="Pages and layers"
-              // In view mode the panels stay, faded and out of reach, so
-              // nothing moves as it starts or ends.
-              inert={lock.locked}
-              className={cn("max-[809px]:hidden", lock.locked && "opacity-60")}
-            >
-              <Tabs value={tab} onValueChange={setTab}>
-                <TabsList className="py-2.5">
-                  {!variant && <TabsTrigger value="pages">Pages</TabsTrigger>}
-                  <TabsTrigger value="layers">Layers</TabsTrigger>
-                  <TabsTrigger value="insert">Insert</TabsTrigger>
-                </TabsList>
-                <TabsContent value="pages">
-                  <PagesTab current={page.id} onOpen={open} />
-                </TabsContent>
-                <TabsContent value="layers">
-                  <LayersTab />
-                </TabsContent>
-                <TabsContent value="insert">
-                  <InsertTab />
-                </TabsContent>
-              </Tabs>
-            </SidePanel>
-          )}
-          <Canvas
-            page={page}
-            viewport={viewport}
-            frame={frame}
-            zoom={zoom}
-            preview={preview}
-            aside={
-              // Agents' copy edits are for the page's own draft.
-              !preview && !variant && !language ? (
-                <>
-                  <CommentsLayer state={comments} locked={lock.locked} />
-                  <PageEditsReview page={page} autosave={autosave} />
-                  {/* An imported page's images still on the old site (PRD 66). */}
-                  {page.importedFrom && (
-                    <ImportedImages importedFrom={page.importedFrom} />
-                  )}
-                </>
-              ) : null
-            }
-          >
-            <Frame data={JSON.stringify(upgradeContent(page.content))} />
-          </Canvas>
-          {!preview && comments.mode && <CommentsPanel state={comments} />}
-          {!preview && !comments.mode && (
-            <BreakpointContext.Provider value={viewportId}>
-              <div
+      {checks.dialog}
+      <FormScreenScope.Provider value={page.id}>
+        <StyleStateProvider>
+          <div className="flex min-h-0 flex-1">
+            {!preview && (
+              <SidePanel
+                aria-label="Pages and layers"
+                // In view mode the panels stay, faded and out of reach, so
+                // nothing moves as it starts or ends.
                 inert={lock.locked}
-                className={cn("contents", lock.locked && "[&>*]:opacity-60")}
+                className={cn(
+                  "max-[809px]:hidden",
+                  lock.locked && "opacity-60",
+                )}
               >
-                <StylePanel
-                  page={page}
-                  variant={!!variant}
-                  translation={language}
-                  saveDraft={autosave.save}
-                />
-              </div>
-            </BreakpointContext.Provider>
-          )}
-        </div>
-      </StyleStateProvider>
+                <Tabs value={tab} onValueChange={setTab}>
+                  <TabsList className="py-2.5">
+                    {!variant && <TabsTrigger value="pages">Pages</TabsTrigger>}
+                    <TabsTrigger value="layers">Layers</TabsTrigger>
+                    <TabsTrigger value="insert">Insert</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="pages">
+                    <PagesTab current={page.id} onOpen={open} />
+                  </TabsContent>
+                  <TabsContent value="layers">
+                    <LayersTab />
+                  </TabsContent>
+                  <TabsContent value="insert">
+                    <InsertTab />
+                  </TabsContent>
+                </Tabs>
+              </SidePanel>
+            )}
+            <Canvas
+              page={
+                stage ? { title: behind.page?.title ?? "Plain canvas" } : page
+              }
+              viewport={viewport}
+              height={stage ? stageHeights[viewportId] : undefined}
+              note={
+                stage &&
+                viewportId === "phone" &&
+                overlaySettings?.phone === "hidden"
+                  ? "Not on phones: only its link opens it here"
+                  : undefined
+              }
+              zoom={zoom}
+              preview={preview}
+              aside={
+                // Agents' copy edits are for the page's own draft.
+                !preview && !variant && !language ? (
+                  <>
+                    <CommentsLayer state={comments} locked={lock.locked} />
+                    <PageEditsReview page={page} autosave={autosave} />
+                    {/* An imported page's images still on the old site (PRD 66). */}
+                    {page.importedFrom && (
+                      <ImportedImages importedFrom={page.importedFrom} />
+                    )}
+                  </>
+                ) : null
+              }
+            >
+              {stage ? (
+                <OverlayStage
+                  title={page.title}
+                  settings={overlaySettings ?? defaultOverlaySettings("modal")}
+                  viewportId={viewportId}
+                  behindId={behind.page?.id ?? null}
+                  play={played}
+                >
+                  <Frame data={initialContent} />
+                </OverlayStage>
+              ) : (
+                <Frame data={initialContent} />
+              )}
+            </Canvas>
+            {!preview && comments.mode && <CommentsPanel state={comments} />}
+            {!preview && !comments.mode && (
+              <BreakpointContext.Provider value={viewportId}>
+                <div
+                  inert={lock.locked}
+                  className={cn("contents", lock.locked && "[&>*]:opacity-60")}
+                >
+                  <StylePanel
+                    page={page}
+                    variant={!!variant}
+                    translation={language}
+                    saveDraft={autosave.save}
+                  />
+                </div>
+              </BreakpointContext.Provider>
+            )}
+          </div>
+        </StyleStateProvider>
+      </FormScreenScope.Provider>
       {!preview && (
         <FloatingToolbar aria-label="Canvas" className="bottom-2.5 left-1/2">
           <Tooltip
@@ -1245,6 +1492,15 @@ function EditorChrome({
           </Tooltip>
           <CommentTool state={comments} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
+          {stage && (
+            <>
+              <StageControls
+                settings={overlaySettings}
+                onPlay={() => setPlayed((count) => count + 1)}
+              />
+              <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
+            </>
+          )}
           {viewports.map((item) => (
             <Tooltip
               key={item.id}
@@ -1439,6 +1695,7 @@ export function EditorShell({
           value={{
             nav: "light",
             part: isPartSlug(page.slug),
+            overlay: isOverlaySlug(page.slug),
           }}
         >
           <EditorMedia>

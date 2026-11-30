@@ -187,7 +187,7 @@ function ReplayButton({
   );
 }
 
-const easingNames: Record<TransitionEasing, string> = {
+export const easingNames: Record<TransitionEasing, string> = {
   "ease-out": "Ease out",
   "ease-in-out": "Ease in and out",
   "ease-in": "Ease in",

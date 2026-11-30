@@ -72,6 +72,8 @@ function LayerRow({
           childCount: data.nodes.length,
           // Marks the block's namer gives, from its props.
           badges,
+          // An overlay's root layer is its frame (PRD 88).
+          frame: id === ROOT_NODE && data.props.overlay !== undefined,
           props: badges ? data.props : undefined,
         },
         selected: state.events.selected.has(id),
@@ -125,7 +127,9 @@ function LayerRow({
         )}
         label={
           <span className={cn("flex min-w-0", node.hidden && "opacity-50")}>
-            <span className="shrink-0">{root ? tree.rootLabel : name}</span>
+            <span className="shrink-0">
+              {node.frame ? "Frame" : root ? tree.rootLabel : name}
+            </span>
             {hint && <span className="ml-1.5 truncate opacity-60">{hint}</span>}
           </span>
         }
@@ -274,15 +278,19 @@ export function Breadcrumb({
 }
 
 function Trail({ id, rootLabel }: { id: string; rootLabel: string }) {
-  const { actions, trail } = useEditor((state, query) => {
-    if (!state.nodes[id] || id === ROOT_NODE) return { trail: null };
+  const { actions, trail, frame } = useEditor((state, query) => {
+    if (!state.nodes[id] || id === ROOT_NODE)
+      return { trail: null, frame: false };
     const trail: { id: string; name: string }[] = [];
     for (const each of [...query.node(id).ancestors(true)].reverse()) {
       const data = state.nodes[each]?.data;
       if (each !== ROOT_NODE && data)
         trail.push({ id: each, name: layerLabel(data, state.nodes).name });
     }
-    return { trail };
+    return {
+      trail,
+      frame: state.nodes[ROOT_NODE]?.data.props.overlay !== undefined,
+    };
   });
   if (!trail) return null;
   return (
@@ -295,7 +303,7 @@ function Trail({ id, rootLabel }: { id: string; rootLabel: string }) {
         className="rounded px-1 hover:bg-input hover:text-foreground"
         onClick={() => actions.selectNode(ROOT_NODE)}
       >
-        {rootLabel}
+        {frame ? "Frame" : rootLabel}
       </button>
       {trail.map((each) => (
         <Fragment key={each.id}>

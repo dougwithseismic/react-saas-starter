@@ -60,6 +60,14 @@ and the header shows Saving… and then Saved. Publish copies the draft to `form
 and sets the status to `live`. A live form keeps taking answers on its published version while
 its draft changes. The button reads "Publish changes" until the next Publish.
 
+A draft form can also go live with the page or overlay it's on (PRD 88, part A): the page's
+Publish offers it, and the publish route's `{ forms }` runs `forms.publishWithin` inside the
+page's transaction. It locks each form, makes the same checks as Publish (`goLive`: a
+definition that reads, screens and a layout that read, approved case studies) and writes
+`form.published` per form, so the page and its forms go live together or not at all. A
+scheduled page publish is refused while a form on it is a draft (see
+[Site editor](site-editor)).
+
 The menu has Close and Reopen. A closed form shows its Closed screen in place of the fields.
 Undo and redo (⌘Z, ⇧⌘Z) cover the session's edits in each canvas: the Form screen and each
 designed screen keep their own. Typing in one setting counts as one step.
@@ -490,14 +498,20 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   - `api.ts`, the query options;
   - `search.ts`, the URL state;
   - `admin/`: list, new (template gallery), form (the full-screen editor shell), inspector
-    (`FieldInspector`, `StepInspector`), draft and save, submissions, results and settings,
-    `connect.tsx` (the Connect tab), `sent-to.tsx` (the drawer's Sent to list),
-    `file-answers.tsx` (a file answer's links), `screens.tsx` (the screen editor),
-    `screen-switcher.tsx`, and `canvas.tsx` and `blocks.tsx` (the Form screen's canvas and its
-    Step and Field blocks);
+    (`FieldInspector`, `StepInspector`), draft and save, `save-state.tsx` (the save state in
+    the toolbar), submissions, results and settings, `connect.tsx` (the Connect tab),
+    `sent-to.tsx` (the drawer's Sent to list), `file-answers.tsx` (a file answer's links),
+    `screens.tsx` (the screen editor), `screen-switcher.tsx`, `canvas.tsx` and `blocks.tsx`
+    (the Form screen's canvas and its Step and Field blocks), `fields-sheet.tsx` (a form's
+    Form screen in a sheet over the page editor, for a Form block's Edit fields) and
+    `form-fields.tsx` (`useFormFields`, the sheet's one use of the canvas and its saving);
   - `file-field.tsx`, the upload control (XHR for progress; the builder's preview fakes the
     upload).
-- Site block: `apps/web/src/features/site/blocks/form.tsx`, plus its field in `site/kit/fields.tsx`.
+- Site block: `apps/web/src/features/site/blocks/form.tsx`, plus its field, `FormPlace` in
+  `features/editor/form-place.tsx` (PRD 88): a picker with each form's status and question count
+  (`fields` on the summary, from `formQuestionCount`), New form (the Email only template, named
+  after the page or overlay, chosen at once), Edit fields, and the On the canvas switcher, which
+  shows the block's Thank you, Error or Closed screen in the editor only (`site/kit/form-screen.ts`).
 - Routes: `/admin/forms` and `/admin/forms/new` sit inside the admin shell. `/admin/forms/$formId`
   is full-screen, like the page editor, with its own `TooltipProvider`.
 - Audit: the `form.*` actions in `modules/audit/actions.ts`.

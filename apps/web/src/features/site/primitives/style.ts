@@ -135,7 +135,14 @@ export function useStyleClass(styles: Styles | undefined) {
     },
     () => null,
   );
-  const view: StyleView = !editing ? "live" : (previewed ?? "canvas");
+  return useCompiledClass(styles, !editing ? "live" : (previewed ?? "canvas"));
+}
+
+/**
+ * The class for these styles drawn in `view`, outside a layer: an
+ * overlay's frame (PRD 88), whose styles are its root layer's.
+ */
+export function useCompiledClass(styles: Styles | undefined, view: StyleView) {
   const { className, css } = useMemo(
     () => compile(styles, view),
     [styles, view],

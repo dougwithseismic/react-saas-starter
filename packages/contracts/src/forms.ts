@@ -340,6 +340,12 @@ export const defaultFormSettings: FormSettings = {
 export const formFields = (definition: { steps: FormStep[] }) =>
   definition.steps.flatMap((step) => step.fields);
 
+/** How many questions a form asks: its fields that take an answer, shown. */
+export const formQuestionCount = (definition: { steps: FormStep[] }) =>
+  formFields(definition).filter(
+    (field) => !isContentField(field.type) && field.type !== "hidden",
+  ).length;
+
 export const formDefinitionSchema = z
   .object({
     steps: z.array(formStepSchema).min(1).max(formLimits.steps),
@@ -801,6 +807,8 @@ export const formSummarySchema = z.object({
   lastSubmissionAt: z.string().nullable(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
+  // The questions its draft asks (PRD 88's form picker).
+  fields: z.number().int().nonnegative().default(0),
 });
 export type FormSummary = z.infer<typeof formSummarySchema>;
 export const formListSchema = z.object({ forms: z.array(formSummarySchema) });
@@ -1315,6 +1323,33 @@ export const formTemplates: FormTemplate[] = [
           submitLabel: "Subscribe",
           successTitle: "Check your inbox",
           successMessage: "Confirm your address and you're in.",
+        },
+      ),
+    ),
+  },
+  {
+    id: "email",
+    name: "Email only",
+    description: "One email field, for a quick signup in an overlay.",
+    definition: fresh(() =>
+      definition(
+        [
+          {
+            fields: [
+              field({
+                key: "email",
+                type: "email",
+                label: "Email",
+                required: true,
+                placeholder: "you@example.com",
+              }),
+            ],
+          },
+        ],
+        {
+          submitLabel: "Send",
+          successTitle: "Thank you",
+          successMessage: "We'll be in touch.",
         },
       ),
     ),

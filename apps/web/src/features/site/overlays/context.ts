@@ -9,6 +9,8 @@ import { createContext, useContext, useEffect } from "react";
 export type OverlayForm = {
   id: string;
   preview: boolean;
+  /** The page the overlay goes to once it's sent, over the form's own. */
+  goesTo: string | null;
   onSubmitted: () => void;
 };
 

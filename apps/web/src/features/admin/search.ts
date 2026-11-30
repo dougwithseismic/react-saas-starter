@@ -11,6 +11,8 @@ import {
   mediaKinds,
   mediaLimits,
   monthSchema,
+  overlayGoals,
+  overlayKinds,
   siteAuditGroupIds,
   variantKeySchema,
 } from "@repo/contracts";
@@ -90,6 +92,14 @@ export const closedHistory = {
 } satisfies Record<keyof PageHistorySearch, undefined>;
 export const pagesSearch = adminListSearch.extend(pageHistorySearch.shape);
 export type PagesSearch = z.infer<typeof pagesSearch>;
+
+/** The new-overlay gallery's filters: what it's for and how it shows. */
+export const overlayGalleryGoals = [...overlayGoals, "blank"] as const;
+export const overlayGallerySearch = z.object({
+  goal: z.enum(overlayGalleryGoals).optional().catch(undefined),
+  kind: z.enum(overlayKinds).optional().catch(undefined),
+});
+export type OverlayGallerySearch = z.infer<typeof overlayGallerySearch>;
 
 // Admin → Audit filters by action, by what was changed and by who changed
 // it, so a user's inspector can link straight to their history.

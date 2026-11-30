@@ -48,6 +48,7 @@ export function PublishControls({
   extras,
   save,
   locked,
+  beforeSchedule,
 }: {
   page: Page;
   publishing: boolean;
@@ -62,12 +63,21 @@ export function PublishControls({
    * PRD 83): Publish says so and its menu is gone.
    */
   locked?: string;
+  /**
+   * Checks the draft before a publish is scheduled (PRD 88), then `open`s
+   * the schedule, or asks first.
+   */
+  beforeSchedule?: (open: () => void) => void;
 }) {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const { query } = usePageSchedule(page.id, extras);
   const [scheduling, setScheduling] = useState<PageScheduleAction | null>(null);
   const [sharing, setSharing] = useState(false);
+  const schedule = (action: PageScheduleAction) =>
+    action === "publish" && beforeSchedule
+      ? beforeSchedule(() => setScheduling(action))
+      : setScheduling(action);
   const live = page.status === "published";
   const schedules = query.data;
   const shown = extras ? firstSchedule(schedules) : null;
@@ -140,7 +150,7 @@ export function PublishControls({
           <Button
             variant={shown.failedAt ? "danger" : "tinted"}
             aria-label={`${scheduleSummary(shown)}. Change it`}
-            onClick={() => setScheduling(shown.action)}
+            onClick={() => schedule(shown.action)}
           >
             {chip.icon}
             <span className="max-lg:hidden">{chip.text}</span>
@@ -168,7 +178,7 @@ export function PublishControls({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-52">
-            <DropdownMenuItem onSelect={() => setScheduling("publish")}>
+            <DropdownMenuItem onSelect={() => schedule("publish")}>
               <CalendarClock />
               {schedules?.publish && !schedules.publish.failedAt
                 ? "Change scheduled publish…"

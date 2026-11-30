@@ -31,6 +31,14 @@ test("every template is a valid form with fresh, consistent ids", () => {
     score?.id,
   );
   assert.equal(formTemplate("missing").id, "blank");
+  // Email only (PRD 88): the draft an overlay's New form starts from.
+  const email = formTemplate("email").definition();
+  assert.deepEqual(
+    email.steps.flatMap((step) =>
+      step.fields.map((field) => [field.type, field.required]),
+    ),
+    [["email", true]],
+  );
 });
 
 test("rules show and hide fields, chain, and hide whole steps", () => {

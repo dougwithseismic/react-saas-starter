@@ -244,19 +244,34 @@ export function auditChanges(auth: Auth, audit: Audit) {
         ? { email: session.user.email }
         : { email: (await audit.snapshot("user", plan.actorId))?.label ?? "" };
     const userAgent = c.req.header("user-agent") ?? null;
-    await audit.record({
+    const by = {
       actorId: plan.actorId,
       actorEmail: actor.email,
       impersonatedUserId: plan.impersonatedUserId,
+      ipAddress: c.req.header(CLIENT_IP_HEADER) ?? null,
+      userAgent: userAgent?.slice(0, maxUserAgent) ?? null,
+      requestId: c.get("requestId") ?? null,
+    };
+    await audit.record({
+      ...by,
       action: plan.action,
       targetType: plan.targetType,
       targetId: plan.targetId,
       targetLabel: (before ?? after)?.label ?? null,
       details,
-      ipAddress: c.req.header(CLIENT_IP_HEADER) ?? null,
-      userAgent: userAgent?.slice(0, maxUserAgent) ?? null,
-      requestId: c.get("requestId") ?? null,
       organizationId,
     });
+    // The same change's other entries (PRD 88): a form made or published
+    // with an overlay is in the form's own history too.
+    for (const also of c.get("auditAlso") ?? [])
+      await audit.record({
+        ...by,
+        action: also.action,
+        targetType: also.targetType,
+        targetId: also.targetId,
+        targetLabel: also.targetLabel ?? null,
+        details: also.details ?? {},
+        organizationId: null,
+      });
   });
 }

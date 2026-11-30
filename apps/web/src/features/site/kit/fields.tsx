@@ -44,7 +44,6 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronRight,
-  ExternalLink,
   Images,
   Lock,
   Plus,
@@ -62,7 +61,7 @@ import {
 } from "react";
 import { CodeCount } from "../../../components/code-count";
 import { overlaysOptions } from "../../admin/queries";
-import { formsOptions } from "../../forms/api";
+import { FormPlace } from "../../editor/form-place";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
 import { useUploads } from "../../media/use-uploads";
@@ -750,68 +749,15 @@ function ImageField({
   );
 }
 
-/** Picks one of the forms from Admin → Forms, with links to edit or make one. */
+/** The Form block's form: picked, made and edited in place (PRD 88). */
 function FormPickerField({ path, label }: { path: string; label: string }) {
   const [value, setValue] = usePath<string | undefined>(path);
-  const forms = useQuery(formsOptions);
-  const list = forms.data?.forms ?? [];
-  const current = list.find((form) => form.id === value);
-  const link =
-    "inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground";
   return (
-    <div className="grid gap-1.5">
-      <PropertyRow label={label}>
-        <Select
-          value={value ?? none}
-          onValueChange={(next) =>
-            setValue(next === none ? undefined : next, 0)
-          }
-          disabled={forms.isPending}
-        >
-          <SelectTrigger aria-label={label}>
-            <SelectValue
-              placeholder={forms.isPending ? "Loading…" : "Choose a form"}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={none}>No form</SelectItem>
-            {value && !current && !forms.isPending && (
-              <SelectItem value={value}>Deleted form</SelectItem>
-            )}
-            {list.map((form) => (
-              <SelectItem key={form.id} value={form.id}>
-                {form.name}
-                {form.status === "live"
-                  ? ""
-                  : ` · ${form.status === "draft" ? "Draft" : "Closed"}`}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </PropertyRow>
-      <div className="flex justify-end gap-3">
-        {current && (
-          <a
-            className={link}
-            href={`/admin/forms/${encodeURIComponent(current.id)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <ExternalLink className="size-3" aria-hidden="true" />
-            Edit form
-          </a>
-        )}
-        <a
-          className={link}
-          href="/admin/forms/new"
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Plus className="size-3" aria-hidden="true" />
-          New form
-        </a>
-      </div>
-    </div>
+    <FormPlace
+      label={label}
+      value={value}
+      onChange={(next) => setValue(next, 0)}
+    />
   );
 }
 

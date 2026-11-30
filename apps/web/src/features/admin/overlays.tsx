@@ -1,16 +1,19 @@
 /*
- * Admin → Overlays (PRD 79, part C): every modal, drawer and banner, what
- * shows it and how often, most recently edited first. Each opens in the
- * page editor; a row's menu copies the link that opens it, publishes,
- * unpublishes or deletes it.
+ * Admin → Overlays (PRD 79, part C; PRD 88): every modal, slide-in,
+ * banner, corner card and full-screen takeover, what opens it and how
+ * often, most recently edited first. Each opens in the page editor; a row's
+ * menu copies the link that opens it, publishes (after the same checks as
+ * the editor), unpublishes or deletes it. Viewers read the list.
  */
 import {
+  isReadOnly,
   type OverlaySettings,
   type OverlaySummary,
   overlayCapLabels,
   overlayHref,
   overlayKindLabels,
   overlayPositionLabels,
+  overlaySettingsSchema,
   overlayTriggerSummary,
   pageSchema,
 } from "@repo/contracts";
@@ -48,12 +51,15 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import { type SyntheticEvent, useState } from "react";
+import { type SyntheticEvent, useEffect, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { relativeTime } from "../account/shared";
+import { sessionOptions } from "../auth/queries";
+import { formsQueryKey } from "../forms/api";
 import { ClickableRow, EmptyRow, ListToolbar } from "./list";
-import { adminKey, overlaysOptions, pagesKey } from "./queries";
+import { usePublishChecks } from "./publish-checks";
+import { adminKey, overlaysOptions, pageOptions, pagesKey } from "./queries";
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
@@ -68,7 +74,7 @@ function NewOverlayButton() {
   );
 }
 
-function EmptyState() {
+function EmptyState({ readOnly }: { readOnly: boolean }) {
   return (
     <div className="mx-auto grid max-w-[440px] justify-items-center gap-3 px-5 py-16 text-center">
       <span className="grid size-10 place-content-center rounded-full bg-(--fr-input)">
@@ -78,11 +84,12 @@ function EmptyState() {
         Pop up a signup, an offer or a notice
       </h2>
       <p className="text-muted-foreground leading-[1.6]">
-        An overlay is a modal, a drawer or a banner you build like a page. A
-        button opens it, or it shows itself when visitors scroll, wait or head
-        to leave, as often as you allow.
+        An overlay is a modal, a slide-in, a banner, a corner card or a
+        full-screen takeover, designed over your pages. A button opens it, or it
+        opens itself when visitors scroll, wait or head to leave, as often as
+        you allow.
       </p>
-      <NewOverlayButton />
+      {!readOnly && <NewOverlayButton />}
     </div>
   );
 }
@@ -115,77 +122,122 @@ export function copyOverlayLink(name: string) {
 
 function RowActions({
   overlay,
+  readOnly,
   onDelete,
 }: {
   overlay: OverlaySummary;
+  readOnly: boolean;
   onDelete: () => void;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const path = `/api/admin/pages/${encodeURIComponent(overlay.id)}`;
-  const publish = useMutation({
-    mutationFn: (action: "publish" | "unpublish") =>
-      post(`${path}/${action}`, pageSchema),
-    onSuccess: (_, action) => {
+  const unpublish = useMutation({
+    mutationFn: () => post(`${path}/unpublish`, pageSchema),
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
-      toast.success(
-        action === "publish"
-          ? `Published ${overlay.title}`
-          : `Unpublished ${overlay.title}: visitors no longer see it`,
-      );
+      toast.success(`Unpublished ${overlay.title}: visitors no longer see it`);
     },
     onError: (error) => toast.error(error.message),
   });
+  // The same checks as the editor's Publish, on the saved draft.
+  const publish = usePublishChecks({
+    pageId: overlay.id,
+    title: overlay.title,
+    prepare: async () => {
+      const { content } = await queryClient.fetchQuery({
+        ...pageOptions(overlay.id),
+        staleTime: 0,
+      });
+      return {
+        overlay: true,
+        settings:
+          overlaySettingsSchema.safeParse(content.ROOT?.props.overlay).data ??
+          null,
+        content,
+      };
+    },
+    publish: async (forms) => {
+      await post(`${path}/publish`, pageSchema, forms.length ? { forms } : {});
+      void queryClient.invalidateQueries({ queryKey: adminKey });
+      if (forms.length)
+        void queryClient.invalidateQueries({ queryKey: formsQueryKey });
+      toast.success(
+        forms.length === 0
+          ? `Published ${overlay.title}`
+          : `Published ${overlay.title} and its ${forms.length === 1 ? "form" : "forms"}`,
+      );
+    },
+    fix: (section) =>
+      void navigate({
+        to: "/admin/pages/$pageId/edit",
+        params: { pageId: overlay.id },
+        search: { panel: "overlay", section },
+      }),
+  });
+  const failed = publish.error;
+  useEffect(() => {
+    if (failed) toast.error(failed.message);
+  }, [failed]);
+  const busy = publish.pending || unpublish.isPending;
   const upToDate =
     overlay.status === "published" && !overlay.hasUnpublishedChanges;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Actions for ${overlay.title}`}
-          onClick={stop}
-          onKeyDown={stop}
-        >
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48" onClick={stop}>
-        <DropdownMenuItem asChild>
-          <Link to="/admin/pages/$pageId/edit" params={{ pageId: overlay.id }}>
-            <Pencil />
-            Edit overlay
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => copyOverlayLink(overlay.name)}>
-          <Copy />
-          Copy link to open it
-        </DropdownMenuItem>
-        {!upToDate && (
-          <DropdownMenuItem
-            disabled={publish.isPending}
-            onSelect={() => publish.mutate("publish")}
+    <>
+      {publish.dialog}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Actions for ${overlay.title}`}
+            onClick={stop}
+            onKeyDown={stop}
           >
-            <Send />
-            {overlay.status === "published" ? "Publish changes" : "Publish"}
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-48" onClick={stop}>
+          <DropdownMenuItem asChild>
+            <Link
+              to="/admin/pages/$pageId/edit"
+              params={{ pageId: overlay.id }}
+            >
+              <Pencil />
+              Edit overlay
+            </Link>
           </DropdownMenuItem>
-        )}
-        {overlay.status === "published" && (
-          <DropdownMenuItem
-            disabled={publish.isPending}
-            onSelect={() => publish.mutate("unpublish")}
-          >
-            <EyeOff />
-            Unpublish
+          <DropdownMenuItem onSelect={() => copyOverlayLink(overlay.name)}>
+            <Copy />
+            Copy link to open it
           </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-          <Trash2 />
-          Delete…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {!readOnly && !upToDate && (
+            <DropdownMenuItem disabled={busy} onSelect={publish.start}>
+              <Send />
+              {overlay.status === "published" ? "Publish changes" : "Publish"}
+            </DropdownMenuItem>
+          )}
+          {!readOnly && overlay.status === "published" && (
+            <DropdownMenuItem
+              disabled={busy}
+              onSelect={() => unpublish.mutate()}
+            >
+              <EyeOff />
+              Unpublish
+            </DropdownMenuItem>
+          )}
+          {!readOnly && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                <Trash2 />
+                Delete…
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }
 
@@ -234,6 +286,8 @@ export default function AdminOverlaysPage() {
   const search = useSearch({ from: "/admin/overlays" });
   const navigate = useNavigate({ from: "/admin/overlays" });
   const query = useQuery(overlaysOptions);
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
   const [deleting, setDeleting] = useState<OverlaySummary | null>(null);
   const all = query.data?.overlays ?? [];
   const term = search.q?.toLowerCase() ?? "";
@@ -264,7 +318,7 @@ export default function AdminOverlaysPage() {
             : undefined
         }
       >
-        <NewOverlayButton />
+        {!readOnly && <NewOverlayButton />}
       </ListToolbar>
       <div className="min-h-0 flex-1 overflow-auto">
         {query.isError ? (
@@ -276,7 +330,7 @@ export default function AdminOverlaysPage() {
             <Loading />
           </div>
         ) : all.length === 0 ? (
-          <EmptyState />
+          <EmptyState readOnly={readOnly} />
         ) : (
           <Table>
             <TableHeader>
@@ -351,6 +405,7 @@ export default function AdminOverlaysPage() {
                     <TableCell>
                       <RowActions
                         overlay={overlay}
+                        readOnly={readOnly}
                         onDelete={() => setDeleting(overlay)}
                       />
                     </TableCell>

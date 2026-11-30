@@ -4,14 +4,18 @@
  * place like an overlay (PRD 79, part C). Visitors get the
  * published version, with its designed Thank you, Error and Closed screens
  * (PRD 87, part A) and the blocks laid out between its fields (part B);
- * the editor shows the draft, with a note when it differs from what's live.
+ * the editor shows the draft, with a note when it differs from what's
+ * live, or the screen the panel's switcher picks (PRD 88, part A).
  */
-import { useEditor } from "@craftjs/core";
+import { useEditor, useNode } from "@craftjs/core";
+import { formScreenContent, formScreenLabels } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { FilePenLine, TriangleAlert } from "lucide-react";
+import { Eye, FilePenLine, TriangleAlert } from "lucide-react";
 import { formOptions, publicFormOptions } from "../../forms/api";
 import { FormRenderer } from "../../forms/renderer";
+import { FormScreen } from "../../forms/screen";
 import { EText, Reveal, useEditing, useSite } from "../kit/editable";
+import { useFormScreen } from "../kit/form-screen";
 import { defineBlock, Kicker } from "../kit/ui";
 import { cx, PAD_Y, Section, WRAP } from "./pages/shared";
 
@@ -63,13 +67,16 @@ function LiveForm({
 
 /** In the editor: the draft, inert, with what a visitor would see instead. */
 function DraftForm({
+  nodeId,
   formId,
   tone,
 }: {
+  nodeId: string;
   formId: string;
   tone: "light" | "dark";
 }) {
   const form = useQuery({ ...formOptions(formId), retry: false });
+  const [shown, show] = useFormScreen(nodeId);
   // The draft's layout draws with the page editor's blocks.
   const { query } = useEditor();
   if (form.isPending) return <EditorNote>Loading the form…</EditorNote>;
@@ -80,6 +87,35 @@ function DraftForm({
       </EditorNote>
     );
   const { draft, layout, status, unpublished } = form.data;
+  if (shown !== "form")
+    return (
+      <div className="grid gap-4">
+        <p
+          className="t-sm flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[2px] px-3 py-2"
+          style={{ background: "var(--paper)", color: "var(--muted)" }}
+        >
+          <Eye size={15} className="flex-none" aria-hidden="true" />
+          <span className="flex-1">
+            Showing its {formScreenLabels[shown]} screen
+          </span>
+          <button
+            type="button"
+            className="underline underline-offset-4"
+            style={{ color: "var(--ink-2)" }}
+            onClick={() => show("form")}
+          >
+            Show the form
+          </button>
+        </p>
+        <FormScreen
+          kind={shown}
+          content={formScreenContent(shown, form.data.screens, draft.settings)}
+          resolver={query.getOptions().resolver}
+          tone={tone}
+          onAction={() => undefined}
+        />
+      </div>
+    );
   const note =
     status === "draft"
       ? "Not published yet: visitors won't see this form until you publish it."
@@ -140,17 +176,21 @@ function FormView({
   tone = "light",
 }: FormBlockProps) {
   const editing = useEditing();
+  const { id } = useNode();
+  const { formSample } = useSite();
   const dark = tone === "dark";
   const form = formId ? (
     editing ? (
-      <DraftForm formId={formId} tone={tone} />
+      <DraftForm nodeId={id} formId={formId} tone={tone} />
     ) : (
       <LiveForm formId={formId} tone={tone} />
     )
   ) : editing ? (
     <EditorNote warn>
-      Choose a form in the panel, or make one in Admin → Forms.
+      Choose a form in the panel, or make a new one there.
     </EditorNote>
+  ) : formSample ? (
+    <FormRenderer definition={formSample} tone={tone} mode="editing" />
   ) : null;
   const plain = layout === "plain";
   const heading = (

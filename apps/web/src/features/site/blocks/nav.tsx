@@ -433,7 +433,8 @@ function SiteNavView({ links = [], search = false }: NavProps) {
         }
         style={{
           position: fixed ? "fixed" : "relative",
-          top: 0,
+          // Below a top banner that pushes the page down (overlays).
+          top: fixed ? "var(--site-banner-offset, 0px)" : 0,
           left: 0,
         }}
       >

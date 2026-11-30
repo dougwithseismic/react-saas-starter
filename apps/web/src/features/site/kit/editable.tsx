@@ -7,6 +7,7 @@
  */
 import { useNode } from "@craftjs/core";
 import {
+  type FormDefinition,
   type FormScreenKind,
   type NavMode,
   overlayNameFromHref,
@@ -70,6 +71,17 @@ export const SiteContext = createContext<{
    * width, and its links can act on the form.
    */
   screen?: FormScreenKind;
+  /**
+   * An overlay's content (PRD 88): its Page root sits in the overlay's
+   * frame, whose box is its container: breakpoints follow the frame's
+   * width (the screen's, full screen).
+   */
+  overlay?: boolean;
+  /**
+   * A form to draw where a Form block has none chosen: the new-overlay
+   * gallery shows each starter with the form it will make.
+   */
+  formSample?: FormDefinition;
 }>({
   nav: "light",
   part: false,

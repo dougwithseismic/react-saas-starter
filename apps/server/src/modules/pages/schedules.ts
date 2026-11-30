@@ -5,11 +5,13 @@
  * runs it however many check, and runs through the publish button's own
  * function inside the same transaction: a version is stored and today's
  * checks apply. It runs as the admin who scheduled it and is audited as
- * theirs. A refused one is kept, failed, with the reason. One that hits an
+ * theirs. A refused one is kept, failed, with the reason: today's checks,
+ * or a form on the page that's still a draft (PRD 88). One that hits an
  * error (the database, a bug) is tried again the next minute, and fails
  * after `errorAttempts` tries; either way the rest of the check goes on.
  */
 import {
+  formIdsIn,
   type PageSchedule,
   type PageScheduleAction,
   type PageScheduleInput,
@@ -21,18 +23,20 @@ import {
   and,
   type Database,
   eq,
+  inArray,
   isNull,
   lte,
   notInArray,
   schema,
   sql,
+  type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import type { Audit } from "../audit/service.js";
 import type { Pages } from "./service.js";
 
-const { pages, pageSchedules, user } = schema;
+const { forms, pages, pageSchedules, user } = schema;
 
 /** Runs that hit an error before a schedule is kept as failed. */
 export const errorAttempts = 3;
@@ -74,6 +78,32 @@ const bannedNow = (
 ) =>
   !!actor.banned &&
   (!actor.banExpires || actor.banExpires.getTime() > at.getTime());
+
+/**
+ * A scheduled publish can't ask whether to publish the draft forms on the
+ * page with it, as Publish does (PRD 88, part A), so it's refused while
+ * one is a draft or gone: its Form block would have nothing to fill in.
+ */
+async function assertFormsLive(tx: Transaction, content: unknown) {
+  const ids = [...formIdsIn([content])];
+  if (!ids.length) return;
+  const found = await tx
+    .select({ id: forms.id, name: forms.name, status: forms.status })
+    .from(forms)
+    .where(inArray(forms.id, ids));
+  for (const id of ids) {
+    const form = found.find((row) => row.id === id);
+    if (!form)
+      throw new HTTPException(409, {
+        message:
+          "A form on it was deleted. Choose another in its Form block, then schedule it again.",
+      });
+    if (form.status === "draft")
+      throw new HTTPException(409, {
+        message: `Its form “${form.name}” is still a draft. Publish the form, then schedule it again.`,
+      });
+  }
+}
 
 /** What one check did. */
 export type ScheduleRun = {
@@ -202,7 +232,10 @@ export function createPageSchedules(
         let changed = true;
         try {
           if (schedule.action === "publish")
-            await pagesService.publish(actor.id, page.id, { within: tx });
+            await pagesService.publish(actor.id, page.id, {
+              within: tx,
+              alongside: assertFormsLive,
+            });
           // A page already taken down has nothing to unpublish.
           else if (page.publishedAt)
             await pagesService.unpublish(actor.id, page.id, { within: tx });

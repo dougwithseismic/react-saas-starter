@@ -5,6 +5,7 @@ import {
   type FormDefinition,
   type FormDetail,
   type FormScreens,
+  formQuestionCount,
   type PageContent,
   type PublicForm,
 } from "@repo/contracts";
@@ -38,6 +39,7 @@ const form: FormDetail = {
   lastSubmissionAt: null,
   updatedAt: now,
   publishedAt: now,
+  fields: formQuestionCount(definition),
   draft: definition,
   published: definition,
   screens: {},
