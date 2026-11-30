@@ -10,7 +10,7 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
-import { layerIcon, layerLabel } from "./icons";
+import { type LayerNamer, layerIcon, layerLabel } from "./icons";
 
 // The layer the selection outline draws on, and the canvas it tracks.
 export const OverlayContext = createContext<{
@@ -76,11 +76,13 @@ function NodeBox({
   name,
   Icon,
   selected,
+  label,
 }: {
   dom: HTMLElement;
   name: string;
   Icon: LucideIcon;
   selected: boolean;
+  label: boolean;
 }) {
   const ref = useOverlayBox(dom);
   return (
@@ -92,7 +94,7 @@ function NodeBox({
         !selected && "border-tint/50",
       )}
     >
-      {selected && (
+      {selected && label && (
         <div className="-top-5.5 absolute left-[-1px] flex h-4.5 items-center gap-1 whitespace-nowrap rounded-sm bg-tint py-0.75 pr-1.25 pl-0.75 font-[550] text-[10px] text-white leading-none">
           <Icon className="size-3" />
           {name}
@@ -104,13 +106,16 @@ function NodeBox({
 
 /** Wraps every block in the editor: outlines on hover and selection, plus the label. */
 export function RenderNode({ render }: { render: ReactElement }) {
-  const { id, dom, name, Icon, selected, hovered } = useNode((node) => ({
-    dom: node.dom,
-    name: layerLabel(node.data).name,
-    Icon: layerIcon(node.data),
-    selected: node.events.selected,
-    hovered: node.events.hovered,
-  }));
+  const { id, dom, name, Icon, selected, hovered, labelled } = useNode(
+    (node) => ({
+      dom: node.dom,
+      name: layerLabel(node.data).name,
+      Icon: layerIcon(node.data),
+      labelled: (node.data.type as LayerNamer | undefined)?.labelled === true,
+      selected: node.events.selected,
+      hovered: node.events.hovered,
+    }),
+  );
   const overlay = useContext(OverlayContext);
   const layer = overlay?.layer.current;
   return (
@@ -118,7 +123,13 @@ export function RenderNode({ render }: { render: ReactElement }) {
       {render}
       {(selected || hovered) && id !== ROOT_NODE && dom && layer
         ? createPortal(
-            <NodeBox dom={dom} name={name} Icon={Icon} selected={selected} />,
+            <NodeBox
+              dom={dom}
+              name={name}
+              Icon={Icon}
+              selected={selected}
+              label={!labelled}
+            />,
             layer,
           )
         : null}

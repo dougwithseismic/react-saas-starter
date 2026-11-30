@@ -49,6 +49,8 @@ const form: FormDetail = {
   published: definition,
   screens: {},
   publishedScreens: {},
+  layout: null,
+  publishedLayout: null,
   pages: [],
 };
 const fileId = "0123456789abcdef0123456789abcdef";

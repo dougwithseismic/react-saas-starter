@@ -21,6 +21,7 @@ import {
   SquarePlay,
   Type,
 } from "lucide-react";
+import { createContext } from "react";
 
 export const blockIcons: Record<string, LucideIcon> = {
   Page: Frame,
@@ -53,10 +54,49 @@ type NodeData = {
   displayName: string;
   props: Record<string, unknown>;
   custom?: Record<string, unknown>;
+  parent?: string | null;
+  /** The block's component, which can name its own layers. */
+  type?: unknown;
 };
+type Nodes = Record<string, { data: NodeData & { nodes: string[] } }>;
+
+/** A small mark after a layer's name, like "Required" or "Needs attention". */
+export type LayerBadge = {
+  icon: LucideIcon;
+  /** Read out, and shown on hover. */
+  label: string;
+  tone?: "accent" | "warning";
+};
+
+/**
+ * What the editor around the Layers tree tells its blocks' namers: the
+ * form builder passes the fields and steps with a problem (PRD 87).
+ */
+export const LayerContext = createContext<unknown>(undefined);
+
+/**
+ * A block that names its own layers from its props (a form's steps and
+ * fields, PRD 87): `nodes` is the editor's tree, when the caller has it.
+ * `badges` marks a layer from its props and the editor's `LayerContext`.
+ */
+export type LayerNamer = {
+  layer?: (
+    data: NodeData,
+    nodes?: Nodes,
+  ) => { name: string; hint?: string; icon?: LucideIcon };
+  badges?: (props: Record<string, unknown>, context: unknown) => LayerBadge[];
+  /** Draws its own name on the canvas, so its selection adds no label. */
+  labelled?: boolean;
+};
+const ownLayer = (data: NodeData, nodes?: Nodes) =>
+  data.type && typeof data.type !== "string"
+    ? (data.type as LayerNamer).layer?.(data, nodes)
+    : undefined;
 
 /** A layer's icon: its type's, with horizontal stacks shown as rows. */
 export function layerIcon(data: NodeData): LucideIcon {
+  const own = ownLayer(data)?.icon;
+  if (own) return own;
   if (data.name === "Stack") {
     const style = data.props.style as
       | { desktop?: { flexDirection?: string } }
@@ -67,7 +107,9 @@ export function layerIcon(data: NodeData): LucideIcon {
 }
 
 /** A layer's name (its own, else its type) and a hint from its content. */
-export function layerLabel(data: NodeData) {
+export function layerLabel(data: NodeData, nodes?: Nodes) {
+  const own = ownLayer(data, nodes);
+  if (own) return { name: own.name, hint: own.hint };
   const name =
     (data.custom?.displayName as string | undefined) ?? data.displayName;
   const hint = [data.props.text, data.props.label, data.props.alt].find(

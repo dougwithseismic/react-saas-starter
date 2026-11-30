@@ -820,7 +820,9 @@ write one prop by path, like `"cards.2.title"`:
 
 Images from the media library render with `srcset`, width, height, a placeholder and the focal
 point through `useMediaImage` (`kit/media.tsx`); image fields have Upload and Library, and an
-image file dropped on the canvas becomes an Image layer. See [Media library](media).
+image file dropped on the canvas becomes an Image layer. Dropped on a form's screen or its Form
+canvas (PRD 87) away from any block, the image joins the screen's band or the form's last step,
+never the top. See [Media library](media).
 
 All three are in `kit/editable.tsx`. `fields` drives the generated Style panel (`SchemaSettings`
 in `kit/fields.tsx`), which `features/editor/panels.tsx` attaches. Field types are `text`, `link`, `href`, `image`, `choice`, `number`,
@@ -839,7 +841,13 @@ its first use in the site template.
 - Layers (`features/editor/layers.tsx`, `LayersTab`): the page as a tree, with an icon per type,
   the layer's name and its text as a hint, and collapse. Drag a layer before, after, or into the
   middle half of a container. Drops into the layer's own descendants, or into a layer that
-  can't hold it, are refused;
+  can't hold it, are refused. `rootLabel` names the root ("Page" by default; the form canvas
+  says "Form"), and `Breadcrumb` takes the same. A block can name its own layers with a static
+  `layer(data, nodes)` (`LayerNamer` in `icons.tsx`) returning a name, hint and icon: the form's
+  steps read "Step 1" and its fields their label, in Layers, the breadcrumb and the selection's
+  label. Its optional `badges(props, context)` adds small marks after the name (the form's
+  Required, Shown by a rule and Needs attention), with the context from `LayerContext`. With the
+  editor disabled (a viewer) rows select but don't drag, and the drag hint goes;
 - Insert (`insertGroups` in `features/editor/blocks.tsx`): Layout (`Section`, `Stack`, `Row`,
   `Grid`, `Spacer`, `Divider`), Basic (`Heading`, `Text`, `Button`, `Image`, `Icon`),
   Interactive (`Tabs`, `Accordion`, `Slideshow`, each with three items to edit), Embeds (`Video`,

@@ -6,8 +6,14 @@
 import { type Nodes, ROOT_NODE, useEditor } from "@craftjs/core";
 import { cn, PanelRow, PanelSection } from "@repo/ui";
 import { ChevronRight } from "lucide-react";
-import { type DragEvent, Fragment, useCallback, useState } from "react";
-import { layerIcon, layerLabel } from "./icons";
+import {
+  type DragEvent,
+  Fragment,
+  useCallback,
+  useContext,
+  useState,
+} from "react";
+import { LayerContext, type LayerNamer, layerIcon, layerLabel } from "./icons";
 
 type Drop = { id: string; where: "before" | "after" | "inside" };
 type Tree = {
@@ -17,6 +23,8 @@ type Tree = {
   setDragging: (id: string | null) => void;
   drop: Drop | null;
   setDrop: (drop: Drop | null) => void;
+  /** What the root is called: the page, or a form (PRD 87). */
+  rootLabel: string;
 };
 
 const dropLine: Record<Drop["where"], string> = {
@@ -47,25 +55,34 @@ function LayerRow({
   tree: Tree;
 }) {
   // Only what the row shows, so typing in another layer doesn't re-render it.
-  const { actions, connectors, query, node, selected } = useEditor((state) => {
-    const data = state.nodes[id]?.data;
-    return {
-      node: data && {
-        ...layerLabel(data),
-        ...armLabel(state.nodes, id),
-        Icon: layerIcon(data),
-        hidden: data.hidden,
-        isCanvas: data.isCanvas,
-        parent: data.parent,
-        // Linked canvases (a Split test's arms) come first, then the children.
-        nodes: [...Object.values(data.linkedNodes ?? {}), ...data.nodes],
-        childCount: data.nodes.length,
-      },
-      selected: state.events.selected.has(id),
-    };
-  });
+  const { actions, connectors, query, node, selected, enabled } = useEditor(
+    (state) => {
+      const data = state.nodes[id]?.data;
+      const badges = (data?.type as LayerNamer | undefined)?.badges;
+      return {
+        node: data && {
+          ...layerLabel(data, state.nodes),
+          ...armLabel(state.nodes, id),
+          Icon: layerIcon(data),
+          hidden: data.hidden,
+          isCanvas: data.isCanvas,
+          parent: data.parent,
+          // Linked canvases (a Split test's arms) come first, then the children.
+          nodes: [...Object.values(data.linkedNodes ?? {}), ...data.nodes],
+          childCount: data.nodes.length,
+          // Marks the block's namer gives, from its props.
+          badges,
+          props: badges ? data.props : undefined,
+        },
+        selected: state.events.selected.has(id),
+        enabled: state.options.enabled,
+      };
+    },
+  );
+  const context = useContext(LayerContext);
   if (!node) return null;
   const { name, hint, Icon } = node;
+  const badges = node.badges?.(node.props ?? {}, context) ?? [];
   const open = !tree.collapsed.has(id);
   const root = id === ROOT_NODE;
 
@@ -108,9 +125,34 @@ function LayerRow({
         )}
         label={
           <span className={cn("flex min-w-0", node.hidden && "opacity-50")}>
-            <span className="shrink-0">{root ? "Page" : name}</span>
+            <span className="shrink-0">{root ? tree.rootLabel : name}</span>
             {hint && <span className="ml-1.5 truncate opacity-60">{hint}</span>}
           </span>
+        }
+        trailing={
+          badges.length > 0 && (
+            <span className="flex items-center gap-1">
+              {badges.map(({ icon: Badge, label, tone }) => (
+                <Badge
+                  key={label}
+                  role="img"
+                  aria-label={label}
+                  className={cn(
+                    "size-3",
+                    selected
+                      ? "text-white"
+                      : tone === "warning"
+                        ? "text-(--fr-warning)"
+                        : tone === "accent"
+                          ? "text-(--fr-component)"
+                          : "opacity-70",
+                  )}
+                >
+                  <title>{label}</title>
+                </Badge>
+              ))}
+            </span>
+          )
         }
         expandable={node.nodes.length > 0}
         expanded={open}
@@ -120,8 +162,14 @@ function LayerRow({
           if (element) connectors.hover(element, id);
         }}
         aria-pressed={selected}
-        draggable={!root && query.node(id).isDraggable()}
+        // Read-only (a viewer), the tree is for finding layers, not moving
+        // them: Craft's own check ignores whether the editor is enabled.
+        draggable={enabled && !root && query.node(id).isDraggable()}
         onDragStart={(event) => {
+          if (!enabled) {
+            event.preventDefault();
+            return;
+          }
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", name);
           tree.setDragging(id);
@@ -171,7 +219,10 @@ function LayerRow({
   );
 }
 
-export function LayersTab() {
+export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
+  const { enabled } = useEditor((state) => ({
+    enabled: state.options.enabled,
+  }));
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -185,35 +236,51 @@ export function LayersTab() {
       }),
     [],
   );
-  const tree = { collapsed, toggle, dragging, setDragging, drop, setDrop };
+  const tree = {
+    collapsed,
+    toggle,
+    dragging,
+    setDragging,
+    drop,
+    setDrop,
+    rootLabel,
+  };
   return (
     <PanelSection title="Layers">
       {/* One column no wider than the panel, so a long hint truncates. */}
       <nav aria-label="Layers" className="grid grid-cols-1">
         <LayerRow id={ROOT_NODE} depth={0} tree={tree} />
       </nav>
-      <p className="px-2.5 pt-2 text-(--fr-text-muted) leading-[1.6]">
-        Drag a layer to reorder it or move it into another.
-      </p>
+      {enabled && (
+        <p className="px-2.5 pt-2 text-(--fr-text-muted) leading-[1.6]">
+          Drag a layer to reorder it or move it into another.
+        </p>
+      )}
     </PanelSection>
   );
 }
 
 /** The selected layer's ancestors, each one a click away. */
-export function Breadcrumb({ id }: { id: string }) {
+export function Breadcrumb({
+  id,
+  rootLabel = "Page",
+}: {
+  id: string;
+  rootLabel?: string;
+}) {
   // Craft keeps the collector from the first render, so a new layer needs a
   // fresh trail rather than the previous layer's.
-  return <Trail key={id} id={id} />;
+  return <Trail key={id} id={id} rootLabel={rootLabel} />;
 }
 
-function Trail({ id }: { id: string }) {
+function Trail({ id, rootLabel }: { id: string; rootLabel: string }) {
   const { actions, trail } = useEditor((state, query) => {
     if (!state.nodes[id] || id === ROOT_NODE) return { trail: null };
     const trail: { id: string; name: string }[] = [];
     for (const each of [...query.node(id).ancestors(true)].reverse()) {
       const data = state.nodes[each]?.data;
       if (each !== ROOT_NODE && data)
-        trail.push({ id: each, name: layerLabel(data).name });
+        trail.push({ id: each, name: layerLabel(data, state.nodes).name });
     }
     return { trail };
   });
@@ -228,7 +295,7 @@ function Trail({ id }: { id: string }) {
         className="rounded px-1 hover:bg-input hover:text-foreground"
         onClick={() => actions.selectNode(ROOT_NODE)}
       >
-        Page
+        {rootLabel}
       </button>
       {trail.map((each) => (
         <Fragment key={each.id}>

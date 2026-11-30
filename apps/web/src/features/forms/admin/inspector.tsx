@@ -1,6 +1,9 @@
 /*
  * The builder's right panel: everything about the selected field or step.
  * Each change edits the draft at once; the page saves it after a pause.
+ * `FieldInspector` and `StepInspector` stand alone: each takes the
+ * definition and its field or step and hands back a changed copy, so a
+ * sheet outside the canvas (the overlay studio, say) can edit them too.
  */
 import {
   type FormDefinition,
@@ -824,6 +827,12 @@ export function FieldInspector({
               <SegmentedItem value="half">Half</SegmentedItem>
             </Segmented>
           </PropertyRow>
+        )}
+        {!content && !hidden && field.type !== "checkbox" && (
+          <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
+            Fields sit directly in a step, not in columns or rows. Two Half
+            fields next to each other share a row.
+          </p>
         )}
       </PanelSection>
 

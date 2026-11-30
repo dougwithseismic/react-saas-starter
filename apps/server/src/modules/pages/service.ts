@@ -301,23 +301,28 @@ export function createPages(
   const { pages, pageRedirects, pageTranslations, pageFolderPasswords } =
     schema;
   /**
-   * The published screens of the forms in some content (PRD 87, part A):
-   * a link on a Thank you screen can open an overlay as a page's can.
+   * The published screens and layouts of the forms in some content (PRD
+   * 87): a link on a Thank you screen, or on a button between a form's
+   * fields, can open an overlay as a page's can.
    */
   async function formScreensIn(contents: unknown[]): Promise<unknown[]> {
     const ids = [...formIdsIn(contents)].slice(0, 20);
     if (!ids.length) return [];
     const rows = await db
-      .select({ screens: schema.forms.publishedScreens })
+      .select({
+        screens: schema.forms.publishedScreens,
+        layout: schema.forms.publishedLayout,
+      })
       .from(schema.forms)
       .where(
         and(inArray(schema.forms.id, ids), ne(schema.forms.status, "draft")),
       );
-    return rows.flatMap((row) =>
-      row.screens && typeof row.screens === "object"
+    return rows.flatMap((row) => [
+      ...(row.screens && typeof row.screens === "object"
         ? Object.values(row.screens)
-        : [],
-    );
+        : []),
+      ...(row.layout && typeof row.layout === "object" ? [row.layout] : []),
+    ]);
   }
   /**
    * The folders with a password of their own (PRD 80, part H), read at
@@ -1309,7 +1314,7 @@ export function createPages(
         ...pageSeo(page, gate !== null),
       };
       // Overlays it shows, or that a link on it opens (PRD 79, part C),
-      // its forms' screens included (PRD 87, part A).
+      // its forms' screens and layouts included (PRD 87).
       const shownContents = [
         shownPage.content,
         header?.content,

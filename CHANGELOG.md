@@ -2,6 +2,29 @@
 
 ## 2026-11-30
 
+### Build your forms like pages, with images, columns and text between the questions (PRD 87, part B) · New
+- A form's Form screen now opens in the page editor. Each step is a box on the canvas and each
+  question a block you can select, drag, duplicate or delete, with its settings on the right.
+- Put any block between your questions: an image, a row of columns, a heading, text, a button.
+  Visitors see them in their places on the live form, at every width, styles and all.
+- Add questions from Insert by clicking or dragging them where you want. Drag a question into
+  another step, or press ⌥↑ and ⌥↓ to move it; ⌘D duplicates, ⌫ deletes and ⌘Z undoes.
+- Layers lists your steps and questions by name, marks the required ones, those shown by a
+  rule and any that need attention, and "Fix problems" in the header takes you straight to
+  the question that needs it.
+- A question dropped into columns or a row stays where it was, and a note says why: questions
+  sit directly in a step, and two set to Half width share a row.
+- Rules, checks, file uploads and steps work as before, and answers are still checked against
+  your questions on the server. Try it runs the form as laid out.
+- On a narrow screen, Layers, Insert and the settings open over the canvas from the toolbar.
+- Existing forms look exactly as they did until you change their layout, and changes go live
+  when you publish. Questions an agent adds appear after the question before them, and when an
+  agent rewrites a form's steps, the images and text in them move to the step in their place
+  rather than disappearing.
+- If someone else (or an agent) changes the form while you have it open, saving stops and the
+  header offers Reload, so your copy never overwrites theirs.
+- Try it: Admin → Forms → a form → Build → Form, select a question, then Insert → Image
+
 ### Play your own videos on your site, with captions (PRD 89, part A) · New
 - A Video block can now play a video from your media library, as well as YouTube, Vimeo and Loom
   links. Visitors see its poster first, and nothing loads until it's near the screen; then it

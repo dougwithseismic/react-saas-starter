@@ -95,17 +95,23 @@ function propIssues(value: unknown, key: string, depth = 0): Issue[] {
   return [];
 }
 
-const nodeSchema = z.object({
-  type: z.object({ resolvedName: z.enum(pageComponentNames) }),
-  isCanvas: z.boolean().optional(),
-  props: z.record(z.string(), z.unknown()),
-  displayName: z.string().max(100).optional(),
-  custom: z.record(z.string(), z.unknown()).optional(),
-  hidden: z.boolean().optional(),
-  nodes: z.array(z.string().max(100)).max(pageLimits.nodes),
-  linkedNodes: z.record(z.string(), z.string()).optional(),
-  parent: z.string().max(100).nullable().optional(),
-});
+/** One Craft.js node whose block is one of `names`. */
+function nodeSchemaOf<const T extends readonly [string, ...string[]]>(
+  names: T,
+) {
+  return z.object({
+    type: z.object({ resolvedName: z.enum(names) }),
+    isCanvas: z.boolean().optional(),
+    props: z.record(z.string(), z.unknown()),
+    displayName: z.string().max(100).optional(),
+    custom: z.record(z.string(), z.unknown()).optional(),
+    hidden: z.boolean().optional(),
+    nodes: z.array(z.string().max(100)).max(pageLimits.nodes),
+    linkedNodes: z.record(z.string(), z.string()).optional(),
+    parent: z.string().max(100).nullable().optional(),
+  });
+}
+const nodeSchema = nodeSchemaOf(pageComponentNames);
 
 /**
  * How deep the tree from ROOT goes, through children and linked nodes, or
@@ -136,65 +142,102 @@ function depthOf(
   return deepest;
 }
 
+/**
+ * The checks every stored Craft.js tree gets, a page's or a form's (PRD 87):
+ * at most `max` elements, a Page at ROOT, no element listed twice, nesting
+ * no deeper than the layout allows, children that exist, and safe, short
+ * props.
+ */
+export function checkContentTree(
+  nodes: Record<
+    string,
+    {
+      type: { resolvedName: string };
+      props: Record<string, unknown>;
+      nodes: string[];
+      linkedNodes?: Record<string, string>;
+    }
+  >,
+  ctx: z.RefinementCtx,
+  max: { nodes: number; noun: string } = {
+    nodes: pageLimits.nodes,
+    noun: "A page",
+  },
+) {
+  const ids = Object.keys(nodes);
+  if (ids.length > max.nodes)
+    ctx.addIssue({
+      code: "custom",
+      message: `${max.noun} can hold up to ${max.nodes} elements`,
+    });
+  const root = nodes.ROOT;
+  if (root?.type.resolvedName !== "Page")
+    ctx.addIssue({ code: "custom", message: "The page has no root" });
+  const depth = depthOf(nodes);
+  if (depth === "shared")
+    ctx.addIssue({
+      code: "custom",
+      message: "An element is listed under more than one parent",
+    });
+  else if (depth > layoutLimits.depth)
+    ctx.addIssue({
+      code: "custom",
+      message: `Elements can be nested up to ${layoutLimits.depth} deep`,
+    });
+  for (const [id, node] of Object.entries(nodes)) {
+    for (const child of [
+      ...node.nodes,
+      ...Object.values(node.linkedNodes ?? {}),
+    ])
+      if (!nodes[child])
+        ctx.addIssue({
+          code: "custom",
+          message: `Element ${id} lists a child that does not exist`,
+        });
+    if (
+      node.type.resolvedName === "Heading" &&
+      node.props.level !== undefined &&
+      ![1, 2, 3].includes(node.props.level as number)
+    )
+      ctx.addIssue({ code: "custom", message: "Headings are level 1 to 3" });
+    const layout = layoutIssues(node.type.resolvedName, node.props);
+    if (layout.length > 0)
+      ctx.addIssue({
+        code: "custom",
+        message: `Element ${id} has an unsupported ${layout[0]}`,
+      });
+    const embed = embedIssue(node.type.resolvedName, node.props);
+    if (embed) ctx.addIssue({ code: "custom", message: embed });
+    const issues = new Set(propIssues(node.props, ""));
+    if (issues.has("long"))
+      ctx.addIssue({ code: "custom", message: "A text is too long" });
+    if (issues.has("unsafe"))
+      ctx.addIssue({
+        code: "custom",
+        message: "Links must start with https://, /, mailto: or #",
+      });
+  }
+}
+
+/**
+ * A Craft.js tree of these blocks, with the checks every tree gets. A form's
+ * layout (PRD 87, part B) is one of these with the form's own blocks added.
+ */
+export function contentTreeSchema<
+  const T extends readonly [string, ...string[]],
+>(names: T, max?: { nodes: number; noun: string }) {
+  return z
+    .record(z.string().max(100), nodeSchemaOf(names))
+    .superRefine((nodes, ctx) => checkContentTree(nodes, ctx, max));
+}
+
 /** A page as Craft.js serializes it: nodes keyed by id, starting at ROOT. */
 export const pageContentSchema = z
   .record(z.string().max(100), nodeSchema)
   .superRefine((nodes, ctx) => {
-    const ids = Object.keys(nodes);
-    if (ids.length > pageLimits.nodes)
-      ctx.addIssue({
-        code: "custom",
-        message: `A page can hold up to ${pageLimits.nodes} elements`,
-      });
-    const root = nodes.ROOT;
-    if (root?.type.resolvedName !== "Page")
-      ctx.addIssue({ code: "custom", message: "The page has no root" });
-    const depth = depthOf(nodes);
-    if (depth === "shared")
-      ctx.addIssue({
-        code: "custom",
-        message: "An element is listed under more than one parent",
-      });
-    else if (depth > layoutLimits.depth)
-      ctx.addIssue({
-        code: "custom",
-        message: `Elements can be nested up to ${layoutLimits.depth} deep`,
-      });
-    for (const [id, node] of Object.entries(nodes)) {
-      for (const child of [
-        ...node.nodes,
-        ...Object.values(node.linkedNodes ?? {}),
-      ])
-        if (!nodes[child])
-          ctx.addIssue({
-            code: "custom",
-            message: `Element ${id} lists a child that does not exist`,
-          });
-      if (
-        node.type.resolvedName === "Heading" &&
-        node.props.level !== undefined &&
-        ![1, 2, 3].includes(node.props.level as number)
-      )
-        ctx.addIssue({ code: "custom", message: "Headings are level 1 to 3" });
-      const layout = layoutIssues(node.type.resolvedName, node.props);
-      if (layout.length > 0)
-        ctx.addIssue({
-          code: "custom",
-          message: `Element ${id} has an unsupported ${layout[0]}`,
-        });
-      const embed = embedIssue(node.type.resolvedName, node.props);
-      if (embed) ctx.addIssue({ code: "custom", message: embed });
-      const issues = new Set(propIssues(node.props, ""));
-      if (issues.has("long"))
-        ctx.addIssue({ code: "custom", message: "A text is too long" });
-      if (issues.has("unsafe"))
-        ctx.addIssue({
-          code: "custom",
-          message: "Links must start with https://, /, mailto: or #",
-        });
-    }
+    checkContentTree(nodes, ctx);
     // An overlay's settings, on its root (PRD 79, part C).
-    const overlay = overlayIssue(root?.props);
+    const overlay = overlayIssue(nodes.ROOT?.props);
     if (overlay) ctx.addIssue({ code: "custom", message: overlay });
   });
 export type PageContent = z.infer<typeof pageContentSchema>;

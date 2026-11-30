@@ -13,6 +13,7 @@ import {
   formsQueryKey,
   updateForm,
 } from "../api";
+import { wroteVersion } from "./save";
 
 const done: Record<"publish" | "close" | "reopen" | "duplicate", string> = {
   publish: "Published. Visitors see this version now.",
@@ -39,6 +40,8 @@ export function useFormActions({
     }) => formAction(id, action),
     onSuccess: (form, { action }) => {
       toast.success(done[action]);
+      // This tab's own version: an open builder builds its saves on it.
+      wroteVersion(form);
       queryClient.setQueryData(formOptions(form.id).queryKey, form);
       void queryClient.invalidateQueries({ queryKey: formsQueryKey });
       if (action === "duplicate") onDuplicated?.(form);
@@ -60,6 +63,7 @@ export function useFormActions({
       updateForm(id, { name }),
     onSuccess: (form) => {
       toast.success("Renamed.");
+      wroteVersion(form);
       queryClient.setQueryData(formOptions(form.id).queryKey, form);
       void queryClient.invalidateQueries({ queryKey: formsQueryKey });
     },

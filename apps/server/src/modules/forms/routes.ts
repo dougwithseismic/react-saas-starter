@@ -304,7 +304,7 @@ export function formRoutes(
           responses: {
             200: {
               description:
-                "Saves the name, slug or draft. Visitors keep the published version until Publish.",
+                "Saves the name, slug, draft, screens or layout. Visitors keep the published version until Publish.",
               content: json(formDetailSchema),
             },
             409: errorResponse(
@@ -350,6 +350,9 @@ export function formRoutes(
               description: "Copies the draft live",
               content: json(formDetailSchema),
             },
+            409: errorResponse(
+              "The draft's layout can't be read, so publishing would lose it",
+            ),
             ...notFound,
             ...adminErrors,
           },

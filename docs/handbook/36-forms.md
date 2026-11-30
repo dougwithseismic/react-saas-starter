@@ -1,6 +1,6 @@
 ---
 title: Forms
-summary: Admin → Forms builds forms with steps and show/hide rules and designed Thank you, Error and Closed screens, the Form block puts them on any page, the server validates and files every answer with where it came from, and each form has an inbox and results.
+summary: Admin → Forms builds forms on a page-editor canvas, with steps, show/hide rules, any block between the fields and designed Thank you, Error and Closed screens, the Form block puts them on any page, the server validates and files every answer with where it came from, and each form has an inbox and results.
 area: Product
 order: 36
 ---
@@ -8,7 +8,9 @@ order: 36
 ## What it does
 
 An admin builds a form at Admin → Forms (`/admin/forms`). They pick a template or start blank,
-add fields, split them into steps, and set rules that show or hide a field or a whole step.
+add fields, split them into steps, and set rules that show or hide a field or a whole step. The
+form is laid out like a page: an image, columns, text, a button or a video can sit between its
+fields.
 Publish puts the form live. Then, in the page editor, they insert a **Form** block and choose the
 form. Visitors fill it in on the live page. Each answer lands in the form's inbox with the page,
 campaign, first touch and tests the visitor came through. The form's Results tab shows how many
@@ -16,7 +18,7 @@ visitors saw it, started it and sent it.
 
 | Tab | What it's for |
 | --- | --- |
-| Build | the Screens switcher (Form, Thank you, Error, Closed); Form is the outline of steps and fields, a live preview to click on, and the inspector for the selected field or step; the other three open in the page editor |
+| Build | the Screens switcher (Form, Thank you, Error, Closed), each a page-editor canvas; Form holds the steps and fields, with any block between them, and the selected field's or step's settings on the right |
 | Submissions | the inbox: filter, search, star, archive, mark spam, bulk actions, the detail drawer and CSV export |
 | Results | views, starts, sends, conversion, where people stop between steps, each day, and sources |
 | Settings | slug, button words, what happens after sending (the Thank you screen or a page), the daily cap and where the form is used |
@@ -59,7 +61,8 @@ and sets the status to `live`. A live form keeps taking answers on its published
 its draft changes. The button reads "Publish changes" until the next Publish.
 
 The menu has Close and Reopen. A closed form shows its Closed screen in place of the fields.
-Undo and redo (⌘Z, ⇧⌘Z) cover the session's edits; typing in one field counts as one step.
+Undo and redo (⌘Z, ⇧⌘Z) cover the session's edits in each canvas: the Form screen and each
+designed screen keep their own. Typing in one setting counts as one step.
 
 A field's `key` follows its label (`formFieldKey`) until the form is first published. After that
 it's fixed, because changing it starts a new column in answers and exports. The inspector says
@@ -164,6 +167,90 @@ from the same blocks.
   same attempt at the same instant can both store (there's no unique index).
 - **Redirect.** Settings → After sending is "Show the Thank you screen" or "Go to a page". With
   a page set, the Thank you editor says visitors won't see it.
+
+### The Form screen (PRD 87, part B)
+
+Build → Form is a page-editor canvas too. Its tree is the form's **layout**: the root holds one
+**Step** block per step, in order, and each step holds its fields as **Field** blocks, bound to
+the definition by id, with any site block between them.
+
+- **Storage.** `forms.layout` holds the draft's layout and `forms.published_layout` the live
+  one (migration `0064_form-layout.sql`), `formLayoutSchema` in
+  `packages/contracts/src/form-layout.ts`. A stored step or field carries only its id; the
+  definition holds the rest. `formDefinitionSchema` and `checkFormAnswers` don't change:
+  answers are checked against the definition alone.
+- **The definition comes from the tree.** Each edit derives the definition from the tree
+  (`deriveForm`: steps in order, each step's fields in order, the draft's settings) and saves
+  `{ draft, layout }` in the same autosaving `PATCH`, with the same stale-save check. The
+  browser runs `formLayoutSchema` and `formLayoutIssues` first; a layout it refuses isn't
+  sent, the canvas says why and Undo carries on, and `admin/save.ts` drops a refused `layout`
+  like refused `screens`. A layout made while the draft has a problem waits, and goes with the
+  next draft that saves, from the canvas or the Settings tab.
+- **Stale copies.** The builder's saves build only on versions this tab wrote (`wroteVersion`
+  in `admin/save.ts`: its saves, publish, close, reopen and rename). A newer version from
+  anywhere else, such as a refetch after an agent or another tab saved, stops saving at once
+  and the header offers Reload, since the canvas's tree would undo their work; the server's
+  409 backs it up. The builder opens on a fresh copy: a cached one gone stale waits for its
+  refetch.
+- **Reconciling.** `reconcileFormLayout(layout, definition)` brings any layout in line with a
+  definition, and the definition wins: a gone field loses its block, a new field appears in its
+  step right after the field before it, fields fill their step's field places in the
+  definition's order so the blocks between them stay put, and the steps follow the
+  definition's order. A gone step's blocks are never dropped: they move to the step now in its
+  place (or the last step), before or after that step's own as they stood, so a definition
+  with new step ids keeps every block. It's deterministic, and a reconciled layout comes back
+  unchanged. The server runs it on read, on render, on a save that sends a layout and on
+  Publish. A definition written alone (the `draft_form` agent tool, the API) leaves the stored
+  layout as it is; reads, Publish and the site reconcile it, so nothing is lost until someone
+  edits the canvas. `draft_form` asks agents to keep step and field ids.
+- **No layout yet.** A form without one gets `layoutFromDefinition` on the canvas; nothing is
+  migrated. The first edit stores it. On the site, a form with no layout, or one with nothing
+  between its fields, draws its fields as before.
+- **Publishing.** Publish copies `layout` to `published_layout` with the definition. A layout
+  change makes the form read "Publish changes" (no layout reads as the plain one, so opening a
+  form changes nothing), and a case study between the fields needs its client's yes, as on a
+  page. Duplicate copies the draft's layout. A stored layout this version can't read is never
+  overwritten silently: the admin detail says `unreadableLayout`, the canvas opens locked on
+  the fields alone with **Start a new layout** (which replaces it), Publish is disabled and
+  the server refuses it (409), a definition written alone leaves it be, and Duplicate copies
+  it as stored.
+- **What a layout can hold.** Page blocks, but no Form block, no site section (each brings
+  its own content, and EmailSignup, ConsultForm, GatedDownload, BookCall and SiteSearch their
+  own `<form>`), no site parts (nav, footer) and no split tests: the contract refuses them, so
+  the API does too. Up to 600 blocks around the fields; steps and fields don't count, so fields
+  an agent adds never push a layout over (`formLayoutLimits`: the whole tree holds at most
+  600 blocks, the root and a full form's 10 steps and 60 fields). Steps sit only at the top,
+  fields only directly in a step, and neither can be hidden; a field holds nothing. The
+  canvas's rules enforce the same while dragging.
+- **The canvas** (`features/forms/admin/canvas.tsx`, lazy, with the form's blocks in
+  `admin/blocks.tsx`). Layers (rooted at "Form", steps named Step 1, Step 2, fields by their
+  label) and Insert: the form's field types (Text, Choice, Other and Content), Step, then the
+  page's blocks without Section, site sections or Split test. A field from Insert, by click or
+  drag, joins the definition and opens its settings. Steps show stacked, each with its
+  progress, intro and buttons as visitors see them (inert), so fields can be dragged between
+  steps. Selecting a field opens the field inspector, a step the step inspector, any other
+  block the Style panel. Keys: ⌘D duplicates, ⌫ deletes (a form keeps one step), ⌥↑ and ⌥↓
+  move (across into the next step at an edge), Esc selects the parent, ⌘Z and ⇧⌘Z. Desktop,
+  Tablet and Phone widths and a light or dark preview, as on the screens. "Fix N problems"
+  in the header selects the first field or step with one, and a field with one says "Needs
+  attention" on the canvas. Layers marks a required field, a field or step shown by a rule,
+  and one that needs attention, with an icon (`badges` on the blocks' `LayerNamer`). A drop the
+  canvas refuses shows the red line and a toast saying where it goes: a field let go in
+  columns or a row reads "Fields sit directly in a step; set Width to Half to pair two." (the
+  help and the Width setting say the same), a block between steps or a step in a step say
+  theirs. Below 810px the panels open over the canvas from the toolbar, one at a time, and
+  selecting something brings its settings. Viewers see the canvas and every panel, disabled:
+  Layers finds layers without dragging them, and a change that slips through stays on screen
+  instead of failing to save. `FieldInspector` and `StepInspector` (`admin/inspector.tsx`)
+  stand alone, to edit a form's fields from a sheet.
+- **Try it** draws the form from the layout as it stands, in a page of the preview's width,
+  with the panels out of the way; rules, checks and the screens run and nothing is sent.
+- **On the site.** `GET /api/forms/{form}` returns the published, reconciled `layout`. The
+  renderer draws a layout with blocks through a read-only Craft editor (`features/forms/
+  layout.tsx`, `FormRunContext`): only the step on show, each field as the renderer's own
+  question (nothing while a rule hides it), the blocks between in their places with their
+  layer styles in the server render. A page's media manifest and the overlays it carries
+  include the published layouts of the forms it shows, and "Used on" counts their images.
 
 ### Submitting
 
@@ -376,10 +463,13 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
 
 - Contract: `packages/contracts/src/forms.ts`, holding the schemas, rules, `checkFormAnswers`,
   `formatFormValue`, templates and the admin DTOs. Screens: `packages/contracts/src/form-screens.ts`
-  (kinds, labels, the form actions, `formScreenSchema`, the defaults).
+  (kinds, labels, the form actions, `formScreenSchema`, the defaults). Layout:
+  `packages/contracts/src/form-layout.ts` (`formLayoutSchema`, `formLayoutIssues`,
+  `layoutFromDefinition`, `reconcileFormLayout`, `inflateFormLayout`, `deriveForm`).
 - Database: `packages/db/src/schema/forms.ts`.
-  - `forms` holds the slug, name, status, `draft`, `published`, `screens`, `published_screens`
-    and `publishedAt`. The screens columns are in migration `0062_form-screens.sql`.
+  - `forms` holds the slug, name, status, `draft`, `published`, `screens`, `published_screens`,
+    `layout`, `published_layout` and `publishedAt`. The screens columns are in migration
+    `0062_form-screens.sql`, the layout ones in `0064_form-layout.sql`.
   - `form_submissions` holds `data` jsonb, `context` jsonb, status, starred, `email` for search,
     the spam reason and when it was created.
   - Migration `0043_form-builder.sql`.
@@ -395,13 +485,16 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   worker and the Sent to list; `destination-routes.ts` holds the Connect routes. `files.ts`
   holds uploads: sniffing, storing, claiming, downloads, signed links and the sweep.
 - Web, in `apps/web/src/features/forms/`:
-  - `renderer.tsx` and `forms.css`; `screen.tsx`, a designed screen on the site;
+  - `renderer.tsx` and `forms.css`; `screen.tsx`, a designed screen on the site; `layout.tsx`,
+    a form's layout on the site;
   - `api.ts`, the query options;
   - `search.ts`, the URL state;
-  - `admin/`: list, new (template gallery), form (the full-screen editor shell), builder,
-    inspector, draft and save, submissions, results and settings, `connect.tsx` (the Connect
-    tab), `sent-to.tsx` (the drawer's Sent to list), `file-answers.tsx` (a file answer's
-    links), `screens.tsx` (the screen editor) and `screen-switcher.tsx`;
+  - `admin/`: list, new (template gallery), form (the full-screen editor shell), inspector
+    (`FieldInspector`, `StepInspector`), draft and save, submissions, results and settings,
+    `connect.tsx` (the Connect tab), `sent-to.tsx` (the drawer's Sent to list),
+    `file-answers.tsx` (a file answer's links), `screens.tsx` (the screen editor),
+    `screen-switcher.tsx`, and `canvas.tsx` and `blocks.tsx` (the Form screen's canvas and its
+    Step and Field blocks);
   - `file-field.tsx`, the upload control (XHR for progress; the builder's preview fakes the
     upload).
 - Site block: `apps/web/src/features/site/blocks/form.tsx`, plus its field in `site/kit/fields.tsx`.
@@ -440,6 +533,9 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
 - Once a form is published, a field's key only changes when an admin changes it.
 - Screens never change the definition: answers validate against the published definition alone.
   A screen never holds a Form block, the nav or footer, or a split test.
+- The layout never decides what a form asks: the definition does, and the layout is reconciled
+  to it. The canvas derives the definition from the tree; nothing else writes the layout, and
+  nothing overwrites one that can't be read without someone choosing to.
 - Destinations never send on the request path: queue a `form_deliveries` row and kick the worker.
 - Spam and answers added by hand are never sent anywhere. A restored spam answer goes once.
 - Visitors' files are never public: admins open them through the admin route, webhooks through
@@ -473,6 +569,20 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
   and one unreadable stored screen keeping the others.
 - `apps/web/tests/ssr-form-screens.test.tsx`: a closed or full form's Closed screen in the
   server render with its styles and a library image's srcset; an open form's fields.
+- `apps/server/tests/unit/form-layout.test.ts` (the schema's refusals, reconciling, deriving)
+  and `apps/server/tests/integration/form-layout.test.ts` (with `TEST_DATABASE_URL`): a layout
+  saving with its draft only, stale saves, refusals (site sections too), viewers, the audit
+  row, Publish and the list's "Publish changes", answers still checked against the definition,
+  a definition written alone (and by `draft_form` with new step ids) leaving the stored layout
+  be and keeping every block, an unreadable layout kept, refused by Publish and replaced, and
+  duplicate.
+- `apps/web/tests/ssr-form-layout.test.tsx`: blocks between the fields in the server render in
+  their places with their styles, only the first step, and a form with no layout as before.
+- `apps/web/tests/e2e/form-canvas.spec.ts` (desktop and phone): a block inserted between two
+  fields, a field added from Insert and deleted and undone, each save carrying the draft and
+  its layout; a viewer's read-only canvas (Layers' marks, no dragging, every panel disabled); a
+  version from elsewhere stopping saves with Reload; a field let go in columns refused with
+  its toast; a visitor meeting the blocks in place and sending.
 - `apps/web/tests/form-renderer.test.tsx` (stubbed Turnstile and API): Try again waiting for a
   fresh token with the same attempt, a new attempt after an edit, a 404 showing Closed, a link
   a screen can't act on, and closed views.
@@ -488,3 +598,5 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
      and the send, and the CSV has a column per field.
   5. Build → Thank you: change the heading, publish, send again and see the new heading. Stop
      the API and send to see Error; start it and Try again. Close the form to see Closed.
+  6. Build → Form: select a field, Insert → Image, then a Row with two Texts; drag a field into
+     the next step; publish and see them in place on the page, at desktop and phone widths.

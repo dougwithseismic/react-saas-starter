@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { adminListQuerySchema } from "./admin.js";
 import { visitContextSchema } from "./audience.js";
+import { formLayoutSchema } from "./form-layout.js";
 import { formScreenKinds, formScreensSchema } from "./form-screens.js";
 import { isSafeUrl } from "./pages.js";
 
@@ -816,6 +817,13 @@ export const formDetailSchema = formSummarySchema.extend({
   // Draft screens stored in a shape this version can't read: they show
   // their defaults until changed, and the others are kept.
   unreadableScreens: z.array(z.enum(formScreenKinds)).optional(),
+  // The Form screen's layout (PRD 87, part B): the draft's, and the one
+  // visitors see. None yet shows the fields as the definition lists them.
+  layout: formLayoutSchema.nullable().default(null),
+  publishedLayout: formLayoutSchema.nullable().default(null),
+  // A draft layout stored in a shape this version can't read: the form
+  // shows its fields as the definition lists them until it's changed.
+  unreadableLayout: z.boolean().optional(),
   // Pages whose Form block shows this form.
   pages: z.array(
     z.object({ id: z.string(), title: z.string(), path: z.string() }),
@@ -835,6 +843,8 @@ export const formUpdateSchema = z.object({
   slug: formSlugSchema.optional(),
   draft: formDefinitionSchema.optional(),
   screens: formScreensSchema.optional(),
+  // The Form screen's layout, saved with the definition it was derived from.
+  layout: formLayoutSchema.optional(),
   // The draft the change was based on, to catch two people editing at once.
   updatedAt: z.string().optional(),
 });
@@ -848,6 +858,8 @@ export const publicFormSchema = z.object({
   definition: formDefinitionSchema.nullable(),
   // The published screens (PRD 87, part A); a missing one shows its default.
   screens: formScreensSchema.default({}),
+  // The published layout (PRD 87, part B); none shows the fields in order.
+  layout: formLayoutSchema.nullable().default(null),
   // A live form that has had its most answers for the day shows Closed.
   full: z.boolean().default(false),
   // Set when Turnstile is on; the block loads the widget with it.

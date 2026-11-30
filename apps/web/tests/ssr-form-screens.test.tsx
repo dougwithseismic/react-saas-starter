@@ -119,6 +119,7 @@ async function renderWith(
           status: "live",
           definition,
           screens: {},
+          layout: null,
           full: false,
           turnstileSiteKey: null,
           ...form,

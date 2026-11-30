@@ -36,6 +36,13 @@ export const forms = pgTable(
     // default, written from the definition's settings.
     screens: jsonb("screens").$type<Json>().notNull().default({}),
     publishedScreens: jsonb("published_screens").$type<Json>(),
+    // The Form screen's layout (PRD 87, part B), formLayoutSchema in
+    // @repo/contracts: the steps as blocks, the fields in them and any
+    // block between. Publish copies it with the definition. Null until the
+    // form is first opened in the builder: the form then shows its fields
+    // as the definition lists them.
+    layout: jsonb("layout").$type<Json>(),
+    publishedLayout: jsonb("published_layout").$type<Json>(),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),

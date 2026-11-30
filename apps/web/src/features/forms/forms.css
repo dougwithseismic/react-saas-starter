@@ -34,9 +34,10 @@
     --fm-mark: var(--lime);
     --fm-mark-ink: var(--ink-2);
   }
-  /* A designed screen (PRD 87, part A) on a dark section: dark buttons
-     turn light so they read, as the form's own Send button does. */
-  .fm-screen[data-tone="dark"] .site-btn[data-variant="dark"] {
+  /* A designed screen (PRD 87, part A) or a block between the fields
+     (part B) on a dark section: dark buttons turn light so they read, as
+     the form's own Send button does. */
+  .fm[data-tone="dark"] .site-btn[data-variant="dark"] {
     --btn-bg: var(--off-white);
     --btn-border: var(--off-white);
     --btn-fg: var(--neutral);
@@ -57,6 +58,11 @@
   }
   .fm-cell[data-width="half"] {
     grid-column: span 1;
+  }
+  /* A block between the fields (PRD 87, part B) takes the whole row. */
+  .fm-grid > :not(.fm-cell) {
+    grid-column: 1 / -1;
+    min-width: 0;
   }
   @container fm (max-width: 520px) {
     .fm-grid {
@@ -98,6 +104,64 @@
     color: #0077cc;
     font-size: 11px;
     line-height: 18px;
+  }
+  .fm-tag[data-warn] {
+    background: #f790091a;
+    color: #b54708;
+  }
+  /* The builder's Form screen (PRD 87, part B): the steps one under the
+     other; a form of several frames each with its name above. The frame
+     sits in the column's padding, so fields keep the width they have on
+     the site. */
+  .fm-canvas-root {
+    display: grid;
+    gap: 72px;
+  }
+  .fm-canvas-step {
+    position: relative;
+  }
+  .fm-canvas-step[data-many] {
+    margin-inline: -20px;
+    padding: 20px;
+    border-radius: 8px;
+    outline: 1px dashed var(--fm-line);
+  }
+  .fm-canvas-label {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    max-width: 100%;
+    overflow: hidden;
+    border-radius: 4px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font:
+      550 11px / 16px Inter,
+      ui-sans-serif,
+      system-ui,
+      sans-serif;
+    color: var(--fm-faint);
+    transition: color 0.15s;
+  }
+  .fm-canvas-label:hover,
+  .fm-canvas-label:focus-visible {
+    color: #0099ff;
+  }
+  /* Selected, it's the selection's label, as the editor draws one. */
+  .fm-canvas-step[data-selected] > .fm-canvas-label {
+    padding-inline: 5px;
+    background: #0099ff;
+    color: #fff;
+  }
+  .fm-canvas-label:focus-visible {
+    outline: 2px solid #0099ff;
+    outline-offset: 2px;
+  }
+  /* The editor outlines the hovered and selected field itself; the Edit
+     button's ring shows only for the keyboard. */
+  .fm-canvas .fm-pick:hover:not(:focus-visible),
+  .fm-canvas .fm-cell[data-selected="true"] > .fm-pick:not(:focus-visible) {
+    outline-color: transparent;
   }
   .fm-empty {
     border: 1px dashed var(--fm-line);
@@ -361,6 +425,10 @@
   }
   .fm-back:hover {
     opacity: 0.7;
+  }
+  /* The canvas's buttons only show what visitors get (PRD 87, part B). */
+  .fm-canvas .fm-actions {
+    pointer-events: none;
   }
   .fm-error {
     display: block;
