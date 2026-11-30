@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import { pagePath } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
 import {
   pageFingerprint,
@@ -370,6 +370,46 @@ test("the site patch brings pages up to the template without overwriting anyone'
       .from(schema.pages)
       .where(eq(schema.pages.id, id("old")));
     assert.deepEqual(blocks(kept?.content), blocks(old));
+
+    // The owner wants the template's page back after all: --replace drops
+    // their edits and unpublished changes, and its history keeps the copy.
+    await db
+      .update(schema.pages)
+      .set({ content: draftCopy })
+      .where(eq(schema.pages.id, id("own")));
+    const latest = new Date(later.getTime() + day);
+    const forced = await runSitePatch(db, {
+      apply: true,
+      ...options,
+      replace: [slug("own")],
+      at: latest,
+    });
+    assert.deepEqual(
+      forced.find((action) => action.slug === slug("own")),
+      { kind: "replace", slug: slug("own"), id: id("own"), forced: true },
+    );
+    const [back] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.id, id("own")));
+    assert.deepEqual(blocks(back?.content), withClip);
+    assert.deepEqual(blocks(back?.published?.content), withClip);
+    const ownVersions = await db
+      .select({ id: schema.pageVersions.id })
+      .from(schema.pageVersions)
+      .where(eq(schema.pageVersions.pageId, id("own")));
+    assert.ok(ownVersions.length >= 1);
+    const [forcedEntry] = await db
+      .select({ details: schema.auditLog.details })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.targetId, id("own")),
+          eq(schema.auditLog.createdAt, latest),
+        ),
+      );
+    const details = forcedEntry?.details as { forced?: boolean } | undefined;
+    assert.equal(details?.forced, true);
   } finally {
     await db
       .delete(schema.pageTranslations)

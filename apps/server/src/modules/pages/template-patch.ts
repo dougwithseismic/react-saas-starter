@@ -128,7 +128,13 @@ export type TemplatePageRow = Snapshot & { slug: string; content: PageContent };
 
 export type PatchAction =
   | { kind: "add"; slug: string }
-  | { kind: "replace"; slug: string; id: string }
+  | {
+      kind: "replace";
+      slug: string;
+      id: string;
+      /** Named with --replace: over a person's edits. */
+      forced?: true;
+    }
   | {
       kind: "draft";
       slug: string;
@@ -295,6 +301,7 @@ export function planSitePatch({
   known,
   gone = {},
   skip = [],
+  replace = [],
 }: {
   template: TemplatePageRow[];
   stored: StoredPage[];
@@ -303,11 +310,18 @@ export function planSitePatch({
   gone?: Gone;
   /** Slugs to leave alone whatever their state (--skip). */
   skip?: Iterable<string>;
+  /**
+   * Slugs to make the template's page again, over a person's edits and
+   * unpublished changes (--replace). A page with other work on it (a test,
+   * a schedule) or no published copy is still left alone.
+   */
+  replace?: Iterable<string>;
 }): PatchAction[] {
   const bySlug = new Map(stored.map((page) => [page.slug, page]));
   const redirected = new Set(gone.redirected);
   const earlier = new Set(gone.earlier);
   const skipped = new Set(skip);
+  const replacing = new Set(replace);
   return template.map((page): PatchAction => {
     const leave = (reason: string): PatchAction => ({
       kind: "leave",
@@ -316,7 +330,9 @@ export function planSitePatch({
     });
     if (skipped.has(page.slug)) return leave("skipped with --skip");
     const row = bySlug.get(page.slug);
+    const forced = replacing.has(page.slug);
     if (!row) {
+      if (forced) return { kind: "add", slug: page.slug };
       if (redirected.has(page.slug))
         return leave(
           "it's missing, and its address redirects to another page, so it was renamed",
@@ -336,6 +352,8 @@ export function planSitePatch({
       return { kind: "current", slug: page.slug };
     if (row.busy.length) return leave(row.busy.join("; "));
     if (!row.published) return leave("it isn't published");
+    if (forced)
+      return { kind: "replace", slug: page.slug, id: row.id, forced: true };
     if (!same(draft, row.published)) return leave("it has unpublished changes");
     if ((known[page.slug] ?? []).includes(pageFingerprint(row.published)))
       return row.publishedByPerson
@@ -511,6 +529,7 @@ export async function runSitePatch(
     earlier = templateVersions.earlier,
     template = templateRows(),
     skip = [],
+    replace = [],
     at = new Date(),
   }: {
     apply: boolean;
@@ -519,6 +538,7 @@ export async function runSitePatch(
     earlier?: string[];
     template?: TemplatePageRow[];
     skip?: string[];
+    replace?: string[];
     at?: Date;
   },
 ): Promise<PatchAction[]> {
@@ -555,6 +575,7 @@ export async function runSitePatch(
       known,
       gone: { redirected, earlier },
       skip,
+      replace,
       stored: rows.map((row) => ({
         ...row,
         busy: busy.get(row.id) ?? [],
@@ -653,6 +674,7 @@ export async function runSitePatch(
         note("page.published", row, {
           change: "replace",
           sections: newSectionKeys(page.content),
+          ...(action.forced ? { forced: true } : {}),
         });
       } else if (action.kind === "draft") {
         await tx
@@ -686,7 +708,12 @@ export function describeSitePatch(
     for (const action of actions.filter((each) => each.kind === kind)) {
       const where = pagePath(action.slug);
       if (action.kind === "add") lines.push(`  add      ${where}`);
-      else if (action.kind === "replace") lines.push(`  replace  ${where}`);
+      else if (action.kind === "replace")
+        lines.push(
+          action.forced
+            ? `  replace  ${where}: named with --replace, so its edits go (its history keeps them)`
+            : `  replace  ${where}`,
+        );
       else if (action.kind === "draft")
         lines.push(`  draft    ${where}: adds ${action.added.join(", ")}`);
       else if (action.kind === "leave")

@@ -7,9 +7,12 @@
 //   node apps/server/dist/site-patch.mjs                  # what it would do
 //   node apps/server/dist/site-patch.mjs --apply          # do it
 //   node apps/server/dist/site-patch.mjs --skip pricing   # leave a page be
+//   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
-// `--skip <slug>` (or its address, like /pricing) can be given more than
-// once. Locally: pnpm --filter @repo/server site:patch [--apply]. It prints
+// `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
+// can each be given more than once. `--replace` makes the page the
+// template's again even though a person edited it, dropping its unpublished
+// changes; the copy it replaces stays in the page's history to restore. Locally: pnpm --filter @repo/server site:patch [--apply]. It prints
 // the report; nothing it prints holds a password or key.
 import { siteTemplate, slugFromPath } from "@repo/contracts";
 import { createDatabase } from "@repo/db";
@@ -24,24 +27,32 @@ import templateVersions from "./modules/pages/template-versions.json" with {
 };
 
 const usage =
-  "Usage: node apps/server/dist/site-patch.mjs [--apply] [--skip <slug>]...";
+  "Usage: node apps/server/dist/site-patch.mjs [--apply] [--skip <slug>]... [--replace <slug>]...";
 const args = process.argv.slice(2);
 let apply = false;
-const skip: string[] = [];
+const lists = { skip: [] as string[], replace: [] as string[] };
 const problems: string[] = [];
 for (let index = 0; index < args.length; index++) {
   const arg = args[index] as string;
+  const flag = (["skip", "replace"] as const).find(
+    (name) => arg === `--${name}` || arg.startsWith(`--${name}=`),
+  );
   if (arg === "--apply") apply = true;
-  else if (arg === "--skip" || arg.startsWith("--skip=")) {
-    const value = arg === "--skip" ? args[++index] : arg.slice(7);
+  else if (flag) {
+    const value =
+      arg === `--${flag}` ? args[++index] : arg.slice(flag.length + 3);
     if (!value || value.startsWith("--"))
-      problems.push("--skip needs a page's slug, like --skip pricing");
-    else skip.push(slugFromPath(value));
+      problems.push(`--${flag} needs a page's slug, like --${flag} pricing`);
+    else lists[flag].push(slugFromPath(value));
   } else problems.push(`Unknown argument ${arg}`);
 }
+const { skip, replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));
-for (const slug of skip)
+for (const slug of [...skip, ...replace])
   if (!slugs.has(slug)) problems.push(`No template page has the slug ${slug}`);
+for (const slug of replace)
+  if (skip.includes(slug))
+    problems.push(`${slug} is named with both --skip and --replace`);
 const url = process.env.DATABASE_URL;
 if (problems.length || !url) {
   console.error(
@@ -59,7 +70,7 @@ if (stale.length)
   );
 const { db, pool } = createDatabase(url);
 try {
-  const actions = await runSitePatch(db, { apply, skip });
+  const actions = await runSitePatch(db, { apply, skip, replace });
   console.log(describeSitePatch(actions, { apply }));
 } catch (error) {
   console.error(

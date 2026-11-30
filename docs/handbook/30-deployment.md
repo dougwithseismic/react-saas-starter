@@ -148,7 +148,11 @@ is in the server image:
    an older copy, are left alone by themselves.
 2. To keep any other page out, add `--skip <slug>` (or its address, like `--skip /pricing`), as
    often as needed. A slug that isn't a template page stops it before it reads anything.
-3. If the plan is right, run it again with `--apply` (and the same `--skip`s). It writes in one
+   To make an edited page the template's again, dropping the edits and any unpublished
+   changes, add `--replace <slug>` (as often as needed). The copy it replaces stays in the
+   page's history to restore; a page with a test or schedule on it, or no published copy, is
+   still left alone. A slug can't be given to both.
+3. If the plan is right, run it again with `--apply` (and the same `--skip`s and `--replace`s). It writes in one
    transaction, keeps each replaced page's old copy in its history, records each page it adds,
    replaces or drafts in the audit log as "Site patch" (adds and replacements reach the publish
    notification), and a second run finds nothing left to do.
