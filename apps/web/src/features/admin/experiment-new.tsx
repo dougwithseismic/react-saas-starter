@@ -16,9 +16,8 @@ import {
   experimentSchema,
   experimentTemplates,
   homeSlug,
-  notFoundSlug,
+  pageHasAddress,
   pagePath,
-  sitePartSlugs,
 } from "@repo/contracts";
 import {
   Button,
@@ -147,10 +146,7 @@ export default function NewExperimentPage() {
   const queryClient = useQueryClient();
   const pages = useQuery(pagesOptions);
   const testable =
-    pages.data?.pages.filter(
-      (page) =>
-        !sitePartSlugs.includes(page.slug) && page.slug !== notFoundSlug,
-    ) ?? [];
+    pages.data?.pages.filter((page) => pageHasAddress(page.slug)) ?? [];
   const templatePage = (id: ExperimentTemplateId | "") => {
     const slug = id === "pricing" ? "pricing" : id ? homeSlug : null;
     return testable.find((item) => item.slug === slug)?.id ?? "";

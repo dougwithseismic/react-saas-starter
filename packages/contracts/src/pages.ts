@@ -2,7 +2,13 @@ import { z } from "zod";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { mediaManifestSchema } from "./media.js";
 import { imageAddressSchema, publicSiteSchema } from "./seo.js";
-import { reservedPaths, siteBlockNames, sitePartBlockNames } from "./site.js";
+import {
+  notFoundSlug,
+  reservedPaths,
+  siteBlockNames,
+  sitePartBlockNames,
+  sitePartSlugs,
+} from "./site.js";
 import { codeSchema, pageCodeSchema } from "./site-code.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
@@ -382,6 +388,66 @@ export const pageUpdateSchema = z
     "Nothing to change",
   );
 export type PageUpdate = z.infer<typeof pageUpdateSchema>;
+
+/* Folders and many pages at once (PRD 80, part G) ---------------------- */
+
+/** Pages changed by one request, at most. */
+export const pageBatchLimit = 200;
+const pageIdSchema = z.string().min(1).max(200);
+
+/**
+ * New addresses for several pages, all or none: pages moved into a folder,
+ * or a folder renamed. A published page's old address redirects to it.
+ */
+export const pageMoveSchema = z.object({
+  moves: z
+    .array(z.object({ id: pageIdSchema, slug: pageSlugSchema }))
+    .min(1)
+    .max(pageBatchLimit, `Move up to ${pageBatchLimit} pages at a time.`),
+});
+export type PageMove = z.infer<typeof pageMoveSchema>;
+
+export const pageBulkActionSchema = z.enum(["publish", "unpublish", "delete"]);
+export type PageBulkAction = z.infer<typeof pageBulkActionSchema>;
+/** One action on several pages, each on its own: one failing leaves the rest done. */
+export const pageBulkSchema = z.object({
+  ids: z.array(pageIdSchema).min(1).max(pageBatchLimit),
+  action: pageBulkActionSchema,
+});
+export type PageBulk = z.infer<typeof pageBulkSchema>;
+export const pageBulkResultSchema = z.object({
+  done: z.array(z.string()),
+  failed: z.array(z.object({ id: z.string(), message: z.string() })),
+});
+export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
+
+/** Whether a page has an address of its own: not the header, footer or not-found page. */
+export function pageHasAddress(slug: string) {
+  return !sitePartSlugs.includes(slug) && slug !== notFoundSlug;
+}
+
+/** The last part of an address, a page's or a folder's: "launch" for "blog/launch". */
+export function pageName(slug: string) {
+  return slug.slice(slug.lastIndexOf("/") + 1);
+}
+
+/** The address a page gets in another folder: the folder, then its own last part. */
+export function slugInFolder(slug: string, folder: string) {
+  return folder ? `${folder}/${pageName(slug)}` : pageName(slug);
+}
+
+/** Whether a page is folder `folder`'s own page or in it, however deep. */
+export function inFolder(slug: string, folder: string) {
+  return slug === folder || slug.startsWith(`${folder}/`);
+}
+
+/**
+ * The address a page gets when folder `from` is renamed `to`: the folder's
+ * own page and everything in it move; other pages keep theirs.
+ */
+export function slugInRenamedFolder(slug: string, from: string, to: string) {
+  return inFolder(slug, from) ? to + slug.slice(from.length) : slug;
+}
 
 /** What visitors get: the last published version only. */
 export const publicPageSchema = z.object({

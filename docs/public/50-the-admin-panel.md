@@ -16,7 +16,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Users | Search users, see their organisations and sessions, change roles, impersonate, ban, end sessions |
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
-| Pages | Create, edit, publish and delete site pages; install the site template |
+| Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; install the site template |
 | Site settings | Site name, summary, share image, Search Console tag, extra robots lines, redirects |
 | Alerts | Where alerts go (Slack or any HTTPS webhook), which events send one, and recent deliveries |
 | Answers | Write and publish answers; manage authors and topics |

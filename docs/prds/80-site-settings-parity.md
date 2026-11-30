@@ -333,3 +333,36 @@ a 101-character query is refused with 400; "café" finds the site search guide. 
 "Search and sharing" shows "Show in site search". The live header's Search toggle was left off:
 turning it on is the site owner's call. Open: a hub (here the Pricing topic) can still rank above
 the page of the same name, since both titles match in full; part G lowers hubs.
+
+### Part G: page folders, bulk actions and duplicates (built 2026-11-30)
+
+What was built:
+- No migration. A folder is the start its pages' addresses share (`inFolder`), so it exists
+  while it has pages; the header, footer and not-found page (`pageHasAddress`, now shared by the
+  server and the panel) never move or get copied.
+- `POST /api/admin/pages/move` applies up to 200 moves in one transaction of five statements:
+  pages locked, parked at `~<id>`, then given their new slugs in one `case` update, so swaps work
+  and any clash refuses the lot (409). Published pages keep a redirect from their old address
+  (`keepOldAddresses`, shared with `update`); redirects from the new addresses are dropped.
+  Moving onto the header's, footer's or not-found page's address is refused.
+- `POST /api/admin/pages/bulk` runs publish, unpublish or delete per page and answers
+  `{ done, failed }`. `POST /api/admin/pages/{id}/duplicate` copies the draft, settings and
+  password to a draft at `<slug>-copy` (`-copy-2`, …). Audit actions `page.moved`,
+  `page.bulk_changed`, `page.duplicated`.
+- Admin → Pages draws the tree (`pageRows`): home first, then by name with a page beside the
+  folder of the same name, shared parts last; folders close, show their count and how many are
+  published, and have a menu (New page here, Rename folder). Ticks with shift-click ranges and
+  folder ticks feed a floating bar (Publish, Unpublish, Move to folder, Delete); a failed page
+  stays ticked with the reason in a toast. The inspector gains Duplicate and Move to folder.
+- Search: entries marked `hub` are scored on title and address only (their descriptions repeat
+  their names) and sort after an entry with the same score, so a page ranks above the topic or
+  index named like it, and an index still beats an entry that only mentions its name.
+- Rows in admin lists (`ClickableRow`, under `SelectableRow`) ignore clicks and keys from
+  controls inside them and from menus they open, which retired the per-control
+  `stopPropagation` in the pages list and fixed Enter on the forms list's "N new" button opening
+  the form instead of its submissions.
+
+Decisions: Move to folder keeps each page's last part (`slugInFolder`); a rename moves the
+folder's own page and everything under it (`slugInRenamedFolder`). Bulk actions aren't atomic
+(each page stands alone); moves are. Duplicates leave translations, tests and the published
+version behind.

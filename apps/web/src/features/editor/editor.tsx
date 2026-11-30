@@ -1,8 +1,8 @@
 import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
 import {
   localisedPath,
-  notFoundSlug,
   type Page,
+  pageHasAddress,
   pagePath,
   pageSchema,
   pageTranslationSchema,
@@ -421,16 +421,12 @@ function StylePanel({
       </div>
       {!isPage && <Breadcrumb id={selected.id} />}
       {isPage && !variant && !translation && <PageDetails page={page} />}
-      {isPage &&
-        !variant &&
-        !translation &&
-        !sitePartSlugs.includes(page.slug) &&
-        page.slug !== notFoundSlug && (
-          <>
-            <PageSharing page={page} />
-            <PagePassword page={page} />
-          </>
-        )}
+      {isPage && !variant && !translation && pageHasAddress(page.slug) && (
+        <>
+          <PageSharing page={page} />
+          <PagePassword page={page} />
+        </>
+      )}
       {isPage &&
         !variant &&
         !translation &&

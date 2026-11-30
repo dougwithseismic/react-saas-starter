@@ -4,15 +4,17 @@ import {
   type ImportRedirect,
   importOldPath,
   localisedPath,
-  notFoundSlug,
   type Page,
   type PageContent,
   type PageCreate,
+  type PageMove,
   type PageRedirect,
   type PageSummary,
   type PageUpdate,
   type PublicPage,
   pageAlternates,
+  pageHasAddress,
+  pageLimits,
   pagePath,
   pageSlugSchema,
   reservedPaths,
@@ -20,7 +22,6 @@ import {
   type SiteLanguagesInput,
   type SitePage,
   siteLanguage,
-  sitePartSlugs,
   siteParts,
   siteTemplate,
   slugFromPath,
@@ -41,10 +42,12 @@ import {
   or,
   type SQL,
   schema,
+  sql,
+  type Transaction,
 } from "@repo/db";
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
-import { runningExperimentIds } from "../experiments/service.js";
+import { copyName, runningExperimentIds } from "../experiments/service.js";
 import {
   locks,
   type PageAllows,
@@ -231,6 +234,95 @@ export function createPages(
     if (!row) throw notFound();
     return row;
   }
+  /**
+   * Links to a published page keep working after it moves: its old address
+   * answers 301. A draft had no visitors to keep, and the header, footer and
+   * not-found page have no address of their own.
+   */
+  async function keepOldAddresses(
+    tx: Transaction,
+    before: { id: string; slug: string; publishedAt: Date | null }[],
+  ) {
+    const kept = before.filter(
+      (page) => page.publishedAt && pageHasAddress(page.slug),
+    );
+    if (!kept.length) return;
+    await tx
+      .insert(pageRedirects)
+      .values(
+        kept.map((page) => ({
+          fromPath: pagePath(page.slug),
+          pageId: page.id,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: pageRedirects.fromPath,
+        set: { pageId: sql`excluded.page_id`, createdAt: now() },
+      });
+  }
+  /**
+   * A new draft page: the starter hero, or the content given. An agent's
+   * draft (PRD 59) is marked until a person edits or publishes it.
+   */
+  async function create(
+    actorId: string,
+    input: PageCreate,
+    draft: {
+      description?: string;
+      content?: PageContent;
+      byAgent?: boolean;
+      /** The old site's address an agent imported it from (PRD 66). */
+      importedFrom?: string;
+      /** What a copy keeps of its page's settings (PRD 80, part G). */
+      settings?: Pick<
+        Row,
+        "headCode" | "shareImage" | "noindex" | "inSiteSearch" | "passwordHash"
+      >;
+    } = {},
+  ) {
+    await checkLanguagePrefix(input.slug);
+    const at = now();
+    const [row] = await withSlugCheck(() =>
+      db.transaction(async (tx) => {
+        // An import never changes what's on the site (PRD 66): an old
+        // address that redirects keeps working. A person's new page takes
+        // the address over from the redirect.
+        if (draft.importedFrom) {
+          const [moved] = await tx
+            .select({ title: pages.title })
+            .from(pageRedirects)
+            .innerJoin(pages, eq(pages.id, pageRedirects.pageId))
+            .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
+          if (moved)
+            throw new HTTPException(409, {
+              message: `${pagePath(input.slug)} redirects to "${moved.title}". Use another address.`,
+            });
+        }
+        await tx
+          .delete(pageRedirects)
+          .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
+        return tx
+          .insert(pages)
+          .values({
+            id: crypto.randomUUID(),
+            slug: input.slug,
+            title: input.title,
+            description: draft.description ?? "",
+            content: draft.content ?? starterPageContent(input.title),
+            agentDraftedAt: draft.byAgent ? at : null,
+            importedFrom: draft.importedFrom ?? null,
+            ...draft.settings,
+            updatedBy: actorId,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .returning();
+      }),
+    );
+    if (!row) throw new Error("The page was not created");
+    return detail(row);
+  }
+
   /** The protected page at this address, for the server's page requests. */
   async function gate(slug: string): Promise<PageGate | null> {
     const [row] = await db
@@ -255,62 +347,7 @@ export function createPages(
     async get(id: string) {
       return detail(await find(id));
     },
-    /**
-     * A new draft page: the starter hero, or the content given. An agent's
-     * draft (PRD 59) is marked until a person edits or publishes it.
-     */
-    async create(
-      actorId: string,
-      input: PageCreate,
-      draft: {
-        description?: string;
-        content?: PageContent;
-        byAgent?: boolean;
-        /** The old site's address an agent imported it from (PRD 66). */
-        importedFrom?: string;
-      } = {},
-    ) {
-      await checkLanguagePrefix(input.slug);
-      const at = now();
-      const [row] = await withSlugCheck(() =>
-        db.transaction(async (tx) => {
-          // An import never changes what's on the site (PRD 66): an old
-          // address that redirects keeps working. A person's new page takes
-          // the address over from the redirect.
-          if (draft.importedFrom) {
-            const [moved] = await tx
-              .select({ title: pages.title })
-              .from(pageRedirects)
-              .innerJoin(pages, eq(pages.id, pageRedirects.pageId))
-              .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
-            if (moved)
-              throw new HTTPException(409, {
-                message: `${pagePath(input.slug)} redirects to "${moved.title}". Use another address.`,
-              });
-          }
-          await tx
-            .delete(pageRedirects)
-            .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
-          return tx
-            .insert(pages)
-            .values({
-              id: crypto.randomUUID(),
-              slug: input.slug,
-              title: input.title,
-              description: draft.description ?? "",
-              content: draft.content ?? starterPageContent(input.title),
-              agentDraftedAt: draft.byAgent ? at : null,
-              importedFrom: draft.importedFrom ?? null,
-              updatedBy: actorId,
-              createdAt: at,
-              updatedAt: at,
-            })
-            .returning();
-        }),
-      );
-      if (!row) throw new Error("The page was not created");
-      return detail(row);
-    },
+    create,
     /**
      * Saves the draft. `byPerson` marks an edit from the admin, which clears
      * "Drafted by an agent"; agents' writes leave it.
@@ -351,20 +388,7 @@ export function createPages(
             await tx
               .delete(pageRedirects)
               .where(eq(pageRedirects.fromPath, pagePath(input.slug)));
-            // Links to a published page keep working: its old address
-            // answers 301. A draft had no visitors to keep, and the header,
-            // footer and not-found page have no address of their own.
-            const addressed =
-              !sitePartSlugs.includes(before.slug) &&
-              before.slug !== notFoundSlug;
-            if (before.publishedAt && addressed)
-              await tx
-                .insert(pageRedirects)
-                .values({ fromPath: pagePath(before.slug), pageId: id })
-                .onConflictDoUpdate({
-                  target: pageRedirects.fromPath,
-                  set: { pageId: id, createdAt: now() },
-                });
+            await keepOldAddresses(tx, [{ ...before, id }]);
           }
           return tx
             .update(pages)
@@ -435,7 +459,7 @@ export function createPages(
         });
       const to = pagePath(row.slug);
       const refuse = (message: string) => new HTTPException(409, { message });
-      if (sitePartSlugs.includes(row.slug) || row.slug === notFoundSlug)
+      if (!pageHasAddress(row.slug))
         throw refuse("The header, footer and not-found page have no address");
       if (from === to)
         throw refuse(
@@ -522,6 +546,126 @@ export function createPages(
         .returning({ id: pages.id });
       if (!row) throw notFound();
     },
+    /**
+     * New addresses for several pages in one go, all or none (PRD 80, part
+     * G): into a folder, or a folder renamed. Pages may trade addresses.
+     */
+    async move(actorId: string, { moves }: PageMove) {
+      const ids = moves.map((move) => move.id);
+      const slugs = moves.map((move) => move.slug);
+      if (new Set(ids).size !== ids.length)
+        throw new HTTPException(400, { message: "A page is listed twice." });
+      if (new Set(slugs).size !== slugs.length)
+        throw new HTTPException(409, {
+          message: "Two pages can't have the same address.",
+        });
+      const kept = slugs.find((slug) => !pageHasAddress(slug));
+      if (kept)
+        throw new HTTPException(400, {
+          message: `${pagePath(kept)} is kept for the header, footer and not-found page.`,
+        });
+      for (const slug of slugs) await checkLanguagePrefix(slug);
+      const rows = await withSlugCheck(() =>
+        db.transaction(async (tx) => {
+          const before = await tx
+            .select({
+              id: pages.id,
+              slug: pages.slug,
+              title: pages.title,
+              publishedAt: pages.publishedAt,
+            })
+            .from(pages)
+            .where(inArray(pages.id, ids))
+            .for("update");
+          if (before.length !== ids.length) throw notFound();
+          const fixed = before.find((row) => !pageHasAddress(row.slug));
+          if (fixed)
+            throw new HTTPException(400, {
+              message: `"${fixed.title}" has no address of its own to move.`,
+            });
+          // Each page leaves its address first, for one no address can be,
+          // so pages can trade places.
+          await tx
+            .update(pages)
+            .set({ slug: sql`'~' || ${pages.id}` })
+            .where(inArray(pages.id, ids));
+          await keepOldAddresses(tx, before);
+          // The new addresses are these pages' now, not old ones'.
+          await tx
+            .delete(pageRedirects)
+            .where(inArray(pageRedirects.fromPath, slugs.map(pagePath)));
+          const to = sql.join(
+            moves.map(({ id, slug }) => sql`when ${id} then ${slug}`),
+            sql` `,
+          );
+          return tx
+            .update(pages)
+            .set({
+              slug: sql`case ${pages.id} ${to} end`,
+              updatedBy: actorId,
+              updatedAt: now(),
+            })
+            .where(inArray(pages.id, ids))
+            .returning();
+        }),
+      );
+      return rows.map(summary);
+    },
+    /**
+     * A new draft with the page's draft: its words, sections, head code,
+     * share image, search settings and password. Translations, tests and
+     * the published copy stay with the original.
+     */
+    async duplicate(actorId: string, id: string) {
+      const source = await find(id);
+      if (!pageHasAddress(source.slug))
+        throw new HTTPException(400, {
+          message: "The header, footer and not-found page can't be copied.",
+        });
+      // Room for "-copy-99" within an address's 200 characters.
+      const base = source.slug
+        .replace(/-copy(?:-\d+)?$/, "")
+        .slice(0, 190)
+        .replace(/[-/]+$/, "");
+      // Someone copying the same page at the same moment takes the next one.
+      for (let attempt = 0; ; attempt++) {
+        const taken = new Set(
+          (
+            await db
+              .select({ slug: pages.slug })
+              .from(pages)
+              .where(
+                or(
+                  eq(pages.slug, `${base}-copy`),
+                  like(pages.slug, `${base}-copy-%`),
+                ),
+              )
+          ).map((row) => row.slug),
+        );
+        let slug = `${base}-copy`;
+        for (let n = 2; taken.has(slug); n++) slug = `${base}-copy-${n}`;
+        try {
+          return await create(
+            actorId,
+            { slug, title: copyName(source.title, pageLimits.title) },
+            {
+              description: source.description,
+              content: source.content as PageContent,
+              settings: {
+                headCode: source.headCode,
+                shareImage: source.shareImage,
+                noindex: source.noindex,
+                inSiteSearch: source.inSiteSearch,
+                passwordHash: source.passwordHash,
+              },
+            },
+          );
+        } catch (error) {
+          const clash = error instanceof HTTPException && error.status === 409;
+          if (!clash || attempt >= 2) throw error;
+        }
+      }
+    },
     /** A page whose address is one of these codes or starts with one. */
     async pageUnder(prefixes: string[]) {
       if (prefixes.length === 0) return null;
@@ -574,11 +718,7 @@ export function createPages(
         site.languages.indexOf(language as never);
       return rows
         .filter(
-          (row) =>
-            row.published &&
-            row.publishedAt &&
-            !sitePartSlugs.includes(row.slug) &&
-            row.slug !== notFoundSlug,
+          (row) => row.published && row.publishedAt && pageHasAddress(row.slug),
         )
         .map((row) => {
           const translations = (byPage.get(row.id) ?? [])
@@ -641,7 +781,7 @@ export function createPages(
       if (!page) throw notFound();
       if (language && !site.languages.includes(language as never))
         throw notFound();
-      const addressed = !sitePartSlugs.includes(slug) && slug !== notFoundSlug;
+      const addressed = pageHasAddress(slug);
       const published = isNotNull(pageTranslations.publishedAt);
       const [translated, copies, locked] = await Promise.all([
         // The languages the page is published in, for the switcher.
@@ -780,7 +920,7 @@ export function createPages(
       if (!found) throw notFound();
       // The header and footer are shown with every page, and the not-found
       // page at every missing address: none of them can ask for a password.
-      if (sitePartSlugs.includes(found.slug) || found.slug === notFoundSlug)
+      if (!pageHasAddress(found.slug))
         throw new HTTPException(400, {
           message:
             "The header, footer and not-found page can't ask for a password.",

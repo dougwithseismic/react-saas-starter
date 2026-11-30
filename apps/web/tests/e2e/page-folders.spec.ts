@@ -1,0 +1,339 @@
+import { type Page as BrowserPage, expect, test } from "@playwright/test";
+import { type PageSummary, starterPageContent } from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// Page folders, bulk actions and duplicates (PRD 80, part G), against a
+// stubbed API that applies what the panel sends. Moving, redirects and the
+// refusals are tested against a database in apps/server.
+const now = "2026-11-30T10:00:00.000Z";
+const runtimeErrors = new WeakMap<BrowserPage, string[]>();
+test.afterEach(async ({ page }) => {
+  expect(runtimeErrors.get(page) ?? []).toEqual([]);
+});
+
+const summary = (id: string, change: Partial<PageSummary> = {}) =>
+  ({
+    id: `page_${id.replaceAll("/", "_")}`,
+    slug: id,
+    title: id,
+    status: "published",
+    hasUnpublishedChanges: false,
+    publishedAt: now,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    draftedByAgent: false,
+    passwordProtected: false,
+    importedFrom: null,
+    ...change,
+  }) satisfies PageSummary;
+
+type Sent = { path: string; body: unknown };
+
+/** The site's pages, as the stubbed API keeps them, and what was sent to it. */
+async function stubPages(page: BrowserPage, start: PageSummary[]) {
+  let pages = start;
+  const sent: Sent[] = [];
+  const detail = (item: PageSummary) => ({
+    ...item,
+    description: "",
+    content: starterPageContent(item.title),
+  });
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages } }),
+  );
+  await page.route("**/api/admin/pages/move", (route) => {
+    const body = route.request().postDataJSON() as {
+      moves: { id: string; slug: string }[];
+    };
+    sent.push({ path: "move", body });
+    pages = pages.map((item) => {
+      const move = body.moves.find((entry) => entry.id === item.id);
+      return move ? { ...item, slug: move.slug } : item;
+    });
+    return route.fulfill({
+      json: {
+        pages: pages.filter((item) =>
+          body.moves.some((entry) => entry.id === item.id),
+        ),
+      },
+    });
+  });
+  await page.route("**/api/admin/pages/bulk", (route) => {
+    const body = route.request().postDataJSON() as {
+      ids: string[];
+      action: "publish" | "unpublish" | "delete";
+    };
+    sent.push({ path: "bulk", body });
+    // A page with nothing on it can't be published.
+    const failed = body.ids
+      .filter((id) => body.action === "publish" && id === "page_blog_empty")
+      .map((id) => ({ id, message: "Add something to the page first." }));
+    const done = body.ids.filter((id) => !failed.some((f) => f.id === id));
+    pages =
+      body.action === "delete"
+        ? pages.filter((item) => !done.includes(item.id))
+        : pages.map((item) =>
+            done.includes(item.id)
+              ? {
+                  ...item,
+                  status: body.action === "publish" ? "published" : "draft",
+                  publishedAt: body.action === "publish" ? now : null,
+                }
+              : item,
+          );
+    return route.fulfill({ json: { done, failed } });
+  });
+  await page.route("**/api/admin/pages/*/duplicate", (route) => {
+    const id = route.request().url().split("/").at(-2) ?? "";
+    const source = pages.find((item) => item.id === id);
+    if (!source) return route.fulfill({ status: 404, json: {} });
+    sent.push({ path: "duplicate", body: id });
+    const copy = summary(`${source.slug}-copy`, {
+      title: `${source.title} (copy)`,
+      status: "draft",
+      hasUnpublishedChanges: true,
+      publishedAt: null,
+    });
+    pages = [...pages, copy];
+    return route.fulfill({ status: 201, json: detail(copy) });
+  });
+  await page.route("**/api/admin/pages/*/translations", (route) =>
+    route.fulfill({ json: { translations: [] } }),
+  );
+  return sent;
+}
+
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  runtimeErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      !message.text().startsWith("Failed to load resource:")
+    )
+      errors.push(message.text());
+  });
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "admin",
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({
+      json: {
+        users: 3,
+        admins: 1,
+        newUsers30d: 1,
+        organisations: 1,
+        activeSubscriptions: 0,
+        pastDueSubscriptions: 0,
+        affiliates: 0,
+        pendingApplications: 0,
+        pendingProposals: 0,
+        pages: 6,
+        publishedPages: 5,
+      },
+    }),
+  );
+  await page.route("**/api/admin/site/languages", (route) =>
+    route.fulfill({
+      json: { defaultLanguage: "en", languages: [], updatedAt: null },
+    }),
+  );
+  await page.route("**/api/admin/page-rules?*", (route) =>
+    route.fulfill({ json: { rules: [] } }),
+  );
+});
+
+const site = () => [
+  summary("pricing", { title: "Pricing" }),
+  summary("home", { title: "Home" }),
+  summary("blog/launch", { title: "Launch" }),
+  summary("blog/empty", {
+    title: "Empty",
+    status: "draft",
+    hasUnpublishedChanges: true,
+    publishedAt: null,
+  }),
+  summary("blog/2026/recap", { title: "Recap" }),
+  summary("site-header", { title: "Header" }),
+];
+
+test("pages sit in folders that close, and renaming a folder moves its pages", async ({
+  page,
+}) => {
+  const sent = await stubPages(page, site());
+  await page.goto("/admin/pages");
+  const table = page.getByRole("table");
+  const rows = table.getByRole("row");
+  // Home first, then by name with folders beside pages, shared parts last.
+  await expect(rows.nth(1)).toContainText("Home");
+  await expect(rows.nth(2)).toContainText("blog");
+  await expect(rows.nth(2)).toContainText("2 of 3 published");
+  await expect(rows.nth(3)).toContainText("2026");
+  await expect(rows.nth(4)).toContainText("Recap");
+  await expect(rows.last()).toContainText("Header");
+  await expect(
+    table.getByRole("checkbox", { name: "Select Header" }),
+  ).toHaveCount(0);
+
+  const blog = rows.nth(2);
+  await blog.getByText("blog", { exact: true }).click();
+  await expect(blog).toHaveAttribute("aria-expanded", "false");
+  await expect(table.getByText("Launch", { exact: true })).toBeHidden();
+  await blog.press("ArrowRight");
+  await expect(table.getByText("Launch", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "/blog/ actions" }).click();
+  await page.getByRole("menuitem", { name: "Rename folder" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Its 3 pages move with it.");
+  await dialog.getByLabel("Folder").fill("News");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Folder renamed to /news/")).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "move",
+    body: {
+      moves: [
+        { id: "page_blog_launch", slug: "news/launch" },
+        { id: "page_blog_empty", slug: "news/empty" },
+        { id: "page_blog_2026_recap", slug: "news/2026/recap" },
+      ],
+    },
+  });
+  await expect(table.getByText("/news/2026/recap")).toBeVisible();
+});
+
+test("an admin ticks pages, publishes, moves and deletes them together", async ({
+  page,
+}) => {
+  const sent = await stubPages(page, site());
+  await page.goto("/admin/pages");
+  const table = page.getByRole("table");
+  const bar = page.getByRole("toolbar", { name: "Selected pages" });
+  await expect(bar).toBeHidden();
+
+  // Shift-click ticks every page between this tick and the last.
+  await table.getByRole("checkbox", { name: "Select Launch" }).click();
+  await table
+    .getByRole("checkbox", { name: "Select Recap" })
+    .click({ modifiers: ["Shift"] });
+  await expect(bar).toContainText("3 selected");
+  await page.screenshot({ path: test.info().outputPath("page-folders.png") });
+  await expect(
+    table.getByRole("checkbox", {
+      name: "Select every page in /blog/",
+      exact: true,
+    }),
+  ).toBeChecked();
+  await expect(
+    table.getByRole("checkbox", { name: "Select every page shown" }),
+  ).toHaveAttribute("data-state", "indeterminate");
+
+  // One page can't be published; the others are, and it stays ticked.
+  await bar.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("2 pages published")).toBeVisible();
+  await expect(
+    page.getByText("1 page not published: Add something to the page first."),
+  ).toBeVisible();
+  await expect(bar).toContainText("1 selected");
+  expect(sent.at(-1)).toEqual({
+    path: "bulk",
+    body: {
+      ids: ["page_blog_launch", "page_blog_empty", "page_blog_2026_recap"],
+      action: "publish",
+    },
+  });
+
+  await table.getByRole("checkbox", { name: "Select Pricing" }).click();
+  await bar.getByRole("button", { name: "Move to folder" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Folder" }).click();
+  await page.getByRole("option", { name: "New folder…" }).click();
+  await dialog.getByLabel("New folder").fill("Case Studies");
+  await expect(dialog).toContainText("/pricing → /case-studies/pricing");
+  await dialog.getByRole("button", { name: "Move" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("2 pages moved to /case-studies/")).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "move",
+    body: {
+      moves: [
+        { id: "page_pricing", slug: "case-studies/pricing" },
+        { id: "page_blog_empty", slug: "case-studies/empty" },
+      ],
+    },
+  });
+  await expect(bar).toBeHidden();
+
+  await table
+    .getByRole("checkbox", { name: "Select every page in /case-studies/" })
+    .click();
+  await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(page.getByText("2 pages deleted")).toBeVisible();
+  await expect(table.getByText("case-studies")).toHaveCount(0);
+  await expect(table.getByText("Pricing")).toHaveCount(0);
+
+  // Every page shown, but never the header.
+  await table
+    .getByRole("checkbox", { name: "Select every page shown" })
+    .click();
+  await expect(bar).toContainText("3 selected");
+  await bar.getByRole("button", { name: "Clear selection" }).click();
+  await expect(bar).toBeHidden();
+});
+
+test("duplicating a page opens the copy, and a page started in a folder is in it", async ({
+  page,
+}) => {
+  const sent = await stubPages(page, site());
+  await page.goto("/admin/pages");
+  const table = page.getByRole("table");
+  await table.getByRole("row", { name: /Launch/ }).click();
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.getByText("Duplicated as /blog/launch-copy")).toBeVisible();
+  expect(sent.at(-1)).toEqual({ path: "duplicate", body: "page_blog_launch" });
+  await expect(page).toHaveURL(/selected=page_blog_launch-copy/);
+  await expect(
+    page.getByRole("heading", { name: "Launch (copy)" }),
+  ).toBeVisible();
+
+  // The header has no address, so it can't be copied or moved.
+  await page.goto("/admin/pages?selected=page_site-header");
+  await expect(page.getByRole("heading", { name: "Header" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Duplicate" })).toHaveCount(0);
+  await page.goto("/admin/pages");
+
+  await page.getByRole("button", { name: "/blog/ actions" }).click();
+  await page.getByRole("menuitem", { name: "New page here" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("New page in /blog/");
+  await dialog.getByLabel("Title").fill("Hello World");
+  await expect(dialog.getByLabel("Address")).toHaveValue("blog/hello-world");
+});

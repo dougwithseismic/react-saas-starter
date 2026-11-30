@@ -251,6 +251,24 @@ export const auditRules: AuditRule[] = [
     action: "page.import_redirected",
     target: { type: "page", param: "pageId" },
   },
+  // Folders and many pages at once (PRD 80, part G): the pages are in the
+  // details, from the request.
+  {
+    method: "POST",
+    path: "/api/admin/pages/move",
+    action: "page.moved",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/bulk",
+    action: "page.bulk_changed",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/pages/{pageId}/duplicate",
+    action: "page.duplicated",
+    target: { type: "page", response: "id" },
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

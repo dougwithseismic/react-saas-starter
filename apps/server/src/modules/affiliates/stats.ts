@@ -2,9 +2,8 @@ import {
   growthDays,
   homeSlug,
   type MoneySeries,
-  notFoundSlug,
+  pageHasAddress,
   pagePath,
-  sitePartSlugs,
   type TagStats,
 } from "@repo/contracts";
 import {
@@ -316,9 +315,7 @@ export function createStats(db: Database) {
       .where(isNotNull(schema.pages.published))
       .orderBy(schema.pages.slug);
     return rows
-      .filter(
-        (row) => !sitePartSlugs.includes(row.slug) && row.slug !== notFoundSlug,
-      )
+      .filter((row) => pageHasAddress(row.slug))
       .sort((a, b) => (a.slug === homeSlug ? -1 : b.slug === homeSlug ? 1 : 0))
       .map((row) => ({
         path: pagePath(row.slug),

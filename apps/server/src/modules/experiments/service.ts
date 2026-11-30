@@ -182,9 +182,10 @@ function variantDto(
 }
 
 // "Hero test (copy)", kept within the name limit.
-export function copyName(name: string) {
+/** A copy's name: " (copy)" on the end, within the name's limit. */
+export function copyName(name: string, limit: number = experimentLimits.name) {
   const suffix = " (copy)";
-  return `${name.slice(0, experimentLimits.name - suffix.length).trimEnd()}${suffix}`;
+  return `${name.slice(0, limit - suffix.length).trimEnd()}${suffix}`;
 }
 
 // Started and not completed. A paused test still shows returning visitors

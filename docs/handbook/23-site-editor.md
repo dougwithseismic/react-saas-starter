@@ -53,6 +53,30 @@ refused. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`lega
 with a 301 to the new one; the editor says so under the Address field, and the redirects are
 listed in Admin → Site settings (see 25-seo-and-crawlers).
 
+**Folders, many pages at once and duplicates (PRD 80, part G).** A folder is the start the
+addresses of its pages share (`inFolder`, `pageName` in `packages/contracts/src/pages.ts`), so it has no
+row of its own and exists while it has pages; `pageRows` (`features/admin/page-folders.tsx`)
+draws the tree, home first, then by name, a page beside the folder of the same name, and the
+pages without an address (`pageHasAddress`: header, footer, not-found) last. These never move or
+get copied. Three admin routes, each with its audit action:
+
+- `POST /api/admin/pages/move` (`page.moved`) takes up to 200 `{ id, slug }` and applies them in
+  one transaction of five statements whatever the count: every page is locked, parked at `~<id>`
+  (no address can start with `~`) and then given its new slug in one `case` update, so swaps
+  work, and any clash refuses the lot (409). Moving onto the header's, footer's or not-found
+  page's address is refused (400). Published pages keep a redirect from where they were
+  (`keepOldAddresses`, shared with `update`), and redirects from the new addresses are dropped.
+  The panel builds the moves with `slugInFolder` (Move to folder keeps the last part) and
+  `slugInRenamedFolder` (a rename moves the folder's own page and everything under it).
+- `POST /api/admin/pages/bulk` (`page.bulk_changed`) runs publish, unpublish or delete on each
+  id on its own and answers `{ done, failed: [{ id, message }] }`; the panel keeps the failed ones
+  ticked and says why.
+- `POST /api/admin/pages/{id}/duplicate` (`page.duplicated`) copies the draft, description,
+  head code, share image, search switches and password to a draft at `<slug>-copy` (then
+  `-copy-2`, …), titled "… (copy)" within the title limit (`copyName`), through `create`, so it
+  gets the same language-prefix check; two copies made at once retry for the next free address.
+  Translations, tests and the published version stay behind.
+
 **A page's own settings (PRD 80).** The page's settings panel (the page itself selected, not a
 variant, a translation or the header and footer) has "Search and sharing" (not on the not-found
 page): a share image, typed or chosen from the media library, shown as a 1200×630 thumbnail
@@ -479,7 +503,8 @@ translate like any page here.
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `brand.tsx`, `glyph.tsx`, `social.tsx`, `site.css`, `fonts/`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.
-- `apps/web/src/features/admin/pages.tsx`: Admin → Pages list, new page dialog, inspector, template install.
+- `apps/web/src/features/admin/pages.tsx`: Admin → Pages list, ticks and the bar for many pages, new page dialog, inspector (with Duplicate), template install.
+- `apps/web/src/features/admin/page-folders.tsx`: the folder tree (`pageRows`, `pageFolders`) and the Move and Rename folder dialogs.
 - `packages/contracts/src/languages.ts`: `siteLanguages`, `languageTag`, `stripeLocale`, `localisedPath`, `splitLanguage`, `ogLocale`, `pageAlternates`, `hreflangLinks`, the languages and translation DTOs, `translationLimits`, `translationInstructions`.
 - `packages/contracts/src/text-fields.ts`: `textFields`, `setTextAt`, `isText`, `linkTargets`, `sameLinks`, shared by translations and section tests.
 - `packages/contracts/src/section-tests.ts`: `sectionFields`, `pageSections`, `wrapInSplitTest`, `splitTestFor`, the `propose_section_test` input.
@@ -747,6 +772,13 @@ pnpm --filter @repo/server site:reset
   accept, partial accepts, 409 on a stale page) and `apps/web/tests/e2e/page-edits.spec.ts` (the
   diff, a one-field accept, the stale notice and "Accept anyway", the handoff prompt; desktop and
   mobile).
+
+- Page folders: `apps/server/tests/integration/page-folders.test.ts` (moves into folders with
+  redirects for published pages only, a swap, an all-or-nothing refusal, bad and missing moves,
+  bulk publish, unpublish and delete with one failure, duplicate addresses and what's copied,
+  401 without a session) and `apps/web/tests/e2e/page-folders.spec.ts` (the tree and its order,
+  closing a folder, Rename folder, shift-click ticks, a failed publish, Move to a new folder,
+  bulk delete, Duplicate, New page here; desktop and mobile).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

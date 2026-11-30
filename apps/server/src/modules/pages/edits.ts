@@ -9,13 +9,13 @@
  * a field whose text changed is never overwritten.
  */
 import {
-  notFoundSlug,
   type PageEdit,
   type PageEditAccept,
   type PageEditDecline,
   type PageEditStatus,
   pageContentSchema,
   type pageEditInputSchema,
+  pageHasAddress,
   pagePath,
   pageSections,
   parseFieldKey,
@@ -118,8 +118,7 @@ export function createPageEdits(
       row ? { id: row.id, name: row.name, email: row.email } : null;
     return rows.map(({ edit, agent, decider, page }): PageEdit => {
       const pending = edit.status === "pending";
-      const addressed =
-        !sitePartSlugs.includes(page.slug) && page.slug !== notFoundSlug;
+      const addressed = pageHasAddress(page.slug);
       return {
         id: edit.id,
         pageId: edit.pageId,

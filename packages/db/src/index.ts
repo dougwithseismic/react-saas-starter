@@ -39,3 +39,5 @@ export function createDatabase(connectionString: string) {
   return { db: drizzle(pool, { schema }), pool };
 }
 export type Database = ReturnType<typeof createDatabase>["db"];
+/** A transaction on the database, for helpers that write inside one. */
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];

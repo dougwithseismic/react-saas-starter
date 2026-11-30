@@ -30,7 +30,7 @@ export type SeoEntry = {
   unsearched?: boolean;
   /**
    * Lists other entries (an index, a topic, an author): the site's search
-   * finds it by its title and description, not by their words.
+   * finds it by its title and address, not by their words.
    */
   hub?: boolean;
   /**

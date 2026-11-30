@@ -65,17 +65,14 @@ import { relativeTime } from "../account/shared";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
 import { downloadText } from "../experiments/export";
-import { count } from "../experiments/queries";
+import { count, plural } from "../experiments/queries";
+import { tickState, withIds } from "./list";
 import { redirectRulesOptions, redirectsOptions, siteKey } from "./queries";
 
 type Draft = { from: string; to: string; status: RedirectStatus };
 const blank: Draft = { from: "", to: "", status: 301 };
 /** Rows the list shows before "Show more". */
 const page = 100;
-
-/** "1 redirect", "2,400 redirects". */
-const plural = (value: number, one: string, many = `${one}s`) =>
-  `${count(value)} ${value === 1 ? one : many}`;
 
 function useRefreshRedirects() {
   const queryClient = useQueryClient();
@@ -584,12 +581,7 @@ export function RedirectsCard() {
   // Stable, so a row only draws again when its own redirect or tick changes.
   const select = useCallback(
     (id: string, on: boolean) =>
-      setSelected((current) => {
-        const next = new Set(current);
-        if (on) next.add(id);
-        else next.delete(id);
-        return next;
-      }),
+      setSelected((current) => withIds(current, [id], on)),
     [],
   );
   const dropMany = useMutation({
@@ -622,13 +614,7 @@ export function RedirectsCard() {
           {!readOnly && shown.length > 0 && (
             <Checkbox
               aria-label="Select every redirect shown"
-              checked={
-                picked.length === 0
-                  ? false
-                  : picked.length === shown.length
-                    ? true
-                    : "indeterminate"
-              }
+              checked={tickState(picked.length, shown.length)}
               onCheckedChange={(checked) =>
                 setSelected(
                   checked === true

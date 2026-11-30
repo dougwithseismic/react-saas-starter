@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
+  type SyntheticEvent,
   useEffect,
   useState,
 } from "react";
@@ -102,23 +103,42 @@ export function Pager({
   );
 }
 
-/** A table row that selects on click or Enter, like a CMS item. */
-export function SelectableRow({
-  selected,
-  onSelect,
+// Controls in a row keep their own clicks and keys.
+const rowControls =
+  "a, button, input, label, select, textarea, [role=checkbox], [role=menuitem], [data-row-control]";
+
+/** Whether the row itself was clicked, not a control in it or a menu it opened. */
+function onRow(event: SyntheticEvent<HTMLElement>) {
+  const row = event.currentTarget;
+  const target = event.target as Element;
+  const control = target.closest(rowControls);
+  return row.contains(target) && !(control && row.contains(control));
+}
+
+/** A table row that acts on click, Enter or Space. */
+export function ClickableRow({
+  onActivate,
+  onKeyDown,
+  onDoubleClick,
   className,
   ...props
-}: ComponentProps<"tr"> & { selected: boolean; onSelect: () => void }) {
+}: ComponentProps<"tr"> & { onActivate: () => void }) {
   return (
     <TableRow
       tabIndex={0}
-      aria-selected={selected}
-      data-state={selected ? "selected" : undefined}
-      onClick={onSelect}
+      onClick={(event) => {
+        if (onRow(event)) onActivate();
+      }}
+      onDoubleClick={(event) => {
+        if (onRow(event)) onDoubleClick?.(event);
+      }}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        onKeyDown?.(event);
+        if (event.defaultPrevented) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onSelect();
+          onActivate();
         }
       }}
       className={cn(
@@ -128,6 +148,36 @@ export function SelectableRow({
       {...props}
     />
   );
+}
+
+/** A table row that selects on click or Enter, like a CMS item. */
+export function SelectableRow({
+  selected,
+  onSelect,
+  ...props
+}: ComponentProps<"tr"> & { selected: boolean; onSelect: () => void }) {
+  return (
+    <ClickableRow
+      aria-selected={selected}
+      data-state={selected ? "selected" : undefined}
+      onActivate={onSelect}
+      {...props}
+    />
+  );
+}
+
+/** A group's tick box: ticked when every item is, a dash when some are. */
+export const tickState = (ticked: number, total: number) =>
+  ticked === 0 ? false : ticked === total ? true : ("indeterminate" as const);
+
+/** The set with these ids added, or taken out. */
+export function withIds<T>(set: ReadonlySet<T>, ids: Iterable<T>, on: boolean) {
+  const next = new Set(set);
+  for (const id of ids) {
+    if (on) next.add(id);
+    else next.delete(id);
+  }
+  return next;
 }
 
 /** The right-hand panel for the selected item. */
