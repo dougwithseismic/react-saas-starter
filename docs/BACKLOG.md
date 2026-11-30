@@ -219,7 +219,7 @@ so it follows 68.
 
 - [x] Admin sidebar in groups (Site, Growth, Customers, Settings) and site settings split into its own pages, plus list rows padded (user asks 2026-11-30): live d3188b7 (PR #73, no migration, verified 2026-11-30: groups fold, `/admin/site#redirects` lands on `/admin/site/redirects`, session rows inset); parent routes' links also claimed `aria-current` (TanStack marks every active parent): fixed in 8ce18f9 (PR #75, verified 2026-11-30: one current link on `/admin/site/redirects`)
 - [x] Home hero: a linked badge for each feature in place of the answers search (user ask 2026-11-30): live 105a50c (PR #74, migration 0054 data only, verified 2026-11-30: 20 badges in the live home's draft and published copy, `updated_at` kept; a completed test's variant had no search and was left alone)
-- [ ] UX: the editor's "Unpublished changes" pill compares `updated_at` with `published_at`, so a page saved without changes after publishing (the live home, since 2026-11-28) says it has unpublished changes while its draft equals the published copy; compare content instead
+- [x] UX: the editor's "Unpublished changes" pill now compares the draft with the live copy (#89, live 2026-11-30: all 41 production pages read published with no changes, home included)
 - [x] Editor: an empty-state hint for every empty container, not only Split test arms
 - [x] Results: export a test's daily numbers as CSV
 - [x] The first link click after a cold load of a server-rendered page can leave the router
