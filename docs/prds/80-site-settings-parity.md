@@ -146,4 +146,9 @@ Decisions:
 - The icon is used as given (no resizing to 32/180 px or `.ico` generation); the hints ask for a
   square PNG or SVG and a 180×180 PNG.
 
+Production (2026-11-30): live as 2911f7d (PR #61); 48 migrations applied. `/api/pages?path=/` sends
+no `shareImage` or `noindex` (none set), `/pricing` has no `data-site-icon` links (no icons set),
+the sitemap lists 72 addresses, and the demo viewer sees the Icons card (favicon, app icon) in
+Site settings and "Search and sharing" with "Show in search engines" in the editor.
+
 Open: parts C and D.
