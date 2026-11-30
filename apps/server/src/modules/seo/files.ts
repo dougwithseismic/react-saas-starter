@@ -26,6 +26,13 @@ export type SeoEntry = {
   alternates?: { hreflang: string; path: string }[];
   /** Kept out of the sitemap and llms files, still a page (PRD 80). */
   noindex?: boolean;
+  /** Kept out of the site's own search (PRD 80, part F). */
+  unsearched?: boolean;
+  /**
+   * Lists other entries (an index, a topic, an author): the site's search
+   * finds it by its title and description, not by their words.
+   */
+  hub?: boolean;
   /**
    * Behind a password (PRD 80, part C): its title and words stay off share
    * cards too. Always noindex.

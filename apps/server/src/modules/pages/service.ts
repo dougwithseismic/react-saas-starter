@@ -67,6 +67,7 @@ type Draft = {
   headCode?: string;
   shareImage?: string;
   noindex?: boolean;
+  inSiteSearch?: boolean;
   published: Published | null;
   publishedAt: Date | null;
   updatedAt: Date;
@@ -106,6 +107,7 @@ export function publishedCopy(row: Draft, now: Date) {
       ...(row.headCode ? { headCode: row.headCode } : {}),
       ...(row.shareImage ? { shareImage: row.shareImage } : {}),
       ...(row.noindex ? { noindex: true } : {}),
+      ...(row.inSiteSearch === false ? { inSiteSearch: false as const } : {}),
     },
     // Never earlier than the last edit, so the draft reads as published.
     publishedAt: new Date(Math.max(now.getTime(), row.updatedAt.getTime())),
@@ -135,6 +137,7 @@ function detail(row: Row): Page {
     headCode: row.headCode,
     shareImage: row.shareImage,
     noindex: row.noindex,
+    inSiteSearch: row.inSiteSearch,
   };
 }
 
@@ -591,6 +594,8 @@ export function createPages(
             ...publicPage(row),
             ...pageSeo(row),
             passwordProtected: row.passwordHash !== null,
+            // Its translations too (PRD 80, part F).
+            inSiteSearch: row.published?.inSiteSearch !== false,
             updatedAt: (row.publishedAt as Date).toISOString(),
             translations,
             alternates: pageAlternates(

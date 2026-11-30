@@ -82,6 +82,8 @@ import {
   createSiteRedirects,
   type SiteRedirects,
 } from "../modules/seo/redirects.js";
+import { createSiteSearch, type SiteSearch } from "../modules/seo/search.js";
+import { siteSearchRoutes } from "../modules/seo/search-routes.js";
 import {
   createSiteSettings,
   type SiteSettingsStore,
@@ -141,6 +143,7 @@ export function apiRoutes(
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
     siteRedirects: givenRedirects,
     siteFiles = createSiteFiles(db),
+    siteSearch: givenSearch,
     access = pageAccess({
       auth,
       secret: env.BETTER_AUTH_SECRET,
@@ -169,6 +172,8 @@ export function apiRoutes(
     siteRedirects?: SiteRedirects;
     // Files at fixed addresses (PRD 80, part E); shared with the SEO routes.
     siteFiles?: SiteFiles;
+    // The site's own search (PRD 80, part F); cleared with the renderer.
+    siteSearch?: SiteSearch;
     // Who may see a password-protected page (PRD 80); shared with the page
     // renderer.
     access?: PageAccess;
@@ -191,6 +196,12 @@ export function apiRoutes(
     createSiteRedirects(db, {
       pagePaths: () => pathsOf(addressSources),
       fallback: redirects,
+    });
+  const siteSearch =
+    givenSearch ??
+    createSiteSearch({
+      sources: addressSources,
+      languages: () => siteSettings.current().then((saved) => saved.languages),
     });
   // A link inside the app to an old address follows the redirect an admin
   // added first, then a renamed page's.
@@ -255,6 +266,7 @@ export function apiRoutes(
     )
     .route("/api", redirectRoutes(auth, siteRedirects))
     .route("/api", siteFilesRoutes(auth, siteSettings, siteFiles))
+    .route("/api", siteSearchRoutes(siteSearch))
     .route("/api", answerRoutes(auth, answers))
     .route(
       "/",

@@ -145,6 +145,7 @@ export function docsSource(docs: PublicDocs): SeoSource {
           description: docsCopy.lead,
           lastmod: latest,
           text: list.map((doc) => `${doc.title}: ${doc.summary}`).join("\n"),
+          hub: true,
         },
         ...list.map((doc) => ({
           path: docPath(doc.slug),

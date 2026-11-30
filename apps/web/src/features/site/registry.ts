@@ -20,6 +20,7 @@ import { Form } from "./blocks/form";
 import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
 import { pageBlocks } from "./blocks/pages";
+import { SiteSearch } from "./blocks/search";
 import {
   DemoSteps,
   SolutionCards,
@@ -54,6 +55,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   SolutionCards: SolutionCards as UserComponent<never>,
   // Forms (PRD 73)
   Form: Form as UserComponent<never>,
+  // Site search (PRD 80, part F)
+  SiteSearch: SiteSearch as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
@@ -76,6 +79,14 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
       kicker: "Get in touch",
       title: "Tell us what you need",
       text: "A few questions, and we'll come back to you within a working day.",
+    };
+  if (name === "SiteSearch")
+    return {
+      tone: "light",
+      kicker: "Search",
+      title: "What are you looking for?",
+      text: "Search every page, answer and guide on the site.",
+      placeholder: "Search the site",
     };
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);

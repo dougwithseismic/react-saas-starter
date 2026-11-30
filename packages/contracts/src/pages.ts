@@ -318,6 +318,9 @@ export const pageSchema = pageSummarySchema.extend({
   // are asked to leave it out (PRD 80), published with it.
   shareImage: z.string().default(""),
   noindex: z.boolean().default(false),
+  // Whether the site's own search finds it (PRD 80, part F), published
+  // with it.
+  inSiteSearch: z.boolean().default(true),
 });
 export type Page = z.infer<typeof pageSchema>;
 
@@ -365,6 +368,7 @@ export const pageUpdateSchema = z
     headCode: codeSchema,
     shareImage: imageAddressSchema,
     noindex: z.boolean(),
+    inSiteSearch: z.boolean(),
   })
   .partial()
   .extend({

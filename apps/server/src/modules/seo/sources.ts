@@ -96,6 +96,7 @@ export function pagesSource(published: Published): SeoSource {
             alternates,
             noindex: page.noindex,
             private: page.passwordProtected || undefined,
+            unsearched: !page.inSiteSearch || undefined,
           },
           ...(page.translations ?? []).map((copy) => ({
             path: localisedPath(copy.language, page.slug),
@@ -106,6 +107,7 @@ export function pagesSource(published: Published): SeoSource {
             alternates,
             noindex: page.noindex,
             private: page.passwordProtected || undefined,
+            unsearched: !page.inSiteSearch || undefined,
           })),
         ];
       });
