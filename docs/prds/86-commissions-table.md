@@ -96,3 +96,7 @@ columns, and a menu of actions on every row.
 - Tests: `apps/server/tests/integration/commission-table.test.ts`,
   `apps/web/tests/e2e/affiliate-commissions.spec.ts`.
 - Open: hold or manually reverse a commission (parked: only billing writes commissions).
+- Production (2026-11-30, 7605404, demo viewer): 30 commissions; totals pending 9 / US$94.20,
+  approved 8 / US$88.40, paid 12 / US$125.60, reversed 1 / US$0.00 (all US$308.20). Filters,
+  sort, search and dates answer from the server; `from=2026-13-01` is 400; the export of paid is
+  12 rows of CSV; the viewer's menu offers no Record the payout.
