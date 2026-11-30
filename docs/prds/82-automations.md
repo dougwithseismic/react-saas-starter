@@ -151,3 +151,103 @@ Loops or Slack set up, so only a webhook channel could send today.
 
 - Part B (site audit and stale-content nudge).
 - No agent tools for automations yet.
+
+### Part B: the site audit and the stale-content nudge (built 2026-11-30)
+
+Branch `autopilot/82b-site-audit`, migration `0061_site-audit` (`automations.options` jsonb,
+`{ staleDays }` for the nudge, and `automation_runs_running_idx`, one running audit per recipe;
+the number is contested, regenerate at merge).
+
+**What was built**
+
+- A third recipe, `site-audit`, in `packages/contracts/src/automations.ts`: weekly on the
+  report's schedule model (Monday 08:00 UTC by default, claimed in `job_runs` as
+  `automations.site-audit`, a day's grace, never twice within four days, never before
+  `enabled_at`) plus **Run now** (trigger `manual`), with the issue kinds, groups, limits,
+  summary and state DTOs and the plain-language helpers.
+- `modules/automations/audit.ts` (`siteAudit`): reads only published copies, with its own
+  queries (the pages module is untouched), a batch of 50 copies at a time in two passes so a big
+  site fits in memory. Subjects are published pages with an address, their published
+  translations in the site's languages, the header and footer (and their translations),
+  not-found page and live overlays, and published answers and their published translations.
+  Checks: internal links that go nowhere, go to a draft page or translation, or open an overlay
+  that isn't live, on the page or another (redirects count as landing, matched case-sensitively
+  as the server does; `/docs/<slug>` against the public docs, `/design-system` as a known
+  address, `/media/<id>/…` against public `media_assets` rows, `/r/<key>` against approved
+  affiliates' codes and live short links; app screens and other files aren't checked); links to
+  other sites through the webhooks' address guard (`links.ts`: HEAD then GET, body unread, no
+  cookies, 5 s, four at a time, each address once, at most 300 a run; 404/410 broken, other
+  failures "Couldn't reach"); `#anchors` with no matching id on the page and `/path#id` with none
+  on the other page (block anchors, FAQ items, Article Markdown headings via `answerOutline`,
+  `main-content`, `top`), the header's, footer's and overlays' judged on every page they show on,
+  each with how to fix it; images with empty alt
+  (block images unless the library has alt for the file, and Markdown; layout backgrounds and
+  video posters are decorative); missing or over-160-character meta descriptions (not on noindex
+  or password-protected pages); slow pages from PRD 69 (LCP, INP or CLS p75 in the poor band with
+  at least 50 samples in 28 days, one problem per page); pages whose copy can't be read, listed
+  as "couldn't check" while the rest carries on; and pages whose latest meaningful version (or
+  publish) is older than `staleDays` (180 by default, 7 to 1,095, choices from 30 days to 2
+  years). Each problem names its block as Layers does, with a few words of its text, and opens
+  the editor at it (`?node=`). Kept: 500 problems, 50 per page, 100 stale pages; pages
+  past the limit are counted (`pagesLeftOut`); counts cover everything.
+- The service runs one audit at a time across servers: a `running` row in `automation_runs`,
+  claimed through a partial unique index, holds its progress (written at most once a second) and
+  becomes the run when it ends. Run now during a run answers `alreadyRunning` with who started
+  it; the tick only starts the scheduled audit. A run stops after 10 minutes; a running row older
+  than 15 (a server restarted mid-run) is marked failed by the next tick. A run that throws is
+  logged as `failed` with a plain `output.error` and sends nothing. The full audit is stored in
+  the newest run's output only (older runs keep the summary); the run log reads the summary;
+  `GET /api/admin/automations/site-audit/latest` serves the newest finished audit, the run in
+  progress and the last failure; `POST …/site-audit/run` starts it (audited as
+  `automation.audit_run`; viewers get 403); `POST …/site-audit/test` answers 400.
+- `audit-message.ts`: email (text and HTML), Slack Block Kit and webhook
+  (`automation.site_audit`, `data.audit`, `data.url`): the counts, the five pages with the most
+  problems, five pages to refresh, how many links to other sites weren't checked and why, and a
+  link to the full list.
+- `get_site_audit` (admin, read-only, no input) returns the latest audit (its first 25 pages and
+  150 problems, the rest counted), whether one is running and the last failure. Its description tells an agent to propose fixes, typos included,
+  through `get_page_text` and `propose_page_edit` (and `set_media_alt`). No model call.
+- Admin → Automations, Site audit (`features/admin/site-audit.tsx`): Run now with a progress bar
+  ("Checking page 12 of 40…", then "Checking links to other sites: 150 of 300…", and who started it; "Already running, started by …" when another
+  run is going), "finished" only when a new result was saved, counts at the top that filter the list (`?issues=` in the URL),
+  findings grouped by page in plain sentences with the block's Layers name and text, "Open in
+  editor" (the page or translation's editor at the block, the answer editor, or the answer
+  translation's) and "See speed" for slow pages, a "Couldn't reach" count when there are any, pages to refresh with their age, an "All clear" state for a clean site, a plain alert
+  when the last run stopped, "No audit yet" before the first. The recipe adds a "Pages to
+  refresh" select; the run log shows "Run now by …" and "Not sent" when no channel was on.
+  Viewers see the findings without Run now.
+
+**Decisions**
+
+- The stale-content nudge is a section of the audit, not its own recipe: one weekly message
+  about the site's health, one place to look.
+- Run now sends to the channels that are on even when the recipe is off, like Send a test now,
+  and is a real run rather than a test (the site audit has no test button).
+- Run now answers at once and the page polls `latest` every second while it runs, so a slow
+  audit never holds a request open.
+- Findings open the editor at the block through `?node=`, one effect in the editor (agreed as
+  the only editor change): select, switch to a breakpoint that shows the block, scroll to it.
+- Links to other sites go through the webhooks' address guard rather than a second one, with
+  `allowHttp` added for plain http on port 80. A refused address and a name that doesn't
+  resolve get the same words, so the audit can't be used to map the server's network.
+- "Couldn't reach" is its own group, apart from broken links: a timeout or a 500 may be the
+  other site's bad day, a 404 or 410 isn't.
+
+**Known limits**
+
+- A run checks the first 300 addresses on other sites; the rest are counted and named as
+  unchecked. Sites that refuse unknown visitors (some answer 403 to anything but a browser) show
+  as "Couldn't reach".
+- A redirect to another site counts as landing: where it goes isn't followed.
+- An answer translation's next step is the original's, checked on the original.
+- Basic Heading blocks render no ids, so an anchor needs an Article heading or an FAQ list's
+  Anchor id.
+- Slow pages need 50 samples in 28 days and come from the speed report's top 100 paths.
+- A run is held by the server that started it: if that server restarts mid-run, the run shows
+  as running until the next tick past 15 minutes marks it stopped.
+- Library alt text is read for block images only; Markdown images need their own, as on the
+  site.
+
+**Open**
+
+- Following redirects to other sites, each hop through the address guard.

@@ -1019,6 +1019,14 @@ translation instead of the page; its address follows the page's slug. Translatio
 published from the page's inspector (Admin → Pages → Languages) or the editor's language menu in
 the top bar.
 
+**Opening at a block.** `?node=<Craft node id>` on `/admin/pages/{id}/edit` (with `?language=` or
+without) opens the editor at that block: once the canvas has drawn it, the editor selects it,
+switches to the first breakpoint (Desktop, Tablet, Phone) where neither it nor a parent is
+`display: none`, and scrolls it to the middle when its box has held still for a few frames (two
+seconds at most). An id that isn't on the page does nothing. The site audit's "Open in editor"
+links use it (see [Automations](automations)); it's one effect in `EditorChrome` and the `node`
+field in `features/editor/search.ts`.
+
 Public addresses: `GET /api/pages?path=/fr/pricing` splits off an enabled language
 (`splitLanguage`) and answers the published French copy, with the header and footer in French
 when they are translated (otherwise the default ones). The answer carries `language`, `path` and,
@@ -1097,7 +1105,7 @@ translate like any page here.
 - `apps/web/src/features/editor/page-edits.tsx`: an agent's suggested edits over the canvas (`PageEditsReview`, with `useOverlayBox` from `overlay.tsx` for the outlines) and "Edit copy with an agent"; `packages/contracts/src/page-edits.ts` has `wordDiff`; `apps/server/src/modules/pages/edits.ts` and `edit-routes.ts` store and decide them (PRD 58).
 - `packages/db/src/schema/pages.ts`: `pageTranslations` and the site settings' language columns.
 - `apps/server/src/modules/pages/translations.ts` (`createPageTranslations`), and `translation-routes.ts` (`/api/admin/pages/{id}/translations/*`); the agent tools are `get_page_text` and `save_page_translation` in `modules/agent-tools/tools.ts`.
-- `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=`).
+- `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=` and `?node=`).
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
 - Overlays (PRD 79, part C): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterContent`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx` and `overlay-new.tsx`; `features/editor/overlay-panel.tsx` (`OverlaySettingsPanel`, `overlayFrame`, `overlayPreviewPath`); `features/site/overlays/` (`runtime.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
 

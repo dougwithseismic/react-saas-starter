@@ -7,6 +7,8 @@ import {
   automationRunsQuerySchema,
   automationSchema,
   automationUpdateSchema,
+  siteAuditStartSchema,
+  siteAuditStateSchema,
   weeklyReportSchema,
 } from "@repo/contracts";
 import { z } from "zod";
@@ -71,6 +73,41 @@ export function automationRoutes(auth: Auth, automations: Automations) {
     )
     .openapi(
       createRoute({
+        method: "get",
+        path: "/admin/automations/site-audit/latest",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The latest site audit with its problems by page, the audit running now and how far it's got, and why the latest run stopped when it did",
+            content: json(siteAuditStateSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await automations.latestAudit(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/automations/site-audit/run",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Starts the site audit now and answers with its progress, or says one is already running and who started it; it sends to the channels that are on and logs the run",
+            content: json(siteAuditStartSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await automations.startAudit(c.get("session").user.email), 200),
+    )
+    .openapi(
+      createRoute({
         method: "patch",
         path: "/admin/automations/{recipe}",
         tags,
@@ -109,9 +146,10 @@ export function automationRoutes(auth: Auth, automations: Automations) {
         responses: {
           200: {
             description:
-              "Runs the recipe now on the channels that are on, whether it's on or not, and logs the run",
+              "Runs the recipe now on the channels that are on, whether it's on or not, and logs the run. The site audit has Run now instead (400).",
             content: json(automationRunSchema),
           },
+          400: errorResponse("The site audit has no test send"),
           ...adminErrors,
         },
       }),

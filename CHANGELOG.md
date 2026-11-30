@@ -2,6 +2,21 @@
 
 ## 2026-11-30
 
+### Find broken links, missing alt text and pages to refresh with a weekly site audit (PRD 82, part B) · New
+- Press Run now and watch it check every published page, translation, answer, header, footer and
+  overlay, in every language you offer, for links that go nowhere (on your site and on others),
+  anchors that land on nothing, images without alt text, missing or overlong descriptions and
+  pages real visitors find slow.
+- What it finds is grouped by page in plain words, with how to fix it. Open in editor lands on the
+  very block, at the width where it shows. The counts at the top filter the list, and a clean site
+  gets an All clear.
+- Links to other sites are checked safely, four at a time: gone pages count as broken, and sites
+  that don't answer are listed apart under Couldn't reach.
+- Pages to refresh lists published pages nobody has changed in 6 months, or the span you pick.
+- Turn it on and it runs weekly, sending the counts and the worst pages by email, Slack or
+  webhook. Connected agents can read it and propose fixes, typos included.
+- Try it: Admin → Automations, open Site audit and press Run now. Guide: /docs/automations
+
 ### Comment pins stay in reach, and Back and Forward follow your threads (PRD 83, part A) · Improved
 - A pin under the editor's toolbar, a panel or the edge of the canvas now moves to the nearest
   clear spot, with a rounded corner to show it's off its point, so every pin can be seen and

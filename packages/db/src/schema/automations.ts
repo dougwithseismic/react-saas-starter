@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -7,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
@@ -18,13 +20,13 @@ type Channels = {
   webhook: { on: boolean; endpointId: string | null };
 };
 
-// Automations (PRD 82, part A): one row per ready-made recipe (`id` is the
-// recipe, from `automationRecipes` in the contracts), saved the first time an
-// admin changes it. No row means off, with the defaults.
+// Automations (PRD 82): one row per ready-made recipe (`id` is the recipe,
+// from `automationRecipes` in the contracts), saved the first time an admin
+// changes it. No row means off, with the defaults.
 export const automations = pgTable("automations", {
   id: text("id").primaryKey(),
   enabled: boolean("enabled").default(false).notNull(),
-  // The weekly report's day (0 Sunday … 6 Saturday) and hour, in UTC.
+  // A scheduled recipe's day (0 Sunday … 6 Saturday) and hour, in UTC.
   weekday: integer("weekday").default(1).notNull(),
   hour: integer("hour").default(8).notNull(),
   // automationChannelsSchema in @repo/contracts. A channel keeps who or
@@ -37,6 +39,12 @@ export const automations = pgTable("automations", {
       webhook: { on: false, endpointId: null },
     })
     .notNull(),
+  // A recipe's own settings (part B): the site audit's stale-content nudge
+  // in days. Missing keys use the contracts' defaults.
+  options: jsonb("options")
+    .$type<{ staleDays?: number }>()
+    .default({})
+    .notNull(),
   // When it was last turned on: a schedule never sends for a time before.
   enabledAt: at("enabled_at"),
   updatedBy: text("updated_by").references(() => user.id, {
@@ -45,16 +53,19 @@ export const automations = pgTable("automations", {
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
-// Every run of a recipe: its trigger (schedule, event or test), each
+// Every run of a recipe: its trigger (schedule, event, test or Run now), each
 // channel's outcome and what it sent. Writing one deletes the recipe's runs
-// beyond the newest 200.
+// beyond the newest 200. A site audit in progress is a `running` row with
+// its progress in `output`, at most one per recipe across servers; it
+// becomes the run when it ends and is never listed in the run log.
 export const automationRuns = pgTable(
   "automation_runs",
   {
     id: text("id").primaryKey(),
     recipe: text("recipe").notNull(),
     trigger: text("trigger").notNull(),
-    // sent, partial, failed or skipped (no channel was tried).
+    // sent, partial, failed or skipped (no channel was tried); running while
+    // a site audit is in progress.
     status: text("status").notNull(),
     summary: text("summary").notNull(),
     channels: jsonb("channels")
@@ -68,7 +79,8 @@ export const automationRuns = pgTable(
       >()
       .default([])
       .notNull(),
-    // The report's numbers or the publishes, as automationRunSchema has them.
+    // The report's numbers, the publishes, or the whole site audit (the run
+    // log shows its counts) or why it couldn't finish.
     output: jsonb("output")
       .$type<Record<string, unknown>>()
       .default({})
@@ -77,7 +89,12 @@ export const automationRuns = pgTable(
     actorEmail: text("actor_email"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
-  (t) => [index("automation_runs_recipe_idx").on(t.recipe, t.createdAt)],
+  (t) => [
+    index("automation_runs_recipe_idx").on(t.recipe, t.createdAt),
+    uniqueIndex("automation_runs_running_idx")
+      .on(t.recipe)
+      .where(sql`status = 'running'`),
+  ],
 );
 
 // Paid invoices, for the weekly report's revenue: written once per invoice by

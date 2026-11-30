@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { currencyDecimals } from "./money.js";
+import { type VitalMetric, vitalMetrics, vitalThresholds } from "./vitals.js";
 
 /**
- * Automations (PRD 82, part A): ready-made recipes that run on a schedule or
- * when something happens, and send what they find to email, the Alerts
- * Slack channel or an outbound webhook. Each recipe is off until an admin
- * turns it on in Admin → Automations.
+ * Automations (PRD 82): ready-made recipes that run on a schedule or when
+ * something happens, and send what they find to email, the Alerts Slack
+ * channel or an outbound webhook. Each recipe is off until an admin turns it
+ * on in Admin → Automations. Part A has the weekly report and the publish
+ * notification; part B the site audit, with its stale-content nudge.
  */
 export const automationRecipes = {
   "weekly-report": {
@@ -19,6 +21,12 @@ export const automationRecipes = {
     description:
       "Who published which page, the header or the footer, with a link. Publishes in the same minute go as one message.",
     trigger: "event",
+  },
+  "site-audit": {
+    label: "Site audit",
+    description:
+      "Broken links, images without alt text, missing or long descriptions and slow pages on the live site, and the pages nobody has changed in a while.",
+    trigger: "schedule",
   },
 } as const;
 export type AutomationRecipe = keyof typeof automationRecipes;
@@ -100,7 +108,13 @@ export const defaultAutomationChannels: AutomationChannels = {
   webhook: { on: false, endpointId: null },
 };
 
-export const automationTriggers = ["schedule", "event", "test"] as const;
+/** `manual` is the site audit's Run now. */
+export const automationTriggers = [
+  "schedule",
+  "event",
+  "test",
+  "manual",
+] as const;
 export type AutomationTrigger = (typeof automationTriggers)[number];
 export const automationRunStatuses = [
   "sent",
@@ -275,6 +289,377 @@ export function publishedName(
   }
 }
 
+/* The site audit (part B) ---------------------------------------------- */
+
+export const siteAuditLimits = {
+  /** Search results cut a description off after about this many characters. */
+  descriptionMax: 160,
+  /** The stale-content nudge's default: pages not changed in this many days. */
+  staleDays: 180,
+  staleDaysMin: 7,
+  staleDaysMax: 1095,
+  /** Problems a run keeps in full; the counts always cover every one. */
+  issues: 500,
+  /** Problems kept per page. */
+  issuesPerPage: 50,
+  /** Pages to refresh a run lists, oldest first. */
+  stale: 100,
+  /** The days of real-user speed a run reads (PRD 69). */
+  speedDays: 28,
+  /** Pages read from the database at a time, so a big site fits in memory. */
+  batch: 50,
+  /** A run that takes longer stops, saved as failed. */
+  timeLimitMinutes: 10,
+  /** A run still marked running after this long is given up as failed. */
+  staleRunMinutes: 15,
+  /** What `get_site_audit` returns at most: pages, problems, pages to refresh. */
+  agentPages: 25,
+  agentIssues: 150,
+  agentStale: 25,
+  /** Addresses on other sites a run checks, each once; the rest are counted. */
+  externalLinks: 300,
+  /** Seconds one address on another site has to answer. */
+  externalTimeoutSeconds: 5,
+  /** Addresses on other sites checked at once. */
+  externalAtOnce: 4,
+} as const;
+
+/** The stale-content nudge's choices in Admin → Automations, in days. */
+export const staleDayChoices = [30, 60, 90, 180, 270, 365, 730] as const;
+
+/** "6 months (180 days)", "1 year (365 days)", "45 days". */
+export function staleDaysText(days: number) {
+  const months = days / 30;
+  if (days >= 365 && days % 365 === 0) {
+    const years = days / 365;
+    return `${years} ${years === 1 ? "year" : "years"} (${days} days)`;
+  }
+  if (days >= 60 && Number.isInteger(months))
+    return `${months} months (${days} days)`;
+  return `${days} days`;
+}
+
+export const siteAuditIssueKinds = [
+  "broken-link",
+  "unpublished-link",
+  "broken-anchor",
+  "missing-alt",
+  "missing-description",
+  "long-description",
+  "slow-page",
+  "unreachable-link",
+  "unchecked-page",
+] as const;
+export type SiteAuditIssueKind = (typeof siteAuditIssueKinds)[number];
+
+/** What the counts at the top group problems into. */
+export const siteAuditGroups = {
+  links: ["broken-link", "unpublished-link", "broken-anchor"],
+  alt: ["missing-alt"],
+  descriptions: ["missing-description", "long-description"],
+  speed: ["slow-page"],
+  /**
+   * Links to other sites that timed out or answered with an error other
+   * than "not found": worth a look, not proof they're broken. Shown only
+   * when there are some.
+   */
+  unreachable: ["unreachable-link"],
+  /** Pages whose saved copy couldn't be read: shown only when there are some. */
+  unchecked: ["unchecked-page"],
+} as const satisfies Record<string, readonly SiteAuditIssueKind[]>;
+export type SiteAuditGroup = keyof typeof siteAuditGroups;
+export const siteAuditGroupIds = Object.keys(siteAuditGroups) as [
+  SiteAuditGroup,
+  ...SiteAuditGroup[],
+];
+export const siteAuditGroupLabels: Record<SiteAuditGroup, string> = {
+  links: "Broken links",
+  alt: "Missing alt text",
+  descriptions: "Descriptions",
+  speed: "Slow pages",
+  unreachable: "Couldn't reach",
+  unchecked: "Couldn't check",
+};
+export function siteAuditGroupOf(kind: SiteAuditIssueKind): SiteAuditGroup {
+  return (
+    siteAuditGroupIds.find((group) =>
+      (siteAuditGroups[group] as readonly string[]).includes(kind),
+    ) ?? "links"
+  );
+}
+
+export const siteAuditIssueSchema = z.object({
+  kind: z.enum(siteAuditIssueKinds),
+  /** The problem as a sentence: "The link to /pricing-old goes nowhere". */
+  message: z.string(),
+  /**
+   * The block it's in, as the editor's Layers panel names it, with its id
+   * and a few words of its text (a button's label) to find it by.
+   */
+  block: z
+    .object({ id: z.string(), name: z.string(), text: z.string().nullable() })
+    .nullable(),
+  /** The link's address or the image's. */
+  target: z.string().nullable(),
+  /** A slow page's poor numbers, each a 75th percentile: one problem per page. */
+  metrics: z
+    .array(
+      z.object({
+        metric: z.enum(vitalMetrics),
+        p75: z.number(),
+        samples: z.number().int(),
+      }),
+    )
+    .optional(),
+  /** A long description's length. */
+  length: z.number().int().optional(),
+});
+export type SiteAuditIssue = z.infer<typeof siteAuditIssueSchema>;
+
+export const siteAuditPageKinds = [
+  "page",
+  "translation",
+  "header",
+  "footer",
+  "not-found",
+  "overlay",
+  "answer",
+  "other",
+] as const;
+export type SiteAuditPageKind = (typeof siteAuditPageKinds)[number];
+
+/** One page's problems: a site page, a translation, an answer, a site part. */
+export const siteAuditPageSchema = z.object({
+  kind: z.enum(siteAuditPageKinds),
+  /** The site page or answer's id; null for a code page (a tool). */
+  pageId: z.string().nullable(),
+  language: z.string().nullable(),
+  title: z.string(),
+  /** Its live address; null for the header, footer and overlays. */
+  path: z.string().nullable(),
+  /** Where to fix it in the app: the page editor or the answer editor. */
+  editPath: z.string().nullable(),
+  issues: z.array(siteAuditIssueSchema),
+  /** Problems on this page left out past `siteAuditLimits.issuesPerPage`. */
+  more: z.number().int(),
+});
+export type SiteAuditPage = z.infer<typeof siteAuditPageSchema>;
+
+/** A published page nobody has changed in `staleDays`. */
+export const siteAuditStaleSchema = z.object({
+  pageId: z.string(),
+  title: z.string(),
+  path: z.string(),
+  editPath: z.string(),
+  /** When its live content last changed. */
+  changedAt: z.string(),
+  days: z.number().int(),
+});
+export type SiteAuditStale = z.infer<typeof siteAuditStaleSchema>;
+
+export const siteAuditCountsSchema = z.object({
+  links: z.number().int(),
+  alt: z.number().int(),
+  descriptions: z.number().int(),
+  /** Slow pages, each counted once whatever its poor numbers. */
+  speed: z.number().int(),
+  /** Links to other sites that couldn't be reached. */
+  unreachable: z.number().int().default(0),
+  /** Pages that couldn't be checked. */
+  unchecked: z.number().int(),
+  /** Pages not changed in `staleDays`. */
+  stale: z.number().int(),
+});
+export type SiteAuditCounts = z.infer<typeof siteAuditCountsSchema>;
+
+/** What the run log keeps of an audit: when, what it read and the counts. */
+export const siteAuditSummarySchema = z.object({
+  checkedAt: z.string(),
+  staleDays: z.number().int(),
+  checked: z.object({
+    /** Pages, translations, answers and site parts read. */
+    pages: z.number().int(),
+    links: z.number().int(),
+    images: z.number().int(),
+  }),
+  counts: siteAuditCountsSchema,
+  /** Links to other sites found, every one counted. */
+  externalLinks: z.number().int(),
+  /** Addresses on other sites checked, each once. */
+  externalChecked: z.number().int().default(0),
+  /**
+   * Addresses on other sites left unchecked: past `siteAuditLimits.externalLinks`,
+   * or when the run's time ran short.
+   */
+  externalSkipped: z.number().int().default(0),
+});
+export type SiteAuditSummary = z.infer<typeof siteAuditSummarySchema>;
+
+export const siteAuditSchema = siteAuditSummarySchema.extend({
+  /** Pages with problems, most first. */
+  pages: z.array(siteAuditPageSchema),
+  /** Pages to refresh, longest unchanged first. */
+  stale: z.array(siteAuditStaleSchema),
+  /** Some problems were left out past `siteAuditLimits.issues`. */
+  truncated: z.boolean(),
+  /** Pages with problems left out of `pages` once the limit was reached. */
+  pagesLeftOut: z.number().int(),
+});
+export type SiteAudit = z.infer<typeof siteAuditSchema>;
+
+/**
+ * The first pages and problems of an audit, in its order, the rest counted
+ * in `more` and `pagesLeftOut`: what an agent gets, so one tool call stays
+ * small. The counts still cover everything.
+ */
+export function siteAuditExcerpt(
+  audit: SiteAudit,
+  limits: { pages: number; issues: number; stale: number },
+): SiteAudit {
+  let room = limits.issues;
+  let leftOut = audit.pagesLeftOut;
+  let cut = false;
+  const pages: SiteAuditPage[] = [];
+  for (const page of audit.pages) {
+    const kept = page.issues.slice(0, Math.max(0, room));
+    if (!kept.length || pages.length >= limits.pages) {
+      leftOut++;
+      cut = true;
+      continue;
+    }
+    room -= kept.length;
+    if (kept.length < page.issues.length) cut = true;
+    pages.push({
+      ...page,
+      issues: kept,
+      more: page.more + page.issues.length - kept.length,
+    });
+  }
+  return {
+    ...audit,
+    pages,
+    stale: audit.stale.slice(0, limits.stale),
+    truncated: audit.truncated || cut,
+    pagesLeftOut: leftOut,
+  };
+}
+
+/** Problems to fix, the stale-content nudge aside. */
+export function siteAuditProblems(counts: SiteAuditCounts) {
+  return (
+    counts.links +
+    counts.alt +
+    counts.descriptions +
+    counts.speed +
+    counts.unreachable +
+    counts.unchecked
+  );
+}
+
+const counted = (count: number, one: string, many = `${one}s`) =>
+  `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+
+/** The counts as phrases, problems first: "3 broken links", "1 slow page". */
+export function siteAuditPhrases(counts: SiteAuditCounts) {
+  return [
+    counts.links && counted(counts.links, "broken link"),
+    counts.alt &&
+      counted(counts.alt, "image without alt text", "images without alt text"),
+    counts.descriptions &&
+      counted(counts.descriptions, "description to fix", "descriptions to fix"),
+    counts.speed && counted(counts.speed, "slow page"),
+    counts.unreachable &&
+      counted(
+        counts.unreachable,
+        "link that couldn't be reached",
+        "links that couldn't be reached",
+      ),
+    counts.unchecked &&
+      counted(
+        counts.unchecked,
+        "page that couldn't be checked",
+        "pages that couldn't be checked",
+      ),
+  ].filter((phrase): phrase is string => Boolean(phrase));
+}
+
+/**
+ * What a run says about the addresses on other sites it left unchecked:
+ * past the limit, or when its time ran short. Null when it checked them all.
+ */
+export function siteAuditSkippedText(summary: SiteAuditSummary) {
+  const skipped = summary.externalSkipped;
+  if (!skipped) return null;
+  const why =
+    summary.externalChecked >= siteAuditLimits.externalLinks
+      ? `a run checks the first ${siteAuditLimits.externalLinks.toLocaleString("en")}`
+      : "the run's time ran short";
+  return `${counted(skipped, "address", "addresses")} on other sites ${skipped === 1 ? "wasn't" : "weren't"} checked: ${why}.`;
+}
+
+/** One line: "3 broken links · 1 slow page · 2 pages to refresh · 42 pages checked". */
+export function siteAuditSummaryText(summary: SiteAuditSummary) {
+  const problems = siteAuditPhrases(summary.counts);
+  return [
+    ...(problems.length ? problems : ["All clear"]),
+    ...(summary.counts.stale
+      ? [counted(summary.counts.stale, "page to refresh", "pages to refresh")]
+      : []),
+    `${counted(summary.checked.pages, "page")} checked`,
+  ].join(" · ");
+}
+
+/** "4.6 s", "620 ms", "0.31": a 75th percentile as people read it. */
+export function vitalValueText(metric: VitalMetric, value: number) {
+  if (metric === "CLS") return value.toFixed(2);
+  if (metric === "INP" || value < 1000)
+    return `${Math.round(value).toLocaleString("en")} ms`;
+  return `${(value / 1000).toFixed(1)} s`;
+}
+
+/** A slow page's number as a sentence a person can act on. */
+export function slowMetricText(metric: VitalMetric, p75: number) {
+  const poor = vitalValueText(metric, vitalThresholds[metric].poor);
+  const value = vitalValueText(metric, p75);
+  switch (metric) {
+    case "LCP":
+      return `A quarter of visits wait ${value} or more for the main content (poor is over ${poor})`;
+    case "INP":
+      return `A quarter of visits wait ${value} or more for a tap or click to answer (poor is over ${poor})`;
+    case "CLS":
+      return `A quarter of visits see the page jump around by ${value} or more (poor is over ${poor})`;
+    default:
+      return `A quarter of visits wait ${value} or more for the server (poor is over ${poor})`;
+  }
+}
+
+/** How long ago, in words: "7 months", "1 year and 2 months". */
+export function ageText(days: number) {
+  if (days < 60) return counted(days, "day");
+  const months = Math.floor(days / 30.44);
+  if (months < 12) return counted(months, "month");
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return rest
+    ? `${counted(years, "year")} and ${counted(rest, "month")}`
+    : counted(years, "year");
+}
+
+/** An audit in progress: pages checked so far of all it will check. */
+export const siteAuditProgressSchema = z.object({
+  startedAt: z.string(),
+  checked: z.number().int(),
+  total: z.number().int(),
+  /** The admin who pressed Run now; null for the schedule. */
+  startedBy: z.string().nullable(),
+  trigger: z.enum(automationTriggers),
+  /** Once the pages are read: links to other sites checked of those to check. */
+  links: z
+    .object({ checked: z.number().int(), total: z.number().int() })
+    .optional(),
+});
+export type SiteAuditProgress = z.infer<typeof siteAuditProgressSchema>;
+
 /* The API ---------------------------------------------------------------- */
 
 export const automationRunSchema = z.object({
@@ -285,10 +670,15 @@ export const automationRunSchema = z.object({
   /** One line: "Visitors 1,240 (+12%) …" or "3 pages published". */
   summary: z.string(),
   channels: z.array(automationChannelResultSchema),
-  /** The report's numbers, or the publishes. */
+  /**
+   * The report's numbers, the publishes, or the audit's counts (its
+   * problems come from the latest-audit route) or why it couldn't finish.
+   */
   output: z.object({
     report: weeklyReportSchema.optional(),
     published: z.array(publishedItemSchema).optional(),
+    audit: siteAuditSummarySchema.optional(),
+    error: z.string().optional(),
   }),
   /** The admin who sent a test. */
   actorEmail: z.string().nullable(),
@@ -318,8 +708,10 @@ export const automationSchema = z.object({
   description: z.string(),
   trigger: z.enum(["schedule", "event"]),
   enabled: z.boolean(),
-  /** The weekly report's day and hour; null for event recipes. */
+  /** The weekly report's or the audit's day and hour; null for event recipes. */
   schedule: automationScheduleSchema.nullable(),
+  /** The site audit's stale-content nudge, in days; null for the others. */
+  staleDays: z.number().int().nullable(),
   channels: automationChannelsSchema,
   /** When a scheduled recipe goes next, while it's on. */
   nextRunAt: z.string().nullable(),
@@ -364,6 +756,13 @@ export const automationUpdateSchema = z
   .object({
     enabled: z.boolean().optional(),
     schedule: automationScheduleSchema.optional(),
+    /** The site audit only: pages not changed in this many days are listed. */
+    staleDays: z
+      .number()
+      .int()
+      .min(siteAuditLimits.staleDaysMin)
+      .max(siteAuditLimits.staleDaysMax)
+      .optional(),
     channels: z
       .object({
         email: automationChannelsSchema.shape.email.partial().optional(),
@@ -376,7 +775,27 @@ export const automationUpdateSchema = z
     (value) =>
       value.enabled !== undefined ||
       value.schedule !== undefined ||
+      value.staleDays !== undefined ||
       value.channels !== undefined,
     { message: "Nothing to change" },
   );
 export type AutomationUpdate = z.input<typeof automationUpdateSchema>;
+
+/**
+ * Admin → Automations' site audit: the latest audit that finished (with its
+ * run), the one in progress on any server, and the latest run's failure
+ * when it couldn't finish.
+ */
+export const siteAuditStateSchema = z.object({
+  audit: siteAuditSchema.nullable(),
+  run: automationRunSchema.nullable(),
+  running: siteAuditProgressSchema.nullable(),
+  failed: z.object({ at: z.string(), message: z.string() }).nullable(),
+});
+export type SiteAuditState = z.infer<typeof siteAuditStateSchema>;
+
+/** Run now's answer: the state, and whether an audit was already running. */
+export const siteAuditStartSchema = siteAuditStateSchema.extend({
+  alreadyRunning: z.boolean(),
+});
+export type SiteAuditStart = z.infer<typeof siteAuditStartSchema>;

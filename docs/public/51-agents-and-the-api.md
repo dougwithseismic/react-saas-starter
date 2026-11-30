@@ -2,7 +2,7 @@
 title: Agents and the API
 summary: How AI agents use the app through MCP and WebMCP tools scoped to who's signed in or their personal access token, how writes wait for approval, and where to find the API reference.
 section: Operate
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 Agents can use your app through tools instead of scraping pages. A remote agent, such as a coding agent or a desktop assistant, connects to the MCP endpoint at `/api/mcp`. A visitor's browser agent gets the same tools through WebMCP on every page. Both run the same code on the server, and each caller sees only the tools for who they are.
@@ -13,7 +13,7 @@ Agents can use your app through tools instead of scraping pages. A remote agent,
 | --- | --- |
 | Anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | Any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, and three tools that read your internal handbook |
+| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_audit`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, and three tools that read your internal handbook |
 
 Audiences nest: a signed-in user also gets the public tools, and an admin gets all of them. Viewers get the admin tools that read, never the ones that write.
 
@@ -31,6 +31,7 @@ Only admins can call tools that write, and each call that writes is recorded in 
 - **Translate pages.** `get_page_text` returns a page's text, field by field, in the default language and any translation so far. The agent writes the translation and `save_page_translation` saves it into the translation's draft. It never publishes; an admin reviews and publishes the translation in the editor.
 - **Write test variants.** `get_page_text` on the default language also returns each section's id and text. The agent writes up to four variants of a section, and `propose_section_test` saves them as a draft split test on that section. It never starts the test; an admin reviews and starts it.
 - **Edit your copy.** The agent rewrites any of a page's text and `propose_page_edit` sends it with a short note. Nothing on the page changes: the editor shows the suggestion as a diff, old text above new, and an admin accepts all of it, some fields, or none. Accepted text goes into the draft, to publish as usual. If the page changed since the agent read it, the editor says so and only accepts fields that still read as the agent saw them. Links stay as they are. Waiting edits are also listed at Admin → Agents.
+- **Fix what the site audit found.** `get_site_audit` reads the latest [site audit](/docs/automations): broken links, images without alt text, missing or long descriptions and slow pages, page by page, and the pages nobody has changed in a while. The agent reads each page with `get_page_text`, fixes the copy (typos too) and sends it with `propose_page_edit` for an admin to accept. The audit itself runs from Admin → Automations; the tool only reads it.
 - **Work your forms.** `list_forms` and `get_form` read the forms you've built, and `list_form_submissions` reads a form's answers, newest first, with where each came from, so an agent can summarise this week's leads or spot a pattern. `draft_form` drafts a new form, or a new version of one, from a template or from scratch. Nothing goes live until an admin publishes it in Admin → Forms.
 - **Write answers and articles.** `list_answers` shows what your answers library covers, which answers are stale and where the gaps are, and `get_answer` reads one. The agent researches and `draft_answer` saves a new answer, or a new version of one, as a draft; on a live answer the new version waits beside it, and visitors keep the live one until an admin publishes the revision. `draft_article` makes a long guide or blog post as a new unpublished page. Links may point only at your own pages or at the sources the agent lists, which the page shows. Nothing is published: the work is marked "Drafted by an agent" in Admin → Answers and Admin → Pages until someone edits or publishes it. Admin → Answers has a ready prompt for each stale answer and "Draft with an agent" for new ones.
 

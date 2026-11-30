@@ -26,6 +26,7 @@ import {
   pageVersionListSchema,
   pageVersionSchema,
   setupChecklistSchema,
+  siteAuditStateSchema,
   siteCodeSchema,
   siteConsentSchema,
   siteCountrySchema,
@@ -119,6 +120,21 @@ export const weeklyPreviewOptions = queryOptions({
       weeklyReportSchema,
       signal,
     ),
+});
+
+/**
+ * The site audit (PRD 82, part B): the latest findings, and while an audit
+ * runs, its progress, polled each second until it's done.
+ */
+export const siteAuditOptions = queryOptions({
+  queryKey: [...adminKey, "automations", "site-audit", "latest"],
+  queryFn: ({ signal }) =>
+    api(
+      "/api/admin/automations/site-audit/latest",
+      siteAuditStateSchema,
+      signal,
+    ),
+  refetchInterval: (query) => (query.state.data?.running ? 1000 : false),
 });
 
 /** Admin → Integrations (PRD 67): webhook endpoints, never their secrets. */

@@ -380,6 +380,7 @@ export function apiRoutes(
             answers,
             media,
             forms,
+            automations,
             siteAddresses,
             origin: env.APP_ORIGIN,
           },

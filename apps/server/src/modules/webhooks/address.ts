@@ -21,6 +21,11 @@ export type AddressPolicy = {
    * stay refused.
    */
   allowLocal?: boolean;
+  /**
+   * Also allow plain http on its standard port, for reading pages visitors
+   * can open (the site audit's link check). The address is checked the same.
+   */
+  allowHttp?: boolean;
   /** DNS, replaceable in tests. */
   lookup?: Lookup;
   /** The most DNS may take, in milliseconds (never more than 5 seconds). */
@@ -171,7 +176,10 @@ export async function resolveTarget(
     policy.allowLocal &&
       (isLocalhost(hostname) || (literal && loopbackAddress(hostname))),
   );
-  if (url.protocol === "http:" && !local)
+  const plainHttp = Boolean(
+    policy.allowHttp && url.protocol === "http:" && url.port === "",
+  );
+  if (url.protocol === "http:" && !local && !plainHttp)
     throw new WebhookAddressError("Use an https:// address");
   if (!local && !allowedPorts.has(url.port))
     throw new WebhookAddressError("Use the standard https port (443), or 8443");

@@ -1,5 +1,6 @@
 import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
 import {
+  effectiveStyle,
   isOverlaySlug,
   isPartSlug,
   localisedPath,
@@ -12,6 +13,7 @@ import {
   pageSchema,
   pageTranslationSchema,
   type SiteLanguageCode,
+  type Styles,
   siteLanguage,
   sitePartSlugs,
 } from "@repo/contracts";
@@ -793,11 +795,17 @@ function EditorChrome({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { actions, query, canUndo, canRedo, enabled } = useEditor(
+  // The block `?node=` names (the site audit's "Open in editor").
+  const focusNode = useSearch({
+    strict: false,
+    select: (search: { node?: string }) => search.node,
+  });
+  const { actions, query, canUndo, canRedo, enabled, focusDrawn } = useEditor(
     (state, q) => ({
       canUndo: q.history.canUndo(),
       canRedo: q.history.canRedo(),
       enabled: state.options.enabled,
+      focusDrawn: Boolean(focusNode && state.nodes[focusNode]?.dom),
     }),
   );
   const autosave = useAutosave(
@@ -815,6 +823,56 @@ function EditorChrome({
   const pages = useQuery({ ...pagesOptions, enabled: overlay });
   const [tab, setTab] = useState("layers");
   const [viewportId, setViewportId] = useState<ViewportId>("desktop");
+  // Opens at the `?node=` block once it's drawn: selected, on the first
+  // breakpoint that shows it and its parents, and scrolled into view.
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusNode || !focusDrawn || focused.current === focusNode) return;
+    focused.current = focusNode;
+    const shows = (breakpoint: ViewportId) => {
+      for (let id: string | null | undefined = focusNode; id; ) {
+        const node = query.node(id).get();
+        const style = node?.data.props.style as Styles | undefined;
+        if (effectiveStyle(style, breakpoint, "display") === "none")
+          return false;
+        id = node?.data.parent;
+      }
+      return true;
+    };
+    setViewportId(viewports.find((item) => shows(item.id))?.id ?? "desktop");
+    actions.selectNode(focusNode);
+    // Scrolled to once the canvas has taken the breakpoint's width and zoom:
+    // when the block's box holds still for a few frames (two seconds at most).
+    let last = "";
+    let still = 0;
+    let frames = 0;
+    const settle = () => {
+      const dom = query.node(focusNode).get()?.dom;
+      const box = dom?.getBoundingClientRect();
+      const at = box ? `${box.top} ${box.width} ${box.height}` : "";
+      still = box?.height && at === last ? still + 1 : 0;
+      last = at;
+      if (still < 3 && ++frames <= 120) {
+        requestAnimationFrame(settle);
+        return;
+      }
+      // Only the canvas scrolls (scrollIntoView would move the editor's
+      // frame too): a short block to its middle, a tall one from its top
+      // with its name tag in view.
+      let canvas = dom?.parentElement;
+      while (canvas && !/auto|scroll/.test(getComputedStyle(canvas).overflowY))
+        canvas = canvas.parentElement;
+      if (!canvas || !box) return;
+      const top =
+        box.top - canvas.getBoundingClientRect().top + canvas.scrollTop;
+      const room = canvas.clientHeight - box.height;
+      canvas.scrollTo({
+        top: room > canvas.clientHeight * 0.4 ? top - room / 2 : top - 40,
+        behavior: "smooth",
+      });
+    };
+    requestAnimationFrame(settle);
+  }, [focusNode, focusDrawn, query, actions]);
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const viewport =
     viewports.find((item) => item.id === viewportId) ?? viewports[0];

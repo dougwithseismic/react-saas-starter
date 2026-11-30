@@ -53,6 +53,8 @@ import {
   sectionLabel,
   sectionTestInputSchema,
   sectionTestInstructions,
+  siteAuditExcerpt,
+  siteAuditLimits,
   siteLanguage,
   sitePartSlugs,
   slugFromPath,
@@ -67,6 +69,7 @@ import type { Admin } from "../admin/service.js";
 import type { Affiliates } from "../affiliates/service.js";
 import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
+import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
@@ -103,6 +106,8 @@ export type AgentToolServices = {
   pageRules: PageRules;
   // The handbook in `docs/handbook`; its tools answer 503 without one.
   handbook?: Handbook;
+  // The site audit from Admin → Automations (PRD 82, part B): read-only.
+  automations?: Pick<Automations, "latestAudit">;
   // The answers library, which agents research and draft (PRD 59).
   answers: Answers;
   // The media library (PRD 75): agents find images and write alt text.
@@ -1398,6 +1403,39 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           },
           editor: `/admin/forms/${encodeURIComponent(form.id)}`,
           message: `Drafted "${form.name}" as a new form. Nothing is live until an admin publishes it in Admin → Forms and puts it on a page.`,
+        };
+      },
+    }),
+
+    // The site audit (PRD 82, part B): what an admin's last audit found, for
+    // proposing fixes with the page tools. The server calls no model.
+    defineTool({
+      name: "get_site_audit",
+      title: "Get the site audit",
+      description:
+        "Returns the latest site audit from Admin → Automations: when it ran, its counts (broken links on the site and to other sites, links to other sites that couldn't be reached, images without alt text, meta descriptions missing or too long, slow pages from real visitors, pages to refresh), its first problems grouped by page, most first (at most 25 pages and 150 problems; `more` and `pagesLeftOut` count the rest, and the counts cover everything) (each a plain sentence with the block's layer name and a few words of its text, the link or image address, and the page's editor path), and the published pages nobody has changed in staleDays. Read-only: it runs nothing; an admin runs the audit in Admin → Automations. Use it with get_page_text and propose_page_edit to propose fixes, a description or a link's label, and fix any typos you spot while reading the page; propose_page_edit changes text only, so name broken links and images for an admin to fix in the editor, and write alt text for library images with set_media_alt. A link to another site that couldn't be reached may be that site's bad day: name it for an admin to check rather than proposing to remove it. audit is null before the first audit; running is true while one runs.",
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        if (!services.automations)
+          throw new AgentToolFailure(
+            "TOOL_ERROR",
+            "Automations aren't loaded on this server",
+            503,
+          );
+        const state = await services.automations.latestAudit();
+        return {
+          // The first pages and problems; the counts cover everything.
+          audit: state.audit
+            ? siteAuditExcerpt(state.audit, {
+                pages: siteAuditLimits.agentPages,
+                issues: siteAuditLimits.agentIssues,
+                stale: siteAuditLimits.agentStale,
+              })
+            : null,
+          running: state.running !== null,
+          failed: state.failed,
         };
       },
     }),

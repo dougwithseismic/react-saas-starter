@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type AgentToolDescriptor, toEventGoal } from "@repo/contracts";
+import {
+  type AgentToolDescriptor,
+  type SiteAudit,
+  type SiteAuditPage,
+  siteAuditExcerpt,
+  siteAuditLimits,
+  toEventGoal,
+} from "@repo/contracts";
 import { z } from "zod";
 import {
   callResult,
@@ -124,6 +131,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_form",
     "list_form_submissions",
     "draft_form",
+    "get_site_audit",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -148,6 +156,135 @@ test("the starting tools are valid, and only the writers are off by default", ()
   assert.equal(names.includes("write_variants"), false);
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");
+});
+
+/** A site audit with `pages` pages of `issues` broken links each. */
+function bigAudit(pages: number, issues: number, pagesLeftOut = 0): SiteAudit {
+  const page = (n: number): SiteAuditPage => ({
+    kind: "page",
+    pageId: `page_${n}`,
+    language: null,
+    title: `Page ${n}`,
+    path: `/page-${n}`,
+    editPath: `/admin/pages/page_${n}/edit`,
+    issues: Array.from({ length: issues }, (_, i) => ({
+      kind: "broken-link" as const,
+      message: `The link to /gone-${i} goes nowhere`,
+      block: null,
+      target: `/gone-${i}`,
+    })),
+    more: 0,
+  });
+  return {
+    checkedAt: "2026-11-30T08:00:00.000Z",
+    staleDays: 180,
+    checked: { pages, links: pages * issues, images: 0 },
+    counts: {
+      links: pages * issues,
+      alt: 0,
+      descriptions: 0,
+      speed: 0,
+      unreachable: 0,
+      unchecked: 0,
+      stale: 40,
+    },
+    externalLinks: 0,
+    externalChecked: 0,
+    externalSkipped: 0,
+    pages: Array.from({ length: pages }, (_, n) => page(n)),
+    stale: Array.from({ length: 40 }, (_, n) => ({
+      pageId: `old_${n}`,
+      title: `Old ${n}`,
+      path: `/old-${n}`,
+      editPath: `/admin/pages/old_${n}/edit`,
+      changedAt: "2025-01-01T00:00:00.000Z",
+      days: 700,
+    })),
+    truncated: false,
+    pagesLeftOut,
+  };
+}
+
+test("an agent's excerpt of the site audit keeps the first pages and problems and counts the rest", () => {
+  const limits = {
+    pages: siteAuditLimits.agentPages,
+    issues: siteAuditLimits.agentIssues,
+    stale: siteAuditLimits.agentStale,
+  };
+  // Too many pages: the first 25, the others counted.
+  const wide = siteAuditExcerpt(bigAudit(30, 4, 2), limits);
+  assert.equal(wide.pages.length, 25);
+  assert.equal(wide.pagesLeftOut, 2 + 5);
+  assert.equal(wide.truncated, true);
+  assert.equal(wide.stale.length, 25);
+  assert.equal(wide.counts.links, 120, "the counts cover everything");
+  // Too many problems: the page that crosses the line keeps what fits.
+  const deep = siteAuditExcerpt(bigAudit(10, 20), limits);
+  assert.deepEqual(
+    deep.pages.map((page) => [page.issues.length, page.more]),
+    [...Array.from({ length: 7 }, () => [20, 0]), [10, 10]],
+  );
+  assert.equal(deep.pagesLeftOut, 2);
+  assert.equal(deep.truncated, true);
+  // A small audit comes back whole.
+  const small = bigAudit(3, 2);
+  small.stale = small.stale.slice(0, 2);
+  assert.deepEqual(siteAuditExcerpt(small, limits), small);
+});
+
+test("agents read the latest site audit; it runs nothing and calls no model", async () => {
+  const audit = bigAudit(30, 4);
+  let reads = 0;
+  const registry = createRegistry(
+    startingTools({
+      automations: {
+        latestAudit: async () => {
+          reads++;
+          return {
+            audit,
+            run: null,
+            running: {
+              startedAt: "",
+              checked: 1,
+              total: 4,
+              startedBy: null,
+              trigger: "schedule",
+            },
+            failed: null,
+          };
+        },
+      },
+    } as unknown as AgentToolServices),
+  );
+  const tool = registry.get("get_site_audit");
+  assert.ok(tool);
+  assert.equal(tool.audience, "admin");
+  assert.equal(tool.annotations.readOnlyHint, true);
+  assert.match(tool.description, /get_page_text/);
+  assert.match(tool.description, /propose_page_edit/);
+  assert.match(tool.description, /typos/);
+  const context = {
+    session: { user: { id: "admin-1" } },
+    headers: new Headers(),
+  } as never;
+  // At most 25 pages: an agent's context isn't the whole site.
+  assert.deepEqual(await tool.handler(tool.input.parse({}), context), {
+    audit: siteAuditExcerpt(audit, {
+      pages: siteAuditLimits.agentPages,
+      issues: siteAuditLimits.agentIssues,
+      stale: siteAuditLimits.agentStale,
+    }),
+    running: true,
+    failed: null,
+  });
+  assert.match(tool.description, /at most 25 pages and 150 problems/);
+  assert.equal(reads, 1);
+  // Without automations on the server, it says so.
+  const bare = createRegistry(startingTools({} as AgentToolServices));
+  await assert.rejects(
+    bare.get("get_site_audit")?.handler({}, context) ?? Promise.resolve(),
+    /Automations aren't loaded/,
+  );
 });
 
 test("agents translate pages through two tools; the server calls no model", async () => {

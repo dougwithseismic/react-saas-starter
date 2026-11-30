@@ -1,0 +1,2 @@
+ALTER TABLE "automations" ADD COLUMN "options" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "automation_runs_running_idx" ON "automation_runs" USING btree ("recipe") WHERE status = 'running';

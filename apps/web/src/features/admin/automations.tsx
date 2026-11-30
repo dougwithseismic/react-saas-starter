@@ -1,9 +1,10 @@
 /*
- * Admin → Automations (PRD 82, part A): ready-made recipes (the weekly
- * report and the publish notification), each sent to the channels an admin
- * picks: email to chosen admins, the Slack channel from Admin → Alerts, and
- * one endpoint from Admin → Integrations. Every run is logged with what each
- * channel did. The open recipe is in the URL.
+ * Admin → Automations (PRD 82): ready-made recipes (the weekly report and
+ * the publish notification from part A, the site audit from part B), each
+ * sent to the channels an admin picks: email to chosen admins, the Slack
+ * channel from Admin → Alerts, and one endpoint from Admin → Integrations.
+ * Every run is logged with what each channel did. The open recipe is in the
+ * URL, and so is the audit's filter.
  */
 import {
   type Automation,
@@ -22,6 +23,9 @@ import {
   formatChange,
   isReadOnly,
   publishedName,
+  siteAuditSummaryText,
+  staleDayChoices,
+  staleDaysText,
   type WeeklyReport,
   weekdayNames,
 } from "@repo/contracts";
@@ -50,6 +54,7 @@ import {
   History,
   Mail,
   Megaphone,
+  ScanSearch,
   Send,
   Webhook,
 } from "lucide-react";
@@ -64,10 +69,12 @@ import {
   automationsOptions,
   weeklyPreviewOptions,
 } from "./queries";
+import { SiteAuditCard } from "./site-audit";
 
 const recipeIcons: Record<AutomationRecipe, typeof CalendarClock> = {
   "weekly-report": CalendarClock,
   "publish-notification": Megaphone,
+  "site-audit": ScanSearch,
 };
 const channelIcons = { email: Mail, slack: Hash, webhook: Webhook } as const;
 
@@ -193,6 +200,10 @@ function useUpdate(recipe: AutomationRecipe) {
                     entry.schedule && change.schedule
                       ? change.schedule
                       : entry.schedule,
+                  staleDays:
+                    entry.staleDays !== null && change.staleDays !== undefined
+                      ? change.staleDays
+                      : entry.staleDays,
                   channels: {
                     email: {
                       ...entry.channels.email,
@@ -292,8 +303,8 @@ function RecipeRow({
         trailing={
           <>
             {last && (
-              <Badge variant={runBadges[last.status].variant}>
-                {runBadges[last.status].label}
+              <Badge variant={runBadge(last).variant}>
+                {runBadge(last).label}
               </Badge>
             )}
             <Switch
@@ -366,13 +377,64 @@ function Schedule({
           local,
           automation.enabled && automation.nextRunAt
             ? `Next: ${utcDateText(automation.nextRunAt)}.`
-            : "Once it's on, the first report goes at the next time you pick.",
+            : automation.id === "site-audit"
+              ? "Once it's on, the first audit runs at the next time you pick."
+              : "Once it's on, the first report goes at the next time you pick.",
         ]
           .filter(Boolean)
           .join(" ")}{" "}
-        It covers the last 7 whole days (UTC) against the 7 before.
+        {automation.id === "site-audit"
+          ? "Each audit checks the live site as it is then."
+          : "It covers the last 7 whole days (UTC) against the 7 before."}
       </p>
     </fieldset>
+  );
+}
+
+/** The stale-content nudge: how long unchanged before a page is listed. */
+function StaleDays({
+  automation,
+  readOnly,
+}: {
+  automation: Automation;
+  readOnly: boolean;
+}) {
+  const update = useUpdate(automation.id);
+  const id = useId();
+  const days = automation.staleDays;
+  if (days === null) return null;
+  // A value saved through the API that isn't one of the choices still shows.
+  const choices = [...new Set([...staleDayChoices, days])].sort(
+    (a, b) => a - b,
+  );
+  return (
+    <div className="grid gap-2">
+      <label htmlFor={id} className="font-[550] text-foreground">
+        Pages to refresh
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-(--fr-text-muted)">Unchanged for</span>
+        <select
+          id={id}
+          className="w-auto min-w-44"
+          value={days}
+          disabled={readOnly}
+          onChange={(event) =>
+            update.mutate({ staleDays: Number(event.target.value) })
+          }
+        >
+          {choices.map((choice) => (
+            <option key={choice} value={choice}>
+              {staleDaysText(choice)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="text-(--fr-text-muted) leading-[1.6]">
+        Each audit lists the published pages nobody has changed in that long, so
+        prices, dates and screenshots get a second look.
+      </p>
+    </div>
   );
 }
 
@@ -677,12 +739,16 @@ function RecipeSettings({
     <SettingsCard title={automation.label} description={automation.description}>
       <div className="grid gap-5">
         <Schedule automation={automation} readOnly={readOnly} />
+        <StaleDays automation={automation} readOnly={readOnly} />
         <Channels
           automation={automation}
           options={options}
           readOnly={readOnly}
         />
-        {!readOnly && <TestSend automation={automation} />}
+        {/* The audit's Run now, with its findings, stands in for a test. */}
+        {!readOnly && automation.id !== "site-audit" && (
+          <TestSend automation={automation} />
+        )}
       </div>
     </SettingsCard>
   );
@@ -813,14 +879,25 @@ function Preview() {
 const triggerText = (run: AutomationRun) =>
   run.trigger === "test"
     ? `Test${run.actorEmail ? ` by ${run.actorEmail}` : ""}`
-    : run.trigger === "schedule"
-      ? "Scheduled"
-      : "On publish";
+    : run.trigger === "manual"
+      ? `Run now${run.actorEmail ? ` by ${run.actorEmail}` : ""}`
+      : run.trigger === "schedule"
+        ? "Scheduled"
+        : "On publish";
+
+/** An audit that ran with no channel on was still a run: it says so plainly. */
+function runBadge(run: AutomationRun) {
+  if (run.output.error)
+    return { label: "Stopped", variant: "destructive" } as const;
+  if (run.output.audit && run.status === "skipped")
+    return { label: "Not sent", variant: "neutral" } as const;
+  return runBadges[run.status];
+}
 
 function RunRow({ run }: { run: AutomationRun }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const badge = runBadges[run.status];
+  const badge = runBadge(run);
   return (
     <li className="grid gap-2 border-(--fr-card-border) border-b py-2.5 first:pt-0.5 last:border-b-0 last:pb-0.5">
       <button
@@ -856,7 +933,17 @@ function RunRow({ run }: { run: AutomationRun }) {
       </button>
       {open && (
         <div id={id} className="grid gap-3 rounded-lg bg-(--fr-input)/60 p-3">
-          <ChannelResults results={run.channels} />
+          {run.output.error ? (
+            <p className="text-destructive">{run.output.error}</p>
+          ) : (
+            <ChannelResults results={run.channels} />
+          )}
+          {run.output.audit && (
+            <p className="text-(--fr-text-muted) leading-[1.5]">
+              {siteAuditSummaryText(run.output.audit)}.{" "}
+              {staleDaysText(run.output.audit.staleDays)} for pages to refresh.
+            </p>
+          )}
           {run.output.report && <ReportFigures report={run.output.report} />}
           {run.output.published && (
             <ul aria-label="Published" className="grid gap-1">
@@ -906,7 +993,9 @@ function RunLog({ recipe }: { recipe: AutomationRecipe }) {
           <p className="max-w-[44ch] text-(--fr-text-muted) leading-[1.6]">
             {recipe === "weekly-report"
               ? "Each report shows here when it goes, and so does every test."
-              : "Each publish notice shows here when it goes, and so does every test."}
+              : recipe === "site-audit"
+                ? "Each audit shows here when it runs, on its schedule or from Run now."
+                : "Each publish notice shows here when it goes, and so does every test."}
           </p>
         </div>
       ) : (
@@ -954,7 +1043,7 @@ export default function AdminAutomationsPage() {
     <div className="flex-1 overflow-y-auto">
       <SettingsPage
         title="Automations"
-        description="A weekly report of how the site did, and a note when someone publishes, sent by email, to Slack or to a webhook. Each is off until you turn it on, and every run is logged."
+        description="A weekly report of how the site did, a note when someone publishes, and a site audit that finds broken links and missing alt text, sent by email, to Slack or to a webhook. Each is off until you turn it on, and every run is logged."
       >
         {automations.isPending ? (
           <Loading />
@@ -986,6 +1075,16 @@ export default function AdminAutomationsPage() {
                   readOnly={readOnly}
                 />
                 {open.id === "weekly-report" && <Preview />}
+                {open.id === "site-audit" && (
+                  <SiteAuditCard
+                    readOnly={readOnly}
+                    channelsOn={
+                      open.channels.email.on ||
+                      open.channels.slack.on ||
+                      open.channels.webhook.on
+                    }
+                  />
+                )}
                 <RunLog key={`${open.id}-runs`} recipe={open.id} />
               </>
             )}
