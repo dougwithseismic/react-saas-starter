@@ -48,6 +48,10 @@ export const auditActions = {
   "page.unpublished": "Unpublished a page",
   "page.deleted": "Deleted a page",
   "page.import_redirected": "Redirected an imported page's old address",
+  // Folders and many pages at once (PRD 80, part G).
+  "page.moved": "Moved pages to new addresses",
+  "page.bulk_changed": "Changed several pages at once",
+  "page.duplicated": "Duplicated a page",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
   // Custom code and redirects (PRD 80).

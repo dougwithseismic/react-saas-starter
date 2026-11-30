@@ -1,23 +1,38 @@
 import {
+  inFolder,
+  type PageBulk,
+  type PageBulkAction,
+  type PageBulkResult,
   type PageSummary,
+  pageBatchLimit,
+  pageBulkResultSchema,
   pageCreateSchema,
+  pageHasAddress,
+  pageName,
   pagePath,
   pageSchema,
+  pageSummarySchema,
   sitePartSlugs,
   templateInstallSchema,
 } from "@repo/contracts";
 import {
   Badge,
   Button,
+  Checkbox,
   ConfirmAction,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
-  DialogTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Feedback,
   Field,
+  FloatingToolbar,
   Input,
   PanelSection,
   Table,
@@ -26,22 +41,54 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ExternalLink, LockKeyhole, Pencil, Plus } from "lucide-react";
-import { useState } from "react";
+import {
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  FileText,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  LockKeyhole,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { formatDate } from "../billing/copy";
 import { PageAudiences } from "../experiments/audience-rules";
+import { count, plural } from "../experiments/queries";
 import {
   ImportedBadge,
   ImportedFrom,
   ImportWithAgentDialog,
 } from "./import-site";
-import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
+import {
+  ClickableRow,
+  EmptyRow,
+  Fact,
+  Inspector,
+  ListToolbar,
+  SelectableRow,
+  tickState,
+  withIds,
+} from "./list";
+import {
+  MovePagesDialog,
+  type PageRow,
+  pageFolders,
+  pageRows,
+  RenameFolderDialog,
+} from "./page-folders";
 import { PageTranslations } from "./page-translations";
 import { adminKey, pageRulesOptions, pagesKey, pagesOptions } from "./queries";
 
@@ -85,12 +132,19 @@ export function PageStatus({ page }: { page: PageSummary }) {
   );
 }
 
-function NewPageDialog() {
+/** A new draft page; in `folder` when it's started from one. */
+function NewPageDialog({
+  folder,
+  onClose,
+}: {
+  folder: string;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const prefix = folder ? `${folder}/` : "";
   const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
+  const [slug, setSlug] = useState(prefix);
   const [slugEdited, setSlugEdited] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
@@ -98,7 +152,7 @@ function NewPageDialog() {
       post("/api/admin/pages", pageSchema, input),
     onSuccess: (page) => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
-      setOpen(false);
+      onClose();
       void navigate({
         to: "/admin/pages/$pageId/edit",
         params: { pageId: page.id },
@@ -106,25 +160,7 @@ function NewPageDialog() {
     },
   });
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setTitle("");
-          setSlug("");
-          setSlugEdited(false);
-          setError(null);
-          create.reset();
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button>
-          <Plus />
-          New page
-        </Button>
-      </DialogTrigger>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <form
           className="grid gap-4"
@@ -140,7 +176,9 @@ function NewPageDialog() {
           }}
         >
           <div className="grid gap-1">
-            <DialogTitle>New page</DialogTitle>
+            <DialogTitle>
+              {folder ? `New page in ${pagePath(folder)}/` : "New page"}
+            </DialogTitle>
             <DialogDescription>
               It starts as a draft. Visitors see it once you publish.
             </DialogDescription>
@@ -151,11 +189,16 @@ function NewPageDialog() {
               value={title}
               onChange={(event) => {
                 setTitle(event.target.value);
-                if (!slugEdited) setSlug(slugify(event.target.value));
+                if (!slugEdited) setSlug(prefix + slugify(event.target.value));
               }}
             />
           </Field>
-          <Field label="Address" hint={pagePath(slug || "your-page")}>
+          <Field
+            label="Address"
+            hint={pagePath(
+              !slug || slug.endsWith("/") ? `${slug}your-page` : slug,
+            )}
+          >
             <Input
               value={slug}
               onChange={(event) => {
@@ -166,7 +209,7 @@ function NewPageDialog() {
           </Field>
           <Feedback error={error ?? create.error?.message} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
+            <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={create.isPending}>
@@ -193,17 +236,36 @@ function PageAudiencesSection({ pageId }: { pageId: string }) {
 function PageInspector({
   page,
   onClose,
+  onMove,
+  onDuplicated,
 }: {
   page: PageSummary;
   onClose: () => void;
+  onMove: () => void;
+  onDuplicated: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
   const path = `/api/admin/pages/${encodeURIComponent(page.id)}`;
   const done = () => void queryClient.invalidateQueries({ queryKey: adminKey });
+  const addressed = pageHasAddress(page.slug);
   const publish = useMutation({
     mutationFn: (action: "publish" | "unpublish") =>
       post(`${path}/${action}`, pageSchema),
     onSuccess: done,
+  });
+  const duplicate = useMutation({
+    mutationFn: () => post(`${path}/duplicate`, pageSchema),
+    onSuccess: (copy) => {
+      // In the list at once, so it opens without waiting for the refetch.
+      queryClient.setQueryData(
+        pagesOptions.queryKey,
+        (list) =>
+          list && { pages: [...list.pages, pageSummarySchema.parse(copy)] },
+      );
+      done();
+      toast.success(`Duplicated as ${pagePath(copy.slug)}`);
+      onDuplicated(copy.id);
+    },
   });
   const destroy = useMutation({
     mutationFn: () => remove(path),
@@ -282,6 +344,22 @@ function PageInspector({
               Publish
             </Button>
           )}
+          {addressed && (
+            <>
+              <Button
+                variant="secondary"
+                disabled={duplicate.isPending}
+                onClick={() => duplicate.mutate()}
+              >
+                <Copy />
+                Duplicate
+              </Button>
+              <Button variant="secondary" onClick={onMove}>
+                <FolderInput />
+                Move to folder
+              </Button>
+            </>
+          )}
           <ConfirmAction
             title={`Delete "${page.title}"?`}
             description="The page and its draft are removed. Visitors get a not found page."
@@ -291,7 +369,13 @@ function PageInspector({
           >
             Delete
           </ConfirmAction>
-          <Feedback error={publish.error?.message ?? destroy.error?.message} />
+          <Feedback
+            error={
+              publish.error?.message ??
+              duplicate.error?.message ??
+              destroy.error?.message
+            }
+          />
         </div>
       </PanelSection>
     </Inspector>
@@ -331,22 +415,134 @@ function InstallTemplate() {
   );
 }
 
+const bulkDone: Record<PageBulkAction, string> = {
+  publish: "published",
+  unpublish: "unpublished",
+  delete: "deleted",
+};
+
+/**
+ * The tick box cell of a row. A click anywhere in it ticks, without
+ * opening the page; shift-click ticks every page between this and the last.
+ * Without `onTick` the cell is empty.
+ */
+function TickCell({
+  label,
+  checked,
+  onTick,
+}: {
+  label: string;
+  checked: boolean | "indeterminate";
+  onTick?: (range: boolean) => void;
+}) {
+  return (
+    <TableCell
+      className="w-9 pr-0"
+      data-row-control={onTick ? "" : undefined}
+      onClick={(event) => onTick?.(event.shiftKey)}
+    >
+      {onTick && (
+        // The cell does the ticking, so clicks on the box and around it agree.
+        <Checkbox
+          checked={checked}
+          aria-label={label}
+          onClick={(event) => event.preventDefault()}
+        />
+      )}
+    </TableCell>
+  );
+}
+
+const indent = (depth: number) => ({ paddingInlineStart: depth * 18 });
+
 export default function AdminPagesPage() {
   const search = useSearch({ from: "/admin/pages" });
   const navigate = useNavigate({ from: "/admin/pages" });
+  const queryClient = useQueryClient();
   const list = useQuery(pagesOptions);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [creating, setCreating] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [moving, setMoving] = useState<PageSummary[] | null>(null);
+  const anchor = useRef<string | null>(null);
+  const all = list.data?.pages ?? [];
   const term = search.q?.toLowerCase() ?? "";
-  const pages =
-    list.data?.pages.filter(
-      (page) =>
-        !term ||
-        page.title.toLowerCase().includes(term) ||
-        page.slug.includes(term),
-    ) ?? [];
-  const selected = list.data?.pages.find((page) => page.id === search.selected);
+  const matching = term
+    ? all.filter(
+        (page) =>
+          page.title.toLowerCase().includes(term) || page.slug.includes(term),
+      )
+    : all;
+  // Searching lists the pages that match by their full address, no folders.
+  const rows: PageRow[] = term
+    ? matching.map((page) => ({ kind: "page", page, depth: 0 }))
+    : pageRows(all, closed);
+  const nested = rows.some((row) => row.kind === "folder");
+  const tickable = matching.filter((page) => pageHasAddress(page.slug));
+  const chosen = all.filter((page) => ticked.has(page.id));
+  const shownTicked = tickable.filter((page) => ticked.has(page.id)).length;
+  const order = rows.flatMap((row) =>
+    row.kind === "page" && pageHasAddress(row.page.slug) ? [row.page.id] : [],
+  );
+  const selected = all.find((page) => page.id === search.selected);
+  const select = (id: string | undefined) =>
+    void navigate({ search: (prev) => ({ ...prev, selected: id }) });
+  const tick = (ids: string[], on: boolean) =>
+    setTicked((current) => withIds(current, ids, on));
+  const tickPage = (id: string, range: boolean) => {
+    const on = !ticked.has(id);
+    const from = anchor.current ? order.indexOf(anchor.current) : -1;
+    const to = order.indexOf(id);
+    anchor.current = id;
+    tick(
+      range && from !== -1 && to !== -1
+        ? order.slice(Math.min(from, to), Math.max(from, to) + 1)
+        : [id],
+      on,
+    );
+  };
+  const toggle = (folder: string, open?: boolean) =>
+    setClosed((current) =>
+      withIds(current, [folder], !(open ?? current.has(folder))),
+    );
+  const bulk = useMutation({
+    // In batches the server takes, each page on its own either way.
+    mutationFn: async ({ ids, action }: PageBulk) => {
+      const result: PageBulkResult = { done: [], failed: [] };
+      for (let at = 0; at < ids.length; at += pageBatchLimit) {
+        const part = await post("/api/admin/pages/bulk", pageBulkResultSchema, {
+          ids: ids.slice(at, at + pageBatchLimit),
+          action,
+        });
+        result.done.push(...part.done);
+        result.failed.push(...part.failed);
+      }
+      return result;
+    },
+    onSuccess: ({ done, failed }, { action }) => {
+      if (action === "delete") {
+        for (const id of done)
+          queryClient.removeQueries({ queryKey: [...pagesKey, id] });
+        if (search.selected && done.includes(search.selected))
+          select(undefined);
+      }
+      void queryClient.invalidateQueries({ queryKey: adminKey });
+      setTicked(new Set(failed.map((item) => item.id)));
+      const verb = bulkDone[action];
+      if (done.length) toast.success(`${plural(done.length, "page")} ${verb}`);
+      if (failed[0])
+        toast.error(
+          `${plural(failed.length, "page")} not ${verb}: ${failed[0].message}`,
+        );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const act = (action: PageBulkAction) =>
+    bulk.mutate({ ids: chosen.map((page) => page.id), action });
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <ListToolbar
           title="Pages"
           total={list.data?.pages.length}
@@ -359,9 +555,17 @@ export default function AdminPagesPage() {
         >
           <InstallTemplate />
           <ImportWithAgentDialog />
-          <NewPageDialog />
+          <Button onClick={() => setCreating("")}>
+            <Plus />
+            New page
+          </Button>
         </ListToolbar>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div
+          className={cn(
+            "min-h-0 flex-1 overflow-auto",
+            chosen.length > 0 && "pb-16",
+          )}
+        >
           {list.isError ? (
             <div className="p-5">
               <QueryError error={list.error} retry={() => list.refetch()} />
@@ -370,6 +574,19 @@ export default function AdminPagesPage() {
             <Table>
               <TableHeader data-tour="pages-list">
                 <TableRow>
+                  <TickCell
+                    label="Select every page shown"
+                    checked={tickState(shownTicked, tickable.length)}
+                    onTick={
+                      tickable.length
+                        ? () =>
+                            tick(
+                              tickable.map((page) => page.id),
+                              shownTicked < tickable.length,
+                            )
+                        : undefined
+                    }
+                  />
                   <TableHead>Title</TableHead>
                   <TableHead>Address</TableHead>
                   <TableHead>Status</TableHead>
@@ -377,8 +594,8 @@ export default function AdminPagesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.data && pages.length === 0 && (
-                  <EmptyRow columns={4}>
+                {list.data && rows.length === 0 && (
+                  <EmptyRow columns={5}>
                     {term ? (
                       "No pages match."
                     ) : (
@@ -390,54 +607,276 @@ export default function AdminPagesPage() {
                     )}
                   </EmptyRow>
                 )}
-                {pages.map((page) => (
-                  <SelectableRow
-                    key={page.id}
-                    selected={search.selected === page.id}
-                    onSelect={() =>
-                      void navigate({
-                        search: (prev) => ({ ...prev, selected: page.id }),
-                      })
-                    }
-                    onDoubleClick={() =>
-                      void navigate({
-                        to: "/admin/pages/$pageId/edit",
-                        params: { pageId: page.id },
-                      })
-                    }
-                  >
-                    <TableCell>{page.title}</TableCell>
-                    <TableCell>
-                      {sitePartSlugs.includes(page.slug) ? (
-                        <Badge variant="component">Shared</Badge>
-                      ) : (
-                        pagePath(page.slug)
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <PageStatus page={page} />
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {formatDate(page.updatedAt)}
-                    </TableCell>
-                  </SelectableRow>
-                ))}
+                {rows.map((row) => {
+                  if (row.kind === "folder")
+                    return (
+                      <FolderRow
+                        key={`folder:${row.path}`}
+                        row={row}
+                        ticked={ticked}
+                        onTick={tick}
+                        onToggle={(open) => toggle(row.path, open)}
+                        onNewPage={() => setCreating(row.path)}
+                        onRename={() => setRenaming(row.path)}
+                      />
+                    );
+                  const { page } = row;
+                  const addressed = pageHasAddress(page.slug);
+                  return (
+                    <SelectableRow
+                      key={page.id}
+                      selected={search.selected === page.id}
+                      onSelect={() => select(page.id)}
+                      onDoubleClick={() =>
+                        void navigate({
+                          to: "/admin/pages/$pageId/edit",
+                          params: { pageId: page.id },
+                        })
+                      }
+                    >
+                      <TickCell
+                        label={`Select ${page.title}`}
+                        checked={ticked.has(page.id)}
+                        onTick={
+                          addressed
+                            ? (range) => tickPage(page.id, range)
+                            : undefined
+                        }
+                      />
+                      <TableCell>
+                        <span
+                          className="flex items-center gap-1.5"
+                          style={indent(row.depth)}
+                        >
+                          {nested && (
+                            <>
+                              <span aria-hidden="true" className="w-3.5" />
+                              <FileText
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-(--fr-text-muted)"
+                              />
+                            </>
+                          )}
+                          <span className="truncate">{page.title}</span>
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        {sitePartSlugs.includes(page.slug) ? (
+                          <Badge variant="component">Shared</Badge>
+                        ) : (
+                          pagePath(page.slug)
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <PageStatus page={page} />
+                      </TableCell>
+                      <TableCell className="max-md:hidden">
+                        {formatDate(page.updatedAt)}
+                      </TableCell>
+                    </SelectableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
         </div>
+        {chosen.length > 0 && (
+          <FloatingToolbar
+            aria-label="Selected pages"
+            className="bottom-4 max-w-[calc(100%-1.5rem)] gap-1.5 overflow-x-auto whitespace-nowrap rounded-lg bg-menu p-1.5 pl-3 shadow-menu"
+          >
+            <span className="mr-1 font-[550]">
+              {count(chosen.length)}
+              <span className="max-sm:sr-only"> selected</span>
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={bulk.isPending}
+              onClick={() => act("publish")}
+            >
+              Publish
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={bulk.isPending}
+              onClick={() => act("unpublish")}
+            >
+              Unpublish
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={bulk.isPending}
+              onClick={() => setMoving(chosen)}
+            >
+              <FolderInput className="size-3.5" />
+              Move<span className="max-sm:sr-only"> to folder</span>
+            </Button>
+            <ConfirmAction
+              size="sm"
+              title={`Delete ${plural(chosen.length, "page")}?`}
+              description="The pages and their drafts are removed. Visitors get a not found page at their addresses."
+              confirmLabel="Delete"
+              disabled={bulk.isPending}
+              onConfirm={() => act("delete")}
+            >
+              <Trash2 className="size-3.5" />
+              <span className="max-sm:sr-only">Delete</span>
+            </ConfirmAction>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Clear selection"
+              onClick={() => setTicked(new Set())}
+            >
+              <X />
+            </Button>
+          </FloatingToolbar>
+        )}
       </div>
       {selected && (
         <PageInspector
           key={selected.id}
           page={selected}
-          onClose={() =>
-            void navigate({
-              search: (prev) => ({ ...prev, selected: undefined }),
-            })
-          }
+          onClose={() => select(undefined)}
+          onMove={() => setMoving([selected])}
+          onDuplicated={select}
+        />
+      )}
+      {creating !== null && (
+        <NewPageDialog folder={creating} onClose={() => setCreating(null)} />
+      )}
+      {renaming !== null && (
+        <RenameFolderDialog
+          folder={renaming}
+          pages={all.filter(
+            (page) =>
+              pageHasAddress(page.slug) && inFolder(page.slug, renaming),
+          )}
+          onClose={() => setRenaming(null)}
+        />
+      )}
+      {moving && (
+        <MovePagesDialog
+          pages={moving}
+          folders={pageFolders(all)}
+          onClose={() => setMoving(null)}
+          onMoved={() => setTicked(new Set())}
         />
       )}
     </div>
+  );
+}
+
+/** A folder: a click, Enter or Space opens or closes it, as do the arrow keys. */
+function FolderRow({
+  row,
+  ticked,
+  onTick,
+  onToggle,
+  onNewPage,
+  onRename,
+}: {
+  row: Extract<PageRow, { kind: "folder" }>;
+  ticked: ReadonlySet<string>;
+  onTick: (ids: string[], on: boolean) => void;
+  onToggle: (open?: boolean) => void;
+  onNewPage: () => void;
+  onRename: () => void;
+}) {
+  const inside = row.pages.filter((page) => ticked.has(page.id)).length;
+  const published = row.pages.filter(
+    (page) => page.status === "published",
+  ).length;
+  const Icon = row.open ? FolderOpen : Folder;
+  return (
+    <ClickableRow
+      aria-expanded={row.open}
+      onActivate={() => onToggle()}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight") onToggle(true);
+        else if (event.key === "ArrowLeft") onToggle(false);
+      }}
+    >
+      <TickCell
+        label={`Select every page in ${pagePath(row.path)}/`}
+        checked={tickState(inside, row.pages.length)}
+        onTick={() =>
+          onTick(
+            row.pages.map((page) => page.id),
+            inside < row.pages.length,
+          )
+        }
+      />
+      <TableCell>
+        <span className="flex items-center gap-1.5" style={indent(row.depth)}>
+          <ChevronRight
+            aria-hidden="true"
+            className={cn(
+              "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+              row.open && "rotate-90",
+            )}
+          />
+          <Icon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-(--fr-text-muted)"
+          />
+          <span className="truncate font-[550]">{pageName(row.path)}</span>
+          <Badge variant="count">{count(row.pages.length)}</Badge>
+          <FolderMenu
+            folder={row.path}
+            onNewPage={onNewPage}
+            onRename={onRename}
+          />
+        </span>
+      </TableCell>
+      <TableCell className="text-(--fr-text-muted)">
+        {pagePath(row.path)}/
+      </TableCell>
+      <TableCell className="text-(--fr-text-muted)">
+        {published === row.pages.length
+          ? "All published"
+          : `${count(published)} of ${count(row.pages.length)} published`}
+      </TableCell>
+      <TableCell className="max-md:hidden" />
+    </ClickableRow>
+  );
+}
+
+/** A folder's own actions: a page started in it, or a new name. */
+function FolderMenu({
+  folder,
+  onNewPage,
+  onRename,
+}: {
+  folder: string;
+  onNewPage: () => void;
+  onRename: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={`${pagePath(folder)}/ actions`}
+          className="ml-auto shrink-0"
+        >
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onNewPage}>
+          <Plus />
+          New page here
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onRename}>
+          <Pencil />
+          Rename folder
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -62,6 +62,43 @@ test("every word must match, and the title counts most", () => {
   assert.deepEqual(searchDocs(docs, "ri"), []);
 });
 
+test("a list of entries ranks below the page it's named for", () => {
+  const index = [
+    indexEntry({
+      path: "/topics/pricing",
+      title: "Pricing",
+      description: "Every answer about pricing and plans.",
+      kind: "answers",
+      hub: true,
+    }),
+    ...docs.slice(0, 1),
+  ];
+  assert.deepEqual(
+    searchDocs(index, "pricing").map((result) => result.path),
+    ["/pricing", "/topics/pricing"],
+  );
+  // A list named for the word still beats an entry that only mentions it.
+  const answers = [
+    indexEntry({
+      path: "/answers",
+      title: "Answers",
+      description: "Answers to the questions people ask.",
+      kind: "answers",
+      hub: true,
+    }),
+    indexEntry({
+      path: "/answers/sources",
+      title: "Where do your answers come from?",
+      description: "",
+      kind: "answers",
+    }),
+  ];
+  assert.deepEqual(
+    searchDocs(answers, "answers").map((result) => result.path),
+    ["/answers", "/answers/sources"],
+  );
+});
+
 test("accents and case don't matter, and matches are marked as written", () => {
   const [hit] = searchDocs(docs, "CAFE");
   assert.equal(hit?.path, "/blog/cafe-launch");

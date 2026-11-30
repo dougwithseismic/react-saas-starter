@@ -303,7 +303,12 @@ mode menu at the top left also switches section and sets the theme (stored in th
 
 - `ListToolbar`: title, total and a search box that updates the URL 250ms after typing stops;
 - `Pager`: shown only when `total > pageSize`;
-- `SelectableRow`: a table row selected by click, Enter or Space;
+- `SelectableRow`: a table row selected by click, Enter or Space, built on `ClickableRow`. A
+  click on a control inside the row (a button, link, tick box, menu item or anything marked
+  `data-row-control`), a key pressed on one, or an event bubbling up from a menu the row opened
+  doesn't act on the row, so controls in rows need no `stopPropagation`;
+- `tickState` (a group's tick box: ticked, a dash or empty) and `withIds` (a Set with ids added
+  or taken out), for lists with tick boxes;
 - `Inspector`: the right-hand panel for the selected row, an overlay below 1100px;
 - `Fact` and `EmptyRow`.
 

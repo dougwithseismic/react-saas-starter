@@ -150,8 +150,9 @@ language, everything else in the default. A path listed by two sources counts on
 marked `private` (password-protected pages) or `unsearched` (a page published with "Show in
 site search" off, `pages.in_site_search`, carried in `published.inSiteSearch` so it changes on
 publish like noindex) are left out. Entries marked `hub` (the docs and answers indexes, answer
-topics and authors) are searched by title and description only, so they don't crowd out what
-they list; every entry's text goes through `markdownText` first, so guides match and show as
+topics and authors) are searched by title and address only (their descriptions repeat their
+names) and come after an entry with the same score, so they don't crowd out what they list or
+the page they're named for; every entry's text goes through `markdownText` first, so guides match and show as
 words. Ranking is `searchDocs` in
 `packages/contracts/src/site-search.ts`: every word of the query must match the title,
 description, text or the last part of the address (not a language or kind prefix), at a

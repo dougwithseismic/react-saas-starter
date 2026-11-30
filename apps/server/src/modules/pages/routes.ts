@@ -2,9 +2,13 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   importRedirectSchema,
   type MediaManifest,
+  type PageBulkResult,
+  pageBulkResultSchema,
+  pageBulkSchema,
   pageCreateSchema,
   pageListSchema,
   pageMovedSchema,
+  pageMoveSchema,
   pagePasswordSchema,
   pageSchema,
   pageUnlockSchema,
@@ -198,6 +202,91 @@ export function pageRoutes(
         }),
         async (c) =>
           c.json(await pages.create(actor(c), c.req.valid("json")), 201),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/pages/move",
+          tags,
+          security: signedIn,
+          request: { body: { required: true, content: json(pageMoveSchema) } },
+          responses: {
+            200: {
+              description:
+                "Gives pages new addresses, all or none: into a folder, or a folder renamed. A published page's old address redirects to it.",
+              content: json(pageListSchema),
+            },
+            400: errorResponse(
+              "An address isn't valid, a page is listed twice, or it's the header, footer or not-found page",
+            ),
+            404: errorResponse("No such page"),
+            409: errorResponse("Another page uses one of those addresses"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            { pages: await pages.move(actor(c), c.req.valid("json")) },
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/pages/bulk",
+          tags,
+          security: signedIn,
+          request: { body: { required: true, content: json(pageBulkSchema) } },
+          responses: {
+            200: {
+              description:
+                "Publishes, unpublishes or deletes each page on its own: the ones done, and why any others weren't",
+              content: json(pageBulkResultSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { ids, action } = c.req.valid("json");
+          const result: PageBulkResult = { done: [], failed: [] };
+          for (const id of new Set(ids)) {
+            try {
+              if (action === "delete") await pages.remove(id);
+              else await pages[action](actor(c), id);
+              result.done.push(id);
+            } catch (error) {
+              if (!(error instanceof HTTPException)) throw error;
+              result.failed.push({ id, message: error.message });
+            }
+          }
+          return c.json(result, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/pages/{pageId}/duplicate",
+          tags,
+          security: signedIn,
+          request: { params: pageParams },
+          responses: {
+            201: {
+              description:
+                "A new draft with the page's draft, at the page's address plus -copy",
+              content: json(pageSchema),
+            },
+            400: errorResponse(
+              "The header, footer and not-found page can't be copied",
+            ),
+            404: errorResponse("No such page"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await pages.duplicate(actor(c), c.req.valid("param").pageId),
+            201,
+          ),
       )
       .openapi(
         createRoute({

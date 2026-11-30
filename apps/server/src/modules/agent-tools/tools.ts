@@ -30,11 +30,11 @@ import {
   isTestableSection,
   mediaKinds,
   mediaLimits,
-  notFoundSlug,
   oldSiteImages,
   pageContentSchema,
   pageEditInputSchema,
   pageEditInstructions,
+  pageHasAddress,
   pagePath,
   pageRuleAudiences,
   pageRuleCreateSchema,
@@ -190,9 +190,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           pages: all
             .filter(
               (page) =>
-                page.status === "published" &&
-                !sitePartSlugs.includes(page.slug) &&
-                page.slug !== notFoundSlug,
+                page.status === "published" && pageHasAddress(page.slug),
             )
             .map((page) => ({ title: page.title, path: pagePath(page.slug) })),
         };
@@ -400,8 +398,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
               : "There's no page at that address",
             404,
           );
-        const addressed =
-          !sitePartSlugs.includes(page.slug) && page.slug !== notFoundSlug;
+        const addressed = pageHasAddress(page.slug);
         const about = {
           id: page.id,
           title: page.title,

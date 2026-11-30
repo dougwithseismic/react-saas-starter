@@ -2,6 +2,25 @@
 
 ## 2026-11-30
 
+### Organise pages in folders and change many at once (PRD 80, part G) · New
+- Admin → Pages groups pages into folders by their address, so /blog/launch sits in a blog
+  folder. Close a folder to tidy the list, or use its menu to start a new page inside it.
+- Tick pages (shift-click ticks a run of them, a folder's box ticks everything in it) to publish,
+  unpublish, move or delete them together. If one can't be changed, the rest still are and you're
+  told why.
+- Move pages into another folder or a new one, or rename a folder to move everything in it.
+  Published pages keep working at their old addresses: visitors are redirected.
+- **Duplicate** copies a page as a new draft, with its settings and password.
+- Try it: Admin → Pages.
+
+### Search puts the page before lists about it · Fixed
+- Searching a page's name now shows that page first, ahead of a topic or index page with the same
+  name.
+
+### Buttons inside admin lists work from the keyboard · Fixed
+- Pressing Enter on a form's "new" count in Admin → Forms now opens its submissions, as clicking
+  it does, instead of the form.
+
 ### Search your site (PRD 80, part F) · New
 - Visitors can search your pages, answers, guides and tools as they type, with the words they
   searched for highlighted and the best match first. Accents and capitals don't matter.

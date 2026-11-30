@@ -190,6 +190,9 @@ export const signedPercent = (value: number) =>
   `${value > 0 ? "+" : ""}${(value * 100).toFixed(1)}%`;
 
 export const count = (value: number) => value.toLocaleString("en-GB");
+/** "1 page", "1,200 pages". */
+export const plural = (value: number, one: string, many = `${one}s`) =>
+  `${count(value)} ${value === 1 ? one : many}`;
 
 /** How long a test ran, or has run so far: "Under an hour", "3 days". */
 export function durationCopy(startedAt: string | null, endedAt: string | null) {

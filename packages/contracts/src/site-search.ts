@@ -68,6 +68,11 @@ export type SearchEntry = {
   description: string;
   text?: string;
   kind: string;
+  /**
+   * A list of other entries (a topic, an index): found by its title and
+   * address only, and after an entry with the same score.
+   */
+  hub?: boolean;
 };
 
 /** One field, as shown and as compared: the same length, so places carry over. */
@@ -76,6 +81,7 @@ type Field = { shown: string; folded: string };
 export type SearchDoc = {
   path: string;
   kind: string;
+  hub: boolean;
   /** The last part of its address, folded: "how-pricing-works". */
   slug: string;
   title: Field;
@@ -113,6 +119,7 @@ export function indexEntry(
   return {
     path: entry.path,
     kind: entry.kind,
+    hub: entry.hub ?? false,
     slug: field(parts.at(-1) ?? "").folded,
     title: field(entry.title),
     description: field(entry.description),
@@ -224,7 +231,7 @@ function excerpt(text: Field, terms: string[], at: number): SearchSegment[] {
 /**
  * The entries that match every word of the query, best first: a word in
  * the title counts most, then in the description, then in the text; the
- * whole query in the title more again.
+ * whole query in the title more again. A list of other entries counts half.
  */
 export function searchDocs(
   docs: SearchDoc[],
@@ -247,7 +254,11 @@ export function searchDocs(
     let all = true;
     for (const term of terms) {
       const title = best(find(doc.title.folded, term));
-      const description = best(find(doc.description.folded, term));
+      // A list's description repeats its name ("Answers about pricing"),
+      // so it would count the name twice.
+      const description = doc.hub
+        ? undefined
+        : best(find(doc.description.folded, term));
       const inText = find(doc.text.folded, term);
       const text = best(inText);
       const path = find(doc.slug, term).length > 0;
@@ -274,6 +285,8 @@ export function searchDocs(
     .sort(
       (a, b) =>
         b.score - a.score ||
+        // A list of entries comes after the entry it's named for.
+        Number(a.doc.hub) - Number(b.doc.hub) ||
         a.doc.title.shown.length - b.doc.title.shown.length ||
         a.doc.path.localeCompare(b.doc.path),
     )

@@ -2,7 +2,7 @@
 title: Edit pages in place
 summary: How the marketing site's pages are built from blocks, edited in the full editor or on the live page, kept as drafts and published without a deploy.
 section: Your site
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 Every word, link and image on the marketing site can be changed in the browser and published without a deploy. Pages live in the database. Visitors always see the last published version while you keep working on a draft.
@@ -54,6 +54,18 @@ Every save writes the draft. **Publish** copies the draft to what visitors see; 
 - Every save is checked on the server: only known blocks, safe links (`https://`, `mailto:`, a site path or `#`) and safe style values are accepted.
 
 Published pages are served as finished HTML and listed in the sitemap and llms files. See [Search engines and assistants](/docs/search-engines-and-assistants).
+
+## Folders and many pages at once
+
+Admin → Pages groups pages into folders by address: /blog/launch and /blog/roadmap sit in a **blog** folder, which shows how many pages it holds and how many are published. Click a folder to close or open it.
+
+- **Start a page in a folder**: open the folder's **⋯** menu and choose **New page here**. Its address starts with the folder.
+- **Rename a folder** from the same menu. Everything in it moves, folders inside it too, and the page at the folder's own address (/blog) moves with them. A slash puts it inside another folder: rename blog to resources/blog.
+- **Tick pages** to act on them together: **Publish**, **Unpublish**, **Move to folder** or **Delete**. Shift-click ticks every page between two; a folder's box ticks everything in it. Each page is changed on its own, so one that can't be published doesn't stop the rest, and you're told which and why.
+- **Move to folder** keeps each page's own name: /pricing moved into a new folder called plans is /plans/pricing.
+- **Duplicate** (in a page's details) copies its draft, settings and password into a new draft beside it, at its address with -copy on the end. Translations and tests stay with the original.
+
+Moving and renaming keep published pages working at their old addresses with permanent redirects, as changing one page's address does. The header, footer and not-found page have no address, so they stay outside folders.
 
 ## Password-protected pages
 
