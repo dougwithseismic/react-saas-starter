@@ -34,6 +34,9 @@ import { createExperiments } from "./modules/experiments/service.js";
 import { createDestinations } from "./modules/forms/destinations.js";
 import { createFormFiles, signFileLinks } from "./modules/forms/files.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
+import { prunePreviewLinks } from "./modules/pages/preview-links.js";
+import { createPageSchedules } from "./modules/pages/schedules.js";
+import { createPages } from "./modules/pages/service.js";
 import { prunePageVersions } from "./modules/pages/versions.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
@@ -91,6 +94,13 @@ const experiments = createExperiments(db, {
   appOrigin: env.APP_ORIGIN,
 });
 const attribution = createAttribution(db, { logger });
+// Scheduled page publishes and unpublishes (PRD 81, part B), run below; the
+// app clears its rendered pages after each that changes something.
+const pageSchedules = createPageSchedules(db, {
+  pages: createPages(db),
+  audit: createAudit(db, { logger }),
+  logger,
+});
 const billing = createBilling(db, env, {
   analytics,
   logger,
@@ -123,6 +133,7 @@ const app = createApp(
   undefined,
   destinations,
   automations,
+  pageSchedules,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -344,7 +355,8 @@ const webhookPruning = setInterval(pruneWebhooks, 60 * 60 * 1000);
 webhookPruning.unref();
 // Page versions beyond the newest 100 per page (PRD 81, part A). The prune
 // claims its week in job_runs, so checking hourly runs it once a week on
-// one replica.
+// one replica. Preview links that stopped opening a month ago (part B) go
+// too; deleting them is the same on every replica.
 async function prunePageHistory() {
   try {
     const pruned = await prunePageVersions(db);
@@ -355,10 +367,38 @@ async function prunePageHistory() {
       "Pruning old page versions failed; the next run retries",
     );
   }
+  try {
+    const links = await prunePreviewLinks(db);
+    if (links) logger.info({ links }, "Pruned closed preview links");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pruning closed preview links failed; the next run retries",
+    );
+  }
 }
 void prunePageHistory();
 const pageVersionPruning = setInterval(prunePageHistory, 60 * 60 * 1000);
 pageVersionPruning.unref();
+// Scheduled page publishes and unpublishes (PRD 81, part B), every minute.
+// Each due one is claimed with a row lock, so one replica runs it. Each one
+// that's refused or hits an error is logged with its page and action by
+// the service; an error here is the check itself (the database away).
+async function runPageSchedules() {
+  try {
+    const done = await pageSchedules.run();
+    if (done.published || done.unpublished || done.failed || done.errors)
+      logger.info(done, "Page schedule applied");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "The page schedule check failed; the next run retries",
+    );
+  }
+}
+void runPageSchedules();
+const pageScheduleRuns = setInterval(runPageSchedules, 60 * 1000);
+pageScheduleRuns.unref();
 async function watchReadyTests() {
   try {
     await alertReadyTests(alerts, experiments);
@@ -403,6 +443,7 @@ async function shutdown() {
   clearInterval(automationTicks);
   clearInterval(webhookPruning);
   clearInterval(pageVersionPruning);
+  clearInterval(pageScheduleRuns);
   clearInterval(readyTests);
   clearInterval(slowPages);
   server.close(async () => {

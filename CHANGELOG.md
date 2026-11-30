@@ -2,6 +2,21 @@
 
 ## 2026-11-30
 
+### Share a draft with a link and schedule when a page goes live (PRD 81, part B) · New
+- Share preview link, in the menu by the editor's Publish button or a page's details in Admin →
+  Pages, makes a link that shows the page's draft to anyone, without signing in, for a day, a
+  week or a month. It's copied for you, and the page's live links are listed with Revoke.
+- Whoever opens it sees the draft as it is when they open it, marked "Preview — not live".
+  Search engines never list it, and nobody who opens it is counted in analytics or tests, or
+  sends a form.
+- Schedule a publish or unpublish for a time you pick, in your own time zone. When it comes,
+  the page goes live with its draft as it is then, in your name, even if nobody's signed in.
+- "Publishes 3 Dec, 09:00" shows beside Publish, where a click changes or cancels it, and by the
+  page in Admin → Pages until it runs. Publishing by hand first cancels it. If it can't run, it
+  says why, with Try again.
+- Try it: open a draft page in the editor and choose Share preview link… from the arrow next to
+  Publish. Guide: /docs/preview-links-and-scheduling
+
 ### A weekly report and publish notices, by email, Slack or webhook (PRD 82, part A) · New
 - Turn on the weekly report and every Monday morning (or the day and hour you pick) you get
   visitors, your top pages, form answers, sign-ups and revenue for the last 7 days, each against

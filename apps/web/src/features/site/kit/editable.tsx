@@ -58,6 +58,11 @@ export const SiteContext = createContext<{
   languages?: PageAlternate[];
   /** The language of the page on screen. */
   language?: string;
+  /**
+   * A preview link's draft (PRD 81, part B): the Form block runs its
+   * preview, which sends nothing.
+   */
+  preview?: boolean;
 }>({
   nav: "light",
   part: false,

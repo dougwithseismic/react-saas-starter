@@ -49,6 +49,8 @@ export const appPaths = [
   "onboarding",
   "organisations",
   "p",
+  // Preview links (PRD 81, part B): a draft, never indexed.
+  "preview",
   "reset-password",
   "sign-in",
   "sign-up",

@@ -335,6 +335,16 @@ export const pageSummarySchema = z.object({
   // The old site's address an agent imported the page from (PRD 66), kept
   // so the editor can flag its images and a person can redirect it.
   importedFrom: z.string().nullable().default(null),
+  // A scheduled publish or unpublish (PRD 81, part B), in the list only:
+  // the page's own schedule is its own request.
+  schedule: z
+    .object({
+      publishAt: z.string().nullable(),
+      unpublishAt: z.string().nullable(),
+      // A due one was refused; the page's schedule says why.
+      failed: z.boolean(),
+    })
+    .optional(),
 });
 export type PageSummary = z.infer<typeof pageSummarySchema>;
 

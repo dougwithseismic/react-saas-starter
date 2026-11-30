@@ -2,6 +2,7 @@ import { appPaths, backendPath, withQuery } from "@repo/contracts";
 import { type Context, Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
+import { previewHeaders } from "../pages/preview-routes.js";
 import {
   collect,
   defaultIdentity,
@@ -59,6 +60,8 @@ function location(to: string, search: string) {
 // Paths the API and its reference own (`backendPath`) are never rendered as
 // pages. The public docs at /docs are pages (PRD 40); only /docs/api is the API's.
 const appPath = new RegExp(`^/(${appPaths.join("|")})(/|$)`);
+// Preview links (PRD 81, part B), one of the app's own paths.
+const previewPath = /^\/preview(\/|$)/;
 // Parameters no page reads: campaign tracking, and referral codes the
 // browser picks up from the address itself.
 const ignoredParam =
@@ -169,6 +172,21 @@ export function seoRoutes(deps: Deps) {
         "Cache-Control":
           status === 301 ? "public, max-age=3600" : "no-cache, max-age=0",
       });
+    // A preview link (PRD 81, part B): the shell, which loads the draft,
+    // kept by no one and never indexed. Before files and redirects, so no
+    // redirect an admin made can send the token to another address.
+    if (previewPath.test(path)) {
+      const shell = deps.renderer.enabled
+        ? await deps.renderer.shell(true)
+        : null;
+      return shell
+        ? c.body(shell, 200, {
+            ...answered,
+            "Content-Type": "text/html; charset=utf-8",
+            ...previewHeaders,
+          })
+        : off();
+    }
     // A file an admin put here (/ads.txt, /.well-known/security.txt): its
     // address is fixed by whoever reads it, so nothing moves it.
     const file = await deps.files?.(clean);

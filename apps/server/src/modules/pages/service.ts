@@ -14,6 +14,7 @@ import {
   type PageCreate,
   type PageMove,
   type PageRedirect,
+  type PageScheduleAction,
   type PageSummary,
   type PageUpdate,
   type PublicPage,
@@ -73,6 +74,14 @@ import {
 import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
+
+/** A scheduled publish or unpublish that one by hand replaced (PRD 81, part B). */
+export type ScheduleCleared = (schedule: {
+  pageId: string;
+  action: PageScheduleAction;
+  at: string;
+  failed: boolean;
+}) => void;
 /**
  * The folders with a password of their own (PRD 80, part H), by address,
  * with each password's hash.
@@ -536,10 +545,46 @@ export function createPages(
     ]);
     return row ? gateIn(row, folders) : null;
   }
+  /**
+   * A publish or unpublish, by hand or on schedule, does what the page's
+   * scheduled one of the same kind would have (PRD 81, part B), so that
+   * one goes: a publish scheduled for Monday mustn't put the weekend's
+   * edits live after Friday's publish by hand. A failed one goes too.
+   */
+  async function clearSchedule(
+    tx: Database | Transaction,
+    id: string,
+    action: PageScheduleAction,
+    cleared?: ScheduleCleared,
+  ) {
+    const { pageSchedules } = schema;
+    const [gone] = await tx
+      .delete(pageSchedules)
+      .where(
+        and(eq(pageSchedules.pageId, id), eq(pageSchedules.action, action)),
+      )
+      .returning({
+        runAt: pageSchedules.runAt,
+        failedAt: pageSchedules.failedAt,
+      });
+    if (gone)
+      cleared?.({
+        pageId: id,
+        action,
+        at: gone.runAt.toISOString(),
+        failed: gone.failedAt !== null,
+      });
+  }
   // Visitors see the draft as it is now; later edits stay in the draft.
-  // Each publish is kept as a version (PRD 81, part A).
-  async function publish(actorId: string, id: string) {
-    return db.transaction(async (tx) => {
+  // Each publish is kept as a version (PRD 81, part A). A scheduled publish
+  // (part B) runs inside the transaction that holds its schedule.
+  async function publish(
+    actorId: string,
+    id: string,
+    within?: Transaction,
+    cleared?: ScheduleCleared,
+  ) {
+    const work = async (tx: Transaction) => {
       const [current] = await tx
         .select()
         .from(pages)
@@ -558,17 +603,28 @@ export function createPages(
         .returning();
       if (!row) throw notFound();
       await recordVersion(tx, current, copy.published, { actorId, at });
+      await clearSchedule(tx, id, "publish", cleared);
       return row;
-    });
+    };
+    return within ? within.transaction(work) : db.transaction(work);
   }
-  async function unpublish(actorId: string, id: string) {
-    const [row] = await db
-      .update(pages)
-      .set({ published: null, publishedAt: null, updatedBy: actorId })
-      .where(eq(pages.id, id))
-      .returning();
-    if (!row) throw notFound();
-    return row;
+  async function unpublish(
+    actorId: string,
+    id: string,
+    within?: Transaction,
+    cleared?: ScheduleCleared,
+  ) {
+    const work = async (tx: Transaction) => {
+      const [row] = await tx
+        .update(pages)
+        .set({ published: null, publishedAt: null, updatedBy: actorId })
+        .where(eq(pages.id, id))
+        .returning();
+      if (!row) throw notFound();
+      await clearSchedule(tx, id, "unpublish", cleared);
+      return row;
+    };
+    return within ? within.transaction(work) : db.transaction(work);
   }
   async function remove(id: string) {
     await db.transaction(async (tx) => {
@@ -591,16 +647,44 @@ export function createPages(
      * part H). Overlays (PRD 79, part C) have their own list.
      */
     async list() {
-      const [rows, folders] = await Promise.all([
+      const [rows, folders, schedules] = await Promise.all([
         db
           .select()
           .from(pages)
           .where(not(overlayPages))
           .orderBy(desc(pages.updatedAt), pages.id),
         folderPasswords({ fresh: true }),
+        db
+          .select({
+            pageId: schema.pageSchedules.pageId,
+            action: schema.pageSchedules.action,
+            runAt: schema.pageSchedules.runAt,
+            failedAt: schema.pageSchedules.failedAt,
+          })
+          .from(schema.pageSchedules),
       ]);
+      // What each page has scheduled (PRD 81, part B).
+      const scheduled = new Map<string, NonNullable<PageSummary["schedule"]>>();
+      for (const item of schedules) {
+        const entry = scheduled.get(item.pageId) ?? {
+          publishAt: null,
+          unpublishAt: null,
+          failed: false,
+        };
+        if (item.action === "publish")
+          entry.publishAt = item.runAt.toISOString();
+        else entry.unpublishAt = item.runAt.toISOString();
+        if (item.failedAt) entry.failed = true;
+        scheduled.set(item.pageId, entry);
+      }
       return {
-        pages: rows.map((row) => summary(row, folders)),
+        pages: rows.map((row) => {
+          const schedule = scheduled.get(row.id);
+          return {
+            ...summary(row, folders),
+            ...(schedule ? { schedule } : {}),
+          };
+        }),
         folderPasswords: [...folders.keys()],
       };
     },
@@ -790,11 +874,29 @@ export function createPages(
           message: "That redirect doesn't exist",
         });
     },
-    async publish(actorId: string, id: string) {
-      return pageDetail(await publish(actorId, id));
+    /**
+     * `within` runs it inside a scheduled publish's transaction (PRD 81,
+     * part B); `cleared` hears of the scheduled publish it replaced.
+     */
+    async publish(
+      actorId: string,
+      id: string,
+      {
+        within,
+        cleared,
+      }: { within?: Transaction; cleared?: ScheduleCleared } = {},
+    ) {
+      return pageDetail(await publish(actorId, id, within, cleared));
     },
-    async unpublish(actorId: string, id: string) {
-      return pageDetail(await unpublish(actorId, id));
+    async unpublish(
+      actorId: string,
+      id: string,
+      {
+        within,
+        cleared,
+      }: { within?: Transaction; cleared?: ScheduleCleared } = {},
+    ) {
+      return pageDetail(await unpublish(actorId, id, within, cleared));
     },
     remove,
     /**
@@ -804,13 +906,15 @@ export function createPages(
     async bulk(
       actorId: string,
       { ids, action }: PageBulk,
+      { cleared }: { cleared?: ScheduleCleared } = {},
     ): Promise<PageBulkResult> {
       const result: PageBulkResult = { done: [], failed: [] };
       for (const id of new Set(ids)) {
         try {
           if (action === "delete") await remove(id);
-          else if (action === "publish") await publish(actorId, id);
-          else await unpublish(actorId, id);
+          else if (action === "publish")
+            await publish(actorId, id, undefined, cleared);
+          else await unpublish(actorId, id, undefined, cleared);
           result.done.push(id);
         } catch (error) {
           if (!(error instanceof HTTPException)) throw error;

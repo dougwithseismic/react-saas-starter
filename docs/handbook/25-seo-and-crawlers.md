@@ -13,7 +13,10 @@ title, description, canonical address, Open Graph and Twitter tags, and structur
 read the same page a visitor sees, and visitors see it painted before the JavaScript arrives.
 An address with no page answers 404 with the not-found page and `noindex`. The app's own paths
 (`/admin`, `/account`, sign-in and the rest of `appPaths` in `packages/contracts/src/seo.ts`) answer the plain app shell with
-`noindex`.
+`noindex`. Preview links (`/preview/<token>`, PRD 81 part B) are one of them, and also
+answer `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store` and
+`Referrer-Policy: no-referrer`. The catch-all answers them first, before redirects and uploaded
+files, so no redirect an admin adds can take a token to another address.
 
 Around the pages, the server answers four files built from published content only:
 
@@ -297,7 +300,10 @@ the styles and the dehydrated query cache.
 
 **Caddy** serves files that exist in `/srv` (assets, `index.html`, the manifest) and sends every
 other path to the server. It serves the shell itself when the server answers `X-Render: off`,
-answers without `X-Render`, or is down (502–504), so the site never depends on the render.
+answers without `X-Render`, or is down (502–504), so the site never depends on the render. On
+`/preview` and `/preview/*` it sets the preview headers itself (the `preview_headers` snippet,
+deferred so they replace the upstream's, and imported into `handle_errors` too), so a preview's
+shell is never cached or indexed whichever of them answers.
 
 **The browser** (`main.tsx`) reads `__SSR__` into the query cache, removes the shell's own head
 tags, waits for `router.load()` (the data is already cached, so nothing is fetched) and then

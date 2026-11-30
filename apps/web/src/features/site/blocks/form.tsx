@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FilePenLine, TriangleAlert } from "lucide-react";
 import { formOptions, publicFormOptions } from "../../forms/api";
 import { FormRenderer } from "../../forms/renderer";
-import { EText, Reveal, useEditing } from "../kit/editable";
+import { EText, Reveal, useEditing, useSite } from "../kit/editable";
 import { defineBlock, Kicker } from "../kit/ui";
 import { cx, PAD_Y, Section, WRAP } from "./pages/shared";
 
@@ -31,18 +31,28 @@ function LiveForm({
   tone: "light" | "dark";
 }) {
   const form = useQuery(publicFormOptions(formId));
+  // On a preview link (PRD 81, part B) it runs its preview: nothing is sent.
+  const { preview } = useSite();
   const data = form.data;
   if (!data?.definition) return null;
-  return (
+  const renderer = (
     <FormRenderer
       definition={data.definition}
       formId={data.id}
       tone={tone}
+      mode={preview ? "preview" : "live"}
       turnstileSiteKey={data.turnstileSiteKey}
       closed={
         data.status === "closed" ? data.definition.settings.closedMessage : null
       }
     />
+  );
+  return preview ? (
+    <div data-preview-safe className="contents">
+      {renderer}
+    </div>
+  ) : (
+    renderer
   );
 }
 

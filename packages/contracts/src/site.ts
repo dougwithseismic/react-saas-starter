@@ -141,6 +141,8 @@ export const reservedPaths = [
   "docs",
   // Uploaded files (PRD 75)
   "media",
+  // Preview links (PRD 81, part B)
+  "preview",
   // Overlays (PRD 79, part C): pages without an address, like the header.
   "overlays",
 ] as const;

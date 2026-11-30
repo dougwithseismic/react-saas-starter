@@ -13,7 +13,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | --- | --- |
 | Overview | Counts of people, revenue and content, each linking to its screen, and the tests running or ready to call |
 | Setup | What's switched on and what's left (basics, payments, email, sign-in, site and agents), with the next step for each |
-| Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; password-protect a folder; save pages as templates and start new ones from them; install the site template |
+| Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; password-protect a folder; save pages as templates and start new ones from them; share a draft with a preview link; schedule a publish or unpublish; install the site template |
 | Overlays | Make modals, drawers and banners, copy the link that opens each, unpublish or delete them; see [Overlays](/docs/overlays) |
 | Answers | Write and publish answers; manage authors and topics |
 | Experiments | The test dashboard, new tests and results |

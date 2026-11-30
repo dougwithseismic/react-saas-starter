@@ -59,6 +59,12 @@ export const auditActions = {
   "page.template_deleted": "Deleted a page template",
   // Page versions (PRD 81, part A).
   "page.version_restored": "Restored a page version to the draft",
+  // Preview links and scheduling (PRD 81, part B). A scheduled publish is
+  // recorded as page.published, as the admin who scheduled it.
+  "page.preview_link_created": "Made a preview link",
+  "page.preview_link_revoked": "Revoked a preview link",
+  "page.schedule_set": "Scheduled a page to publish or unpublish",
+  "page.schedule_cancelled": "Cancelled a scheduled publish or unpublish",
   // Overlays (PRD 79, part C); edits and publishing are page changes.
   "overlay.created": "Created an overlay",
   "site.settings_updated": "Changed the site settings",

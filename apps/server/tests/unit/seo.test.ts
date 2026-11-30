@@ -363,6 +363,22 @@ test("app paths get the shell with noindex, and missing files a plain 404", asyn
   assert.equal(file.headers.get("X-Render"), "on");
 });
 
+test("a preview link gets the shell, kept by no one and never indexed (PRD 81, part B)", async () => {
+  const rendered: string[] = [];
+  const server = app(async ({ url }) => {
+    rendered.push(url);
+    return result();
+  });
+  const preview = await server.request(`/preview/${"a".repeat(43)}`, page);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(preview.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  assert.equal(preview.headers.get("Referrer-Policy"), "no-referrer");
+  assert.match(await preview.text(), /<meta name="robots" content="noindex">/);
+  // The draft loads in the browser: nothing renders, nothing is cached.
+  assert.deepEqual(rendered, []);
+});
+
 test("the server says when it isn't rendering, and leaves other requests alone", async () => {
   const off = await app(null).request("/pricing", page);
   assert.equal(off.headers.get("X-Render"), "off");
@@ -565,6 +581,40 @@ test("an admin's redirect answers before a missing file's 404 and encodes what a
   assert.equal(moved.headers.get("Location"), "/%C3%BCber-uns?lang=de&ref=x");
   assert.equal(moved.headers.get("Cache-Control"), "no-cache, max-age=0");
   assert.equal((await root.request("/other.html", page)).status, 404);
+});
+
+test("no redirect or file an admin made takes a preview link's token elsewhere (PRD 81, part B)", async () => {
+  const asked: string[] = [];
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [],
+      renderer: renderer(async () => result()),
+      // Every address redirects, and every address is a file.
+      redirects: async (path) => {
+        asked.push(path);
+        return { location: "https://elsewhere.example/", status: 302 };
+      },
+      files: async (path) => {
+        asked.push(path);
+        return { content: "x", contentType: "text/plain", etag: '"x"' };
+      },
+    }),
+  );
+  const token = "a".repeat(43);
+  const preview = await root.request(`/preview/${token}`, page);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("Location"), null);
+  assert.equal(preview.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(preview.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  assert.match(await preview.text(), /<meta name="robots" content="noindex">/);
+  assert.deepEqual(asked, []);
+  // Rendering off: the web service's shell, still without a redirect.
+  const off = await app(null).request(`/preview/${token}`, page);
+  assert.equal(off.headers.get("X-Render"), "off");
+  assert.equal(off.headers.get("Location"), null);
 });
 
 test("addresses with a trailing slash answer 301 to the address without it", async () => {

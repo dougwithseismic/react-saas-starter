@@ -45,3 +45,4 @@ Restoring is recorded in **Admin → Audit**. The button is greyed out when your
 - Deleting a page deletes its history too.
 - Translations of a page don't have their own history yet.
 - Admins and viewers can look through history; only admins can restore.
+- A scheduled publish is kept as a version like any other, in the name of the admin who scheduled it. See [Preview links and scheduled publishing](/docs/preview-links-and-scheduling).
