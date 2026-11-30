@@ -11,7 +11,7 @@ import { docPath } from "../../docs.js";
 import { experimentTemplates } from "../../experiment-templates.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
-import { sitemap } from "../sitemap.js";
+import { railwayTemplate, sitemap } from "../sitemap.js";
 import { facts } from "./common.js";
 
 type Card = {
@@ -106,6 +106,8 @@ type Solution = {
     text: string;
     icon: string;
     partnerIcon?: string;
+    /** The first button; "Try it in the demo" when left out. */
+    cta?: { label: string; href: string };
     cardTitle: string;
     facts: { label: string; value: string }[];
   };
@@ -140,7 +142,7 @@ function solutionPage(page: Solution): TemplatePage {
           )?.title ?? page.title,
         title: page.hero.title,
         text: page.hero.text,
-        cta: { label: "Try it in the demo", href: "#demo" },
+        cta: page.hero.cta ?? { label: "Try it in the demo", href: "#demo" },
         docs: { label: "Read the docs", href: primaryDoc.href },
         icon: page.hero.icon,
         partnerIcon: page.hero.partnerIcon ?? "",
@@ -872,6 +874,7 @@ const pages: Solution[] = [
       text: "The Deploy on Railway button creates the database, the API and the web service on one private network, and generates the auth secret. This site's own demo runs the same way.",
       icon: "layers",
       partnerIcon: "server",
+      cta: { label: "Deploy on Railway", href: railwayTemplate },
       cardTitle: "Your app + Railway",
       facts: [
         { label: "Services", value: "Postgres, server (the API) and web" },

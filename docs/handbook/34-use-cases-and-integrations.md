@@ -27,7 +27,10 @@ the first eight, plus two index pages:
 Each page has the same five parts, all editable in place: an opening with a facts card, the
 three or four points that matter, "Try it in the demo" steps next to links to the matching public
 docs, an FAQ, and cards to the neighbouring pages. "Try it in the demo" in the opening jumps to
-the steps. "Open the demo" goes to the sign-in page, which offers the shared read-only demo
+the steps; on the Railway page the opening's first button is **Deploy on Railway** instead, the
+one-click template link (`railwayTemplate` in `packages/contracts/src/site-template/sitemap.ts`,
+which carries the starter's Railway referral code). The Deploy to Railway guide's Deploy section
+has the same button: a guide section takes an optional button under its paragraphs. "Open the demo" goes to the sign-in page, which offers the shared read-only demo
 login. The agent-run growth and MCP pages describe the buyer's own agent connecting over MCP to
 write variants and translations and run tests, with an admin approving each change.
 

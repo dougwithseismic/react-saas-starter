@@ -15,6 +15,12 @@
 - Try it: Admin → Automations, turn on Weekly report, pick a channel and Send a test now.
   Guide: /docs/automations
 
+### Deploy on Railway from the site's own Railway pages · Improved
+- The Railway integration page's first button and the Deploy to Railway guide now launch the
+  one-click Railway template directly, instead of pointing you at the README.
+- Guide sections can carry a button under their paragraphs; set it in the Style panel.
+- Try it: /integrations/railway and /guides/deploy-to-railway.
+
 ### Deploy in one click from the deploy guide · Improved
 - The Deploy to Railway guide now opens with Railway's one-click Deploy button, so you can
   launch the whole production setup straight from the docs instead of hunting for it in the

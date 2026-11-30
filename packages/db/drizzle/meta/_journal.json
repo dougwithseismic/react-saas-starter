@@ -400,6 +400,13 @@
       "when": 1796033221781,
       "tag": "0056_automations",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796038907163,
+      "tag": "0057_railway-template-links",
+      "breakpoints": true
     }
   ]
 }
