@@ -72,6 +72,7 @@ import { post, remove } from "../../lib/api";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
+import { PageOpenBy } from "../editor/comments/presence";
 import { PageAudiences } from "../experiments/audience-rules";
 import { count, plural } from "../experiments/queries";
 import {
@@ -746,6 +747,7 @@ export default function AdminPagesPage() {
                             </>
                           )}
                           <span className="truncate">{page.title}</span>
+                          <PageOpenBy pageId={page.id} />
                         </span>
                       </TableCell>
                       <TableCell>

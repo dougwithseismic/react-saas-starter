@@ -47,6 +47,7 @@ export function PublishControls({
   onPublish,
   extras,
   save,
+  locked,
 }: {
   page: Page;
   publishing: boolean;
@@ -56,6 +57,11 @@ export function PublishControls({
   extras: boolean;
   /** Saves the draft, before a link is made or a publish scheduled. */
   save: () => Promise<void>;
+  /**
+   * Why publishing waits, while someone else is editing (the soft lock,
+   * PRD 83): Publish says so and its menu is gone.
+   */
+  locked?: string;
 }) {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
@@ -91,6 +97,20 @@ export function PublishControls({
       ? "Schedule failed"
       : `${shown.action === "publish" ? "Publishes" : "Unpublishes"} ${scheduleWhen(shown.at)}`,
   };
+  if (locked)
+    return (
+      <Tooltip content={locked}>
+        {/* Not disabled, so it can be focused and hovered for the reason. */}
+        <Button
+          data-tour="editor-publish"
+          aria-disabled
+          className="cursor-not-allowed opacity-50 active:scale-100"
+          onClick={(event) => event.preventDefault()}
+        >
+          {label}
+        </Button>
+      </Tooltip>
+    );
   if (!extras) return plain;
   // Viewers: what's scheduled, to read, beside the button.
   if (readOnly)

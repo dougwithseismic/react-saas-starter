@@ -24,7 +24,9 @@ Admins can:
 - share a page's draft with a link anyone can open without signing in, for a day, a week or
   a month, and revoke it;
 - schedule a page to publish or unpublish at a time, which runs even when nobody's signed in;
-- translate a page into the site's other languages and publish each one at `/<lang>/…`.
+- translate a page into the site's other languages and publish each one at `/<lang>/…`;
+- pin comments on a page in the editor, mention another admin to email them, and see who else
+  has the page open, with a calm warning when someone else is editing it.
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
 in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
@@ -187,6 +189,88 @@ again moves it.
   Change and Cancel, or Try again and Dismiss when it failed; `ScheduleBadge` sits by the
   page's status in the list. Times read "3 Dec, 09:00" (`scheduleWhen`, built by hand so every
   browser says the same).
+
+**Comments and presence (PRD 83, part A)** (`modules/pages/comments.ts`, `presence.ts` and
+`comment-routes.ts`; tables `page_comment_threads`, `page_comments`, `page_comment_reads` and
+`page_presence` in `packages/db/src/schema/page-comments.ts`, migration
+`0060_page-comments.sql`; contracts in `packages/contracts/src/page-comments.ts`). Comments
+belong to a page's own draft in the full editor, not a translation or a variant; every table
+cascades with the page and the user.
+
+- A thread is a pin plus comments. The pin (`commentAnchorSchema`) is the Craft node under the
+  click, x and y as fractions of that node's box, the breakpoint (`desktop`, `tablet`, `phone`)
+  and the click's place in the page frame at that width (`pageX`, `pageY`, CSS pixels). The
+  canvas shows a pin only at its own breakpoint; when its node is gone it sits at `pageX`/`pageY`
+  and the card says "on a removed block".
+- Text is plain, up to 2,000 characters (`commentLimits`). A page holds up to 500 open threads
+  (resolved ones don't count; past it a new thread is 409 "This page has 500 open comments.
+  Resolve some first."), a thread up to 200 comments. Mentions are stored as `<@userId>`
+  (`encodeMentions` on send, `decodeMentions` to edit, `commentParts` and `commentText` to
+  show) and shown with the person's current name; each mention in the answer says whether
+  that person can be mentioned now (`mentionable`: an admin who isn't banned), and one who
+  can't reads as plain "@Name", in the card and back in the edit box. Web addresses become
+  links only when `isSafeUrl` passes. No HTML anywhere.
+- Unread is per person (`page_comment_reads.read_at` per thread): a thread is unread when
+  someone else commented after the caller last read it. Opening a thread or replying in it
+  reads it: `POST …/comments/read` with `{ threads: [{ id, seen }] }` (up to 200), `seen`
+  being the newest comment's `createdAt` the editor showed. The server stores the earlier of
+  `seen` and now and never moves a read back, so a reply that arrived after the last poll stays
+  unread. Viewers can't write and can't mark anything read, so their list always answers
+  `unread: false` and the editor shows them no dots.
+- Mentions email each newly mentioned admin who isn't banned and isn't the author, once
+  (an edit only emails people it adds), through `createEmailSender` as a `notice` with
+  `subject`, `body` and `url` = `/admin/pages/{id}/edit?comment={threadId}`. Sending runs after
+  the response (`flush()` waits for it in tests). With email not set up it logs "Mention emails
+  skipped" with the reason and sends nothing.
+- Routes (all `requireAdmin`, so viewers read and every write is 403): `GET`/`POST
+  /api/admin/pages/{pageId}/comments`, `POST …/comments/read`, `POST
+  …/comments/{threadId}/replies`, `PATCH`/`DELETE …/comments/{threadId}/comments/{commentId}`
+  (authors only, except that any admin may delete a whole thread, its first comment, once it's
+  resolved or when its author's account is gone or is no longer an admin who isn't banned;
+  deleting the first comment deletes the thread and answers `{ thread: null }`),
+  `POST …/{threadId}/resolve` and `…/reopen`, `GET /api/admin/page-comment-people` (admins who
+  aren't banned). Writes are audited as `page.comment_added`, `_replied`, `_edited`, `_deleted`,
+  `_resolved`, `_reopened` and need the passkey step-up like other admin changes; reads don't.
+- Presence: `POST /api/admin/pages/{pageId}/presence` with `{ tab, editing }` upserts the
+  tab's row and answers who else is there plus the draft's `updatedAt`; `GET` answers the same
+  without beating (viewers); `DELETE …/presence/{tab}` is the goodbye; `GET
+  /api/admin/page-presence` lists every page someone has open. A person shows while a tab beat in
+  the last 60 seconds, as editing when a beat said so in the last 60 (`presenceLimits`), one
+  entry per person, editing first. A goodbye doesn't delete the row: it leaves a marker
+  (`seen_at` at the epoch, `editing_at` when it was said), and a beat's upsert only updates a row
+  that isn't a marker, so a beat that was in flight when the tab closed can't bring back a ghost
+  "editing" row. Rows whose later of `seen_at` and `editing_at` is over ten minutes old are
+  swept on each beat. Beats,
+  goodbyes and reads are not audited, need no step-up (`notChanges`, `notAdminChanges`) and,
+  with every comment route, don't clear the rendered-page cache (`commentPaths` in `app.ts`).
+- In the editor (`features/editor/comments/`): `state.ts` (`useComments`: comment mode, the
+  open thread from `?comment=`, the deep link, C and Escape), `layer.tsx` (`CommentsLayer`: pins
+  placed over the canvas each frame from the node's box, the card beside its pin or a bottom
+  sheet on phones, and a capture-phase guard on the canvas scroller that stops Craft's select,
+  drag and text editing while commenting or in view mode), `thread.tsx`, `composer.tsx` (the
+  @ autocomplete as a combobox), `panel.tsx` (the toolbar button, the right panel, and a sheet
+  below 1024px), `queries.ts` (optimistic changes that roll back) and `presence.tsx`
+  (`usePagePresence`, `PresenceAvatars`, `useSoftLock`, `SoftLockBanner`, `PageOpenBy` for Admin
+  → Pages). An admin's tab beats every 20 seconds while visible and at once when its first edit
+  starts; editing means an unsaved change, a save in flight, or an edit in the last minute (a
+  save stuck in error stops counting after that minute). The tab says goodbye on `pagehide` and
+  beats no more; coming back from the back-forward cache starts it with a new tab id.
+- What's typed isn't lost: a post, reply or edit that fails puts its text back (a new thread's
+  pin and box come back, and a new thread never puts its pending id in `?comment=`); Escape in a
+  box with unsaved text hands the focus to the card, so a second Escape closes; and a click on
+  the canvas while a new comment is half-written focuses it with a toast instead of replacing
+  it. Image drops on the canvas (`image-drop.tsx`) are refused while commenting or in view mode.
+  Optimistic changes refetch only when the last comment mutation settles, so a poll can't
+  overwrite one just saved.
+- Soft lock: decided once, on the first presence answer. If another admin is editing and this
+  person made no edit in the last minute, the editor opens in view mode (canvas guarded, image
+  drops refused, side and style panels faded and `inert`, Select not shown pressed, undo off;
+  Publish, its menu and History → Restore wait, with the tooltip "Someone else is editing —
+  choose Edit anyway first"; breakpoints and comments still work) under a warning banner with
+  Edit anyway, which reloads the draft first. View mode reloads the draft when presence reports
+  a newer `updatedAt` (adopting a draft from elsewhere clears undo history, so Undo can't walk
+  back through someone else's saves), and ends when nobody is editing. Someone who starts editing later
+  gets a dismissible banner instead. The save's `baseUpdatedAt` check stays the hard guard.
 
 **Addresses.** A page lives at `/<slug>`. The page with slug `home` is `/`. Slugs are lowercase
 words joined by single hyphens, up to four parts split by `/` (`pageSlugSchema` in
@@ -746,6 +830,9 @@ its first use in the site template.
   schedules a publish or unpublish and shares a preview link, and a chip beside it shows
   what's scheduled (or that it failed) and opens the schedule. A translation keeps the plain
   button, and viewers get no menu: they see the schedule as a read-only badge with a tooltip;
+- Comment (the speech bubble beside Select, or C) turns comment mode on: a click drops a pin,
+  the right panel lists threads; Escape closes a draft, then a thread, then the mode, and ⌫
+  deletes nothing while it's on (PRD 83);
 - Publish saves, then calls `POST /api/admin/pages/{id}/publish`.
 
 Selection outlines are drawn in screen space by `RenderNode` in `features/editor/overlay.tsx`.
@@ -971,6 +1058,7 @@ translate like any page here.
 - `apps/server/src/modules/pages/templates.ts` (`createPageTemplates`) and `template-routes.ts` (`/api/admin/page-templates/*`); `apps/web/src/features/admin/page-templates.tsx` (`SaveTemplateDialog`, `TemplatePicker`, `ManageTemplatesDialog`).
 - `packages/contracts/src/page-versions.ts`: `pageVersionLimits`, `versionFields`, `versionFieldValue`, `pageVersionDiff`, `versionChanges`, `versionSummary` and the version DTOs; `apps/server/src/modules/pages/versions.ts` (`recordVersion`, `recordFirstVersions`, `prunePageVersions`, `createPageVersions`) and `version-routes.ts` (`/api/admin/pages/{pageId}/versions/*`); `apps/web/src/features/admin/page-history.tsx` (`PageHistoryDialog`, `PageHistorySection`) and `page-history-preview.tsx` (the lazy previews); `pageHistorySearch` in `features/admin/search.ts`.
 - Preview links and scheduling (PRD 81, part B): `packages/contracts/src/page-preview.ts` (`previewLinkLimits`, `previewPath`, `previewTokenSchema`, `previewTokenOf`, `previewExpiryCopy`, `isPreviewablePage`, `pageScheduleLimits`, `scheduleProblem` and the DTOs); `packages/db/src/schema/pages.ts` (`page_preview_links`, `page_schedules`); `apps/server/src/modules/pages/preview-links.ts` (`createPreviewLinks`, `previewTokenHash`), `preview-routes.ts` (`previewHeaders`), `schedules.ts` (`createPageSchedules`) and `schedule-routes.ts`; the runner in `apps/server/src/index.ts`; `apps/web/src/features/site/preview.tsx` and `preview-query.ts`; `apps/web/src/features/admin/page-share.tsx` and `page-schedule.tsx`; `apps/web/src/features/editor/publish-menu.tsx`.
+- Comments and presence (PRD 83, part A): `packages/contracts/src/page-comments.ts` (`commentLimits`, `presenceLimits`, `mentionOf`, `mentionedIds`, `commentParts`, `commentText`, `encodeMentions`, `decodeMentions`, the anchor, thread, people and presence DTOs); `packages/db/src/schema/page-comments.ts`; `apps/server/src/modules/pages/comments.ts` (`createPageComments`), `presence.ts` (`createPagePresence`) and `comment-routes.ts` (`pageCommentRoutes`, `commentPaths`); `apps/web/src/features/editor/comments/` (`state.ts`, `layer.tsx`, `thread.tsx`, `composer.tsx`, `panel.tsx`, `queries.ts`, `presence.tsx`); the editor's `?comment=` in `features/editor/search.ts`.
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
@@ -984,7 +1072,7 @@ translate like any page here.
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `brand.tsx`, `glyph.tsx`, `social.tsx`, `site.css`, `fonts/`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.
-- `apps/web/src/features/admin/pages.tsx`: Admin → Pages list, ticks and the bar for many pages, new page dialog, inspector (with Duplicate), template install.
+- `apps/web/src/features/admin/pages.tsx`: Admin → Pages list (with avatars of who has a page open, `PageOpenBy`), ticks and the bar for many pages, new page dialog, inspector (with Duplicate), template install.
 - `apps/web/src/features/admin/page-folders.tsx`: the folder tree (`pageRows`, `pageFolders`), the Move and Rename folder dialogs (`passwordChanges`) and `FolderPasswordDialog`.
 - `packages/contracts/src/languages.ts`: `siteLanguages`, `languageTag`, `stripeLocale`, `localisedPath`, `splitLanguage`, `ogLocale`, `pageAlternates`, `hreflangLinks`, the languages and translation DTOs, `translationLimits`, `translationInstructions`.
 - `packages/contracts/src/text-fields.ts`: `textFields`, `setTextAt`, `isText`, `linkTargets`, `sameLinks`, shared by translations and section tests.
@@ -1401,6 +1489,18 @@ pnpm --filter @repo/server site:reset
   expired, revoked and unknown screens; scheduling from the editor with a refused time, a
   quick time and cancel from the chip; Admin → Pages' failed schedule, Try again and an
   unpublish; a viewer's read-only view; desktop and mobile).
+- Comments and presence (PRD 83, part A): `apps/server/tests/integration/page-comments.test.ts`
+  (signed out, members and viewers refused, viewers reading; the people list; mention emails to
+  admins only, never the author, an edit emailing only who it adds; unread and read; editing and
+  deleting only your own; resolve and reopen; every write 403 for viewers; deleting the first
+  comment takes the thread; the audit rows; presence merging tabs, editing going to viewing and
+  people going stale, the goodbye, no step-up or audit for beats; cascade with the page; email
+  not set up logs the skip), `tests/unit/page-comments.test.ts` (mention tokens both ways,
+  safe links, the anchor's ranges), `tests/unit/audit.test.ts` (step-up and rules for the new
+  routes) and `apps/web/tests/e2e/page-comments.spec.ts` (a pin with a mention from the autocomplete and
+  a reply; read, resolve out of the list and reopen; a deep link and a deleted one; presence
+  avatars, the soft lock and Edit anyway, the Admin → Pages row; a viewer reading only; desktop
+  and mobile).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

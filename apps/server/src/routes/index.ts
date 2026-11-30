@@ -71,9 +71,18 @@ import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
 import { overlayRoutes } from "../modules/overlays/routes.js";
 import { createOverlays } from "../modules/overlays/service.js";
+import { pageCommentRoutes } from "../modules/pages/comment-routes.js";
+import {
+  createPageComments,
+  type PageComments,
+} from "../modules/pages/comments.js";
 import { pageEditRoutes } from "../modules/pages/edit-routes.js";
 import { createPageEdits } from "../modules/pages/edits.js";
 import { type PageAccess, pageAccess } from "../modules/pages/gate.js";
+import {
+  createPagePresence,
+  type PagePresenceStore,
+} from "../modules/pages/presence.js";
 import { createPreviewLinks } from "../modules/pages/preview-links.js";
 import { previewRoutes } from "../modules/pages/preview-routes.js";
 import { pageRoutes } from "../modules/pages/routes.js";
@@ -160,6 +169,8 @@ export function apiRoutes(
     }),
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
     automations = createAutomations(db, env, { alerts }),
+    comments = createPageComments(db, env, { logger: createLogger(env) }),
+    presence = createPagePresence(db),
     siteRedirects: givenRedirects,
     siteFiles = createSiteFiles(db),
     siteSearch: givenSearch,
@@ -190,6 +201,9 @@ export function apiRoutes(
     destinations?: Destinations;
     // Automations (PRD 82).
     automations?: Automations;
+    // Comments and presence in the page editor (PRD 83).
+    comments?: PageComments;
+    presence?: PagePresenceStore;
     // Redirects admins add (PRD 80); shared with the page renderer.
     siteRedirects?: SiteRedirects;
     // Files at fixed addresses (PRD 80, part E); shared with the SEO routes.
@@ -289,6 +303,7 @@ export function apiRoutes(
     )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", pageVersionRoutes(auth, createPageVersions(db, pages)))
+    .route("/api", pageCommentRoutes(auth, comments, presence))
     .route(
       "/api",
       previewRoutes(auth, createPreviewLinks(db), {

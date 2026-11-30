@@ -26,6 +26,10 @@ export function useImageDrop(
     const element = scroller.current;
     if (!element || !enabled) return;
     let depth = 0;
+    // Comment mode and the soft lock's view mode (PRD 83) don't edit: their
+    // guard on the canvas, added after this, cancels the drop. (Listeners
+    // on one element run in the order added, so it can't stop these.)
+    const blocked = () => !!element.dataset.commenting;
     // The innermost layer whose element holds the drop target.
     const layerAt = (target: EventTarget | null) => {
       const byElement = new Map<Element, string>();
@@ -57,7 +61,7 @@ export function useImageDrop(
       };
     };
     const enter = (event: DragEvent) => {
-      if (!holdsFiles(event.dataTransfer)) return;
+      if (blocked() || !holdsFiles(event.dataTransfer)) return;
       depth += 1;
       setOver(true);
     };
@@ -67,14 +71,14 @@ export function useImageDrop(
       if (!depth) setOver(false);
     };
     const hover = (event: DragEvent) => {
-      if (!holdsFiles(event.dataTransfer)) return;
+      if (blocked() || !holdsFiles(event.dataTransfer)) return;
       // Keeps Craft's own drag handling out of a file drag.
       event.preventDefault();
       event.stopPropagation();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     };
     const drop = (event: DragEvent) => {
-      if (!holdsFiles(event.dataTransfer)) return;
+      if (blocked() || !holdsFiles(event.dataTransfer)) return;
       event.preventDefault();
       event.stopPropagation();
       depth = 0;

@@ -2,6 +2,23 @@
 
 ## 2026-11-30
 
+### Comment on any block, mention a teammate and see who else is editing (PRD 83, part A) · New
+- Press C in the page editor, or click the new Comment button beside Select, and click any block
+  to pin a comment to it. Pins stay on their block at the width you made them and follow it as
+  the layout changes.
+- Reply in threads, edit or delete your own comments, and resolve a thread when it's done.
+  Resolved threads are tucked away until you turn on Show resolved; a dot marks threads with
+  something new.
+- Type @ to mention another admin. They get an email with your comment and a link that opens
+  the editor right at it.
+- See who else has a page open: their avatars sit in the editor's top bar, marked editing or
+  viewing, and on the page's row in Admin → Pages.
+- Open a page someone else is editing and it opens for viewing under a calm banner, following
+  their saves, with Edit anyway when you need it; Publish and Restore wait until you choose it.
+  Viewers can read comments but not write them.
+- Try it: open any page in the editor, press C and click a heading. Guide:
+  /docs/comments-and-presence
+
 ### A proper commissions table, with filters, sorting, totals and actions (PRD 86) · New
 - Every commission in one table, with totals for pending, approved (owed), paid and reversed
   across the top. Click a total to show only that status.

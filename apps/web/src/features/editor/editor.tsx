@@ -18,6 +18,7 @@ import {
 import {
   Badge,
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -103,6 +104,15 @@ import {
   useAutosave,
 } from "./autosave";
 import { insertables, insertGroups, siteInsertables } from "./blocks";
+import { CommentsLayer } from "./comments/layer";
+import { CommentsPanel, CommentTool } from "./comments/panel";
+import {
+  PresenceAvatars,
+  SoftLockBanner,
+  usePagePresence,
+  useSoftLock,
+} from "./comments/presence";
+import { useComments } from "./comments/state";
 import { iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
@@ -629,10 +639,13 @@ function EditorHistory({
   pageId,
   save,
   adopt,
+  restoreBlocked,
 }: {
   pageId: string;
   save: () => Promise<void>;
   adopt: (page: Page, content: Page["content"]) => void;
+  /** Why restoring waits: someone else is editing (PRD 83). */
+  restoreBlocked?: string;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ from: "/admin/pages/$pageId/edit" });
@@ -674,6 +687,7 @@ function EditorHistory({
         // The canvas gets the content as it loads a page; the cache keeps
         // the draft as saved, so history compares like with like.
         onRestored={(page) => adopt(page, upgradeContent(page.content))}
+        restoreBlocked={restoreBlocked}
       />
     </>
   );
@@ -808,6 +822,26 @@ function EditorChrome({
     overlay && overlaySettings
       ? overlayFrame(overlaySettings, viewport.width)
       : undefined;
+  // Comments, presence and the soft lock (PRD 83), on the page's own draft.
+  const own = !variant && !language;
+  const comments = useComments({
+    pageId: page.id,
+    enabled: own,
+    viewportId,
+    setViewportId,
+  });
+  const presence = usePagePresence(page.id, own, autosave.state);
+  const lock = useSoftLock({
+    pageId: page.id,
+    enabled: own,
+    presence,
+    saveState: autosave.state,
+    reload: autosave.reload,
+  });
+  // In view mode (the soft lock), nothing replaces their draft.
+  const lockedOut = lock.locked
+    ? "Someone else is editing — choose Edit anyway first"
+    : undefined;
   // Preview on page: the draft over a live page, for this admin only. The
   // tab opens with the click, so the browser allows it, and loads once the
   // draft is saved.
@@ -882,6 +916,7 @@ function EditorChrome({
         return;
       }
       if (isTyping(event.target) || preview) return;
+      if (comments.onKey(event) || lock.locked) return;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "z") {
         event.preventDefault();
@@ -981,6 +1016,7 @@ function EditorChrome({
         }
         end={
           <>
+            <PresenceAvatars people={presence.people} />
             <SaveStatus
               state={autosave.state}
               error={autosave.error}
@@ -991,6 +1027,7 @@ function EditorChrome({
                 pageId={page.id}
                 save={autosave.save}
                 adopt={autosave.adopt}
+                restoreBlocked={lockedOut}
               />
             )}
             <Tooltip content={preview ? "Back to editing (Esc)" : "Preview"}>
@@ -1044,11 +1081,13 @@ function EditorChrome({
                   await settingsSaved();
                   await autosave.save();
                 }}
+                locked={lockedOut}
               />
             )}
           </>
         }
       />
+      <SoftLockBanner lock={lock} />
       {publish.error && (
         <div className="border-border border-b bg-panel px-2.5 py-1.25">
           <Feedback error={publish.error.message} />
@@ -1059,7 +1098,10 @@ function EditorChrome({
           {!preview && (
             <SidePanel
               aria-label="Pages and layers"
-              className="max-[809px]:hidden"
+              // In view mode the panels stay, faded and out of reach, so
+              // nothing moves as it starts or ends.
+              inert={lock.locked}
+              className={cn("max-[809px]:hidden", lock.locked && "opacity-60")}
             >
               <Tabs value={tab} onValueChange={setTab}>
                 <TabsList className="py-2.5">
@@ -1089,6 +1131,7 @@ function EditorChrome({
               // Agents' copy edits are for the page's own draft.
               !preview && !variant && !language ? (
                 <>
+                  <CommentsLayer state={comments} locked={lock.locked} />
                   <PageEditsReview page={page} autosave={autosave} />
                   {/* An imported page's images still on the old site (PRD 66). */}
                   {page.importedFrom && (
@@ -1100,30 +1143,43 @@ function EditorChrome({
           >
             <Frame data={JSON.stringify(upgradeContent(page.content))} />
           </Canvas>
-          {!preview && (
+          {!preview && comments.mode && <CommentsPanel state={comments} />}
+          {!preview && !comments.mode && (
             <BreakpointContext.Provider value={viewportId}>
-              <StylePanel
-                page={page}
-                variant={!!variant}
-                translation={language}
-                saveDraft={autosave.save}
-              />
+              <div
+                inert={lock.locked}
+                className={cn("contents", lock.locked && "[&>*]:opacity-60")}
+              >
+                <StylePanel
+                  page={page}
+                  variant={!!variant}
+                  translation={language}
+                  saveDraft={autosave.save}
+                />
+              </div>
             </BreakpointContext.Provider>
           )}
         </div>
       </StyleStateProvider>
       {!preview && (
         <FloatingToolbar aria-label="Canvas" className="bottom-2.5 left-1/2">
-          <Tooltip content="Select" side="top">
+          <Tooltip
+            content={lock.locked ? "Select: viewing only, for now" : "Select"}
+            side="top"
+          >
             <Button
               variant="ghost"
               size="icon"
               aria-label="Select"
-              data-state="on"
+              // In view mode nothing on the canvas can be selected.
+              aria-pressed={!comments.mode && !lock.locked}
+              data-state={comments.mode || lock.locked ? undefined : "on"}
+              onClick={() => comments.setMode(false)}
             >
               <MousePointer2 />
             </Button>
           </Tooltip>
+          <CommentTool state={comments} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
           {viewports.map((item) => (
             <Tooltip
@@ -1173,7 +1229,7 @@ function EditorChrome({
               variant="ghost"
               size="icon"
               aria-label="Undo"
-              disabled={!canUndo}
+              disabled={!canUndo || lock.locked}
               onClick={() => actions.history.undo()}
             >
               <Undo2 />
@@ -1184,7 +1240,7 @@ function EditorChrome({
               variant="ghost"
               size="icon"
               aria-label="Redo"
-              disabled={!canRedo}
+              disabled={!canRedo || lock.locked}
               onClick={() => actions.history.redo()}
             >
               <Redo2 />

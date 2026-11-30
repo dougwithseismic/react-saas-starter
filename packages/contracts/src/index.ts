@@ -69,6 +69,7 @@ export * from "./money.js";
 export * from "./opportunities.js";
 export * from "./overlay-starters.js";
 export * from "./overlays.js";
+export * from "./page-comments.js";
 export * from "./page-edits.js";
 export * from "./page-preview.js";
 export * from "./page-rules.js";

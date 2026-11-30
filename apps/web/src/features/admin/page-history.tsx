@@ -253,6 +253,8 @@ type HistoryProps = {
   beforeRestore?: () => Promise<unknown>;
   /** The draft after a restore or its undo: the editor shows it. */
   onRestored?: (page: Page) => void;
+  /** Why restoring waits (someone else is editing, PRD 83), if it does. */
+  restoreBlocked?: string;
 };
 
 export function PageHistoryDialog({
@@ -279,6 +281,7 @@ function HistoryBody({
   onClose,
   beforeRestore,
   onRestored,
+  restoreBlocked,
 }: HistoryProps) {
   const queryClient = useQueryClient();
   const page = useQuery(pageOptions(pageId));
@@ -369,15 +372,21 @@ function HistoryBody({
         {selected && (
           <Tooltip
             content={
-              matchesDraft
+              restoreBlocked ??
+              (matchesDraft
                 ? "The draft already matches this version"
-                : "Copies this version into the draft. Visitors see it once you publish."
+                : "Copies this version into the draft. Visitors see it once you publish.")
             }
           >
             {/* On phones, once a version is open. */}
             <span className={cn("flex", !view.version && "max-md:hidden")}>
               <Button
-                disabled={restore.isPending || !draftDiff || matchesDraft}
+                disabled={
+                  restore.isPending ||
+                  !draftDiff ||
+                  matchesDraft ||
+                  !!restoreBlocked
+                }
                 onClick={() => restore.mutate(selected)}
               >
                 {restore.isPending ? <Spinner /> : <RotateCcw />}
