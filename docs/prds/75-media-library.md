@@ -169,6 +169,12 @@ Decisions:
 - A bot's spam (the hidden field, or sent too fast) doesn't keep its files; other spam does, in
   case an admin marks it not spam.
 
+
+Production (2026-11-30): live as f95d8b4 (PR #62), server and web deployed from main; 49
+migrations applied, `form_files` exists and is empty (no forms on production yet).
+`POST /api/forms/<unknown>/files` answers 404 "Form not found" without storing anything, the
+changelog API lists the entry, and `/docs/forms` documents the File upload question.
+
 Open:
 - Image files are kept as sent (no re-encode), so their metadata (camera, location) stays.
 - No virus scanning: macro-enabled Office files are refused and types are sniffed, but a
