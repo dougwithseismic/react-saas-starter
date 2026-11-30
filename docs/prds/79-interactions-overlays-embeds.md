@@ -120,3 +120,17 @@ Branch `autopilot/79a-embeds`. No migration: everything is page content.
 - A Google Maps embed link (`pb`) has no place name, so its placeholder says "Map" (or its title)
   and offers no "Open in Google Maps".
 - The slideshow's gap is fixed (16px, 12px on phones).
+
+**Production** (live 0ee4b80, PR #70, deployed 05:45Z, verified 2026-11-30): no migration. The
+editor's Insert tab lists Interactive (Tabs, Accordion, Slideshow) and Embeds (Video, Map, HTML
+embed); /docs/embeds-tabs-and-slideshows answers 200; /about hydrates with no failed requests.
+Checked from the read-only demo account, so no production page holds an embed yet and the
+consent placeholders were checked only in local e2e. Before merging, a simplify pass folded in:
+one code limit (`embedLimits.html` = `siteCodeLimits.code`) with the shared `CodeCount`, the
+lightbox on `useScrollLock` and a shared `wrapTab`, closed accordion panels `inert` (the gallery
+skips `[inert]`), one `specElement`, `isItemContainer` and `numberIn`, and fewer slideshow
+re-renders. Gates: server 387/387, web 135/135, full e2e 431 passed and 17 skipped.
+
+Left from that pass: the interactive and embed code still loads on every public page (lazy
+loading needs a pre-hydration wait); per-primitive prop schemas and server-checked nesting
+rules; the accordion's look shared with the home FAQ; `ratio` versus the style `aspectRatio`.
