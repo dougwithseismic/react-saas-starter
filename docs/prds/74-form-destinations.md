@@ -84,4 +84,7 @@ Decisions made while building:
 - Restoring a spam answer that an admin flagged by hand sends nothing, since it went out when it
   arrived; only answers the spam check caught go out on restore.
 
-Production: (after deploy)
+Production (2026-11-30): merged as f20b28d (PR #59); `web` and `server` deployed at 00:13–00:14Z.
+Production has 46 migrations (through 0045), `/api/health` answers 200 and `/docs/connect-forms`
+renders server-side with its title. The demo viewer opens Forms with no errors; production has no
+forms yet, so the Connect tab itself was checked in the e2e suite rather than on a live form.

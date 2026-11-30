@@ -186,7 +186,7 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 | F | 80 → 81 → 82 | `modules/seo`, pages panel, site settings, versions, automations | later | later | later |
 
 - [x] PRD 73 — Form builder, submissions inbox and form results, with bulk actions and add/edit by hand (live 9298fdd, PR #56, migration 0043; verified 2026-11-29)
-- [~] PRD 74 — Form destinations: per-form webhooks, email, Slack, auto-replies, audience sync, agent tools (building since 2026-11-29, lead session; next free migration at merge, ports 5800/5801, `starter_form_*`)
+- [x] PRD 74 — Form destinations: per-form webhooks, email, Slack, auto-replies, audience sync, agent tools (live f20b28d, PR #59, migration 0045; verified 2026-11-30)
 - [~] PRD 75 — Media library and uploads: part A live 3ce74b3 (PR #57, migration 0044, Railway Bucket `media`; verified 2026-11-30); part B (a private file field for forms) next
 - [ ] PRD 77 — Site styles (colours, text styles, fonts) and editor speed (copy/paste, multi-select, zoom, shortcuts)
 - [ ] PRD 78 — Reusable components with variants (after 77)
