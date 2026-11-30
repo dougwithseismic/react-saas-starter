@@ -2,6 +2,25 @@
 
 ## 2026-11-30
 
+### Design overlays over your own pages, starting from a gallery (PRD 88, part A) · New
+- New overlays start from a gallery of 16 starting points in your site's own styles: newsletter
+  signups, guide downloads, announcements, offers, quick questions and a blank one. Filter by
+  what it's for and how it shows, and point at a card to see it arrive.
+- The editor shows the overlay over a page of your site, dimmed by its backdrop, as visitors will
+  see it. Pick the page behind it, play its entrance again, and switch to a phone to see what it
+  becomes there.
+- Choose the kind (modal, slide-in, banner, full screen or corner), where it sits, its width, its
+  backdrop and its entrance, and whether phones get the same, a bottom sheet, the whole screen or
+  nothing.
+- A form in an overlay is set up in place: choose one, make a new draft, or edit its questions
+  on its own canvas without leaving the overlay, then check its Thank you, Error and Closed
+  screens where visitors will see them.
+- Publish checks the overlay first. It tells you when nothing can open it, a page it's set for
+  has gone, a banner takes too much of a phone screen, or its form is still a draft. A draft form
+  can go live with it in one step, so neither goes live without the other. Scheduled publishes run
+  the same checks.
+- Try it: Admin → Overlays → New overlay.
+
 ### Build your forms like pages, with images, columns and text between the questions (PRD 87, part B) · New
 - A form's Form screen now opens in the page editor. Each step is a box on the canvas and each
   question a block you can select, drag, duplicate or delete, with its settings on the right.
