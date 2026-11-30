@@ -380,6 +380,10 @@ its title, description and text. A title that is exactly the query now scores 24
 "pricing" → /pricing, /topics/pricing, /use-cases/pricing-page-tests; "answers" → /answers
 first; "features" → /features; "blog" → /blog.
 
+Address lock (live 298d116, PR #69, deployed 05:18Z): `update()` now refuses to change the
+header's, footer's or not-found page's slug, or to give another page one of theirs (400), and
+the editor hides their Address field. Production `/api/pages?path=/` still answers
+`site-header`/`site-footer`.
+
 Open: bulk publish and delete still run the single-page methods once per page (two round trips
-each, up to 200). `update()` can still change a shared part's slug from the editor; moves
-refuse it.
+each, up to 200).
