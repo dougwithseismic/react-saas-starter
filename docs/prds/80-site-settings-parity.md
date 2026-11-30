@@ -281,3 +281,9 @@ Decisions:
   edits, so the ads.txt preset can't silently replace a real ads.txt.
 - In development Vite serves the site, so files and headers show only behind Caddy (production,
   or `docker compose`).
+
+**In production (2026-11-30)**: merged as 44fe883 (PR #65), server and web deployed; 52
+migrations applied, `site_settings.headers` and `site_files` present, no rules or files set yet.
+Pages, `/robots.txt` and 404s send the same defaults as before (`Referrer-Policy: no-referrer`,
+HSTS, `nosniff`, `SAMEORIGIN`); `/ads.txt` and `/.well-known/security.txt` still answer 404.
+Admin → Site settings shows Response headers (with the defaults preview) and Files.
