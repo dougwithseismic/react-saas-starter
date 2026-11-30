@@ -2,6 +2,9 @@ import {
   auditActionSchema,
   auditTargetTypeSchema,
   automationRecipeSchema,
+  commissionPageSizes,
+  commissionSorts,
+  commissionStatusSchema,
   experimentSegmentSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
@@ -23,14 +26,41 @@ export const adminTabs = [
   "payouts",
 ] as const;
 export type AdminTab = (typeof adminTabs)[number];
+export const commissionRanges = [
+  "this-month",
+  "last-month",
+  "90-days",
+  "custom",
+] as const;
+export type CommissionRange = (typeof commissionRanges)[number];
+const day = z.iso.date();
 // The affiliate admin page keeps its tab, statement month, the affiliate it
-// shows and the group it shows (or filters by) in the URL.
+// shows and the group it shows (or filters by) in the URL. On the
+// commissions tab (PRD 86), `selected` is the commission in the drawer and
+// the rest is the table's filter, sort and page.
 export const affiliateAdminSearch = z.object({
   tab: z.enum(adminTabs).optional().catch(undefined),
   month: monthSchema.optional().catch(undefined),
   selected: z.string().max(200).optional().catch(undefined),
   group: z.string().max(200).optional().catch(undefined),
+  // One status, picked from the totals (the API takes several).
+  status: commissionStatusSchema.optional().catch(undefined),
+  affiliate: z.string().max(200).optional().catch(undefined),
+  tag: z.string().max(100).optional().catch(undefined),
+  range: z.enum(commissionRanges).optional().catch(undefined),
+  from: day.optional().catch(undefined),
+  to: day.optional().catch(undefined),
+  q: z.string().max(200).optional().catch(undefined),
+  sort: z.enum(commissionSorts).optional().catch(undefined),
+  dir: z.enum(["asc", "desc"]).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).optional().catch(undefined),
+  size: z.coerce
+    .number()
+    .refine((size) => (commissionPageSizes as readonly number[]).includes(size))
+    .optional()
+    .catch(undefined),
 });
+export type AffiliateAdminSearch = z.infer<typeof affiliateAdminSearch>;
 
 // Admin lists keep the search, the page and the selected row in the URL.
 export const adminListSearch = z.object({

@@ -1,0 +1,1 @@
+CREATE INDEX "affiliate_commissions_earned_idx" ON "affiliate_commissions" USING btree ("earned_at");

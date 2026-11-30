@@ -2,7 +2,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   type AdminAffiliate,
   type AdminAffiliateDetail,
-  type AdminCommission,
   type AffiliateApplication,
   type AffiliateDashboard,
   type AffiliateDecision,
@@ -15,7 +14,6 @@ import {
   type CommissionRate,
   type CreateGroup,
   type CreateLink,
-  commissionStatusSchema,
   decimalAmount,
   type FlagAction,
   growthDays,
@@ -66,8 +64,10 @@ import {
   createStripePromotions,
   type PromotionGateway,
 } from "../billing/stripe.js";
+import { commissionDto, createCommissionTable } from "./commission-table.js";
 import { approveDueCommissions, commissionHooks } from "./commissions.js";
 import { createCoupons } from "./coupons.js";
+import { csvCell } from "./csv.js";
 import { createFlags } from "./flags.js";
 import { createGroups, type GroupRow, groupNotFound } from "./groups.js";
 import { createInvites } from "./invites.js";
@@ -110,7 +110,6 @@ const notFound = () =>
 const conflict = (message: string) => new HTTPException(409, { message });
 
 type AffiliateRow = typeof schema.affiliates.$inferSelect;
-type CommissionRow = typeof schema.affiliateCommissions.$inferSelect;
 
 // A readable code from the name plus a random tail, so it can't be guessed
 // and two people called Sam don't collide.
@@ -126,14 +125,7 @@ function newCode(name: string) {
   return slug.length >= 2 ? `${slug}-${tail}` : `ref-${tail}`;
 }
 
-// A CSV cell. Text a spreadsheet would run as a formula is prefixed with an
-// apostrophe, since names and websites come from applicants.
-export function csvCell(value: string | number | boolean | null) {
-  if (value === null) return "";
-  let text = String(value);
-  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
+export { csvCell };
 
 const transitions: Record<
   AffiliateDecision,
@@ -230,6 +222,10 @@ export function createAffiliates(
   const groupOf = (affiliate: Pick<AffiliateRow, "groupId">) =>
     groups.of(affiliate.groupId);
   const approveDue = () => approveDueCommissions(db, now());
+  const commissionTable = createCommissionTable(db, {
+    stripeSecretKey: env.STRIPE_SECRET_KEY,
+    approveDue,
+  });
 
   async function statsFor(affiliateIds: string[]) {
     const stats = new Map(
@@ -376,48 +372,6 @@ export function createAffiliates(
       )
       .leftJoin(affiliateUser, eq(affiliateUser.id, schema.affiliates.userId));
   }
-  type CommissionResult = {
-    commission: CommissionRow;
-    payerId: string | null;
-    payerName: string | null;
-    affiliateName: string | null;
-  };
-  function commissionDto(row: CommissionResult): Commission {
-    const c = row.commission;
-    return {
-      id: c.id,
-      affiliateId: c.affiliateId,
-      organizationId: c.organizationId,
-      invoiceId: c.invoiceId,
-      currency: c.currency,
-      amountPaid: c.amountPaid,
-      tax: c.tax,
-      base: c.base,
-      rateBasisPoints: c.rateBasisPoints,
-      earned: c.earned,
-      amount: c.amount,
-      refunded: Math.min(c.amountPaid, c.refunded + c.disputed),
-      status: commissionStatusSchema.parse(c.status),
-      tag: c.tag,
-      earnedAt: c.earnedAt.toISOString(),
-      approvesAt: c.approvesAt.toISOString(),
-      approvedAt: iso(c.approvedAt),
-      reversedAt: iso(c.reversedAt),
-      payoutId: c.payoutId,
-      paidAt: iso(c.paidAt),
-      paidBy:
-        c.payoutId && row.payerId
-          ? { id: row.payerId, name: row.payerName ?? "" }
-          : null,
-    };
-  }
-  const adminCommissionDto = (row: CommissionResult): AdminCommission => ({
-    ...commissionDto(row),
-    affiliate: {
-      id: row.commission.affiliateId,
-      name: row.affiliateName ?? deletedName,
-    },
-  });
 
   function ownDto(row: AffiliateRow, group: GroupRow) {
     return {
@@ -1209,23 +1163,8 @@ export function createAffiliates(
         payoutDetails: row.payoutDetails,
       };
     },
-    async commissions(filter: { status?: string; affiliateId?: string }) {
-      await approveDue();
-      const rows = await commissionQuery()
-        .where(
-          and(
-            filter.status
-              ? eq(schema.affiliateCommissions.status, filter.status)
-              : undefined,
-            filter.affiliateId
-              ? eq(schema.affiliateCommissions.affiliateId, filter.affiliateId)
-              : undefined,
-          ),
-        )
-        .orderBy(desc(schema.affiliateCommissions.earnedAt))
-        .limit(200);
-      return rows.map(adminCommissionDto);
-    },
+    commissions: commissionTable.list,
+    commissionsCsv: commissionTable.csv,
     statement,
     // The month's statement as CSV, one line per commission owed or paid.
     async statementCsv(month: string) {

@@ -2,6 +2,18 @@
 
 ## 2026-11-30
 
+### A proper commissions table, with filters, sorting, totals and actions (PRD 86) · New
+- Every commission in one table, with totals for pending, approved (owed), paid and reversed
+  across the top. Click a total to show only that status.
+- Search by affiliate, customer or invoice, filter by affiliate, group, campaign and when it was
+  earned, sort by any key column, and page through 25, 50 or 100 at a time. The address keeps it
+  all, so a view can be shared.
+- Each row's menu opens the affiliate, the customer or the invoice in Stripe, narrows to that
+  affiliate, copies IDs, and goes straight to recording the payout or to the payout that paid it.
+  Click a row for the full story: dates, money, who and which payout.
+- Export what the filters show as CSV, or pick rows to total and export just those.
+- Try it: Admin → Affiliates → Commissions.
+
 ### The site shows in Inter on every device · Fixed
 - The site's text now loads its own Inter font, so it looks the same for every visitor instead
   of falling back to a wider system font on machines without Inter installed.

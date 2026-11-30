@@ -5,7 +5,7 @@ import {
   affiliateDashboardSchema,
   affiliateOverviewSchema,
   applicationListSchema,
-  type CommissionStatus,
+  type CommissionQuery,
   groupDetailSchema,
   groupListSchema,
   inviteListSchema,
@@ -16,6 +16,7 @@ import {
 } from "@repo/contracts";
 import {
   hashKey,
+  keepPreviousData,
   type QueryClient,
   type QueryKey,
   queryOptions,
@@ -72,18 +73,32 @@ export const affiliatesOptions = (groupId?: string) =>
         )
       ).affiliates,
   });
-export const commissionsOptions = (status?: CommissionStatus) =>
+// The commissions table's query string (PRD 86), shared by the list and its
+// CSV export.
+export function commissionQueryString(query: CommissionQuery) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === "") continue;
+    params.set(key, Array.isArray(value) ? value.join(",") : String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+export const commissionsOptions = (query: CommissionQuery) =>
   queryOptions({
-    queryKey: [...adminKey, "commissions", status ?? "all"],
-    queryFn: async ({ signal }) =>
-      (
-        await api(
-          `${adminPath}/commissions${status ? `?status=${status}` : ""}`,
-          adminCommissionListSchema,
-          signal,
-        )
-      ).commissions,
+    queryKey: [...adminKey, "commissions", query],
+    queryFn: ({ signal }) =>
+      api(
+        `${adminPath}/commissions${commissionQueryString(query)}`,
+        adminCommissionListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
   });
+export const commissionsExportUrl = (query: CommissionQuery) => {
+  const { page: _page, pageSize: _size, ...rest } = query;
+  return `${adminPath}/commissions/export${commissionQueryString(rest)}`;
+};
 export const statementPath = (month: string) =>
   `${adminPath}/statements/${month}`;
 export const statementOptions = (month: string) =>

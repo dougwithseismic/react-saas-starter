@@ -954,18 +954,47 @@ export function affiliateRoutes(
         request: { query: commissionQuerySchema },
         responses: {
           200: {
-            description: "The latest 200 commissions, newest first",
+            description:
+              "A page of commissions matching the filter, with totals for all of them",
             content: json(adminCommissionListSchema),
           },
-          400: error("Not a commission status"),
+          400: error("Not a commission filter"),
           ...adminErrors,
         },
       }),
       async (c) =>
-        c.json(
-          { commissions: await affiliates.commissions(c.req.valid("query")) },
+        c.json(await affiliates.commissions(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/affiliates/commissions/export",
+        tags: ["Affiliate admin"],
+        security: signedIn,
+        middleware: [admin] as const,
+        request: { query: commissionQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Every commission matching the filter, in the table's order, as CSV",
+            content: { "text/csv": { schema: z.string() } },
+          },
+          400: error("Not a commission filter"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        c.header("content-type", "text/csv; charset=utf-8");
+        c.header(
+          "content-disposition",
+          'attachment; filename="affiliate-commissions.csv"',
+        );
+        c.header("cache-control", "no-store");
+        return c.body(
+          await affiliates.commissionsCsv(c.req.valid("query")),
           200,
-        ),
+        );
+      },
     )
     .openapi(
       createRoute({

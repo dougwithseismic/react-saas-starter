@@ -79,4 +79,20 @@ columns, and a menu of actions on every row.
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+- Server: `modules/affiliates/commission-table.ts` (`createCommissionTable`), used by
+  `affiliates.commissions` and `affiliates.commissionsCsv`; `GET /admin/affiliates/commissions`
+  now returns `{ commissions, total, page, pageSize, totals, tags }` and
+  `GET /admin/affiliates/commissions/export` the CSV. `csvCell` moved to `csv.ts`. Dates are
+  checked as real days (`z.iso.date()`), so `2026-13-01` is a 400, not a 500.
+- Paging is by offset (`page`, `pageSize` of 25, 50 or 100) rather than a cursor: the table
+  jumps to any page and sorts on columns a cursor would need composite keys for.
+- Totals ignore the status filter (the tiles double as the status filter); `total` sums the
+  totals lines for the picked statuses.
+- The URL keeps one status (from the tiles); the API takes several.
+- Migration: `affiliate_commissions_earned_idx` on `earned_at` for the default sort.
+- Agent tool `list_commissions` (admins, read-only, 50 a page).
+- Web: `features/admin/affiliate-commissions.tsx`; the statement and payouts tabs highlight and
+  scroll to `?selected=`. Picking rows exports them client-side.
+- Tests: `apps/server/tests/integration/commission-table.test.ts`,
+  `apps/web/tests/e2e/affiliate-commissions.spec.ts`.
+- Open: hold or manually reverse a commission (parked: only billing writes commissions).

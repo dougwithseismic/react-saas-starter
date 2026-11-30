@@ -13,7 +13,7 @@ Agents can use your app through tools instead of scraping pages. A remote agent,
 | --- | --- |
 | Anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | Any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `list_affiliate_applications`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, and three tools that read your internal handbook |
+| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, and three tools that read your internal handbook |
 
 Audiences nest: a signed-in user also gets the public tools, and an admin gets all of them. Viewers get the admin tools that read, never the ones that write.
 

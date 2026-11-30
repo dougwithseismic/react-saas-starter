@@ -271,6 +271,8 @@ export const affiliateCommissions = pgTable(
     index("affiliate_commissions_affiliate_idx").on(t.affiliateId, t.status),
     index("affiliate_commissions_due_idx").on(t.status, t.approvesAt),
     index("affiliate_commissions_payout_idx").on(t.payoutId),
+    // The admin table sorts newest first by default (PRD 86).
+    index("affiliate_commissions_earned_idx").on(t.earnedAt),
   ],
 );
 

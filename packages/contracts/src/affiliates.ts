@@ -266,18 +266,92 @@ export const affiliateDecisionSchema = z.object({
   groupId: z.string().min(1).max(200).optional(),
 });
 export type AffiliateDecision = (typeof affiliateDecisions)[number];
-// Commissions across affiliates, newest first, for the admin pages.
+// Commissions across affiliates for the admin table (PRD 86), with who earned
+// each, the customer that paid, and the payout that covered it.
 export const adminCommissionSchema = commissionSchema.extend({
-  affiliate: z.object({ id: z.string(), name: z.string() }),
+  affiliate: z.object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string().nullable(),
+    code: z.string().nullable(),
+    group: groupRefSchema.nullable(),
+  }),
+  // Null once the organisation is deleted; the commission stays.
+  organization: z.object({ id: z.string(), name: z.string() }).nullable(),
+  payout: z
+    .object({
+      id: z.string(),
+      month: z.string(),
+      method: z.string(),
+      reference: z.string().nullable(),
+    })
+    .nullable(),
+  // The invoice in Stripe's dashboard, when billing runs on Stripe and the
+  // invoice id is one of Stripe's.
+  invoiceUrl: z.string().nullable(),
 });
 export type AdminCommission = z.infer<typeof adminCommissionSchema>;
+export const commissionSorts = [
+  "earned",
+  "amount",
+  "affiliate",
+  "status",
+  "approves",
+  "paid",
+] as const;
+export type CommissionSort = (typeof commissionSorts)[number];
+export const commissionPageSizes = [25, 50, 100] as const;
+// One line per currency and status, over every commission the filter matches
+// apart from its status, so each status shows its figure while one is picked.
+export const commissionTotalSchema = z.object({
+  currency: z.string(),
+  status: commissionStatusSchema,
+  count: z.number().int(),
+  amount: z.number().int(),
+});
+export type CommissionTotal = z.infer<typeof commissionTotalSchema>;
 export const adminCommissionListSchema = z.object({
   commissions: z.array(adminCommissionSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  totals: z.array(commissionTotalSchema),
+  // Every campaign tag commissions carry, for the filter.
+  tags: z.array(z.string()),
 });
+export type AdminCommissionList = z.infer<typeof adminCommissionListSchema>;
+// A real calendar day: 2026-13-01 and 2026-02-30 are refused.
+const commissionDay = z.iso.date("Use a date like 2026-11-30");
+// Status takes one or several, comma-separated (`pending,approved`). Dates
+// are UTC days, both ends included.
 export const commissionQuerySchema = z.object({
-  status: commissionStatusSchema.optional(),
+  status: z
+    .preprocess(
+      (value) =>
+        typeof value === "string"
+          ? value.split(",").filter(Boolean)
+          : Array.isArray(value)
+            ? value.flatMap((item) => String(item).split(",")).filter(Boolean)
+            : value,
+      z.array(commissionStatusSchema).max(commissionStatuses.length),
+    )
+    .optional(),
   affiliateId: z.string().min(1).max(200).optional(),
+  groupId: z.string().min(1).max(200).optional(),
+  tag: z.string().trim().min(1).max(100).optional(),
+  from: commissionDay.optional(),
+  to: commissionDay.optional(),
+  q: z.string().trim().max(200).optional(),
+  sort: z.enum(commissionSorts).optional(),
+  dir: z.enum(["asc", "desc"]).optional(),
+  page: z.coerce.number().int().min(1).max(100_000).optional(),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((size) => (commissionPageSizes as readonly number[]).includes(size))
+    .optional(),
 });
+export type CommissionQuery = z.infer<typeof commissionQuerySchema>;
 export const payoutDetailsSchema = z.object({
   payoutMethod: payoutMethodSchema,
   payoutDetails: z.string(),
