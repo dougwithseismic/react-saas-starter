@@ -24,6 +24,7 @@ import {
   createEmailSender,
   missingEmailSettings,
 } from "./modules/auth/email.js";
+import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
@@ -67,6 +68,13 @@ const destinations = createDestinations(db, env, {
   logger,
   policy: { allowLocal: localWebhooksAllowed(env) },
 });
+// Automations (PRD 82): the weekly report and the publish notification,
+// checked every minute below.
+const automations = createAutomations(db, env, {
+  alerts,
+  logger,
+  policy: { allowLocal: localWebhooksAllowed(env) },
+});
 const affiliates = createAffiliates(db, env, {
   analytics,
   logger,
@@ -92,6 +100,7 @@ const billing = createBilling(db, env, {
     attribution.hooks,
     alerts.hooks,
     webhooks.hooks,
+    automations.hooks,
     auditBillingHooks(createAudit(db, { logger })),
   ),
 });
@@ -113,6 +122,7 @@ const app = createApp(
   webhooks,
   undefined,
   destinations,
+  automations,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -304,6 +314,11 @@ webhookDelivery.unref();
 // fall due, and anything a restart interrupted.
 const formDelivery = setInterval(() => void destinations.kick(), 60 * 1000);
 formDelivery.unref();
+// Automations: the weekly report when it's due (claimed in job_runs, so one
+// replica sends it) and new publishes from the audit log (a cursor moved by
+// compare-and-set, so one replica sends each batch).
+const automationTicks = setInterval(() => void automations.tick(), 60 * 1000);
+automationTicks.unref();
 // Files sent to forms' file fields (PRD 75): uploads never sent, and files
 // whose submission or form was deleted another way, go after a day.
 const formFiles = createFormFiles(db, {
@@ -385,6 +400,7 @@ async function shutdown() {
   clearInterval(alertDelivery);
   clearInterval(webhookDelivery);
   clearInterval(formDelivery);
+  clearInterval(automationTicks);
   clearInterval(webhookPruning);
   clearInterval(pageVersionPruning);
   clearInterval(readyTests);

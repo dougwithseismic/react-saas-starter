@@ -25,6 +25,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
 | Site settings | One page each: General (site name, summary, share image, icons, Search Console tag, extra robots lines), Custom code, Cookie banner, Languages, Countries, Redirects, Response headers and Files |
 | Alerts | Where alerts go (Slack or any HTTPS webhook), which events send one, and recent deliveries |
+| Automations | A weekly report and a note on every publish, by email, Slack or webhook, with a log of every run (see [Automations](/docs/automations)) |
 | Agents | Agent tools: set each one Off, Approval or On, approve or decline proposals, read their calls, run one yourself |
 | Audit | Every admin change, newest first |
 | Docs | Your team's internal notes on the codebase |

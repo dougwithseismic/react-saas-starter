@@ -91,6 +91,9 @@ export const auditActions = {
   "alerts.settings_updated": "Changed the admin alerts",
   "alerts.test_sent": "Sent a test alert",
   "alerts.delivery_retried": "Retried an alert",
+  // Automations (PRD 82, part A).
+  "automation.updated": "Changed an automation",
+  "automation.test_sent": "Sent a test automation",
   // Outbound webhooks (PRD 67). The secret is never recorded.
   "webhook.created": "Added a webhook",
   "webhook.updated": "Edited a webhook",
@@ -215,6 +218,8 @@ export const auditTargetTypes = [
   "form",
   // The media library (PRD 75).
   "media",
+  // Automations (PRD 82, part A): the recipe.
+  "automation",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

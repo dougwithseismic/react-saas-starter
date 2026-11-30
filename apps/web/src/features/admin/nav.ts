@@ -21,6 +21,7 @@ import {
   ScrollText,
   Users,
   Webhook,
+  Workflow,
 } from "lucide-react";
 
 type Section = {
@@ -120,6 +121,13 @@ export const adminGroups = [
       },
       // Admin alerts (PRD 48)
       { to: "/admin/alerts", label: "Alerts", icon: Bell, count: null },
+      // The weekly report and publish notices (PRD 82)
+      {
+        to: "/admin/automations",
+        label: "Automations",
+        icon: Workflow,
+        count: null,
+      },
       // Its count shows only while proposals wait for a decision.
       {
         to: "/admin/agents",

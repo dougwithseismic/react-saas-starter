@@ -2,6 +2,19 @@
 
 ## 2026-11-30
 
+### A weekly report and publish notices, by email, Slack or webhook (PRD 82, part A) · New
+- Turn on the weekly report and every Monday morning (or the day and hour you pick) you get
+  visitors, your top pages, form answers, sign-ups and revenue for the last 7 days, each against
+  the week before. The page previews this week's numbers before anything is sent.
+- Turn on the publish notification to hear who published which page, the header or the footer,
+  with a link. Publishes in the same minute arrive as one message.
+- Send each to admins you tick by email, to the Slack channel from Alerts, or to a webhook from
+  Integrations, signed like every other webhook. Each channel switches on and off on its own.
+- Send a test now shows what each channel did, and the run log keeps every run with the reason
+  any channel failed or was skipped.
+- Try it: Admin → Automations, turn on Weekly report, pick a channel and Send a test now.
+  Guide: /docs/automations
+
 ### Deploy in one click from the deploy guide · Improved
 - The Deploy to Railway guide now opens with Railway's one-click Deploy button, so you can
   launch the whole production setup straight from the docs instead of hunting for it in the

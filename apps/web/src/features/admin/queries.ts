@@ -1,4 +1,5 @@
 import {
+  type AutomationRecipe,
   adminOrganisationListSchema,
   adminOverviewSchema,
   adminSubscriptionListSchema,
@@ -6,6 +7,8 @@ import {
   adminUserListSchema,
   alertSettingsSchema,
   auditListSchema,
+  automationListSchema,
+  automationRunListSchema,
   handbookListSchema,
   handbookPageSchema,
   handbookSearchSchema,
@@ -31,6 +34,7 @@ import {
   siteSettingsSchema,
   webhookDeliveryListSchema,
   webhookEndpointListSchema,
+  weeklyReportSchema,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -82,6 +86,37 @@ export const alertsOptions = queryOptions({
   queryKey: [...adminKey, "alerts"],
   queryFn: ({ signal }) =>
     api("/api/admin/alerts", alertSettingsSchema, signal),
+});
+
+/** Admin → Automations (PRD 82): the recipes and what channels can use. */
+export const automationsOptions = queryOptions({
+  queryKey: [...adminKey, "automations"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/automations", automationListSchema, signal),
+});
+
+export const automationRunsOptions = (
+  recipe: AutomationRecipe,
+  limit: number,
+) =>
+  queryOptions({
+    queryKey: [...adminKey, "automations", recipe, "runs", limit],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/automations/${recipe}/runs?limit=${limit}`,
+        automationRunListSchema,
+        signal,
+      ),
+  });
+
+export const weeklyPreviewOptions = queryOptions({
+  queryKey: [...adminKey, "automations", "weekly-report", "preview"],
+  queryFn: ({ signal }) =>
+    api(
+      "/api/admin/automations/weekly-report/preview",
+      weeklyReportSchema,
+      signal,
+    ),
 });
 
 /** Admin → Integrations (PRD 67): webhook endpoints, never their secrets. */

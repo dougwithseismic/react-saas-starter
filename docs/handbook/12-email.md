@@ -36,6 +36,7 @@ type TransactionalEmail = {
   unsubscribeUrl?: string; // audience confirmation and download emails
   title?: string; // download emails
   replyTo?: string; // enquiries: the visitor's address
+  html?: string; // the weekly report's HTML version (automations)
 };
 ```
 
@@ -52,6 +53,7 @@ It looks up the Loops template id for `kind` and POSTs to
 | `unsubscribeUrl` | `confirmSubscription`, `download` | the one-click unsubscribe page |
 | `title` | `download` | the download's title |
 | `replyTo` | `enquiry` | the visitor's address |
+| `html` | `notice` from the weekly report | the report as HTML; `body` keeps the plain text, so a template that only shows `body` still works (see [Automations](automations)) |
 
 Failure handling:
 

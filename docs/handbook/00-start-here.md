@@ -61,6 +61,7 @@ Product
 - [Outbound webhooks](webhooks): Admin → Integrations sends product events to Zapier, Make or your server, signed, retried and logged.
 - [Forms](forms): Admin → Forms builds forms with steps and rules, the Form block shows them on pages, and each form has an inbox and results.
 - [Media library](media): Admin → Media and the editor's Upload and Library: files checked by their bytes, WebP sizes, srcset, stored in a bucket or on disk.
+- [Automations](automations): Admin → Automations sends a weekly report and publish notices by email, Slack or webhook, claimed once and logged run by run.
 
 Operate
 

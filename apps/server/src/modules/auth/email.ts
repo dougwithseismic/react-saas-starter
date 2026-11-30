@@ -30,6 +30,9 @@ export type TransactionalEmail = {
   unsubscribeUrl?: string;
   title?: string;
   replyTo?: string;
+  // The weekly report's HTML version (PRD 82), for a notice template that
+  // shows it; `body` stays the plain text.
+  html?: string;
 };
 const emailSettings = [
   "LOOPS_API_KEY",
@@ -115,6 +118,7 @@ export function createEmailSender(
                 : {}),
               ...(message.title ? { title: message.title } : {}),
               ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+              ...(message.html ? { html: message.html } : {}),
             },
           }),
         },

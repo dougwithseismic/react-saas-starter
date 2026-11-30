@@ -50,6 +50,7 @@ export * from "./answers.js";
 export * from "./audience.js";
 export * from "./audit.js";
 export * from "./auth.js";
+export * from "./automations.js";
 export * from "./billing.js";
 export * from "./changelog.js";
 export * from "./consent.js";

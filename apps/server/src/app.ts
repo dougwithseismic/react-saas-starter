@@ -40,6 +40,10 @@ import { auditBillingHooks } from "./modules/audit/billing.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
+import {
+  type Automations,
+  createAutomations,
+} from "./modules/automations/service.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { type Billing, createBilling } from "./modules/billing/service.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
@@ -140,6 +144,13 @@ export function createApp(
     logger,
     policy: { allowLocal: localWebhooksAllowed(env) },
   }),
+  // Automations (PRD 82): the weekly report and the publish notification.
+  // Paid invoices reach it through billing, for the report's revenue.
+  automations: Automations = createAutomations(db, env, {
+    alerts,
+    logger,
+    policy: { allowLocal: localWebhooksAllowed(env) },
+  }),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -162,6 +173,7 @@ export function createApp(
         attribution.hooks,
         alerts.hooks,
         webhooks.hooks,
+        automations.hooks,
         auditBillingHooks(audit),
       ),
     });
@@ -341,6 +353,7 @@ export function createApp(
       webhooks,
       forms,
       destinations,
+      automations,
       siteRedirects,
       siteFiles,
       siteSearch,

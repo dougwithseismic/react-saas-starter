@@ -40,6 +40,11 @@ import { workspaceAuditRoutes } from "../modules/audit/workspace.js";
 import type { Auth } from "../modules/auth/auth.js";
 import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
+import { automationRoutes } from "../modules/automations/routes.js";
+import {
+  type Automations,
+  createAutomations,
+} from "../modules/automations/service.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
 import { consentGate } from "../modules/consent/gate.js";
@@ -147,6 +152,7 @@ export function apiRoutes(
       logger: createLogger(env),
     }),
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
+    automations = createAutomations(db, env, { alerts }),
     siteRedirects: givenRedirects,
     siteFiles = createSiteFiles(db),
     siteSearch: givenSearch,
@@ -174,6 +180,8 @@ export function apiRoutes(
     // The media library (PRD 75).
     media?: Media;
     destinations?: Destinations;
+    // Automations (PRD 82).
+    automations?: Automations;
     // Redirects admins add (PRD 80); shared with the page renderer.
     siteRedirects?: SiteRedirects;
     // Files at fixed addresses (PRD 80, part E); shared with the SEO routes.
@@ -251,6 +259,7 @@ export function apiRoutes(
     .route("/api", workspaceAuditRoutes(auth, audit, billing))
     .route("/api", setupRoutes(auth, createSetup(db, env)))
     .route("/api", alertRoutes(auth, alerts))
+    .route("/api", automationRoutes(auth, automations))
     .route("/api", webhookRoutes(auth, webhooks))
     .route("/", mediaRoutes(auth, media))
     .route(
