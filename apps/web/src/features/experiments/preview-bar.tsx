@@ -35,7 +35,6 @@ import {
 import { prefersReducedMotion } from "../site/kit/motion";
 import type { PreviewMark, PreviewMarkMap } from "../site/kit/preview-marks";
 import { pageExperimentsOptions } from "./queries";
-import "./preview-bar.css";
 
 type Contents = { page: PageContent; parts: PageContent[] };
 

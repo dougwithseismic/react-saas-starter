@@ -6,6 +6,7 @@
  * their page.
  */
 import { createContext } from "react";
+import "./preview-marks.css";
 
 /** How a variant differs at a block; "tested" marks the control's side. */
 export type PreviewMark = "added" | "changed" | "moved" | "tested";
