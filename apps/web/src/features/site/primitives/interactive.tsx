@@ -41,6 +41,7 @@ import {
 } from "react";
 import { EText, useBlockProp, useBlockRoot, useEditing } from "../kit/editable";
 import { prefersReducedMotion } from "../kit/motion";
+import { markBlock, PreviewMarks } from "../kit/preview-marks";
 import { mergeRefs } from "../kit/refs";
 import { cx, EmptyHint, textOf, useEmptyInEditor, useMotion } from "./layer";
 import { useStyleClass } from "./style";
@@ -707,10 +708,13 @@ export const Item: UserComponent<ItemProps> = ({ style, children }) => {
     connectors: { connect },
   } = useNode();
   const enabled = useEditing();
+  const marks = useContext(PreviewMarks);
   const empty = useEmptyInEditor();
   const className = useStyleClass(style);
   const ref = (element: HTMLElement | null) => {
-    if (element && enabled) connect(element);
+    if (!element) return;
+    if (enabled) connect(element);
+    else markBlock(element, id, marks);
   };
   // What's inside an Item isn't an Item of this container.
   const content = (

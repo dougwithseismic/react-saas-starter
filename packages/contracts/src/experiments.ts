@@ -232,6 +232,32 @@ export const experimentListSchema = z.object({
 });
 export type ExperimentList = z.infer<typeof experimentListSchema>;
 
+/**
+ * A page's tests for the preview bar on the live site (PRD 84): running,
+ * paused and draft ones on the page or in the header and footer, with each
+ * variant's name and, for page tests, its content, so the bar can say what
+ * a variant changes before it's shown.
+ */
+export const pageExperimentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: experimentKindSchema,
+  status: experimentStatusSchema,
+  variants: z.array(
+    z.object({
+      key: variantKeySchema,
+      name: z.string(),
+      // Page tests' variants after the control; null otherwise.
+      content: pageContentSchema.nullable(),
+    }),
+  ),
+});
+export type PageExperiment = z.infer<typeof pageExperimentSchema>;
+
+export const pageExperimentListSchema = z.object({
+  experiments: z.array(pageExperimentSchema),
+});
+
 // A scheduled start or stop (PRD 43): an instant with its offset, or null
 // to clear it. The server runs the schedule every few minutes.
 const experimentScheduleTime = z.iso.datetime({ offset: true }).nullable();

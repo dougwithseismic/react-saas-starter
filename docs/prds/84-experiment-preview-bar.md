@@ -35,4 +35,30 @@ between variants in place.
 
 ## Implementation Notes
 
-(after shipping)
+Built 2026-11-30.
+
+- **Who gets it.** `opensAdmin` (admins and the read-only viewer role, like the live editor's
+  gate), on published pages outside the editor, locked pages and translations. The bar is a lazy
+  chunk loaded only for them; visitors make no extra request and download nothing.
+- **Data.** `GET /api/admin/experiments/on-page?slug=` (`onPage` in the experiments service): every
+  test that isn't completed on the page, plus section tests in the site header and footer (a page
+  test there never runs on the site), newest first, with page variants' trees (never the
+  control's) and no block arms. `private, no-store`. Read-only, so no
+  audit rule; viewers can read it. The client keeps it 60 seconds; changing a test invalidates it.
+- **Switching.** URL state through the existing preview params, written with `replace` so Back
+  isn't flooded. The route loader's assign call swaps the content in place (admins are never
+  stored or counted).
+- **Highlighting.** Block roots on the live site have no Craft DOM handles (connectors are off), so
+  marks travel through a `PreviewMarks` context to the three places that attach a block's root
+  (`useBlockRoot`, interactive `Item`, `SplitArm`), which set `data-preview-change`. A page
+  variant's marks come from `pageVersionDiff` against the published page; a block test marks the
+  shown arm; Control marks what the test changes as `tested`. CSS outlines them for 2.4 s on
+  switch and on each Change step, with no animation under reduced motion. Visitors have no marks.
+- **Layout.** Floating toolbar above the live editing toolbar when that shows; on a phone the
+  variants wrap to a second row so the name never collapses.
+- **Tests.** `apps/web/tests/e2e/experiment-preview.spec.ts` (page test marks, counter, reload,
+  Escape; section test with arrow keys and moving between tests; visitors never load it) at
+  desktop and phone sizes; the experiments integration test covers the route's auth, the
+  completed filter, ordering and content rules.
+- **Open.** Removed blocks are counted ("2 removed") but can't be outlined, since they aren't on
+  the page. Tests on other locales' pages aren't listed (translations hide the bar).

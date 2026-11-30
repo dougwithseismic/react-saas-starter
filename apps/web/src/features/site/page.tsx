@@ -37,6 +37,7 @@ import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
+import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
 import { useHeldOverlayLinks } from "./overlays/context";
 import { PasswordGate } from "./password-gate";
 import { upgradeContent } from "./primitives";
@@ -47,6 +48,8 @@ import { resolver } from "./resolver";
 const LiveSite = lazy(() => import("./live-editor"));
 // Overlays (PRD 79, part C) load only on pages that carry one.
 const OverlayRuntime = lazy(() => import("./overlays/runtime"));
+// The test preview bar (PRD 84) loads only for admins.
+const ExperimentPreviewBar = lazy(() => import("../experiments/preview-bar"));
 
 export function Content({ content }: { content: PageContent }) {
   return (
@@ -84,6 +87,20 @@ export default function SiteView(): ReactNode {
     enabled: experimentIds.length > 0,
   });
   const assignments = assigned.data ?? [];
+  // The variant an admin previews (PRD 84), and whether it's on the page.
+  const [previewed] = Object.entries(previewFromSearch(search) ?? {});
+  const preview = previewed
+    ? { experimentId: previewed[0], key: previewed[1] }
+    : null;
+  const previewShown =
+    !!preview &&
+    assignments.some(
+      (assignment) =>
+        assignment.experimentId === preview.experimentId &&
+        assignment.key === preview.key,
+    );
+  // The blocks the preview bar outlines; null for everyone else.
+  const [previewMarks, setPreviewMarks] = useState<PreviewMarkMap | null>(null);
   const pageVariant = assignments.find(
     (assignment) => assignment.kind === "page" && assignment.content,
   );
@@ -139,48 +156,63 @@ export default function SiteView(): ReactNode {
   useHeldOverlayLinks(
     overlaysOn ? overlays.map((overlay) => overlay.name) : [],
   );
+  // What the page shows without a test, for the preview bar to compare with.
+  const previewContents = useMemo(
+    () =>
+      data && {
+        page: data.page.content,
+        parts: [data.header?.content, data.footer?.content].filter(
+          (content): content is PageContent => !!content,
+        ),
+      },
+    [data],
+  );
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   const site = (
     <MediaContext.Provider value={media}>
       <ExperimentContext.Provider value={variants}>
-        {data.header && (
-          <SiteContext.Provider
-            value={{ nav, part: true, languages, language }}
-          >
-            <Content
-              key={`header-${language ?? ""}-${data.header.publishedAt}`}
-              content={data.header.content}
-            />
-          </SiteContext.Provider>
-        )}
-        <SiteContext.Provider value={{ nav, part: false, languages, language }}>
-          <main id="main-content">
-            {data.locked ? (
-              <PasswordGate path={pathname} page={data.page} />
-            ) : (
+        <PreviewMarks.Provider value={admin ? previewMarks : null}>
+          {data.header && (
+            <SiteContext.Provider
+              value={{ nav, part: true, languages, language }}
+            >
               <Content
-                key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
-                content={withoutSitePartBlocks(
-                  pageVariant?.content ??
-                    audience?.content ??
-                    data.page.content,
-                )}
+                key={`header-${language ?? ""}-${data.header.publishedAt}`}
+                content={data.header.content}
               />
-            )}
-          </main>
-        </SiteContext.Provider>
-        {data.footer && (
+            </SiteContext.Provider>
+          )}
           <SiteContext.Provider
-            value={{ nav, part: true, languages, language }}
+            value={{ nav, part: false, languages, language }}
           >
-            <Content
-              key={`footer-${language ?? ""}-${data.footer.publishedAt}`}
-              content={data.footer.content}
-            />
+            <main id="main-content">
+              {data.locked ? (
+                <PasswordGate path={pathname} page={data.page} />
+              ) : (
+                <Content
+                  key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
+                  content={withoutSitePartBlocks(
+                    pageVariant?.content ??
+                      audience?.content ??
+                      data.page.content,
+                  )}
+                />
+              )}
+            </main>
           </SiteContext.Provider>
-        )}
+          {data.footer && (
+            <SiteContext.Provider
+              value={{ nav, part: true, languages, language }}
+            >
+              <Content
+                key={`footer-${language ?? ""}-${data.footer.publishedAt}`}
+                content={data.footer.content}
+              />
+            </SiteContext.Provider>
+          )}
+        </PreviewMarks.Provider>
       </ExperimentContext.Provider>
     </MediaContext.Provider>
   );
@@ -214,6 +246,24 @@ export default function SiteView(): ReactNode {
           </ExperimentContext.Provider>
         </MediaContext.Provider>
       )}
+      {hydrated &&
+        admin &&
+        previewContents &&
+        !editing &&
+        !data.locked &&
+        !translated && (
+          <Suspense fallback={null}>
+            <ExperimentPreviewBar
+              key={pathname}
+              slug={data.page.slug}
+              contents={previewContents}
+              preview={preview}
+              shown={previewShown}
+              raised={tools}
+              onMarks={setPreviewMarks}
+            />
+          </Suspense>
+        )}
       {tools && (
         <Suspense fallback={null}>
           <LiveSite

@@ -477,6 +477,30 @@ fit. `?left=` and `?right=` pick the variants; choosing the other side's variant
 needs the page published, like any preview; admins are never assigned or counted, so comparing
 records nothing. A variant preview (`?experiment=&variant=`) leaves out the admin editing
 toolbar, which would edit the page rather than the variant.
+
+**Preview bar** (PRD 84, `features/experiments/preview-bar.tsx`). On the live site, an admin
+(`opensAdmin`, so viewers too) gets a bar at the bottom of any page with a test on it, outside
+the editor, locked pages and translations. `site/page.tsx` loads it lazily, so visitors never
+download it, and it asks `GET /api/admin/experiments/on-page?slug=` (`onPage` in the service:
+every test that isn't completed on the page, plus section tests in the site header and footer,
+newest first, with page variants' trees and no block arms; `private, no-store`). A page test on
+the header or footer page never runs on the site, so it isn't listed. Block tests whose Split test block
+isn't on the published page are left out. Choosing a variant writes the preview params with
+`router.navigate({ replace: true })`, so the loader's assign call swaps the page in place;
+Escape or the close button removes them. Previous and next move between tests and carry on
+previewing from the next test's control.
+Changes are marked on the blocks themselves: the bar works out a `PreviewMarkMap` (block id to
+`added`, `changed`, `moved` or `tested`) and `page.tsx` provides it through `PreviewMarks`
+(`site/kit/preview-marks.ts`). The three places that attach a block's root element on the live
+site (`useBlockRoot` in `kit/editable.tsx`, `Item` in `primitives/interactive.tsx`, `SplitArm`)
+call `markBlock`, which sets `data-preview-change`. A page variant's marks are
+`pageVersionDiff(page, variant)` by block id (removed blocks are counted, not marked); a block
+test's mark is the shown arm. On Control, a page test marks every block any variant changes or
+moves, and a block test its arm, all as `tested`. `preview-bar.css` outlines marked blocks for
+2.4 seconds when a variant shows (`data-preview-flash` on the root) and when Change steps to one
+(`data-preview-focus`), without motion under reduced motion. Visitors have no marks, so their
+page is untouched. The bar sits above the editing toolbar when that shows, and on a phone the
+variants wrap to a second row.
 **Download CSV**, beside the chart, saves the daily numbers (`resultsCsv` in
 `features/experiments/export.ts`): one row per variant per UTC day, days without visitors as
 zeros, daily and cumulative visitors, conversions and rates as fractions. Text a spreadsheet would
@@ -525,6 +549,7 @@ needs fewer visitors than the estimate, a test with more variants needs more.
 - `apps/web/src/features/experiments/actions.tsx`: `useExperimentMutations`, `useRebase`, `unchangedVariants`, `staleVariants`, `startNeedsCheck`, and the start-anyway, start-over, delete and complete dialogs.
 - `apps/web/src/features/experiments/changes.tsx`: `changeCopy`, `ChangeSummary`, `VariantChanges`.
 - `apps/web/src/features/experiments/compare.tsx`: the compare view.
+- `apps/web/src/features/experiments/preview-bar.tsx`, `preview-bar.css`: the live site's preview bar and its marks; `apps/web/src/features/site/kit/preview-marks.ts`: `PreviewMarks` and `markBlock`.
 - `apps/web/src/features/admin/search.ts`: `experimentListSearch`, `experimentSortKeys` and `compareSearch`.
 - `apps/web/src/features/admin/experiment-estimate.tsx`: the sample-size estimate, seeded from the measured baseline; `estimateDays` feeds the suggested stop.
 - `apps/web/src/features/experiments/segments.tsx`: `SegmentResults`, the By audience section.
@@ -765,7 +790,7 @@ only when it has something. Every test runs at
   desktop and phone sizes.
 - The integration test (needs `TEST_DATABASE_URL`) covers assignment, stickiness, bots, admins,
   previews, conversions, sign-up and subscribe goals through signed invoice fixtures, apply, the
-  dashboard, `changed` before and after a variant edit, a variant's `changes`, `stale` after
+  dashboard, the preview bar's on-page list, `changed` before and after a variant edit, a variant's `changes`, `stale` after
   the page is republished, rebase merging, clashing and starting over (with 400, 404, 409, 401
   and 403), duplicate, and 401 and 403. It never calls Stripe.
 - `apps/web/tests/e2e/experiments.spec.ts` stubs the API. Admin screens need
@@ -774,5 +799,9 @@ only when it has something. Every test runs at
   `/api/admin/experiments/opportunities` (every test starts with an empty list, so a failed
   load can't move the page under a click) and `/api/admin/agent-tools`. Site tests and the
   compare previews stub `/api/pages`, `/api/experiments/assign` and `/api/experiments/convert`.
+- `apps/web/tests/e2e/experiment-preview.spec.ts` covers the preview bar with `/api/pages`,
+  assign (answering the previewed key) and `/api/admin/experiments/on-page` stubbed: a page
+  test's variants, marks, the change counter, reload and Escape; a section test with arrow keys
+  and moving between tests; and that visitors never load the bar.
 - By hand: start a test, open the page in a private window, reload and check the variant stays
   the same. Then preview another arm as an admin with `?experiment=<id>&variant=b`.

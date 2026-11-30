@@ -28,7 +28,9 @@ import {
   experimentSegmentValues,
   experimentTemplates,
   type PageContent,
+  type PageExperiment,
   referrerSource,
+  sitePartSlugs,
   stepMatches,
   variantChangesShown,
   variantKeys,
@@ -1434,6 +1436,47 @@ export function createExperiments(
           sums.get(experiment.id),
         ),
       );
+    },
+
+    /**
+     * The tests an admin can step through on a live page (PRD 84): running,
+     * paused and draft ones, never completed ones, most recently changed
+     * first. A page test runs only on its own page; a section test can sit
+     * in the header or footer too.
+     */
+    async onPage(slug: string): Promise<PageExperiment[]> {
+      const rows = await db
+        .select({ experiment: experiments })
+        .from(experiments)
+        .innerJoin(schema.pages, eq(schema.pages.id, experiments.pageId))
+        .where(
+          and(
+            notInArray(experiments.status, ["completed"]),
+            or(
+              eq(schema.pages.slug, slug),
+              and(
+                eq(experiments.kind, "block"),
+                inArray(schema.pages.slug, [...sitePartSlugs]),
+              ),
+            ),
+          ),
+        )
+        .orderBy(desc(experiments.updatedAt), asc(experiments.id));
+      const lists = await variantsOf(rows.map((row) => row.experiment.id));
+      return rows.map(({ experiment }) => ({
+        id: experiment.id,
+        name: experiment.name,
+        kind: experiment.kind as PageExperiment["kind"],
+        status: experiment.status as ExperimentStatus,
+        variants: (lists.get(experiment.id) ?? []).map((variant) => ({
+          key: variant.key,
+          name: variant.name,
+          content:
+            experiment.kind === "page" && variant.key !== controlKey
+              ? ((variant.content as PageContent | null) ?? null)
+              : null,
+        })),
+      }));
     },
 
     async create(actorId: string, input: ExperimentCreateInput) {

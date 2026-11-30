@@ -14,6 +14,7 @@ import {
   experimentSchema,
   experimentSegmentResultsSchema,
   growthOpportunitiesSchema,
+  pageExperimentListSchema,
   variantKeys,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -27,6 +28,20 @@ export const experimentsOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/experiments", experimentListSchema, signal),
 });
+
+// The tests on a live page, for its preview bar (PRD 84).
+export const pageExperimentsOptions = (slug: string) =>
+  queryOptions({
+    queryKey: [...experimentsKey, "on-page", slug],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/experiments/on-page?slug=${encodeURIComponent(slug)}`,
+        pageExperimentListSchema,
+        signal,
+      ),
+    // Changing a test invalidates the experiments key, so this can sit.
+    staleTime: 60_000,
+  });
 
 export const dashboardOptions = queryOptions({
   queryKey: [...experimentsKey, "dashboard"],
