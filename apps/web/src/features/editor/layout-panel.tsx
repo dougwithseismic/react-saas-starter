@@ -996,6 +996,7 @@ function contentFields(name: string, hasImage: boolean): Field[] {
       return [
         { type: "text", key: "label", label: "Label" },
         { type: "href", key: "href", label: "Link to" },
+        { type: "text", key: "anchor", label: "Anchor id" },
         {
           type: "choice",
           key: "variant",
@@ -1207,6 +1208,7 @@ function contentFields(name: string, hasImage: boolean): Field[] {
       return [
         tagField(name),
         { type: "href", key: "href", label: "Link to" },
+        { type: "text", key: "anchor", label: "Anchor id" },
         { type: "image", key: "image", label: "Background", optional: true },
         ...(hasImage
           ? ([

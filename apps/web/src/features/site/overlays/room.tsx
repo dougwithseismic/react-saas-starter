@@ -1,16 +1,22 @@
 /*
  * The room a top banner that makes room takes (PRD 88), kept from the
- * server's first paint so the page doesn't jump when it arrives. The
- * server draws the banner in the page's flow, unseen and out of reach,
- * above the header: its height is the room. A line of script right after
- * it reads this browser's storage before the first paint: a banner not due
- * this visit (seen, or answered) takes no room, and the fixed header moves
- * below one that is. The runtime opens the banner with the page, over its
- * room, and gives the room back as it closes, or when it won't show it.
+ * server's first paint so the page doesn't jump when it arrives: only for
+ * one set to open as the page opens and nothing else. The server draws
+ * the banner in the page's flow, unseen and out of reach, above the
+ * header: its height is the room. A line of script right after it reads
+ * this browser's storage before the first paint: a banner not due this
+ * visit (how often it shows, or the site's quiet time) takes no room, and
+ * the fixed header moves below one that is. The runtime weighs the banner
+ * with the page's other overlays, by priority, and opens it over its room,
+ * or gives the room back when another opens first or it won't show; it
+ * also goes as the banner closes.
  */
 import { Editor, Frame } from "@craftjs/core";
 import {
   type NavMode,
+  type OverlaySiteRules,
+  overlayConditionsOf,
+  overlayOpensOnlyOnLoad,
   overlayPushesPage,
   type SiteOverlay,
   withoutSitePartBlocks,
@@ -22,25 +28,32 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { visitKeys, visitTimeout } from "../../../lib/visit";
 import { SiteContext } from "../kit/editable";
 import { upgradeContent } from "../primitives";
 import { resolver } from "../resolver";
-import { due } from "./seen";
+import { due, quietKey, quietLets, seenKey } from "./seen";
 import { type OverlayFrameProps, OverlayShell } from "./shell";
 import "./overlays.css";
 
 /**
- * The overlay a page keeps a room for: set to show on it by itself, and
- * a top banner that makes room. Not one for some countries: the visitor's
- * country is known only once the page is up.
+ * The overlay a page keeps a room for: a top banner that makes room, set
+ * to open on it as the page opens and by nothing else (one that waits for
+ * a delay, a scroll or anything else gets no room, and moves the page as
+ * it arrives). Not one whose rule asks more than the page (the server has
+ * decided that): who the visitor is, where they're from or what they've
+ * done is known only once the page is up.
  */
 export function overlayRoomOn(overlays: SiteOverlay[]) {
   return (
     overlays.find(
       (overlay) =>
         overlay.targeted &&
+        overlayOpensOnlyOnLoad(overlay.settings) &&
         overlayPushesPage(overlay.settings) &&
-        overlay.settings.triggers.countries.length === 0,
+        overlayConditionsOf(overlay.settings.audience).every(
+          (condition) => condition.type === "page",
+        ),
     ) ?? null
   );
 }
@@ -70,25 +83,76 @@ export const bannerRoomHeld = (id: string) =>
 
 /* Before the first paint ----------------------------------------------- */
 
+type RoomArgs = {
+  /** This overlay's record in storage (seen.ts). */
+  key: string;
+  cap: string;
+  days: number;
+  stop: string;
+  closes: number;
+  wait: number;
+  /** The site's quiet time, and when an overlay last opened by itself. */
+  quiet: OverlaySiteRules["quiet"];
+  minutes: number;
+  quietKey: string;
+  /** The visit (lib/visit.ts) and how long it lasts without a page view. */
+  visitKey: string;
+  timeout: number;
+};
+
 /**
- * Whether this browser shows it on this visit (the rule in seen.ts), run
- * in the server's HTML as a string before the first paint: so nothing
- * from outside it. One not due hides its room; one that is moves the fixed
- * header below it.
+ * Whether this browser shows it on this visit (the rules in seen.ts:
+ * how often it shows, and quiet time), run in the server's HTML as a
+ * string before the first paint: so nothing from outside it. One not due
+ * hides its room; one that is moves the fixed header below it.
  */
-function holdRoom(key: string, cap: string, days: number) {
+function holdRoom(args: RoomArgs) {
   const room = document.currentScript?.previousElementSibling;
   if (!(room instanceof HTMLElement)) return;
   try {
-    const seen = JSON.parse(localStorage.getItem(key) ?? "{}");
+    const now = Date.now();
+    const read = (key: string) => {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) ?? "null");
+        return value && typeof value === "object" ? value : {};
+      } catch {
+        return {};
+      }
+    };
+    // The visit under way; none when the last ran out, as this page then
+    // starts one.
+    const visit = read(args.visitKey);
+    const current =
+      typeof visit.lastActive === "number" &&
+      now - visit.lastActive < args.timeout
+        ? visit.id
+        : null;
+    const seen = read(args.key);
+    const last = read(args.quietKey);
     const at = typeof seen.at === "number" ? seen.at : null;
-    const thisVisit = sessionStorage.getItem(key) === "1";
+    const thisVisit = current != null && seen.visit === current;
+    const closed = typeof seen.closes === "number" ? seen.closes : 0;
+    const quiet =
+      args.quiet === "visit"
+        ? current != null && last.visit === current
+        : args.quiet === "minutes" &&
+          typeof last.at === "number" &&
+          now - last.at < args.minutes * 6e4;
     const due =
-      seen.done !== true &&
-      (cap === "always" ||
-        (cap === "session" && !thisVisit) ||
-        (cap === "once" && at === null) ||
-        (cap === "days" && (at === null || Date.now() - at >= days * 864e5)));
+      !quiet &&
+      !(args.stop !== "never" && seen.done === true) &&
+      !(args.stop === "acted" && (seen.acted === true || seen.done === true)) &&
+      !(args.closes > 0 && closed >= args.closes) &&
+      !(
+        args.wait > 0 &&
+        typeof seen.closedAt === "number" &&
+        now - seen.closedAt < args.wait * 864e5
+      ) &&
+      (args.cap === "always" ||
+        (args.cap === "session" && !thisVisit) ||
+        (args.cap === "once" && at === null) ||
+        (args.cap === "days" &&
+          (at === null || now - at >= args.days * 864e5)));
     if (!due) {
       room.hidden = true;
       return;
@@ -102,19 +166,36 @@ function holdRoom(key: string, cap: string, days: number) {
   );
 }
 
-const roomScript = (overlay: SiteOverlay) => {
+/** The script that decides a banner's room before the first paint. */
+export function roomScript(overlay: SiteOverlay, rules?: OverlaySiteRules) {
   const { frequency } = overlay.settings;
-  const days = frequency.cap === "days" ? frequency.days : 0;
-  const key = `site-overlay:${overlay.id}`;
-  return `(${holdRoom.toString()})(${JSON.stringify(key)},${JSON.stringify(frequency.cap)},${days})`;
-};
+  const args: RoomArgs = {
+    key: seenKey(overlay.id),
+    cap: frequency.cap,
+    days: frequency.cap === "days" ? frequency.days : 0,
+    stop: frequency.stopWhen,
+    closes: frequency.closes ?? 0,
+    wait: frequency.closeWait ?? 0,
+    quiet: rules?.quiet ?? "off",
+    minutes: rules?.minutes ?? 0,
+    quietKey,
+    visitKey: visitKeys.visit,
+    timeout: visitTimeout,
+  };
+  // Safe inside a <script>: nothing in it closes the tag.
+  const json = JSON.stringify(args).replace(/</g, "\\u003c");
+  return `(${holdRoom.toString()})(${json})`;
+}
 
 export function BannerRoom({
   overlay,
   nav,
+  rules,
 }: {
   overlay: SiteOverlay;
   nav: NavMode;
+  /** The site-wide rules: quiet time can say no too. */
+  rules?: OverlaySiteRules;
 }) {
   const { id, settings } = overlay;
   const room = useRef<HTMLDivElement>(null);
@@ -127,7 +208,7 @@ export function BannerRoom({
   const held = useSyncExternalStore(
     subscribe,
     () => {
-      decided.current ??= due(overlay);
+      decided.current ??= due(overlay) && quietLets(rules);
       return decided.current && !released.has(id);
     },
     () => true,
@@ -194,7 +275,7 @@ export function BannerRoom({
       </div>
       <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: our own script, built from the overlay's id and frequency
-        dangerouslySetInnerHTML={{ __html: roomScript(overlay) }}
+        dangerouslySetInnerHTML={{ __html: roomScript(overlay, rules) }}
         // It runs from the server's HTML only; the browser's build words it
         // differently.
         suppressHydrationWarning

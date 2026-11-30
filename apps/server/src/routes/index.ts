@@ -327,9 +327,11 @@ export function apiRoutes(
     .route("/api", scheduleRoutes(auth, pageSchedules))
     .route(
       "/api",
-      overlayRoutes(auth, createOverlays(db, { pages, forms }), {
-        countryHeader,
-      }),
+      overlayRoutes(
+        auth,
+        createOverlays(db, { pages, forms, settings: siteSettings }),
+        { countryHeader },
+      ),
     )
     .route("/api", translationRoutes(auth, translations))
     .route("/api", pageEditRoutes(auth, pageEdits))

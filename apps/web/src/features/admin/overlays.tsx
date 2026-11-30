@@ -1,20 +1,29 @@
 /*
  * Admin → Overlays (PRD 79, part C; PRD 88): every modal, slide-in,
- * banner, corner card and full-screen takeover, what opens it and how
- * often, most recently edited first. Each opens in the page editor; a row's
- * menu copies the link that opens it, publishes (after the same checks as
- * the editor), unpublishes or deletes it. Viewers read the list.
+ * banner, corner card and full-screen takeover, what opens it, who sees it
+ * and how often, in priority order: when several would open at once, the
+ * higher one goes first (drag a row, or Alt+Arrow on its handle, to move
+ * it). Quiet time above the list keeps them from piling up. Each opens in
+ * the page editor; a row's menu copies the link that opens it, publishes
+ * (after the same checks as the editor), unpublishes or deletes it.
+ * Viewers read the list and browse the starters.
  */
 import {
   isReadOnly,
-  type OverlaySettings,
+  type OverlayList,
+  type OverlayQuietMode,
+  type OverlayRules,
+  type OverlaySiteRulesInput,
   type OverlaySummary,
   overlayCapLabels,
   overlayHref,
   overlayKindLabels,
   overlayPositionLabels,
+  overlayRuleLimits,
+  overlayRulesSchema,
   overlaySettingsSchema,
   overlayTriggerSummary,
+  overlayWhoSummary,
   pageSchema,
 } from "@repo/contracts";
 import {
@@ -31,6 +40,12 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Table,
   TableBody,
   TableCell,
@@ -42,8 +57,12 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  ArrowDown,
+  ArrowUp,
   Copy,
   EyeOff,
+  GripVertical,
+  LayoutGrid,
   MoreHorizontal,
   PanelsTopLeft,
   Pencil,
@@ -51,7 +70,13 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import { type SyntheticEvent, useEffect, useState } from "react";
+import {
+  type KeyboardEvent,
+  type SyntheticEvent,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { relativeTime } from "../account/shared";
@@ -59,7 +84,13 @@ import { sessionOptions } from "../auth/queries";
 import { formsQueryKey } from "../forms/api";
 import { ClickableRow, EmptyRow, ListToolbar } from "./list";
 import { usePublishChecks } from "./publish-checks";
-import { adminKey, overlaysOptions, pageOptions, pagesKey } from "./queries";
+import {
+  adminKey,
+  overlayRulesOptions,
+  overlaysOptions,
+  pageOptions,
+  pagesKey,
+} from "./queries";
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
@@ -69,6 +100,18 @@ function NewOverlayButton() {
       <Link to="/admin/overlays/new">
         <Plus />
         New overlay
+      </Link>
+    </Button>
+  );
+}
+
+/** The gallery for a viewer, who can look at every starter but not use one. */
+function BrowseStartersButton() {
+  return (
+    <Button variant="secondary" asChild>
+      <Link to="/admin/overlays/new">
+        <LayoutGrid />
+        Browse starters
       </Link>
     </Button>
   );
@@ -89,17 +132,200 @@ function EmptyState({ readOnly }: { readOnly: boolean }) {
         opens itself when visitors scroll, wait or head to leave, as often as
         you allow.
       </p>
-      {!readOnly && <NewOverlayButton />}
+      {readOnly ? <BrowseStartersButton /> : <NewOverlayButton />}
     </div>
   );
 }
 
-/** "Every page", "3 pages", "Every page but 2". */
-function pagesSummary({ pages }: OverlaySettings) {
-  const count = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
-  const shown =
-    pages.show === "all" ? "Every page" : count(pages.include.length);
-  return pages.exclude.length ? `${shown} but ${pages.exclude.length}` : shown;
+const quietOptions: [OverlayQuietMode, string][] = [
+  ["off", "Off"],
+  ["visit", "One per visit"],
+  ["minutes", "One every few minutes"],
+];
+
+/**
+ * Quiet time: at most one overlay opening by itself per visit, or one every
+ * few minutes, across the site. Saved as it changes.
+ */
+function QuietTime({ readOnly }: { readOnly: boolean }) {
+  const queryClient = useQueryClient();
+  const rules = useQuery(overlayRulesOptions);
+  const id = useId();
+  const save = useMutation({
+    mutationFn: (input: OverlaySiteRulesInput) =>
+      post("/api/admin/overlays/rules", overlayRulesSchema, input, "PUT"),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(overlayRulesOptions.queryKey, saved);
+      toast.success(
+        saved.quiet === "off"
+          ? "Quiet time is off"
+          : saved.quiet === "visit"
+            ? "Quiet time: one overlay per visit"
+            : `Quiet time: one overlay every ${saved.minutes} minutes`,
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const quiet = rules.data?.quiet ?? "off";
+  const saved = rules.data?.minutes ?? 10;
+  const [minutes, setMinutes] = useState(String(saved));
+  useEffect(() => setMinutes(String(saved)), [saved]);
+  const { min, max } = overlayRuleLimits.quietMinutes;
+  const commit = () => {
+    // Enter saves; the blur that may follow mustn't save it again.
+    if (save.isPending) return;
+    const next = Number(minutes);
+    if (!Number.isInteger(next) || next < min || next > max) {
+      toast.error(`Choose ${min} to ${max} minutes`);
+      return setMinutes(String(saved));
+    }
+    if (next !== saved) save.mutate({ quiet, minutes: next });
+  };
+  if (rules.isError)
+    return (
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-border border-b px-5 py-2.5 text-[13px]">
+        <span className="font-[550] text-foreground">Quiet time</span>
+        <span className="text-muted-foreground">
+          Couldn't load it: {rules.error.message}
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => void rules.refetch()}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-border border-b px-5 py-2.5 text-[13px]">
+      <label htmlFor={id} className="font-[550] text-foreground">
+        Quiet time
+      </label>
+      <Select
+        value={quiet}
+        disabled={readOnly || rules.isPending || save.isPending}
+        onValueChange={(next) =>
+          save.mutate({ quiet: next as OverlayQuietMode, minutes: saved })
+        }
+      >
+        <SelectTrigger id={id} className="w-48">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {quietOptions.map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {quiet === "minutes" && (
+        <span className="flex items-center gap-1.5">
+          <Input
+            aria-label="Minutes between overlays"
+            inputMode="numeric"
+            className="w-16 tabular-nums"
+            value={minutes}
+            disabled={readOnly}
+            onChange={(event) => setMinutes(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => event.key === "Enter" && commit()}
+          />
+          <span className="text-muted-foreground">minutes</span>
+        </span>
+      )}
+      <span className="min-w-0 basis-full text-[12px] text-muted-foreground sm:basis-auto sm:flex-1">
+        {quiet === "off"
+          ? "Each overlay follows its own rules. When several would open at once, the higher one goes first."
+          : "Only overlays that open by themselves count. The higher one in the list goes first, and links always open theirs."}
+      </span>
+    </div>
+  );
+}
+
+/** Moves an overlay in the priority order, and saves the order. */
+function useReorder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (order: string[]) =>
+      post("/api/admin/overlays/order", overlayRulesSchema, { order }, "PUT"),
+    onMutate: async (order) => {
+      await queryClient.cancelQueries({ queryKey: overlaysOptions.queryKey });
+      const before = queryClient.getQueryData<OverlayList>(
+        overlaysOptions.queryKey,
+      );
+      if (before)
+        queryClient.setQueryData<OverlayList>(overlaysOptions.queryKey, {
+          overlays: order.flatMap(
+            (id) => before.overlays.find((overlay) => overlay.id === id) ?? [],
+          ),
+        });
+      return { before };
+    },
+    onSuccess: (saved: OverlayRules) =>
+      queryClient.setQueryData(overlayRulesOptions.queryKey, saved),
+    onError: (error, _, context) => {
+      if (context?.before)
+        queryClient.setQueryData(overlaysOptions.queryKey, context.before);
+      toast.error(error.message);
+    },
+    onSettled: () =>
+      void queryClient.invalidateQueries({
+        queryKey: overlaysOptions.queryKey,
+      }),
+  });
+}
+
+/** An overlay's place in the order: a handle to drag, or Alt+Arrow keys. */
+function PriorityHandle({
+  overlay,
+  place,
+  total,
+  movable,
+  onMove,
+}: {
+  overlay: OverlaySummary;
+  place: number;
+  total: number;
+  movable: boolean;
+  onMove: (to: number) => void;
+}) {
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (!movable || !event.altKey) return;
+    if (event.key === "ArrowUp" && place > 0) {
+      event.preventDefault();
+      onMove(place - 1);
+    }
+    if (event.key === "ArrowDown" && place < total - 1) {
+      event.preventDefault();
+      onMove(place + 1);
+    }
+  };
+  if (!movable)
+    return (
+      <span
+        className="block w-6 text-center text-muted-foreground tabular-nums"
+        title="Priority"
+      >
+        {place + 1}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      data-priority-handle={overlay.id}
+      aria-label={`${overlay.title}: priority ${place + 1} of ${total}. Alt+Up or Alt+Down to move it`}
+      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+      onClick={stop}
+      onKeyDown={onKeyDown}
+      className="flex h-7 cursor-grab items-center gap-0.5 rounded-sm pr-1 text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+    >
+      <GripVertical aria-hidden className="size-3.5" />
+      {place + 1}
+    </button>
+  );
 }
 
 function OverlayStatus({ overlay }: { overlay: OverlaySummary }) {
@@ -124,10 +350,13 @@ function RowActions({
   overlay,
   readOnly,
   onDelete,
+  onMove,
 }: {
   overlay: OverlaySummary;
   readOnly: boolean;
   onDelete: () => void;
+  /** Moves it up or down the priority order; absent when it can't move. */
+  onMove?: { up?: () => void; down?: () => void };
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -211,6 +440,19 @@ function RowActions({
             <Copy />
             Copy link to open it
           </DropdownMenuItem>
+          {!readOnly && onMove && (onMove.up || onMove.down) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={!onMove.up} onSelect={onMove.up}>
+                <ArrowUp />
+                Move up
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!onMove.down} onSelect={onMove.down}>
+                <ArrowDown />
+                Move down
+              </DropdownMenuItem>
+            </>
+          )}
           {!readOnly && !upToDate && (
             <DropdownMenuItem disabled={busy} onSelect={publish.start}>
               <Send />
@@ -289,7 +531,12 @@ export default function AdminOverlaysPage() {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const [deleting, setDeleting] = useState<OverlaySummary | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const reorder = useReorder();
   const all = query.data?.overlays ?? [];
+  const titles = Object.fromEntries(
+    all.map((overlay) => [overlay.id, overlay.title]),
+  );
   const term = search.q?.toLowerCase() ?? "";
   const overlays = term
     ? all.filter(
@@ -303,6 +550,24 @@ export default function AdminOverlaysPage() {
       to: "/admin/pages/$pageId/edit",
       params: { pageId: overlay.id },
     });
+  // The order changes on the whole list only, never a search's part of it.
+  const movable = !readOnly && !term && all.length > 1;
+  const move = (id: string, to: number) => {
+    const ids = all.map((overlay) => overlay.id);
+    const from = ids.indexOf(id);
+    if (from < 0 || to < 0 || to >= ids.length || from === to) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    reorder.mutate(ids);
+    // Focus stays with the overlay moved, wherever it ends up.
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(
+          `[data-priority-handle="${CSS.escape(id)}"]`,
+        )
+        ?.focus(),
+    );
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
@@ -318,8 +583,9 @@ export default function AdminOverlaysPage() {
             : undefined
         }
       >
-        {!readOnly && <NewOverlayButton />}
+        {readOnly ? <BrowseStartersButton /> : <NewOverlayButton />}
       </ListToolbar>
+      {all.length > 0 && <QuietTime readOnly={readOnly} />}
       <div className="min-h-0 flex-1 overflow-auto">
         {query.isError ? (
           <div className="p-5">
@@ -335,6 +601,11 @@ export default function AdminOverlaysPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-12">
+                  <span title="When several would open at once, the higher one goes first">
+                    Priority
+                  </span>
+                </TableHead>
                 <TableHead>Overlay</TableHead>
                 <TableHead className="max-sm:hidden">Kind</TableHead>
                 <TableHead className="max-md:hidden">Shows</TableHead>
@@ -348,16 +619,43 @@ export default function AdminOverlaysPage() {
             </TableHeader>
             <TableBody>
               {overlays.length === 0 && (
-                <EmptyRow columns={7}>No overlays match.</EmptyRow>
+                <EmptyRow columns={8}>No overlays match.</EmptyRow>
               )}
               {overlays.map((overlay) => {
                 const settings = overlay.settings;
+                const place = all.indexOf(overlay);
                 return (
                   <ClickableRow
                     key={overlay.id}
                     aria-label={`Edit ${overlay.title}`}
                     onActivate={() => open(overlay)}
+                    draggable={movable}
+                    data-dragging={dragging === overlay.id || undefined}
+                    className="data-dragging:opacity-50"
+                    onDragStart={(event) => {
+                      setDragging(overlay.id);
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", overlay.name);
+                    }}
+                    onDragEnd={() => setDragging(null)}
+                    onDragOver={(event) => {
+                      if (dragging) event.preventDefault();
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (dragging) move(dragging, place);
+                      setDragging(null);
+                    }}
                   >
+                    <TableCell>
+                      <PriorityHandle
+                        overlay={overlay}
+                        place={place}
+                        total={all.length}
+                        movable={movable}
+                        onMove={(to) => move(overlay.id, to)}
+                      />
+                    </TableCell>
                     <TableCell>
                       <div className="grid min-w-0">
                         <span className="truncate font-[550] text-foreground">
@@ -380,7 +678,7 @@ export default function AdminOverlaysPage() {
                             {overlayTriggerSummary(settings)}
                           </span>
                           <span className="truncate text-(--fr-text-muted)">
-                            {pagesSummary(settings)}
+                            {overlayWhoSummary(settings, { overlays: titles })}
                           </span>
                         </div>
                       ) : (
@@ -407,6 +705,20 @@ export default function AdminOverlaysPage() {
                         overlay={overlay}
                         readOnly={readOnly}
                         onDelete={() => setDeleting(overlay)}
+                        onMove={
+                          movable
+                            ? {
+                                up:
+                                  place > 0
+                                    ? () => move(overlay.id, place - 1)
+                                    : undefined,
+                                down:
+                                  place < all.length - 1
+                                    ? () => move(overlay.id, place + 1)
+                                    : undefined,
+                              }
+                            : undefined
+                        }
                       />
                     </TableCell>
                   </ClickableRow>

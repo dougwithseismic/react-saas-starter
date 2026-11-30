@@ -76,6 +76,9 @@ export const auditActions = {
   "page.comment_reopened": "Reopened a comment",
   // Overlays (PRD 79, part C); edits and publishing are page changes.
   "overlay.created": "Created an overlay",
+  // Overlay priority and quiet time (PRD 88, part B).
+  "overlay.reordered": "Changed the overlays' priority",
+  "overlay.rules_updated": "Changed the overlays' quiet time",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
   // Custom code and redirects (PRD 80).

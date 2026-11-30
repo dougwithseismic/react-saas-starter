@@ -7,6 +7,7 @@ import {
   goalStepSchema,
   isExitIntent,
   isOverlaySlug,
+  isTabReturnExitIntent,
   notFoundSlug,
   overlayAfterSummary,
   overlayBehaviour,
@@ -22,6 +23,7 @@ import {
   overlayNameFromHref,
   overlayNamesIn,
   overlayOftenSummary,
+  overlayOpensOnlyOnLoad,
   overlayOpensSummary,
   overlayPhoneOptions,
   overlayPublishProblems,
@@ -488,7 +490,7 @@ test("plain-words summaries for the Overlay tab", () => {
     overlayDesignSummary(settings({ kind: "fullscreen", phone: "hidden" })),
     "A full screen over the whole screen, not on phones",
   );
-  assert.equal(overlayWhoSummary(settings()), "On every page");
+  assert.equal(overlayWhoSummary(settings()), "Everyone, on every page");
   assert.equal(
     overlayWhoSummary(
       settings({
@@ -500,7 +502,8 @@ test("plain-words summaries for the Overlay tab", () => {
         triggers: { countries: ["DE"] },
       }),
     ),
-    "On /a, /b and 2 more, not on /blog/*, in Germany",
+    // Pages and countries from before PRD 88, part B read as its rule.
+    "The page is /a, /b, /c or /d, the page isn't anywhere in /blog and they're in Germany",
   );
   assert.equal(
     overlayAfterSummary(settings({ afterSubmit: "close", closeAfter: 3 })),
@@ -566,6 +569,87 @@ test("publish checks warn about what would stop it working", () => {
   assert.deepEqual(codes(banner, none, 200), []);
   assert.deepEqual(codes({ ...banner, phone: "hidden" }, none, 300), []);
   assert.deepEqual(codes({ triggers: { delay: 1 } }, none, 900), []);
+  // A country in its rule, on a site that reads no country header: it never
+  // matches, so publishing says so (and where to set one). Not when the
+  // site reads one, or when the checks don't say.
+  const country = {
+    triggers: { delay: 1 },
+    audience: {
+      match: "any",
+      conditions: [
+        { type: "device", values: ["phone"] },
+        {
+          type: "group",
+          match: "all",
+          conditions: [{ type: "country", values: ["DE"], not: true }],
+        },
+      ],
+    },
+  };
+  assert.deepEqual(codes(country, { ...none, countryHeader: false }), [
+    "country-unknown",
+  ]);
+  const [unknown] = overlayPublishProblems(settings(country), {
+    ...none,
+    countryHeader: false,
+  });
+  assert.equal(unknown?.section, "who");
+  assert.match(unknown?.message ?? "", /Site settings → Countries/);
+  assert.deepEqual(codes(country, { ...none, countryHeader: true }), []);
+  assert.deepEqual(codes(country), []);
+  assert.deepEqual(
+    codes({ triggers: { delay: 1 } }, { ...none, countryHeader: false }),
+    [],
+  );
+  // Part A's countries, read as a rule, warn too.
+  assert.deepEqual(
+    codes(
+      { triggers: { countries: ["DE"] } },
+      { ...none, countryHeader: false },
+    ),
+    ["country-unknown"],
+  );
+});
+
+test("only a banner set to open as the page opens, and nothing else, keeps its room", () => {
+  const top = { kind: "banner", position: "top", banner: { push: true } };
+  assert.ok(
+    overlayOpensOnlyOnLoad(settings({ ...top, triggers: { load: true } })),
+  );
+  // A link or an anchor click doesn't open it by itself: still only the page.
+  assert.ok(
+    overlayOpensOnlyOnLoad(
+      settings({ ...top, triggers: { load: true, click: "deal" } }),
+    ),
+  );
+  for (const more of [
+    { exitIntent: true },
+    { delay: 3 },
+    { scroll: 50 },
+    { view: "pricing" },
+    { idle: 20 },
+    { visitPages: 2 },
+    { siteTime: 60 },
+    { afterForm: "form-1" },
+    { countries: ["DE"] },
+  ])
+    assert.ok(
+      !overlayOpensOnlyOnLoad(
+        settings({ ...top, triggers: { load: true, ...more } }),
+      ),
+      JSON.stringify(more),
+    );
+  assert.ok(
+    !overlayOpensOnlyOnLoad(settings({ ...top, triggers: { delay: 1 } })),
+  );
+});
+
+test("on a phone, coming back to the tab after a quick look elsewhere isn't heading to leave", () => {
+  assert.ok(!isTabReturnExitIntent(0));
+  // Copying a one-time code from another app.
+  assert.ok(!isTabReturnExitIntent(6_000));
+  assert.ok(isTabReturnExitIntent(10_000));
+  assert.ok(isTabReturnExitIntent(120_000));
 });
 
 test("an overlay goal counts one overlay, by id", () => {

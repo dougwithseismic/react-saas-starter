@@ -2,6 +2,7 @@ import { z } from "zod";
 import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { mediaManifestSchema } from "./media.js";
+import { overlaySiteRulesSchema } from "./overlay-rules.js";
 import {
   isOverlaySlug,
   overlayIssue,
@@ -744,6 +745,9 @@ export const siteOverlaySchema = z.object({
   settings: overlaySettingsSchema,
   content: pageContentSchema,
   targeted: z.boolean(),
+  // Its place in Admin → Overlays' priority order: 0 goes first when
+  // several would open at once (PRD 88, part B).
+  priority: z.number().int().optional(),
 });
 export type SiteOverlay = z.infer<typeof siteOverlaySchema>;
 export const sitePageSchema = z.object({
@@ -775,6 +779,8 @@ export const sitePageSchema = z.object({
   // Overlays this page shows or links to (PRD 79, part C); left out when
   // there are none, so a page without any loads no overlay code.
   overlays: z.array(siteOverlaySchema).optional(),
+  // The site-wide overlay rules (quiet time, time zone), with overlays.
+  overlayRules: overlaySiteRulesSchema.optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

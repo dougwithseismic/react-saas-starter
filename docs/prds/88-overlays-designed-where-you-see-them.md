@@ -429,3 +429,89 @@ Split so each part ships on its own:
   - the empty list gave viewers no link to the gallery;
   - the demo needs sample draft overlays so the editor can be seen.
 
+
+**Part B (built on `autopilot/88b-overlay-targeting`)**
+
+Migration `0065_overlay-rules.sql` adds two `site_settings` columns: `time_zone` (text, default
+`UTC`) and `overlay_rules` (jsonb, default `{"quiet":"off","minutes":10,"order":[]}`).
+
+What was built:
+
+- Every trigger in the list: as the page opens, delay, scroll, an anchor in view, heading to
+  leave (with the phone version), idle, the visit's Nth page, time on the site, after a form, a
+  click on an `#overlay-` link or on a layer with a chosen anchor, `?overlay=<name>`,
+  `window.site.overlays.open` and the `site:open-overlay` event.
+- "Who sees it" is a rule builder: all or any, groups one level deep, "is not" on every
+  condition, every condition type in the list, each read as a sentence, and the folded part
+  read as one.
+- `overlayVerdict` in contracts decides for the runtime, the editor's "Would it show?", the
+  Preview on page bar and the tests, with a reason for each condition, phones, how often and
+  quiet time. It answers `maybe` when only the server's facts can decide.
+- How often adds a wait after a close, stopping after N closes, and when it stops for good.
+  Admin → Overlays sets the priority by dragging (or Alt+Arrow) and the site-wide quiet time.
+  Site settings → General sets the time zone.
+- `GET /api/site/visitor` returns flags only (country, whether a country header is set, signed
+  in, plan, trial), is `private, no-store`, and is asked only when a rule on the page needs it.
+  `GET /api/site/overlays/<name>` serves a published overlay by name (`public, max-age=60`), so a
+  link, address or call opens one the page doesn't carry. Focus goes back to the first visible
+  link with that hash, or, from code, to what had it before.
+- `overlay_shown` carries its trigger and the page's path; `overlay_closed` carries how.
+- From the part A review: viewers get "Browse starters" on the list, and the demo script writes
+  three draft sample overlays with rules (`--remove` takes them away).
+
+Decisions:
+
+- Overlays made in part A keep working with no change. Every new key has a default, so a missing
+  rule means everyone, as before. `overlayUpgradeSettings` moves old page lists and countries
+  into the rule when the editor, verdict or server reads them. `stopWhen` defaults to `sent`, the
+  old rule, rather than `acted`. Tests cover the shape production's overlay is saved in.
+- The rule is decided in the browser. Visit facts (`lib/visit.ts`) and each overlay's history
+  stay in the visitor's storage and are never sent. The server decides only which pages carry an
+  overlay, by its rule's page conditions, and a top banner keeps its room from the first paint
+  only when its rule asks about nothing but the page and it opens only as the page opens.
+- Priority and quiet time are site-wide settings, not page content: they take effect at once,
+  with no publish. Both are audited (`overlay.reordered`, `overlay.rules_updated`).
+- The site's cookie banner is a single yes or no, so the consent condition is "Accepted cookies".
+- `GET /api/site/country` stays for pages loaded before the release. The site no longer calls it.
+
+Finished before shipping (from the UX pass as an admin and as the demo viewer, on desktop and
+phone):
+
+- Quiet time's minutes saved twice (on Enter, then on blur). They now save once.
+- Long labels in the rule builder and trigger toggles were cut off. They now fit, and the
+  checker's fields are named after their conditions ("Visit", "Pages", "UTM source").
+- Quiet time showed nothing when its settings failed to load. It now says why, with Try again.
+- After a reorder failed and rolled back, focus was lost. It now stays on the moved overlay's
+  handle.
+- An empty UTM or query value read as `""` in the rule's sentence. It now reads as "…".
+
+Fixed after code review:
+
+- A top banner that makes room skipped priority and opened at once, whatever else was due, and
+  kept room for delayed or scroll triggers it couldn't open with. Only one opened as the page
+  opens, and by nothing else, keeps room now. It is armed like the rest and gives its room back
+  when another opens first or its verdict says no.
+- A click on a link or button inside an anchor layer opened the overlay too, and keyboards
+  couldn't reach the layer. Clicks on controls inside are left alone, and the layer becomes a
+  button (`role`, `tabindex`, Enter and Space).
+- Focus went to the first link with the hash even when it was hidden, and was lost after
+  `window.site.overlays.open` and the event. It now goes to a visible, reachable link, or back
+  to what had focus.
+- A country condition on a site with no country header could never match, silently. The rule,
+  "Would it show?", its reason and publishing now say so.
+- A visit was a tab (`sessionStorage`), so every new tab was a new visit, and "once per visit"
+  and quiet time didn't hold across tabs. A visit is now shared in `localStorage` and ends after
+  30 minutes without a page view.
+- The first-paint room script ignored quiet time, so a banner quiet time held back still took
+  room. It now reads quiet time and the visit.
+- With quiet time in minutes, an overlay held back never got another try. The verdict says when
+  quiet time is up (`quietUntil`) and the runtime tries once more then. An offer made while the
+  queue was being worked through could be lost; the queue is checked again after.
+- Closing an overlay after sending its form counted as a close, towards "stop after N closes".
+  It counts as sent.
+- An iPad (which says it's a Mac) read as a computer; it's a tablet. Tablets, like phones, now
+  get "Heading to leave", and coming back to the tab only counts after more than ten seconds
+  away.
+- "The site that sent them" needed the exact host, so `google` didn't match `www.google.co.uk`.
+  It now matches when the host contains the value.
+- The checker's Device choice was cramped; it's a select.

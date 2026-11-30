@@ -1,7 +1,7 @@
 /*
  * Admin → Site settings (PRD 33), one page per part: General (the site's
  * name and summary, how its links look when shared, what search engines are
- * told), the languages it's served in (PRD 54), custom code and redirects
+ * told, and its time zone for overlay rules (PRD 88, part B)), the languages it's served in (PRD 54), custom code and redirects
  * (PRD 80), the cookie banner (PRD 80, part D), countries, headers and files,
  * and the old addresses of renamed pages beside the redirects.
  */
@@ -10,11 +10,20 @@ import {
   type SiteSettingsInput,
   siteSettingsInputSchema,
   siteSettingsSchema,
+  timeZoneOptions,
 } from "@repo/contracts";
 import {
   Button,
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
   Field,
   Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   SettingsCard,
   SettingsPage,
   Textarea,
@@ -22,12 +31,13 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { Images } from "lucide-react";
+import { Check, ChevronDown, Images } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
   useEffect,
   useId,
+  useMemo,
   useState,
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
@@ -52,6 +62,7 @@ const fields = [
   "appIcon",
   "robots",
   "googleVerification",
+  "timeZone",
 ] as const;
 type Draft = Required<SiteSettingsInput>;
 const pick = (settings: SiteSettings): Draft =>
@@ -196,10 +207,83 @@ function SharePreview({
   );
 }
 
+/** The time now in a zone, as "14:05", to tell zones apart. */
+function zoneClock(zone: string) {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date());
+  } catch {
+    return "";
+  }
+}
+
+/** A search over the time zones the browser knows, UTC first. */
+function TimeZonePicker({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (zone: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const zones = useMemo(timeZoneOptions, []);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          id={id}
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          className="flex h-9 w-full max-w-80 items-center justify-between gap-2 rounded-md bg-input px-3 text-left text-(--fr-input-text) outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="truncate">{value.replaceAll("_", " ")}</span>
+          <span className="flex items-center gap-2 text-muted-foreground">
+            <span className="tabular-nums">{zoneClock(value)}</span>
+            <ChevronDown className="size-3" />
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 overflow-hidden p-0">
+        <Command>
+          <CommandInput
+            placeholder="Search cities or zones"
+            aria-label="Search time zones"
+          />
+          <CommandList className="max-h-[min(320px,50vh)]">
+            <CommandEmpty>No time zone matches.</CommandEmpty>
+            {zones.map((zone) => (
+              <CommandItem
+                key={zone}
+                value={zone.replaceAll("_", " ")}
+                onSelect={() => {
+                  onChange(zone);
+                  setOpen(false);
+                }}
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {zone.replaceAll("_", " ")}
+                </span>
+                {zone === value && <Check aria-hidden />}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function SettingsForm({ saved }: { saved: SiteSettings }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() => pick(saved));
-  const ids = { name: useId(), summary: useId() };
+  const ids = { name: useId(), summary: useId(), zone: useId() };
   const searchIds = { token: useId(), robots: useId() };
   const set = (key: keyof SiteSettingsInput) => (value: string) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -260,6 +344,23 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
             maxLength={300}
             rows={2}
             onChange={(event) => set("summary")(event.target.value)}
+          />
+        </Field>
+      </SettingsCard>
+
+      <SettingsCard
+        title="Time zone"
+        description="Overlays that show only on some dates, days or hours follow the site's clock, wherever the visitor is."
+      >
+        <Field
+          label="The site's time zone"
+          htmlFor={ids.zone}
+          error={issue("timeZone")}
+        >
+          <TimeZonePicker
+            id={ids.zone}
+            value={draft.timeZone}
+            onChange={set("timeZone")}
           />
         </Field>
       </SettingsCard>

@@ -30,7 +30,7 @@ import {
   notFoundSlug,
   type OverlaySettings,
   overlayCloseHref,
-  overlayHasAutoTrigger,
+  overlayHasPageTrigger,
   overlayName,
   overlayNameFromHref,
   overlayNamesIn,
@@ -871,7 +871,7 @@ export async function siteAudit(
         if (carried.has(name)) continue;
         const found = overlaySettings.get(name);
         const targeted = found
-          ? overlayHasAutoTrigger(found) && overlayShowsOn(found, subject.slug)
+          ? overlayHasPageTrigger(found) && overlayShowsOn(found, subject.slug)
           : false;
         if (!targeted && !linked.has(name)) continue;
         carried.add(name);

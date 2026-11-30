@@ -153,6 +153,19 @@ first. The code is
 `apps/server/src/modules/demo/sample-affiliate.ts`; it reads the server's whole environment for
 the Pro price, so run it where the server runs. It never calls Stripe or sends email.
 
+**The demo's sample overlays (PRD 88, part B).** The same script writes three draft overlays,
+so the read-only demo account can open the editor over a page and read a rule in "Who sees
+it": "Sample: Newsletter signup" (returning visitors heading to leave or idle, who haven't
+joined; gives up after three closes), "Sample: Launch week bar" (a top bar for a month, to
+visitors from email or the launch campaign, not on pricing) and "Sample: Free guide slide-in"
+(halfway down a page, not on phones, for half of visitors). The first and last come with a
+draft form each. Ids are fixed (`sampleOverlayIds`, `sampleOverlayFormIds`) and addresses start
+`overlays/sample-`, so a second run inserts nothing and a sample whose address another page or
+form has is skipped. They are never published, so no visitor sees them, and the site's own
+overlays (published or not, with a rule or from before part B) are left as they are; `--remove`
+deletes the three and their forms with any answers. The code is
+`apps/server/src/modules/demo/sample-overlays.ts`.
+
 Every id it writes starts `sample_`, and that is how the app keeps it inert: billing returns no
 invoices for a `sample_` Stripe customer and refuses checkout and the portal (409); a visit
 through the sample affiliate's link counts nothing and sets no cookie, a referral cookie naming

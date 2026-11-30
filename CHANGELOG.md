@@ -2,6 +2,38 @@
 
 ## 2026-11-30
 
+### Show each overlay to the right visitors, at the right moment (PRD 88, part B) · New
+- Overlays can open as the page opens, after a delay or a scroll, when a section comes into
+  view, when a visitor stops for a while, on their third page, after a minute on your site, or
+  once they send a form. "Heading to leave" now works on phones and tablets too: a quick scroll
+  back up, or coming back to the tab after more than ten seconds away.
+- Choose who sees it with a rule that reads like a sentence: the page, device, country, where
+  they came from, a UTM tag, new or returning, signed in, their plan, a form they've sent, an
+  A/B test version, dates, days or hours in your time zone, or a share of visitors. Join
+  conditions with all or any, group them, and turn any round with "is not".
+- "Where they came from" matches when the other site's address contains what you type, so
+  "google" matches google.com and google.co.uk.
+- Country needs your site to read a country header (Site settings → Countries). Without one no
+  visitor's country is known, so a country condition never matches: the editor, "Would it
+  show?" and publishing all say so.
+- "Would it show?" tells you whether a visitor you describe would see it, with a reason for
+  each condition. It leaves out how often it comes back and quiet time; Preview on page counts
+  those too, for you, on that page.
+- Set how often it comes back: wait a few days after a close, stop after a number of closes,
+  and stop for good once they send its form or act on it. Closing it after sending its form
+  counts as sent, never as a close.
+- Drag overlays into priority order, and set a quiet time so visitors get one overlay per visit,
+  or one every few minutes. A visit is shared by every tab, and ends after 30 minutes without a
+  page view.
+- A top banner that makes room keeps its space from the first paint only when opening with the
+  page is all that opens it. It waits its turn by priority like the rest, and gives the space
+  back if another opens first.
+- Open any overlay from an email or an ad with ?overlay= in the address, from any button on any
+  page, from your own code, or by clicking or pressing Enter on a section given its anchor.
+- Analytics now record what opened each overlay and on which page.
+- Overlays you've already published keep working as before, for everyone.
+- Try it: Admin → Overlays → open an overlay → Who sees it
+
 ### Put an edited page back to the template's latest copy · Improved
 - The site patch can now replace a page you've edited with the template's newest copy, when
   you'd rather have that than keep your changes. Name it with `--replace`, as often as you like.

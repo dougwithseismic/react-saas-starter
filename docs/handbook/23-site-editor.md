@@ -476,7 +476,7 @@ bar, opened by the orange menu button, where each menu folds open with its items
 992px the button moves into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
-**Overlays (PRD 79, part C; PRD 88, part A).** A modal, slide-in (`drawer`), banner, full
+**Overlays (PRD 79, part C; PRD 88, parts A and B).** A modal, slide-in (`drawer`), banner, full
 screen or corner is a page under `overlays/` (`overlayFolder`, in `reservedPaths`), built in the
 same editor and published, unpublished and deleted through the page routes. Like the header it
 has no address (`pageHasAddress` is false, so `/overlays/<name>` is a 404 and it's left out of
@@ -486,7 +486,9 @@ copy-link, unpublish and delete. Its settings are the root layer's `overlay` pro
 (`overlaySettingsSchema` in `packages/contracts/src/overlays.ts`), and the box's look is the
 root's own `background`, `color` and `style` (fill, radius, border, shadow, padding, max height),
 so both save with the draft, undo like any edit and go live on publish. Settings saved before
-PRD 88 parse unchanged: every new key has a default.
+PRD 88 parse unchanged: every new key has a default, so an overlay from before part B has an
+empty rule and is for everyone, as before. `overlayUpgradeSettings` moves its old page lists and
+countries into the rule; the editor, the verdict and the server read it through that.
 
 - `kind` (`overlayKinds`), `position` per kind (`overlayPositions`), `width` (280–1200px),
   `phone` (`same`, `sheet`, `fullscreen` or `hidden`, per kind in `overlayPhoneOptions`);
@@ -497,13 +499,32 @@ PRD 88 parse unchanged: every new key has a default.
   outside, a colour). Everyone must be able to close it: the button, or where there's page
   around it (`overlayHasOutside`: a modal or slide-in that doesn't fill a phone) both Escape and
   a click outside;
-- `triggers`: `exitIntent`, `delay` (1–600s or null), `scroll` (1–100% or null) and
-  `countries` (up to 60 codes; a filter on the others, or "as the page opens" when it's the only
-  one, and an unknown country never matches);
-- `pages`: `show` (`all` or `only`) with `include` and `exclude` targets (`/pricing`, `/` or a
-  folder `/blog/*`, up to 50 each); `overlayShowsOn` decides, excluding first;
-- `frequency.cap` (`always`, `session`, `days` with `days` 1–365, `once`) and `afterSubmit`
-  (`success`, `close` after `closeAfter` seconds, or `redirect` to `redirectTo`).
+- `triggers` (any one opens it; its rule decides whether it may): `load` (as the page opens),
+  `exitIntent`, `delay` (1–600s), `scroll` (1–100%), `view` (a layer with this anchor id comes
+  into view), `idle` (3–600s with no scrolling, typing, pointer or touch), `visitPages` (the
+  visit's Nth page, 2–50), `siteTime` (5–3600s since the visit began, across pages), `afterForm`
+  (a form id, sent on the page or in another overlay) and `click` (a click on a layer with this
+  anchor id, as on a link to it). Anchor ids are a layer's `anchor` prop (`overlayAnchorSchema`).
+  `countries` is from before part B: read as a country condition (and "as the page opens" when
+  it was the only trigger);
+- `audience` (`overlayAudienceSchema` in `packages/contracts/src/overlay-rules.ts`), "Who sees
+  it": `match` (`all` or `any`) over up to 30 items, each a condition with `not`, or a group
+  (`type: "group"`, its own match, up to 20 conditions, one level deep). The types, as the
+  builder offers them (`overlayConditionGroups`): page address (`is`, `folder`, `starts`,
+  `contains`), page language, device, country, source (`overlaySourceOf`: email from UTM tags or
+  a webmail referrer, then search, social, another site, direct), referrer domain, UTM tag,
+  query parameter, new or returning, visit number, pages this visit, time on the site, signed
+  in, plan, on a trial, sent a form, another overlay (seen, closed or acted on), split-test
+  variant, dates, days of the week, hours of the day, share of visitors (`overlayShareNumber`:
+  this browser's 0–99 per overlay) and accepted cookies. Limits are `overlayRuleLimits`;
+- `pages` (`show`, `include`, `exclude`) is from before part B too, moved into page conditions;
+  `overlayShowsOn` reads the rule's page conditions, so the server carries an overlay only to
+  pages they allow;
+- `frequency`: `cap` (`always`, `session`, `days` with `days` 1–365, `once`), `closeWait` (days
+  to wait after a close), `closes` (stops for good after that many closes) and `stopWhen`
+  (`sent`, the default and the old rule; `acted`, its form sent or a link in it followed; or
+  `never`); and `afterSubmit` (`success`, `close` after `closeAfter` seconds, or `redirect` to
+  `redirectTo`).
 
 `overlayBehaviour(settings, phone)` turns these into what a screen gets: its layout (a card, an
 edge, a bar, the full screen or a sheet), whether it's a dialog (modal, slide-in, full screen)
@@ -516,9 +537,9 @@ a 480px modal's blocks are set as on a 480px page. A close button outside the bo
 never on a phone, where it sits inside) gets its own room on the screen above the box (below it
 at the top), so a tall box never pushes it off.
 
-`pageContentSchema` runs `overlayIssue` on every root, so a bad setting is refused on save with
-the panel's own words, and `pages.publish` calls `assertOverlayTargets` (`modules/overlays/site.ts`),
-which refuses a target that no longer covers a page. A link to `#overlay-<name>` (`overlayHref`)
+`pageContentSchema` runs `overlayIssue` on every root, so a bad setting (a rule included) is
+refused on save with the panel's own words, and `pages.publish` calls `assertOverlaySettings`
+(`modules/overlays/site.ts`), which refuses an overlay without settings. A link to `#overlay-<name>` (`overlayHref`)
 opens it from any button or layer on any page; inside one, `#close` (`overlayCloseHref`) closes
 it. The link field (`HrefField` in `kit/fields.tsx`) has a kind switch (an address, open an
 overlay, or close the overlay inside one) with an overlay picker, a warning for a deleted one and
@@ -530,7 +551,18 @@ optional `title`, numbered when taken by `overlayTitleFor`, and an optional `for
 as `overlay.created`), `GET /api/admin/overlays/{pageId}/preview` (the draft as a
 `SiteOverlay`) and `GET /api/admin/overlays/{pageId}/checks` (`overlayChecksSchema`: whether a
 published page links to it, its targets with no page any more, and its Form blocks' forms with
-their status), all behind `requireAdmin` (viewers read, only admins write). A starter
+their status), all behind `requireAdmin` (viewers read, only admins write). Part B adds
+`GET`/`PUT /api/admin/overlays/rules` (`overlaySiteRulesInputSchema`: quiet time `off`, `visit`
+or `minutes` with `minutes` 1–1440; audited as `overlay.rules_updated`) and
+`PUT /api/admin/overlays/order` (`{ order }`, every id an overlay; audited as
+`overlay.reordered`), kept in `site_settings.overlay_rules` (jsonb, migration
+`0065_overlay-rules.sql`). Both answer `OverlayRules`: quiet time, the full priority order
+(those put in order, then the rest, oldest first, by `overlayPriorityOrder`) and the site's time
+zone (`site_settings.time_zone`, an IANA name, default `UTC`, set in Site settings → General
+and checked by `timeZoneSchema`), which dates, days and hours follow wherever the visitor is
+(`overlayClock`). Admin → Overlays lists overlays in priority order, each with a handle to drag
+or move with Alt+Up and Alt+Down (focus stays on the handle; a failed move puts the list back),
+and a Quiet time picker above them; viewers see both disabled. A starter
 (`packages/contracts/src/overlay-starters.ts`) is its kind, settings, the frame's look, its
 layers and, for one that asks for something, a form (`overlayStarterForm`): create makes that
 form as a draft named after the overlay (removed again if the page can't be made), and a
@@ -558,7 +590,18 @@ open one in `?section=`) each show a summary while folded and keep a refused val
 beside its reason, unsaved; and Style (`FrameStyleSections` in `layout-panel.tsx`). The top bar
 has the `#overlay-<name>` badge and "Preview on page", which opens the first published page its
 triggers run on (`overlayPreviewPath`) with `?overlay-preview=<id>` for this admin only, and a
-bar (`overlays/preview-bar.tsx`) that fires each trigger by hand.
+bar (`overlays/preview-bar.tsx`) that fires each trigger by hand and shows "Would it show?" for
+this browser on that page, as the live site decides it, with each reason.
+
+*Who sees it.* The part holds `RuleBuilder` (`features/editor/overlay-rules.tsx`): Show when
+(All match or Any match), the conditions as cards, each with its fields, "is not" and a
+sentence (`overlayConditionSentence`), Add a condition (by kind) and Add a group. Folded, the
+part reads the rule as one sentence (`overlayWhoSummary`: "Everyone, on every page" for none).
+Below it, `RuleChecker` ("Would it show?") runs `overlayVerdict` on a visitor described in
+fields for the conditions the rule uses, or "fill in this browser", and lists a yes, no or not
+yet known per condition with why (`VerdictList` in `site/overlays/verdict-list.tsx`). It leaves
+out how often and quiet time, which depend on each browser's history. The lists it needs
+(forms, overlays, tests, languages) come from `useRuleLists`.
 
 *Forms in place.* A Form block's form field is `FormPlace` (`features/editor/form-place.tsx`): a
 searchable picker of the site's forms with their status and question count (`fields` on
@@ -606,49 +649,112 @@ page counts and the pages list leave overlays out, and the media library names o
 
 *Live.* `pages.site` adds `overlays: SiteOverlay[]` only when the page has any. It reads every
 published overlay (`publishedOverlays` in `modules/overlays/site.ts`, alongside the page's other
-queries) and `carriedOverlays` keeps those whose automatic triggers run on it (`targeted`) and
-those a link opens (`overlayNamesIn`): in the page, header or footer, in its running tests'
-variants or its audiences' content, or in an overlay already carried (so one overlay can open
-another), at most `overlayLimits.perPage` (10). Their images join the page's media manifest and
+queries) and `carriedOverlays` keeps, highest priority first, those with an automatic trigger
+or an anchor click whose rule's page conditions allow the page (`targeted`) and those a link
+opens (`overlayNamesIn`): in the page, header or footer, in its running tests' variants or its
+audiences' content, or in an overlay already carried (so one overlay can open another), at most
+`overlayLimits.perPage` (10). Each carries its `priority`, and the page answer carries
+`overlayRules` (quiet time and the time zone). Their images join the page's media manifest and
 their split tests its running experiments. With
 none, `page.tsx` loads nothing; with some, the lazy `features/site/overlays/runtime.tsx` mounts
 after hydration, so the server's HTML never holds an overlay, but for one room. A top banner
-that makes room (`banner.push`) and shows on the page by itself (`overlayRoomOn` in
-`overlays/room.tsx`; not one for some countries, known only later) is drawn by the server in
-the page's flow above the header, unseen and out of reach (`BannerRoom`): its height is the
-room, so the page never jumps. A line of script after it reads this browser's storage before
-the first paint: a banner not due this visit takes no room, and the fixed header moves below one
-that is (`--site-banner-offset`). The runtime opens that banner with the page, over its room,
-and gives the room back as it closes or when it won't show it. The Overlay tab says such a
-banner opens with the page, not after a delay or scroll. A click on an overlay link before
-the runtime lands is held (`useHeldOverlayLinks` in `overlays/context.ts`, only for overlays the
-page carries) and opened as it arrives; so is a `#overlay-<name>` in the address on arrival or on
-`hashchange` (typed in, or gone back to), when the page carries it. One overlay shows at a time; a modal, slide-in or full screen is `role="dialog"` with
+that makes room (`banner.push`) and opens as the page opens with no other trigger
+(`overlayOpensOnlyOnLoad` in contracts; `overlayRoomOn` in `overlays/room.tsx`; only one whose
+rule asks nothing but the page, since who the visitor is, where they're from and what they've
+done are known only later) is drawn by the server in the page's flow above the header, unseen
+and out of reach (`BannerRoom`): its height is the room, so the page never jumps. A line of
+script after it (`roomScript`, running `holdRoom`) reads this browser's storage before the
+first paint by the runtime's rules: how often (`site-overlay:<id>`, "this visit" read from
+`site-visit` and its 30-minute timeout) and the site's quiet time (`site-overlays:quiet`). A
+banner that isn't due takes no room, and the fixed header moves below one that is
+(`--site-banner-offset`). The runtime arms that banner like any other, so priority applies:
+when another overlay opens first, or its verdict says no, the room goes (`releaseBannerRoom`),
+and it opens later, if it still may, making its own. A push banner with any other trigger keeps
+no room and moves the page down as it arrives; the Overlay tab says which.
+
+*Opening one by name.* A click on a link to `#overlay-<name>`, `?overlay=<name>`
+(`overlayAddressParam`) or `#overlay-<name>` in the address (on arrival, typed in or gone back
+to), `window.site.overlays.open("<name>")` and a `site:open-overlay` event with
+`{ detail: { name } }` open it whatever its rule, how often it shows and quiet time
+(`isExplicitOverlayTrigger`), on any page. `useOverlayRequests` (`overlays/context.ts`) listens
+from the first paint: a request made before the runtime is up waits in `summonOverlay` and makes
+the page load the runtime (`useOverlaysWanted`), even on a page that carries none. An overlay
+the page doesn't carry is fetched once by name from `GET /api/site/overlays/{name}` (published
+only, `public, max-age=60`, 404 for a draft or none, through TanStack Query
+`["site", "overlay", name]`); an unknown name does nothing. The address is tidied after
+(the hash dropped). When one opened by its address closes, focus goes to the first link to it
+a visitor can reach (`linkTo`: not inert, hidden, `aria-hidden` or `tabindex="-1"`, and
+visible by `checkVisibility`); opened from code or the event, to what had focus before. A click
+on a layer whose anchor id is an overlay's `triggers.click` opens it the same way. The runtime
+makes such a layer, unless it's already a control, a button (`data-overlay-anchor`,
+`role="button"`, `tabindex="0"`, `aria-haspopup="dialog"` for a dialog), watched by a
+`MutationObserver` as the page changes, and opens it on Enter or Space; a click on a link,
+button or field inside it does its own thing. A screen reader reads a button's children as its
+label, so a link inside an anchor layer is heard as text there.
+
+One overlay shows at a time; a modal, slide-in or full screen is `role="dialog"` with
 `aria-modal`, takes focus, wraps Tab, locks scroll (`useScrollLock`), closes on Escape and gives
 focus back to where it was (the link that opened it, or what had focus when it opened itself); a
 banner or corner is a labelled `region` that never locks scroll and, when it opens by itself,
 never takes focus (if focus is in it when it closes, focus goes back too). Entrances
 (`overlays.css`, from `--overlay-from` over the entrance's duration and easing) sit behind
 reduced motion.
-Exit intent listens only under `(hover: hover) and (pointer: fine)` (`isExitIntent`: a
-`mouseout` with no `relatedTarget` at `clientY <= 10`); the country comes from
-`GET /api/site/country` (the proxy's country header set in Site settings, PRD 61; `private,
-no-store`), fetched through TanStack Query (`["site", "country"]`) once a visit, and again on the
-next page after a failure. Automatic triggers wait while the cookie banner asks.
 
-*Frequency and consent.* When an overlay last showed is kept in `localStorage` (and the visit
-in `sessionStorage`) under `site-overlay:<id>`, with an in-memory fallback when storage is
-refused; never a cookie and never sent anywhere (`overlayDue`, read by `due` in
-`overlays/seen.ts`). That's functional storage, to
-stop it nagging, so it doesn't wait for consent. A sent form marks it done, so automatic
-triggers stop for that visitor; a link always opens it. Its analytics events go through
+*Automatic triggers and the verdict (PRD 88, part B).* Each automatic trigger listens only on
+pages the overlay is `targeted` on. Exit intent is `isExitIntent` under `(hover: hover) and
+(pointer: fine)` (a `mouseout` with no `relatedTarget` at `clientY <= 10`); elsewhere it's
+`isPhoneExitIntent` (a quarter of the screen back up within 400ms after reading a third of the
+page) or the tab becoming visible again after more than `overlayTabAwayMs` (10s) away
+(`isTabReturnExitIntent`), so phones and tablets both get it. `view` uses an `IntersectionObserver` on the anchor
+layer; `idle` restarts on scroll, keys, pointer and touch; `visitPages` and `siteTime` read the
+visit (`lib/visit.ts`); `afterForm` hears a form sent on the page or in another overlay. When a
+trigger fires, the runtime asks `overlayVerdict` (`packages/contracts/src/overlay-verdict.ts`),
+the one function the runtime, the checker, the preview bar and the tests share (the server
+reads only the rule's page conditions, through `overlayShowsOn`): the rule (`browserFacts` in `overlays/facts.ts`: the path, language, device by
+the site's phone breakpoint, else the user agent, with an iPad that says it's a Mac (`Macintosh`
+and `maxTouchPoints > 1`) a tablet (`deviceFrom`), the referrer's host (a condition matches
+when it contains the value, case-insensitive, `www.` dropped), UTM tags, query, visit number, pages and seconds this
+visit, forms sent, other overlays' history, test variants, consent and the browser's seed), the
+phone setting, how often (`overlayDue` with closes and the wait after one) and quiet time. It
+answers `yes`, `no` or `maybe` with a reason per part; `maybe` means only the server's facts can
+decide. Those (`overlayServerNeeds`: country, signed in, plan, trial) come from
+`GET /api/site/visitor` (`siteVisitorSchema`: `country`, `countryHeader`, `signedIn`, `plan`,
+`trial`, never who they are; `private, no-store`), asked once and only when a rule on the page
+needs them (`visitorOptions`, `["site", "visitor"]`); a failed answer reads as unknown, which
+never matches. The country comes from the proxy's header set in Site settings (PRD 61). With
+none set (`countryHeader: false`), a country condition's reason says so, the checks route
+returns `countryHeader` so the rule and "Would it show?" warn and link to Site settings →
+Countries, and publishing warns (`country-unknown`).
+`GET /api/site/country` stays for pages loaded before this release; the site no longer calls
+it. When several fire at once, `overlayPick` opens the highest priority that's allowed, and the
+rest wait for it to close; after each pass `flush` looks at the queue again, so an offer made
+while it ran isn't lost. Quiet time `visit` lets one overlay open by itself per visit;
+`minutes` one every N minutes. When the minutes are all that stands in the way, the verdict's
+`quietUntil` says when they're up and the runtime tries once more then, waiting only the rest.
+Links never count. Automatic triggers wait while the cookie banner asks.
+
+*Frequency and consent.* What this browser has seen of an overlay (when it last opened by
+itself, whether its form was sent or a link in it followed, how often and when it was closed:
+`OverlayHistory`, with the visit it opened in) is kept in `localStorage` under
+`site-overlay:<id>`, and when and which overlay last opened by itself, in which visit, under
+`site-overlays:quiet`, with an in-memory fallback when storage is refused (`overlays/seen.ts`).
+Closing one after its form was sent counts as sent (`overlay_closed` with `how: "form"`), never
+towards its closes or the wait after one. The visit facts (`site-visit`, `site-visits`,
+`site-seed`, `site-forms-sent`, `site-variants`) are in `lib/visit.ts`, counted by `noteVisit`
+on every page view, overlays or not. A visit (`site-visit`: its id, start, last page view,
+pages, referrer and UTM tags) is in `localStorage`, so every tab shares it, and the next page
+view after `visitTimeout` (30 minutes) without one starts the next; with storage refused it
+lasts the tab. None of it is a
+cookie or sent anywhere: the rules are decided in the browser. That's functional storage, to
+stop it nagging, so it doesn't wait for consent. `stopWhen` decides when automatic triggers
+stop for good for that visitor; a link always opens it. Its analytics events go through
 `analytics`, which the cookie banner gates like any other.
 
 *Forms and analytics.* A form inside one (`OverlayFormContext`) posts `overlay: <id>`; the
 server keeps `context.overlay { id, title }` only for a published overlay, and it shows in the
 inbox list and detail, the CSV, Slack, email and webhook payloads (see [Forms](forms)).
 `afterSubmit: close` closes it 1.5s after the thank-you. The runtime sends `overlay_shown`
-(with its trigger), `overlay_closed` (how) and `overlay_converted` (form or link, once per
+(with its trigger and the page's path), `overlay_closed` (how; `form` once its form was sent) and `overlay_converted` (form or link, once per
 showing); see [Analytics](analytics). To split-test an overlay, put a SplitTest inside it, or
 test a page section's button that opens it, and use "Acted on an overlay" or a form goal.
 

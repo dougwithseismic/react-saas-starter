@@ -75,12 +75,29 @@ function overlay(
   return { id, name, title, settings, content, targeted: true };
 }
 
-const noTriggers = {
+const noTriggers: OverlaySettings["triggers"] = {
+  load: false,
   exitIntent: false,
   delay: null,
   scroll: null,
+  view: null,
+  idle: null,
+  visitPages: null,
+  siteTime: null,
+  click: null,
+  afterForm: null,
   countries: [],
 };
+const often = (
+  cap: OverlaySettings["frequency"]["cap"],
+  days = 7,
+): OverlaySettings["frequency"] => ({
+  cap,
+  days,
+  closes: null,
+  closeWait: null,
+  stopWhen: "sent",
+});
 const newsletter = overlay("newsletter", {
   id: "page_overlay_news",
   name: "newsletter",
@@ -92,7 +109,7 @@ const timed = (
   starter: OverlayStarter,
   id: string,
   title: string,
-  frequency: OverlaySettings["frequency"] = { cap: "always", days: 7 },
+  frequency: OverlaySettings["frequency"] = often("always"),
 ) =>
   overlay(starter, {
     id,
@@ -228,8 +245,7 @@ test("a timed banner leaves the page usable and keeps to once a visit after a re
   page,
 }) => {
   const sale = timed("bottom-bar", "page_overlay_sale", "Spring sale", {
-    cap: "session",
-    days: 7,
+    ...often("session"),
   });
   await visit(page, [sale]);
   await page.goto("/offers");
@@ -310,7 +326,7 @@ test("heading to leave opens it on a computer, and never on a touch screen", asy
     change: (settings) => ({
       ...settings,
       triggers: { ...noTriggers, exitIntent: true },
-      frequency: { cap: "always", days: 7 },
+      frequency: often("always"),
     }),
   });
   await visit(page, [exit]);

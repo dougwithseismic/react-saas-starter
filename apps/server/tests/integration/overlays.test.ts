@@ -413,7 +413,7 @@ test("admins make overlays, pages carry them, and forms in them say so", {
       })),
     );
     const checksPath = `/api/admin/overlays/${signupOverlay.id}/checks`;
-    const checks = await ok<OverlayChecks>(
+    const { countryHeader, ...checks } = await ok<OverlayChecks>(
       await call("GET", checksPath, admin.cookie),
     );
     assert.deepEqual(checks, {
@@ -421,6 +421,8 @@ test("admins make overlays, pages carry them, and forms in them say so", {
       missingTargets: [`/gone-${suffix}`],
       forms: [{ id: formId, name: `Newsletter ${suffix}`, status: "draft" }],
     });
+    // Whether the site reads a country header, for the country warning.
+    assert.equal(typeof countryHeader, "boolean");
     assert.equal((await call("GET", checksPath, viewer.cookie)).status, 200);
     assert.equal((await call("GET", checksPath, member.cookie)).status, 403);
     assert.equal(

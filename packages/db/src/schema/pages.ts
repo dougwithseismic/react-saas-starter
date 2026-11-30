@@ -315,6 +315,19 @@ export const siteSettings = pgTable("site_settings", {
     .$type<{ path: string; name: string; value: string }[]>()
     .default([])
     .notNull(),
+  // The site's time zone (PRD 88, part B), for overlay rules' dates, days
+  // and hours. An IANA name, like Europe/Berlin.
+  timeZone: text("time_zone").default("UTC").notNull(),
+  // Overlays' site-wide rules (PRD 88, part B): quiet time (off, one per
+  // visit, or one every few minutes) and the priority order, by id.
+  overlayRules: jsonb("overlay_rules")
+    .$type<{
+      quiet: "off" | "visit" | "minutes";
+      minutes: number;
+      order: string[];
+    }>()
+    .default({ quiet: "off", minutes: 10, order: [] })
+    .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
