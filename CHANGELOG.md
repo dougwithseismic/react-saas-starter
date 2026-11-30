@@ -2,6 +2,11 @@
 
 ## 2026-11-30
 
+### "Unpublished changes" only shows when there's something to publish · Fixed
+- A page, translation or overlay saved without a real change, or changed and changed back, now
+  reads as published instead of saying it has unpublished changes.
+- Try it: Admin → Pages; open a page, save without editing, and its status stays Published.
+
 ### Share a draft with a link and schedule when a page goes live (PRD 81, part B) · New
 - Share preview link, in the menu by the editor's Publish button or a page's details in Admin →
   Pages, makes a link that shows the page's draft to anyone, without signing in, for a day, a

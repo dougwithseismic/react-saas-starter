@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   backendPath,
   defaultSiteLanguages,
@@ -143,14 +144,25 @@ type Draft = {
 
 /**
  * Whether a page (or a translation, PRD 54) is published, and whether its
- * draft has changed since.
+ * draft has changed since. A save after publishing counts only if the draft
+ * no longer matches the live copy: saving without a change, or changing
+ * something and changing it back, leaves nothing to publish.
  */
 export function draftState(row: Draft) {
   return {
     status: row.published ? ("published" as const) : ("draft" as const),
-    hasUnpublishedChanges:
-      !row.publishedAt || row.updatedAt.getTime() > row.publishedAt.getTime(),
+    hasUnpublishedChanges: draftChanged(row),
   };
+}
+
+function draftChanged(row: Draft) {
+  if (!row.publishedAt) return true;
+  if (row.updatedAt.getTime() <= row.publishedAt.getTime()) return false;
+  if (!row.published) return true;
+  return !isDeepStrictEqual(
+    publishedCopy(row, row.updatedAt).published,
+    row.published,
+  );
 }
 
 /** A case study goes public only once its client has said yes. */
