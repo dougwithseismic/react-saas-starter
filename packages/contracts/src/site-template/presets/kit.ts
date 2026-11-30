@@ -38,15 +38,23 @@ export function sx(
   return styles;
 }
 
-/** Merges styles bucket by bucket; later values win. */
+/**
+ * Merges styles bucket by bucket; later values win. A later transition or
+ * scroll effect replaces an earlier one.
+ */
 export function merge(...list: (Styles | undefined)[]): Styles {
   const out: Styles = {};
-  for (const styles of list)
-    for (const [bucket, map] of Object.entries(styles ?? {}) as [
-      keyof Styles,
+  for (const styles of list) {
+    if (!styles) continue;
+    const { transition, scroll, ...buckets } = styles;
+    for (const [bucket, map] of Object.entries(buckets) as [
+      Exclude<keyof Styles, "transition" | "scroll">,
       StyleMap,
     ][])
       out[bucket] = { ...out[bucket], ...map };
+    if (transition) out.transition = transition;
+    if (scroll) out.scroll = scroll;
+  }
   return out;
 }
 

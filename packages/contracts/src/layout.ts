@@ -1,8 +1,9 @@
 // The layout primitives pages are built from (PRD 23): their names, the tags
-// each may render as, the style model (desktop, tablet, phone and hover
-// buckets of CSS properties from a fixed list) and the checks the server runs
-// on them. The web renders styles with compileStyles; the server validates
-// with layoutIssues.
+// each may render as, the style model (desktop, tablet, phone, hover and
+// pressed buckets of CSS properties from a fixed list, plus a layer's
+// transition and scroll effect, PRD 79) and the checks the server runs on
+// them. The web renders styles with compileStyles; the server validates with
+// layoutIssues.
 
 /** PRD 79's embeds and the containers that hold Items, then the Item. */
 const interactiveNames = [
@@ -63,6 +64,8 @@ const lengthKeys = [
   "borderRadius",
   "fontSize",
   "letterSpacing",
+  // An offset, "x y" (PRD 79's states move a layer with it).
+  "translate",
 ] as const;
 const otherKeys = [
   "display",
@@ -108,6 +111,11 @@ const otherKeys = [
   "mixBlendMode",
   "isolation",
   "listStyle",
+  // PRD 79: a border's colour alone, and the transforms that compose with
+  // `transform` (a bare rotate is in degrees).
+  "borderColor",
+  "scale",
+  "rotate",
   // Not CSS: a layer painted over the element's background and under its
   // content (a colour or gradient), as in Framer's fill stack.
   "overlay",
@@ -119,9 +127,135 @@ const lengthKeySet = new Set<string>(lengthKeys);
 
 export type StyleValue = string | number;
 export type StyleMap = Partial<Record<StyleKey, StyleValue>>;
-/** A layer's styles: desktop, then what tablet and phone change, and hover. */
-export type Styles = Partial<Record<Breakpoint | "hover", StyleMap>>;
-const styleBuckets = new Set<string>([...breakpoints, "hover"]);
+
+/**
+ * The states a layer can style (PRD 79): hover (a fine pointer over it, or
+ * keyboard focus) and pressed (clicked or tapped), on top of hover.
+ */
+export const styleStates = ["hover", "pressed"] as const;
+export type StyleState = (typeof styleStates)[number];
+/**
+ * What the Style panel lets a state change: colours, fills, the border,
+ * corners, shadow, opacity and the transforms. A state's bucket takes any
+ * style key (so older content still saves); these are what it offers.
+ */
+export const stateStyleKeys = [
+  "background",
+  "overlay",
+  "color",
+  "borderColor",
+  "borderRadius",
+  "boxShadow",
+  "opacity",
+  "scale",
+  "rotate",
+  "translate",
+] as const satisfies readonly StyleKey[];
+/** Keys that move a layer: reduced motion leaves them out of states. */
+const transformKeys = new Set<string>([
+  "scale",
+  "rotate",
+  "translate",
+  "transform",
+]);
+
+/** How a layer moves between its states. */
+export const transitionEasings = [
+  "ease-out",
+  "ease-in-out",
+  "ease-in",
+  "linear",
+  "spring",
+  "bouncy",
+] as const;
+export type TransitionEasing = (typeof transitionEasings)[number];
+export type Transition = {
+  /** seconds */
+  duration?: number;
+  easing?: TransitionEasing;
+  /** seconds */
+  delay?: number;
+};
+/** What a layer with states uses until its transition is set. */
+export const defaultTransition = {
+  duration: 0.3,
+  easing: "ease-out",
+  delay: 0,
+} as const satisfies Required<Transition>;
+// The springs are CSS linear() curves sampled from a damped spring (damping
+// 0.6, and 0.4 for bouncy) that settles by the end of the duration. The
+// cubic-bezier is for browsers without linear(), which drop that line.
+const springCurve =
+  "linear(0, 0.13 5%, 0.397 10%, 0.671 15%, 0.885 20%, 1.019 25%, 1.082 30%, 1.094 35%, 1.079 40%, 1.027 50%, 0.997 60%, 0.993 75%, 1)";
+const bouncyCurve =
+  "linear(0, 0.192 4%, 0.587 8%, 0.959 12%, 1.188 16%, 1.254 20%, 1.202 24%, 1.101 28%, 1.008 32%, 0.936 40%, 0.975 48%, 1.013 56%, 1.013 64%, 1 72%, 0.997 84%, 1)";
+const easingCss: Record<TransitionEasing, [css: string, fallback?: string]> = {
+  "ease-out": ["cubic-bezier(0.22, 1, 0.36, 1)"],
+  "ease-in-out": ["cubic-bezier(0.65, 0, 0.35, 1)"],
+  "ease-in": ["cubic-bezier(0.55, 0, 1, 0.45)"],
+  linear: ["linear"],
+  spring: [springCurve, "cubic-bezier(0.34, 1.56, 0.64, 1)"],
+  bouncy: [bouncyCurve, "cubic-bezier(0.34, 1.8, 0.64, 1)"],
+};
+
+/**
+ * A scroll effect (PRD 79): the layer moves, scales, turns or fades from
+ * `from` to `to` as it passes through the screen (`range`), or drifts at a
+ * parallax `speed` (below 1 slower than the page, above 1 faster).
+ */
+export const scrollRanges = ["pass", "enter", "exit", "center"] as const;
+export type ScrollRange = (typeof scrollRanges)[number];
+export type ScrollPose = {
+  /** pixels */
+  x?: number;
+  y?: number;
+  scale?: number;
+  /** degrees */
+  rotate?: number;
+  opacity?: number;
+};
+export type ScrollEffect =
+  | {
+      type: "transform";
+      from?: ScrollPose;
+      to?: ScrollPose;
+      range?: ScrollRange;
+    }
+  | { type: "parallax"; speed?: number };
+export const scrollLimits = {
+  x: { min: -2000, max: 2000 },
+  y: { min: -2000, max: 2000 },
+  scale: { min: 0, max: 5 },
+  rotate: { min: -720, max: 720 },
+  opacity: { min: 0, max: 1 },
+  speed: { min: 0.5, max: 1.5 },
+} as const;
+/** Transition durations and delays, in seconds. */
+export const transitionLimits = { min: 0, max: 5 } as const;
+/** A parallax layer's speed until one is chosen. */
+export const defaultParallaxSpeed = 0.8;
+/** How long the editor's preview of a scroll effect plays, in seconds. */
+export const scrollPreviewSeconds = 1.6;
+// Where in the layer's pass through the screen each range runs, as an
+// animation-range: the whole pass, coming in, going out, or until centred.
+const scrollRangeCss: Record<ScrollRange, string> = {
+  pass: "cover 0% cover 100%",
+  enter: "entry 0% entry 100%",
+  exit: "exit 0% exit 100%",
+  center: "cover 0% cover 50%",
+};
+
+/**
+ * A layer's styles: desktop, then what tablet and phone change, its hover
+ * and pressed states, how it moves between them, and its scroll effect.
+ */
+export type Styles = Partial<Record<Breakpoint | StyleState, StyleMap>> & {
+  transition?: Transition;
+  scroll?: ScrollEffect;
+};
+/** The buckets that hold CSS properties. */
+const mapBuckets = [...breakpoints, ...styleStates] as const;
+const styleBuckets = new Set<string>(mapBuckets);
 
 /**
  * The site container on one element: content centred in the container width
@@ -243,19 +377,26 @@ const kebab = (key: string) =>
   key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 function cssValue(key: string, value: StyleValue) {
-  if (typeof value === "number")
+  if (typeof value === "number") {
+    if (key === "rotate") return `${value}deg`;
     return lengthKeySet.has(key) && value !== 0 ? `${value}px` : String(value);
+  }
   if (key === "paddingInline" && value === "wrap") return wrapPadding;
   if (value === "gutter") return "var(--gutter)";
   return value;
 }
 
-function declarations(map: StyleMap | undefined) {
+type KeyFilter = (key: string) => boolean;
+const moves: KeyFilter = (key) => transformKeys.has(key);
+const stays: KeyFilter = (key) => !transformKeys.has(key);
+
+function declarations(map: StyleMap | undefined, keep?: KeyFilter) {
   let css = "";
   for (const [key, value] of Object.entries(map ?? {})) {
     if (
       key === "overlay" ||
       !styleKeySet.has(key) ||
+      (keep && !keep(key)) ||
       value === undefined ||
       value === "" ||
       !isSafeStyleValue(value)
@@ -266,44 +407,271 @@ function declarations(map: StyleMap | undefined) {
   return css;
 }
 
+/** A bucket's declarations under one selector, its overlay on ::after. */
+function block(
+  map: StyleMap | undefined,
+  selector: string,
+  keep: KeyFilter = () => true,
+) {
+  const css = declarations(map, keep);
+  const overlay = map?.overlay;
+  let out = css ? `${selector}{${css}}` : "";
+  if (overlay !== undefined && isSafeStyleValue(overlay) && keep("overlay"))
+    out += `${selector}::after{background:${overlay || "none"};}`;
+  return out;
+}
+const within = (at: string, css: string) => (css ? `${at}{${css}}` : "");
+
 /**
- * The CSS for a layer's styles under one selector: desktop, hover, then the
- * tablet and phone container queries, so narrower breakpoints win. Returns ""
- * when there is nothing to set.
+ * How compileStyles draws a layer. "live" is the visitor's page: states on
+ * hover, keyboard focus and press, the scroll effect as the layer scrolls
+ * by. "canvas" is the editor at rest, with no states, no transition and
+ * nothing scrolling. The rest are the editor previewing one layer: "rest"
+ * is the canvas with the transition (played from a state back to rest),
+ * "hover" and "pressed" draw that state (pressed on top of hover), and
+ * "scroll" plays the scroll effect once.
  */
-export function compileStyles(styles: Styles | undefined, selector: string) {
+export type StyleView =
+  | "live"
+  | "canvas"
+  | "rest"
+  | "hover"
+  | "pressed"
+  | "scroll";
+
+const finePointer = "@media (hover: hover) and (pointer: fine)";
+const motionAllowed = "@media (prefers-reduced-motion: no-preference)";
+const scrollTimelines = "@supports (animation-timeline: view())";
+
+/**
+ * The states' rules. Live, hover is for fine pointers (a touch would leave
+ * it stuck on) and keyboard focus, pressed is :active, and what moves the
+ * layer (scale, rotate, translate) is left out for visitors who reduce
+ * motion. A preview draws the whole state outright, at a state's
+ * specificity: the editor asked to see it.
+ */
+function stateRules(styles: Styles, selector: string, view: StyleView) {
+  if (view !== "live" && view !== "hover" && view !== "pressed") return "";
+  const shown: readonly StyleState[] =
+    view === "hover" ? ["hover"] : styleStates;
+  let still = "";
+  let moving = "";
+  for (const state of shown) {
+    const map = styles[state];
+    if (!map) continue;
+    const targets: [selector: string, at?: string][] =
+      view !== "live"
+        ? [[`${selector}${selector}`]]
+        : state === "hover"
+          ? [[`${selector}:hover`, finePointer], [`${selector}:focus-visible`]]
+          : [[`${selector}:active`]];
+    const wrap = (at: string | undefined, css: string) =>
+      at ? within(at, css) : css;
+    for (const [target, at] of targets) {
+      still += wrap(at, block(map, target, stays));
+      moving += wrap(at, block(map, target, moves));
+    }
+  }
+  return still + (view === "live" ? within(motionAllowed, moving) : moving);
+}
+
+type Range = { readonly min: number; readonly max: number };
+/** A finite number within the range. */
+export const isNumberIn = (value: unknown, range: Range) =>
+  typeof value === "number" &&
+  Number.isFinite(value) &&
+  value >= range.min &&
+  value <= range.max;
+/**
+ * A stored number brought into its range, unrounded, or the fallback when
+ * it isn't a finite number.
+ */
+export function numberIn<T>(value: unknown, range: Range, fallback: T) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(range.max, Math.max(range.min, value))
+    : fallback;
+}
+// A reveal motion's own timing (kit/site.css), kept for opacity and
+// transform when a state doesn't change them, so a layer that slides into
+// view and has a hover still slides in as before.
+const revealTiming =
+  "var(--reveal-duration, 0.75s) var(--reveal-ease, var(--ease-out-quad, ease-out)) var(--reveal-delay, 0s)";
+
+/**
+ * The transition between a layer's states, once it has any: every property
+ * a state sets, plus the colours a button's own hover changes, at the
+ * layer's timing (or `defaultTransition`). Under reduced motion the states
+ * don't move the layer, so only the colour fades are left to run. The
+ * canvas leaves it out, so an edit at rest shows at once.
+ */
+function transitionRules(styles: Styles, selector: string, view: StyleView) {
+  if (view === "canvas" || view === "scroll") return "";
+  const keys = styleStates.flatMap((state) =>
+    Object.keys(styles[state] ?? {}).filter((key) => styleKeySet.has(key)),
+  );
+  if (keys.length === 0) return "";
+  const overlay = keys.includes("overlay");
+  const properties = new Set(["color", "background-color", "border-color"]);
+  for (const key of keys) if (key !== "overlay") properties.add(kebab(key));
+  const { duration, delay, easing } = styles.transition ?? {};
+  const [curve, fallback] =
+    easingCss[
+      transitionEasings.includes(easing as TransitionEasing)
+        ? (easing as TransitionEasing)
+        : defaultTransition.easing
+    ];
+  const timing = (ease: string) =>
+    `${numberIn(duration, transitionLimits, defaultTransition.duration)}s ${ease} ${numberIn(delay, transitionLimits, 0)}s`;
+  const list = (ease: string) => {
+    const items = [...properties].map(
+      (property) => `${property} ${timing(ease)}`,
+    );
+    for (const property of ["opacity", "transform"])
+      if (!properties.has(property)) items.push(`${property} ${revealTiming}`);
+    return items.join(",");
+  };
+  const rule = (target: string, value: (ease: string) => string) =>
+    `${target}{${fallback ? `transition:${value(fallback)};` : ""}transition:${value(curve)};}`;
+  return (
+    rule(selector, list) +
+    (overlay
+      ? rule(`${selector}::after`, (ease) => `background ${timing(ease)}`)
+      : "")
+  );
+}
+
+const poseKeys = ["x", "y", "scale", "rotate", "opacity"] as const;
+type PoseKey = (typeof poseKeys)[number];
+const poseValue = (pose: ScrollPose | undefined, key: PoseKey, rest: number) =>
+  numberIn(pose?.[key], scrollLimits[key], rest);
+
+/**
+ * A scroll effect as keyframe values: `move` for transform, `fade` for
+ * filter: opacity(). Both are added to the layer's own (see scrollRules). A
+ * pose leaves out what stays at rest (no move, scale 1, no turn, opaque).
+ */
+function scrollFrames(effect: ScrollEffect | undefined) {
+  if (!effect || typeof effect !== "object") return null;
+  if (effect.type === "parallax") {
+    const speed = numberIn(
+      effect.speed,
+      scrollLimits.speed,
+      defaultParallaxSpeed,
+    );
+    const lag = Math.round((1 - speed) * 1000) / 1000;
+    if (lag === 0) return null;
+    // Over the whole pass the page scrolls 100vh plus the layer's height;
+    // the layer covers (1 - speed) of that less, half above its place and
+    // half below (a translate's % is of the layer's own height).
+    const shift = (sign: number) =>
+      `translateY(calc(${sign * lag} * (50vh + 50%)))`;
+    return {
+      move: [shift(-1), shift(1)],
+      fade: null,
+      range: scrollRangeCss.pass,
+    };
+  }
+  if (effect.type !== "transform") return null;
+  const { from, to } = effect;
+  const set = (key: PoseKey) =>
+    from?.[key] !== undefined || to?.[key] !== undefined;
+  const pose = (at: ScrollPose | undefined) =>
+    `translate(${poseValue(at, "x", 0)}px, ${poseValue(at, "y", 0)}px) rotate(${poseValue(at, "rotate", 0)}deg) scale(${poseValue(at, "scale", 1)})`;
+  const move = (["x", "y", "scale", "rotate"] as const).some(set)
+    ? [pose(from), pose(to)]
+    : null;
+  const fade = set("opacity")
+    ? [
+        String(poseValue(from, "opacity", 1)),
+        String(poseValue(to, "opacity", 1)),
+      ]
+    : null;
+  if (!move && !fade) return null;
+  const range = scrollRanges.includes(effect.range as ScrollRange)
+    ? (effect.range as ScrollRange)
+    : "pass";
+  return { move, fade, range: scrollRangeCss[range] };
+}
+
+/**
+ * The scroll effect, all CSS: a scroll-driven animation on the layer's view
+ * timeline where the browser has them (Chrome, Edge, Safari 26, Firefox
+ * 159), nothing where it doesn't, and nothing for reduced motion. It is
+ * added to the layer's own transform and opacity, so a rotated layer stays
+ * rotated and a hover's opacity still shows (the fade is a filter, which
+ * multiplies). While it runs it replaces the layer's reveal or on-load
+ * motion, and the page clips sideways overflow so a layer moving in from
+ * the side never widens a phone's page. A preview plays one pass, start to
+ * end, on a timer. The selector is one class, which names the keyframes.
+ */
+function scrollRules(styles: Styles, selector: string, view: StyleView) {
+  if (view !== "live" && view !== "scroll") return "";
+  const frames = scrollFrames(styles.scroll);
+  if (!frames) return "";
+  const name = `${selector.replace(/[^\w-]/g, "")}-scroll`;
+  const frame = (end: 0 | 1) =>
+    (frames.move ? `transform:${frames.move[end]};` : "") +
+    (frames.fade ? `filter:opacity(${frames.fade[end]});` : "");
+  const keyframes = `@keyframes ${name}{from{${frame(0)}}to{${frame(1)}}}`;
+  const run = (timing: string) =>
+    `animation:${name} ${timing};animation-composition:add;`;
+  if (view === "scroll")
+    return (
+      within(
+        motionAllowed,
+        `${selector}${selector}{${run(`${scrollPreviewSeconds}s ${easingCss["ease-in-out"][0]} both`)}}`,
+      ) + keyframes
+    );
+  return (
+    within(
+      motionAllowed,
+      within(
+        scrollTimelines,
+        // The shorthand resets the duration, timeline and range, so they
+        // come after it (an auto duration fills the timeline).
+        `${selector}{${run("linear both")}animation-duration:auto;animation-timeline:view();animation-range:${frames.range};}` +
+          `${selector}[data-reveal]:not([data-shown]){opacity:1;transform:none;}` +
+          `.site:has(${selector}){overflow-x:clip;}`,
+      ),
+    ) + keyframes
+  );
+}
+
+/**
+ * The CSS for a layer's styles under one selector: desktop, its states, then
+ * the tablet and phone container queries (a state's selector outranks them,
+ * so a hover colour wins at every width), its transition and its scroll
+ * effect. `view` says where it's drawn (see StyleView). Returns "" when there
+ * is nothing to set.
+ */
+export function compileStyles(
+  styles: Styles | undefined,
+  selector: string,
+  view: StyleView = "live",
+) {
   if (!styles) return "";
-  const rules: string[] = [];
-  const add = (css: string, wrap?: string) => {
-    if (!css) return;
-    rules.push(wrap ? `${wrap}{${css}}` : css);
-  };
-  const block = (map: StyleMap | undefined, suffix = "") => {
-    const css = declarations(map);
-    const overlay = map?.overlay;
-    let out = css ? `${selector}${suffix}{${css}}` : "";
-    if (overlay !== undefined && isSafeStyleValue(overlay))
-      out += `${selector}${suffix}::after{background:${overlay || "none"};}`;
-    return out;
-  };
-  add(block(styles.desktop));
-  add(block(styles.hover, ":hover"));
-  add(
-    block(styles.tablet),
-    `@container page (max-width: ${breakpointMax.tablet - 0.02}px)`,
-  );
-  add(
-    block(styles.phone),
-    `@container page (max-width: ${breakpointMax.phone - 0.02}px)`,
-  );
-  return rules.join("");
+  return [
+    block(styles.desktop, selector),
+    stateRules(styles, selector, view),
+    within(
+      `@container page (max-width: ${breakpointMax.tablet - 0.02}px)`,
+      block(styles.tablet, selector),
+    ),
+    within(
+      `@container page (max-width: ${breakpointMax.phone - 0.02}px)`,
+      block(styles.phone, selector),
+    ),
+    transitionRules(styles, selector, view),
+    scrollRules(styles, selector, view),
+  ].join("");
 }
 
 /** True when any bucket gives the layer an overlay (it then needs ::after). */
 export function hasOverlay(styles: Styles | undefined) {
-  return Object.values(styles ?? {}).some(
-    (map) => map?.overlay !== undefined && map.overlay !== "",
-  );
+  return mapBuckets.some((bucket) => {
+    const overlay = styles?.[bucket]?.overlay;
+    return overlay !== undefined && overlay !== "";
+  });
 }
 
 /** The value a breakpoint ends up with: its own, else the next wider one's. */
@@ -323,23 +691,77 @@ export function effectiveStyle(
 type Props = Record<string, unknown>;
 export type LayoutIssue =
   | "style"
+  | "transition"
+  | "scroll"
   | "tag"
   | "preset"
   | "variant"
   | "motion"
   | "effect";
 
-function styleIssues(value: unknown): boolean {
+const isRecord = (value: unknown): value is Props =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const onlyKeys = (record: Props, keys: readonly string[]) =>
+  Object.keys(record).every((key) => keys.includes(key));
+/** Unset, or a number within the range. */
+const numberWithin = (value: unknown, range: Range) =>
+  value === undefined || isNumberIn(value, range);
+
+function transitionIssue(value: unknown) {
   if (value === undefined) return false;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return true;
+  return (
+    !isRecord(value) ||
+    !onlyKeys(value, ["duration", "easing", "delay"]) ||
+    !numberWithin(value.duration, transitionLimits) ||
+    !numberWithin(value.delay, transitionLimits) ||
+    !oneOf(transitionEasings, value.easing)
+  );
+}
+
+const poseIssue = (value: unknown) =>
+  value !== undefined &&
+  (!isRecord(value) ||
+    !onlyKeys(value, poseKeys) ||
+    poseKeys.some((key) => !numberWithin(value[key], scrollLimits[key])));
+
+function scrollIssue(value: unknown) {
+  if (value === undefined) return false;
+  if (!isRecord(value)) return true;
+  if (value.type === "parallax")
+    return (
+      !onlyKeys(value, ["type", "speed"]) ||
+      !numberWithin(value.speed, scrollLimits.speed)
+    );
+  if (value.type === "transform")
+    return (
+      !onlyKeys(value, ["type", "from", "to", "range"]) ||
+      poseIssue(value.from) ||
+      poseIssue(value.to) ||
+      !oneOf(scrollRanges, value.range)
+    );
+  return true;
+}
+
+/** What's wrong with a layer's `style`: a bucket, its transition or scroll. */
+function styleIssue(value: unknown): LayoutIssue | null {
+  if (value === undefined) return null;
+  if (!isRecord(value)) return "style";
   for (const [bucket, map] of Object.entries(value)) {
-    if (!styleBuckets.has(bucket)) return true;
+    if (bucket === "transition") {
+      if (transitionIssue(map)) return "transition";
+      continue;
+    }
+    if (bucket === "scroll") {
+      if (scrollIssue(map)) return "scroll";
+      continue;
+    }
+    if (!styleBuckets.has(bucket)) return "style";
     if (map === undefined) continue;
-    if (!map || typeof map !== "object" || Array.isArray(map)) return true;
+    if (!isRecord(map)) return "style";
     for (const [key, v] of Object.entries(map))
-      if (!styleKeySet.has(key) || !isSafeStyleValue(v)) return true;
+      if (!styleKeySet.has(key) || !isSafeStyleValue(v)) return "style";
   }
-  return false;
+  return null;
 }
 
 /** Unset, or one of the list's strings. */
@@ -366,7 +788,8 @@ const primitiveNameSet = new Set<string>(primitiveNames);
 export function layoutIssues(name: string, props: Props): LayoutIssue[] {
   const issues: LayoutIssue[] = [];
   if (!primitiveNameSet.has(name)) return issues;
-  if (styleIssues(props.style)) issues.push("style");
+  const style = styleIssue(props.style);
+  if (style) issues.push(style);
   const tags = (primitiveTags as Record<string, readonly string[]>)[name];
   if (props.tag !== undefined && (!tags || !oneOf(tags, props.tag)))
     issues.push("tag");

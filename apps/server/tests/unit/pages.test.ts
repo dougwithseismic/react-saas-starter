@@ -342,6 +342,190 @@ test("styles compile to one rule per breakpoint inside the page's container quer
   assert.equal(compileStyles({ desktop: { color: "url(x)" } }, ".x"), "");
 });
 
+test("layers take hover and pressed states, a transition and a scroll effect", () => {
+  assert.ok(
+    valid(
+      withNode({
+        style: {
+          desktop: { background: "var(--card)" },
+          hover: {
+            background: "var(--sky)",
+            scale: 1.05,
+            translate: "0px -4px",
+          },
+          pressed: { scale: 0.98, borderColor: "var(--neutral)", rotate: -2 },
+          transition: { duration: 0.4, easing: "spring", delay: 0.1 },
+          scroll: {
+            type: "transform",
+            from: { y: 80, opacity: 0 },
+            to: { scale: 1.1 },
+            range: "enter",
+          },
+        },
+      }),
+    ),
+  );
+  assert.ok(
+    valid(withNode({ style: { scroll: { type: "parallax", speed: 0.6 } } })),
+  );
+  assert.ok(valid(withNode({ style: { transition: {} } })));
+});
+
+test("states, transitions and scroll effects stay within their limits", () => {
+  const issue = (style: unknown) => {
+    const result = pageContentSchema.safeParse(withNode({ style }));
+    return result.success ? null : result.error.message;
+  };
+  for (const style of [
+    { pressed: { color: "red; position: fixed" } },
+    { focus: { color: "red" } },
+    { hover: { behavior: "url(x)" } },
+  ])
+    assert.match(
+      issue(style) ?? "",
+      /unsupported style/,
+      JSON.stringify(style),
+    );
+  for (const transition of [
+    { duration: 6 },
+    { duration: -1 },
+    { delay: "soon" },
+    { easing: "wobble" },
+    { duration: 0.3, loop: true },
+    "fast",
+  ])
+    assert.match(
+      issue({ transition }) ?? "",
+      /unsupported transition/,
+      JSON.stringify(transition),
+    );
+  for (const scroll of [
+    { type: "spin" },
+    { type: "parallax", speed: 2 },
+    { type: "parallax", speed: 0.4 },
+    { type: "parallax", speed: 0.8, from: {} },
+    { type: "transform", range: "forever" },
+    { type: "transform", from: { y: 2001 } },
+    { type: "transform", from: { scale: 6 } },
+    { type: "transform", to: { opacity: 1.5 } },
+    { type: "transform", to: { rotate: 721 } },
+    { type: "transform", to: { skew: 4 } },
+    { type: "transform", to: { x: "40px" } },
+  ])
+    assert.match(
+      issue({ scroll }) ?? "",
+      /unsupported scroll/,
+      JSON.stringify(scroll),
+    );
+});
+
+test("states compile for fine pointers, focus and press, and moves respect reduced motion", () => {
+  const styles = {
+    desktop: { background: "white" },
+    hover: { background: "black", scale: 1.05, overlay: "#0002" },
+    pressed: { rotate: 3 },
+    transition: { duration: 0.5, easing: "spring" as const },
+  };
+  const css = compileStyles(styles, ".x");
+  assert.match(
+    css,
+    /@media \(hover: hover\) and \(pointer: fine\)\{\.x:hover\{background:black;\}/,
+  );
+  assert.match(css, /\.x:focus-visible\{background:black;\}/);
+  assert.match(css, /\.x:hover::after\{background:#0002;\}/);
+  // The moves only where motion is allowed, hover's for fine pointers.
+  assert.match(
+    css,
+    /@media \(prefers-reduced-motion: no-preference\)\{@media \(hover: hover\) and \(pointer: fine\)\{\.x:hover\{scale:1\.05;\}\}\.x:focus-visible\{scale:1\.05;\}\.x:active\{rotate:3deg;\}\}/,
+  );
+  // The spring is a linear() curve after a cubic-bezier for older browsers.
+  assert.match(
+    css,
+    /\.x\{transition:color 0\.5s cubic-bezier\(0\.34, 1\.56, 0\.64, 1\) 0s,[^}]*;transition:color 0\.5s linear\(/,
+  );
+  assert.match(css, /scale 0\.5s/);
+  assert.match(css, /rotate 0\.5s/);
+  assert.match(css, /\.x::after\{[^}]*transition:background 0\.5s/);
+  // The editor draws the layer at rest (an edit there shows at once, with
+  // no transition), at rest with its transition for a preview, or one state
+  // outright, moves included: the editor asked to see it.
+  const canvas = compileStyles(styles, ".x", "canvas");
+  assert.doesNotMatch(canvas, /:hover|:active|:focus-visible|black|transition/);
+  const rest = compileStyles(styles, ".x", "rest");
+  assert.doesNotMatch(rest, /black/);
+  assert.match(rest, /\.x\{transition:/);
+  const hover = compileStyles(styles, ".x", "hover");
+  assert.match(hover, /\.x\.x\{background:black;\}/);
+  assert.match(hover, /\.x\.x\{scale:1\.05;\}/);
+  assert.doesNotMatch(hover, /rotate:3deg|prefers-reduced-motion/);
+  assert.match(
+    compileStyles(styles, ".x", "pressed"),
+    /\.x\.x\{rotate:3deg;\}/,
+  );
+  // No states, no transition.
+  assert.doesNotMatch(
+    compileStyles({ desktop: { color: "red" } }, ".x"),
+    /transition/,
+  );
+});
+
+test("scroll effects compile to scroll-driven animations visitors can opt out of", () => {
+  const css = compileStyles(
+    {
+      scroll: {
+        type: "transform",
+        from: { y: 80, opacity: 0 },
+        range: "enter",
+      },
+    },
+    ".lp-a",
+  );
+  assert.match(
+    css,
+    /^@media \(prefers-reduced-motion: no-preference\)\{@supports \(animation-timeline: view\(\)\)\{\.lp-a\{animation:lp-a-scroll linear both;animation-composition:add;animation-duration:auto;animation-timeline:view\(\);animation-range:entry 0% entry 100%;\}/,
+  );
+  assert.match(
+    css,
+    /\.lp-a\[data-reveal\]:not\(\[data-shown\]\)\{opacity:1;transform:none;\}/,
+  );
+  assert.match(css, /\.site:has\(\.lp-a\)\{overflow-x:clip;\}/);
+  // Added to the layer's own transform and opacity (the fade multiplies).
+  assert.match(
+    css,
+    /@keyframes lp-a-scroll\{from\{transform:translate\(0px, 80px\) rotate\(0deg\) scale\(1\);filter:opacity\(0\);\}to\{transform:translate\(0px, 0px\) rotate\(0deg\) scale\(1\);filter:opacity\(1\);\}\}/,
+  );
+  // A fade alone doesn't move the layer.
+  const fade = compileStyles(
+    { scroll: { type: "transform", to: { opacity: 0 } } },
+    ".f",
+  );
+  assert.match(
+    fade,
+    /@keyframes f-scroll\{from\{filter:opacity\(1\);\}to\{filter:opacity\(0\);\}\}/,
+  );
+  assert.doesNotMatch(fade, /transform:translate/);
+  assert.match(fade, /animation-range:cover 0% cover 100%/);
+  // Parallax drifts across the whole pass; at 1x there is nothing to do.
+  const parallax = compileStyles(
+    { scroll: { type: "parallax", speed: 0.6 } },
+    ".p",
+  );
+  assert.match(
+    parallax,
+    /from\{transform:translateY\(calc\(-0\.4 \* \(50vh \+ 50%\)\)\);\}to\{transform:translateY\(calc\(0\.4 \* \(50vh \+ 50%\)\)\);\}/,
+  );
+  assert.equal(
+    compileStyles({ scroll: { type: "parallax", speed: 1 } }, ".p"),
+    "",
+  );
+  // The canvas stays still; a preview plays it on a timer.
+  const effect = { scroll: { type: "parallax" as const } };
+  assert.equal(compileStyles(effect, ".p", "canvas"), "");
+  const preview = compileStyles(effect, ".p", "scroll");
+  assert.match(preview, /\.p\.p\{animation:p-scroll 1\.\d+s/);
+  assert.doesNotMatch(preview, /animation-timeline/);
+});
+
 test("props nested deeper than blocks use are refused, and so are shared layers", () => {
   const content = starterPageContent("Hello");
   let nested: unknown = { href: "javascript:alert(1)" };
