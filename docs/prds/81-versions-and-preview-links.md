@@ -271,3 +271,12 @@ cascade on page delete, makers set null).
   site_redirects where from_path = '/preview' or from_path like '/preview/%'`) and move them.
 - Every server runs the minute check; the row lock makes each schedule run once.
 - Preview links for translations; scheduling translations; an agent tool for either.
+
+### Production (part B)
+
+Live 2026-11-30 as 59ac208 (PR #88, migration 0058; production has 59 migrations). Checked as the
+demo viewer: `/preview/<token>` answers `Cache-Control: private, no-store`, `X-Robots-Tag: noindex,
+nofollow` and `Referrer-Policy: no-referrer`; an unknown token shows "This preview link doesn't
+work" and `/api/preview/<token>` answers 404 `PREVIEW_NOT_FOUND`; the viewer reads a page's links
+(none yet, limit 20) and schedule (none) and gets 403 creating either. No server errors since the
+deploy. Before deploying, production had no pages at `/preview` and no `/preview` redirects.
