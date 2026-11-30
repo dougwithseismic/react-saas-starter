@@ -2,6 +2,16 @@
 
 ## 2026-11-30
 
+### The home page shows every feature as a badge you can click · Improved
+- The search box under the home page's headline is now a badge for each feature: sign-in,
+  organisations, billing, affiliates, the admin panel, the page editor, forms and webhooks, tests,
+  analytics, SEO and more.
+- Each badge opens that feature's page or its doc. On a phone they sit in three rows you can swipe
+  sideways.
+- Edit them like any other part of the page: the hero's Badges list sets each one's label, link
+  and icon.
+- Try it: the home page.
+
 ### The admin sidebar is grouped, and site settings has a page for each part · Improved
 - The admin sidebar puts its screens under Site, Growth, Customers and Settings. Click a heading
   to fold that group away. Your browser remembers what you folded, and a folded group still shows

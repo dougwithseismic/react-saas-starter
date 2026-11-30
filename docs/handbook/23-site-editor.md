@@ -663,6 +663,14 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   ("Team at $49 a month") for the token version, only where a stored string was exactly a
   template wording, so an admin's own answer was left alone. Don't write a plan's price, limit
   or trial into template text; use a token, so stored pages never need such a migration again.
+- **Hero badges.** The home hero lists the features as badges (`badges: { label, href, icon }[]`,
+  edited in the Style panel's Badges list), each linking to its feature page or doc; the template's
+  list is `homeHeroBadges` in `home.ts`, and a unit test checks every link is a template page or a
+  file in `docs/public`. They wrap in centred rows, and on phones in three rows that scroll
+  sideways. The hero used to hold a search box for the answers library; migration
+  `0054_hero-badges.sql` swapped it for the badges only where the placeholder was still the
+  template's "Search the answers...", so a reworded or translated hero keeps its words (and draws
+  no search box now).
 
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from

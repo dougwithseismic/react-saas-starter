@@ -21,6 +21,80 @@ const refundDays = affiliateTerms.refundWindowDays;
 const serverModules = 24; // apps/server/src/modules
 const webhookEvents = 8; // the Stripe events the webhook handles (README)
 
+const doc = (slug: string) => `${sitemap.docs}/${slug}`;
+
+/**
+ * The hero's badges: one per feature, each linking to its page. Migration
+ * 0054_hero-badges.sql writes this same list into stored home pages, so a
+ * change here is a change for new sites only.
+ */
+export const homeHeroBadges = [
+  {
+    label: "Sign-in and passkeys",
+    href: sitemap.feature.authentication,
+    icon: "shield",
+  },
+  {
+    label: "Organisations and roles",
+    href: sitemap.feature.organisations,
+    icon: "users",
+  },
+  { label: "Stripe billing", href: sitemap.feature.billing, icon: "card" },
+  {
+    label: "Affiliate program",
+    href: sitemap.feature.affiliates,
+    icon: "handshake",
+  },
+  { label: "Admin panel", href: sitemap.feature.adminPanel, icon: "dashboard" },
+  { label: "Page editor", href: sitemap.feature.pageEditor, icon: "pen" },
+  { label: "Forms", href: doc("forms"), icon: "database" },
+  { label: "Form webhooks", href: doc("connect-forms"), icon: "zap" },
+  { label: "Email", href: doc("email"), icon: "mail" },
+  {
+    label: "A/B and bandit tests",
+    href: doc("ab-and-bandit-tests"),
+    icon: "flask",
+  },
+  {
+    label: "Analytics",
+    href: doc("analytics-and-the-audience"),
+    icon: "chart",
+  },
+  {
+    label: "SEO and AI search",
+    href: doc("search-engines-and-assistants"),
+    icon: "globe",
+  },
+  { label: "Site search", href: doc("site-search"), icon: "book" },
+  {
+    label: "Answers and free tools",
+    href: doc("answers-comparisons-and-free-tools"),
+    icon: "help",
+  },
+  {
+    label: "Embeds and slideshows",
+    href: doc("embeds-tabs-and-slideshows"),
+    icon: "layers",
+  },
+  {
+    label: "Hover and scroll effects",
+    href: doc("hover-press-and-scroll-effects"),
+    icon: "sparkles",
+  },
+  {
+    label: "Redirects and custom code",
+    href: doc("redirects-and-custom-code"),
+    icon: "code",
+  },
+  { label: "Cookie banner", href: doc("cookie-banner"), icon: "lock" },
+  { label: "Agents and the API", href: doc("agents-and-the-api"), icon: "bot" },
+  {
+    label: "Deploy to Railway",
+    href: doc("deploy-to-railway"),
+    icon: "rocket",
+  },
+];
+
 const sections: BlockSpec[] = [
   {
     block: "HomeHero",
@@ -28,9 +102,7 @@ const sections: BlockSpec[] = [
       title: "The hard parts",
       accent: "already built",
       titleEnd: "ship your SaaS",
-      placeholder: "Search the answers...",
-      button: "Search",
-      action: sitemap.answers,
+      badges: homeHeroBadges,
       stats: [
         { value: String(serverModules), label: "Server modules" },
         { value: String(siteBlockNames.length), label: "Site blocks" },
