@@ -2,9 +2,11 @@
  * The Form block (PRD 73): a heading, a line of text and one of the forms
  * built in Admin → Forms, as a split band, a card, or plain for a narrow
  * place like an overlay (PRD 79, part C). Visitors get the
- * published version; the editor shows the draft, with a note when it
+ * published version, with its designed Thank you, Error and Closed screens
+ * (PRD 87, part A); the editor shows the draft, with a note when it
  * differs from what's live.
  */
+import { useEditor } from "@craftjs/core";
 import { useQuery } from "@tanstack/react-query";
 import { FilePenLine, TriangleAlert } from "lucide-react";
 import { formOptions, publicFormOptions } from "../../forms/api";
@@ -33,6 +35,8 @@ function LiveForm({
   const form = useQuery(publicFormOptions(formId));
   // On a preview link (PRD 81, part B) it runs its preview: nothing is sent.
   const { preview } = useSite();
+  // Screens draw with the blocks of the page around them.
+  const { query } = useEditor();
   const data = form.data;
   if (!data?.definition) return null;
   const renderer = (
@@ -42,9 +46,9 @@ function LiveForm({
       tone={tone}
       mode={preview ? "preview" : "live"}
       turnstileSiteKey={data.turnstileSiteKey}
-      closed={
-        data.status === "closed" ? data.definition.settings.closedMessage : null
-      }
+      closed={data.status === "closed" || data.full}
+      screens={data.screens}
+      resolver={query.getOptions().resolver}
     />
   );
   return preview ? (
@@ -72,13 +76,13 @@ function DraftForm({
         This form was deleted. Choose another in the panel.
       </EditorNote>
     );
-  const { draft, published, status } = form.data;
+  const { draft, status, unpublished } = form.data;
   const note =
     status === "draft"
       ? "Not published yet: visitors won't see this form until you publish it."
       : status === "closed"
-        ? "Closed: visitors see the closed message."
-        : published && JSON.stringify(draft) !== JSON.stringify(published)
+        ? "Closed: visitors see its Closed screen."
+        : unpublished
           ? "Unpublished changes: visitors see the last published version."
           : null;
   return (

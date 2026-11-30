@@ -2,9 +2,19 @@
  * A form's page (PRD 73): Build, Settings, Connect, Submissions and Results under one
  * header that names the form, says whether every change is saved, and
  * publishes the draft. Edits save themselves; visitors keep the published
- * version until Publish. ⌘Z and ⇧⌘Z undo and redo while building.
+ * version until Publish. ⌘Z and ⇧⌘Z undo and redo while building. Build's
+ * Screens switcher opens the Thank you, Error and Closed screens in the
+ * page editor (PRD 87, part A); they save and publish with the draft.
  */
-import type { FormDefinition, FormDetail } from "@repo/contracts";
+import {
+  type FormDefinition,
+  type FormDetail,
+  type FormScreenKind,
+  type FormScreens,
+  formScreenSchema,
+  isReadOnly,
+  type PageContent,
+} from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -42,6 +52,8 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -50,6 +62,7 @@ import {
   useState,
 } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
+import { sessionOptions } from "../../auth/queries";
 import { isTyping } from "../../editor/autosave";
 import { formOptions } from "../api";
 import { type FormTab, formTabs } from "../search";
@@ -60,8 +73,12 @@ import { draftProblems } from "./draft";
 import { DeleteFormDialog, FormStatusBadge } from "./list";
 import { FormResults } from "./results";
 import { useFormSave } from "./save";
+import { type BuildScreen, ScreenSwitcher } from "./screen-switcher";
 import { FormSettingsTab } from "./settings";
 import { Submissions } from "./submissions";
+
+// The screen editor brings the page editor, so it loads when first opened.
+const ScreenEditor = lazy(() => import("./screens"));
 
 const tabLabels: Record<FormTab, string> = {
   build: "Build",
@@ -212,9 +229,20 @@ function FormEditor({ form }: { form: FormDetail }) {
   const search = useSearch({ from: "/admin/forms/$formId" });
   const navigate = useNavigate({ from: "/admin/forms/$formId" });
   const tab = search.tab ?? "build";
+  // On Build: the fields, or one of the screens shown instead of them.
+  const screen = tab === "build" ? search.screen : undefined;
   const { save, flush, state, error } = useFormSave(form);
   const history = useHistory(form.draft);
   const draft = history.present;
+  const [screens, setScreens] = useState<FormScreens>(form.screens);
+  const screensNow = useRef(form.screens);
+  // A screen edit not saved yet: Publish must offer it.
+  const [screensDirty, setScreensDirty] = useState(false);
+  useEffect(() => {
+    if (state === "saved") setScreensDirty(false);
+  }, [state]);
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
   const [selection, setSelection] = useState<Selection>(null);
   const [deleting, setDeleting] = useState(false);
   const problems = useMemo(() => draftProblems(draft), [draft]);
@@ -240,10 +268,61 @@ function FormEditor({ form }: { form: FormDetail }) {
     },
     [save],
   );
-
-  // ⌘Z / ⇧⌘Z, except while typing (inputs keep their own undo).
+  // Screens save whole, with the draft's other changes.
+  const putScreens = useCallback(
+    (next: FormScreens) => {
+      screensNow.current = next;
+      setScreens(next);
+      setScreensDirty(true);
+      save({ screens: next });
+    },
+    [save],
+  );
+  // A screen the server would refuse (too many elements, a block it can't
+  // hold) isn't sent: the editor says why, and the last good one stays.
+  const [screenProblems, setScreenProblems] = useState<
+    Partial<Record<FormScreenKind, string>>
+  >({});
+  const changeScreen = useCallback(
+    (kind: FormScreenKind, content: PageContent) => {
+      const check = formScreenSchema.safeParse(content);
+      setScreenProblems(({ [kind]: _old, ...rest }) =>
+        check.success
+          ? rest
+          : { ...rest, [kind]: check.error.issues[0]?.message ?? "" },
+      );
+      if (check.success) putScreens({ ...screensNow.current, [kind]: content });
+    },
+    [putScreens],
+  );
+  const resetScreen = useCallback(
+    (kind: FormScreenKind) => {
+      const { [kind]: _gone, ...rest } = screensNow.current;
+      setScreenProblems(({ [kind]: _old, ...others }) => others);
+      putScreens(rest);
+    },
+    [putScreens],
+  );
+  // Each screen's editor stays open once opened, keeping its undo history.
+  const [opened, setOpened] = useState<FormScreenKind[]>([]);
+  const editors =
+    screen && !opened.includes(screen) ? [...opened, screen] : opened;
   useEffect(() => {
-    if (tab !== "build") return;
+    if (screen)
+      setOpened((now) => (now.includes(screen) ? now : [...now, screen]));
+  }, [screen]);
+  const pick = (next: BuildScreen) =>
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        screen: next === "form" ? undefined : next,
+      }),
+    });
+
+  // ⌘Z / ⇧⌘Z, except while typing (inputs keep their own undo). A screen's
+  // editor has its own history.
+  useEffect(() => {
+    if (tab !== "build" || screen) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z")
         return;
@@ -253,18 +332,26 @@ function FormEditor({ form }: { form: FormDetail }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tab, history.undo, history.redo, restore]);
+  }, [tab, screen, history.undo, history.redo, restore]);
 
-  // Compared on draft changes only, not on every render.
+  // Compared on draft changes only, not on every render. Screens compare as
+  // the server stored them (Postgres orders their keys), and one still
+  // saving counts as a change.
   const changed = useMemo(
     () =>
       !form.published ||
-      JSON.stringify(draft) !== JSON.stringify(form.published),
-    [draft, form.published],
+      JSON.stringify(draft) !== JSON.stringify(form.published) ||
+      JSON.stringify(form.screens) !==
+        JSON.stringify(form.publishedScreens ?? {}) ||
+      screensDirty,
+    [draft, form.published, form.screens, form.publishedScreens, screensDirty],
   );
-  const publishable = !problems.length && state !== "conflict";
+  // A change that didn't save would publish the version before it.
+  const unsaved =
+    state === "failed" || Object.values(screenProblems).some(Boolean);
+  const publishable = !problems.length && state !== "conflict" && !unsaved;
   const publish = async () => {
-    await flush();
+    if (!(await flush())) return;
     act.mutate({ id: form.id, action: "publish" });
   };
   const firstProblem = () => {
@@ -319,7 +406,7 @@ function FormEditor({ form }: { form: FormDetail }) {
             onProblem={firstProblem}
           />
         </span>
-        {tab === "build" && (
+        {tab === "build" && !screen && (
           <>
             <Tooltip content="Undo (⌘Z)">
               <Button
@@ -410,9 +497,11 @@ function FormEditor({ form }: { form: FormDetail }) {
           title={
             problems.length
               ? "Fix the problems first"
-              : !changed && form.status !== "draft"
-                ? "Visitors already see this version"
-                : undefined
+              : unsaved
+                ? "Your last change isn't saved. Fix it or undo it, then publish."
+                : !changed && form.status !== "draft"
+                  ? "Visitors already see this version"
+                  : undefined
           }
           onClick={() => void publish()}
         >
@@ -446,7 +535,7 @@ function FormEditor({ form }: { form: FormDetail }) {
           </Link>
         ))}
       </nav>
-      {tab === "build" && (
+      {tab === "build" && !screen && (
         <Builder
           definition={draft}
           onChange={change}
@@ -454,7 +543,32 @@ function FormEditor({ form }: { form: FormDetail }) {
           keyFollowsLabel={!form.published}
           selection={selection}
           onSelect={setSelection}
+          screens={screens}
+          switcher={<ScreenSwitcher value="form" onChange={pick} />}
         />
+      )}
+      {editors.length > 0 && (
+        <Suspense fallback={screen ? <Loading /> : null}>
+          {editors.map((kind) => (
+            <ScreenEditor
+              key={kind}
+              active={kind === screen}
+              formId={form.id}
+              kind={kind}
+              settings={draft.settings}
+              screen={screens[kind]}
+              unreadable={
+                !screens[kind] &&
+                Boolean(form.unreadableScreens?.includes(kind))
+              }
+              problem={screenProblems[kind]}
+              readOnly={readOnly}
+              switcher={<ScreenSwitcher value={kind} onChange={pick} />}
+              onChange={changeScreen}
+              onReset={resetScreen}
+            />
+          ))}
+        </Suspense>
       )}
       {tab === "settings" && (
         <FormSettingsTab

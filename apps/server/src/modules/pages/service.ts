@@ -3,6 +3,7 @@ import {
   backendPath,
   defaultSiteLanguages,
   foldersOver,
+  formIdsIn,
   homeSlug,
   type ImportRedirect,
   importOldPath,
@@ -299,6 +300,25 @@ export function createPages(
 ) {
   const { pages, pageRedirects, pageTranslations, pageFolderPasswords } =
     schema;
+  /**
+   * The published screens of the forms in some content (PRD 87, part A):
+   * a link on a Thank you screen can open an overlay as a page's can.
+   */
+  async function formScreensIn(contents: unknown[]): Promise<unknown[]> {
+    const ids = [...formIdsIn(contents)].slice(0, 20);
+    if (!ids.length) return [];
+    const rows = await db
+      .select({ screens: schema.forms.publishedScreens })
+      .from(schema.forms)
+      .where(
+        and(inArray(schema.forms.id, ids), ne(schema.forms.status, "draft")),
+      );
+    return rows.flatMap((row) =>
+      row.screens && typeof row.screens === "object"
+        ? Object.values(row.screens)
+        : [],
+    );
+  }
   /**
    * The folders with a password of their own (PRD 80, part H), read at
    * most every ten seconds: every page render asks, and most sites have
@@ -1288,8 +1308,24 @@ export function createPages(
         ...publicPage(shown),
         ...pageSeo(page, gate !== null),
       };
-      // Overlays it shows, or that a link on it opens (PRD 79, part C).
-      const contents = [shownPage.content, header?.content, footer?.content];
+      // Overlays it shows, or that a link on it opens (PRD 79, part C),
+      // its forms' screens included (PRD 87, part A).
+      const shownContents = [
+        shownPage.content,
+        header?.content,
+        footer?.content,
+      ];
+      const contents = overlayRows.length
+        ? [
+            ...shownContents,
+            ...(await formScreensIn([
+              ...shownContents,
+              ...carriedOverlays(overlayRows, slug, shownContents).map(
+                (overlay) => overlay.content,
+              ),
+            ])),
+          ]
+        : shownContents;
       if (language) {
         const overlays = carriedOverlays(overlayRows, slug, contents);
         return {

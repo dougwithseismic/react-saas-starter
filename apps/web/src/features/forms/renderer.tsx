@@ -3,14 +3,21 @@
  * builder's preview. Steps show one at a time with a progress bar; rules
  * show and hide fields as answers change; each step is checked with the
  * same validator the server runs before Next or Send. A failed send keeps
- * every answer, and the server's messages land under their fields.
+ * every answer, and the server's messages land under their fields. After
+ * sending, when sending fails and while it's closed, the form shows its
+ * designed screens (PRD 87, part A).
  */
+import type { Resolver } from "@craftjs/core";
 import {
   checkFormAnswers,
   type FormAnswers,
   type FormDefinition,
   type FormField,
+  type FormScreenAction,
+  type FormScreens,
   type FormValue,
+  formScreenActionsFor,
+  formScreenContent,
   formVisibility,
   isContentField,
   isFilled,
@@ -21,6 +28,7 @@ import { ChevronDown, Star } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -28,13 +36,15 @@ import {
   useState,
 } from "react";
 import { analytics } from "../../lib/analytics";
+import { ApiError } from "../../lib/auth-client";
 import { problem, useFormTimer, visitContext } from "../audience/api";
-import { Honeypot, SentMark, Spinner } from "../audience/fields";
+import { Honeypot, Spinner } from "../audience/fields";
 import { ButtonArrow } from "../site/kit/glyph";
 import { prefersReducedMotion } from "../site/kit/motion";
 import { useOverlayForm } from "../site/overlays/context";
 import { clickIds, submitForm } from "./api";
 import { FileField, type FileItem } from "./file-field";
+import { FormScreen } from "./screen";
 import "./forms.css";
 
 export type FormMode = "live" | "preview" | "editing";
@@ -47,8 +57,17 @@ type Props = {
   /** live posts; preview runs everything but sends nothing; editing is inert. */
   mode?: FormMode;
   turnstileSiteKey?: string | null;
-  /** Shown instead of the form, e.g. a closed form's message. */
-  closed?: string | null;
+  /** Closed, or over its daily cap: the Closed screen shows instead. */
+  closed?: boolean;
+  /** The designed screens; a missing one shows its default. */
+  screens?: FormScreens | null;
+  /**
+   * The blocks screens are drawn with (the site's resolver). Needed
+   * wherever the form can be sent or closed, so not when editing.
+   */
+  resolver?: Resolver;
+  /** Preview only: a send fails, to show the Error screen. */
+  failSends?: boolean;
   /** Editing: the step on the canvas, the selected field and how to pick one. */
   editStep?: string;
   selected?: string | null;
@@ -61,7 +80,10 @@ export function FormRenderer({
   tone = "light",
   mode: asked = "live",
   turnstileSiteKey,
-  closed,
+  closed: closedProp = false,
+  screens,
+  resolver,
+  failSends = false,
   editStep,
   selected,
   onSelect,
@@ -71,7 +93,6 @@ export function FormRenderer({
   const overlay = useOverlayForm();
   const mode = asked === "live" && overlay?.preview ? "preview" : asked;
   const root = useRef<HTMLDivElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const elapsed = useFormTimer();
   const [answers, setAnswers] = useState<FormAnswers>(() =>
     defaults(definition),
@@ -79,15 +100,33 @@ export function FormRenderer({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const [sent, setSent] = useState(false);
+  // A designed screen in place of the form: after a send, or when it failed.
+  const [screen, setScreen] = useState<"success" | "error" | null>(null);
+  // The server said it closed while the visitor was filling it in.
+  const [closedNow, setClosedNow] = useState(false);
+  // A preview's Try again, each time (it fails again while failing is on).
+  const [retries, setRetries] = useState(0);
+  // Turnstile's token is good for one send: each send spends it, and the
+  // widget starts again (a new key) for the next one.
   const [token, setToken] = useState<string>();
+  const [widget, setWidget] = useState(0);
+  // A send waiting for a token (the check is still running, or wants a click).
+  const [queued, setQueued] = useState(false);
+  // Turnstile couldn't load or run (a blocker, say): sends go without a
+  // token, and the server files them as spam rather than losing them.
+  const [checkFailed, setCheckFailed] = useState(false);
   const started = useRef(false);
   const moved = useRef(false);
+  const seen = useRef(false);
+  // These answers' id: sent again as they are (Try again), it's the same
+  // send, so the server stores it once; any change makes a new one.
+  const attempt = useRef<string | undefined>(undefined);
   // File fields upload as they're picked; sending waits for them to finish.
   const uploads = useRef(new Map<string, FileItem[]>());
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const uploading = Object.values(busy).some(Boolean);
   const live = mode === "live" && Boolean(formId);
+  const needsToken = live && Boolean(turnstileSiteKey) && !checkFailed;
   const settings = definition.settings;
 
   // Hidden fields read their address parameter once in the browser.
@@ -103,14 +142,19 @@ export function FormRenderer({
       setAnswers((current) => ({ ...current, ...found }));
   }, [definition]);
 
-  // Seen once per page view, when most of it is on screen.
+  // Seen once per page view, when most of it is on screen; a closed form
+  // counts too, marked closed, so Results show visitors it turned away.
   useEffect(() => {
-    if (!live || !root.current || !formId) return;
+    if (!live || !root.current || !formId || seen.current) return;
     const node = root.current;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          analytics.track("form_viewed", { form: formId });
+          seen.current = true;
+          analytics.track(
+            "form_viewed",
+            closedProp ? { form: formId, closed: true } : { form: formId },
+          );
           observer.disconnect();
         }
       },
@@ -118,7 +162,7 @@ export function FormRenderer({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [live, formId]);
+  }, [live, formId, closedProp]);
 
   const visible = useMemo(
     () => formVisibility(definition, answers),
@@ -140,18 +184,17 @@ export function FormRenderer({
   const last = index >= steps.length - 1;
 
   // Focus follows the step: re-run when it changes, though it isn't read.
+  // A screen moves focus to its own heading.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per step
   useEffect(() => {
-    if (!moved.current) return;
-    if (sent) heading.current?.focus();
-    else
-      root.current
-        ?.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea")
-        ?.focus({ preventScroll: true });
-  }, [sent, index]);
+    if (!moved.current || screen) return;
+    root.current
+      ?.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea")
+      ?.focus({ preventScroll: true });
+  }, [screen, index]);
 
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (turnstileToken: string | undefined) =>
       submitForm(formId ?? "", {
         answers: Object.fromEntries(
           Object.entries(answers).filter(([, value]) => value !== undefined),
@@ -164,13 +207,15 @@ export function FormRenderer({
           root.current?.querySelector<HTMLInputElement>("input[name=nickname]")
             ?.value ?? "",
         elapsedMs: elapsed(),
-        turnstileToken: token,
+        turnstileToken,
         ...(overlay ? { overlay: overlay.id } : {}),
+        attempt: attempt.current,
       }),
   });
 
   function set(key: string, value: FormValue | undefined) {
     if (mode === "editing") return;
+    attempt.current = undefined;
     setAnswers((current) => ({ ...current, [key]: value }));
     if (errors[key]) setErrors(({ [key]: _gone, ...rest }) => rest);
     if (!started.current && live && formId && isFilled(value)) {
@@ -222,12 +267,43 @@ export function FormRenderer({
       return;
     }
     if (!live) {
-      if (mode === "preview") overlay?.onSubmitted();
       moved.current = true;
-      setSent(true);
+      if (failSends) return setScreen("error");
+      if (mode === "preview") overlay?.onSubmitted();
+      setScreen("success");
       return;
     }
-    mutation.mutate(undefined, {
+    send();
+  }
+
+  /**
+   * Sends the answers; a failure shows the Error screen, answers kept. With
+   * Turnstile on, it waits for a fresh token first.
+   */
+  function send() {
+    if (needsToken && !token) {
+      setQueued(true);
+      return;
+    }
+    setQueued(false);
+    setScreen(null);
+    attempt.current ??= globalThis.crypto?.randomUUID?.();
+    mutation.mutate(token, {
+      onSettled: () => {
+        setToken(undefined);
+        setWidget((value) => value + 1);
+      },
+      onError: (error) => {
+        moved.current = true;
+        // Closed (or deleted) while they were filling it in: say so, not
+        // "try again".
+        if (
+          error instanceof ApiError &&
+          (error.status === 409 || error.status === 404)
+        )
+          setClosedNow(true);
+        else setScreen("error");
+      },
       onSuccess: (result) => {
         if (!result.ok) {
           setErrors(result.errors);
@@ -249,72 +325,102 @@ export function FormRenderer({
           return;
         }
         moved.current = true;
-        setSent(true);
+        setScreen("success");
       },
     });
   }
 
-  if (closed)
-    return (
-      <div ref={root} className="fm" data-tone={tone}>
-        <p className="t-body" style={{ color: "var(--fm-muted)" }}>
-          {closed}
-        </p>
-      </div>
-    );
+  // The token a queued send waited for has come.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sends once per token
+  useEffect(() => {
+    if (queued && (token || !needsToken)) send();
+  }, [queued, token, needsToken]);
 
-  if (sent)
+  /** What a screen's form links do: send again, edit, or start over. */
+  function act(action: FormScreenAction) {
+    if (mode === "editing") return;
+    moved.current = true;
+    // Each screen's links do only what it can (Try again only on Error).
+    if (!screen || !formScreenActionsFor[screen].includes(action)) return;
+    if (action === "retry") {
+      if (live) send();
+      // The preview fails again while its failure is on.
+      else {
+        setScreen(failSends ? "error" : "success");
+        setRetries((count) => count + 1);
+      }
+      return;
+    }
+    setQueued(false);
+    mutation.reset();
+    setScreen(null);
+    if (action === "edit") return;
+    attempt.current = undefined;
+    setAnswers(defaults(definition));
+    setErrors({});
+    setStepIndex(0);
+    uploads.current.clear();
+    setBusy({});
+    started.current = false;
+  }
+
+  const failCheck = useCallback(() => setCheckFailed(true), []);
+  const shown = closedProp || closedNow ? "closed" : screen;
+  if (shown && resolver)
     return (
-      <div
+      <FormScreen
+        // A preview's Try again that fails again shows the screen afresh.
+        key={`${shown}:${retries}`}
         ref={root}
-        className="fm aud-in flex flex-col items-start gap-5 py-4"
-        data-tone={tone}
-        role="status"
+        kind={shown}
+        content={formScreenContent(shown, screens, settings)}
+        resolver={resolver}
+        tone={tone}
+        announce={moved.current}
+        onAction={act}
       >
-        <SentMark tone={tone} />
-        <h3
-          ref={heading}
-          tabIndex={-1}
-          className="t-h4 outline-none"
-          style={{ color: "var(--fm-ink)" }}
-        >
-          {settings.successTitle}
-        </h3>
-        {settings.successMessage && (
-          <p
-            className="t-body max-w-[460px]"
-            style={{ color: "var(--fm-muted)" }}
-          >
-            {settings.successMessage}
-          </p>
-        )}
-        {mode === "preview" && (
-          <p className="t-sm" style={{ color: "var(--fm-faint)" }}>
+        {mode === "preview" && shown === "success" && (
+          <p className="t-sm pb-4" style={{ color: "var(--fm-faint)" }}>
             Preview: nothing was sent.
           </p>
         )}
-        <button
-          type="button"
-          className="fm-back t-sm"
-          onClick={() => {
-            moved.current = true;
-            mutation.reset();
-            setAnswers(defaults(definition));
-            setErrors({});
-            setStepIndex(0);
-            setSent(false);
-            uploads.current.clear();
-            setBusy({});
-            started.current = false;
-          }}
-        >
-          {mode === "preview" ? "Start again" : "Send another"}
-        </button>
-      </div>
+        {mode === "preview" && shown === "error" && (
+          <p className="t-sm pb-4" style={{ color: "var(--fm-faint)" }}>
+            Preview: a failed send, so you can see this screen.
+          </p>
+        )}
+        {shown === "error" && mutation.error && (
+          <p className="t-sm pb-4" style={{ color: "var(--fm-faint)" }}>
+            {problem(mutation.error)}
+          </p>
+        )}
+        {/* Trying again needs a fresh check; one that wants a click shows here. */}
+        {shown === "error" && needsToken && turnstileSiteKey && (
+          <>
+            {queued && (
+              <p
+                className="t-sm"
+                style={{ color: "var(--fm-muted)" }}
+                aria-live="polite"
+              >
+                Sending again once the check below is done.
+              </p>
+            )}
+            <Turnstile
+              key={widget}
+              siteKey={turnstileSiteKey}
+              onToken={setToken}
+              onFail={failCheck}
+              tone={tone}
+            />
+          </>
+        )}
+      </FormScreen>
     );
 
   if (!step) return null;
-  const pending = mutation.isPending;
+  // Waiting on the check counts as sending.
+  const pending = mutation.isPending || queued;
   const disabled = editing;
 
   return (
@@ -426,16 +532,12 @@ export function FormRenderer({
         </div>
         {last && turnstileSiteKey && live && (
           <Turnstile
+            key={widget}
             siteKey={turnstileSiteKey}
             onToken={setToken}
+            onFail={failCheck}
             tone={tone}
           />
-        )}
-        {mutation.isError && (
-          <p role="alert" className="t-sm aud-in fm-alert mt-6">
-            Your answers weren't sent. {problem(mutation.error)} Everything you
-            entered is still here.
-          </p>
         )}
         <div className="fm-actions">
           <button
@@ -852,10 +954,13 @@ declare global {
 function Turnstile({
   siteKey,
   onToken,
+  onFail,
   tone,
 }: {
   siteKey: string;
   onToken: (token: string | undefined) => void;
+  /** It couldn't load or run. */
+  onFail: () => void;
   tone: "light" | "dark";
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -869,13 +974,18 @@ function Turnstile({
         theme: tone === "dark" ? "dark" : "light",
         callback: (token: string) => onToken(token),
         "expired-callback": () => onToken(undefined),
+        "error-callback": () => {
+          onFail();
+          return true;
+        },
       });
     };
+    let script: HTMLScriptElement | null = null;
     if (window.turnstile) mount();
     else {
       const src =
         "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-      let script = document.querySelector<HTMLScriptElement>(
+      script = document.querySelector<HTMLScriptElement>(
         `script[src="${src}"]`,
       );
       if (!script) {
@@ -885,11 +995,14 @@ function Turnstile({
         document.head.append(script);
       }
       script.addEventListener("load", mount);
+      script.addEventListener("error", onFail);
     }
     return () => {
       cancelled = true;
+      script?.removeEventListener("load", mount);
+      script?.removeEventListener("error", onFail);
       if (widget) window.turnstile?.remove(widget);
     };
-  }, [siteKey, onToken, tone]);
+  }, [siteKey, onToken, onFail, tone]);
   return <div ref={box} className="mt-6" />;
 }

@@ -788,7 +788,9 @@ scroll-linked rows, carousels, forms, and cards whose hover changes a child. Old
 from `features/site/kit/ui.tsx`. Content lives in nested props. Inline-edit components read and
 write one prop by path, like `"cards.2.title"`:
 
-- `EText`: text, double-click to edit;
+- `EText`: text, double-click to edit. Escape, Enter or clicking away finishes. In a heading
+  (a Heading layer, or any text set as h1–h6) Shift+Enter breaks the line; in body text Enter
+  does and ⌘Enter finishes; one-line text (a button's label) takes no line breaks;
 - `ELink`: a `{ label, href }` button or link;
 - `EImage`: a `{ src, alt }` image.
 
@@ -829,6 +831,10 @@ its first use in the site template.
   bucket for the width on screen, read from `BreakpointContext` (Desktop, Tablet, Phone). A value
   set at a smaller breakpoint shows an override dot and a reset. It offers presets for spacing,
   the section gap (`var(--section-gap)`, which follows the reference's tiers), site colours and the type scale, and accepts any custom value.
+  Colour fields show a swatch and name a theme token ("Black", "Orange") instead of its
+  `var(--…)`. The site's palette and names are in `features/site/kit/palette.ts`; a feature with
+  tokens of its own adds them through `PaletteContext` (form screens add the form's, from
+  `features/forms/tokens.ts`). The swatch reads the token's value from the canvas.
   An old-style layer is converted to styles on its first edit. A Default / Hover / Pressed
   switch (every primitive but Spacer; a dot marks a state with values) changes what it edits:
   a state shows only what it can change (`StateSection`), each unset value's placeholder

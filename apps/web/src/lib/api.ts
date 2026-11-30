@@ -18,13 +18,22 @@ async function request<T extends z.ZodType>(
   const response = server
     ? await server.fetch(path, options)
     : await stepUpFetch(path, options);
-  const data: unknown = response.status === 204 ? null : await response.json();
+  // A proxy's error page isn't JSON; its status still says what went wrong.
+  const data: unknown =
+    response.status === 204
+      ? null
+      : await response.json().catch((error: unknown) => {
+          if (response.ok) throw error;
+          return null;
+        });
   if (!response.ok) {
-    const error = data as { error?: { message?: string; code?: string } };
+    const error = data as {
+      error?: { message?: string; code?: string };
+    } | null;
     throw new ApiError(
-      error.error?.message ?? "The request could not be completed",
+      error?.error?.message ?? "The request could not be completed",
       response.status,
-      error.error?.code,
+      error?.error?.code,
     );
   }
   return schema.parse(data);

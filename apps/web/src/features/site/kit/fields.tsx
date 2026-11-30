@@ -8,6 +8,10 @@ import { useEditor, useNode } from "@craftjs/core";
 import {
   answerOutline,
   countWords,
+  formScreenActionLabels,
+  formScreenActionOf,
+  formScreenActions,
+  formScreenActionsFor,
   hasPlanTokens,
   imageAccept,
   isSafeUrl,
@@ -62,7 +66,7 @@ import { formsOptions } from "../../forms/api";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
 import { useUploads } from "../../media/use-uploads";
-import { getPath, markdownFieldId, setPath } from "./editable";
+import { getPath, markdownFieldId, setPath, useSite } from "./editable";
 import { featureIconOptions } from "./glyph";
 import { MediaContext } from "./media";
 
@@ -443,18 +447,21 @@ function CodeField({
   );
 }
 
-type LinkKind = "address" | "overlay" | "close";
+type LinkKind = "address" | "overlay" | "close" | "form";
 const linkKindOf = (href: string): LinkKind =>
-  href === overlayCloseHref
-    ? "close"
-    : overlayNameFromHref(href)
-      ? "overlay"
-      : "address";
+  formScreenActionOf(href)
+    ? "form"
+    : href === overlayCloseHref
+      ? "close"
+      : overlayNameFromHref(href)
+        ? "overlay"
+        : "address";
 
 /**
- * Where a link goes: an address, an overlay it opens (PRD 79, part C) or,
- * inside an overlay, closing it. Both are kept as plain `#` links, so the
- * site needs nothing else to follow them.
+ * Where a link goes: an address, an overlay it opens (PRD 79, part C),
+ * inside an overlay, closing it, or on a form's screen (PRD 87, part A),
+ * acting on the form. All are kept as plain `#` links, so the site needs
+ * nothing else to follow them.
  */
 function HrefField({ path, label }: { path: string; label: string }) {
   const id = useId();
@@ -465,6 +472,10 @@ function HrefField({ path, label }: { path: string; label: string }) {
   const inOverlay = useEditor((state) =>
     Boolean(state.nodes.ROOT?.data.props.overlay),
   );
+  const { screen } = useSite();
+  // A screen's links do only what that screen can: Try again on Error.
+  const actions = screen ? formScreenActionsFor[screen] : [];
+  const action = formScreenActionOf(href);
   const overlays = useQuery({
     ...overlaysOptions,
     enabled: kind === "overlay",
@@ -484,6 +495,8 @@ function HrefField({ path, label }: { path: string; label: string }) {
             const to = next as LinkKind;
             setKind(to);
             if (to === "close") setValue(overlayCloseHref, 0);
+            else if (to === "form" && actions[0])
+              setValue(formScreenActions[actions[0]], 0);
             // An overlay's link or #close gives way to an empty address.
             else if (to === "address" && linkKindOf(href) !== "address")
               setValue("", 0);
@@ -497,6 +510,9 @@ function HrefField({ path, label }: { path: string; label: string }) {
             <SelectItem value="overlay">Open an overlay</SelectItem>
             {(inOverlay || kind === "close") && (
               <SelectItem value="close">Close the overlay</SelectItem>
+            )}
+            {(actions.length > 0 || kind === "form") && (
+              <SelectItem value="form">Act on the form</SelectItem>
             )}
           </SelectContent>
         </Select>
@@ -570,6 +586,30 @@ function HrefField({ path, label }: { path: string; label: string }) {
       {kind === "close" && (
         <p className="pl-2.5 text-[11px] text-muted-foreground">
           Closes the overlay it's in.
+        </p>
+      )}
+      {kind === "form" && (
+        <PropertyRow label="Action">
+          <Select value={href} onValueChange={(next) => setValue(next, 0)}>
+            <SelectTrigger aria-label="Form action">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(action && !actions.includes(action)
+                ? [...actions, action]
+                : actions
+              ).map((item) => (
+                <SelectItem key={item} value={formScreenActions[item]}>
+                  {formScreenActionLabels[item]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </PropertyRow>
+      )}
+      {kind === "form" && action && !actions.includes(action) && (
+        <p role="alert" className="pl-2.5 text-[11px] text-destructive">
+          {formScreenActionLabels[action]} does nothing on this screen.
         </p>
       )}
     </div>

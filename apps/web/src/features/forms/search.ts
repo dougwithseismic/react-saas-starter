@@ -1,3 +1,4 @@
+import { formScreenKinds } from "@repo/contracts";
 import { z } from "zod";
 
 export const formTabs = [
@@ -22,11 +23,13 @@ export type SubmissionFilter = (typeof submissionFilters)[number];
 export const submissionRanges = ["7", "30", "90"] as const;
 
 /**
- * A form's page keeps its tab, the inbox's filter, search, page, date range
- * and open submission, and the results window in the URL.
+ * A form's page keeps its tab, the Build tab's screen (PRD 87, part A), the
+ * inbox's filter, search, page, date range and open submission, and the
+ * results window in the URL.
  */
 export const formSearch = z.object({
   tab: z.enum(formTabs).optional().catch(undefined),
+  screen: z.enum(formScreenKinds).optional().catch(undefined),
   status: z.enum(submissionFilters).optional().catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   page: z.coerce.number().int().min(1).optional().catch(undefined),

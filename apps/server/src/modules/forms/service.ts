@@ -6,6 +6,8 @@ import {
   type FormDefinition,
   type FormDetail,
   type FormResults,
+  type FormScreenKind,
+  type FormScreens,
   type FormSubmitInput,
   type FormSubmitResult,
   type FormSummary,
@@ -16,6 +18,8 @@ import {
   formDefinitionSchema,
   formFields,
   formLimits,
+  formScreenKinds,
+  formScreenSchema,
   formTemplate,
   isContentField,
   isOverlaySlug,
@@ -50,6 +54,7 @@ import { isUniqueViolation } from "../affiliates/links.js";
 import type { EventStore } from "../analytics/store.js";
 import { cleanPath, referrerHost } from "../analytics/store.js";
 import { overlayPages } from "../overlays/site.js";
+import { assertStoriesApproved } from "../pages/service.js";
 import type { FormFiles } from "./files.js";
 
 const { forms, formSubmissions } = schema;
@@ -103,6 +108,28 @@ const sameDefinition = (a: unknown, b: unknown) =>
 function definitionOf(value: unknown): FormDefinition {
   const parsed = formDefinitionSchema.safeParse(value);
   return parsed.success ? parsed.data : formTemplate("blank").definition();
+}
+
+/** Stored screens, each checked on its own: a bad one reads as its default. */
+function screensOf(value: unknown): FormScreens {
+  const stored = (value ?? {}) as Record<string, unknown>;
+  const screens: FormScreens = {};
+  for (const kind of formScreenKinds) {
+    if (stored[kind] === undefined) continue;
+    const parsed = formScreenSchema.safeParse(stored[kind]);
+    if (parsed.success) screens[kind] = parsed.data;
+  }
+  return screens;
+}
+
+/** The stored screens `screensOf` couldn't read. */
+function unreadableScreens(value: unknown): FormScreenKind[] {
+  const stored = (value ?? {}) as Record<string, unknown>;
+  return formScreenKinds.filter(
+    (kind) =>
+      stored[kind] !== undefined &&
+      !formScreenSchema.safeParse(stored[kind]).success,
+  );
 }
 
 /** What the inbox works against: the live form, else the draft. */
@@ -176,6 +203,7 @@ export function createForms(
     slugFrom: string,
     draft: Record<string, unknown>,
     actorId: string | null,
+    screens: Record<string, unknown> = {},
   ) {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -186,6 +214,7 @@ export function createForms(
             name,
             slug: await uniqueSlug(slugFrom),
             draft,
+            screens,
             createdBy: actorId,
           })
           .returning();
@@ -272,7 +301,9 @@ export function createForms(
       slug: form.slug,
       status: form.status as FormSummary["status"],
       unpublished:
-        !form.published || !sameDefinition(form.draft, form.published),
+        !form.published ||
+        !sameDefinition(form.draft, form.published) ||
+        !sameDefinition(form.screens ?? {}, form.publishedScreens ?? {}),
       submissions: Number(tally?.total ?? 0),
       newSubmissions: Number(tally?.fresh ?? 0),
       lastSubmissionAt: iso(last),
@@ -303,6 +334,13 @@ export function createForms(
       ...summary(form, tallies.get(form.id)),
       draft: definitionOf(form.draft),
       published: form.published ? definitionOf(form.published) : null,
+      screens: screensOf(form.screens),
+      ...(unreadableScreens(form.screens).length
+        ? { unreadableScreens: unreadableScreens(form.screens) }
+        : {}),
+      publishedScreens: form.published
+        ? screensOf(form.publishedScreens)
+        : null,
       pages: pages.map((page) => ({
         id: page.id,
         title: page.title,
@@ -327,6 +365,23 @@ export function createForms(
       .returning();
     if (!updated) throw new FormError(404, "Form not found");
     return detail(updated);
+  }
+
+  /** Visitors' answers that count towards the daily cap, in the last day. */
+  async function answersToday(formId: string) {
+    const [today] = await db
+      .select({ total: sql<number>`count(*)` })
+      .from(formSubmissions)
+      .where(
+        and(
+          eq(formSubmissions.formId, formId),
+          ne(formSubmissions.status, "spam"),
+          // Leads an admin typed in don't use up visitors' allowance.
+          eq(formSubmissions.source, "visitor"),
+          sql`${formSubmissions.createdAt} >= ${now()}::timestamptz - interval '1 day'`,
+        ),
+      );
+    return Number(today?.total ?? 0);
   }
 
   async function verifyTurnstile(token: string | undefined, ip: string | null) {
@@ -443,6 +498,7 @@ export function createForms(
       userId: meta.userId,
       userEmail: meta.userEmail,
       spamReason,
+      ...(input.attempt ? { attempt: input.attempt } : {}),
     };
   }
 
@@ -611,6 +667,7 @@ export function createForms(
       const values: Partial<typeof forms.$inferInsert> = {};
       if (input.name) values.name = input.name;
       if (input.draft) values.draft = input.draft;
+      if (input.screens) values.screens = input.screens;
       if (input.slug && input.slug !== form.slug) {
         const [clash] = await db
           .select({ id: forms.id })
@@ -626,8 +683,14 @@ export function createForms(
     async publish(id: string) {
       const form = await row(id);
       const draft = formDefinitionSchema.parse(form.draft);
+      const screens = screensOf(form.screens);
+      // A case study on a screen needs its client's yes, as on a page.
+      for (const screen of Object.values(screens))
+        assertStoriesApproved(screen);
       return touch(form.id, {
         published: draft,
+        // The screens go live with the definition (PRD 87, part A).
+        publishedScreens: screens,
         publishedAt: now(),
         status: form.status === "closed" ? "closed" : "live",
       });
@@ -648,7 +711,13 @@ export function createForms(
     async duplicate(id: string, actorId: string | null) {
       const form = await row(id);
       const name = `${form.name} copy`.slice(0, 120);
-      return insertDraft(name, name, form.draft, actorId);
+      return insertDraft(
+        name,
+        name,
+        form.draft,
+        actorId,
+        screensOf(form.screens),
+      );
     },
 
     async remove(id: string) {
@@ -696,14 +765,23 @@ export function createForms(
     /** What a Form block renders: the live definition, by id or slug. */
     async publicForm(id: string): Promise<PublicForm> {
       const form = await row(id);
+      const definition =
+        form.status === "draft" || !form.published
+          ? null
+          : definitionOf(form.published);
       return {
         id: form.id,
         slug: form.slug,
         status: form.status as PublicForm["status"],
-        definition:
-          form.status === "draft" || !form.published
-            ? null
-            : definitionOf(form.published),
+        definition,
+        // Never the draft's: an unpublished screen stays unseen.
+        screens: definition ? screensOf(form.publishedScreens) : {},
+        // Past the cap, answers would only be filed under Spam, so the
+        // form shows its Closed screen instead (PRD 87, part A).
+        full:
+          form.status === "live" && definition
+            ? (await answersToday(form.id)) >= definition.settings.dailyCap
+            : false,
         turnstileSiteKey: turnstile?.siteKey ?? null,
       };
     },
@@ -716,6 +794,26 @@ export function createForms(
       const form = await row(id);
       if (form.status !== "live" || !form.published)
         throw new FormError(409, "This form isn't taking answers right now.");
+      // The same answers again (Try again after a lost reply): the first
+      // send already arrived, so it isn't stored or sent on twice.
+      const repeat = async (): Promise<FormSubmitResult | null> => {
+        if (!input.attempt) return null;
+        const [earlier] = await db
+          .select({ id: formSubmissions.id, status: formSubmissions.status })
+          .from(formSubmissions)
+          .where(
+            and(
+              eq(formSubmissions.formId, form.id),
+              sql`${formSubmissions.context}->>'attempt' = ${input.attempt}`,
+            ),
+          )
+          .limit(1);
+        return earlier
+          ? { ok: true, id: earlier.status === "spam" ? null : earlier.id }
+          : null;
+      };
+      const earlier = await repeat();
+      if (earlier) return earlier;
       const definition = definitionOf(form.published);
       const check = checkFormAnswers(definition, input.answers);
       if (!check.ok) return { ok: false, errors: check.errors };
@@ -732,22 +830,8 @@ export function createForms(
         spamReason = "Sent faster than a person could";
       else if (!(await verifyTurnstile(input.turnstileToken, meta.ip)))
         spamReason = "Failed the Turnstile check";
-      else {
-        const [today] = await db
-          .select({ total: sql<number>`count(*)` })
-          .from(formSubmissions)
-          .where(
-            and(
-              eq(formSubmissions.formId, form.id),
-              ne(formSubmissions.status, "spam"),
-              // Leads an admin typed in don't use up visitors' allowance.
-              eq(formSubmissions.source, "visitor"),
-              sql`${formSubmissions.createdAt} >= ${now()}::timestamptz - interval '1 day'`,
-            ),
-          );
-        if (Number(today?.total ?? 0) >= definition.settings.dailyCap)
-          spamReason = "Over the form's daily limit";
-      }
+      else if ((await answersToday(form.id)) >= definition.settings.dailyCap)
+        spamReason = "Over the form's daily limit";
 
       // A bot's uploads aren't kept: they're swept with the unsent ones.
       const bot =
@@ -785,8 +869,17 @@ export function createForms(
         })
         .catch((error: unknown) => {
           if (error instanceof FilesTaken) return false;
+          // The same attempt arriving twice at once: the unique index lets
+          // one in, and this one answers as the first did.
+          if (input.attempt && isUniqueViolation(error))
+            return "repeat" as const;
           throw error;
         });
+      if (kept === "repeat") {
+        const first = await repeat();
+        if (!first) throw new Error("A repeated attempt has no first send");
+        return first;
+      }
       if (!kept) return { ok: false, errors: sent.taken };
       // Spam is kept for review but never counted or sent on.
       if (spamReason) return { ok: true, id: null };
@@ -1137,6 +1230,7 @@ export function createForms(
               and occurred_at >= ${since} and visitor_id is not null)`;
       const [
         views,
+        closedViews,
         starts,
         sentAfterView,
         sentAfterStart,
@@ -1146,6 +1240,7 @@ export function createForms(
         [submitted],
       ] = await Promise.all([
         one(visitors("form_viewed")),
+        one(visitors("form_viewed", sql`properties->>'closed' = 'true'`)),
         one(visitors("form_started")),
         one(sentAfter("form_viewed")),
         one(sentAfter("form_started")),
@@ -1220,6 +1315,7 @@ export function createForms(
       return {
         days,
         views,
+        closedViews,
         starts,
         submissions,
         sentAfterView,

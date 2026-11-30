@@ -107,7 +107,15 @@ export function FormResults({
         ) : (
           <>
             <div className="grid grid-cols-5 gap-2.5 max-lg:grid-cols-3 max-sm:grid-cols-2">
-              <Tile label="Saw it" value={count(data.views)} />
+              <Tile
+                label="Saw it"
+                value={count(data.views)}
+                hint={
+                  data.closedViews
+                    ? `${count(data.closedViews)} while it was closed`
+                    : undefined
+                }
+              />
               <Tile
                 label="Started"
                 value={count(data.starts)}

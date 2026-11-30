@@ -258,22 +258,31 @@ test("an admin edits a page in place, it saves itself, and publishes", async ({
   await expect(heading).toHaveText("Pricing");
   await expect(page.getByRole("status")).toHaveText("Saved");
 
-  // Double-click to type into the heading.
+  // Double-click to type into the heading. In a heading Shift+Enter breaks
+  // the line and Enter finishes, as Escape or clicking away does.
+  const texts = () =>
+    Object.values(
+      (
+        saves.at(-1) as {
+          content: Record<string, { props: { text?: string } }>;
+        }
+      ).content,
+    ).map((node) => node.props.text);
+  await heading.dblclick();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("Simple");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("pricing");
+  await page.keyboard.press("Enter");
+  await expect(heading).not.toHaveAttribute("contenteditable");
+  await expect.poll(() => saves.length).toBeGreaterThan(0);
+  await expect.poll(texts).toContain("Simple\npricing");
   await heading.dblclick();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Simple pricing");
-  // Text layers take line breaks, so Escape (or clicking away) commits.
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
   await expect(heading).toHaveText("Simple pricing");
-  await expect.poll(() => saves.length).toBeGreaterThan(0);
-  const saved = saves.at(-1) as {
-    content: Record<string, { props: { text?: string } }>;
-  };
-  expect(
-    Object.values(saved.content).some(
-      (node) => node.props.text === "Simple pricing",
-    ),
-  ).toBe(true);
+  await expect.poll(texts).toContain("Simple pricing");
   await expect(page.getByRole("status")).toHaveText("Saved");
 
   // The layer tree selects; the style panel edits the selection. Both panels
@@ -801,8 +810,8 @@ test("an admin edits the live page in place and publishes it", async ({
   await heading.dblclick();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("Simple pricing");
-  // Text layers take line breaks, so Escape (or clicking away) commits.
-  await page.keyboard.press("Escape");
+  // Enter finishes a heading, on the live page as in the editor.
+  await page.keyboard.press("Enter");
   await expect(editing.getByRole("status")).toHaveText(
     "Draft saved, not published",
   );

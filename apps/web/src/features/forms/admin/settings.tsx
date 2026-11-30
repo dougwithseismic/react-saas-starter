@@ -2,13 +2,17 @@
  * A form's Settings tab: its slug, button words, what happens after sending,
  * how much it takes in a day, spam protection and the pages showing it.
  * Settings are part of the draft, so they go live with Publish like fields.
+ * What visitors read after sending, on a failure and while closed is
+ * designed on Build's screens (PRD 87, part A); this links there.
  */
 import {
   type FormDefinition,
   type FormDetail,
+  type FormScreenKind,
   type FormSettings,
   type FormUpdate,
   formLimits,
+  formScreenLabels,
   formSlugSchema,
 } from "@repo/contracts";
 import {
@@ -18,15 +22,39 @@ import {
   SegmentedItem,
   SettingsCard,
   SettingsPage,
-  Switch,
-  Textarea,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FileText, ShieldCheck } from "lucide-react";
+import { ArrowRight, FileText, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { publicFormOptions } from "../api";
 import type { Problem } from "./draft";
+
+/** A line about one of the form's screens, with the way to design it. */
+function ScreenLink({
+  formId,
+  kind,
+  text,
+}: {
+  formId: string;
+  kind: FormScreenKind;
+  text: string;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3 leading-[1.6]">
+      <span className="text-muted-foreground">{text}</span>
+      <Link
+        to="/admin/forms/$formId"
+        params={{ formId }}
+        search={{ screen: kind }}
+        className="inline-flex flex-none items-center gap-1 font-[550] text-foreground hover:underline"
+      >
+        Design {formScreenLabels[kind]}
+        <ArrowRight className="size-3.5" aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
 
 export function FormSettingsTab({
   form,
@@ -157,13 +185,13 @@ export function FormSettingsTab({
                 )
               }
             >
-              <SegmentedItem value="bar" className="px-3">
+              <SegmentedItem value="bar" className="whitespace-nowrap px-3">
                 Bar
               </SegmentedItem>
-              <SegmentedItem value="steps" className="px-3">
+              <SegmentedItem value="steps" className="whitespace-nowrap px-3">
                 Numbered steps
               </SegmentedItem>
-              <SegmentedItem value="none" className="px-3">
+              <SegmentedItem value="none" className="whitespace-nowrap px-3">
                 None
               </SegmentedItem>
             </Segmented>
@@ -174,22 +202,25 @@ export function FormSettingsTab({
           title="After sending"
           description="What the visitor sees once their answers are in."
         >
-          <label
-            htmlFor="form-redirect-on"
-            className="flex items-center justify-between gap-3"
+          <Segmented
+            type="single"
+            aria-label="After sending"
+            value={redirect ? "page" : "screen"}
+            className="w-auto justify-self-start"
+            onValueChange={(value) => {
+              if (!value) return;
+              setRedirect(value === "page");
+              if (value === "screen")
+                set({ redirectUrl: undefined }, "redirect");
+            }}
           >
-            <span className="text-foreground">
-              Send them to another page instead
-            </span>
-            <Switch
-              id="form-redirect-on"
-              checked={redirect}
-              onCheckedChange={(checked) => {
-                setRedirect(checked);
-                if (!checked) set({ redirectUrl: undefined }, "redirect");
-              }}
-            />
-          </label>
+            <SegmentedItem value="screen" className="whitespace-nowrap px-3">
+              Show the Thank you screen
+            </SegmentedItem>
+            <SegmentedItem value="page" className="whitespace-nowrap px-3">
+              Go to a page
+            </SegmentedItem>
+          </Segmented>
           {redirect ? (
             <Field
               label="Address"
@@ -211,33 +242,17 @@ export function FormSettingsTab({
               />
             </Field>
           ) : (
-            <>
-              <Field label="Heading" htmlFor="form-success-title">
-                <Input
-                  id="form-success-title"
-                  value={settings.successTitle}
-                  maxLength={formLimits.label}
-                  onChange={(event) =>
-                    set({ successTitle: event.target.value }, "successTitle")
-                  }
-                />
-              </Field>
-              <Field label="Message" htmlFor="form-success-message">
-                <Textarea
-                  id="form-success-message"
-                  rows={3}
-                  value={settings.successMessage}
-                  maxLength={formLimits.help}
-                  onChange={(event) =>
-                    set(
-                      { successMessage: event.target.value },
-                      "successMessage",
-                    )
-                  }
-                />
-              </Field>
-            </>
+            <ScreenLink
+              formId={form.id}
+              kind="success"
+              text="What they see is a screen you design like a page, with any blocks."
+            />
           )}
+          <ScreenLink
+            formId={form.id}
+            kind="error"
+            text="If sending fails, they see the Error screen, with their answers kept."
+          />
         </SettingsCard>
 
         <SettingsCard title="Taking answers">
@@ -245,7 +260,7 @@ export function FormSettingsTab({
             label="Most answers a day"
             htmlFor="form-cap"
             error={problemAt("dailyCap")}
-            hint="Past this, new answers are still kept, but filed under Spam, so a flood can't bury real ones."
+            hint="Past this, the form shows its Closed screen until the day's count drops. Anything still sent is kept, but filed under Spam, so a flood can't bury real ones."
           >
             <Input
               id="form-cap"
@@ -270,21 +285,11 @@ export function FormSettingsTab({
               }}
             />
           </Field>
-          <Field
-            label="When the form is closed"
-            htmlFor="form-closed"
-            hint="Shown instead of the form after you close it from the menu."
-          >
-            <Textarea
-              id="form-closed"
-              rows={2}
-              value={settings.closedMessage}
-              maxLength={formLimits.help}
-              onChange={(event) =>
-                set({ closedMessage: event.target.value }, "closed")
-              }
-            />
-          </Field>
+          <ScreenLink
+            formId={form.id}
+            kind="closed"
+            text="When you close the form from its menu, or it's had its most answers for the day, visitors see the Closed screen."
+          />
         </SettingsCard>
 
         <SettingsCard title="Spam protection">

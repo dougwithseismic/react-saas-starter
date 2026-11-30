@@ -172,8 +172,14 @@ function blockLabel(name: string) {
   return block?.craft?.displayName ?? name;
 }
 
-function InsertTab() {
+/** The blocks to add; `hide` leaves some out (a form's screens, PRD 87). */
+export function InsertTab({ hide }: { hide?: ReadonlySet<string> } = {}) {
   const { connectors, actions, query } = useEditor();
+  const groups = insertGroups
+    .map(
+      ([title, names]) => [title, names.filter((n) => !hide?.has(n))] as const,
+    )
+    .filter(([, names]) => names.length > 0);
   // A click adds into the selected container (or next to the selected block).
   function insert(name: InsertName) {
     const make = insertables[name];
@@ -221,7 +227,7 @@ function InsertTab() {
   }
   return (
     <>
-      {insertGroups.map(([title, names]) => (
+      {groups.map(([title, names]) => (
         <PanelSection key={title} title={title}>
           {names.map((name) => {
             const Icon = iconFor(name);
@@ -526,7 +532,7 @@ function StylePanel({
   );
 }
 
-function Canvas({
+export function Canvas({
   page,
   viewport,
   frame,
@@ -535,7 +541,7 @@ function Canvas({
   aside,
   children,
 }: {
-  page: Page;
+  page: Pick<Page, "title">;
   viewport: (typeof viewports)[number];
   /** An overlay's size and corners at this breakpoint, instead of the page's. */
   frame?: { width: number; radius: number };

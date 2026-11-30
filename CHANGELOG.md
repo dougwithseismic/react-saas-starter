@@ -2,6 +2,35 @@
 
 ## 2026-11-30
 
+### Design your forms' Thank you, Error and Closed screens (PRD 87, part A) · New
+- A form's Build tab has a Screens switcher: Form, Thank you, Error and Closed. Each screen opens
+  in the page editor, so you can reword it in place, add images, buttons, columns or any block,
+  and style it for desktop, tablet and phone.
+- Visitors see your Thank you screen after sending, your Error screen if sending fails, and your
+  Closed screen when the form is closed or has had its most answers for the day. Screens are in
+  the page's HTML, styles and all, and go live when you publish the form.
+- When sending fails, nothing the visitor typed is lost: Try again sends the same answers (filed
+  once, even if the first send did arrive), and Back to your answers returns to the form. With
+  Turnstile on, Try again runs a fresh check on the Error screen first. A button on Error can do
+  either, and one on Thank you can start the form over, with Link to → Act on the form.
+- Insert offers the blocks that suit a form's column, colours show by name with a swatch ("Form
+  text", "Form accent"), images use the library's sizes, and each screen keeps its undo when you
+  switch between them.
+- Try it on the Form screen shows each screen at the preview's width: choose Sends, Send fails
+  or Closed.
+- Publish waits while a change couldn't be saved, so it never publishes an older version.
+- Results count visitors who found the form closed.
+- Existing forms show their old thank-you and closed wording until you change a screen.
+- Try it: Admin → Forms → a form → Build → Screens
+
+### Enter finishes a heading · Improved
+- In the page editor, Enter now finishes editing a heading or a button's label, like Escape or
+  clicking away. Shift+Enter starts a new line in a heading; body text still takes Enter as a new
+  line.
+- Colour fields in the Style panel name theme colours ("Black", "Orange") and show a swatch,
+  instead of showing `var(--ink)`.
+- Try it: Admin → Pages → edit a page, double-click a heading, type and press Enter.
+
 ### Find broken links, missing alt text and pages to refresh with a weekly site audit (PRD 82, part B) · New
 - Press Run now and watch it check every published page, translation, answer, header, footer and
   overlay, in every language you offer, for links that go nowhere (on your site and on others),

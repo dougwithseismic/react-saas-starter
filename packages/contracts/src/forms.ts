@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { adminListQuerySchema } from "./admin.js";
 import { visitContextSchema } from "./audience.js";
+import { formScreenKinds, formScreensSchema } from "./form-screens.js";
 import { isSafeUrl } from "./pages.js";
 
 // Forms (PRD 73): any fields, steps and show/hide rules, built in Admin →
@@ -807,6 +808,14 @@ export type FormList = z.infer<typeof formListSchema>;
 export const formDetailSchema = formSummarySchema.extend({
   draft: formDefinitionSchema,
   published: formDefinitionSchema.nullable(),
+  // The designed Thank you, Error and Closed screens (PRD 87, part A): the
+  // draft's, and the ones visitors see. A missing screen shows its default;
+  // the defaults keep an older server's answer readable.
+  screens: formScreensSchema.default({}),
+  publishedScreens: formScreensSchema.nullable().default(null),
+  // Draft screens stored in a shape this version can't read: they show
+  // their defaults until changed, and the others are kept.
+  unreadableScreens: z.array(z.enum(formScreenKinds)).optional(),
   // Pages whose Form block shows this form.
   pages: z.array(
     z.object({ id: z.string(), title: z.string(), path: z.string() }),
@@ -825,6 +834,7 @@ export const formUpdateSchema = z.object({
   name: line(120).min(1, "Name the form").optional(),
   slug: formSlugSchema.optional(),
   draft: formDefinitionSchema.optional(),
+  screens: formScreensSchema.optional(),
   // The draft the change was based on, to catch two people editing at once.
   updatedAt: z.string().optional(),
 });
@@ -836,6 +846,10 @@ export const publicFormSchema = z.object({
   slug: z.string(),
   status: formStatusSchema,
   definition: formDefinitionSchema.nullable(),
+  // The published screens (PRD 87, part A); a missing one shows its default.
+  screens: formScreensSchema.default({}),
+  // A live form that has had its most answers for the day shows Closed.
+  full: z.boolean().default(false),
   // Set when Turnstile is on; the block loads the widget with it.
   turnstileSiteKey: z.string().nullable(),
 });
@@ -854,6 +868,9 @@ export const formSubmitInputSchema = visitContextSchema.extend({
   // The overlay the form was in (PRD 79, part C), by its page's id. The
   // server keeps it only when it's a published overlay.
   overlay: z.string().max(200).optional(),
+  // One id per set of answers sent (PRD 87, part A): sending them again
+  // after a lost answer returns the first submission instead of a second.
+  attempt: z.uuid().optional(),
 });
 export type FormSubmitInput = z.input<typeof formSubmitInputSchema>;
 
@@ -906,6 +923,8 @@ export const submissionContextSchema = z.object({
   restoredAt: z.string().nullish(),
   // Sent from a form inside an overlay (PRD 79, part C): which one.
   overlay: z.object({ id: z.string(), title: z.string() }).nullish(),
+  // The browser's id for this send, so sending it again stores it once.
+  attempt: z.string().nullish(),
 });
 export type SubmissionContext = z.infer<typeof submissionContextSchema>;
 
@@ -970,6 +989,8 @@ export type SubmissionWrite = z.infer<typeof submissionWriteSchema>;
 export const formResultsSchema = z.object({
   days: z.number().int(),
   views: z.number().int(),
+  // Of those, visitors who saw it closed (its Closed screen, PRD 87).
+  closedViews: z.number().int(),
   starts: z.number().int(),
   submissions: z.number().int(),
   // Visitors who saw (or started) the form in the window and then sent it.

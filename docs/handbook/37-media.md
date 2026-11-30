@@ -119,8 +119,9 @@ the body without closing it, so the handlers check `c.req.method`). Responses ca
 `/media/*` to the API, as Vite does in development.
 
 **Pages.** Content keeps only the canonical `url`. `GET /api/pages` adds `media`: by asset id,
-each library asset the page, header and footer point at, and the variants of its running tests
-and its audiences' content (which replace it in the browser), with `width`, `height`, `alt`,
+each library asset the page, header and footer point at, the variants of its running tests
+and its audiences' content (which replace it in the browser), its overlays, and the published
+screens of the forms it shows (a form's Thank you, Error and Closed screens), with `width`, `height`, `alt`,
 `focus`, `placeholder`, `color`, `src` and `srcset` (`media.siteManifest()` finds ids with
 `mediaIdsIn`). The site page puts it in `MediaContext` (`features/site/kit/media.tsx`), and
 `useMediaImage` turns an address into the `<img>` attributes. The Image layer, section images
@@ -138,7 +139,7 @@ drafts and published copies (the header and footer as "Site header" and "Site fo
 translations, test variants, audience content, agents' page edits waiting for review, answers
 (text, next step, sources and an agent's pending revision) and their translations, the site's
 share image, downloads (address and description), forms (drafts and published copies: images,
-links and where they send people after), authors (photo, bio and links), and agents' tool calls
+links and where they send people after, and their designed screens, draft and live), authors (photo, bio and links), and agents' tool calls
 waiting for approval (within their expiry). Delete answers 409 `MEDIA_IN_USE` naming them, and
 the panel lists the same places under Used on. Not searched: profile pictures and organisation
 logos (set by their owners), the audit log, analytics, alerts, and a translation's copy of its

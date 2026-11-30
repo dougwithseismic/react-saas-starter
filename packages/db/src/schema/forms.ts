@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -7,6 +8,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
@@ -28,6 +30,12 @@ export const forms = pgTable(
     status: text("status").notNull().default("draft"),
     draft: jsonb("draft").$type<Json>().notNull(),
     published: jsonb("published").$type<Json>(),
+    // The designed Thank you, Error and Closed screens (PRD 87, part A),
+    // formScreensSchema in @repo/contracts. Publish copies `screens` to
+    // `published_screens` with the definition; a missing screen shows its
+    // default, written from the definition's settings.
+    screens: jsonb("screens").$type<Json>().notNull().default({}),
+    publishedScreens: jsonb("published_screens").$type<Json>(),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -68,6 +76,11 @@ export const formSubmissions = pgTable(
     index("form_submissions_form_idx").on(t.formId, t.createdAt),
     index("form_submissions_status_idx").on(t.formId, t.status),
     index("form_submissions_email_idx").on(t.email),
+    // One submission per send attempt (PRD 87): Try again after a lost reply
+    // sends the same attempt, and two at once can't both be stored.
+    uniqueIndex("form_submissions_attempt_idx")
+      .on(t.formId, sql`(${t.context} ->> 'attempt')`)
+      .where(sql`(${t.context} ->> 'attempt') is not null`),
   ],
 );
 

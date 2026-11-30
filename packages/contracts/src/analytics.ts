@@ -287,12 +287,12 @@ export const analyticsEvents = {
   form_viewed: {
     label: "Saw a form",
     description:
-      "A Form block came into view. Sent once per form per page view.",
+      "A Form block came into view. Sent once per form per page view, with closed when it showed its Closed screen.",
     source: "client",
     category: "form",
     goal: true,
     goalFilter: "form",
-    properties: ["form"],
+    properties: ["form", "closed"],
   },
   form_started: {
     label: "Started a form",

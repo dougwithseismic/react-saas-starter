@@ -364,7 +364,7 @@ export function formRoutes(
           responses: {
             200: {
               description:
-                "Stops taking answers; the block shows the closed message",
+                "Stops taking answers; the block shows the Closed screen",
               content: json(formDetailSchema),
             },
             409: errorResponse("The form was never published"),
