@@ -2,6 +2,20 @@
 
 ## 2026-11-30
 
+### Give layers hover and press effects, and make them move as visitors scroll (PRD 79, part B) · New
+- Switch the Style panel to Hover or Pressed to change a layer's colours, border, corners,
+  shadow, opacity, scale, rotation or position for that moment. The canvas shows the state as
+  you edit, and empty fields show what the state inherits.
+- Choose how it moves between states: duration, delay and easing, including a spring that
+  overshoots and settles. Hover shows for a mouse and for keyboard focus, never stuck on after
+  a tap.
+- Make any layer move, scale, turn or fade as it scrolls into view, out of view or across the
+  screen, or drift slower or faster than the page in parallax. The editor plays each change
+  once so you can see it, and tells you if a layer around it would stop the effect.
+- Visitors who ask their device for less motion keep the colour changes but nothing moves.
+- Try it: open a page in the editor, select a button and switch the Style panel to Hover, or
+  pick Move under While scrolling. Guide: /docs/hover-press-and-scroll-effects
+
 ### Add videos, maps, tabs, FAQs and slideshows to any page (PRD 79, part A) · New
 - Paste a YouTube, Vimeo or Loom link and the page shows a poster with a play button. The
   player only loads when a visitor presses play, so pages stay fast and private.

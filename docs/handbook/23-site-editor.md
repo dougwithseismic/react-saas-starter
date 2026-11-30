@@ -181,7 +181,9 @@ Changelog item inside a menu, or on a top-level Changelog link.
   `primitiveTags`, its type preset, button variant, motion and text effect are known, its style
   buckets and properties are in the whitelist (`styleKeys`), and every style value passes
   `isSafeStyleValue` (no `url(`, `image-set(`, `;`, braces, quotes, comments, over 300
-  characters);
+  characters); a style's `transition` and `scroll` have only their own keys, a known easing
+  and range, and numbers within `transitionLimits` and `scrollLimits` (refused as "an
+  unsupported transition" or "scroll");
 - every embed and interactive primitive passes `embedIssue` (`packages/contracts/src/embeds.ts`):
   a video's `url` and a map's `place` are on the allowlist below, an HTML embed's `html` is at
   most `embedLimits.html` (20,000, the same as `siteCodeLimits.code`) characters, titles and labels are strings, and heights,
@@ -213,24 +215,79 @@ shared by the web and the server:
 
 - `primitiveNames`: the ten primitives `layoutIssues` checks. `layoutBlockNames` (`Grid`, `Icon`)
   are the names PRD 23 added to `pageComponentNames`; the rest were already basic blocks.
-- `style`: up to four buckets, `desktop`, `tablet`, `phone` and `hover` (`Styles`). Tablet
-  inherits desktop and phone inherits tablet. Values are numbers (pixels for lengths) or short
-  CSS strings. `paddingInline: "wrap"` is the site container (`wrapPadding`): content centred
-  in `--container` with `--gutter` inside it, the background still full-bleed.
+- `style`: up to five buckets, `desktop`, `tablet`, `phone`, `hover` and `pressed`
+  (`Styles`), plus a `transition` and a `scroll` effect (PRD 79, part B, below). Tablet
+  inherits desktop and phone inherits tablet. Values are numbers (pixels for lengths, degrees
+  for `rotate`) or short CSS strings. `paddingInline: "wrap"` is the site container
+  (`wrapPadding`): content centred in `--container` with `--gutter` inside it, the background
+  still full-bleed.
 - `primitiveTags`: the tags each type may render as, the first being the default.
 - `typePresets` (the site's type scale, `display` … `tag`, plus `btn` and `kicker`),
   `buttonVariants` (`accent`, the orange default, `light`, `dark`, `outline-light`,
   `outline-dark`, `link`), `motionTypes` (`appear`, `appear-zoom` and `appear-grow` on load;
   `reveal`, `grow`, `fade` and `wipe` into view; `line`, `zoom`, `zoom-out`) and `textEffects`
   (`fill`, `chars`, `count`). Motion never runs in the editor, and reduced motion turns it off.
-- `compileStyles(styles, selector)`: one CSS rule per bucket, tablet and phone inside
-  `@container page` queries at 1280 and 810.
+- `compileStyles(styles, selector, view)`: one CSS rule per bucket, tablet and phone inside
+  `@container page` queries at 1280 and 810, then the states, the transition and the scroll
+  effect. `view` (`StyleView`) is where it's drawn: `live` for visitors, `canvas` for the
+  editor at rest, or `rest`, `hover`, `pressed` and `scroll` for the editor previewing one layer.
 
 `features/site/primitives/style.ts` (`useStyleClass`) hashes each compiled style to an
 `lp-<hash>` class and inserts its rules once with `useInsertionEffect`, so identical layers share
 a class and responsive values are never inline. `primitives.css` holds each primitive's base
 look in the `components` layer, so a layer's own styles win. Every primitive root carries
 `data-block="<type>"`.
+
+**States, transitions and scroll effects** (PRD 79, part B). All of it is CSS from
+`compileStyles`, in the server's head like any layer style, so it needs no script on the page
+and nothing changes on hydration:
+
+- **States.** `styleStates` are `hover` and `pressed`. Live, Hover applies on `:hover` inside
+  `@media (hover: hover) and (pointer: fine)` (a touch would leave it stuck on) and on
+  `:focus-visible`; Pressed applies on `:active`, after Hover, so it sits on top of it. A state's
+  selector outranks the breakpoint rules, so a state looks the same at every width (states are
+  not per breakpoint). A state bucket takes any style key, but the panel offers only
+  `stateStyleKeys`: fill, overlay, text and border colour, radius, shadow, opacity and the
+  individual transforms `scale`, `rotate` and `translate` (`"x y"`), which compose with a
+  layer's own `transform`. The transforms sit inside `prefers-reduced-motion: no-preference`;
+  under reduced motion a state changes its colours only.
+- **Transition.** `style.transition` (`{ duration, easing, delay }`, seconds, 0 to 5) applies
+  once a layer has a state, to every property a state sets plus the colours a button's own
+  hover changes; unset values use `defaultTransition` (0.3s, `ease-out`, no delay).
+  `transitionEasings` are `ease-out`, `ease-in-out`, `ease-in`, `linear`, `spring` and `bouncy`;
+  the springs are `linear()` curves sampled from a damped spring, each after a cubic-bezier for
+  browsers without `linear()`. A reveal motion keeps its own timing for opacity and transform.
+- **Scroll effect.** `style.scroll` is `{ type: "transform", from, to, range }` (each pose has
+  `x`, `y`, `scale`, `rotate`, `opacity`; unset is at rest; `range` is `pass`, `enter`, `exit` or
+  `center`) or `{ type: "parallax", speed }` (0.5 to 1.5; 1 does nothing). It compiles to one
+  `@keyframes <class>-scroll` (transform for the moves, `filter: opacity()` for the fade) with
+  `animation-composition: add`, so it adds to the layer's own transform and multiplies its own
+  opacity (Default, tablet, phone and a state's opacity all still count), on
+  `animation-timeline: view()` with an `auto` duration and the range's `animation-range`, inside
+  `prefers-reduced-motion: no-preference` and `@supports (animation-timeline: view())`. While it
+  runs it replaces the layer's on-load animation and shows a reveal at once, and
+  `.site:has(<class>)` clips sideways overflow so a layer coming in from the side never widens a
+  phone's page. A view timeline follows the nearest scroll container, and `overflow: hidden`
+  makes one that never scrolls, so an effect inside such a layer stays put: the Style panel's
+  Overflow "Clip" writes `overflow: clip` (not a scroll container), and "While scrolling" names
+  any layer around the selected one that hides or scrolls its overflow, or an Accordion or
+  Slideshow, which clip or scroll their items themselves.
+- **No script fallback.** Scroll-driven animations are in Chrome and Edge 115, Safari 26 and
+  Firefox 159; elsewhere the layer simply stays at rest. A JavaScript fallback would put a
+  scroll listener on every page with an effect for a shrinking share of visitors, so there
+  isn't one.
+- **Editor.** The canvas compiles every layer in the `canvas` view, so a mouse over the canvas
+  never triggers a state, nothing scrolls and an edit at rest shows at once (no transition). `StyleStateProvider`
+  (`features/editor/style-state.tsx`, around both editors' canvas and panel) holds which state
+  the Style panel edits and puts the selected layer's preview view in a small store
+  (`createStylePreview`, given through `StylePreviewContext`) that each layer's `useStyleClass`
+  subscribes to, so a new selection re-renders only the layers it concerns: the state's tab
+  draws the layer in that state (`hover`/`pressed` views, at a state's specificity, with its
+  transition and its moves even under reduced motion, since the editor asked to see them),
+  Preview replays the transition (the `rest` view: the canvas with the transition) or plays the
+  scroll effect once (`scroll`), on a timer, from a painted frame without it so a second click
+  starts it over. A new selection starts on Default. Nothing about it is saved. The editor's
+  Preview mode renders the live CSS.
 
 **Embeds and interactive primitives** (PRD 79, part A). Seven more primitives, in
 `primitiveNames` and `layoutBlockNames`, checked on save by `embedIssue`:
@@ -379,7 +436,14 @@ its first use in the site template.
   bucket for the width on screen, read from `BreakpointContext` (Desktop, Tablet, Phone). A value
   set at a smaller breakpoint shows an override dot and a reset. It offers presets for spacing,
   the section gap (`var(--section-gap)`, which follows the reference's tiers), site colours and the type scale, and accepts any custom value.
-  An old-style layer is converted to styles on its first edit;
+  An old-style layer is converted to styles on its first edit. A Default / Hover / Pressed
+  switch (every primitive but Spacer; a dot marks a state with values) changes what it edits:
+  a state shows only what it can change (`StateSection`), each unset value's placeholder
+  showing what it inherits (Pressed from Hover, then Default at the width on screen), a dot to
+  reset each set value, Reset for the whole state, and the layer's Transition. Default ends
+  with "While scrolling" (`ScrollSection` in `features/editor/effects-panel.tsx`). A new
+  selection starts on Default. Number fields there are empty until set, keep values in range,
+  and step with the arrow keys (Shift for ten);
 - inserting: drag onto the canvas, or click to add into the selected container (sections go
   after the selected section; loose layers go into the last section);
 - keys: ⌘Z / ⇧⌘Z undo and redo, ⌫ deletes, Escape selects the parent, ⌘S saves now;
@@ -583,7 +647,7 @@ translate like any page here.
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
-- `packages/contracts/src/layout.ts`: `layoutBlockNames`, `primitiveNames`, `breakpoints`, `Styles`, `styleKeys`, `isSafeStyleValue`, `primitiveTags`, `typePresets`, `buttonVariants`, `motionTypes`, `textEffects`, `layoutLimits`, `compileStyles`, `layoutIssues`.
+- `packages/contracts/src/layout.ts`: `layoutBlockNames`, `primitiveNames`, `breakpoints`, `Styles`, `styleKeys`, `isSafeStyleValue`, `primitiveTags`, `typePresets`, `buttonVariants`, `motionTypes`, `textEffects`, `layoutLimits`, `compileStyles`, `StyleView`, `layoutIssues`; PRD 79's `styleStates`, `stateStyleKeys`, `transitionEasings`, `defaultTransition`, `transitionLimits`, `scrollRanges`, `scrollLimits`, `defaultParallaxSpeed`, `scrollPreviewSeconds`; the shared number checks `numberIn` and `isNumberIn` (embeds.ts uses them too).
 - `packages/contracts/src/site.ts`: `siteBlockNames`, `homeSlug`, `notFoundSlug`, `siteParts`, `reservedPaths`, `pagePath`, `slugFromPath`.
 - `packages/contracts/src/changelog.ts`: `changelogSchema`, `parseChangelog`, `latestChangelogDate`.
 - `apps/server/src/modules/changelog/`: `GET /api/changelog` and `createChangelog`, which finds and reads `CHANGELOG.md`.
@@ -597,10 +661,10 @@ translate like any page here.
 - `apps/server/src/modules/pages/gate.ts`: the password check, `locks` (shared by `site` and personalisation), the page cookie and `pageAccess` (`allows`, `mayAllow`, `admit`).
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
-- `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
+- `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
-- `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`), `primitives.css`, `interactive.css`.
-- `packages/contracts/src/embeds.ts`: `parseVideoUrl`, `videoEmbedSrc`, `videoPoster`, `videoInput`, `parseMapPlace`, `mapEmbedSrc`, `mapOpenHref`, `mapInput`, `htmlEmbedSandbox`, `embedLimits`, `embedRatios`, `embedErrors`, `itemContainerNames`, `isItemContainer`, `numberIn`, `embedIssue`.
+- `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`, `createStylePreview`, `StylePreviewContext`), `primitives.css`, `interactive.css`.
+- `packages/contracts/src/embeds.ts`: `parseVideoUrl`, `videoEmbedSrc`, `videoPoster`, `videoInput`, `parseMapPlace`, `mapEmbedSrc`, `mapOpenHref`, `mapInput`, `htmlEmbedSandbox`, `embedLimits`, `embedRatios`, `embedErrors`, `itemContainerNames`, `isItemContainer`, `embedIssue` (its numbers use `numberIn` from layout.ts).
 - `apps/web/src/features/editor/items.tsx`: `ItemsSection` and `itemSpec`, the tabs, questions and slides in a container's Style panel.
 - `apps/web/src/features/site/registry.ts`: `siteResolver`, `templateProps`, fonts and CSS.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
@@ -815,6 +879,10 @@ handbook 32).
 - Styles go through the `style` buckets and `compileStyles`, never inline style props. New style
   properties go in `styleKeys`; new tags in `primitiveTags`. Values must pass
   `isSafeStyleValue`.
+- States and scroll effects stay CSS: no per-element script, no scroll listener. Anything that
+  moves a layer sits inside `prefers-reduced-motion: no-preference`; scroll effects also inside
+  `@supports (animation-timeline: view())`. The canvas never runs states or scroll effects
+  except the selected layer's preview.
 - Blocks never import their Style panels. Panels are attached in `features/editor/panels.tsx`,
   which only the editors import, so visitors never download them.
 - Old saved content must keep rendering: change `upgradeContent` with any change to a
@@ -853,6 +921,8 @@ pnpm --filter @repo/web exec vitest run tests/article.test.tsx
 pnpm --filter @repo/server exec tsx --test tests/unit/embeds.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-embeds.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/embeds.spec.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-states.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/states-scroll.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/translations.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-languages.test.tsx
@@ -905,6 +975,18 @@ pnpm --filter @repo/server site:reset
   placeholders, Cookie settings, "Show map" and "Load content" loading one embed each, a fitted
   embed shrinking, and Accept loading the rest; desktop and 375px; inserting tabs and a video in
   the editor and the refused link).
+- States and scroll effects: `apps/server/tests/unit/pages.test.ts` (states, transitions and
+  scroll effects accepted, and refused out of range or with unknown keys; the compiled hover,
+  focus and press rules, the moves behind reduced motion, the spring's fallback, the canvas and
+  preview views, the scroll keyframes, range and overflow clip, parallax), `apps/web/tests/ssr-states.test.tsx`
+  (the server's head carries them under the class the browser computes, nothing for a plain
+  layer), the `/states` page in `apps/web/tests/e2e/hydration.spec.ts`, and
+  `apps/web/tests/e2e/states-scroll.spec.ts` (live: keyboard focus and a mouse show Hover after
+  the transition, pressing scales, a touch screen never sticks in Hover, the card waits at its
+  start below the fold and arrives as it enters, no sideways overflow; reduced motion keeps the
+  colour but no scale or scroll animation; editor: no hover on the canvas, the Hover tab
+  previews and saves a fill and duration, Move and Parallax save and play, Pressed inherits
+  Hover's fill and its dot resets; desktop and iPhone).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

@@ -110,9 +110,35 @@ function embedsPage(): PublicPage {
   };
 }
 
+// Hover and pressed states and scroll effects (PRD 79, part B): all CSS, in
+// the head under the class names the browser computes too.
+function statesPage(): PublicPage {
+  const content = starterPageContent("States");
+  const hero = content.hero as NonNullable<(typeof content)["hero"]>;
+  const cta = content.cta as NonNullable<(typeof content)["cta"]>;
+  cta.props.style = {
+    hover: { background: "var(--primary)", scale: 1.04 },
+    pressed: { scale: 0.97 },
+    transition: { duration: 0.25, easing: "spring" },
+    scroll: { type: "transform", from: { y: 60, opacity: 0 } },
+  };
+  hero.props.style = {
+    ...(hero.props.style as object),
+    scroll: { type: "parallax", speed: 0.8 },
+  };
+  return {
+    slug: "states",
+    title: "States",
+    description: "",
+    content,
+    publishedAt: now,
+  };
+}
+
 const parts = new Set(["site-header", "site-footer"]);
 function published(slug: string): PublicPage | null {
   if (slug === "embeds") return embedsPage();
+  if (slug === "states") return statesPage();
   const page = siteTemplate.find((entry) => entry.slug === slug);
   if (!page) return null;
   const content = templateContent(page);
@@ -258,7 +284,7 @@ async function expectHydrated(
   ).toBe(!held);
 }
 
-for (const address of [...addresses, "/embeds"])
+for (const address of [...addresses, "/embeds", "/states"])
   test(`${address} hydrates the server's HTML`, ({ page, baseURL }) =>
     expectHydrated(page, address, baseURL as string));
 

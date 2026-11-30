@@ -68,6 +68,7 @@ import { Breadcrumb } from "../editor/layers";
 import { BreakpointContext } from "../editor/layout-panel";
 import { OverlayContext, RenderNode } from "../editor/overlay";
 import { resolver } from "../editor/panels";
+import { StyleStateProvider } from "../editor/style-state";
 import { EditorMedia } from "../media/editor-media";
 import { SiteContext } from "./kit/editable";
 import { primitives, upgradeContent } from "./primitives";
@@ -521,12 +522,12 @@ function RegionInner({
   }, [active, actions, query]);
 
   return (
-    <>
+    <StyleStateProvider>
       <Frame data={JSON.stringify(upgradeContent(page.content))} />
       {active && selected && panel
         ? createPortal(<BlockPanel key={selected} id={selected} />, panel)
         : null}
-    </>
+    </StyleStateProvider>
   );
 }
 

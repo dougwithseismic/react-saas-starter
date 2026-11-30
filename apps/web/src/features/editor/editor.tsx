@@ -104,6 +104,7 @@ import { OverlayContext, RenderNode } from "./overlay";
 import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
 import { PageCode, PagePassword, PageSharing } from "./page-settings";
 import { resolver } from "./panels";
+import { StyleStateProvider } from "./style-state";
 import { TranslateWithAgent } from "./translate";
 import {
   isNewerDraft,
@@ -910,60 +911,62 @@ function EditorChrome({
           <Feedback error={publish.error.message} />
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
-        {!preview && (
-          <SidePanel
-            aria-label="Pages and layers"
-            className="max-[809px]:hidden"
+      <StyleStateProvider>
+        <div className="flex min-h-0 flex-1">
+          {!preview && (
+            <SidePanel
+              aria-label="Pages and layers"
+              className="max-[809px]:hidden"
+            >
+              <Tabs value={tab} onValueChange={setTab}>
+                <TabsList className="py-2.5">
+                  {!variant && <TabsTrigger value="pages">Pages</TabsTrigger>}
+                  <TabsTrigger value="layers">Layers</TabsTrigger>
+                  <TabsTrigger value="insert">Insert</TabsTrigger>
+                </TabsList>
+                <TabsContent value="pages">
+                  <PagesTab current={page.id} onOpen={open} />
+                </TabsContent>
+                <TabsContent value="layers">
+                  <LayersTab />
+                </TabsContent>
+                <TabsContent value="insert">
+                  <InsertTab />
+                </TabsContent>
+              </Tabs>
+            </SidePanel>
+          )}
+          <Canvas
+            page={page}
+            viewport={viewport}
+            zoom={zoom}
+            preview={preview}
+            aside={
+              // Agents' copy edits are for the page's own draft.
+              !preview && !variant && !language ? (
+                <>
+                  <PageEditsReview page={page} autosave={autosave} />
+                  {/* An imported page's images still on the old site (PRD 66). */}
+                  {page.importedFrom && (
+                    <ImportedImages importedFrom={page.importedFrom} />
+                  )}
+                </>
+              ) : null
+            }
           >
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="py-2.5">
-                {!variant && <TabsTrigger value="pages">Pages</TabsTrigger>}
-                <TabsTrigger value="layers">Layers</TabsTrigger>
-                <TabsTrigger value="insert">Insert</TabsTrigger>
-              </TabsList>
-              <TabsContent value="pages">
-                <PagesTab current={page.id} onOpen={open} />
-              </TabsContent>
-              <TabsContent value="layers">
-                <LayersTab />
-              </TabsContent>
-              <TabsContent value="insert">
-                <InsertTab />
-              </TabsContent>
-            </Tabs>
-          </SidePanel>
-        )}
-        <Canvas
-          page={page}
-          viewport={viewport}
-          zoom={zoom}
-          preview={preview}
-          aside={
-            // Agents' copy edits are for the page's own draft.
-            !preview && !variant && !language ? (
-              <>
-                <PageEditsReview page={page} autosave={autosave} />
-                {/* An imported page's images still on the old site (PRD 66). */}
-                {page.importedFrom && (
-                  <ImportedImages importedFrom={page.importedFrom} />
-                )}
-              </>
-            ) : null
-          }
-        >
-          <Frame data={JSON.stringify(upgradeContent(page.content))} />
-        </Canvas>
-        {!preview && (
-          <BreakpointContext.Provider value={viewportId}>
-            <StylePanel
-              page={page}
-              variant={!!variant}
-              translation={language}
-            />
-          </BreakpointContext.Provider>
-        )}
-      </div>
+            <Frame data={JSON.stringify(upgradeContent(page.content))} />
+          </Canvas>
+          {!preview && (
+            <BreakpointContext.Provider value={viewportId}>
+              <StylePanel
+                page={page}
+                variant={!!variant}
+                translation={language}
+              />
+            </BreakpointContext.Provider>
+          )}
+        </div>
+      </StyleStateProvider>
       {!preview && (
         <FloatingToolbar aria-label="Canvas" className="bottom-2.5 left-1/2">
           <Tooltip content="Select" side="top">

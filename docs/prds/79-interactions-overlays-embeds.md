@@ -134,3 +134,79 @@ re-renders. Gates: server 387/387, web 135/135, full e2e 431 passed and 17 skipp
 Left from that pass: the interactive and embed code still loads on every public page (lazy
 loading needs a pre-hydration wait); per-primitive prop schemas and server-checked nesting
 rules; the accordion's look shared with the home FAQ; `ratio` versus the style `aspectRatio`.
+
+### Part B, locked: states and scroll (built 2026-11-30)
+
+Branch `autopilot/79b-states-scroll`. No migration: everything is page content, in a layer's
+`style`.
+
+**What was built**
+
+- `packages/contracts/src/layout.ts`: a `pressed` bucket beside `hover` (`styleStates`), the
+  keys a state is offered (`stateStyleKeys`: fill, overlay, text and border colour, radius,
+  shadow, opacity, `scale`, `rotate`, `translate`; `borderColor`, `scale` and `rotate` are new
+  style keys, `rotate` in degrees), `style.transition` (`duration`, `easing`, `delay`;
+  `transitionEasings` with `spring` and `bouncy` as `linear()` curves after a cubic-bezier
+  fallback) and `style.scroll` (`transform` with `from`, `to` and a `range`, or `parallax` with
+  a `speed`). `layoutIssues` refuses unknown keys, easings and ranges and numbers outside
+  `transitionLimits` and `scrollLimits`, so pages, the API and agents' writes all get the same
+  check.
+- `compileStyles(styles, selector, view)`: Hover on `:hover` for fine pointers and on
+  `:focus-visible`, Pressed on `:active` on top of it, moves only without reduced motion; the
+  transition on every property a state sets (left out of the editor's resting canvas, so edits
+  there show at once); the scroll effect as keyframes on `animation-timeline: view()` behind
+  reduced motion and `@supports`, clipping sideways overflow on the page while it runs. The
+  server's head carries it like any layer style.
+- Style panel: Default / Hover / Pressed above the sections (`layout-panel.tsx`), a state's
+  rows with inherited placeholders and reset dots, Reset, and Transition with Preview
+  (`effects-panel.tsx`); "While scrolling" in Default with None / Move / Parallax, a range,
+  start and end per value, parallax speeds and Preview. The canvas draws the selected layer in
+  the state it's editing, replays transitions and plays a scroll effect once
+  (`style-state.tsx`, `StylePreviewContext`), and never runs states or scroll effects otherwise.
+  Shadow is also a Default row now, Overflow's Clip writes `overflow: clip`, and "While
+  scrolling" names a layer around the selected one whose overflow is hidden or scrolls.
+- Public docs: `/docs/hover-press-and-scroll-effects`.
+
+**Decisions**
+
+- Transition and scroll live inside `style`, so every primitive with styles (all but Spacer in
+  the panel, which has no use for them) gets them without new props, and `merge` in the kit
+  presets passes them through.
+- States are not per breakpoint: a state's selector outranks the breakpoint rules, so one
+  Hover holds at every width, and it inherits the Default value at the width on screen. Hover is
+  for fine pointers only, since a tap would leave it stuck; keyboard focus shows it everywhere.
+- A state moves the layer with the individual `scale`, `rotate` and `translate` properties, so
+  it composes with a layer's own `transform` and with a scroll effect, which animates
+  `transform` with `animation-composition: add`. The scroll fade animates `filter: opacity()`,
+  also added, so it multiplies the layer's own opacity and a state's opacity still shows.
+- A view timeline follows the nearest scroll container, and `overflow: hidden` makes one that
+  never scrolls, which leaves a scroll effect inside it stuck. Clip therefore writes `clip`;
+  stored `hidden` values (and template layers that use it) are left alone, and the panel warns.
+- Reduced motion drops a state's moves (its colours still change, over the transition) and
+  every scroll effect. The editor's Hover and Pressed tabs still draw a state's moves, since the
+  admin asked to see them; scroll previews stay behind reduced motion, as they play on every
+  change.
+- CSS scroll-driven animations only, with no JavaScript fallback: Baseline since Safari 26 and
+  Firefox 159 (Chrome and Edge since 115), and a fallback would add a scroll listener for a
+  shrinking share of visitors, who see the layer at rest instead. Pages without an effect carry
+  none of it. See [web.dev, October 2026](https://web.dev/blog/web-platform-10-2026),
+  [WebKit, Safari 26.0](https://webkit.org/?p=17333),
+  [WebKit's guide](https://www.webkit.org/blog/17101/a-guide-to-scroll-driven-animations-with-just-css/)
+  and [caniuse](https://caniuse.com/mdn-css_properties_animation-timeline_view).
+- A scroll effect takes over from the layer's Motion while it runs (it shows a reveal at once
+  and replaces an on-load animation); the panel says so.
+- Agent tools: none edit styles (`import_page` and `list_blocks` use section blocks), so none
+  changed; any content an agent writes still passes `layoutIssues`, so the new keys are valid
+  and checked there too.
+
+**Known limits**
+
+- No per-breakpoint states or scroll effects, and no "loop" or "appear" effect editors beyond
+  the existing Motion presets.
+- A hover can't change a child (a card whose hover recolours its heading); that needs
+  parent-state selectors.
+- Pressed on a touch screen shows without Hover's values, since Hover never applies there.
+- A scroll effect inside an Accordion's answer or a Slideshow's slide stays put, since those
+  clip or scroll their items; "While scrolling" says so.
+- Parallax moves a layer by up to half its pass; a background image's own Scroll motion is
+  separate.

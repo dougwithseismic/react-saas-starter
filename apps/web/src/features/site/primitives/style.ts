@@ -2,11 +2,55 @@
  * A layer's styles become one class, named after a hash of its CSS, injected
  * once into a single stylesheet before the browser paints. Layers with the
  * same styles share the class. Tablet and phone rules sit in the site's
- * container queries, so the editor's device frames show them too.
+ * container queries, so the editor's device frames show them too. Visitors
+ * get the layer's states and scroll effect (PRD 79); the editor's canvas
+ * shows the layer at rest, or the selected one in the state or effect its
+ * Style panel is previewing.
  */
-import { compileStyles, type Styles } from "@repo/contracts";
-import { useInsertionEffect, useMemo } from "react";
+import { useNode } from "@craftjs/core";
+import { compileStyles, type Styles, type StyleView } from "@repo/contracts";
+import {
+  createContext,
+  useContext,
+  useInsertionEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { ssrContext } from "../../../lib/ssr";
+import { useEditing } from "../kit/motion";
+
+/** The layer the editor previews in a state or effect, and which. */
+export type StylePreview = { id: string; view: StyleView } | null;
+
+/**
+ * Where the editor keeps its preview. Each layer subscribes to whether it is
+ * the one previewed, so a new selection re-renders the two layers it
+ * concerns, not every layer on the page.
+ */
+export function createStylePreview() {
+  let current: StylePreview = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    set(next: StylePreview) {
+      if (next?.id === current?.id && next?.view === current?.view) return;
+      current = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+type StylePreviewStore = ReturnType<typeof createStylePreview>;
+/** The editor's preview store (visitors never have one). */
+export const StylePreviewContext = createContext<StylePreviewStore | null>(
+  null,
+);
+const unsubscribed = () => () => {};
 
 const injected = new Set<string>();
 let sheet: CSSStyleSheet | null = null;
@@ -51,14 +95,28 @@ function splitRules(css: string) {
 type Compiled = { className: string; css: string };
 const compiled = new Map<string, Compiled>();
 
-/** These styles' class and CSS, compiled once per distinct set of styles. */
-function compile(styles: Styles | undefined): Compiled {
-  const key = JSON.stringify(styles ?? {});
+/**
+ * These styles' class and CSS as drawn in `view`, compiled once per distinct
+ * set of styles and view. The class is a hash of the CSS. A scroll effect
+ * only shows live or in its preview, so the canvas and the states leave it
+ * out of the key; where it shows, its keyframes are named after the class,
+ * so the CSS is compiled again under it.
+ */
+function compile(styles: Styles | undefined, view: StyleView): Compiled {
+  const scrolls = view === "live" || view === "scroll";
+  const { scroll, ...still } = styles ?? {};
+  const source: Styles = scrolls ? (styles ?? {}) : still;
+  const key = `${view}:${JSON.stringify(source)}`;
   let hit = compiled.get(key);
   if (!hit) {
-    const body = compileStyles(styles ?? {}, ".__");
+    const body = compileStyles(source, ".__", view);
     const name = body ? `lp-${hash(body)}` : "";
-    hit = { className: name, css: body.replaceAll(".__", `.${name}`) };
+    const css = !name
+      ? ""
+      : scrolls && scroll
+        ? compileStyles(source, `.${name}`, view)
+        : body.replaceAll(".__", `.${name}`);
+    hit = { className: name, css };
     compiled.set(key, hit);
   }
   return hit;
@@ -66,7 +124,22 @@ function compile(styles: Styles | undefined): Compiled {
 
 /** The class for these styles ("" when there are none). */
 export function useStyleClass(styles: Styles | undefined) {
-  const { className, css } = useMemo(() => compile(styles), [styles]);
+  const editing = useEditing();
+  const store = useContext(StylePreviewContext);
+  const { id } = useNode();
+  const previewed = useSyncExternalStore(
+    store?.subscribe ?? unsubscribed,
+    () => {
+      const preview = store?.get();
+      return preview?.id === id ? preview.view : null;
+    },
+    () => null,
+  );
+  const view: StyleView = !editing ? "live" : (previewed ?? "canvas");
+  const { className, css } = useMemo(
+    () => compile(styles, view),
+    [styles, view],
+  );
   // A server render inlines the styles it used in the page's head.
   const server = ssrContext();
   if (server && css) server.styles.set(className, css);

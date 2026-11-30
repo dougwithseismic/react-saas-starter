@@ -3,7 +3,8 @@
  * the breakpoint the editor is showing: desktop sets the base, tablet and
  * phone override it, as in Framer. An overridden value shows a blue dot that
  * resets it. Site tokens (colours, the type scale, the gutter, the section
- * rhythm) are presets; any other value can be typed.
+ * rhythm) are presets; any other value can be typed. Hover and Pressed
+ * (PRD 79) edit a state at every size instead, over what Default shows.
  */
 import { useEditor, useNode } from "@craftjs/core";
 import {
@@ -21,12 +22,15 @@ import {
   motionTypes,
   primitiveTags,
   type StyleKey,
-  type Styles,
   type StyleValue,
+  scrollLimits,
+  stateStyleKeys,
+  styleStates,
   typePresets,
   videoInput,
 } from "@repo/contracts";
 import {
+  Button,
   cn,
   Input,
   PanelSection,
@@ -58,7 +62,15 @@ import {
 } from "react";
 import { type Field, Fields } from "../site/kit/fields";
 import { iconNames } from "../site/primitives";
+import {
+  Note,
+  NumberInput,
+  ScrollSection,
+  TransitionSection,
+  useLayerStyles,
+} from "./effects-panel";
 import { ItemsSection } from "./items";
+import { type EditState, useStyleState } from "./style-state";
 
 /** The breakpoint the canvas shows, which the Style panel edits. */
 export const BreakpointContext = createContext<Breakpoint>("desktop");
@@ -68,39 +80,47 @@ const breakpointLabel: Record<Breakpoint, string> = {
   phone: "Phone",
 };
 
-type Props = Record<string, unknown>;
+const stateLabel: Record<EditState, string> = {
+  default: "Default",
+  hover: "Hover",
+  pressed: "Pressed",
+};
 
-/** The selected layer's styles at the shown breakpoint, and setters. */
+/**
+ * The selected layer's styles where the panel is editing (the shown
+ * breakpoint, or a state at every size), and setters. In a state, a value
+ * not set there is inherited: Pressed from Hover, then both from Default.
+ */
 function useStyles() {
   const breakpoint = useContext(BreakpointContext);
-  const { styles, actions } = useNode((node) => ({
-    styles: (node.data.props as Props).style as Styles | undefined,
-  }));
-  function update(change: (styles: Styles) => void) {
-    actions.setProp((props: Props) => {
-      // props is an immer draft: change the styles in place.
-      props.style ??= {};
-      const next = props.style as Styles;
-      change(next);
-      for (const bucket of Object.keys(next) as (keyof Styles)[])
-        if (Object.keys(next[bucket] ?? {}).length === 0) delete next[bucket];
-    }, 300);
-  }
+  const { state } = useStyleState();
+  const { styles, update } = useLayerStyles();
+  const bucket = state === "default" ? breakpoint : state;
   return {
     breakpoint,
     read(key: StyleKey) {
-      const own = styles?.[breakpoint]?.[key];
+      const base = effectiveStyle(styles, breakpoint, key);
+      if (state === "default") {
+        const own = styles?.[breakpoint]?.[key];
+        return {
+          value: base,
+          inherited: undefined,
+          overridden: breakpoint !== "desktop" && own !== undefined,
+        };
+      }
+      const own = styles?.[state]?.[key];
       return {
-        value: effectiveStyle(styles, breakpoint, key),
-        overridden: breakpoint !== "desktop" && own !== undefined,
+        value: own,
+        inherited: state === "pressed" ? (styles?.hover?.[key] ?? base) : base,
+        overridden: own !== undefined,
       };
     },
     set(key: StyleKey, value: StyleValue | undefined) {
       update((next) => {
-        const map = { ...next[breakpoint] };
+        const map = { ...next[bucket] };
         if (value === undefined || value === "") delete map[key];
         else map[key] = value;
-        next[breakpoint] = map;
+        next[bucket] = map;
       });
     },
   };
@@ -112,14 +132,34 @@ function parseValue(text: string): StyleValue | undefined {
   return /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : trimmed;
 }
 
-/** A dot that resets a value overriding the larger breakpoint. */
-function Override({ on, onReset }: { on: boolean; onReset: () => void }) {
+/**
+ * A dot that resets a value: one overriding the larger breakpoint, or one a
+ * state sets (it then goes back to what the state inherits).
+ */
+function Override({
+  on,
+  label,
+  onReset,
+}: {
+  on: boolean;
+  label: string;
+  onReset: () => void;
+}) {
+  const { state } = useStyleState();
   if (!on) return null;
+  const tip =
+    state === "default"
+      ? "Overrides the larger breakpoint. Click to reset."
+      : `Set for ${stateLabel[state]}. Click to reset.`;
   return (
-    <Tooltip content="Overrides the larger breakpoint. Click to reset.">
+    <Tooltip content={tip}>
       <button
         type="button"
-        aria-label="Reset to the larger breakpoint"
+        aria-label={
+          state === "default"
+            ? `Reset ${label} to the larger breakpoint`
+            : `Reset ${label} for ${stateLabel[state]}`
+        }
         onClick={onReset}
         className="size-1.5 shrink-0 rounded-full bg-tint"
       />
@@ -143,8 +183,14 @@ function StyleRow({
 }) {
   const id = useId();
   const style = useStyles();
-  const { value, overridden } = style.read(property);
+  const { value, inherited, overridden } = style.read(property);
   const shown = value === undefined ? "" : String(value);
+  // In a state, an unset value shows what it inherits.
+  const inheritedText =
+    inherited === undefined
+      ? undefined
+      : (presets?.find(([option]) => option === String(inherited))?.[1] ??
+        String(inherited));
   const [draft, setDraft] = useState(shown);
   const [error, setError] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -166,6 +212,7 @@ function StyleRow({
           {label}
           <Override
             on={overridden}
+            label={label}
             onReset={() => style.set(property, undefined)}
           />
         </span>
@@ -177,7 +224,7 @@ function StyleRow({
           id={id}
           // A preset shows its name until you type in the field.
           value={preset && !editing ? preset[1] : draft}
-          placeholder={placeholder ?? "Auto"}
+          placeholder={inheritedText ?? placeholder ?? "Auto"}
           aria-invalid={error || undefined}
           onFocus={() => {
             setDraft(shown);
@@ -237,6 +284,7 @@ function SegmentRow({
           {label}
           <Override
             on={overridden}
+            label={label}
             onReset={() => style.set(property, undefined)}
           />
         </span>
@@ -527,6 +575,19 @@ function SizeSection() {
   );
 }
 
+const radii: Preset[] = [
+  ["0", "0"],
+  ["2", "2"],
+  ["4", "4"],
+  ["100", "Pill"],
+];
+const shadows: Preset[] = [
+  ["none", "None"],
+  ["0 2px 6px rgb(0 0 0 / 0.08)", "Small"],
+  ["0 8px 24px rgb(0 0 0 / 0.12)", "Medium"],
+  ["0 18px 48px rgb(0 0 0 / 0.18)", "Large"],
+];
+
 function FillSection({ text = true }: { text?: boolean }) {
   return (
     <PanelSection title="Fill and border">
@@ -553,12 +614,7 @@ function FillSection({ text = true }: { text?: boolean }) {
       <StyleRow
         label="Radius"
         property="borderRadius"
-        presets={[
-          ["0", "0"],
-          ["2", "2"],
-          ["4", "4"],
-          ["100", "Pill"],
-        ]}
+        presets={radii}
         placeholder="0"
       />
       <StyleRow
@@ -566,16 +622,214 @@ function FillSection({ text = true }: { text?: boolean }) {
         property="border"
         placeholder="1px solid var(--line)"
       />
+      <StyleRow
+        label="Shadow"
+        property="boxShadow"
+        presets={shadows}
+        placeholder="None"
+      />
       <StyleRow label="Opacity" property="opacity" placeholder="1" />
       <StyleRow
         label="Overflow"
         property="overflow"
         presets={[
-          ["hidden", "Clip"],
+          // Not `hidden`: that makes the layer a scroll container, which
+          // stops the scroll effects of layers inside it.
+          ["clip", "Clip"],
           ["visible", "Visible"],
         ]}
       />
     </PanelSection>
+  );
+}
+
+const scales: Preset[] = [
+  ["0.95", "0.95"],
+  ["0.98", "0.98"],
+  ["1.02", "1.02"],
+  ["1.05", "1.05"],
+  ["1.1", "1.1"],
+];
+const moveRange = scrollLimits.x;
+/** The rows a state offers (Move, two numbers, has its own). */
+const stateRows: Record<
+  Exclude<(typeof stateStyleKeys)[number], "translate">,
+  { label: string; presets?: Preset[]; placeholder: string }
+> = {
+  background: { label: "Fill", presets: colors, placeholder: "None" },
+  overlay: { label: "Overlay", presets: colors, placeholder: "None" },
+  color: { label: "Text colour", presets: colors, placeholder: "Inherit" },
+  borderColor: {
+    label: "Border colour",
+    presets: colors,
+    placeholder: "Border's",
+  },
+  borderRadius: { label: "Radius", presets: radii, placeholder: "0" },
+  boxShadow: { label: "Shadow", presets: shadows, placeholder: "None" },
+  opacity: { label: "Opacity", placeholder: "1" },
+  scale: { label: "Scale", presets: scales, placeholder: "1" },
+  rotate: { label: "Rotate (°)", placeholder: "0" },
+};
+
+/**
+ * A state's offset, "x y" in pixels in the `translate` key, as two numbers;
+ * null for any other translate (another unit, or 3D).
+ */
+function offset(
+  value: StyleValue | undefined,
+): [x?: number, y?: number] | null {
+  if (value === undefined) return [];
+  if (typeof value === "number") return [value, 0];
+  const match =
+    /^(-?\d+(?:\.\d+)?)(?:px)?(?:\s+(-?\d+(?:\.\d+)?)(?:px)?)?$/.exec(
+      value.trim(),
+    );
+  return match ? [Number(match[1]), Number(match[2] ?? 0)] : null;
+}
+
+/** Move X and Y in pixels, or the translate as typed when it isn't that. */
+function MoveRow() {
+  const style = useStyles();
+  const { value } = style.read("translate");
+  return offset(value) ? (
+    <MoveFields />
+  ) : (
+    <StyleRow label="Move" property="translate" placeholder="0px 0px" />
+  );
+}
+
+function MoveFields() {
+  const id = useId();
+  const style = useStyles();
+  const { value, inherited, overridden } = style.read("translate");
+  const [x, y] = offset(value) ?? [];
+  const [inheritedX = 0, inheritedY = 0] = offset(inherited) ?? [];
+  function set(axis: "x" | "y", next: number | undefined) {
+    const nextX = axis === "x" ? next : x;
+    const nextY = axis === "y" ? next : y;
+    style.set(
+      "translate",
+      nextX === undefined && nextY === undefined
+        ? undefined
+        : `${nextX ?? inheritedX}px ${nextY ?? inheritedY}px`,
+    );
+  }
+  return (
+    <PropertyRow
+      label={
+        <span className="flex items-center gap-1.5">
+          Move X, Y
+          <Override
+            on={overridden}
+            label="Move"
+            onReset={() => style.set("translate", undefined)}
+          />
+        </span>
+      }
+      htmlFor={id}
+    >
+      <div className="grid w-full grid-cols-2 gap-1">
+        <NumberInput
+          id={id}
+          label="Move X (px)"
+          value={x}
+          onChange={(next) => set("x", next)}
+          range={moveRange}
+          placeholder={String(inheritedX)}
+        />
+        <NumberInput
+          label="Move Y (px)"
+          value={y}
+          onChange={(next) => set("y", next)}
+          range={moveRange}
+          placeholder={String(inheritedY)}
+        />
+      </div>
+    </PropertyRow>
+  );
+}
+
+/**
+ * What a state changes. Only what reads as a state is offered (colours,
+ * fills, border colour, corners, shadow, opacity and the transforms); size,
+ * layout and type stay as Default, so nothing around the layer shifts.
+ */
+function StateSection() {
+  const { state } = useStyleState();
+  const { styles, update } = useLayerStyles();
+  const current = state === "default" ? undefined : state;
+  const empty = !current || Object.keys(styles?.[current] ?? {}).length === 0;
+  return (
+    <PanelSection
+      title={stateLabel[state]}
+      action={
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={empty}
+          aria-label={`Reset ${stateLabel[state]}`}
+          onClick={() =>
+            update((next) => {
+              if (current) delete next[current];
+            })
+          }
+          className="mr-0.5"
+        >
+          Reset
+        </Button>
+      }
+    >
+      {stateStyleKeys.map((key) =>
+        key === "translate" ? (
+          <MoveRow key={key} />
+        ) : (
+          <StyleRow key={key} property={key} {...stateRows[key]} />
+        ),
+      )}
+      <Note>
+        {state === "hover"
+          ? "Shows under a mouse and on keyboard focus (touch screens skip it)."
+          : "Shows while clicked or tapped, on top of Hover."}{" "}
+        Grey values are inherited; layout and type stay as Default.
+      </Note>
+    </PanelSection>
+  );
+}
+
+/** Default, Hover or Pressed: which the Style panel edits and the canvas shows. */
+function StateSwitcher() {
+  const { state, setState } = useStyleState();
+  const { styles } = useLayerStyles();
+  return (
+    <Segmented
+      type="single"
+      aria-label="State"
+      value={state}
+      onValueChange={(next) => next && setState(next as EditState)}
+      className="mx-2.5 mb-1.5 w-auto"
+    >
+      {(["default", ...styleStates] as const).map((option) => {
+        const set =
+          option !== "default" &&
+          Object.keys(styles?.[option] ?? {}).length > 0;
+        return (
+          <SegmentedItem
+            key={option}
+            value={option}
+            aria-label={set ? `${stateLabel[option]} (set)` : undefined}
+            className="text-[11px]"
+          >
+            {stateLabel[option]}
+            {set && (
+              <span
+                aria-hidden
+                className="size-1.25 shrink-0 rounded-full bg-tint"
+              />
+            )}
+          </SegmentedItem>
+        );
+      })}
+    </Segmented>
   );
 }
 
@@ -1001,15 +1255,55 @@ function itemFields(container: ItemContainerName | null): Field[] {
   ];
 }
 
-/** The panel for a primitive: content, then styles for the shown breakpoint. */
+/**
+ * The panel for a primitive: which state it edits, then in Default its
+ * content and styles for the shown breakpoint, or in a state what that
+ * state changes and the transition into it.
+ */
 export function PrimitivePanel({ name }: { name: string }) {
   const breakpoint = useContext(BreakpointContext);
-  const box =
-    name === "Section" ||
-    name === "Stack" ||
-    name === "Grid" ||
-    name === "Item";
-  const textual = name === "Text" || name === "Heading" || name === "Button";
+  // A new selection starts on Default, and a Spacer never leaves it.
+  const { state } = useStyleState();
+  return (
+    <>
+      {hasEffects(name) && <StateSwitcher />}
+      <div
+        className={cn(
+          "mx-2.5 mb-1 flex items-center justify-between gap-1.5 rounded-md px-2 py-1.25 text-[11px]",
+          breakpoint === "desktop" && state === "default"
+            ? "bg-input text-muted-foreground"
+            : "bg-tint/15 text-foreground",
+        )}
+      >
+        <span className="font-[550]">
+          Editing{" "}
+          {state === "default"
+            ? breakpointLabel[breakpoint]
+            : stateLabel[state]}
+        </span>
+        <span className="opacity-70">
+          {breakpoint === "desktop" || state !== "default"
+            ? "All sizes"
+            : `Below ${breakpointMax[breakpoint]}px`}
+        </span>
+      </div>
+      {state !== "default" ? (
+        <>
+          <StateSection />
+          <TransitionSection />
+        </>
+      ) : (
+        <DefaultSections name={name} />
+      )}
+    </>
+  );
+}
+
+/** A Spacer is only room: it has no states, fill or scroll effect. */
+const hasEffects = (name: string) => name !== "Spacer";
+
+/** Default's sections: content, visibility, the styles and the motion. */
+function DefaultSections({ name }: { name: string }) {
   const { hasImage, parent } = useNode((node) => ({
     hasImage: Boolean((node.data.props as { image?: unknown }).image),
     parent: node.data.parent,
@@ -1022,25 +1316,15 @@ export function PrimitivePanel({ name }: { name: string }) {
     name === "Item" ? itemFields(holder) : contentFields(name, hasImage);
   const title =
     name === "Item" && holder ? itemNames[holder] : (panelTitles[name] ?? name);
+  const effects = hasEffects(name);
+  const box =
+    name === "Section" ||
+    name === "Stack" ||
+    name === "Grid" ||
+    name === "Item";
+  const textual = name === "Text" || name === "Heading" || name === "Button";
   return (
     <>
-      <div
-        className={cn(
-          "mx-2.5 mb-1 flex items-center justify-between gap-1.5 rounded-md px-2 py-1.25 text-[11px]",
-          breakpoint === "desktop"
-            ? "bg-input text-muted-foreground"
-            : "bg-tint/15 text-foreground",
-        )}
-      >
-        <span className="font-[550]">
-          Editing {breakpointLabel[breakpoint]}
-        </span>
-        <span className="opacity-70">
-          {breakpoint === "desktop"
-            ? "All sizes"
-            : `Below ${breakpointMax[breakpoint]}px`}
-        </span>
-      </div>
       {content.length > 0 && (
         <PanelSection title={title}>
           <Fields fields={content} />
@@ -1054,10 +1338,11 @@ export function PrimitivePanel({ name }: { name: string }) {
       {box && <LayoutSection grid={name === "Grid"} />}
       {textual && <TypeSection />}
       <SizeSection />
-      {name !== "Spacer" && <FillSection text={!textual} />}
+      {effects && <FillSection text={!textual} />}
       <PanelSection title="Motion">
         <Fields fields={motionField} />
       </PanelSection>
+      {effects && <ScrollSection />}
     </>
   );
 }

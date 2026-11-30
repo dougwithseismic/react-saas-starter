@@ -6,7 +6,7 @@
 // things with the same words. The web builds the player and map addresses
 // from what these parse, never from the pasted text.
 
-import { oneOf } from "./layout.js";
+import { isNumberIn, numberIn, oneOf } from "./layout.js";
 import { siteCodeLimits } from "./site-code.js";
 
 export const embedLimits = {
@@ -345,21 +345,6 @@ export const htmlEmbedSandbox = "allow-scripts allow-popups";
 /* Checks on save --------------------------------------------------- */
 
 type Props = Record<string, unknown>;
-type Range = { min: number; max: number };
-const isNumberIn = (value: unknown, range: Range) =>
-  typeof value === "number" &&
-  Number.isFinite(value) &&
-  value >= range.min &&
-  value <= range.max;
-/**
- * A stored number brought into its range, unrounded, or the fallback when
- * it isn't a finite number.
- */
-export function numberIn<T>(value: unknown, range: Range, fallback: T) {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(range.max, Math.max(range.min, value))
-    : fallback;
-}
 const optional = (value: unknown, check: (value: unknown) => boolean) =>
   value === undefined || check(value);
 const isBoolean = (value: unknown) => typeof value === "boolean";
