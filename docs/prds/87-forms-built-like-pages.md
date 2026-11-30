@@ -168,6 +168,14 @@ null, default `{}`; `forms.published_screens` jsonb).
   a narrow canvas; "Try it as" and its hint sit above the form. The Layers list no longer
   scrolls sideways in a screen.
 
+**In production (2026-11-30)**
+
+- Merged as #94 (680efdc); server and web deployed 15:16Z, migration 0062 applied.
+- Checked as the demo viewer: a form's detail returns `screens` and `publishedScreens`; Build →
+  Thank you opens the screen editor (Tick, heading, message, "Send another") with no console
+  errors; Results include `closedViews`. The only production form is a draft, so the public
+  form endpoint answers 404 for it, as before.
+
 **Open (part B)**
 
 - The Form state in the page editor: fields as blocks bound to the definition, any block between
