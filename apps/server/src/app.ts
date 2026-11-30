@@ -55,6 +55,10 @@ import {
   createExperiments,
   type Experiments,
 } from "./modules/experiments/service.js";
+import {
+  createDestinations,
+  type Destinations,
+} from "./modules/forms/destinations.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
@@ -109,6 +113,15 @@ export function createApp(
           }
         : undefined,
   }),
+  // Where each answer goes (PRD 74): email, Slack, auto-replies, the
+  // newsletter, and the form's webhooks.
+  destinations: Destinations = createDestinations(db, env, {
+    webhooks,
+    audience,
+    alerts,
+    logger,
+    policy: { allowLocal: localWebhooksAllowed(env) },
+  }),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -118,6 +131,8 @@ export function createApp(
   experiments.onFinished(webhooks.experimentFinished);
   audience.onEnquiry(webhooks.enquiryReceived);
   affiliates.onApproved(webhooks.affiliateApproved);
+  forms.onSubmitted(destinations.submitted);
+  forms.onRemoved(webhooks.formRemoved);
   const audit = createAudit(db, { logger });
   const billing =
     givenBilling ??
@@ -259,6 +274,7 @@ export function createApp(
       alerts,
       webhooks,
       forms,
+      destinations,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

@@ -265,6 +265,11 @@ export function createAlerts(db: Database, options: Options) {
       return { due: due.length, sent };
     },
 
+    /** The channel's address, for forms' Slack destinations (PRD 74). */
+    async channel() {
+      return (await current()).webhookUrl || null;
+    },
+
     async settings(): Promise<AlertSettings> {
       const [settings, deliveries, [failed]] = await Promise.all([
         current(),

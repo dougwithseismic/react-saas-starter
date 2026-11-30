@@ -19,6 +19,8 @@ The starter sends its transactional email through Loops, using templates you pub
 | Subscription confirmation | Someone signs up to your list (double opt-in) | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` |
 | Download link | Someone requests a gated download | `LOOPS_DOWNLOAD_TEMPLATE_ID` |
 | Enquiry notice | Someone sends the contact form | `LOOPS_ENQUIRY_TEMPLATE_ID` |
+| Form notice | A form with "Email the team" gets an answer | `LOOPS_FORM_NOTIFICATION_TEMPLATE_ID` (optional; unset, the notice template is used) |
+| Form auto-reply | A form with "Reply to the sender" gets an answer | `LOOPS_FORM_REPLY_TEMPLATE_ID` |
 
 Every email also needs `LOOPS_API_KEY`. All of these are server variables. An empty value counts as unset.
 

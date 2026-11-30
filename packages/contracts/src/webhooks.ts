@@ -28,6 +28,11 @@ export const webhookEvents = {
     label: "An affiliate was approved",
     description: "An application was approved, with their referral code.",
   },
+  "form.submitted": {
+    label: "A form was sent",
+    description:
+      "Someone sent one of your forms, with every answer by its key. Spam never goes out.",
+  },
 } as const;
 export type WebhookEvent = keyof typeof webhookEvents;
 export const webhookEventIds = Object.keys(webhookEvents) as [
@@ -61,6 +66,8 @@ export const webhookLimits = {
   endpoints: 20,
   url: 2_000,
   description: 200,
+  /** Forms one endpoint can be limited to; none means every form. */
+  forms: 50,
 } as const;
 
 /** The headers every delivery carries. */
@@ -68,6 +75,8 @@ export const webhookHeaders = {
   signature: "X-Webhook-Signature",
   id: "X-Webhook-Id",
   event: "X-Webhook-Event",
+  /** `form.submitted` only: the submission, for de-duplicating. */
+  submission: "X-Form-Submission-Id",
 } as const;
 
 /**
@@ -88,10 +97,17 @@ export const webhookEventListSchema = z
   .max(webhookEventIds.length)
   .transform((events) => [...new Set(events)]);
 
+/** The forms a `form.submitted` endpoint hears; empty means every form. */
+export const webhookFormListSchema = z
+  .array(z.string().min(1).max(100))
+  .max(webhookLimits.forms)
+  .transform((ids) => [...new Set(ids)]);
+
 export const webhookEndpointCreateSchema = z.object({
   url: webhookUrlSchema,
   description: z.string().trim().max(webhookLimits.description).default(""),
   events: webhookEventListSchema,
+  formIds: webhookFormListSchema.default([]),
 });
 export type WebhookEndpointCreate = z.input<typeof webhookEndpointCreateSchema>;
 
@@ -100,6 +116,7 @@ export const webhookEndpointUpdateSchema = z
     url: webhookUrlSchema.optional(),
     description: z.string().trim().max(webhookLimits.description).optional(),
     events: webhookEventListSchema.optional(),
+    formIds: webhookFormListSchema.optional(),
     enabled: z.boolean().optional(),
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), {
@@ -119,6 +136,8 @@ export const webhookEndpointSchema = z.object({
   url: z.string(),
   description: z.string(),
   events: z.array(z.enum(webhookEventIds)),
+  /** For `form.submitted`: the forms it hears; empty means every form. */
+  formIds: z.array(z.string()),
   enabled: z.boolean(),
   /** Set when the server turned it off after deliveries kept failing. */
   disabledReason: z.string().nullable(),

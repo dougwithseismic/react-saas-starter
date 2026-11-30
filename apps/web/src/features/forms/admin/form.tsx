@@ -1,5 +1,5 @@
 /*
- * A form's page (PRD 73): Build, Settings, Submissions and Results under one
+ * A form's page (PRD 73): Build, Settings, Connect, Submissions and Results under one
  * header that names the form, says whether every change is saved, and
  * publishes the draft. Edits save themselves; visitors keep the published
  * version until Publish. ⌘Z and ⇧⌘Z undo and redo while building.
@@ -55,6 +55,7 @@ import { formOptions } from "../api";
 import { type FormTab, formTabs } from "../search";
 import { useFormActions } from "./actions";
 import { Builder, type Selection } from "./builder";
+import { ConnectTab } from "./connect";
 import { draftProblems } from "./draft";
 import { DeleteFormDialog, FormStatusBadge } from "./list";
 import { FormResults } from "./results";
@@ -65,6 +66,7 @@ import { Submissions } from "./submissions";
 const tabLabels: Record<FormTab, string> = {
   build: "Build",
   settings: "Settings",
+  connect: "Connect",
   submissions: "Submissions",
   results: "Results",
 };
@@ -295,7 +297,8 @@ function FormEditor({ form }: { form: FormDetail }) {
               key={item}
               to="/admin/forms/$formId"
               params={{ formId: form.id }}
-              search={item === "build" ? {} : { tab: item }}
+              search={{ tab: item === "build" ? undefined : item }}
+              activeOptions={{ explicitUndefined: true }}
               aria-current={tab === item ? "page" : undefined}
               className={tabTriggerClass}
             >
@@ -433,7 +436,8 @@ function FormEditor({ form }: { form: FormDetail }) {
             key={item}
             to="/admin/forms/$formId"
             params={{ formId: form.id }}
-            search={item === "build" ? {} : { tab: item }}
+            search={{ tab: item === "build" ? undefined : item }}
+            activeOptions={{ explicitUndefined: true }}
             aria-current={tab === item ? "page" : undefined}
             className={cn(tabTriggerClass, "flex-none")}
           >
@@ -461,6 +465,7 @@ function FormEditor({ form }: { form: FormDetail }) {
           saveError={error}
         />
       )}
+      {tab === "connect" && <ConnectTab form={form} />}
       {tab === "submissions" && <Submissions form={form} />}
       {tab === "results" && <FormResults form={form} definition={draft} />}
       <DeleteFormDialog

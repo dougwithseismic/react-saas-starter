@@ -745,6 +745,8 @@ export const submissionContextSchema = z.object({
   editedBy: z
     .object({ id: z.string(), name: z.string(), at: z.string() })
     .nullish(),
+  // When an admin restored it from Spam and it was sent on (once).
+  restoredAt: z.string().nullish(),
 });
 export type SubmissionContext = z.infer<typeof submissionContextSchema>;
 

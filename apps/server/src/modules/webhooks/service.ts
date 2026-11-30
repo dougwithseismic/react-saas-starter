@@ -112,6 +112,19 @@ const prefixed = (prefix: string) =>
 const notFound = () =>
   new HTTPException(404, { message: "That webhook doesn't exist" });
 
+/** Endpoints for every form, or for this one (PRD 74). */
+const hearsForm = (formId: string) =>
+  sql`(cardinality(${endpoints.formIds}) = 0 or ${endpoints.formIds} @> array[${formId}]::text[])`;
+const hearsForms = sql`${endpoints.events} @> array['form.submitted']::text[]`;
+
+/** A form's submission id, so a receiver can drop a repeat. */
+function submissionHeader(payload: WebhookPayload): Record<string, string> {
+  const submission = payload.data.submission as { id?: unknown } | undefined;
+  return payload.type === "form.submitted" && typeof submission?.id === "string"
+    ? { [webhookHeaders.submission]: submission.id }
+    : {};
+}
+
 /** The people and records each event carries, as documented. */
 export type SignedUpUser = {
   id: string;
@@ -145,6 +158,21 @@ export type ReceivedEnquiry = {
   page: string | null;
   createdAt: Date;
 };
+/** A form's submission, as `form.submitted` carries it (see the handbook). */
+export type SubmittedForm = {
+  form: { id: string; name: string; slug: string };
+  submission: {
+    id: string;
+    answers: Record<string, unknown>;
+    fields: { key: string; label: string; type: string; value: string }[];
+    context: Record<string, unknown>;
+    createdAt: Date;
+  };
+};
+const formData = ({ form, submission }: SubmittedForm) => ({
+  form,
+  submission: { ...submission, createdAt: submission.createdAt.toISOString() },
+});
 export type ApprovedAffiliate = {
   id: string;
   userId: string | null;
@@ -179,7 +207,11 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     runner: Runner,
     type: WebhookEvent | typeof webhookTestEvent,
     data: Record<string, unknown>,
-    { key, endpointId }: { key?: string; endpointId?: string } = {},
+    {
+      key,
+      endpointId,
+      formId,
+    }: { key?: string; endpointId?: string; formId?: string } = {},
   ): Promise<{ eventId: string | null; queued: number }> {
     const targets = await runner
       .select({ id: endpoints.id })
@@ -190,6 +222,8 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
           : and(
               eq(endpoints.enabled, true),
               sql`${endpoints.events} @> array[${type}]::text[]`,
+              // A form's event goes to endpoints for every form or this one.
+              formId ? hearsForm(formId) : undefined,
             ),
       );
     // An event with a key is stored either way, so "first" stays first
@@ -249,10 +283,11 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     type: WebhookEvent,
     data: Record<string, unknown>,
     key?: string,
+    formId?: string,
   ) {
     try {
       const { queued } = await db.transaction((tx) =>
-        queue(tx, type, data, { key }),
+        queue(tx, type, data, { key, formId }),
       );
       if (queued) kick();
       return queued;
@@ -298,6 +333,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
       url: full ? row.url : maskWebhookUrl(row.url),
       description: row.description,
       events: row.events as WebhookEvent[],
+      formIds: row.formIds,
       enabled: row.enabled,
       disabledReason: row.disabledReason,
       secretHint: `whsec_…${row.secret.slice(-4)}`,
@@ -399,6 +435,31 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     });
   }
 
+  /** Queues one event for one endpoint and sends it in this request. */
+  async function sendNow(
+    id: string,
+    type: WebhookEvent | typeof webhookTestEvent,
+    data: Record<string, unknown>,
+  ) {
+    await cooldown(id);
+    const { eventId } = await db.transaction((tx) =>
+      queue(tx, type, data, { endpointId: id }),
+    );
+    const [row] = eventId
+      ? await db
+          .select()
+          .from(deliveries)
+          .where(
+            and(eq(deliveries.eventId, eventId), eq(deliveries.endpointId, id)),
+          )
+      : [];
+    if (!row) throw notFound();
+    const claim = await claimOne(row.id, id);
+    // Only tests and samples are sent this way: tried once, even while off.
+    await attempt(claim.row, claim.token, false, true);
+    return deliveryDto(row.id);
+  }
+
   async function deliveryDtos(rows: DeliveryRow[]): Promise<WebhookDelivery[]> {
     if (!rows.length) return [];
     const ids = rows.map((row) => row.id);
@@ -471,7 +532,12 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
    * towards the retry budget and moves the schedule on; a manual one (a
    * redelivery) only records what happened.
    */
-  async function attempt(row: DeliveryRow, token: string, manual: boolean) {
+  async function attempt(
+    row: DeliveryRow,
+    token: string,
+    manual: boolean,
+    oneOff = false,
+  ) {
     const held = and(
       eq(deliveries.id, row.id),
       eq(deliveries.claimToken, token),
@@ -484,7 +550,8 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
       .where(eq(endpoints.id, row.endpointId));
     if (!found) return;
     const { endpoint, event } = found;
-    const test = event.type === webhookTestEvent;
+    // A test, or a form's sample: sent even while the endpoint is off.
+    const test = oneOff || event.type === webhookTestEvent;
     if (!manual && !test && !endpoint.enabled) {
       await db
         .update(deliveries)
@@ -510,6 +577,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         ),
         [webhookHeaders.id]: event.id,
         [webhookHeaders.event]: event.type,
+        ...submissionHeader(event.payload as WebhookPayload),
         "user-agent": userAgent,
       },
       policy,
@@ -733,6 +801,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
           url: input.url,
           description: input.description,
           events: input.events,
+          formIds: input.formIds,
           secret: newSecret(),
           createdBy: userId,
           createdAt: at,
@@ -756,6 +825,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
             ? {}
             : { description: input.description }),
           ...(input.events === undefined ? {} : { events: input.events }),
+          ...(input.formIds === undefined ? {} : { formIds: input.formIds }),
           ...(input.enabled === undefined
             ? {}
             : input.enabled
@@ -793,34 +863,92 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     /** Sends a sample event to one endpoint now, once, and logs it. */
     async test(id: string) {
       const endpoint = await findEndpoint(id);
-      await cooldown(id);
-      const { eventId } = await db.transaction((tx) =>
-        queue(
-          tx,
-          webhookTestEvent,
-          {
-            message:
-              "A test from Admin → Integrations. Check the X-Webhook-Signature header with this endpoint's secret.",
-            endpoint: { id: endpoint.id, description: endpoint.description },
-          },
-          { endpointId: id },
-        ),
+      return sendNow(id, webhookTestEvent, {
+        message:
+          "A test from Admin → Integrations. Check the X-Webhook-Signature header with this endpoint's secret.",
+        endpoint: { id: endpoint.id, description: endpoint.description },
+      });
+    },
+
+    /**
+     * A form's sample `form.submitted` (PRD 74), marked `test: true`, so a
+     * Zapier or Make trigger can learn the fields before anyone fills it in.
+     */
+    async sampleForm(id: string, submitted: SubmittedForm) {
+      await findEndpoint(id);
+      return sendNow(id, "form.submitted", {
+        ...formData(submitted),
+        test: true,
+      });
+    },
+
+    /** Forms' listener (PRD 74): once per submission; spam never comes here. */
+    formSubmitted(submitted: SubmittedForm) {
+      return emit(
+        "form.submitted",
+        { ...formData(submitted), test: false },
+        `form.submitted:${submitted.submission.id}`,
+        submitted.form.id,
       );
-      const [row] = eventId
-        ? await db
-            .select()
-            .from(deliveries)
-            .where(
-              and(
-                eq(deliveries.eventId, eventId),
-                eq(deliveries.endpointId, id),
-              ),
-            )
-        : [];
-      if (!row) throw notFound();
-      const claim = await claimOne(row.id, id);
-      await attempt(claim.row, claim.token, false);
-      return deliveryDto(row.id);
+    },
+
+    /**
+     * A deleted form leaves the endpoints scoped to it. One that heard other
+     * forms too drops it; one that heard only it is turned off with the
+     * reason, since an empty list would mean every form.
+     */
+    async formRemoved(formId: string) {
+      const scoped = sql`${endpoints.formIds} @> array[${formId}]::text[]`;
+      await db.transaction(async (tx) => {
+        await tx
+          .update(endpoints)
+          .set({
+            formIds: sql`array_remove(${endpoints.formIds}, ${formId})`,
+            updatedAt: now(),
+          })
+          .where(and(scoped, sql`cardinality(${endpoints.formIds}) > 1`));
+        await tx
+          .update(endpoints)
+          .set({
+            enabled: false,
+            disabledReason: "Its form was deleted",
+            updatedAt: now(),
+          })
+          .where(and(scoped, sql`cardinality(${endpoints.formIds}) = 1`));
+      });
+    },
+
+    /** The endpoints that hear a form: its own, and any for every form. */
+    async forForm(formId: string, { full = true }: { full?: boolean } = {}) {
+      const rows = await db
+        .select()
+        .from(endpoints)
+        .where(and(hearsForms, hearsForm(formId)))
+        .orderBy(asc(endpoints.createdAt), asc(endpoints.id));
+      const last = await lastDeliveries(rows.map((row) => row.id));
+      return rows.map((row) => endpointDto(row, last.get(row.id), full));
+    },
+
+    /** Where one submission's `form.submitted` went, endpoint by endpoint. */
+    async forSubmission(submissionId: string) {
+      return db
+        .select({
+          id: deliveries.id,
+          endpointId: deliveries.endpointId,
+          status: deliveries.status,
+          attempts: deliveries.attempts,
+          lastStatusCode: deliveries.lastStatusCode,
+          lastError: deliveries.lastError,
+          deliveredAt: deliveries.deliveredAt,
+          createdAt: deliveries.createdAt,
+          url: endpoints.url,
+          description: endpoints.description,
+        })
+        .from(deliveries)
+        .innerJoin(events, eq(events.id, deliveries.eventId))
+        .innerJoin(endpoints, eq(endpoints.id, deliveries.endpointId))
+        .where(eq(events.key, `form.submitted:${submissionId}`))
+        .orderBy(asc(deliveries.createdAt));
     },
 
     /** The endpoint's latest deliveries, each with every attempt. */

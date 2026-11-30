@@ -16,6 +16,7 @@ import { createAttribution } from "./modules/analytics/attribution.js";
 import { windowDays } from "./modules/analytics/metrics.js";
 import { createSpeed } from "./modules/analytics/speed.js";
 import { createEventStore } from "./modules/analytics/store.js";
+import { createAudience } from "./modules/audience/service.js";
 import { auditBillingHooks } from "./modules/audit/billing.js";
 import { createAudit } from "./modules/audit/service.js";
 import { createAuth } from "./modules/auth/auth.js";
@@ -29,6 +30,7 @@ import { createBilling } from "./modules/billing/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
+import { createDestinations } from "./modules/forms/destinations.js";
 import { mediaStorageStatus } from "./modules/media/storage.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
@@ -52,6 +54,15 @@ const alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger });
 const webhooks = createWebhooks(db, {
   logger,
   allowLocal: localWebhooksAllowed(env),
+});
+const audience = createAudience(db, env, { logger });
+// Where each form answer goes (PRD 74); retried below.
+const destinations = createDestinations(db, env, {
+  webhooks,
+  audience,
+  alerts,
+  logger,
+  policy: { allowLocal: localWebhooksAllowed(env) },
 });
 const affiliates = createAffiliates(db, env, {
   analytics,
@@ -93,10 +104,12 @@ const app = createApp(
   affiliates,
   experiments,
   events,
-  undefined,
+  audience,
   attribution,
   alerts,
   webhooks,
+  undefined,
+  destinations,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -284,6 +297,10 @@ alertDelivery.unref();
 // hourly runs it once a day on one replica.
 const webhookDelivery = setInterval(() => webhooks.kick(), 30 * 1000);
 webhookDelivery.unref();
+// Form destinations: new answers go out at once; this sends retries as they
+// fall due, and anything a restart interrupted.
+const formDelivery = setInterval(() => void destinations.kick(), 60 * 1000);
+formDelivery.unref();
 async function pruneWebhooks() {
   try {
     await webhooks.prune();
@@ -337,6 +354,7 @@ async function shutdown() {
   clearInterval(seatSweeps);
   clearInterval(alertDelivery);
   clearInterval(webhookDelivery);
+  clearInterval(formDelivery);
   clearInterval(webhookPruning);
   clearInterval(readyTests);
   clearInterval(slowPages);

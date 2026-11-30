@@ -47,4 +47,41 @@ newsletter signup when they ticked the box. Agents can read submissions and draf
 
 ## Implementation Notes
 
-(after shipping)
+Built (2026-11-30):
+
+- **Connect tab** (`apps/web/src/features/forms/admin/connect.tsx`): starters when empty, an Add
+  menu, a dialog per kind with merge-tag chips that insert at the cursor, setup warnings before
+  adding a step that would only be skipped (no Loops key, no reply template, no alerts channel),
+  Send a test on every row, a switch, edit and remove. Webhooks show their scope ("This form only"
+  or "Every form"), the last delivery, Send a sample and a link to their log in Integrations. The
+  signing secret stays on screen until "I've copied it".
+- **Destinations** (`form_destinations`, `form_deliveries`, migration `0045_form-destinations`):
+  email (admins at send time and/or addresses, reply-to the submitter), Slack (alerts channel or
+  the form's own; the URL is returned only as a hint), auto-reply (one per address per form per
+  hour; a test goes to the admin) and newsletter (a consent checkbox; source `form:<slug>`). A
+  leased outbox worker sends them: 5 tries over about 2.5 hours, then failed; `skipped` carries a
+  readable reason.
+- **Webhooks**: `form.submitted` on PRD 67's outbox, endpoints scoped by `form_ids` (empty means
+  every form), key `form.submitted:<submissionId>`, header `X-Form-Submission-Id`, `data.test`
+  false (true on a sample). Integrations' endpoint form gained "Which forms".
+- **Sent to** in the inbox drawer: each destination and webhook with its status, reason, tries and
+  time; Retry for failures; polls while sending.
+- **Spam restore** fires once (claimed through `context.restoredAt`); hand-added answers never
+  fire; spam never fires.
+- **Agent tools** `list_forms`, `get_form`, `list_form_submissions`, `draft_form` (a writing
+  tool: off by default, approval mode shows the form before it exists; never publishes).
+- Viewers see Connect read-only with webhook addresses masked. Every write is audited
+  (`form.destination_*`, `form.delivery_retried`, `webhook.*`).
+- Docs: public `connect-forms` (recipes for Google Sheets, HubSpot and your own server), forms,
+  email and agents pages; handbook forms, webhooks and agent tools.
+- Shared fix: dialogs now scroll inside the viewport (`packages/ui` `DialogContent`), which the
+  taller webhook form exposed on phones.
+
+Decisions made while building:
+
+- Google Sheets goes through Zapier or Make, not an Apps Script web app: Apps Script answers a POST
+  with a redirect, and webhooks never follow redirects (an SSRF rule).
+- Restoring a spam answer that an admin flagged by hand sends nothing, since it went out when it
+  arrived; only answers the spam check caught go out on restore.
+
+Production: (after deploy)

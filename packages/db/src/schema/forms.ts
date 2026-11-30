@@ -1,10 +1,12 @@
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
   timestamp,
+  unique,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
@@ -66,5 +68,66 @@ export const formSubmissions = pgTable(
     index("form_submissions_form_idx").on(t.formId, t.createdAt),
     index("form_submissions_status_idx").on(t.formId, t.status),
     index("form_submissions_email_idx").on(t.email),
+  ],
+);
+
+// Destinations (PRD 74): email, Slack, an auto-reply or the newsletter, per
+// form. `config` is formDestinationConfigSchema in @repo/contracts; a Slack
+// address in it is never returned whole. The last send or test is kept for
+// the Connect tab. Webhooks are webhook_endpoints limited to the form.
+export const formDestinations = pgTable(
+  "form_destinations",
+  {
+    id: text("id").primaryKey(),
+    formId: text("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    config: jsonb("config").$type<Json>().notNull(),
+    // sent, failed or skipped.
+    lastStatus: text("last_status"),
+    lastError: text("last_error"),
+    lastAt: at("last_at"),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("form_destinations_form_idx").on(t.formId)],
+);
+
+// One submission to one destination: queued when the answer arrives (or is
+// restored from Spam), sent by the worker, retried with backoff. Unique, so
+// an answer goes to a destination once.
+export const formDeliveries = pgTable(
+  "form_deliveries",
+  {
+    id: text("id").primaryKey(),
+    destinationId: text("destination_id")
+      .notNull()
+      .references(() => formDestinations.id, { onDelete: "cascade" }),
+    submissionId: text("submission_id")
+      .notNull()
+      .references(() => formSubmissions.id, { onDelete: "cascade" }),
+    // pending, sent, failed (gave up) or skipped (nothing to send).
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: at("next_attempt_at").defaultNow(),
+    lastError: text("last_error"),
+    sentAt: at("sent_at"),
+    // The worker holding it, until the lease runs out.
+    claimToken: text("claim_token"),
+    leaseUntil: at("lease_until"),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("form_deliveries_destination_submission_unique").on(
+      t.destinationId,
+      t.submissionId,
+    ),
+    index("form_deliveries_due_idx").on(t.status, t.nextAttemptAt),
+    index("form_deliveries_submission_idx").on(t.submissionId),
   ],
 );

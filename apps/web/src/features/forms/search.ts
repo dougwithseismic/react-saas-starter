@@ -3,6 +3,7 @@ import { z } from "zod";
 export const formTabs = [
   "build",
   "settings",
+  "connect",
   "submissions",
   "results",
 ] as const;

@@ -2,8 +2,8 @@
  * A form's inbox (PRD 73): answers newest first, one column per question,
  * filtered by Inbox, Starred, New, Archived and Spam, searched across every
  * answer, and worked from the keyboard: j and k move, x picks, s stars, e
- * archives, u marks unread. The drawer shows every answer and where the
- * visitor came from.
+ * archives, u marks unread. The drawer shows every answer, where it was
+ * sent (PRD 74) and where the visitor came from.
  */
 import {
   type FormDetail,
@@ -83,6 +83,7 @@ import {
   submissionRanges,
 } from "../search";
 import { AnswerEditor, editableAnswers } from "./answer-editor";
+import { SentTo } from "./sent-to";
 
 const filterLabels: Record<SubmissionFilter, string> = {
   inbox: "Inbox",
@@ -437,6 +438,7 @@ function Detail({
               )}
             </div>
           )}
+          {!editing && <SentTo formId={form.id} submission={submission} />}
           <h3 className="border-border border-t px-2.5 pt-3 pb-1 font-[550] text-foreground">
             Where they came from
           </h3>

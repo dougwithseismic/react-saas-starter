@@ -2,7 +2,7 @@
 title: Forms
 summary: Build forms with steps and show/hide rules in Admin, drop them on any page, and work every answer in an inbox with the page, campaign and first visit it came from.
 section: Your site
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 Admin → Forms builds the forms your site needs: contact, lead capture, demo requests, job applications, feedback, RSVPs. Forms can have several steps and rules that show or hide questions. You don't need a form tool, and answers stay in your own database.
@@ -31,12 +31,16 @@ In the page editor, open **Insert** and add a **Form** block, then choose your f
 
 **Spam protection is always on.** A field only bots can see, a check that the form wasn't sent faster than a person could, and a daily cap per form. Add Cloudflare Turnstile keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) on the server for an invisible human check as well. Suspect answers are kept under **Spam**, never deleted, so you can restore a real one.
 
+## Send answers on
+
+The form's **Connect** tab emails each answer to the team, posts it to Slack, replies to the sender, adds people who ticked your consent box to the newsletter, or sends it to Zapier, Make, Google Sheets, HubSpot or your own server with a signed webhook. See [Connect forms](/docs/connect-forms).
+
 ## Work the inbox
 
 The Submissions tab lists answers newest first. New ones are bold.
 
 - Filter by Inbox, Starred, New, Archived or Spam, choose a date range, and search across the answers.
-- Open one to see every answer and where they came from. It's marked read when you open it.
+- Open one to see every answer, where they came from, and where it was sent (with a retry for anything that failed). It's marked read when you open it.
 - Select several to mark them read, star, archive, file as spam or delete.
 - Choose **Add** to file a lead from a call or an email yourself, and **Edit answers** on an open one to fix a typo or fill in what you learned later. Every question is there and none is required, but what you type must be valid (a real email, a number in range). Answers you add say who added them and aren't counted in Results.
 - Use the keyboard: `j` and `k` to move, `s` to star, `e` to archive and move on, `u` for unread, `/` to search.

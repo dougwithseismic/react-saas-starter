@@ -119,6 +119,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "import_page",
     "list_media",
     "set_media_alt",
+    "list_forms",
+    "get_form",
+    "list_form_submissions",
+    "draft_form",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -129,6 +133,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "decide_affiliate_application",
     "draft_answer",
     "draft_article",
+    "draft_form",
     "import_page",
     "propose_page_edit",
     "propose_section_test",

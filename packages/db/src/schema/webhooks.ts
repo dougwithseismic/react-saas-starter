@@ -20,6 +20,8 @@ export const webhookEndpoints = pgTable("webhook_endpoints", {
   url: text("url").notNull(),
   description: text("description").default("").notNull(),
   events: text("events").array().default([]).notNull(),
+  // For form.submitted: the forms it hears (PRD 74); empty means every form.
+  formIds: text("form_ids").array().default([]).notNull(),
   secret: text("secret").notNull(),
   enabled: boolean("enabled").default(true).notNull(),
   // Why the server turned it off (deliveries kept failing), or null.
