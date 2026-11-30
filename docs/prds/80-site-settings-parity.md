@@ -23,16 +23,19 @@ inventory found.
 
 ## Parts
 
-The PRD ships in three parts, each live on its own:
+The PRD ships in four parts, each live on its own:
 
 - **Part A: moving a site over.** Custom code (site-wide head and body end, plus each page's own
   head code) and a redirects manager (add, edit, wildcards, 301 or 302, CSV import, hit counts).
   These are what a team needs to switch from Framer or Webflow without losing its old addresses
   or its analytics and chat tags.
-- **Part B: page settings.** Per-page social image (from the media library), noindex and
-  include-in-search toggles, favicon and app icon, password-protected pages.
-- **Part C: the rest.** Cookie consent, custom response headers and fixed-path files, site search
-  (a Search block and ⌘K), and page folders and templates in the pages panel.
+- **Part B: page settings.** Per-page share image (from the media library) and "Show in search
+  engines", and the site's favicon and app icon.
+- **Part C: gates.** Password-protected pages and the cookie consent banner: both hold content
+  back until the visitor does something, and both need a cookie the server reads.
+- **Part D: the rest.** Custom response headers and fixed-path files, site search (a Search block
+  and ⌘K, with each page's include-in-search toggle), and page folders and templates in the
+  pages panel.
 
 ### Part A, locked
 
@@ -114,3 +117,33 @@ import controls.
 **Open (parts B and C)**: per-page social image, noindex and search toggles, favicon and app
 icon, password-protected pages; cookie consent, response headers, fixed-path files, site search,
 page folders and templates.
+
+### Part B: page settings and icons (built 2026-11-30)
+
+Branch `autopilot/80b-page-settings`, migration `0047_page-settings`: `pages.share_image`,
+`pages.noindex`, `site_settings.favicon`, `site_settings.app_icon`.
+
+- Editor: "Search and sharing" in the page's settings (`features/editor/page-settings.tsx`, with
+  "Custom code" moved there and one `usePageSave` hook): a share image (typed, or from the media
+  library's picker, which uploads too), shown as a 1200×630 thumbnail with Remove, and a "Show in
+  search engines" switch that flips at once and rolls back on failure. Publish waits for both.
+- Both are drafts copied into `published` on publish. `/api/pages` sends `page.shareImage` and
+  `page.noindex` only when set, from the page itself, so a translation shares them (`pageSeo`).
+- Head: the page's image wins over the site's, then the generated card. Noindex adds the robots
+  meta and drops canonical and hreflang. `SeoEntry.noindex` keeps the page and its translations
+  out of `sitemap.xml`, `llms.txt` and `llms-full.txt` (`listed`), while share cards and redirect
+  checks still see the page (`collect`, `pathsOf`).
+- Icons: an Icons card in Site settings (favicon, app icon, each with a preview square and
+  Choose from library). The renderer adds `<link rel="icon">` and `<link rel="apple-touch-icon">`
+  to every HTML response it composes, site pages and the app shell alike, so the admin and app
+  get them too. They're optional in the settings input: a save without them leaves them alone.
+- Media: page share images and both icons count as uses in "Used on" and the delete guard.
+
+Decisions:
+- The include-in-site-search toggle moves to part D, with the search it controls.
+- Password-protected pages move to part C with consent: both need a server-read cookie and a
+  gate in the renderer, worth designing once.
+- The icon is used as given (no resizing to 32/180 px or `.ico` generation); the hints ask for a
+  square PNG or SVG and a 180×180 PNG.
+
+Open: parts C and D.

@@ -205,7 +205,12 @@ export function createApp(
     templateUrl: env.WEB_TEMPLATE_URL,
     entry: env.WEB_SSR_ENTRY,
     logger,
-    siteCode: () => siteSettings.current().then((saved) => saved.code),
+    site: () =>
+      siteSettings.current().then((saved) => ({
+        ...saved.code,
+        favicon: saved.favicon,
+        appIcon: saved.appIcon,
+      })),
     // Signed out on purpose: a rendered page never holds anyone's data.
     fetchApi: (path) =>
       Promise.resolve(

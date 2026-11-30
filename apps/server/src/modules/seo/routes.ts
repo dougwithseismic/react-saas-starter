@@ -5,6 +5,7 @@ import type { Logger } from "../../lib/logger.js";
 import {
   collect,
   defaultIdentity,
+  listed,
   llmsFullTxt,
   llmsTxt,
   robotsTxt,
@@ -86,21 +87,21 @@ export function seoRoutes(deps: Deps) {
   );
   app.get("/sitemap.xml", async (c) =>
     c.body(
-      sitemapXml(deps.origin, await collect(deps.sources)),
+      sitemapXml(deps.origin, await listed(deps.sources)),
       200,
       text("application/xml"),
     ),
   );
   app.get("/llms.txt", async (c) =>
     c.body(
-      llmsTxt(deps.origin, await identity(), await collect(deps.sources)),
+      llmsTxt(deps.origin, await identity(), await listed(deps.sources)),
       200,
       text("text/plain"),
     ),
   );
   app.get("/llms-full.txt", async (c) =>
     c.body(
-      llmsFullTxt(deps.origin, await identity(), await collect(deps.sources)),
+      llmsFullTxt(deps.origin, await identity(), await listed(deps.sources)),
       200,
       text("text/plain"),
     ),

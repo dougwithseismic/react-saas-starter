@@ -36,11 +36,78 @@ const fields = [
   "name",
   "summary",
   "shareImage",
+  "favicon",
+  "appIcon",
   "robots",
   "googleVerification",
 ] as const;
-const pick = (settings: SiteSettings): SiteSettingsInput =>
+type Draft = Required<SiteSettingsInput>;
+const pick = (settings: SiteSettings): Draft =>
   Object.fromEntries(fields.map((key) => [key, settings[key]])) as never;
+
+/** An image's address, typed or chosen from the media library. */
+function ImageField({
+  label,
+  hint,
+  value,
+  error,
+  onChange,
+  preview,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  error: string | null;
+  onChange: (value: string) => void;
+  /** A small square of the chosen image, beside the field. */
+  preview?: boolean;
+}) {
+  const id = useId();
+  const [picking, setPicking] = useState(false);
+  const [broken, setBroken] = useState<string | null>(null);
+  const shown = !error && value.trim();
+  return (
+    <Field
+      label={label}
+      htmlFor={id}
+      optional
+      hint={hint}
+      error={error}
+      labelAction={
+        <Button size="sm" variant="ghost" onClick={() => setPicking(true)}>
+          <Images />
+          Choose from library
+        </Button>
+      }
+    >
+      <span className="flex items-center gap-2.5">
+        {preview && (
+          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md border border-(--fr-card-border) bg-muted">
+            {shown && broken !== shown && (
+              <img
+                src={shown}
+                alt=""
+                onError={() => setBroken(shown)}
+                className="size-full object-contain"
+              />
+            )}
+          </span>
+        )}
+        <Input
+          id={id}
+          value={value}
+          placeholder="https://… or /icon.png"
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </span>
+      <MediaPicker
+        open={picking}
+        onOpenChange={setPicking}
+        onPick={(asset) => onChange(asset.url)}
+      />
+    </Field>
+  );
+}
 
 /** A link preview as chat apps draw one, updated as you type. */
 function SharePreview({
@@ -120,9 +187,8 @@ function SharePreview({
 function SettingsForm({ saved }: { saved: SiteSettings }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() => pick(saved));
-  const ids = { name: useId(), summary: useId(), image: useId() };
+  const ids = { name: useId(), summary: useId() };
   const searchIds = { token: useId(), robots: useId() };
-  const [picking, setPicking] = useState(false);
   const set = (key: keyof SiteSettingsInput) => (value: string) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const parsed = siteSettingsInputSchema.safeParse(draft);
@@ -197,30 +263,35 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
           description={draft.summary.trim() || saved.defaults.summary}
           image={issue("shareImage") ? "" : draft.shareImage.trim()}
         />
-        <Field
+        <ImageField
           label="Share image"
-          htmlFor={ids.image}
-          optional
-          hint="Empty draws a card for each page from its title and description, as above. Set one to use the same image everywhere; 1200×630 works best."
+          hint="Empty draws a card for each page from its title and description, as above. Set one to use the same image everywhere; 1200×630 works best. A page can set its own in the editor."
+          value={draft.shareImage}
           error={issue("shareImage")}
-          labelAction={
-            <Button size="sm" variant="ghost" onClick={() => setPicking(true)}>
-              <Images />
-              Choose from library
-            </Button>
-          }
-        >
-          <Input
-            id={ids.image}
-            value={draft.shareImage}
-            placeholder="https://… or /share.png"
-            onChange={(event) => set("shareImage")(event.target.value)}
-          />
-        </Field>
-        <MediaPicker
-          open={picking}
-          onOpenChange={setPicking}
-          onPick={(asset) => set("shareImage")(asset.url)}
+          onChange={set("shareImage")}
+        />
+      </SettingsCard>
+
+      <SettingsCard
+        title="Icons"
+        description="The icon in the browser tab and bookmarks, and the one phones show when someone adds your site to their home screen. On your site and in the app."
+        className="gap-5"
+      >
+        <ImageField
+          label="Favicon"
+          hint="A square PNG or SVG, 48×48 or larger."
+          value={draft.favicon}
+          error={issue("favicon")}
+          onChange={set("favicon")}
+          preview
+        />
+        <ImageField
+          label="App icon"
+          hint="A square PNG, 180×180, without transparency: phones round its corners."
+          value={draft.appIcon}
+          error={issue("appIcon")}
+          onChange={set("appIcon")}
+          preview
         />
       </SettingsCard>
 

@@ -1,6 +1,7 @@
 import { Editor, Frame, ROOT_NODE, useEditor } from "@craftjs/core";
 import {
   localisedPath,
+  notFoundSlug,
   type Page,
   pagePath,
   pageSchema,
@@ -78,7 +79,6 @@ import {
   translationsOptions,
   translationsPath,
 } from "../admin/queries";
-import { CodeCount } from "../admin/site-code";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { EditorMedia } from "../media/editor-media";
@@ -102,6 +102,7 @@ import { Breadcrumb, LayersTab } from "./layers";
 import { BreakpointContext } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
 import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
+import { PageCode, PageSharing } from "./page-settings";
 import { resolver } from "./panels";
 import { TranslateWithAgent } from "./translate";
 import {
@@ -369,69 +370,6 @@ function PageDetails({
   );
 }
 
-/**
- * The page's own head code (PRD 80): a pixel or a schema tag for this page
- * only, added on the live site once the page is published.
- */
-function PageCode({ page }: { page: Page }) {
-  const queryClient = useQueryClient();
-  const [code, setCode] = useState(page.headCode);
-  useEffect(() => setCode(page.headCode), [page.headCode]);
-  const update = useMutation({
-    mutationFn: (headCode: string) =>
-      trackSettingsSave(
-        (async () => {
-          const saved = await post(
-            `/api/admin/pages/${encodeURIComponent(page.id)}`,
-            pageSchema,
-            { headCode },
-            "PATCH",
-          );
-          noteDraft(saved);
-          queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
-        })(),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: adminKey });
-    },
-    onError: () => setCode(page.headCode),
-  });
-  return (
-    <PanelSection title="Custom code">
-      <div className="grid gap-2.5 py-1.25 pl-2.5">
-        <span className="flex items-center justify-between gap-2">
-          <label htmlFor="page-head-code" className="text-label">
-            In this page's head
-          </label>
-          <CodeCount value={code} className="text-xs" />
-        </span>
-        <Textarea
-          id="page-head-code"
-          value={code}
-          rows={4}
-          spellCheck={false}
-          placeholder="<script>…</script>"
-          className="font-mono text-[12px] leading-relaxed"
-          onChange={(event) => setCode(event.target.value)}
-          onBlur={(event) => {
-            if (event.target.value !== page.headCode)
-              update.mutate(event.target.value);
-          }}
-        />
-        <p className="text-(--fr-text-muted) leading-[1.5]">
-          Goes live when you publish, on this page only. Code for every page is
-          in{" "}
-          <Link to="/admin/site" hash="custom-code" className="underline">
-            Site settings
-          </Link>
-          .
-        </p>
-        <Feedback error={update.error?.message} />
-      </div>
-    </PanelSection>
-  );
-}
-
 function StylePanel({
   page,
   variant,
@@ -483,6 +421,11 @@ function StylePanel({
       </div>
       {!isPage && <Breadcrumb id={selected.id} />}
       {isPage && !variant && !translation && <PageDetails page={page} />}
+      {isPage &&
+        !variant &&
+        !translation &&
+        !sitePartSlugs.includes(page.slug) &&
+        page.slug !== notFoundSlug && <PageSharing page={page} />}
       {isPage &&
         !variant &&
         !translation &&

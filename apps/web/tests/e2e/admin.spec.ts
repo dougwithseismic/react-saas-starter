@@ -5,6 +5,11 @@ import { starterPageContent } from "@repo/contracts";
 // Authorization, validation and publishing are tested against a database in
 // apps/server.
 const now = "2026-11-20T10:00:00.000Z";
+// A 1×1 PNG, for images the page shows.
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
 const runtimeErrors = new WeakMap<BrowserPage, string[]>();
 test.afterEach(async ({ page }) => {
   expect(runtimeErrors.get(page) ?? []).toEqual([]);
@@ -234,6 +239,91 @@ test("an admin edits a page in place, it saves itself, and publishes", async ({
     "href",
     "/pricing",
   );
+});
+
+test("an admin gives a page its own share image and keeps it out of search engines (PRD 80)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The page's settings are in the wide editor's panel");
+  await signedIn(page, "admin");
+  let draft = {
+    id: "page_1",
+    slug: "pricing",
+    title: "Pricing",
+    description: "",
+    status: "published",
+    hasUnpublishedChanges: false,
+    publishedAt: now,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: starterPageContent("Pricing"),
+    headCode: "",
+    shareImage: "",
+    noindex: false,
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  const saves: unknown[] = [];
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON();
+      saves.push(body);
+      draft = { ...draft, ...body, hasUnpublishedChanges: true };
+    }
+    return route.fulfill({ json: draft });
+  });
+
+  await page.route("https://cdn.example.com/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: pixel }),
+  );
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  const panel = page.getByRole("complementary", { name: "Style" });
+  await expect(
+    panel.getByText("None: links use the site's share image"),
+  ).toBeVisible();
+
+  // An address that can't be shared is refused before it's saved.
+  const image = panel.getByLabel("Share image", { exact: true });
+  await image.fill("http://cdn.example.com/card.png");
+  await image.blur();
+  await expect(panel.getByText(/Use an https:\/\/ address/)).toBeVisible();
+  expect(saves).toEqual([]);
+
+  await image.fill("https://cdn.example.com/card.png");
+  await image.blur();
+  await expect(
+    panel.locator('img[src="https://cdn.example.com/card.png"]'),
+  ).toBeVisible();
+  await expect
+    .poll(() => saves)
+    .toEqual([{ shareImage: "https://cdn.example.com/card.png" }]);
+
+  const listed = panel.getByRole("switch", { name: "Show in search engines" });
+  await expect(listed).toBeChecked();
+  await listed.click();
+  await expect(listed).not.toBeChecked();
+  await expect(panel.getByText(/asked to leave this page out/)).toBeVisible();
+  await expect.poll(() => saves.at(-1)).toEqual({ noindex: true });
+
+  // An address that doesn't load says so.
+  await image.fill("https://cdn.example.com/missing.png");
+  await page.route("https://cdn.example.com/missing.png", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await image.blur();
+  await expect(panel.getByText("This image didn't load.")).toBeVisible();
+
+  // Removing the image goes back to the site's.
+  await panel.getByRole("button", { name: "Remove the share image" }).click();
+  await expect.poll(() => saves.at(-1)).toEqual({ shareImage: "" });
+  await expect(
+    panel.getByText("None: links use the site's share image"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled();
 });
 
 test("the editor stops saving over a page that changed elsewhere and offers to reload", async ({

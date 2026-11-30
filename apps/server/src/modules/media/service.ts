@@ -325,9 +325,12 @@ export function createMedia(db: Database, options: MediaOptions) {
           ...pageColumns,
           content: pages.content,
           published: pages.published,
+          shareImage: pages.shareImage,
         })
         .from(pages)
-        .where(or(has(pages.content), has(pages.published))),
+        .where(
+          or(has(pages.content), has(pages.published), has(pages.shareImage)),
+        ),
       db
         .select({
           ...pageColumns,
@@ -404,9 +407,19 @@ export function createMedia(db: Database, options: MediaOptions) {
           ),
         ),
       db
-        .select({ shareImage: siteSettings.shareImage })
+        .select({
+          shareImage: siteSettings.shareImage,
+          favicon: siteSettings.favicon,
+          appIcon: siteSettings.appIcon,
+        })
         .from(siteSettings)
-        .where(has(siteSettings.shareImage)),
+        .where(
+          or(
+            has(siteSettings.shareImage),
+            has(siteSettings.favicon),
+            has(siteSettings.appIcon),
+          ),
+        ),
       db
         .select({
           id: downloads.id,
@@ -453,7 +466,8 @@ export function createMedia(db: Database, options: MediaOptions) {
           ),
         ),
     ]);
-    for (const row of own) add([row.content, row.published], page(row));
+    for (const row of own)
+      add([row.content, row.published, row.shareImage], page(row));
     for (const row of translated) add([row.content, row.published], page(row));
     for (const row of [...variants, ...rules]) add(row.content, page(row));
     for (const row of edits)
@@ -482,10 +496,10 @@ export function createMedia(db: Database, options: MediaOptions) {
         edit: `/admin/answers/${encodeURIComponent(row.id)}/translations/${encodeURIComponent(row.language)}`,
       });
     for (const row of settings)
-      add(row.shareImage, {
+      add([row.shareImage, row.favicon, row.appIcon], {
         type: "site",
         id: "site",
-        title: "Site settings (share image)",
+        title: "Site settings (share image and icons)",
         path: "/",
         edit: "/admin/site",
       });

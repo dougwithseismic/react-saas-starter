@@ -37,13 +37,23 @@ image.
 | --- | --- | --- |
 | Site name | `og:site_name`, JSON-LD, share cards, the top of `llms.txt` | the home page's title |
 | Summary | `llms.txt`, the site's own share card | the home page's description |
-| Share image | `og:image` and `twitter:image` on every page; a `/path` is made absolute | each page gets its own drawn card |
+| Share image | `og:image` and `twitter:image` on every page without its own; a `/path` is made absolute | each page gets its own drawn card |
+| Favicon and App icon (the Icons card, PRD 80) | `<link rel="icon">` and `<link rel="apple-touch-icon">` (marked `data-site-icon`) in every page the server sends: site pages and the app's shell | no icon tags |
 | Google Search Console | a `google-site-verification` meta tag on every page; a pasted tag is reduced to its token. To verify by DNS instead, see [Running the content roadmap](content-roadmap) | no tag |
 | Extra robots.txt lines | appended after the standard rules | the standard rules only |
 | Country header (the Countries card, PRD 61) | read by the server on experiment assignment and audience rules, never sent to the browser; see [Turn on country targeting](experiments#turn-on-country-targeting) | visitors' countries aren't recorded |
 
 The screen shows a live link preview as you type, and saving clears the rendered pages so the
 change shows at once.
+
+**A page's own share image and search listing (PRD 80).** The editor's page settings have a
+"Search and sharing" section: a share image (typed, or from the media library) that wins over
+the site's, and "Show in search engines". Off adds `<meta name="robots" content="noindex">`,
+drops the canonical and hreflang links, and leaves the page and its translations out of
+`sitemap.xml`, `llms.txt` and `llms-full.txt`; the page still answers at its address, keeps its
+share card, and still counts as a page for redirects. Both are drafts (`pages.share_image`,
+`pages.noindex`) copied into `published` on publish, so they go live with the page, and the
+public payload carries them only when set. Translations share their page's.
 
 **Redirects for renamed pages.** Changing a published page's address records its old address in
 `page_redirects`, and the old address then answers `301` to the new one, keeping the query string,
@@ -178,6 +188,13 @@ the styles and the dehydrated query cache.
   languages from Site settings). Moving from a page that ran it to one of the app's screens
   (`isSitePath` false) loads that screen afresh (`leaveSiteCode`, the root route's `beforeLoad`),
   so it never runs in the app or the admin.
+- The site's icons are added by the renderer too (`iconLinks` in `renderer.ts`, from the `site`
+  option that also carries the code), in both `composePage` and `composeShell`, so the app's
+  screens get them as well. They're plain head tags outside the router's head management, so
+  they stay put as the visitor moves around. A page's noindex reaches the head through
+  `siteHead` (`page.noindex`), and the files through `SeoEntry.noindex`: `listed(sources)` feeds
+  the sitemap and llms files, while `collect` and `pathsOf` (share cards, redirect checks) keep
+  every page.
 - `og.ts` draws share cards in the site's look (#111 ground, the orange mark and button, Tanker
   capitals over Inter): an element tree rendered to SVG by `satori`, then to PNG by
   `@resvg/resvg-js`. Satori can't read woff2, so the server keeps its own Tanker woff in
@@ -282,11 +299,13 @@ compare; links stay the original's addresses.
 - `packages/db/src/schema/pages.ts`: `pageRedirects`, `siteSettings`.
 - `packages/contracts/src/seo.ts`: `siteSettingsInputSchema`, `siteSettingsSchema`,
   `pageRedirectSchema`, `publicSiteSchema` (what `/api/pages` sends the site as `site`).
-- `apps/web/src/features/admin/site-settings.tsx`: the admin screen; `site-redirects.tsx` (the
-  Redirects and Renamed pages cards) and `site-code.tsx` (Custom code).
+- `apps/web/src/features/admin/site-settings.tsx`: the admin screen (with the Icons card);
+  `site-redirects.tsx` (the Redirects and Renamed pages cards) and `site-code.tsx` (Custom code).
+- `apps/web/src/features/editor/page-settings.tsx`: the editor's "Search and sharing" and
+  "Custom code" sections for a page.
 - `packages/contracts/src/redirects.ts`: redirect rules, `parseRedirectCsv`, `matchRedirect`,
   `withQuery`; `site-code.ts`: custom code limits, schemas and `siteCodeMarkers`. `packages/db/src/schema/pages.ts`: `siteRedirects`, the
-  code columns on `site_settings` and `pages.head_code`.
+  code and icon columns on `site_settings`, and `pages.head_code`, `share_image` and `noindex`.
 - `apps/server/src/modules/seo/redirects.ts`, `redirect-routes.ts`; `apps/web/src/features/site/code.ts`.
 - `deploy/Caddyfile`, `deploy/server.Dockerfile` (builds and copies `apps/web/dist-ssr`).
 - Public docs: `docs/public/`, `packages/contracts/src/docs.ts`,

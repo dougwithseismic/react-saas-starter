@@ -149,6 +149,20 @@ test("an admin names the site, previews its link, verifies Search Console and dr
   await page
     .getByLabel(/Google Search Console/)
     .fill('<meta name="google-site-verification" content="tok-1" />');
+  // The tab's icon, shown beside its address (PRD 80).
+  await page.route("**/media/icon/original.png", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+        "base64",
+      ),
+    }),
+  );
+  await page.getByLabel(/Favicon/).fill("/media/icon/original.png");
+  await expect(
+    page.locator('img[src="/media/icon/original.png"]'),
+  ).toBeVisible();
   if (testInfo.project.name === "desktop")
     await page.screenshot({
       path: testInfo.outputPath("site-settings.png"),
@@ -161,6 +175,8 @@ test("an admin names the site, previews its link, verifies Search Console and dr
       name: "Acme",
       summary: "",
       shareImage: "",
+      favicon: "/media/icon/original.png",
+      appIcon: "",
       robots: "",
       googleVerification: "tok-1",
     },

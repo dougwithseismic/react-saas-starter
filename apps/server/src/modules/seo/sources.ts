@@ -93,6 +93,7 @@ export function pagesSource(published: Published): SeoSource {
             lastmod: page.updatedAt,
             text: pageText(page.content),
             alternates,
+            noindex: page.noindex,
           },
           ...(page.translations ?? []).map((copy) => ({
             path: localisedPath(copy.language, page.slug),
@@ -101,6 +102,7 @@ export function pagesSource(published: Published): SeoSource {
             lastmod: copy.updatedAt,
             text: pageText(copy.content),
             alternates,
+            noindex: page.noindex,
           })),
         ];
       });

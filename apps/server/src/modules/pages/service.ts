@@ -53,8 +53,11 @@ type Draft = {
   title: string;
   description: string;
   content: Record<string, unknown>;
-  // Pages only (PRD 80); a translation shares its page's head code.
+  // Pages only (PRD 80); a translation shares its page's head code, share
+  // image and noindex.
   headCode?: string;
+  shareImage?: string;
+  noindex?: boolean;
   published: Published | null;
   publishedAt: Date | null;
   updatedAt: Date;
@@ -92,6 +95,8 @@ export function publishedCopy(row: Draft, now: Date) {
       description: row.description,
       content: row.content,
       ...(row.headCode ? { headCode: row.headCode } : {}),
+      ...(row.shareImage ? { shareImage: row.shareImage } : {}),
+      ...(row.noindex ? { noindex: true } : {}),
     },
     // Never earlier than the last edit, so the draft reads as published.
     publishedAt: new Date(Math.max(now.getTime(), row.updatedAt.getTime())),
@@ -118,6 +123,8 @@ function detail(row: Row): Page {
     description: row.description,
     content: row.content as PageContent,
     headCode: row.headCode,
+    shareImage: row.shareImage,
+    noindex: row.noindex,
   };
 }
 
@@ -148,6 +155,17 @@ function publicPage(row: Row): PublicPage {
     description: row.published.description,
     content: row.published.content as PageContent,
     publishedAt: row.publishedAt.toISOString(),
+  };
+}
+
+/**
+ * A page's own share image and noindex as published (PRD 80), set only when
+ * it has them. Its translations share them.
+ */
+function pageSeo({ published }: Row) {
+  return {
+    ...(published?.shareImage ? { shareImage: published.shareImage } : {}),
+    ...(published?.noindex ? { noindex: true } : {}),
   };
 }
 
@@ -531,6 +549,7 @@ export function createPages(
             }));
           return {
             ...publicPage(row),
+            ...pageSeo(row),
             updatedAt: (row.publishedAt as Date).toISOString(),
             translations,
             alternates: pageAlternates(
@@ -638,7 +657,7 @@ export function createPages(
       if (language)
         return {
           ...pageCode,
-          page: publicPage(shown),
+          page: { ...publicPage(shown), ...pageSeo(page) },
           header: header ? publicPage(inLanguage(header) ?? header) : null,
           footer: footer ? publicPage(inLanguage(footer) ?? footer) : null,
           experiments: [],
@@ -648,7 +667,7 @@ export function createPages(
       return {
         ...localised,
         ...pageCode,
-        page: publicPage(shown),
+        page: { ...publicPage(shown), ...pageSeo(page) },
         header: header ? publicPage(header) : null,
         footer: footer ? publicPage(footer) : null,
         // Ids only, so the response stays the same for every visitor.

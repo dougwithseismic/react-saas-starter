@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -24,13 +25,20 @@ export const pages = pgTable("pages", {
     title: string;
     description: string;
     content: Record<string, unknown>;
-    // The page's own head code (PRD 80), as published.
+    // The page's own head code, share image and noindex (PRD 80), as
+    // published. Left out when unset.
     headCode?: string;
+    shareImage?: string;
+    noindex?: boolean;
   }>(),
   publishedAt: at("published_at"),
   // Code added to this page's <head> on the live site (PRD 80): the draft,
   // published with the page.
   headCode: text("head_code").default("").notNull(),
+  // The page's own share image and whether search engines may list it
+  // (PRD 80): drafts, published with the page.
+  shareImage: text("share_image").default("").notNull(),
+  noindex: boolean("noindex").default(false).notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
@@ -151,6 +159,10 @@ export const siteSettings = pgTable("site_settings", {
   // <head>, and at the end of <body>. Never on app screens or previews.
   headCode: text("head_code").default("").notNull(),
   bodyEndCode: text("body_end_code").default("").notNull(),
+  // The browser tab's icon and the home-screen icon (PRD 80), on the site
+  // and the app. Empty is none.
+  favicon: text("favicon").default("").notNull(),
+  appIcon: text("app_icon").default("").notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

@@ -50,9 +50,15 @@ type Options = {
   logger?: Pick<Logger, "error" | "warn">;
   load?: typeof fetch;
   now?: () => number;
-  /** The site's custom code (PRD 80), for every rendered public page. */
-  siteCode?: () => Promise<SiteCodeInput>;
+  /**
+   * The site's custom code, for every rendered public page, and its icons,
+   * for every page the server sends (PRD 80).
+   */
+  site?: () => Promise<SiteHtml>;
 };
+
+/** What the site's settings add to the HTML (PRD 80). */
+export type SiteHtml = SiteCodeInput & { favicon?: string; appIcon?: string };
 
 const templateTtl = 10_000;
 const pageTtl = 60_000;
@@ -118,6 +124,17 @@ function withoutDefaultHead(html: string) {
     .replace(/<meta name="description"[^>]*>/, "");
 }
 
+/** The tab and home-screen icons, when the site has them. */
+function iconLinks(site?: SiteHtml) {
+  const links = [
+    ...(site?.favicon ? [{ rel: "icon", href: site.favicon }] : []),
+    ...(site?.appIcon ? [{ rel: "apple-touch-icon", href: site.appIcon }] : []),
+  ];
+  return links.length > 0
+    ? headHtml({ meta: [], links }, "data-site-icon")
+    : "";
+}
+
 /** Custom code between comments, so the browser can find it again. */
 const marked = (name: string, html: string | undefined) =>
   html ? `<!--${name}-->${html}<!--/${name}-->` : "";
@@ -125,7 +142,7 @@ const marked = (name: string, html: string | undefined) =>
 export function composePage(
   template: Template,
   result: RenderResult,
-  code?: SiteCodeInput,
+  code?: SiteHtml,
 ) {
   const links = template.css
     .filter((href) => !template.html.includes(href))
@@ -133,6 +150,7 @@ export function composePage(
     .join("");
   const head =
     headHtml(result.head) +
+    iconLinks(code) +
     links +
     (result.css ? `<style data-layers-ssr>${result.css}</style>` : "") +
     (result.holdMain ? holdStyle : "") +
@@ -169,12 +187,15 @@ export function composePage(
 }
 
 /** The plain app shell, for app paths and as the fallback. */
-export function composeShell(template: Template, noindex: boolean) {
-  return noindex
-    ? template.html.replace(
-        "</head>",
-        '<meta name="robots" content="noindex"></head>',
-      )
+export function composeShell(
+  template: Template,
+  noindex: boolean,
+  site?: SiteHtml,
+) {
+  const head =
+    (noindex ? '<meta name="robots" content="noindex">' : "") + iconLinks(site);
+  return head
+    ? template.html.replace("</head>", () => `${head}</head>`)
     : template.html;
 }
 
@@ -213,6 +234,16 @@ export function createRenderer(options: Options) {
     return template?.value ?? null;
   }
 
+  /** The site's settings, or none when they can't be read. */
+  async function siteHtml() {
+    try {
+      return await options.site?.();
+    } catch (error) {
+      options.logger?.warn({ err: error }, "Couldn't read the site's settings");
+      return undefined;
+    }
+  }
+
   function renderer() {
     if (!renderFn) {
       const entry = options.entry;
@@ -246,7 +277,7 @@ export function createRenderer(options: Options) {
     enabled: Boolean(options.templateUrl),
     async shell(noindex: boolean): Promise<string | null> {
       const value = await readTemplate();
-      return value ? composeShell(value, noindex) : null;
+      return value ? composeShell(value, noindex, await siteHtml()) : null;
     },
     /** A public address as HTML, or null when there is no template. */
     async page(url: string): Promise<RenderedPage | null> {
@@ -254,20 +285,18 @@ export function createRenderer(options: Options) {
       if (!value) return null;
       const hit = cache.get(url);
       if (hit && now() - hit.at < pageTtl) return hit.page;
-      const render = await renderer();
-      if (!render) return { status: 200, html: composeShell(value, false) };
+      const [render, site] = await Promise.all([renderer(), siteHtml()]);
+      if (!render)
+        return { status: 200, html: composeShell(value, false, site) };
       try {
-        const [result, code] = await Promise.all([
-          render({
-            url,
-            origin: options.origin,
-            fetch: (path) => options.fetchApi(path),
-          }),
-          options.siteCode?.(),
-        ]);
+        const result = await render({
+          url,
+          origin: options.origin,
+          fetch: (path) => options.fetchApi(path),
+        });
         const page = {
           status: result.status,
-          html: composePage(value, result, code),
+          html: composePage(value, result, site),
         };
         // Only plain addresses are kept: a search or a calculator's inputs
         // would push the site's pages out.
@@ -279,7 +308,7 @@ export function createRenderer(options: Options) {
         return page;
       } catch (error) {
         options.logger?.error({ err: error, url }, "Server render failed");
-        return { status: 200, html: composeShell(value, false) };
+        return { status: 200, html: composeShell(value, false, site) };
       }
     },
     /** Forget rendered pages (after a publish). */

@@ -92,20 +92,26 @@ const verificationToken = z.preprocess(
       "Paste the token or the whole meta tag Search Console gives you",
     ),
 );
+/** An image's address: a path on this site, an https:// address, or none. */
+export const imageAddressSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (value) =>
+      value === "" ||
+      /^\/(?!\/)\S*$/.test(value) ||
+      /^https:\/\/\S+$/.test(value),
+    "Use an https:// address or a path on this site such as /share.png",
+  );
 export const siteSettingsInputSchema = z.object({
   name: z.string().trim().max(80),
   summary: z.string().trim().max(300),
-  shareImage: z
-    .string()
-    .trim()
-    .max(500)
-    .refine(
-      (value) =>
-        value === "" ||
-        /^\/(?!\/)\S*$/.test(value) ||
-        /^https:\/\/\S+$/.test(value),
-      "Use an https:// address or a path on this site such as /share.png",
-    ),
+  shareImage: imageAddressSchema,
+  // The browser tab's icon and the home-screen icon (PRD 80). Left out,
+  // they stay as they are.
+  favicon: imageAddressSchema.optional(),
+  appIcon: imageAddressSchema.optional(),
   robots: z
     .string()
     .max(4000)
@@ -114,6 +120,8 @@ export const siteSettingsInputSchema = z.object({
 });
 export type SiteSettingsInput = z.infer<typeof siteSettingsInputSchema>;
 export const siteSettingsSchema = siteSettingsInputSchema.extend({
+  favicon: z.string().default(""),
+  appIcon: z.string().default(""),
   updatedAt: z.string().nullable(),
   /** What empty fields fall back to, shown as placeholders. */
   defaults: z.object({ name: z.string(), summary: z.string() }),
