@@ -173,24 +173,31 @@ Changelog item inside a menu, or on a top-level Changelog link.
 - at most `pageLimits.nodes` (1,500) nodes, nested at most `layoutLimits.depth` (32) deep
   counting linked nodes; strings up to 10,000 characters, titles up to 200; props nested deeper
   than 8 levels are refused;
-- every `href` and `src` at any depth of a block's props must pass `isSafeUrl`: `http(s)://`,
-  `mailto:`, a site path starting with a single `/`, or `#`, with no whitespace or control
-  characters (browsers drop tabs and newlines, so `/\t/evil.com` would leave the site);
+- every `href` and `src` at any depth of a block's props must pass `isSafeUrl` (so a video's
+  `poster`, an image object, is checked through its `src`):
+  `http(s)://`, `mailto:`, a site path starting with a single `/`, or `#`, with no whitespace or
+  control characters (browsers drop tabs and newlines, so `/\t/evil.com` would leave the site);
 - every primitive passes `layoutIssues` (`packages/contracts/src/layout.ts`): its tag is in
   `primitiveTags`, its type preset, button variant, motion and text effect are known, its style
   buckets and properties are in the whitelist (`styleKeys`), and every style value passes
   `isSafeStyleValue` (no `url(`, `image-set(`, `;`, braces, quotes, comments, over 300
-  characters).
+  characters);
+- every embed and interactive primitive passes `embedIssue` (`packages/contracts/src/embeds.ts`):
+  a video's `url` and a map's `place` are on the allowlist below, an HTML embed's `html` is at
+  most `embedLimits.html` (20,000, the same as `siteCodeLimits.code`) characters, titles and labels are strings, and heights,
+  zooms, ratios, looks and switches are in range. The editor's fields refuse the same things
+  with the same words before a save.
 
 A failed check is 400. The `Button` and `Image` primitives check `isSafeUrl` again when they
 render.
 
-**Blocks.** Four groups, all resolved by name:
+**Blocks.** Five groups, all resolved by name:
 
 | Group | Names | Defined in |
 | --- | --- | --- |
 | Page (1) | `Page`, the root | `apps/web/src/features/site/primitives/index.tsx`, settings in `features/editor/settings.tsx` |
 | Primitives (10) | `Section`, `Stack`, `Grid`, `Text`, `Heading`, `Button`, `Image`, `Icon`, `Divider`, `Spacer` | `apps/web/src/features/site/primitives/` |
+| Embeds and interactive (7) | `VideoEmbed`, `MapEmbed`, `HtmlEmbed`, `Tabs`, `Accordion`, `Slideshow` and their `Item` (PRD 79) | `primitives/embeds.tsx`, `interactive.tsx`; the Image lightbox in `lightbox.tsx` |
 | Site sections (51) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
@@ -225,6 +232,92 @@ a class and responsive values are never inline. `primitives.css` holds each prim
 look in the `components` layer, so a layer's own styles win. Every primitive root carries
 `data-block="<type>"`.
 
+**Embeds and interactive primitives** (PRD 79, part A). Seven more primitives, in
+`primitiveNames` and `layoutBlockNames`, checked on save by `embedIssue`:
+
+- **Allowlist** (`packages/contracts/src/embeds.ts`). `parseVideoUrl` takes only https links,
+  with no login, port, whitespace or backslash, on YouTube (`youtube.com`, `www.`, `m.`,
+  `youtu.be`, `youtube-nocookie.com`: watch, embed, shorts, live), Vimeo (`vimeo.com`, its
+  channel, group and showcase links, `player.vimeo.com`, with an unlisted video's hash) or Loom
+  (`loom.com` share and embed), and checks each id's shape. `parseMapPlace` takes an address or
+  place (up to 200 characters, no `<` `>`, not a link) or a Google Maps embed link: on
+  `/maps/embed` only its raw `pb` is kept, and only when it matches `^[!A-Za-z0-9._~%*-]+$`; an
+  older `output=embed` link on a `/maps` path becomes the place in its `q`. The editor's fields
+  go through `videoInput` and `mapInput`, which add a missing https, take the `src` of a pasted
+  `<iframe>` snippet, store an embed link as Google's own address and a Maps place, search or
+  `output=embed` link as its place name, and turn short `maps.app.goo.gl` links away with their
+  own message. The player and map addresses are rebuilt from what these parse
+  (`videoEmbedSrc`, `mapEmbedSrc`: `https://www.google.com/maps/embed?pb=…` or a place search),
+  never passed through from the pasted text.
+- **Consent** (`useConsent` from `lib/consent.ts`, the cookie banner's, PRD 80 part D). A map and
+  an HTML embed load other sites' code, so they load only when the banner allows it (`allowed`:
+  mode off, a notice, a yes, or a region that isn't asked) or the visitor presses the embed's own
+  button (`useEmbedConsent`: `show = allowed || clicked`). Until then each shows a placeholder the
+  embed's size (`data-waiting`): its icon, the place or title, the button ("Show map", "Load
+  content"), one line on where it loads from ("Loads from Google Maps, which may set cookies",
+  "Runs code from other sites"), an "Open in Google Maps" link for a place
+  (`mapOpenHref`), and "Cookie settings", a plain link to `#cookie-settings`
+  (`cookieSettingsHref`), which the banner's own click listener opens it on. The server and hydration don't
+  know consent, so they always draw the placeholder; the frame then takes focus after a click.
+- **`VideoEmbed`** (`url`, `title`, `ratio`, `poster`). A poster and a labelled play button
+  ("Play video: <title>") until it's pressed: the layer's own poster, else (once consent allows)
+  the YouTube frame from `i.ytimg.com`, else a dark card with the title. Until consent the poster
+  says "Plays from YouTube" (Vimeo, Loom) and no YouTube image loads; the 1280px frame is probed
+  only when the poster is near the screen and consent allows. The press is the visitor's
+  consent for that video: it swaps in the player, focused, from `youtube-nocookie.com` or Vimeo
+  with `dnt=1`. The editor shows the poster and never the player. `ratio` is one of
+  `embedRatios` (16:9 by default), as `--embed-ratio`, so the box is reserved in the server's
+  HTML.
+- **`MapEmbed`** (`place`, `zoom`, `ratio`, `title`). A lazy Google Maps iframe titled "Map of
+  <place>"; a place needs no API key. It runs in
+  `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"` (its
+  own origin, never the page's navigation) with `referrerPolicy="strict-origin-when-cross-origin"`.
+  The editor shows a placeholder, not the map.
+- **`HtmlEmbed`** (`html`, `height`, `fit`, `title`). The admin's own code in an iframe's
+  `srcdoc` with `sandbox="allow-scripts allow-popups"` (`htmlEmbedSandbox`), never
+  `allow-same-origin`, so it gets an opaque origin of its own and can't reach the site's cookies,
+  storage or page. The code is never put in the page's DOM, on the live site or the canvas (the
+  canvas shows its first lines as text). `fit` adds a small script to the frame that posts the
+  height of its `body` (a `flow-root`, so it shrinks as well as grows; the document is never
+  shorter than the frame), and answers a `{lpEmbedMeasure: true}` message the page sends once it
+  listens. The page accepts heights only from that frame's window and keeps them within
+  `embedLimits.height`. While it waits for consent the placeholder is at least 200px tall. Only
+  admins can save pages, so only admins can add one. `pageText` (site search and
+  `llms-full.txt`) skips `html`, `url` and `ratio`, so an embed is found by its title, place,
+  labels and poster's alt, never its code.
+- **`Tabs`, `Accordion`, `Slideshow`** hold only `Item`s (`canMoveIn`); an `Item` sits only in
+  one of them and holds any blocks. The container's Style panel lists its items (`ItemsSection`
+  in `features/editor/items.tsx`): pick one, reorder, remove, or add one with content
+  (`itemSpec`). Clicking a tab, a question or a slide on the canvas selects its Item and shows
+  it; in the editor every question is open and nothing autoplays or drags.
+  - Tabs: `role="tablist"` named by the `label` prop (Name in the panel, "Tabs" by default),
+    buttons with `aria-selected` and `aria-controls`, a roving tabindex, Left/Right/Home/End
+    with automatic activation; panels are `role="tabpanel"` and `hidden` when not shown, so all
+    of them are in the HTML. Looks: `pills`, `line`.
+  - Accordion: each question a button in an `h3` with `aria-expanded` (in the editor a span
+    holding the editable text); answers open with a height transition, and a closed answer is
+    `inert` (it still draws while it closes). `multiple` lets several
+    stay open, `first` opens the first. Looks: `cards`, `lines`.
+  - Slideshow: a `section` with `aria-roledescription="carousel"` over a scroll-snap track, so
+    touch swipe is native; mouse drag (snapping to the next or previous slide past 40px; the
+    position is read from a ref so a drag isn't restarted as the strip moves), arrows
+    (rewinding with `loop`, else disabled at the ends) and dots. `perView` (1–4) on desktop, at
+    most 2 on tablet, 1 (with a peek when more) on phones. `autoplay` is off by default; it
+    pauses on hover, on focus, while hidden or off screen, has a pause button, and doesn't run
+    under reduced motion.
+- **Lightbox** (`lightbox` on `Image`). The image becomes a button that opens it full screen in
+  a modal `<dialog>` (`lightbox-dialog.tsx`, loaded on the first press or when the pointer
+  arrives): Escape and the close button close it, focus starts on Close, goes round the
+  dialog's buttons (`wrapTab` in `kit/focus.ts`, shared with site search) and returns to the
+  image on show; the page behind doesn't scroll (`useScrollLock`); arrows (and a swipe) move
+  through the lightbox images in the same section. Images in a hidden tab or a closed answer
+  (`[hidden]` or `[inert]`) are skipped.
+  In a linked box (`InsideLink`) the image stays part of the link, with no button, and the
+  editor's badge is faint.
+
+Site CSS for all of them is in `primitives/interactive.css`, in the `components` layer, from the
+site's tokens; reduced motion drops their transitions.
+
 Pages saved before PRD 23 still render. `upgradeContent` in `primitives/index.tsx` converts the
 old basic-block props (padding, gap, colour, height and so on) to styles before Craft sees the
 tree. The public renderer and both editors run it on load.
@@ -255,7 +348,12 @@ image file dropped on the canvas becomes an Image layer. See [Media library](med
 
 All three are in `kit/editable.tsx`. `fields` drives the generated Style panel (`SchemaSettings`
 in `kit/fields.tsx`), which `features/editor/panels.tsx` attaches. Field types are `text`, `link`, `href`, `image`, `choice`, `number`,
-`toggle`, `icon` and `list` (add, reorder and remove items, with `make()` and `max`). When a
+`toggle`, `icon`, `code` (a monospace box with its length against a `max`, counted by `CodeCount`
+in `apps/web/src/components/code-count.tsx` like the custom code boxes, saved on blur unless its
+`validate` returns an error, which shows under it) and
+`list` (add, reorder and remove items, with `make()` and `max`). A `text` field may have a `parse`
+that turns what's typed into the stored value or an error shown under it (the video and map
+fields use it). When a
 section is inserted, `templateProps(name)` in `features/site/registry.ts` gives it the props of
 its first use in the site template.
 
@@ -267,8 +365,11 @@ its first use in the site template.
   middle half of a container. Drops into the layer's own descendants, or into a layer that
   can't hold it, are refused;
 - Insert (`insertGroups` in `features/editor/blocks.tsx`): Layout (`Section`, `Stack`, `Row`,
-  `Grid`, `Spacer`, `Divider`), Basic (`Heading`, `Text`, `Button`, `Image`, `Icon`), Sections
-  (every site section) and Testing (`SplitTest`). `Row` is a `Stack` named Row that runs
+  `Grid`, `Spacer`, `Divider`), Basic (`Heading`, `Text`, `Button`, `Image`, `Icon`),
+  Interactive (`Tabs`, `Accordion`, `Slideshow`, each with three items to edit), Embeds (`Video`,
+  `Map`, `HTML embed`, empty until given a link or code), Sections (every site section) and
+  Testing (`SplitTest`). Clicking a block adds it into the selected container only if that
+  container takes it (`isDroppable`); otherwise it goes after it. `Row` is a `Stack` named Row that runs
   horizontally and stacks on phones. Sections with a preset arrive as primitive trees with the
   template's content;
 - canvas: Desktop 1440, Tablet 810 and Phone 390 widths, zoom (fit, 50, 75, 100);
@@ -289,7 +390,7 @@ Selection outlines are drawn in screen space by `RenderNode` in `features/editor
 **Empty containers.** In the editor, an empty `Page`, `Section`, `Stack` or `Grid` shows a hint
 saying how to fill it ("Empty row. Drag blocks here, or select it and click a block in
 Insert."), named after its layer name. `useEmptyInEditor` and `EmptyHint` in
-`features/site/primitives/index.tsx` render it only while editing, with `pointer-events: none`
+`features/site/primitives/layer.tsx` render it only while editing, with `pointer-events: none`
 so drops land on the container; published pages never show it. Split test arms have their own
 hint in `features/experiments/split-test.tsx`.
 
@@ -496,9 +597,11 @@ translate like any page here.
 - `apps/server/src/modules/pages/gate.ts`: the password check, `locks` (shared by `site` and personalisation), the page cookie and `pageAccess` (`allows`, `mayAllow`, `admit`).
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
-- `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`, `specElement`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
+- `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
-- `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `style.ts` (`useStyleClass`), `primitives.css`.
+- `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`), `primitives.css`, `interactive.css`.
+- `packages/contracts/src/embeds.ts`: `parseVideoUrl`, `videoEmbedSrc`, `videoPoster`, `videoInput`, `parseMapPlace`, `mapEmbedSrc`, `mapOpenHref`, `mapInput`, `htmlEmbedSandbox`, `embedLimits`, `embedRatios`, `embedErrors`, `itemContainerNames`, `isItemContainer`, `numberIn`, `embedIssue`.
+- `apps/web/src/features/editor/items.tsx`: `ItemsSection` and `itemSpec`, the tabs, questions and slides in a container's Style panel.
 - `apps/web/src/features/site/registry.ts`: `siteResolver`, `templateProps`, fonts and CSS.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
 - `apps/web/src/features/site/blocks/global.tsx` and `footer.css`: the footer (`SiteFooter`).
@@ -704,6 +807,11 @@ handbook 32).
   that uses it, including a section block that now has a preset.
 - Text is plain text, never HTML. An Article's `markdown` is Markdown, rendered only through
   `AnswerMarkdown`, which drops raw HTML. Links and images must pass `isSafeUrl`.
+- An HTML embed's code goes only into a sandboxed iframe's `srcdoc`: never `allow-same-origin`
+  in `htmlEmbedSandbox`, never `dangerouslySetInnerHTML`, never run on the canvas. Embed
+  providers are added to the allowlist in `embeds.ts` with their exact hosts and id shapes, and
+  the frame's address is always built from the parsed id. An embed that loads another site's
+  code waits for `useConsent().allowed` or its own button, and the server never renders it.
 - Styles go through the `style` buckets and `compileStyles`, never inline style props. New style
   properties go in `styleKeys`; new tags in `primitiveTags`. Values must pass
   `isSafeStyleValue`.
@@ -742,6 +850,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
 pnpm --filter @repo/web exec vitest run tests/article.test.tsx
+pnpm --filter @repo/server exec tsx --test tests/unit/embeds.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-embeds.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/embeds.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/translations.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-languages.test.tsx
@@ -781,6 +892,19 @@ pnpm --filter @repo/server site:reset
   401 without a session) and `apps/web/tests/e2e/page-folders.spec.ts` (the tree and its order,
   closing a folder, Rename folder, shift-click ticks, a failed publish, Move to a new folder,
   bulk delete, Duplicate, New page here; desktop and mobile).
+- Embeds and interactive primitives: `apps/server/tests/unit/embeds.test.ts` (the allowlist:
+  every accepted link shape and lookalike hosts, http, logins, ports and stray characters
+  refused; the player, poster and map addresses, a map's always rebuilt from its `pb` or place;
+  the editor's fields; a poster image's `src` checked; titles and labels that aren't text, and
+  saves over 20,000 characters or out of range, refused), `apps/web/tests/ssr-embeds.test.tsx`
+  (nothing from another site in the HTML, the video's card and "Plays from", the map and HTML
+  placeholders with their buttons and links, the named tab list, the accordion's states, no
+  lightbox button inside a linked box) and `apps/web/tests/e2e/embeds.spec.ts` (poster then
+  player, tabs by keyboard, the accordion, slideshow arrows, dots, loop and a mouse drag past
+  half a slide, the lightbox's keys, focus and close; with the banner asking first, the
+  placeholders, Cookie settings, "Show map" and "Load content" loading one embed each, a fitted
+  embed shrinking, and Accept loading the rest; desktop and 375px; inserting tabs and a video in
+  the editor and the refused link).
 
 - `apps/server/tests/unit/changelog.test.ts`: parsing (days newest first, kinds, run-on bullets,
   "Try it:", PRD tags dropped), the repo's own `CHANGELOG.md`, and the route's caching.

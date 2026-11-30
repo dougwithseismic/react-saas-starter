@@ -10,9 +10,11 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   type Changelog,
   headHtml,
+  type PageComponentName,
   type PublicPage,
   type SitePage,
   siteTemplate,
+  starterPageContent,
   templateContent,
 } from "@repo/contracts";
 import react from "@vitejs/plugin-react";
@@ -67,8 +69,50 @@ test.afterAll(async () => {
   await vite?.close();
 });
 
+// Embeds and interactive primitives (PRD 79), which no template page uses.
+function embedsPage(): PublicPage {
+  const content = starterPageContent("Embeds");
+  const add = (
+    id: string,
+    name: PageComponentName,
+    props: Record<string, unknown>,
+    parent: string,
+  ) => {
+    content[id] = {
+      type: { resolvedName: name },
+      isCanvas: name !== "Text" && name !== "Image" && !name.endsWith("Embed"),
+      props,
+      displayName: name,
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent,
+    };
+    content[parent]?.nodes.push(id);
+  };
+  add("video", "VideoEmbed", { url: "https://youtu.be/dQw4w9WgXcQ" }, "hero");
+  add("html", "HtmlEmbed", { html: "<p>Hello</p>", fit: true }, "hero");
+  for (const name of ["Tabs", "Accordion", "Slideshow"] as const) {
+    add(name, name, { autoplay: true, perView: 2 }, "hero");
+    for (const at of [0, 1, 2]) {
+      add(`${name}${at}`, "Item", { label: `${name} ${at}` }, name);
+      add(`${name}${at}-text`, "Text", { text: `Body ${at}` }, `${name}${at}`);
+    }
+  }
+  add("photo", "Image", { src: "/site/desk.webp", lightbox: true }, "hero");
+  return {
+    slug: "embeds",
+    title: "Embeds",
+    description: "",
+    content,
+    publishedAt: now,
+  };
+}
+
 const parts = new Set(["site-header", "site-footer"]);
 function published(slug: string): PublicPage | null {
+  if (slug === "embeds") return embedsPage();
   const page = siteTemplate.find((entry) => entry.slug === slug);
   if (!page) return null;
   const content = templateContent(page);
@@ -214,7 +258,7 @@ async function expectHydrated(
   ).toBe(!held);
 }
 
-for (const address of addresses)
+for (const address of [...addresses, "/embeds"])
   test(`${address} hydrates the server's HTML`, ({ page, baseURL }) =>
     expectHydrated(page, address, baseURL as string));
 

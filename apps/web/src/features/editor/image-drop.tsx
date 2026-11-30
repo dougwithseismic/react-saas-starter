@@ -5,6 +5,7 @@
  * section after a section. Progress shows in a toast.
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
+import { isItemContainer } from "@repo/contracts";
 import { toast } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useState } from "react";
@@ -44,7 +45,9 @@ export function useImageDrop(
       const node = id ? query.getNodes()[id] : undefined;
       if (!id || !node || id === ROOT_NODE)
         return { parent: ROOT_NODE, index: undefined, ownSection: true };
-      if (node.data.isCanvas)
+      // Tabs, an accordion and a slideshow hold only their own items; an
+      // image dropped on one lands after it.
+      if (node.data.isCanvas && !isItemContainer(node.data.name))
         return { parent: id, index: undefined, ownSection: false };
       const parent = node.data.parent ?? ROOT_NODE;
       return {

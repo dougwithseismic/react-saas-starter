@@ -4,8 +4,23 @@
 // on them. The web renders styles with compileStyles; the server validates
 // with layoutIssues.
 
-/** Primitives added on top of the basic blocks (which are primitives too). */
-export const layoutBlockNames = ["Grid", "Icon"] as const;
+/** PRD 79's embeds and the containers that hold Items, then the Item. */
+const interactiveNames = [
+  "VideoEmbed",
+  "MapEmbed",
+  "HtmlEmbed",
+  "Tabs",
+  "Accordion",
+  "Slideshow",
+  "Item",
+] as const;
+
+/**
+ * Primitives added on top of the basic blocks (which are primitives too):
+ * PRD 23's, then PRD 79's embeds and the containers that hold Items (a tab,
+ * a question or a slide each).
+ */
+export const layoutBlockNames = ["Grid", "Icon", ...interactiveNames] as const;
 
 /** Breakpoints, widest first. Each inherits the one before it. */
 export const breakpoints = ["desktop", "tablet", "phone"] as const;
@@ -327,7 +342,8 @@ function styleIssues(value: unknown): boolean {
   return false;
 }
 
-const oneOf = (list: readonly string[], value: unknown) =>
+/** Unset, or one of the list's strings. */
+export const oneOf = (list: readonly string[], value: unknown) =>
   value === undefined || (typeof value === "string" && list.includes(value));
 
 /** The primitives these checks cover; site blocks keep their own props. */
@@ -342,6 +358,7 @@ export const primitiveNames = [
   "Icon",
   "Divider",
   "Spacer",
+  ...interactiveNames,
 ] as const;
 const primitiveNameSet = new Set<string>(primitiveNames);
 

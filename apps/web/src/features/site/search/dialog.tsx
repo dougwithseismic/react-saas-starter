@@ -24,6 +24,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useEditing, useSite } from "../kit/editable";
+import { wrapTab } from "../kit/focus";
 import { useScrollLock } from "../scroll-lock";
 import { siteSearchOptions } from "./queries";
 import {
@@ -122,21 +123,7 @@ function SearchDialog({ language }: { language?: string }) {
       event.stopPropagation();
       closeSearch();
     } else if (event.key === "Tab") {
-      const stops = [
-        ...event.currentTarget.querySelectorAll<HTMLElement>(
-          "input, button:not([disabled])",
-        ),
-      ];
-      const at = stops.indexOf(document.activeElement as HTMLElement);
-      const step = event.shiftKey ? -1 : 1;
-      event.preventDefault();
-      stops[
-        at === -1
-          ? step === 1
-            ? 0
-            : stops.length - 1
-          : (at + step + stops.length) % stops.length
-      ]?.focus();
+      wrapTab(event, event.currentTarget, "input, button:not([disabled])");
     }
   };
   const onResultClick = (event: MouseEvent, path: string) => {

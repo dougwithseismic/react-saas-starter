@@ -168,7 +168,14 @@ function InsertTab() {
         index = query.node(ROOT_NODE).get().data.nodes.indexOf(top) + 1;
     } else if (selected) {
       const node = query.node(selected).get();
-      if (node.data.isCanvas) parent = selected;
+      const root = tree.nodes[tree.rootNodeId];
+      // A container that takes only some blocks (tabs take tabs) gets the
+      // new block next to it instead.
+      if (
+        node.data.isCanvas &&
+        (!root || query.node(selected).isDroppable(root))
+      )
+        parent = selected;
       else if (node.data.parent) {
         parent = node.data.parent;
         index = query.node(parent).get().data.nodes.indexOf(selected) + 1;

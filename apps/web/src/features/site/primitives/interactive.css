@@ -1,0 +1,765 @@
+/*
+ * Embeds, tabs, the accordion, the slideshow and the lightbox (PRD 79), from
+ * the site's tokens (kit/site.css). Like primitives.css they sit in the
+ * components layer, so a layer's own compiled styles win. Each takes its
+ * size on the server (an embed's ratio or height, the first tab, the first
+ * answer, the strip of slides), so nothing moves when the page hydrates.
+ */
+@layer components {
+  /* Embeds ------------------------------------------------------------ */
+  .site .lp-embed {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    aspect-ratio: var(--embed-ratio, 16 / 9);
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--secondary);
+    color: var(--off-white);
+  }
+  .site .lp-embed-frame {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .site .lp-html {
+    aspect-ratio: auto;
+    height: var(--embed-height, 360px);
+    border-radius: 0;
+    background: none;
+    color: inherit;
+  }
+
+  .site .lp-video-poster {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background:
+      radial-gradient(120% 90% at 20% 0%, #ffffff14, transparent 60%),
+      var(--secondary);
+    color: var(--off-white);
+    font: inherit;
+    cursor: pointer;
+  }
+  .site .lp-video-poster[data-editor-poster] {
+    cursor: default;
+  }
+  .site .lp-video-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .site .lp-video-card {
+    position: absolute;
+    inset: auto 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+  }
+  .site .lp-video-provider {
+    font-family: var(--font-display);
+    font-size: 14px;
+    line-height: 1.35;
+    text-transform: uppercase;
+    color: var(--light-text);
+  }
+  .site .lp-video-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .site .lp-video-play {
+    position: relative;
+    display: grid;
+    width: 72px;
+    height: 72px;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--off-white);
+    box-shadow: 0 10px 30px #00000040;
+    transition: transform 0.4s var(--ease-out-expo);
+  }
+  .site .lp-video-play svg {
+    width: 30px;
+    height: 30px;
+    margin-left: 3px;
+  }
+  .site .lp-video-poster:hover .lp-video-play {
+    transform: scale(1.06);
+  }
+
+  /* What an embed shows in the editor, where it doesn't load. */
+  .site .lp-embed-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 16px;
+    overflow: hidden;
+    text-align: center;
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--light-text);
+    background: var(--secondary);
+  }
+  .site .lp-embed-placeholder svg {
+    width: 28px;
+    height: 28px;
+    color: var(--primary);
+  }
+  .site .lp-embed-placeholder strong {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-transform: uppercase;
+    color: var(--off-white);
+  }
+  .site .lp-map-placeholder {
+    background:
+      linear-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, #ffffff0d 1px, transparent 1px) 0 0 / 32px 32px,
+      var(--secondary);
+  }
+  .site .lp-html-placeholder {
+    border: 1px dashed var(--stroke);
+    border-radius: var(--radius);
+  }
+  .site .lp-html-placeholder pre {
+    max-width: 100%;
+    max-height: 40%;
+    margin: 6px 0 0;
+    overflow: hidden;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-all;
+    opacity: 0.7;
+  }
+
+  /*
+   * A map or HTML embed waiting for consent or its own button, the same
+   * size as what it loads. The hairline keeps its edge on a dark section.
+   */
+  .site .lp-embed[data-waiting] {
+    box-shadow: inset 0 0 0 1px #ffffff1f;
+  }
+  .site .lp-html[data-waiting] {
+    min-height: 200px;
+    border-radius: var(--radius);
+  }
+  .site .lp-embed-consent {
+    container-type: inline-size;
+    gap: 8px;
+    padding: 20px;
+  }
+  .site .lp-embed-consent > strong {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .site .lp-embed-load {
+    margin-top: 4px;
+    padding-inline: 24px;
+    cursor: pointer;
+  }
+  .site .lp-embed-load:hover {
+    --btn-bg: var(--linen);
+    --btn-border: var(--linen);
+  }
+  .site .lp-embed-note {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--light-text);
+  }
+  .site .lp-embed-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 16px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .site .lp-embed-links a {
+    color: var(--off-white);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* A phone's short map: what it is and the button, without the icon. */
+  @container (max-width: 480px) {
+    .site .lp-embed-consent {
+      gap: 4px;
+      padding: 12px;
+    }
+    .site .lp-embed-consent > svg {
+      display: none;
+    }
+    .site .lp-embed-consent > strong {
+      font-size: 16px;
+    }
+    .site .lp-embed-load {
+      margin-top: 2px;
+      padding-block: 6px;
+    }
+  }
+
+  /* Until consent, the poster says where the video plays from. */
+  .site .lp-video-note {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #000000a6;
+    color: var(--off-white);
+    font-family: var(--font-body);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  /* Items: what a tab, a question's answer and a slide hold ------------ */
+  .site .lp-item {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  /* A closed tab stays closed whatever display a layer's styles give it. */
+  .site .lp-item[hidden] {
+    /* biome-ignore lint/complexity/noImportantStyles: a layer's own styles are unlayered and would win */
+    display: none !important;
+  }
+  .site[data-editor] .lp-item:has(> .lp-empty-hint) {
+    min-height: 48px;
+    outline: 1px dashed #0099ff80;
+    outline-offset: -1px;
+  }
+
+  /* Tabs --------------------------------------------------------------- */
+  .site .lp-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    align-self: stretch;
+    min-width: 0;
+  }
+  .site .lp-tablist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .site .lp-tab {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 20px;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 0.3s var(--ease-out-quad),
+      border-color 0.3s var(--ease-out-quad),
+      color 0.3s var(--ease-out-quad);
+  }
+  .site .lp-tab:hover {
+    border-color: currentColor;
+  }
+  .site .lp-tab[aria-selected="true"] {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--off-white);
+  }
+  .site .lp-tab:focus-visible,
+  .site .lp-tabpanel:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+  }
+  /* "Line": an underline under the shown tab, the row scrolls on a phone. */
+  .site .lp-tabs[data-look="line"] .lp-tablist {
+    flex-wrap: nowrap;
+    gap: 28px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  }
+  .site .lp-tabs[data-look="line"] .lp-tab {
+    padding: 8px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    opacity: 0.6;
+    box-shadow: inset 0 -2px 0 transparent;
+  }
+  .site .lp-tabs[data-look="line"] .lp-tab[aria-selected="true"] {
+    opacity: 1;
+    box-shadow: inset 0 -2px 0 var(--primary);
+  }
+
+  /* Accordion ---------------------------------------------------------- */
+  .site .lp-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-self: stretch;
+    min-width: 0;
+  }
+  .site .lp-acc-item {
+    padding: 24px 40px;
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--neutral);
+  }
+  .site .lp-acc-heading {
+    margin: 0;
+    font: inherit;
+  }
+  .site .lp-acc-question {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    text-align: left;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .site .lp-acc-question:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 6px;
+    border-radius: 2px;
+  }
+  .site .lp-acc-label {
+    min-width: 0;
+  }
+  .site .lp-acc-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 32px;
+    background: #ffffff;
+    color: var(--neutral);
+  }
+  .site .lp-acc-plus {
+    width: 16px;
+    height: 16px;
+    transition: transform 0.3s linear;
+  }
+  .site .lp-acc-item[data-open] .lp-acc-plus {
+    transform: rotate(45deg);
+  }
+  /* The answer opens to its own height; closed, it can't be reached. */
+  .site .lp-acc-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition:
+      grid-template-rows 0.3s var(--ease-out-quad),
+      visibility 0s linear 0.3s;
+  }
+  .site .lp-acc-panel[data-open] {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition:
+      grid-template-rows 0.3s var(--ease-out-quad),
+      visibility 0s linear 0s;
+  }
+  .site .lp-acc-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .site .lp-acc-answer {
+    padding-top: 16px;
+    color: var(--dark-text);
+  }
+  .site .lp-accordion[data-look="lines"] {
+    gap: 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  }
+  .site .lp-accordion[data-look="lines"] .lp-acc-item {
+    padding: 20px 0;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 0;
+    background: none;
+    color: inherit;
+  }
+  .site .lp-accordion[data-look="lines"] .lp-acc-icon {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    color: inherit;
+  }
+  .site .lp-accordion[data-look="lines"] .lp-acc-answer {
+    color: inherit;
+    opacity: 0.75;
+  }
+
+  /* Slideshow ---------------------------------------------------------- */
+  .site .lp-slideshow {
+    --per-view: var(--pv-desktop, 1);
+    --slide-gap: 16px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-self: stretch;
+    min-width: 0;
+  }
+  .site .lp-slides-viewport {
+    position: relative;
+  }
+  .site .lp-slides-track {
+    position: relative;
+    display: flex;
+    gap: var(--slide-gap);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border-radius: var(--radius);
+  }
+  .site .lp-slides-track::-webkit-scrollbar {
+    display: none;
+  }
+  .site .lp-slides-track[data-dragging] {
+    scroll-snap-type: none;
+    cursor: grabbing;
+    user-select: none;
+  }
+  .site .lp-slides-track img {
+    -webkit-user-drag: none;
+  }
+  .site .lp-slide {
+    flex: 0 0
+      calc((100% - (var(--per-view) - 1) * var(--slide-gap)) / var(--per-view));
+    scroll-snap-align: start;
+  }
+  .site .lp-slides-arrow {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--off-white);
+    color: var(--neutral);
+    box-shadow: 0 6px 20px #00000026;
+    cursor: pointer;
+    transform: translateY(-50%);
+    transition: opacity 0.3s var(--ease-out-quad);
+  }
+  .site .lp-slides-arrow[data-side="previous"] {
+    left: 12px;
+  }
+  .site .lp-slides-arrow[data-side="next"] {
+    right: 12px;
+  }
+  .site .lp-slides-arrow[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .site .lp-slides-arrow svg {
+    width: 20px;
+    height: 20px;
+  }
+  .site .lp-slides-dots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+  }
+  .site .lp-slides-dot {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .site .lp-slides-dot::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 8px;
+    background: currentColor;
+    opacity: 0.3;
+    transition:
+      width 0.3s var(--ease-out-quad),
+      opacity 0.3s var(--ease-out-quad);
+  }
+  .site .lp-slides-dot[aria-current="true"]::before {
+    width: 20px;
+    background: var(--primary);
+    opacity: 1;
+  }
+  .site .lp-slides-play {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #111111b3;
+    color: var(--off-white);
+    cursor: pointer;
+  }
+  .site .lp-slides-play svg {
+    width: 16px;
+    height: 16px;
+  }
+  @container page (max-width: 1279.98px) {
+    .site .lp-slideshow {
+      --per-view: var(--pv-tablet, 1);
+    }
+  }
+  @container page (max-width: 809.98px) {
+    .site .lp-slideshow {
+      --per-view: var(--pv-phone, 1);
+      --slide-gap: 12px;
+    }
+    .site .lp-acc-item {
+      padding: 20px;
+    }
+    .site .lp-acc-question {
+      font-size: 18px;
+    }
+    .site .lp-video-play {
+      width: 56px;
+      height: 56px;
+    }
+    .site .lp-video-play svg {
+      width: 24px;
+      height: 24px;
+    }
+  }
+
+  /* Lightbox ----------------------------------------------------------- */
+  .site .lp-lightbox-trigger {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: zoom-in;
+  }
+  .site .lp-lightbox-trigger > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .site .lp-lightbox-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    border-radius: 6px;
+    background: #111111b3;
+    color: var(--off-white);
+    pointer-events: none;
+  }
+  .site .lp-lightbox-badge svg {
+    width: 14px;
+    height: 14px;
+  }
+  /* Inside a linked box the link wins, so the badge is faint. */
+  .site .lp-lightbox-badge[data-off] {
+    opacity: 0.4;
+  }
+  .site.lp-lightbox-host {
+    display: contents;
+  }
+  .site .lp-lightbox {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #111111fa;
+    color: var(--off-white);
+    overscroll-behavior: contain;
+  }
+  .site .lp-lightbox[open] {
+    display: grid;
+    animation: lp-lightbox-in 0.3s var(--ease-out-quad);
+  }
+  .site .lp-lightbox::backdrop {
+    background: transparent;
+  }
+  .site .lp-lightbox-stage {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 64px 72px;
+    place-items: center;
+    touch-action: pan-y pinch-zoom;
+  }
+  .site .lp-lightbox-image {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    user-select: none;
+  }
+  .site .lp-lightbox-close,
+  .site .lp-lightbox-arrow {
+    position: absolute;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #ffffff1a;
+    color: var(--off-white);
+    cursor: pointer;
+    transition: background-color 0.3s var(--ease-out-quad);
+  }
+  .site .lp-lightbox-close:hover,
+  .site .lp-lightbox-arrow:hover {
+    background: #ffffff33;
+  }
+  .site .lp-lightbox-close {
+    top: 12px;
+    right: 12px;
+  }
+  .site .lp-lightbox-arrow {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .site .lp-lightbox-arrow[data-side="previous"] {
+    left: 12px;
+  }
+  .site .lp-lightbox-arrow[data-side="next"] {
+    right: 12px;
+  }
+  .site .lp-lightbox-close svg,
+  .site .lp-lightbox-arrow svg {
+    width: 22px;
+    height: 22px;
+  }
+  .site .lp-lightbox-count {
+    position: absolute;
+    top: 22px;
+    left: 20px;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 1.35;
+    color: var(--light-text);
+  }
+  @media (max-width: 640px) {
+    .site .lp-lightbox-stage {
+      padding: 64px 12px 80px;
+    }
+    .site .lp-lightbox-arrow {
+      top: auto;
+      bottom: 16px;
+      transform: none;
+    }
+  }
+  @keyframes lp-lightbox-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Focus rings (a tab's and a question's are with them, above) -------- */
+  /* Inside the edge of a poster or an image that fills its box. */
+  .site .lp-video-poster:focus-visible,
+  .site .lp-lightbox-trigger:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: -3px;
+  }
+  /* Just outside a button or link. */
+  .site .lp-embed-load:focus-visible,
+  .site .lp-embed-links a:focus-visible,
+  .site .lp-slides-arrow:focus-visible,
+  .site .lp-slides-dot:focus-visible,
+  .site .lp-slides-play:focus-visible,
+  .site .lp-slides-track:focus-visible,
+  .site .lp-lightbox-close:focus-visible,
+  .site .lp-lightbox-arrow:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site .lp-acc-panel,
+    .site .lp-acc-panel[data-open],
+    .site .lp-acc-plus,
+    .site .lp-tab,
+    .site .lp-video-play,
+    .site .lp-slides-dot::before {
+      transition: none;
+    }
+    .site .lp-lightbox[open] {
+      animation: none;
+    }
+    .site .lp-slides-track {
+      scroll-behavior: auto;
+    }
+  }
+}

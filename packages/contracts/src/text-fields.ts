@@ -82,6 +82,10 @@ export const settingKeys: ReadonlySet<string> = new Set([
   "newsletterSource",
   "download",
   "topic",
+  // Embeds (PRD 79): code, a map's place and a video's shape stay as typed.
+  "html",
+  "place",
+  "ratio",
 ]);
 
 // Words even when they're one word ("Pricing", "monthly", "free").

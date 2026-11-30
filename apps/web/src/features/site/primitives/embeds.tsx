@@ -1,0 +1,570 @@
+/*
+ * Embeds (PRD 79): a video from YouTube, Vimeo or Loom, a Google map, and an
+ * admin's own HTML. Addresses are parsed with the allowlist in
+ * packages/contracts (embeds.ts) and the iframes' addresses are built from
+ * what it parsed, never from the pasted text. A video shows a poster until
+ * the visitor presses play; only then does the player load (YouTube's
+ * privacy-enhanced host, Vimeo with tracking off). HTML runs in a sandboxed
+ * iframe of its own origin and never touches the page's DOM.
+ *
+ * Maps and HTML load other sites' code, so they wait for the cookie banner's
+ * consent (lib/consent) or a click on their own button; until then they show
+ * a placeholder the same size. The server render and hydration always show
+ * it: consent is only known in the browser. A video's press of play is its
+ * click, and until consent its poster is the site's own or a plain card, not
+ * YouTube's thumbnail. In the editor none of them load: each shows its
+ * poster or a placeholder, so clicks select the layer.
+ */
+import type { UserComponent } from "@craftjs/core";
+import {
+  embedLimits,
+  embedRatios,
+  htmlEmbedSandbox,
+  isSafeUrl,
+  type MapSource,
+  type Motion,
+  mapEmbedSrc,
+  mapOpenHref,
+  numberIn,
+  parseMapPlace,
+  parseVideoUrl,
+  type Styles,
+  type VideoSource,
+  videoEmbedSrc,
+  videoPoster,
+  videoProviders,
+} from "@repo/contracts";
+import { CodeXml, MapPin, SquarePlay } from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useConsent } from "../../../lib/consent";
+import { cookieSettingsHref } from "../consent/banner";
+import { useBlockRoot, useEditing } from "../kit/editable";
+import { useMediaImage } from "../kit/media";
+import { mergeRefs } from "../kit/refs";
+import { cx, textOf, useMotion } from "./layer";
+import { useStyleClass } from "./style";
+import "./interactive.css";
+
+const ratioOf = (ratio: unknown) =>
+  typeof ratio === "string" && embedRatios.includes(ratio) ? ratio : "16 / 9";
+
+/**
+ * Whether an embed may load: the visitor allowed it in the cookie banner
+ * (or the site doesn't ask), or pressed this embed's own button. The
+ * server and hydration never know, so they always show the placeholder.
+ */
+function useEmbedConsent() {
+  const { allowed } = useConsent();
+  const [clicked, setClicked] = useState(false);
+  return {
+    show: allowed || clicked,
+    clicked: clicked && !allowed,
+    load: () => setClicked(true),
+  };
+}
+
+/**
+ * The embed's frame, which takes focus when it replaces the button the
+ * visitor pressed, so keyboard users carry on inside it.
+ */
+function useFocusOnLoad({ clicked }: { clicked: boolean }) {
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  useEffect(() => {
+    if (clicked) frame.current?.focus();
+  }, [clicked]);
+  return frame;
+}
+
+/**
+ * What a map or HTML embed shows until it may load: what it is, one button
+ * that loads it, one line on where it loads from, and the cookie settings
+ * (a link the cookie banner opens itself on, wherever it is on the page).
+ */
+function ConsentPlaceholder({
+  className,
+  icon,
+  name,
+  action,
+  note,
+  onLoad,
+  links,
+}: {
+  className?: string;
+  icon: ReactNode;
+  name: string;
+  action: string;
+  note: string;
+  onLoad: () => void;
+  links?: ReactNode;
+}) {
+  const noteId = useId();
+  return (
+    <div className={cx("lp-embed-placeholder", "lp-embed-consent", className)}>
+      {icon}
+      <strong>{name}</strong>
+      <button
+        type="button"
+        className="site-btn lp-embed-load"
+        data-variant="light"
+        aria-describedby={noteId}
+        onClick={onLoad}
+      >
+        {action}
+      </button>
+      <span id={noteId} className="lp-embed-note">
+        {note}
+      </span>
+      <span className="lp-embed-links">
+        {links}
+        <a href={cookieSettingsHref}>Cookie settings</a>
+      </span>
+    </div>
+  );
+}
+
+/* Video ------------------------------------------------------------- */
+
+export type VideoEmbedProps = {
+  /** A YouTube, Vimeo or Loom link, as pasted. */
+  url?: string;
+  ratio?: string;
+  /** What the video is, for the play button and the player's title. */
+  title?: string;
+  /** An image of the site's own to show before play. */
+  poster?: { src?: string; alt?: string };
+  style?: Styles;
+  motion?: Motion;
+};
+
+export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
+  url = "",
+  ratio,
+  title = "",
+  poster,
+  style,
+  motion,
+}) => {
+  const connect = useBlockRoot<HTMLElement>();
+  const enabled = useEditing();
+  const className = useStyleClass(style);
+  const move = useMotion(motion, "video");
+  const video = useMemo(() => (url ? parseVideoUrl(url) : null), [url]);
+  const source = video ? videoEmbedSrc(video) : "";
+  // The player that was pressed: a new video waits for its own press.
+  const [played, setPlayed] = useState<string | null>(null);
+  const playing = played !== null && played === source;
+  const frame = useFocusOnLoad({ clicked: playing });
+  const { allowed } = useConsent();
+  if (!video && !enabled) return null;
+  const name = textOf(title) || "Video";
+  return (
+    <div
+      ref={mergeRefs(connect, move.ref)}
+      className={cx("lp-embed", "lp-video", className, move.className)}
+      data-provider={video?.provider}
+      style={
+        { ...move.style, "--embed-ratio": ratioOf(ratio) } as CSSProperties
+      }
+      {...move.attributes}
+    >
+      {!video ? (
+        <div className="lp-embed-placeholder">
+          <SquarePlay aria-hidden="true" />
+          <strong>Video</strong>
+          <span>
+            {url
+              ? "This link isn't a YouTube, Vimeo or Loom video."
+              : "Paste a YouTube, Vimeo or Loom link in the panel."}
+          </span>
+        </div>
+      ) : playing && !enabled ? (
+        <iframe
+          ref={frame}
+          className="lp-embed-frame"
+          src={source}
+          title={name}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      ) : (
+        <VideoPoster
+          video={video}
+          name={name}
+          poster={poster}
+          allowed={allowed}
+          onPlay={enabled ? undefined : () => setPlayed(source)}
+        />
+      )}
+    </div>
+  );
+};
+VideoEmbed.craft = {
+  displayName: "Video",
+  props: { url: "", ratio: "16 / 9", title: "" },
+};
+
+/**
+ * The frame before play: the site's own poster, else (once the visitor
+ * allows other sites' content) YouTube's thumbnail, else a dark card with
+ * the provider and title. One button, labelled with the title; until
+ * consent it also says where the video plays from.
+ */
+function VideoPoster({
+  video,
+  name,
+  poster,
+  allowed,
+  onPlay,
+}: {
+  video: VideoSource;
+  name: string;
+  poster?: { src?: string; alt?: string };
+  allowed: boolean;
+  onPlay?: () => void;
+}) {
+  const own =
+    typeof poster?.src === "string" && isSafeUrl(poster.src) ? poster.src : "";
+  const thumb = own || !allowed ? null : videoPoster(video);
+  const ownImage = useMediaImage(own, "", {
+    sizes: "(max-width: 810px) 100vw, 60vw",
+  });
+  const noteId = useId();
+  const root = useRef<HTMLElement | null>(null);
+  // YouTube's 1280px frame, when the video has one: a missing one comes
+  // back as a 120px placeholder, so it's checked before it's shown, and
+  // only once the poster is near the screen and wider than the 480px one.
+  const thumbLarge = thumb?.large;
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const element = root.current;
+    if (!thumbLarge || near || !element) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setNear(true);
+      },
+      { rootMargin: "200px" },
+    );
+    io.observe(element);
+    return () => io.disconnect();
+  }, [thumbLarge, near]);
+  const largeSrc = near ? thumbLarge : undefined;
+  const [large, setLarge] = useState<string | null>(null);
+  useEffect(() => {
+    if (!largeSrc) return;
+    const width = root.current?.clientWidth ?? 0;
+    if (width * window.devicePixelRatio <= 480) return;
+    let live = true;
+    const probe = new Image();
+    probe.onload = () => {
+      if (live && probe.naturalWidth > 120) setLarge(largeSrc);
+    };
+    probe.src = largeSrc;
+    return () => {
+      live = false;
+    };
+  }, [largeSrc]);
+  const image = own ? (
+    <img {...ownImage} alt="" className="lp-video-image" />
+  ) : thumb ? (
+    <img
+      src={large && large === largeSrc ? large : thumb.src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className="lp-video-image"
+    />
+  ) : null;
+  const content = (
+    <>
+      {image}
+      {!image && (
+        <span className="lp-video-card">
+          {/* Until consent the note below names the provider. */}
+          {allowed && (
+            <span className="lp-video-provider">
+              {videoProviders[video.provider]}
+            </span>
+          )}
+          {name !== "Video" && <span className="lp-video-title">{name}</span>}
+        </span>
+      )}
+      <span className="lp-video-play" aria-hidden="true">
+        <svg viewBox="0 0 24 24" role="presentation">
+          <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+        </svg>
+      </span>
+      {!allowed && (
+        <span id={noteId} className="lp-video-note">
+          {`Plays from ${videoProviders[video.provider]}`}
+        </span>
+      )}
+    </>
+  );
+  if (!onPlay)
+    return (
+      <div
+        ref={(element) => {
+          root.current = element;
+        }}
+        className="lp-video-poster"
+        data-editor-poster
+      >
+        {content}
+      </div>
+    );
+  return (
+    <button
+      ref={(element) => {
+        root.current = element;
+      }}
+      type="button"
+      className="lp-video-poster"
+      aria-label={`Play video: ${name}`}
+      aria-describedby={allowed ? undefined : noteId}
+      onClick={onPlay}
+    >
+      {content}
+    </button>
+  );
+}
+
+/* Map --------------------------------------------------------------- */
+
+export type MapEmbedProps = {
+  /** An address or place, or a Google Maps embed link. */
+  place?: string;
+  zoom?: number;
+  ratio?: string;
+  /** What the map shows, for screen readers; "Map of <place>" by default. */
+  title?: string;
+  style?: Styles;
+  motion?: Motion;
+};
+
+const mapTitle = (source: MapSource, title: unknown) =>
+  textOf(title) || (source.kind === "place" ? `Map of ${source.query}` : "Map");
+
+/**
+ * Google's map runs in a sandbox that still lets it work (its scripts, its
+ * own origin's storage, "View larger map" in a new tab) but never lets it
+ * navigate the page.
+ */
+const mapSandbox =
+  "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
+
+export const MapEmbed: UserComponent<MapEmbedProps> = ({
+  place = "",
+  zoom,
+  ratio,
+  title = "",
+  style,
+  motion,
+}) => {
+  const connect = useBlockRoot<HTMLElement>();
+  const enabled = useEditing();
+  const className = useStyleClass(style);
+  const move = useMotion(motion, "map");
+  const consent = useEmbedConsent();
+  const frame = useFocusOnLoad(consent);
+  const source = useMemo(
+    () => (typeof place === "string" ? parseMapPlace(place) : null),
+    [place],
+  );
+  if (!source && !enabled) return null;
+  const name = source ? mapTitle(source, title) : "Map";
+  const open = source ? mapOpenHref(source) : null;
+  return (
+    <div
+      ref={mergeRefs(connect, move.ref)}
+      className={cx("lp-embed", "lp-map", className, move.className)}
+      style={
+        { ...move.style, "--embed-ratio": ratioOf(ratio) } as CSSProperties
+      }
+      data-waiting={source && !enabled && !consent.show ? "" : undefined}
+      {...move.attributes}
+    >
+      {source && !enabled && consent.show ? (
+        <iframe
+          ref={frame}
+          className="lp-embed-frame"
+          src={mapEmbedSrc(source, zoom)}
+          title={name}
+          loading="lazy"
+          allowFullScreen
+          sandbox={mapSandbox}
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      ) : source && !enabled ? (
+        <ConsentPlaceholder
+          className="lp-map-placeholder"
+          icon={<MapPin aria-hidden="true" />}
+          name={source.kind === "place" ? source.query : name}
+          action="Show map"
+          note="Loads from Google Maps, which may set cookies"
+          onLoad={consent.load}
+          links={
+            open && (
+              <a href={open} target="_blank" rel="noopener noreferrer">
+                Open in Google Maps
+              </a>
+            )
+          }
+        />
+      ) : (
+        // The map isn't loaded in the editor: it would take the clicks and
+        // the scroll that select and move the layer.
+        <div className="lp-embed-placeholder lp-map-placeholder">
+          <MapPin aria-hidden="true" />
+          <strong>
+            {source?.kind === "place"
+              ? source.query
+              : source
+                ? "Google Maps embed"
+                : "Map"}
+          </strong>
+          <span>
+            {source
+              ? "The map loads on the live page."
+              : place
+                ? "Type an address or paste a Google Maps embed link."
+                : "Type an address or place in the panel."}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};
+MapEmbed.craft = {
+  displayName: "Map",
+  props: { place: "", zoom: 14, ratio: "16 / 9", title: "" },
+};
+
+/* HTML -------------------------------------------------------------- */
+
+export type HtmlEmbedProps = {
+  html?: string;
+  /** Pixels. */
+  height?: number;
+  /** Grow and shrink to the content's height (up to the most an embed takes). */
+  fit?: boolean;
+  /** What the embed is, for screen readers. */
+  title?: string;
+  style?: Styles;
+  motion?: Motion;
+};
+
+// Runs inside the sandbox: reports the content's height to the page, which
+// only takes it from this embed's own frame. It measures the body (a
+// flow-root, so floats and margins count), not the document: the document
+// is never shorter than the frame, so it could grow but never shrink. The
+// page asks again ("measure") once it listens, as a server-rendered frame
+// may have reported before the page's script ran.
+const reportHeight =
+  "<script>(function(){var last=0;function send(force){var b=document.body;if(!b)return;var h=Math.ceil(b.getBoundingClientRect().height);if(force||h!==last){last=h;parent.postMessage({lpEmbedHeight:h},'*')}}function start(){new ResizeObserver(function(){send()}).observe(document.body);send()}if(document.body)start();else addEventListener('DOMContentLoaded',start);addEventListener('load',function(){send()});addEventListener('message',function(e){if(e.source===parent&&e.data&&e.data.lpEmbedMeasure===true)send(true)})})()</script>";
+
+/**
+ * The embed's document. Links open in a new window (the sandbox lets the
+ * frame open popups, not navigate the page). An iframe's srcdoc is never in
+ * quirks mode, so the code needn't bring a doctype.
+ */
+function htmlEmbedDocument(html: string, fit: boolean) {
+  return `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><style>html,body{margin:0}body{display:flow-root}</style>${fit ? reportHeight : ""}${html}`;
+}
+
+export const HtmlEmbed: UserComponent<HtmlEmbedProps> = ({
+  html = "",
+  height,
+  fit = false,
+  title = "",
+  style,
+  motion,
+}) => {
+  const connect = useBlockRoot<HTMLElement>();
+  const enabled = useEditing();
+  const className = useStyleClass(style);
+  const move = useMotion(motion, "html");
+  const consent = useEmbedConsent();
+  const frame = useFocusOnLoad(consent);
+  const live = !enabled && consent.show;
+  // Whole pixels within the limits (the limits are whole, so rounding up
+  // before or after keeping within them is the same).
+  const set = Math.ceil(numberIn(height, embedLimits.height, 360));
+  const [measured, setMeasured] = useState<number | null>(null);
+  useEffect(() => {
+    if (!fit || !live) return;
+    // Only this embed's own frame says how tall it is.
+    const onMessage = (event: MessageEvent) => {
+      if (!frame.current || event.source !== frame.current.contentWindow)
+        return;
+      const value = numberIn(
+        (event.data as { lpEmbedHeight?: unknown } | null)?.lpEmbedHeight,
+        embedLimits.height,
+        null,
+      );
+      if (value !== null) setMeasured(Math.ceil(value));
+    };
+    window.addEventListener("message", onMessage);
+    // A frame that already reported, before this listened, says it again.
+    frame.current?.contentWindow?.postMessage({ lpEmbedMeasure: true }, "*");
+    return () => window.removeEventListener("message", onMessage);
+  }, [fit, live, frame]);
+  const code = typeof html === "string" ? html.slice(0, embedLimits.html) : "";
+  const srcDoc = useMemo(() => htmlEmbedDocument(code, fit), [code, fit]);
+  if (!code.trim() && !enabled) return null;
+  const shown = fit && measured ? measured : set;
+  const name = textOf(title) || "Embedded content";
+  return (
+    <div
+      ref={mergeRefs(connect, move.ref)}
+      className={cx("lp-embed", "lp-html", className, move.className)}
+      style={{ ...move.style, "--embed-height": `${shown}px` } as CSSProperties}
+      data-waiting={enabled || live ? undefined : ""}
+      {...move.attributes}
+    >
+      {enabled ? (
+        // The code runs only on the live page; here it's shown as text.
+        <div className="lp-embed-placeholder lp-html-placeholder">
+          <CodeXml aria-hidden="true" />
+          <strong>HTML embed</strong>
+          <span>
+            {code.trim()
+              ? `Runs on the live page, in a sandbox. ${code.length.toLocaleString("en-GB")} characters.`
+              : "Paste embed code in the panel."}
+          </span>
+          {code.trim() && <pre>{code.slice(0, 400)}</pre>}
+        </div>
+      ) : live ? (
+        <iframe
+          ref={frame}
+          className="lp-embed-frame"
+          title={name}
+          sandbox={htmlEmbedSandbox}
+          srcDoc={srcDoc}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <ConsentPlaceholder
+          icon={<CodeXml aria-hidden="true" />}
+          name={name}
+          action="Load content"
+          note="Runs code from other sites"
+          onLoad={consent.load}
+        />
+      )}
+    </div>
+  );
+};
+HtmlEmbed.craft = {
+  displayName: "HTML embed",
+  props: { html: "", height: 360, fit: false, title: "" },
+};

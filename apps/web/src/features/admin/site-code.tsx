@@ -10,21 +10,13 @@ import {
   siteCodeLimits,
   siteCodeSchema,
 } from "@repo/contracts";
-import {
-  Alert,
-  Button,
-  cn,
-  Field,
-  SettingsCard,
-  Textarea,
-  toast,
-} from "@repo/ui";
+import { Alert, Button, Field, SettingsCard, Textarea, toast } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { CodeCount } from "../../components/code-count";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { sessionOptions } from "../auth/queries";
-import { count } from "../experiments/queries";
 import { siteCodeOptions } from "./queries";
 
 const slots = [
@@ -41,29 +33,6 @@ const slots = [
     placeholder: '<script src="https://widget.example.com/chat.js"></script>',
   },
 ] as const;
-
-/** How much of the limit a box uses, amber near the end. */
-export function CodeCount({
-  value,
-  className,
-}: {
-  value: string;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "tabular-nums",
-        value.length > siteCodeLimits.code * 0.9
-          ? "text-warning"
-          : "text-(--fr-text-muted)",
-        className,
-      )}
-    >
-      {count(value.length)} / {count(siteCodeLimits.code)}
-    </span>
-  );
-}
 
 const pick = (code: SiteCodeInput): SiteCodeInput => ({
   headCode: code.headCode,

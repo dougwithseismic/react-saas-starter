@@ -175,7 +175,9 @@ while the next arrive, moves with the arrow keys (`aria-activedescendant` on a c
 a result with Enter through the router (not while an input method is composing a word), closes
 on Escape, a click beside it or a change of page (Back), and gives focus back to the button that
 opened it. It shares a counted scroll lock (`features/site/scroll-lock.ts`) with the phone
-menu, so the page scrolls again only once both have closed. Below 600px it fills the screen.
+menu and the image lightbox, so the page scrolls again only once all have closed, and its Tab
+wrapping (`wrapTab` in `features/site/kit/focus.ts`) with the lightbox. Below 600px it fills
+the screen.
 
 Structured data by page:
 

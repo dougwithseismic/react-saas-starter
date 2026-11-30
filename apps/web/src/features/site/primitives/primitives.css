@@ -45,16 +45,17 @@
     position: relative;
     overflow: hidden;
   }
-  /* Hover zoom scales a frame inside the clipping image box, so the box keeps
-     its size and the image keeps its own zoom-in transition. */
+  /* Hover zoom scales a frame inside the clipping image box (inside its
+     full-screen button, when it has one), so the box keeps its size and the
+     image keeps its own zoom-in transition. */
   .site .lp-image-frame {
     display: block;
     width: 100%;
     height: 100%;
     transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
   }
-  .site .lp-hover-zoom:hover > .lp-image-frame,
-  .site .lp-link:hover .lp-hover-zoom > .lp-image-frame {
+  .site .lp-hover-zoom:hover .lp-image-frame,
+  .site .lp-link:hover .lp-hover-zoom .lp-image-frame {
     transform: scale(1.04);
   }
   .site .lp-icon {

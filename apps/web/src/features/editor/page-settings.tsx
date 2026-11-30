@@ -24,9 +24,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Images, LockKeyhole, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { CodeCount } from "../../components/code-count";
 import { post } from "../../lib/api";
 import { adminKey, pageOptions } from "../admin/queries";
-import { CodeCount } from "../admin/site-code";
 import { MediaPicker } from "../media/picker";
 import { noteDraft, trackSettingsSave } from "./autosave";
 

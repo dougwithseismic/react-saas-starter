@@ -14,7 +14,8 @@ Admin → Site settings → **Cookie banner** chooses what visitors are told abo
 - **Ask first**: asks before anything is tracked, with **Accept** and **Decline** buttons of the same size, so saying no is as easy as saying yes. Until the visitor accepts:
   - no analytics events are sent or stored, and PostHog isn't loaded;
   - no visitor cookie is set, so the visitor isn't counted in A/B tests and sees each test's original;
-  - the site's and the page's [custom code](/docs/redirects-and-custom-code) doesn't run. It runs the moment they accept, without a reload.
+  - the site's and the page's [custom code](/docs/redirects-and-custom-code) doesn't run. It runs the moment they accept, without a reload;
+  - [maps and HTML embeds](/docs/embeds-tabs-and-slideshows) show a placeholder with their own button, and a YouTube video shows a plain poster until it's played.
 
 The server holds back the visitor cookie too, so this holds even if something on the page tries to send events itself.
 

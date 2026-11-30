@@ -1,12 +1,14 @@
 /*
  * The layout primitives pages are built from (PRD 23): Section, Stack and
  * Grid hold other layers; Text, Heading, Button, Image, Icon, Divider and
- * Spacer don't. Each renders the same in the editor and for visitors. A
+ * Spacer don't (PRD 79's embeds, tabs, accordion and slideshow live in
+ * embeds.tsx and interactive.tsx). Each renders the same in the editor and
+ * for visitors. A
  * layer's look is its `style` (desktop, tablet, phone and hover buckets),
  * compiled to one class; its motion is a prop. Style panels are attached by
  * the editors (features/editor/panels.tsx), so visitors never download them.
  */
-import { type UserComponent, useNode } from "@craftjs/core";
+import type { UserComponent } from "@craftjs/core";
 import {
   hasOverlay,
   isSafeUrl,
@@ -40,94 +42,20 @@ import { type GlyphName, glyphs } from "../kit/glyph-data";
 import { useMediaImage } from "../kit/media";
 import { prefersReducedMotion } from "../kit/motion";
 import { mergeRefs } from "../kit/refs";
+import { HtmlEmbed, MapEmbed, VideoEmbed } from "./embeds";
+import { Accordion, Item, Slideshow, Tabs } from "./interactive";
+import { cx, EmptyHint, useEmptyInEditor, useMotion } from "./layer";
+import { InsideLink, LightboxTrigger } from "./lightbox";
 import { useStyleClass } from "./style";
 import "./primitives.css";
 
 type Props = Record<string, unknown>;
-const cx = (...names: (string | false | undefined | null)[]) =>
-  names.filter(Boolean).join(" ");
-
-/**
- * A motion prop as the attributes the site's motion CSS reads: a first-fold
- * entrance (CSS), or a reveal, line or zoom-out once in view.
- */
-function useMotion(motion: Motion | undefined, block: string) {
-  const enabled = useEditing();
-  const type = motion?.type;
-  const watch =
-    type === "reveal" ||
-    type === "grow" ||
-    type === "fade" ||
-    type === "wipe" ||
-    type === "line" ||
-    type === "zoom-out";
-  const ref = useInViewRef<HTMLElement>(watch && !enabled);
-  const style: Record<string, string> = {};
-  let className: string | undefined;
-  let reveal: string | undefined;
-  if (type === "appear" || type === "appear-zoom" || type === "appear-grow") {
-    className = cx(
-      "site-appear",
-      type === "appear-zoom" && "site-appear-zoom",
-      type === "appear-grow" && "site-appear-grow",
-    );
-    if (motion?.delay !== undefined)
-      style["--appear-delay"] = `${motion.delay}s`;
-    if (motion?.y !== undefined) style["--appear-y"] = `${motion.y}px`;
-  } else if (type === "wipe") {
-    // The heading stays put; a band of the section's colour slides off it.
-    className = "site-wipe";
-  } else if (watch) {
-    reveal =
-      type === "line" ? "line" : type === "grow" || type === "fade" ? type : "";
-    if (type === "zoom-out") className = "home-zoom-out";
-    style["--reveal-delay"] = `${motion?.delay ?? 0}s`;
-    if (type === "reveal") {
-      style["--reveal-y"] = `${motion?.y ?? 30}px`;
-      style["--reveal-x"] = `${motion?.x ?? 0}px`;
-    }
-  }
-  return {
-    ref: watch ? (ref as (element: HTMLElement | null) => void) : () => {},
-    className,
-    style: style as CSSProperties,
-    // data-block names the layer's type, for the site's CSS and for tests.
-    attributes: { "data-reveal": reveal, "data-block": block },
-  };
-}
 
 function tagFor(name: keyof typeof primitiveTags, tag: unknown): ElementType {
   const allowed: readonly string[] = primitiveTags[name];
   return (
     typeof tag === "string" && allowed.includes(tag) ? tag : allowed[0]
   ) as ElementType;
-}
-
-/* Empty containers ---------------------------------------------------- */
-
-/**
- * In the editor, when this node holds no blocks yet, its name as the Layers
- * panel shows it ("row", "grid"); otherwise null.
- */
-function useEmptyInEditor() {
-  const enabled = useEditing();
-  const { empty, name } = useNode((node) => ({
-    empty: node.data.nodes.length === 0,
-    name: String(
-      node.data.custom?.displayName ?? node.data.displayName ?? "",
-    ).toLowerCase(),
-  }));
-  return enabled && empty ? name || "container" : null;
-}
-
-// What an empty container says in the editor: where blocks go and how to
-// put them there. Visitors never see it, and it never takes a drop itself.
-function EmptyHint({ children }: { children: ReactNode }) {
-  return (
-    <div className="lp-empty-hint" contentEditable={false}>
-      {children}
-    </div>
-  );
 }
 
 /* The page ---------------------------------------------------------- */
@@ -301,7 +229,7 @@ function Box({
         style={move.style}
         {...move.attributes}
       >
-        {content}
+        <InsideLink.Provider value={true}>{content}</InsideLink.Provider>
       </SiteLink>
     );
   const Tag = tagFor(kind, tag);
@@ -618,6 +546,8 @@ export type ImageProps = {
   eager?: boolean;
   hoverZoom?: boolean;
   fit?: "cover" | "contain";
+  /** Opens full screen on click, with the section's other such images. */
+  lightbox?: boolean;
 };
 
 function legacyImage(props: Props): ImageProps {
@@ -645,6 +575,7 @@ function ImageLayer({
   eager,
   hoverZoom,
   fit,
+  lightbox,
 }: ImageProps) {
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
@@ -681,12 +612,14 @@ function ImageLayer({
       {...move.attributes}
     >
       {picture ? (
-        hoverZoom ? (
-          // The frame scales on hover; the image keeps its own transition.
-          <span className="lp-image-frame">{picture}</span>
-        ) : (
-          picture
-        )
+        <LightboxTrigger on={Boolean(lightbox)} alt={alt}>
+          {hoverZoom ? (
+            // The frame scales on hover; the image keeps its own transition.
+            <span className="lp-image-frame">{picture}</span>
+          ) : (
+            picture
+          )}
+        </LightboxTrigger>
       ) : (
         enabled && <div className="lp-image-empty">Add an image</div>
       )}
@@ -843,4 +776,12 @@ export const primitives = {
   Icon,
   Spacer,
   Divider,
+  // PRD 79
+  VideoEmbed,
+  MapEmbed,
+  HtmlEmbed,
+  Tabs,
+  Accordion,
+  Slideshow,
+  Item,
 };
