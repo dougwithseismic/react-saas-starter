@@ -299,6 +299,9 @@ export const pageSummarySchema = z.object({
   // An agent drafted the page (an article, PRD 59) and no person has edited
   // or published it since.
   draftedByAgent: z.boolean().default(false),
+  // Visitors need a password to see the page (PRD 80, part C). Defaults to
+  // false, so an older server's answer still reads.
+  passwordProtected: z.boolean().default(false),
   // The old site's address an agent imported the page from (PRD 66), kept
   // so the editor can flag its images and a person can redirect it.
   importedFrom: z.string().nullable().default(null),
@@ -317,6 +320,33 @@ export const pageSchema = pageSummarySchema.extend({
   noindex: z.boolean().default(false),
 });
 export type Page = z.infer<typeof pageSchema>;
+
+/** Password-protected pages (PRD 80, part C). */
+export const pagePasswordLimits = { min: 4, max: 128, days: 7 };
+
+/** Sets a page's password, or removes it with null. Takes effect at once. */
+export const pagePasswordSchema = z.object({
+  password: z
+    .string()
+    .min(
+      pagePasswordLimits.min,
+      `Use at least ${pagePasswordLimits.min} characters.`,
+    )
+    .max(
+      pagePasswordLimits.max,
+      `Use at most ${pagePasswordLimits.max} characters.`,
+    )
+    .nullable(),
+});
+
+/** A visitor's password for the page at a public address. */
+export const pageUnlockSchema = z.object({
+  path: z.string().max(300),
+  password: z
+    .string()
+    .min(1, "Enter the password.")
+    .max(pagePasswordLimits.max, "That password isn't right."),
+});
 
 export const pageListSchema = z.object({ pages: z.array(pageSummarySchema) });
 
@@ -397,6 +427,9 @@ export const sitePageSchema = z.object({
   // Custom code (PRD 80): the site's head and body-end code and this page's
   // published head code, added to the live page only.
   code: pageCodeSchema.optional(),
+  // The page asks for a password (PRD 80, part C) and this visitor hasn't
+  // given it: `page` holds no content, only the root's settings.
+  locked: z.boolean().optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

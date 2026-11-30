@@ -1,12 +1,15 @@
 /*
  * A page's own settings in the editor's right panel (PRD 80): its head code,
- * share image and whether search engines may list it. Each saves to the
- * page's draft and goes live when the page is published.
+ * share image and whether search engines may list it, each saved to the
+ * page's draft and live when the page is published; and its password, which
+ * takes effect at once.
  */
 import {
   imageAddressSchema,
   type Page,
   type PageUpdate,
+  pagePasswordLimits,
+  pagePasswordSchema,
   pageSchema,
 } from "@repo/contracts";
 import {
@@ -19,7 +22,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Images, X } from "lucide-react";
+import { Images, LockKeyhole, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { post } from "../../lib/api";
 import { adminKey, pageOptions } from "../admin/queries";
@@ -213,14 +216,148 @@ export function PageSharing({ page }: { page: Page }) {
           />
         </span>
         <p className="text-(--fr-text-muted) leading-[1.5]">
-          {!indexed
-            ? "Search engines are asked to leave this page out, and it's left out of the sitemap and llms.txt."
-            : "Listed in the sitemap and llms.txt for search engines and assistants."}{" "}
+          {page.passwordProtected
+            ? "Left out while the page asks for a password."
+            : !indexed
+              ? "Search engines are asked to leave this page out, and it's left out of the sitemap and llms.txt."
+              : "Listed in the sitemap and llms.txt for search engines and assistants."}{" "}
           Changes go live when you publish.
         </p>
       </div>
       <div className="pl-2.5">
         <Feedback error={update.error?.message} />
+      </div>
+    </PanelSection>
+  );
+}
+
+/**
+ * Whether visitors need a password to see the page (PRD 80, part C). Only
+ * its hash is kept, so a set password can be replaced, not shown. Unlike the
+ * page's other settings it takes effect at once, without publishing.
+ */
+export function PagePassword({ page }: { page: Page }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const close = () => {
+    setOpen(false);
+    setPassword("");
+    setProblem(null);
+  };
+  const save = useMutation({
+    mutationFn: (next: string | null) =>
+      post(
+        `/api/admin/pages/${encodeURIComponent(page.id)}/password`,
+        pageSchema,
+        { password: next },
+        "PUT",
+      ),
+    onSuccess: (saved, next) => {
+      queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
+      void queryClient.invalidateQueries({ queryKey: adminKey });
+      close();
+      setNote(
+        next === null
+          ? "Anyone can see this page again."
+          : page.passwordProtected
+            ? "Password changed. Visitors who had the old one need the new one."
+            : "Visitors now need the password to see this page.",
+      );
+    },
+    onError: (error) => setProblem(error.message),
+  });
+  return (
+    <PanelSection title="Password">
+      <div className="grid gap-2.5 py-1.25 pl-2.5">
+        {page.passwordProtected ? (
+          <span className="flex items-center gap-1.5 text-label">
+            <LockKeyhole className="size-3.5 shrink-0" aria-hidden="true" />
+            Visitors need a password
+          </span>
+        ) : (
+          <p className="text-(--fr-text-muted) leading-[1.5]">
+            Anyone with the link can see this page.
+          </p>
+        )}
+        {open ? (
+          <form
+            className="grid gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const parsed = pagePasswordSchema.safeParse({ password });
+              if (parsed.success) save.mutate(parsed.data.password);
+              else
+                setProblem(
+                  parsed.error.issues[0]?.message ?? "Check the password.",
+                );
+            }}
+          >
+            <label htmlFor={id} className="text-label">
+              {page.passwordProtected ? "New password" : "Password"}
+            </label>
+            <Input
+              id={id}
+              value={password}
+              // Shown as typed: it's a shared password you'll hand out.
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={pagePasswordLimits.max}
+              placeholder={`At least ${pagePasswordLimits.min} characters`}
+              aria-invalid={problem ? true : undefined}
+              autoFocus
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setProblem(null);
+              }}
+            />
+            <Feedback error={problem} />
+            <span className="flex gap-1.5">
+              <Button type="submit" size="sm" loading={save.isPending}>
+                {page.passwordProtected ? "Change password" : "Ask for it"}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={close}>
+                Cancel
+              </Button>
+            </span>
+          </form>
+        ) : (
+          <>
+            <span className="flex flex-wrap gap-1.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setOpen(true);
+                  setNote(null);
+                }}
+              >
+                {page.passwordProtected
+                  ? "Change password"
+                  : "Ask for a password"}
+              </Button>
+              {page.passwordProtected && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={save.isPending}
+                  onClick={() => save.mutate(null)}
+                >
+                  Remove
+                </Button>
+              )}
+            </span>
+            <Feedback error={problem} notice={note} />
+          </>
+        )}
+        <p className="text-(--fr-text-muted) leading-[1.5]">
+          Takes effect at once, without publishing. Visitors enter it once per
+          device and stay in for {pagePasswordLimits.days} days; the page is
+          kept out of search engines while it asks.
+        </p>
       </div>
     </PanelSection>
   );

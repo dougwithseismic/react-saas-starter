@@ -33,6 +33,7 @@ import { useSiteCode } from "./code";
 import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
+import { PasswordGate } from "./password-gate";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
 import { resolver } from "./resolver";
@@ -137,12 +138,18 @@ export default function SiteView(): ReactNode {
         )}
         <SiteContext.Provider value={{ nav, part: false, languages, language }}>
           <main id="main-content">
-            <Content
-              key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
-              content={withoutSitePartBlocks(
-                pageVariant?.content ?? audience?.content ?? data.page.content,
-              )}
-            />
+            {data.locked ? (
+              <PasswordGate path={pathname} page={data.page} />
+            ) : (
+              <Content
+                key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
+                content={withoutSitePartBlocks(
+                  pageVariant?.content ??
+                    audience?.content ??
+                    data.page.content,
+                )}
+              />
+            )}
           </main>
         </SiteContext.Provider>
         {data.footer && (
@@ -161,7 +168,8 @@ export default function SiteView(): ReactNode {
   // A variant preview shows the page as that variant's visitors see it;
   // the editing tools would edit the page itself, not the variant. A
   // translation is edited in the full editor, not in place.
-  const tools = admin && !previewFromSearch(search) && !translated;
+  const tools =
+    admin && !previewFromSearch(search) && !translated && !data.locked;
   // The page keeps one place in the tree whoever is looking: the admin tools
   // render beside it, never around it. Wrapping it once the session, the
   // tools' code or the page list arrived moved it, so React drew the whole

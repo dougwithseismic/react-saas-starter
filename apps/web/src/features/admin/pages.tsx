@@ -29,7 +29,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ExternalLink, Pencil, Plus } from "lucide-react";
+import { ExternalLink, LockKeyhole, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
@@ -74,6 +74,12 @@ export function PageStatus({ page }: { page: PageSummary }) {
     <span className="flex items-center gap-2">
       <Badge variant="tint">Published</Badge>
       {page.hasUnpublishedChanges && <Badge variant="label">Edited</Badge>}
+      {page.passwordProtected && (
+        <Badge variant="neutral">
+          <LockKeyhole aria-hidden="true" className="size-3" />
+          Password
+        </Badge>
+      )}
       {agent}
     </span>
   );

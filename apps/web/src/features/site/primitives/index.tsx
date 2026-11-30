@@ -132,14 +132,47 @@ function EmptyHint({ children }: { children: ReactNode }) {
 
 /* The page ---------------------------------------------------------- */
 
-// The page itself. Its width is the container the blocks size against, and
-// it carries the site template's styles (kit/site.css).
+/**
+ * The page's root as a visitor sees it: its colours, the site template's
+ * styles (kit/site.css), and a height that keeps a short page's footer at
+ * the bottom. A page on white already has the header's spacer above it.
+ */
+export function pageRoot({
+  background = "#ffffff",
+  color = "#111111",
+  nav,
+  part,
+  editing = false,
+}: {
+  background?: string;
+  color?: string;
+  nav: NavMode;
+  part: boolean;
+  editing?: boolean;
+}) {
+  return {
+    className: "site @container/page w-full",
+    style: {
+      background,
+      color,
+      minHeight: part
+        ? undefined
+        : editing
+          ? 760
+          : nav === "transparent"
+            ? "100dvh"
+            : "calc(100dvh - 98px)",
+    },
+  };
+}
+
+// The page itself. Its width is the container the blocks size against.
 export const Page: UserComponent<{
   background?: string;
   color?: string;
   nav?: NavMode;
   children?: ReactNode;
-}> = ({ background = "#ffffff", color = "#111111", children }) => {
+}> = ({ background, color, children }) => {
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
   const empty = useEmptyInEditor();
@@ -150,20 +183,7 @@ export const Page: UserComponent<{
       data-block="page"
       data-editor={enabled || undefined}
       data-motion={!enabled && !prefersReducedMotion() ? "on" : undefined}
-      className="site @container/page w-full"
-      style={{
-        background,
-        color,
-        // Short pages still push the footer to the bottom; a page on white
-        // already has the header's spacer above it.
-        minHeight: part
-          ? undefined
-          : enabled
-            ? 760
-            : nav === "transparent"
-              ? "100dvh"
-              : "calc(100dvh - 98px)",
-      }}
+      {...pageRoot({ background, color, nav, part, editing: enabled })}
     >
       {children}
       {empty && (

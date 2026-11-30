@@ -326,6 +326,97 @@ test("an admin gives a page its own share image and keeps it out of search engin
   await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled();
 });
 
+test("an admin puts a page behind a password, changes it and takes it off (PRD 80)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The page's settings are in the wide editor's panel");
+  await signedIn(page, "admin");
+  let draft = {
+    id: "page_1",
+    slug: "board",
+    title: "Board pack",
+    description: "",
+    status: "published",
+    hasUnpublishedChanges: false,
+    publishedAt: now,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: starterPageContent("Board pack"),
+    headCode: "",
+    shareImage: "",
+    noindex: false,
+    passwordProtected: false,
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) =>
+    route.fulfill({ json: draft }),
+  );
+  const sent: unknown[] = [];
+  let fail = false;
+  await page.route(`**/api/admin/pages/${draft.id}/password`, (route) => {
+    if (fail)
+      return route.fulfill({
+        status: 500,
+        json: { error: { code: "INTERNAL", message: "The server stumbled." } },
+      });
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    draft = { ...draft, passwordProtected: body.password !== null };
+    return route.fulfill({ json: draft });
+  });
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  const panel = page.getByRole("complementary", { name: "Style" });
+  await expect(
+    panel.getByText("Anyone with the link can see this page."),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Ask for a password" }).click();
+  const field = panel.getByLabel("Password", { exact: true });
+  await expect(field).toBeFocused();
+
+  // Too short is refused before anything is sent.
+  await field.fill("abc");
+  await panel.getByRole("button", { name: "Ask for it" }).click();
+  await expect(panel.getByText("Use at least 4 characters.")).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await field.fill("board-2026");
+  await field.press("Enter");
+  await expect(panel.getByRole("status")).toHaveText(
+    "Visitors now need the password to see this page.",
+  );
+  expect(sent).toEqual([{ password: "board-2026" }]);
+  await expect(panel.getByText("Visitors need a password")).toBeVisible();
+  // Not a draft change: nothing new to publish.
+  await expect(page.getByRole("button", { name: "Published" })).toBeDisabled();
+
+  // A failed change says why and keeps what was typed.
+  await panel.getByRole("button", { name: "Change password" }).click();
+  const next = panel.getByLabel("New password", { exact: true });
+  await next.fill("board-2027");
+  fail = true;
+  await panel.getByRole("button", { name: "Change password" }).click();
+  await expect(panel.getByText("The server stumbled.")).toBeVisible();
+  await expect(next).toHaveValue("board-2027");
+  fail = false;
+  await panel.getByRole("button", { name: "Change password" }).click();
+  await expect(panel.getByRole("status")).toHaveText(
+    "Password changed. Visitors who had the old one need the new one.",
+  );
+
+  await panel.getByRole("button", { name: "Remove" }).click();
+  await expect(panel.getByRole("status")).toHaveText(
+    "Anyone can see this page again.",
+  );
+  expect(sent.at(-1)).toEqual({ password: null });
+  await expect(
+    panel.getByText("Anyone with the link can see this page."),
+  ).toBeVisible();
+});
+
 test("the editor stops saving over a page that changed elsewhere and offers to reload", async ({
   page,
 }) => {

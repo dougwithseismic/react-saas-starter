@@ -221,6 +221,12 @@ export const auditRules: AuditRule[] = [
     target: { type: "page", param: "pageId" },
   },
   {
+    method: "PUT",
+    path: "/api/admin/pages/{pageId}/password",
+    action: "page.password_changed",
+    target: { type: "page", param: "pageId" },
+  },
+  {
     method: "POST",
     path: "/api/admin/pages/{pageId}/publish",
     action: "page.published",

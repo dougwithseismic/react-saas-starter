@@ -34,6 +34,7 @@ the page:
 | `content` | The draft: Craft.js's serialized node tree. Every save writes here. |
 | `published` | `{ title, description, content }` copied from the draft on publish, plus `headCode`, `shareImage` and `noindex` when set (PRD 80). Visitors only ever get this. `null` means unpublished. |
 | `head_code`, `share_image`, `noindex` | The page's own head code, share image and "Show in search engines" off (PRD 80): drafts, edited in the page's settings and published with it. |
+| `password_hash` | The page's password (PRD 80, part C), hashed with Better Auth's scrypt (`better-auth/crypto`). Not a draft: set or removed at once through `PUT /api/admin/pages/{id}/password`, which doesn't move `updatedAt`. The DTO's `passwordProtected` puts "Password" in the pages list. |
 | `publishedAt`, `updatedAt` | `updatedAt` moves on draft edits only. `hasUnpublishedChanges` is true when `updatedAt` is later than `publishedAt`, or nothing is published. |
 | `agent_drafted_at` | Set when `draft_article` (PRD 59) made the page; cleared by a person's save or by publishing. The DTO's `draftedByAgent` puts "Drafted by an agent" in the pages list and the editor's top bar. |
 | `imported_from` | The old site's URL when `import_page` (PRD 66) made the page; kept for good. The DTO's `importedFrom` puts "Imported" in the pages list and the editor's top bar (in place of "Drafted by an agent"), a details section with the one-step redirect, and the editor's list of images on other sites (the old host or its CDN). |
@@ -63,6 +64,37 @@ for any settings save still in flight (`trackSettingsSave` / `settingsSaved` in 
 since clicking it blurs the field first. The live page
 carries it after the site's own code; the editor canvas and previews never run it. Code for every
 page is in Admin → Site settings → Custom code (see 25-seo-and-crawlers).
+
+**Password-protected pages (PRD 80, part C).** The page's settings panel has "Password" (not on
+the header, footer or not-found page): "Ask for a password", an inline field checked by
+`pagePasswordSchema` (4 to 128 characters), then "Change password" or "Remove". It takes effect at
+once, without publishing, and every change is audited as `page.password_changed` (the password
+itself is dropped from the audit row). How the gate works (`apps/server/src/modules/pages/gate.ts`):
+
+- `GET /api/pages` asks `pageAccess.allows`: a visitor holding a valid `page_pass_<pageId>` cookie,
+  or anyone whose session can open the admin panel, gets the page. Everyone else gets
+  `locked: true` with the site's header and footer, an empty "Private page" in place of the page
+  (no content, description, page id or experiments), and no site code beyond the site-wide slots.
+  Either way the answer is `Cache-Control: private, no-store`.
+- `POST /api/pages/unlock` (`{ path, password }`, 10 tries per 10 minutes per address) checks the
+  password and sets the cookie: `<expires>.<HMAC>` over the page id, the expiry and the stored hash,
+  signed with `BETTER_AUTH_SECRET`, HttpOnly, SameSite Lax, secure in production, for 7 days. A new
+  password changes the hash, so every cookie for the old one stops working.
+- The site shows `PasswordGate` (`features/site/password-gate.tsx`) for a locked answer, on the
+  page's own root (`pageRoot` in `primitives`, with the locked page's background and colour) so the
+  site's type and buttons apply. The right password refetches the page in place.
+- Server rendering has no visitor cookies, so the HTML for a protected page is the gate. A request
+  that carries a page cookie or a session (`access.mayAllow`, a cookie check only) for a page the
+  cached published list marks protected, and passes `access.allows`, gets the app shell instead,
+  which loads the page with the visitor's cookies, kept by no one. `createApp` builds one
+  `pageAccess` and passes it to `apiRoutes`, so the shell and the API decide alike.
+- A protected page is noindex while it asks (`pageSeo`), so it's left out of the sitemap and the
+  llms files. Its `SeoEntry` is `private`, so its share card is the site's own, and a protected
+  home page isn't used for the site's name and summary (`siteInfo`).
+- `POST /api/site/personalise` gives an audience's copy of a protected page only to a visitor
+  `pageAccess` lets in. The header, footer and not-found page can't take a password (400).
+- The right password refetches the page and re-runs the route's loader (title, tests, forms); if
+  the page still comes back locked, the browser dropped the cookie and the gate says so.
 
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
@@ -433,7 +465,9 @@ translate like any page here.
 - `packages/contracts/src/site-template/presets/`: one file per converted section, `kit.ts` and `info-kit.ts` (tree builders; `info-kit.ts` holds the about, legal and 404 presets' shared heading, pastels and icon tiles), `group-home.ts`, `group-pages.ts` and `index.ts` (`presets`).
 - `packages/db/src/schema/pages.ts`: the `pages` table.
 - `apps/server/src/modules/pages/routes.ts`: `GET /api/pages` (public) and `/api/admin/pages/*` (admin).
-- `apps/server/src/modules/pages/service.ts`: list, create, update, publish, unpublish, remove, `site`, `installTemplate`.
+- `apps/server/src/modules/pages/service.ts`: list, create, update, publish, unpublish, remove, `site`, `installTemplate`, `setPassword`, `unlock`, `gate`, `address` (a public path to its slug and language).
+- `apps/server/src/modules/pages/gate.ts`: the password check, `locks` (shared by `site` and personalisation), the page cookie and `pageAccess` (`allows`, `mayAllow`, `admit`).
+- `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`, `specElement`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
@@ -632,6 +666,9 @@ handbook 32).
 ## Rules
 
 - Visitors only ever get `published`. Never serve `content` from a public route.
+- A protected page's answer to someone without access carries nothing of the page: not its
+  content, description, id or experiments. Answers that depend on the cookie or session are
+  `private, no-store`. Password checks go through `better-auth/crypto`, never a hash of our own.
 - Every admin page route goes through `requireAdmin`. On-page editing appears only after the
   server answers an admin request; the client role alone is not enough.
 - A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
@@ -671,6 +708,8 @@ pnpm verify
 pnpm --filter @repo/server exec tsx --test tests/unit/pages.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/changelog.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/admin.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-passwords.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/page-passwords.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts

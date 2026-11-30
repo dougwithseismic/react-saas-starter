@@ -1,5 +1,5 @@
 import { appPaths, backendPath, withQuery } from "@repo/contracts";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import {
@@ -30,6 +30,12 @@ type Deps = {
    * renamed page's (PRD 33).
    */
   redirects?: (path: string) => Promise<Redirect | null>;
+  /**
+   * True when the address is a password-protected page (PRD 80, part C) this
+   * visitor may see. The renderer reads pages without the visitor's
+   * cookies, so it renders them locked: they get the app shell instead.
+   */
+  opened?: (path: string, c: Context<AppEnv>) => Promise<boolean>;
 };
 
 /**
@@ -180,6 +186,16 @@ export function seoRoutes(deps: Deps) {
     if (appPath.test(path)) {
       const shell = await deps.renderer.shell(true);
       return shell ? c.body(shell, 200, headers) : off();
+    }
+    // A protected page this visitor may see: the shell, which loads it with
+    // their cookies, kept by no one.
+    if (await deps.opened?.(clean, c)) {
+      const shell = await deps.renderer.shell(true);
+      if (shell)
+        return c.body(shell, 200, {
+          ...headers,
+          "Cache-Control": "private, no-store",
+        });
     }
     // With the query a page reads (a search, a calculator's inputs), so the
     // first response matches what the browser hydrates.

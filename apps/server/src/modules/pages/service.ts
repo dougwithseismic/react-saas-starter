@@ -14,6 +14,7 @@ import {
   type PublicPage,
   pageAlternates,
   pagePath,
+  pageSlugSchema,
   reservedPaths,
   type SiteCodeInput,
   type SiteLanguagesInput,
@@ -23,6 +24,7 @@ import {
   siteParts,
   siteTemplate,
   slugFromPath,
+  splitLanguage,
   starterPageContent,
   storiesAwaitingApproval,
   templateContent,
@@ -40,8 +42,15 @@ import {
   type SQL,
   schema,
 } from "@repo/db";
+import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
 import { runningExperimentIds } from "../experiments/service.js";
+import {
+  locks,
+  type PageAllows,
+  type PageGate,
+  pagePasswordMatches,
+} from "./gate.js";
 
 type Row = typeof schema.pages.$inferSelect;
 
@@ -114,6 +123,7 @@ function summary(row: Row): PageSummary {
     updatedBy: row.updatedBy,
     draftedByAgent: row.agentDraftedAt !== null,
     importedFrom: row.importedFrom,
+    passwordProtected: row.passwordHash !== null,
   };
 }
 
@@ -160,12 +170,31 @@ function publicPage(row: Row): PublicPage {
 
 /**
  * A page's own share image and noindex as published (PRD 80), set only when
- * it has them. Its translations share them.
+ * it has them. Its translations share them. A password-protected page is
+ * always noindex, so it stays out of the sitemap and `llms.txt` too.
  */
-function pageSeo({ published }: Row) {
+function pageSeo({ published, passwordHash }: Row) {
   return {
     ...(published?.shareImage ? { shareImage: published.shareImage } : {}),
-    ...(published?.noindex ? { noindex: true } : {}),
+    ...(published?.noindex || passwordHash ? { noindex: true } : {}),
+  };
+}
+
+/**
+ * What a visitor without a protected page's password gets in its place: the
+ * root's settings (its header style, its background), none of its content.
+ */
+function lockedPage(slug: string, row: Row): PublicPage {
+  const content = (row.published?.content ?? {}) as PageContent;
+  return {
+    slug,
+    title: "Private page",
+    description: "",
+    content: content.ROOT
+      ? { ROOT: { ...content.ROOT, nodes: [], linkedNodes: {} } }
+      : {},
+    publishedAt: (row.publishedAt ?? new Date(0)).toISOString(),
+    noindex: true,
   };
 }
 
@@ -199,6 +228,17 @@ export function createPages(
     if (!row) throw notFound();
     return row;
   }
+  /** The protected page at this address, for the server's page requests. */
+  async function gate(slug: string): Promise<PageGate | null> {
+    const [row] = await db
+      .select({ id: pages.id, passwordHash: pages.passwordHash })
+      .from(pages)
+      .where(and(eq(pages.slug, slug), isNotNull(pages.publishedAt)));
+    return row?.passwordHash
+      ? { id: row.id, passwordHash: row.passwordHash }
+      : null;
+  }
+
   return {
     /** The site's languages, as Site settings has them. */
     languages,
@@ -550,6 +590,7 @@ export function createPages(
           return {
             ...publicPage(row),
             ...pageSeo(row),
+            passwordProtected: row.passwordHash !== null,
             updatedAt: (row.publishedAt as Date).toISOString(),
             translations,
             alternates: pageAlternates(
@@ -568,7 +609,15 @@ export function createPages(
      */
     async site(
       slug: string,
-      { language = null }: { language?: string | null } = {},
+      {
+        language = null,
+        allows,
+      }: {
+        language?: string | null;
+        // Whether this visitor may see a password-protected page (PRD 80,
+        // part C). Without it, none may.
+        allows?: PageAllows;
+      } = {},
     ): Promise<SitePage> {
       if (slug === siteParts.header || slug === siteParts.footer)
         throw notFound();
@@ -589,7 +638,7 @@ export function createPages(
         throw notFound();
       const addressed = !sitePartSlugs.includes(slug) && slug !== notFoundSlug;
       const published = isNotNull(pageTranslations.publishedAt);
-      const [translated, copies] = await Promise.all([
+      const [translated, copies, locked] = await Promise.all([
         // The languages the page is published in, for the switcher.
         addressed && site.languages.length > 0
           ? db
@@ -623,6 +672,7 @@ export function createPages(
                 ),
               )
           : [],
+        locks(page, allows),
       ]);
       const inLanguage = (row: Row) => {
         const copy = copies.find((item) => item.pageId === row.id);
@@ -630,8 +680,11 @@ export function createPages(
       };
       const shown = language ? inLanguage(page) : page;
       if (!shown) throw notFound();
-      const header = find(siteParts.header);
-      const footer = find(siteParts.footer);
+      // The header and footer, in the page's language where they have it.
+      const parts = [find(siteParts.header), find(siteParts.footer)];
+      const [header = null, footer = null] = parts.map((row) =>
+        row ? publicPage((language && inLanguage(row)) || row) : null,
+      );
       // Every language the page is published in, when there's more than one.
       const alternates = pageAlternates(
         slug,
@@ -648,18 +701,30 @@ export function createPages(
       // A translated page is never in a test or shown to an audience: its
       // variants would be in the default language.
       // Custom code (PRD 80): the site's, and the page's own as published.
+      // Asking for the password, only the site's (analytics, chat).
       const code = {
         siteHead: site.code?.headCode ?? "",
         siteBodyEnd: site.code?.bodyEndCode ?? "",
-        pageHead: page.published?.headCode ?? "",
+        pageHead: locked ? "" : (page.published?.headCode ?? ""),
       };
       const pageCode = Object.values(code).some(Boolean) ? { code } : {};
+      if (locked)
+        return {
+          ...localised,
+          ...pageCode,
+          page: lockedPage(slug, page),
+          header,
+          footer,
+          experiments: [],
+          personalised: false,
+          locked: true,
+        };
       if (language)
         return {
           ...pageCode,
           page: { ...publicPage(shown), ...pageSeo(page) },
-          header: header ? publicPage(inLanguage(header) ?? header) : null,
-          footer: footer ? publicPage(inLanguage(footer) ?? footer) : null,
+          header,
+          footer,
           experiments: [],
           personalised: false,
           ...localised,
@@ -668,13 +733,13 @@ export function createPages(
         ...localised,
         ...pageCode,
         page: { ...publicPage(shown), ...pageSeo(page) },
-        header: header ? publicPage(header) : null,
-        footer: footer ? publicPage(footer) : null,
+        header,
+        footer,
         // Ids only, so the response stays the same for every visitor.
         experiments: await runningExperimentIds(
           db,
           page.id,
-          [page, header, footer].map((row) => row?.published?.content),
+          [page, ...parts].map((row) => row?.published?.content),
         ),
         personalised:
           (
@@ -685,6 +750,53 @@ export function createPages(
               .limit(1)
           ).length > 0,
       };
+    },
+    /**
+     * The page slug and language at a public address (`/fr/pricing` is the
+     * French pricing page, PRD 54), or null when it can't be a page's.
+     */
+    async address(path: string) {
+      const at = splitLanguage(path, (await languages()).languages);
+      const slug = pageSlugSchema.safeParse(slugFromPath(at.path));
+      return slug.success ? { slug: slug.data, language: at.language } : null;
+    },
+    /** The protected page with this slug, if it is one (PRD 80, part C). */
+    gate,
+    /**
+     * Sets the page's password (PRD 80, part C), or removes it with null.
+     * Not a draft change: it takes effect at once, and changing it signs
+     * every visitor out.
+     */
+    async setPassword(actorId: string, id: string, password: string | null) {
+      const [found] = await db
+        .select({ slug: pages.slug })
+        .from(pages)
+        .where(eq(pages.id, id));
+      if (!found) throw notFound();
+      // The header and footer are shown with every page, and the not-found
+      // page at every missing address: none of them can ask for a password.
+      if (sitePartSlugs.includes(found.slug) || found.slug === notFoundSlug)
+        throw new HTTPException(400, {
+          message:
+            "The header, footer and not-found page can't ask for a password.",
+        });
+      const [row] = await db
+        .update(pages)
+        .set({
+          passwordHash: password ? await hashPassword(password) : null,
+          updatedBy: actorId,
+        })
+        .where(eq(pages.id, id))
+        .returning();
+      if (!row) throw notFound();
+      return detail(row);
+    },
+    /** The protected page with this slug when the password is its own. */
+    async unlock(slug: string, password: string): Promise<PageGate | null> {
+      const found = await gate(slug);
+      return found && (await pagePasswordMatches(found, password))
+        ? found
+        : null;
     },
     /**
      * Adds the site template's pages, published. Pages whose address is

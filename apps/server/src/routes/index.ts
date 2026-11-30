@@ -64,6 +64,7 @@ import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
 import { pageEditRoutes } from "../modules/pages/edit-routes.js";
 import { createPageEdits } from "../modules/pages/edits.js";
+import { type PageAccess, pageAccess } from "../modules/pages/gate.js";
 import { pageRoutes } from "../modules/pages/routes.js";
 import { createPages, type Pages } from "../modules/pages/service.js";
 import { translationRoutes } from "../modules/pages/translation-routes.js";
@@ -135,6 +136,11 @@ export function apiRoutes(
     }),
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
     siteRedirects: givenRedirects,
+    access = pageAccess({
+      auth,
+      secret: env.BETTER_AUTH_SECRET,
+      secure: env.NODE_ENV === "production",
+    }),
     seoSources = [],
   }: {
     pages?: Pages;
@@ -156,6 +162,9 @@ export function apiRoutes(
     destinations?: Destinations;
     // Redirects admins add (PRD 80); shared with the page renderer.
     siteRedirects?: SiteRedirects;
+    // Who may see a password-protected page (PRD 80); shared with the page
+    // renderer.
+    access?: PageAccess;
     // Public content listed outside these routes (the docs), so agents'
     // drafts may link to it.
     seoSources?: SeoSource[];
@@ -211,7 +220,7 @@ export function apiRoutes(
     .route("/", mediaRoutes(auth, media))
     .route(
       "/api",
-      pageRuleRoutes(auth, pageRules, env, undefined, countryHeader),
+      pageRuleRoutes(auth, pageRules, env, undefined, countryHeader, access),
     )
     .route(
       "/api",
@@ -219,6 +228,7 @@ export function apiRoutes(
         // The template's answers library installs with its pages.
         onTemplateInstall: (actorId) => answers.installTemplate(actorId),
         media: (site) => media.siteManifest(site),
+        access,
       }),
     )
     .route("/api", translationRoutes(auth, translations))

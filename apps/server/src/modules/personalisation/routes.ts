@@ -17,12 +17,14 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { publicLimit } from "../experiments/routes.js";
 import { ensureVisitor } from "../experiments/visitor.js";
+import type { PageAccess } from "../pages/gate.js";
 import type { PageRules } from "./service.js";
 
 const adminErrors = {
@@ -38,6 +40,8 @@ export function pageRuleRoutes(
   limits: { limit: number; windowMs: number } = publicLimit,
   // The proxy's country header named in Site settings (PRD 61).
   countryHeader?: CountryHeader,
+  // Who may see a password-protected page (PRD 80).
+  access?: PageAccess,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -132,13 +136,13 @@ export function pageRuleRoutes(
         const body = c.req.valid("json");
         const headers = c.req.raw.headers;
         const who = ensureVisitor(c, env.NODE_ENV === "production");
-        const session = headers.get("cookie")
-          ? await auth.api.getSession({ headers })
-          : null;
+        // Shared with the password check, so it's looked up once.
+        const session = await requestSession(c, auth);
         c.header("Cache-Control", "no-store");
         return c.json(
           await rules.match({
             slug: body.slug,
+            allows: access && ((gate) => access.allows(c, gate)),
             visitorId: who.id,
             bot: who.bot,
             admin: opensAdmin(session?.user.role),

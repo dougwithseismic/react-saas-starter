@@ -5,13 +5,12 @@ import {
   pageCreateSchema,
   pageListSchema,
   pageMovedSchema,
+  pagePasswordSchema,
   pageSchema,
-  pageSlugSchema,
+  pageUnlockSchema,
   pageUpdateSchema,
   type SitePage,
   sitePageSchema,
-  slugFromPath,
-  splitLanguage,
   templateInstallSchema,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
@@ -24,8 +23,10 @@ import {
   signedIn,
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { SiteInfo } from "../seo/sources.js";
+import type { PageAccess } from "./gate.js";
 import type { Pages } from "./service.js";
 
 const pageParams = z.object({ pageId: z.string().min(1).max(200) });
@@ -43,16 +44,22 @@ export function pageRoutes(
   {
     onTemplateInstall,
     media,
+    access,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
     // The library assets a page shows (PRD 75), for srcset and alt text.
     media?: (site: SitePage) => Promise<MediaManifest>;
+    // Who may see a password-protected page (PRD 80, part C). Without it,
+    // protected pages are always locked.
+    access?: PageAccess;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
+  // Password guesses per address in ten minutes (PRD 80, part C).
+  app.use("/pages/unlock", rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 }));
   app.use("/admin/pages", requireAdmin(auth));
   app.use("/admin/pages/*", requireAdmin(auth));
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
@@ -77,22 +84,29 @@ export function pageRoutes(
           },
         }),
         async (c) => {
-          // `/fr/pricing` is the French pricing page (PRD 54).
-          const address = splitLanguage(
-            c.req.valid("query").path,
-            (await pages.languages()).languages,
-          );
-          const slug = pageSlugSchema.safeParse(slugFromPath(address.path));
-          if (!slug.success)
+          const address = await pages.address(c.req.valid("query").path);
+          if (!address)
             throw new HTTPException(404, {
               message: "That page doesn't exist",
             });
+          // A protected page's answer differs by visitor, so it's never
+          // kept: not by the browser, not by anything between.
+          let gated = false;
           const [page, info] = await Promise.all([
-            pages.site(slug.data, { language: address.language }),
+            pages.site(address.slug, {
+              language: address.language,
+              allows: async (gate) => {
+                gated = true;
+                return access ? access.allows(c, gate) : false;
+              },
+            }),
             site?.publicSite(),
           ]);
           const assets = media ? await media(page) : {};
-          c.header("Cache-Control", "public, max-age=60");
+          c.header(
+            "Cache-Control",
+            gated ? "private, no-store" : "public, max-age=60",
+          );
           return c.json(
             {
               ...page,
@@ -202,6 +216,67 @@ export function pageRoutes(
           },
         }),
         async (c) => c.json(await pages.get(c.req.valid("param").pageId), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/pages/unlock",
+          tags,
+          request: {
+            body: { required: true, content: json(pageUnlockSchema) },
+          },
+          responses: {
+            204: {
+              description:
+                "The password is the page's: a cookie lets this browser in for a week. Public, rate limited.",
+            },
+            400: errorResponse("That password isn't right"),
+            429: errorResponse("Too many tries"),
+          },
+        }),
+        async (c) => {
+          const { path, password } = c.req.valid("json");
+          const address = await pages.address(path);
+          const gate = address && (await pages.unlock(address.slug, password));
+          if (!gate || !access)
+            throw new HTTPException(400, {
+              message: "That password isn't right. Check it and try again.",
+            });
+          access.admit(c, gate);
+          c.header("Cache-Control", "no-store");
+          return c.body(null, 204);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/pages/{pageId}/password",
+          tags,
+          security: signedIn,
+          request: {
+            params: pageParams,
+            body: { required: true, content: json(pagePasswordSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "The page, protected by the password or open again (null). Takes effect at once; changing it signs visitors out.",
+              content: json(pageSchema),
+            },
+            400: errorResponse("The password is too short or too long"),
+            404: errorResponse("No such page"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await pages.setPassword(
+              actor(c),
+              c.req.valid("param").pageId,
+              c.req.valid("json").password,
+            ),
+            200,
+          ),
       )
       .openapi(
         createRoute({

@@ -39,6 +39,9 @@ export const pages = pgTable("pages", {
   // (PRD 80): drafts, published with the page.
   shareImage: text("share_image").default("").notNull(),
   noindex: boolean("noindex").default(false).notNull(),
+  // The visitors' password (PRD 80, part C), hashed with Better Auth's
+  // scrypt. Not a draft: setting or removing it takes effect at once.
+  passwordHash: text("password_hash"),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

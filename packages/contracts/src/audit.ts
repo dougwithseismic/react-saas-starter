@@ -43,6 +43,7 @@ export const auditActions = {
   "page.template_installed": "Installed the site template",
   "page.created": "Created a page",
   "page.updated": "Edited a page",
+  "page.password_changed": "Changed a page's password",
   "page.published": "Published a page",
   "page.unpublished": "Unpublished a page",
   "page.deleted": "Deleted a page",
