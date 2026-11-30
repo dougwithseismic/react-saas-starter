@@ -251,3 +251,9 @@ the number is contested, regenerate at merge).
 **Open**
 
 - Following redirects to other sites, each hop through the address guard.
+
+**Production (part B, 2026-11-30):** live as 1a3d9a2 (PR #93, migration `0061_site-audit`). Verified as
+the demo viewer: Admin → Automations lists Site audit (off) with When, Pages to refresh, Where it goes
+and Findings; `GET /api/admin/automations/site-audit/latest` answers 200 with no audit yet,
+`POST …/site-audit/run` answers 403 for the viewer (read-only) and the API 401s signed out. No audit
+has run in production: the first one waits for an admin to press Run now or turn it on.
