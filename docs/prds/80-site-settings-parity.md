@@ -23,7 +23,7 @@ inventory found.
 
 ## Parts
 
-The PRD ships in seven parts, each live on its own:
+The PRD ships in eight parts, each live on its own:
 
 - **Part A: moving a site over.** Custom code (site-wide head and body end, plus each page's own
   head code) and a redirects manager (add, edit, wildcards, 301 or 302, CSV import, hit counts).
@@ -42,8 +42,12 @@ The PRD ships in seven parts, each live on its own:
   paths (`/.well-known/...`, verification files).
 - **Part F: site search.** A Search block and ⌘K on the site, with each page's include-in-search
   toggle.
-- **Part G: the pages panel.** Page folders (with a folder password) and templates from existing
-  pages. Split from part E on 2026-11-30 so each ships on its own.
+- **Part G: the pages panel.** Pages grouped in folders by address (new, rename, move pages
+  in), select many to publish, unpublish, move or delete at once, and duplicate a page. Split
+  from part E on 2026-11-30 so each ships on its own.
+- **Part H: folder passwords and templates.** A password on a folder covers every page in it, and
+  any page can be saved as a template that "New page" starts from. Split from part G on
+  2026-11-30: folders ship first, and both of these build on them.
 
 ### Part A, locked
 
@@ -321,3 +325,11 @@ Decisions:
 - Matching works across scripts: combining marks belong to words (Hindi), two characters match
   inside unspaced text (Japanese, Chinese, Thai), and a Greek final sigma matches any sigma. Only
   the last part of an address counts, so "fr" or "answers" doesn't match everything.
+
+Production (2026-11-30): live as b6f8896 (PR #66); 53 migrations applied and
+`pages.in_site_search` is there (default true, no page left out yet). `GET /api/site/search?q=pricing`
+answers 200 with `Cache-Control: no-store` and eight results across pages, answers and guides;
+a 101-character query is refused with 400; "café" finds the site search guide. The editor's
+"Search and sharing" shows "Show in site search". The live header's Search toggle was left off:
+turning it on is the site owner's call. Open: a hub (here the Pricing topic) can still rank above
+the page of the same name, since both titles match in full; part G lowers hubs.
