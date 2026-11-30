@@ -72,7 +72,12 @@ import {
   createPageRules,
   type PageRules,
 } from "../modules/personalisation/service.js";
-import { collect, type SeoSource } from "../modules/seo/files.js";
+import { pathsOf, type SeoSource } from "../modules/seo/files.js";
+import { redirectRoutes } from "../modules/seo/redirect-routes.js";
+import {
+  createSiteRedirects,
+  type SiteRedirects,
+} from "../modules/seo/redirects.js";
 import {
   createSiteSettings,
   type SiteSettingsStore,
@@ -121,6 +126,7 @@ export function apiRoutes(
       logger: createLogger(env),
     }),
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
+    siteRedirects: givenRedirects,
     seoSources = [],
   }: {
     pages?: Pages;
@@ -140,6 +146,8 @@ export function apiRoutes(
     // The media library (PRD 75).
     media?: Media;
     destinations?: Destinations;
+    // Redirects admins add (PRD 80); shared with the page renderer.
+    siteRedirects?: SiteRedirects;
     // Public content listed outside these routes (the docs), so agents'
     // drafts may link to it.
     seoSources?: SeoSource[];
@@ -153,11 +161,17 @@ export function apiRoutes(
     ...seoSources,
   ];
   const siteAddresses = async () =>
-    new Set([
-      ...(await collect(addressSources)).map((entry) => entry.path),
-      "/sign-up",
-      "/sign-in",
-    ]);
+    new Set([...(await pathsOf(addressSources)), "/sign-up", "/sign-in"]);
+  const siteRedirects =
+    givenRedirects ??
+    createSiteRedirects(db, {
+      pagePaths: () => pathsOf(addressSources),
+      fallback: redirects,
+    });
+  // A link inside the app to an old address follows the redirect an admin
+  // added first, then a renamed page's.
+  const follow = (path: string) =>
+    siteRedirects.resolve(path).then((moved) => moved?.location ?? null);
   // Country targeting (PRD 61): the header named in Site settings.
   const countryHeader = () =>
     siteSettings.current().then((saved) => saved.countryHeader);
@@ -193,7 +207,7 @@ export function apiRoutes(
     )
     .route(
       "/api",
-      pageRoutes(auth, pages, site, redirects, {
+      pageRoutes(auth, pages, site, follow, {
         // The template's answers library installs with its pages.
         onTemplateInstall: (actorId) => answers.installTemplate(actorId),
         media: (site) => media.siteManifest(site),
@@ -205,6 +219,7 @@ export function apiRoutes(
       "/api",
       siteSettingsRoutes(auth, siteSettings, site, pages, [pages, answers]),
     )
+    .route("/api", redirectRoutes(auth, siteRedirects))
     .route("/api", answerRoutes(auth, answers))
     .route(
       "/",

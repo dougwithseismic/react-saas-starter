@@ -4,6 +4,7 @@ import {
   pagePersonaliseSchema,
   type SitePage,
   sitePageSchema,
+  withQuery,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
@@ -88,14 +89,15 @@ export async function loadSite(
   preload = false,
 ) {
   const data = await queryClient.ensureQueryData(siteOptions(pathname));
-  // A renamed page's old address, reached by a link inside the app: follow
-  // it like the server's 301. The server answers full loads itself.
+  // An old address (a renamed page's, or a redirect an admin added),
+  // reached by a link inside the app: follow it like the server's 301. The
+  // server answers full loads itself. An https address loads that site.
   if (data?.missing && !preload && !ssrContext()) {
     const moved = await queryClient
       .ensureQueryData(movedOptions(pathname))
       .catch(() => null);
     if (moved?.to)
-      throw redirect({ href: `${moved.to}${search}`, replace: true });
+      throw redirect({ href: withQuery(moved.to, search), replace: true });
   }
   const ids = experimentIdsFor(data?.experiments ?? [], search);
   // A server render shows the control: bots get it, and the browser swaps in

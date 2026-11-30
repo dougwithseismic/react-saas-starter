@@ -29,6 +29,7 @@ import {
   previewFromSearch,
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
+import { useSiteCode } from "./code";
 import { useDocumentLanguage } from "./document-language";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
@@ -114,6 +115,8 @@ export default function SiteView(): ReactNode {
     setSiteLanguage(translated && language ? language : null);
   }, [data, translated, language, setSiteLanguage]);
   useDocumentLanguage(language);
+  // The site's and the page's custom code (PRD 80).
+  useSiteCode(data?.code);
   // Library images' sizes and placeholders, by id (PRD 75).
   const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
   if (!data) return <NoSite />;

@@ -44,6 +44,11 @@ export async function collect(sources: SeoSource[]) {
   });
 }
 
+/** Every address the sources answer at. */
+export async function pathsOf(sources: SeoSource[]) {
+  return new Set((await collect(sources)).map((entry) => entry.path));
+}
+
 export function robotsTxt(origin: string, identity: SiteIdentity) {
   const lines = [
     `# ${identity.name}. Search engines and assistants are welcome:`,

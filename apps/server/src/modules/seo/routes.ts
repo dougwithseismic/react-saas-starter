@@ -1,4 +1,4 @@
-import { appPaths, backendPath } from "@repo/contracts";
+import { appPaths, backendPath, withQuery } from "@repo/contracts";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
@@ -13,6 +13,7 @@ import {
   sitemapXml,
 } from "./files.js";
 import { cardPath, createShareCards, type ShareCards } from "./og.js";
+import type { Redirect } from "./redirects.js";
 import type { Renderer } from "./renderer.js";
 
 type Deps = {
@@ -23,9 +24,27 @@ type Deps = {
   /** Share cards; built from the sources and identity when not given. */
   cards?: ShareCards;
   logger?: Pick<Logger, "error">;
-  /** The address an old page address now redirects to (PRD 33). */
-  redirects?: (path: string) => Promise<string | null>;
+  /**
+   * Where an old address goes: a redirect an admin added (PRD 80), then a
+   * renamed page's (PRD 33).
+   */
+  redirects?: (path: string) => Promise<Redirect | null>;
 };
+
+/**
+ * A redirect's address with the request's query carried across, as a header
+ * can hold it: characters beyond ASCII (an admin's "/über-uns") are
+ * percent-encoded, and escapes already there are kept.
+ */
+function location(to: string, search: string) {
+  return withQuery(to, search).replace(/[^\x21-\x7e]+/g, (run) => {
+    try {
+      return encodeURIComponent(run);
+    } catch {
+      return "";
+    }
+  });
+}
 
 // Paths the API and its reference own (`backendPath`) are never rendered as
 // pages. The public docs at /docs are pages (PRD 40); only /docs/api is the API's.
@@ -128,20 +147,24 @@ export function seoRoutes(deps: Deps) {
       return next();
     // Not rendering here: the web service serves the shell itself.
     const off = () => c.body(null, 200, { "X-Render": "off" });
-    // A file the web build doesn't have is missing, not a page.
-    if (filePath.test(path)) return c.body("Not found", 404, answered);
     // The address without a trailing slash, and with one leading slash so
     // `//host/` can't become a redirect to another site.
     const clean = `/${path.replace(/^\/+|\/+$/g, "")}`;
-    const redirect = (to: string) =>
-      c.body(null, 301, {
+    const search = new URL(c.req.url).search;
+    const redirect = (to: string, status: 301 | 302 = 301) =>
+      c.body(null, status, {
         ...answered,
-        Location: `${to}${new URL(c.req.url).search}`,
-        "Cache-Control": "public, max-age=3600",
+        Location: location(to, search),
+        // A temporary redirect is asked about again every time.
+        "Cache-Control":
+          status === 301 ? "public, max-age=3600" : "no-cache, max-age=0",
       });
-    // A renamed page's old address, before anything renders.
+    // An old address, before anything renders: first, so an old site's
+    // /about.html can go somewhere too.
     const moved = await deps.redirects?.(clean);
-    if (moved) return redirect(moved);
+    if (moved) return redirect(moved.location, moved.status);
+    // A file the web build doesn't have is missing, not a page.
+    if (filePath.test(path)) return c.body("Not found", 404, answered);
     // One address per page: /pricing/ answers 301 to /pricing (and /fr/ to
     // /fr), never a second copy or an empty shell. The app's own paths
     // are left to the app's router.

@@ -1,6 +1,6 @@
 ---
 title: Search engines and assistants
-summary: Server-rendered public pages, true 404s, head tags and JSON-LD, share cards, site settings, redirects for renamed pages, and the robots, sitemap and llms files that let search engines and AI assistants read the site.
+summary: Server-rendered public pages, true 404s, head tags and JSON-LD, share cards, site settings, redirects (for renamed pages and ones admins add), custom code, and the robots, sitemap and llms files that let search engines and AI assistants read the site.
 area: Product
 order: 25
 ---
@@ -55,6 +55,34 @@ redirect with a button to stop one.
 An imported page (PRD 66) adds its old site's path the same way: "Redirect the old address" in
 the page's details in Admin → Pages (`POST /api/admin/pages/{pageId}/import-redirect`, `redirectImport`)
 writes a `page_redirects` row, which answers once the page is published (see [Agent tools](agent-tools)).
+
+**Redirects admins add (PRD 80).** Admin → Site settings → Redirects sends any old address to a
+page on this site or an `https://` address elsewhere, as a permanent `301` or a temporary `302`.
+An old address ending in `/*` covers everything under it (`/blog/*` catches `/blog` and
+`/blog/a/b`), and a new address ending in `/*` keeps the rest of the path (`/blog/*` →
+`/articles/*` sends `/blog/a/b` to `/articles/a/b`). The query string is kept, merged with `&`
+when the target has its own. An exact old address wins over a wildcard, and the longest wildcard
+wins over a shorter one. Each redirect counts its visits, shown as "12 visits, last 3 hours
+ago". The card adds one at a time with errors as you type, edits in place, deletes one with
+Undo or several at once after a confirmation, finds by text when there are more than eight,
+exports a CSV and imports one (`from,to[,status]` lines, a header row skipped, up to 1,000 lines),
+showing which lines can't be used and why before anything is sent. Old file addresses such as
+`/about.html` can redirect too, since the web service passes a missing file to the server.
+
+Some addresses can't redirect: `/`, `/*`, the app's own paths (`appPaths`), `/api` and the other
+backend paths, and anything with a query, `#`, a space or a `*` other than a final `/*`. A target
+must be a site path (one leading `/`) or `https://`; it can't be the old address itself, and it
+ends in `/*` only when the old address does. A published page always wins: adding a redirect
+from a page's exact address is refused (409, "A published page is at that address"), and a
+wildcard that covers a published page is skipped for that page when serving.
+
+**Custom code (PRD 80).** Admin → Site settings → Custom code holds code for every page of the
+live site in two boxes, "In the head" and "End of the body" (20,000 characters each), for
+analytics, verification tags, fonts and chat widgets. Each page adds its own head code in the
+editor's page settings ("Custom code"), which goes live when the page is published. The code
+runs on server-rendered public pages (site pages, answers, docs, tools) and never in the app,
+the admin, the editor canvas or a preview. Saving is audited without the code itself: the audit
+log records `headCode: "(changed)"`.
 
 Structured data by page:
 
@@ -126,6 +154,30 @@ the styles and the dehydrated query cache.
   rendered pages, by any admin change. A link followed inside the app never reaches the server's
   catch-all, so when a site page comes back missing, `loadSite` asks `GET /api/pages/moved?path=`
   and redirects the same way, keeping the query.
+- Redirects admins add live in `site_redirects` (`modules/seo/redirects.ts`, admin API in
+  `redirect-routes.ts` under `/api/admin/site/redirect-rules`). The rules are loaded into memory,
+  cached for ten seconds and cleared by any admin write (`clearRendered`); matching is
+  `matchRedirect` from `packages/contracts/src/redirects.ts` (an exact map, then a map of
+  wildcard bases walked from the longest), shared with the admin card's preview.
+  `siteRedirects.resolve(path)` is the one lookup both callers use: an admin's redirect unless a
+  published source (pages, tools, answers, docs, read only once a rule matches) serves the path,
+  then the renamed page's (`fallback`). The catch-all asks it first, before the missing-file `404`
+  and the trailing-slash rule, so `/about.html` can redirect. A `301` is cached for an hour; a
+  `302` answers `no-cache`; the `Location` carries the query (`withQuery`) and percent-encodes
+  anything a header can't hold. `/api/pages/moved` follows the same lookup, so links inside the
+  app land the same way (an `https://` target reloads the document). Visits are counted in memory
+  and added in one statement at most a minute later, or as soon as the list is read.
+- Custom code is wrapped in comments when the renderer composes a page (`composePage`):
+  `<!--site-code-->…<!--/site-code-->` and `<!--page-code-->…<!--/page-code-->` at the end of the
+  head, `<!--site-code-end-->…<!--/site-code-end-->` after the `__SSR__` data. `/api/pages`
+  sends the same code as `code` (only when there is some), and `useSiteCode`
+  (`apps/web/src/features/site/code.ts`) keeps it in step as the visitor moves between site
+  pages: the site's code is added once if the first page didn't have it and is never removed,
+  and the page's head code is swapped. Scripts are added through a contextual fragment so they
+  run, as they would on a page load. The pages service adds the code (`site()` reads it with the
+  languages from Site settings). Moving from a page that ran it to one of the app's screens
+  (`isSitePath` false) loads that screen afresh (`leaveSiteCode`, the root route's `beforeLoad`),
+  so it never runs in the app or the admin.
 - `og.ts` draws share cards in the site's look (#111 ground, the orange mark and button, Tanker
   capitals over Inter): an element tree rendered to SVG by `satori`, then to PNG by
   `@resvg/resvg-js`. Satori can't read woff2, so the server keeps its own Tanker woff in
@@ -230,13 +282,19 @@ compare; links stay the original's addresses.
 - `packages/db/src/schema/pages.ts`: `pageRedirects`, `siteSettings`.
 - `packages/contracts/src/seo.ts`: `siteSettingsInputSchema`, `siteSettingsSchema`,
   `pageRedirectSchema`, `publicSiteSchema` (what `/api/pages` sends the site as `site`).
-- `apps/web/src/features/admin/site-settings.tsx`: the admin screen.
+- `apps/web/src/features/admin/site-settings.tsx`: the admin screen; `site-redirects.tsx` (the
+  Redirects and Renamed pages cards) and `site-code.tsx` (Custom code).
+- `packages/contracts/src/redirects.ts`: redirect rules, `parseRedirectCsv`, `matchRedirect`,
+  `withQuery`; `site-code.ts`: custom code limits, schemas and `siteCodeMarkers`. `packages/db/src/schema/pages.ts`: `siteRedirects`, the
+  code columns on `site_settings` and `pages.head_code`.
+- `apps/server/src/modules/seo/redirects.ts`, `redirect-routes.ts`; `apps/web/src/features/site/code.ts`.
 - `deploy/Caddyfile`, `deploy/server.Dockerfile` (builds and copies `apps/web/dist-ssr`).
 - Public docs: `docs/public/`, `packages/contracts/src/docs.ts`,
   `apps/server/src/modules/docs/service.ts` and `public-routes.ts` (`/api/docs`, the SEO
   source), `apps/web/src/features/docs/`.
-- `apps/server/tests/unit/seo.test.ts`, `apps/server/tests/integration/site-settings.test.ts`,
-  `apps/web/tests/e2e/site-settings.spec.ts`.
+- `apps/server/tests/unit/seo.test.ts`, `unit/redirects.test.ts`,
+  `apps/server/tests/integration/site-settings.test.ts`, `integration/site-code-redirects.test.ts`,
+  `apps/web/tests/e2e/site-settings.spec.ts`, `site-code.spec.ts`.
 
 ## Change it
 
@@ -308,6 +366,9 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
 - Redirects point at a page id, never a path, so a later rename moves them along. Only published
   pages redirect. Answers, topics and authors keep theirs in `answer_redirects` the same way
   ([Answers library](answers)).
+- A published page always beats a redirect an admin added. Custom code only ever reaches
+  server-rendered public pages and the site's own pages in the app, never the app shell, the
+  editor or a preview, and its text never goes into the audit log.
 - A signed-in screen goes in `appPaths` (shell, `noindex`, disallowed in robots). A public section
   that only needs its slug kept from site pages goes in `reservedPaths` alone, so it still renders
   and gets crawled.
@@ -316,6 +377,10 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
 
 ```bash
 pnpm --filter @repo/server exec tsx --test tests/unit/seo.test.ts
+```
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/redirects.test.ts
 ```
 
 ```bash
@@ -350,4 +415,10 @@ curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://starter.withsei
 
 ```bash
 curl -s https://starter.withseismic.com/fr/pricing | grep -oE '<html[^>]*>|<link[^>]*hreflang[^>]*>'
+```
+
+Custom code between its markers, on any public page:
+
+```bash
+curl -s https://starter.withseismic.com/pricing | grep -oE '<!--/?(site|page)-code(-end)?-->'
 ```

@@ -17,8 +17,10 @@ import {
   pageTranslationListSchema,
   pageTranslationSchema,
   setupChecklistSchema,
+  siteCodeSchema,
   siteCountrySchema,
   siteLanguagesSchema,
+  siteRedirectListSchema,
   siteSettingsSchema,
   webhookDeliveryListSchema,
   webhookEndpointListSchema,
@@ -226,6 +228,17 @@ export const redirectsOptions = queryOptions({
   queryKey: [...siteKey, "redirects"],
   queryFn: ({ signal }) =>
     api("/api/admin/site/redirects", pageRedirectListSchema, signal),
+});
+/** Custom code on every live page (PRD 80). */
+export const siteCodeOptions = queryOptions({
+  queryKey: [...siteKey, "code"],
+  queryFn: ({ signal }) => api("/api/admin/site/code", siteCodeSchema, signal),
+});
+/** Redirects admins added (PRD 80). */
+export const redirectRulesOptions = queryOptions({
+  queryKey: [...siteKey, "redirect-rules"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/site/redirect-rules", siteRedirectListSchema, signal),
 });
 // Country targeting (PRD 61): the proxy's country header.
 export const siteCountryOptions = queryOptions({

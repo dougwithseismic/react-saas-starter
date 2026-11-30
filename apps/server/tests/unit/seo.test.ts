@@ -534,7 +534,8 @@ test("a renamed page's old address answers 301 with the query kept, before any r
         renders += 1;
         return result();
       }),
-      redirects: async (path) => (path === "/old-pricing" ? "/pricing" : null),
+      redirects: async (path) =>
+        path === "/old-pricing" ? { location: "/pricing", status: 301 } : null,
     }),
   );
   const moved = await root.request("/old-pricing/?ref=x", page);
@@ -543,6 +544,27 @@ test("a renamed page's old address answers 301 with the query kept, before any r
   assert.equal(moved.headers.get("X-Render"), "on");
   assert.equal(renders, 0);
   assert.equal((await root.request("/pricing", page)).status, 200);
+});
+
+test("an admin's redirect answers before a missing file's 404 and encodes what a header can't hold (PRD 80)", async () => {
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [],
+      renderer: renderer(async () => result()),
+      redirects: async (path) =>
+        path === "/old.html"
+          ? { location: "/über-uns?lang=de", status: 302 }
+          : null,
+    }),
+  );
+  const moved = await root.request("/old.html?ref=x", page);
+  assert.equal(moved.status, 302);
+  assert.equal(moved.headers.get("Location"), "/%C3%BCber-uns?lang=de&ref=x");
+  assert.equal(moved.headers.get("Cache-Control"), "no-cache, max-age=0");
+  assert.equal((await root.request("/other.html", page)).status, 404);
 });
 
 test("addresses with a trailing slash answer 301 to the address without it", async () => {

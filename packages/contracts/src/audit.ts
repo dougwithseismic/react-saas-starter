@@ -49,6 +49,13 @@ export const auditActions = {
   "page.import_redirected": "Redirected an imported page's old address",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
+  // Custom code and redirects (PRD 80).
+  "site.code_updated": "Changed the site's custom code",
+  "site.redirect_added": "Added a redirect",
+  "site.redirect_updated": "Changed a redirect",
+  "site.redirect_deleted": "Deleted a redirect",
+  "site.redirects_deleted": "Deleted redirects",
+  "site.redirects_imported": "Imported redirects",
   // Localised pages (PRD 54).
   "site.languages_updated": "Changed the site's languages",
   // Country targeting (PRD 61).

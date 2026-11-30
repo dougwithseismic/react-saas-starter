@@ -38,6 +38,8 @@ export type RenderResult = {
   holdMain: boolean;
   /** The page's BCP 47 language tag for `<html lang>` (PRD 54). */
   lang?: string;
+  /** A site page's own head code (PRD 80); the server adds the site's. */
+  pageHead?: string;
 };
 
 type RenderInput = {
@@ -117,6 +119,7 @@ export async function render(input: RenderInput): Promise<RenderResult> {
       holdMain:
         (site?.experiments?.length ?? 0) > 0 || Boolean(site?.personalised),
       lang: language ? languageTag(language) : undefined,
+      pageHead: site?.code?.pageHead,
     };
   });
 }

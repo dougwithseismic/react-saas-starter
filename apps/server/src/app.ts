@@ -65,6 +65,8 @@ import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createPages } from "./modules/pages/service.js";
+import { pathsOf } from "./modules/seo/files.js";
+import { createSiteRedirects } from "./modules/seo/redirects.js";
 import { createRenderer } from "./modules/seo/renderer.js";
 import { seoRoutes } from "./modules/seo/routes.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
@@ -197,18 +199,19 @@ export function createApp(
   app.use("/api/*", auditChanges(auth, audit));
   // Public pages rendered on the server (PRD 33), cached for a minute. Any
   // admin change (a publish, a test started) clears them, so it shows at once.
+  const siteSettings = createSiteSettings(db);
   const renderer = createRenderer({
     origin: env.APP_ORIGIN,
     templateUrl: env.WEB_TEMPLATE_URL,
     entry: env.WEB_SSR_ENTRY,
     logger,
+    siteCode: () => siteSettings.current().then((saved) => saved.code),
     // Signed out on purpose: a rendered page never holds anyone's data.
     fetchApi: (path) =>
       Promise.resolve(
         app.request(path, { headers: { Accept: "application/json" } }),
       ),
   });
-  const siteSettings = createSiteSettings(db);
   const pages = createPages(db, { languages: () => siteSettings.current() });
   const published = publishedPages(pages);
   const answers = createAnswers(db, {
@@ -222,6 +225,7 @@ export function createApp(
       renderer.clear();
       published.clear();
       redirects.clear();
+      siteRedirects.clear();
     }
   };
   // Admin screens and the agent tools are where pages and tests change.
@@ -257,6 +261,20 @@ export function createApp(
     // Translations in `docs/public/<code>/` show for the offered languages.
     languages: () => siteSettings.current(),
   });
+  // Every public address, which an admin's redirect never shadows.
+  const siteSources = [
+    pagesSource(published),
+    toolsSource(),
+    answersSource(answers),
+    docsSource(publicDocs),
+  ];
+  // Redirects admins add (PRD 80), then renamed pages'; hits are saved
+  // once a minute.
+  const siteRedirects = createSiteRedirects(db, {
+    pagePaths: () => pathsOf(siteSources),
+    fallback: redirects,
+    logger,
+  });
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
@@ -275,6 +293,7 @@ export function createApp(
       webhooks,
       forms,
       destinations,
+      siteRedirects,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -316,14 +335,9 @@ export function createApp(
     "/",
     seoRoutes({
       origin: env.APP_ORIGIN,
-      sources: [
-        pagesSource(published),
-        toolsSource(),
-        answersSource(answers),
-        docsSource(publicDocs),
-      ],
+      sources: siteSources,
       identity: site.identity,
-      redirects,
+      redirects: siteRedirects.resolve,
       renderer,
       logger,
     }),

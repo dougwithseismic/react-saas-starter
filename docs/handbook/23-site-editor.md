@@ -51,6 +51,14 @@ refused. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`lega
 with a 301 to the new one; the editor says so under the Address field, and the redirects are
 listed in Admin → Site settings (see 25-seo-and-crawlers).
 
+**A page's own code (PRD 80).** The page's settings panel (the page itself selected, not a
+variant, a translation or the header and footer) has "Custom code": head code for this page only,
+saved on blur as `headCode` and published with the page (`published.headCode`). Publish waits
+for any settings save still in flight (`trackSettingsSave` / `settingsSaved` in `autosave.tsx`),
+since clicking it blurs the field first. The live page
+carries it after the site's own code; the editor canvas and previews never run it. Code for every
+page is in Admin → Site settings → Custom code (see 25-seo-and-crawlers).
+
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
 `title` (the page's `h1`), `lead`, `markdown` and two switches, `contents` and `readingTime` (both

@@ -2,6 +2,20 @@
 
 ## 2026-11-30
 
+### Redirects you manage, and your own code on every page (PRD 80) · New
+- Send any old address to a page here or to another site, as a permanent (301) or temporary
+  (302) redirect. The query string comes along, so campaign links keep their tracking.
+- Cover a whole section with a wildcard: `/blog/*` to `/articles/*` sends every old post to its
+  new address. The form shows what a wildcard covers before you add it.
+- Moving from another site? Import your redirects as a CSV. Lines that can't be used are listed
+  with the reason before anything is saved, and Export gives you the list back.
+- Each redirect counts its visits, so you can see which old links still bring people in. Edit
+  in place, undo a delete, or select several and delete them together.
+- Add analytics, a chat widget or a verification tag to every public page from one box, and
+  head code to a single page from its settings in the editor. It never runs in the admin or
+  the editor, so a broken tag can't stop you fixing it.
+- Try it: Admin → Site settings → Redirects and Custom code. Guide: /docs/redirects-and-custom-code
+
 ### Send form answers to email, Slack, the newsletter or any app (PRD 74) · New
 - Each form has a Connect tab. Email each answer to the team, post a summary to Slack, send the
   person an automatic reply, or add people who tick your consent box to the newsletter.

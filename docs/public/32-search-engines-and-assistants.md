@@ -2,7 +2,7 @@
 title: Search engines and assistants
 summary: How your pages reach search engines and assistants via server-rendered HTML, structured data, sitemap, robots, llms files, share cards and Search Console.
 section: Your site
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 Every public page answers with finished HTML in the first response: its words, styles, title, description, canonical address, Open Graph and Twitter tags, and structured data. Crawlers that don't run JavaScript, such as GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot, read the same page a visitor sees. Around the pages, the server builds a sitemap, robots and llms files from published content only.
@@ -56,7 +56,7 @@ Admin → Site settings holds what the site says about itself:
 | Google Search Console | A verification meta tag on every page; paste the whole tag or the token | No tag |
 | Extra robots.txt lines | Added after the standard rules | The standard rules only |
 
-The screen shows a live link preview as you type, and saving applies everywhere at once. It also lists the redirects left by renamed pages, with a button to stop each one.
+The screen shows a live link preview as you type, and saving applies everywhere at once. The same screen manages redirects, including the ones renamed pages leave behind, and custom code for analytics and verification tags: see [Redirects and custom code](/docs/redirects-and-custom-code).
 
 ## Search Console
 

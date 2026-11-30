@@ -3,6 +3,7 @@ import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { mediaManifestSchema } from "./media.js";
 import { publicSiteSchema } from "./seo.js";
 import { reservedPaths, siteBlockNames, sitePartBlockNames } from "./site.js";
+import { codeSchema, pageCodeSchema } from "./site-code.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
 // the public renderer resolves only these names.
@@ -307,6 +308,9 @@ export type PageSummary = z.infer<typeof pageSummarySchema>;
 export const pageSchema = pageSummarySchema.extend({
   description: z.string(),
   content: pageContentSchema,
+  // Code for this page's head on the live site (PRD 80), published with it.
+  // Defaults to none, so an older server's answer still reads.
+  headCode: z.string().default(""),
 });
 export type Page = z.infer<typeof pageSchema>;
 
@@ -324,6 +328,7 @@ export const pageUpdateSchema = z
     slug: pageSlugSchema,
     description: z.string().trim().max(pageLimits.description),
     content: pageContentSchema,
+    headCode: codeSchema,
   })
   .partial()
   .extend({
@@ -380,6 +385,9 @@ export const sitePageSchema = z.object({
   // The library assets the page, header and footer show (PRD 75), by id:
   // their sizes for srcset, alt text and blur placeholder.
   media: mediaManifestSchema.optional(),
+  // Custom code (PRD 80): the site's head and body-end code and this page's
+  // published head code, added to the live page only.
+  code: pageCodeSchema.optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

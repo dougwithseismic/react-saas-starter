@@ -4,6 +4,8 @@ import {
   normaliseCountry,
   pageRedirectListSchema,
   type SiteCountry,
+  siteCodeInputSchema,
+  siteCodeSchema,
   siteCountryInputSchema,
   siteCountrySchema,
   siteLanguage,
@@ -51,6 +53,7 @@ export function siteSettingsRoutes(
     defaultLanguage: _default,
     languages: _languages,
     countryHeader: _countryHeader,
+    code: _code,
     ...saved
   }: StoredSettings) => ({
     ...saved,
@@ -65,6 +68,10 @@ export function siteSettingsRoutes(
     defaultLanguage,
     languages,
     updatedAt: updatedAt?.toISOString() ?? null,
+  });
+  const code = (saved: StoredSettings) => ({
+    ...saved.code,
+    updatedAt: saved.updatedAt?.toISOString() ?? null,
   });
   // The header, and what the admin's own request carries, so the card can
   // say whether it works before any visitor is counted.
@@ -256,6 +263,52 @@ export function siteSettingsRoutes(
               c.req.valid("json"),
             ),
             c.req.raw.headers,
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/site/code",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Custom code added to every live site page's head and the end of its body (PRD 80)",
+            content: json(siteCodeSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(code(await settings.current()), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/site/code",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(siteCodeInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Saves the custom code. Live pages carry it at once; the app, the editor and previews never do.",
+            content: json(siteCodeSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          code(
+            await settings.saveCode(
+              c.get("session").user.id,
+              c.req.valid("json"),
+            ),
           ),
           200,
         ),
