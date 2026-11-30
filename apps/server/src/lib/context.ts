@@ -6,5 +6,8 @@ export type AppEnv = {
     session: Session;
     // The request's Better Auth session, looked up once by `requestSession`.
     requestSession: Session | null | undefined;
+    // Cookie consent (PRD 80, part D): set on the public tracking routes
+    // when the visitor hasn't agreed, so no visitor id is handed out.
+    untracked: boolean | undefined;
   };
 };

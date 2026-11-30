@@ -19,7 +19,7 @@ import { CircleAlert, CircleCheck, Info } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
-import { siteCountryOptions } from "./queries";
+import { siteConsentOptions, siteCountryOptions } from "./queries";
 
 function Status({ saved }: { saved: SiteCountry }) {
   const { header, yours } = saved;
@@ -65,6 +65,10 @@ function CountryForm({ saved }: { saved: SiteCountry }) {
       post("/api/admin/site/country", siteCountrySchema, { header }, "PUT"),
     onSuccess: (next) => {
       queryClient.setQueryData(siteCountryOptions.queryKey, next);
+      // The cookie banner's warning depends on the header (PRD 80, part D).
+      void queryClient.invalidateQueries({
+        queryKey: siteConsentOptions.queryKey,
+      });
       setDraft(next.header);
       toast.success(
         next.header

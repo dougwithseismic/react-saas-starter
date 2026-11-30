@@ -1,15 +1,75 @@
 import { analyticsLimits, type ClientEventName } from "@repo/contracts";
 import { analyticsPath, createClientAnalytics } from "./analytics-core";
 import { firstPartyPlugin } from "./analytics-first-party";
+import { allowed, onAllowed, onRevoked } from "./consent";
 
 // Event names come from the registry in @repo/contracts (PRD 31): an
-// unregistered name is a type error here and dropped by the server.
-export const analytics = createClientAnalytics<ClientEventName>();
+// unregistered name is a type error here and dropped by the server. With
+// the cookie banner on opt-in, nothing is sent until the visitor says yes.
+export const analytics = createClientAnalytics<ClientEventName>([], () =>
+  allowed(),
+);
 // Every event goes to our own table; PostHog, below, only when it is set up.
 analytics.use(firstPartyPlugin());
+// After a yes, PostHog learns who's signed in (the page view is the router's).
+onAllowed(() => analytics.allowed());
 const key = import.meta.env.VITE_POSTHOG_PROJECT_KEY;
 if (key) {
-  const ready = import("posthog-js")
+  // Loaded on the first event, so PostHog sets nothing before tracking is
+  // allowed.
+  let loading: Promise<import("posthog-js").PostHog | null> | null = null;
+  // Only called while tracking is allowed, so a no from earlier is lifted.
+  const ready = () => {
+    loading ??= load(key);
+    return loading.then((client) => client && optIn(client));
+  };
+  analytics.use({
+    name: "posthog",
+    track: (event, properties) => {
+      // PostHog's own name for a page view, with the address it expects.
+      const name = event === "page_viewed" ? "$pageview" : event;
+      const extra =
+        event === "page_viewed" && typeof properties.path === "string"
+          ? { $current_url: `${window.location.origin}${properties.path}` }
+          : {};
+      void ready()
+        .then((client) =>
+          client?.capture(name, { ...properties, ...extra, source: "client" }),
+        )
+        .catch(() => {});
+    },
+    identify: (userId) => {
+      void ready()
+        .then((client) => client?.identify(userId))
+        .catch(() => {});
+    },
+    reset: () => {
+      // Nothing to forget if it never loaded.
+      if (loading)
+        void loading.then((client) => client?.reset()).catch(() => {});
+    },
+  });
+  // A no after a yes: PostHog forgets the visitor, drops its cookie and
+  // storage, and sends nothing more. A later yes opts back in.
+  onRevoked(async () => {
+    const client = await loading?.catch(() => null);
+    if (client) {
+      client.reset();
+      client.opt_out_capturing();
+    }
+    return false;
+  });
+}
+
+/** Captures again after an earlier no, without an opt-in event of its own. */
+function optIn(client: import("posthog-js").PostHog) {
+  if (client.has_opted_out_capturing())
+    client.opt_in_capturing({ captureEventName: false });
+  return client;
+}
+
+function load(key: string) {
+  return import("posthog-js")
     .then(({ default: posthog }) => {
       posthog.init(key, {
         api_host:
@@ -56,28 +116,6 @@ if (key) {
       return posthog;
     })
     .catch(() => null);
-  analytics.use({
-    name: "posthog",
-    track: (event, properties) => {
-      // PostHog's own name for a page view, with the address it expects.
-      const name = event === "page_viewed" ? "$pageview" : event;
-      const extra =
-        event === "page_viewed" && typeof properties.path === "string"
-          ? { $current_url: `${window.location.origin}${properties.path}` }
-          : {};
-      void ready
-        .then((client) =>
-          client?.capture(name, { ...properties, ...extra, source: "client" }),
-        )
-        .catch(() => {});
-    },
-    identify: (userId) => {
-      void ready.then((client) => client?.identify(userId)).catch(() => {});
-    },
-    reset: () => {
-      void ready.then((client) => client?.reset()).catch(() => {});
-    },
-  });
 }
 
 export { analyticsPath } from "./analytics-core";

@@ -42,6 +42,8 @@ import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
+import { consentGate } from "../modules/consent/gate.js";
+import { consentRoutes } from "../modules/consent/routes.js";
 import { demoRoutes } from "../modules/demo/routes.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
@@ -202,7 +204,16 @@ export function apiRoutes(
   // What to test next (PRD 65): one service for the admin route and the
   // agent tool, so both return the same list.
   const opportunities = createOpportunities(db);
+  // Cookie consent (PRD 80, part D): with opt-in on, no API route sees or
+  // hands out a visitor id until the visitor says yes.
+  const consent = consentGate({
+    consent: () => siteSettings.current().then((saved) => saved.consent),
+    countryHeader,
+  });
+  const tracking = consent.middleware();
   return new OpenAPIHono<AppEnv>()
+    .use("/api/*", tracking)
+    .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
     .route("/api/auth", authRoutes(auth))
     .route("/api", accountRoutes(auth))
     .route("/api", demoRoutes(db, env))

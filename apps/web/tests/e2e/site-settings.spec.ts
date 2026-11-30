@@ -25,6 +25,18 @@ async function signedInAdmin(page: BrowserPage) {
   await page.route("**/api/admin/site/code", (route) =>
     route.fulfill({ json: { headCode: "", bodyEndCode: "", updatedAt: null } }),
   );
+  await page.route("**/api/admin/site/consent", (route) =>
+    route.fulfill({
+      json: {
+        mode: "off",
+        regional: false,
+        text: "",
+        policyUrl: "",
+        updatedAt: null,
+        countryKnown: false,
+      },
+    }),
+  );
   await page.route(
     (url) => url.pathname.startsWith("/api/admin/site/redirect-rules"),
     (route) => route.fulfill({ json: { redirects: [] } }),
@@ -429,5 +441,87 @@ test("an admin adds a redirect, imports a CSV, deletes several at once and adds 
       path: testInfo.outputPath("site-code-redirects.png"),
       fullPage: true,
     });
+  expect(errors).toEqual([]);
+});
+
+test("an admin asks visitors before tracking them, with a preview of the banner", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await signedInAdmin(page);
+  await page.route("**/api/admin/site/settings", (route) =>
+    route.fulfill({
+      json: {
+        name: "",
+        summary: "",
+        shareImage: "",
+        favicon: "",
+        appIcon: "",
+        robots: "",
+        googleVerification: "",
+        updatedAt: null,
+        defaults: { name: "Starter", summary: "" },
+      },
+    }),
+  );
+  let consent = {
+    mode: "off",
+    regional: false,
+    text: "",
+    policyUrl: "",
+    updatedAt: null as string | null,
+    countryKnown: false,
+  };
+  const saves: unknown[] = [];
+  await page.route("**/api/admin/site/consent", async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      saves.push(body);
+      consent = { ...consent, ...body, updatedAt: now };
+    }
+    await route.fulfill({ json: consent });
+  });
+
+  await page.goto("/admin/site#cookies");
+  const card = page.locator("#cookies");
+  await expect(
+    card.getByRole("heading", { name: "Cookie banner" }),
+  ).toBeVisible();
+  await expect(card.getByRole("radio", { name: /Off/ })).toBeChecked();
+  const save = card.getByRole("button", { name: "Save cookie banner" });
+  await expect(save).toBeDisabled();
+
+  await card.getByRole("radio", { name: /Ask first/ }).click();
+  const preview = card.getByRole("region", { name: "Cookies" });
+  await expect(preview.getByRole("button", { name: "Accept" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Decline" })).toBeVisible();
+  await card
+    .getByRole("checkbox", { name: "Only where the law expects it" })
+    .click();
+  await expect(card).toContainText("No country header is set");
+  await card.getByLabel("Banner text").fill("Can we count your visit?");
+  await expect(preview).toContainText("Can we count your visit?");
+  const policy = card.getByLabel("Cookie policy");
+  await policy.fill("javascript:alert(1)");
+  await expect(card).toContainText("Use a path on this site");
+  await expect(save).toBeDisabled();
+  await policy.fill("/privacy");
+  await expect(
+    preview.getByRole("link", { name: "Cookie policy" }),
+  ).toHaveAttribute("href", "/privacy");
+  await save.click();
+  await expect(
+    page.getByText("Visitors are asked before anything is tracked."),
+  ).toBeVisible();
+  expect(saves).toEqual([
+    {
+      mode: "opt-in",
+      regional: true,
+      text: "Can we count your visit?",
+      policyUrl: "/privacy",
+    },
+  ]);
+  await expect(save).toBeDisabled();
   expect(errors).toEqual([]);
 });

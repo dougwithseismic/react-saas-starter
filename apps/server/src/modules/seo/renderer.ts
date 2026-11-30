@@ -13,6 +13,7 @@ import {
   type Head,
   headHtml,
   type SiteCodeInput,
+  type SiteConsentInput,
   siteCodeMarkers,
 } from "@repo/contracts";
 import type { Logger } from "../../lib/logger.js";
@@ -58,7 +59,11 @@ type Options = {
 };
 
 /** What the site's settings add to the HTML (PRD 80). */
-export type SiteHtml = SiteCodeInput & { favicon?: string; appIcon?: string };
+export type SiteHtml = SiteCodeInput & {
+  favicon?: string;
+  appIcon?: string;
+  consent?: Pick<SiteConsentInput, "mode" | "regional">;
+};
 
 const templateTtl = 10_000;
 const pageTtl = 60_000;
@@ -139,6 +144,18 @@ function iconLinks(site?: SiteHtml) {
 const marked = (name: string, html: string | undefined) =>
   html ? `<!--${name}-->${html}<!--/${name}-->` : "";
 
+/**
+ * The cookie banner's mode (PRD 80, part D), read by the browser before any
+ * analytics starts, on site pages and the app's alike.
+ */
+function consentMeta(site?: SiteHtml) {
+  const consent = site?.consent;
+  // "off" is said too: a page without the tag leaves the browser asking.
+  if (!consent) return "";
+  const content = consent.regional ? `${consent.mode} regional` : consent.mode;
+  return `<meta name="site-consent" content="${content}">`;
+}
+
 export function composePage(
   template: Template,
   result: RenderResult,
@@ -148,15 +165,21 @@ export function composePage(
     .filter((href) => !template.html.includes(href))
     .map((href) => `<link rel="stylesheet" crossorigin href="${href}">`)
     .join("");
+  // With opt-in, custom code waits in the browser for the visitor's yes
+  // (see useSiteCode): the same HTML goes to everyone.
+  const held = code?.consent?.mode === "opt-in";
   const head =
     headHtml(result.head) +
     iconLinks(code) +
+    consentMeta(code) +
     links +
     (result.css ? `<style data-layers-ssr>${result.css}</style>` : "") +
     (result.holdMain ? holdStyle : "") +
     // Custom code last, so it can rely on what the page already has.
-    marked(siteCodeMarkers.siteHead, code?.headCode) +
-    marked(siteCodeMarkers.pageHead, result.pageHead);
+    (held
+      ? ""
+      : marked(siteCodeMarkers.siteHead, code?.headCode) +
+        marked(siteCodeMarkers.pageHead, result.pageHead));
   const root = `<div id="root" data-ssr${result.holdMain ? " data-ssr-hold" : ""}>${result.html}</div>`;
   // The page's own language (PRD 54); tags are letters, digits and hyphens.
   // The template's own stays in data-template-lang, for the app's pages
@@ -182,7 +205,7 @@ export function composePage(
     .replace(
       "</body>",
       () =>
-        `<script id="__SSR__" type="application/json">${json(result.state)}</script>${marked(siteCodeMarkers.siteBodyEnd, code?.bodyEndCode)}</body>`,
+        `<script id="__SSR__" type="application/json">${json(result.state)}</script>${held ? "" : marked(siteCodeMarkers.siteBodyEnd, code?.bodyEndCode)}</body>`,
     );
 }
 
@@ -193,7 +216,9 @@ export function composeShell(
   site?: SiteHtml,
 ) {
   const head =
-    (noindex ? '<meta name="robots" content="noindex">' : "") + iconLinks(site);
+    (noindex ? '<meta name="robots" content="noindex">' : "") +
+    iconLinks(site) +
+    consentMeta(site);
   return head
     ? template.html.replace("</head>", () => `${head}</head>`)
     : template.html;

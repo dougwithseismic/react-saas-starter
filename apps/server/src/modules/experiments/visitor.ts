@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
+import type { AppEnv } from "../../lib/context.js";
 
 // The anonymous, first-party visitor id experiments assign against. The
 // server sets it (HttpOnly) when it is missing; it holds a random id only.
@@ -27,11 +28,13 @@ export function isBot(userAgent: string | null | undefined) {
 
 /**
  * The visitor's id from the cookie, set when missing. Bots get none, so
- * nothing about them is stored.
+ * nothing about them is stored, and nor does a visitor the cookie banner
+ * hasn't cleared (PRD 80, part D: `untracked`).
  */
-export function ensureVisitor(c: Context, secure: boolean) {
+export function ensureVisitor(c: Context<AppEnv>, secure: boolean) {
   const headers = c.req.raw.headers;
   const bot = isBot(headers.get("user-agent"));
+  if (c.get("untracked")) return { id: null, bot };
   let id = visitorId(headers.get("cookie"));
   if (!id && !bot) {
     id = crypto.randomUUID();

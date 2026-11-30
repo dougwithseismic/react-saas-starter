@@ -55,6 +55,8 @@ export const auditActions = {
   "site.redirect_added": "Added a redirect",
   "site.redirect_updated": "Changed a redirect",
   "site.redirect_deleted": "Deleted a redirect",
+  // The cookie banner (PRD 80, part D).
+  "site.consent_updated": "Changed the cookie banner",
   "site.redirects_deleted": "Deleted redirects",
   "site.redirects_imported": "Imported redirects",
   // Localised pages (PRD 54).

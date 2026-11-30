@@ -6,6 +6,7 @@ import {
   type PublicSite,
   pagePath,
   pageText,
+  type SiteConsentInput,
   type SiteSettingsInput,
   siteDefaults,
   toolPagePath,
@@ -145,7 +146,9 @@ const openHome = (list: Awaited<ReturnType<Published>>) =>
  */
 export function siteInfo(
   published: () => ReturnType<Published>,
-  settings?: { current(): Promise<SiteSettingsInput> },
+  settings?: {
+    current(): Promise<SiteSettingsInput & { consent?: SiteConsentInput }>;
+  },
 ) {
   async function resolve() {
     const [list, saved] = await Promise.all([published(), settings?.current()]);
@@ -156,6 +159,7 @@ export function siteInfo(
       robots: saved?.robots ?? "",
       shareImage: saved?.shareImage ?? "",
       googleVerification: saved?.googleVerification ?? "",
+      consent: saved?.consent,
     };
   }
   return {
@@ -166,8 +170,14 @@ export function siteInfo(
     },
     /** For every public page's head. */
     async publicSite(): Promise<PublicSite> {
-      const { name, shareImage, googleVerification } = await resolve();
-      return { name, shareImage, googleVerification };
+      const { name, shareImage, googleVerification, consent } = await resolve();
+      return {
+        name,
+        shareImage,
+        googleVerification,
+        // The banner's words and link, only when it shows.
+        ...(consent && consent.mode !== "off" ? { consent } : {}),
+      };
     },
     /** What empty settings fall back to, for the admin form. */
     async defaults() {

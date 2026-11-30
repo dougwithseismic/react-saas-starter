@@ -81,6 +81,40 @@ background, so analytics never holds up a request, then calls each listener regi
 `watchEngagement` for it. `watchLinkClicks` (one capture-phase listener) tracks every followed
 link. `track` drops sensitive keys and non-scalar values before any plugin sees them.
 
+### Cookie consent (PRD 80, part D)
+
+Admin → Site settings → Cookie banner is off, a notice, or opt-in (`site_settings.consent`,
+`packages/contracts/src/consent.ts`). Only opt-in changes tracking, and only for a visitor the
+banner asks: everyone, or with `regional` those in `consentCountries` (EU, EEA, UK,
+Switzerland) and anyone whose country isn't known (`visitorCountry`, PRD 61). `consentAllows`
+is the one rule both sides use.
+
+- **The browser** (`lib/consent.ts`) reads the mode from `<meta name="site-consent">`, which
+  the renderer writes into every page and the app shell (`off` included), and the answer from
+  the `site_consent` cookie. A page without the tag (the dev server, or Caddy's static
+  `index.html` when rendering failed) asks `GET /api/site/consent` (`{mode, regional,
+  required}`) and allows nothing until it answers; with `regional` it asks whether this visitor
+  is asked. The analytics singleton takes `allowed()` as its gate, so nothing reaches a plugin
+  until then; PostHog's script loads on the first allowed event. `Root` holds `page_viewed` and
+  engagement until `useConsent().allowed`, so the page the visitor accepts on counts once.
+  Before hydration nothing is allowed.
+- **Answers**: `yes` and `no` to opt-in, `seen` for a dismissed notice. Only `yes` counts as
+  consent, so switching from notice to opt-in asks everyone again; a `no` stands even under a
+  notice. A no after a yes (`onRevoked`) resets PostHog and opts it out, which drops its cookie
+  and storage, and reloads the page when site code ran (`ran()` in `features/site/code.ts`).
+- **The server**: `consentGate` (`apps/server/src/modules/consent/gate.ts`) runs on every
+  `/api/*` request and sets `untracked` when the visitor may not be tracked. `ensureVisitor`
+  then hands out no id and sets no `exp_vid`, so events are dropped, tests show control and
+  nothing is stored, whatever the page sends. An `exp_vid` kept from before is taken out of the
+  request (sign-up hooks, forms and vitals read the cookie themselves) and deleted in the
+  browser. Unreadable settings count as untracked but leave the cookie alone.
+- `POST /api/site/consent {choice}` keeps the answer for 180 days in `site_consent` (readable by
+  the page, `SameSite=Lax`); a no also deletes `exp_vid`.
+
+Not gated: the affiliate referral cookie (the program's terms), speed samples (path and timings;
+no visitor id without a yes), and the server's own account events (`account.created`,
+`session.created` and the like, sent from database hooks about accounts, not visitors).
+
 ### Ingest (`POST /api/events`)
 
 Public, rate limited to 120 requests a minute per address, always 204. It sets `exp_vid` when
@@ -215,6 +249,9 @@ for half a second and nobody noticed).
   `apps/web/src/lib/web-vitals.ts`, `apps/web/src/features/admin/speed-report.tsx`: real-user
   speed and the stylesheet guard (PRD 69).
 - `apps/web/src/lib/analytics.ts`, `analytics-core.ts`, `analytics-first-party.ts`.
+- Consent: `packages/contracts/src/consent.ts`, `apps/server/src/modules/consent/`,
+  `apps/web/src/lib/consent.ts`, `apps/web/src/features/site/consent/banner.tsx`,
+  `apps/web/src/features/admin/site-consent.tsx`.
 - `apps/web/src/features/admin/analytics.tsx`, `content-report.tsx`, `first-touch.tsx`,
   `features/analytics/queries.ts`.
 
@@ -256,6 +293,8 @@ guard checks it.
 - Analytics never blocks or fails a request. Ingest answers 204; writes happen in the
   background.
 - Bots and admins are never stored from the browser.
+- A new public route that sets or reads a visitor id goes behind the consent middleware in
+  `routes/index.ts`, and a new browser tracker goes through `analytics` (or checks `allowed()`).
 - Metrics are computed on the server; the browser only lays them out.
 
 ## Check it

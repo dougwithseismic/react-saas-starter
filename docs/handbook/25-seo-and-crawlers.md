@@ -94,6 +94,14 @@ runs on server-rendered public pages (site pages, answers, docs, tools) and neve
 the admin, the editor canvas or a preview. Saving is audited without the code itself: the audit
 log records `headCode: "(changed)"`.
 
+**Cookie banner (PRD 80, part D).** Admin → Site settings → Cookie banner: off, a notice, or
+ask first (opt-in), optionally only where the law expects it. With opt-in, custom code waits
+for the visitor's yes: `composePage` leaves the three marked blocks out of the HTML (the same
+HTML goes to everyone and is cached) and `useSiteCode(code, allowed)` adds them after a yes; a
+no after a yes reloads the page, since code that ran can't be stopped. The
+banner (`features/site/consent/banner.tsx`) shows on site pages in the site's styles; a link to
+`#cookie-settings` opens it again. Tracking is covered in [Analytics](analytics).
+
 Structured data by page:
 
 - the home page: `Organization` and `WebSite`;
@@ -300,7 +308,8 @@ compare; links stay the original's addresses.
 - `packages/contracts/src/seo.ts`: `siteSettingsInputSchema`, `siteSettingsSchema`,
   `pageRedirectSchema`, `publicSiteSchema` (what `/api/pages` sends the site as `site`).
 - `apps/web/src/features/admin/site-settings.tsx`: the admin screen (with the Icons card);
-  `site-redirects.tsx` (the Redirects and Renamed pages cards) and `site-code.tsx` (Custom code).
+  `site-redirects.tsx` (the Redirects and Renamed pages cards), `site-code.tsx` (Custom code)
+  and `site-consent.tsx` (Cookie banner).
 - `apps/web/src/features/editor/page-settings.tsx`: the editor's "Search and sharing" and
   "Custom code" sections for a page.
 - `packages/contracts/src/redirects.ts`: redirect rules, `parseRedirectCsv`, `matchRedirect`,
@@ -387,7 +396,8 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
   ([Answers library](answers)).
 - A published page always beats a redirect an admin added. Custom code only ever reaches
   server-rendered public pages and the site's own pages in the app, never the app shell, the
-  editor or a preview, and its text never goes into the audit log.
+  editor or a preview, and its text never goes into the audit log. With the cookie banner on
+  opt-in it never reaches the HTML; the browser adds it after a yes.
 - A signed-in screen goes in `appPaths` (shell, `noindex`, disallowed in robots). A public section
   that only needs its slug kept from site pages goes in `reservedPaths` alone, so it still renders
   and gets crawled.

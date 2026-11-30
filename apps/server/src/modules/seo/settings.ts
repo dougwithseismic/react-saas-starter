@@ -4,11 +4,14 @@
  * row. Empty fields fall back to the defaults (see `siteInfo` in sources.ts).
  */
 import {
+  defaultSiteConsent,
   defaultSiteLanguages,
   type SiteCodeInput,
+  type SiteConsentInput,
   type SiteCountryInput,
   type SiteLanguagesInput,
   type SiteSettingsInput,
+  siteConsentInputSchema,
   siteLanguage,
 } from "@repo/contracts";
 import { type Database, eq, schema } from "@repo/db";
@@ -33,6 +36,8 @@ export type StoredSettings = SiteSettingsInput &
     countryHeader: string;
     /** Custom code (PRD 80) for every live page's head and body end. */
     code: SiteCodeInput;
+    /** The cookie banner (PRD 80, part D). */
+    consent: SiteConsentInput;
     updatedAt: Date | null;
   };
 
@@ -61,6 +66,7 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
         ...defaultSiteLanguages,
         countryHeader: "",
         code: { headCode: "", bodyEndCode: "" },
+        consent: defaultSiteConsent,
         updatedAt: null,
       };
     return {
@@ -74,6 +80,10 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       ...knownLanguages(row),
       countryHeader: row.countryHeader,
       code: { headCode: row.headCode, bodyEndCode: row.bodyEndCode },
+      // A row saved by an older build, or edited by hand, reads as off.
+      consent:
+        siteConsentInputSchema.safeParse(row.consent).data ??
+        defaultSiteConsent,
       updatedAt: row.updatedAt,
     };
   }
@@ -114,6 +124,16 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
     /** The custom code (PRD 80); the other settings are left alone. */
     async saveCode(actorId: string, input: SiteCodeInput) {
       const values = { ...input, updatedBy: actorId, updatedAt: new Date() };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** The cookie banner (PRD 80, part D); the rest is left alone. */
+    async saveConsent(actorId: string, consent: SiteConsentInput) {
+      const values = { consent, updatedBy: actorId, updatedAt: new Date() };
       await db
         .insert(table)
         .values({ id: rowId, ...values })

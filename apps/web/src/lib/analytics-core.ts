@@ -28,11 +28,13 @@ export function analyticsPath(path: string) {
 }
 export function createClientAnalytics<Event extends string = string>(
   plugins: ClientAnalyticsPlugin[] = [],
+  /** Whether the visitor allows tracking (the cookie banner, PRD 80 part D). */
+  allow: () => boolean = () => true,
 ) {
   let identity: string | null = null;
   let paused = false;
   function each(callback: (plugin: ClientAnalyticsPlugin) => void) {
-    if (paused) return;
+    if (paused || !allow()) return;
     for (const plugin of plugins) {
       try {
         callback(plugin);
@@ -67,6 +69,13 @@ export function createClientAnalytics<Event extends string = string>(
     /** Sends nothing while true: an admin acting as someone isn't them. */
     pause(value: boolean) {
       paused = value;
+    },
+    /** Once tracking is allowed: tells the plugins who's signed in. */
+    allowed() {
+      if (identity) {
+        const userId = identity;
+        each((plugin) => plugin.identify?.(userId));
+      }
     },
   };
 }

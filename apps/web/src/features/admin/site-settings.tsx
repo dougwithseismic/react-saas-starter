@@ -1,8 +1,8 @@
 /*
  * Admin → Site settings (PRD 33): the site's name and summary, how its links
  * look when shared, what search engines are told, the languages it's served
- * in (PRD 54), custom code and redirects (PRD 80), and the old addresses of
- * renamed pages.
+ * in (PRD 54), custom code and redirects (PRD 80), the cookie banner (PRD 80,
+ * part D), and the old addresses of renamed pages.
  */
 import {
   type SiteSettings,
@@ -28,6 +28,7 @@ import { formatDate } from "../billing/copy";
 import { MediaPicker } from "../media/picker";
 import { siteSettingsOptions } from "./queries";
 import { CodeCard } from "./site-code";
+import { CookieBannerCard } from "./site-consent";
 import { CountryCard } from "./site-country";
 import { LanguagesCard } from "./site-languages";
 import { RedirectsCard, RenamedPagesCard } from "./site-redirects";
@@ -395,6 +396,7 @@ export default function AdminSiteSettingsPage() {
           />
         )}
         <CodeCard />
+        <CookieBannerCard />
         <LanguagesCard />
         <CountryCard />
         <RedirectsCard />

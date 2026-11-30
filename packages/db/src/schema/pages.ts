@@ -166,6 +166,17 @@ export const siteSettings = pgTable("site_settings", {
   // and the app. Empty is none.
   favicon: text("favicon").default("").notNull(),
   appIcon: text("app_icon").default("").notNull(),
+  // Cookie consent (PRD 80, part D): off, a notice, or opt-in, where
+  // analytics, tests and custom code wait for the visitor's yes.
+  consent: jsonb("consent")
+    .$type<{
+      mode: "off" | "notice" | "opt-in";
+      regional: boolean;
+      text: string;
+      policyUrl: string;
+    }>()
+    .default({ mode: "off", regional: false, text: "", policyUrl: "" })
+    .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

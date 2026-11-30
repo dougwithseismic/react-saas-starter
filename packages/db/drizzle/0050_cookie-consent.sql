@@ -1,0 +1,1 @@
+ALTER TABLE "site_settings" ADD COLUMN "consent" jsonb DEFAULT '{"mode":"off","regional":false,"text":"","policyUrl":""}'::jsonb NOT NULL;
