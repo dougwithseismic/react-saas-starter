@@ -288,3 +288,19 @@
     transform: translateX(250%);
   }
 }
+
+/*
+ * While a floating toolbar is on screen (a list's selection bar, the
+ * editor's toolbar), toasts rise above it instead of covering its buttons,
+ * on a phone most of all. Unlayered, as Sonner's own rules are.
+ */
+body:has([data-slot="floating-toolbar"])
+[data-sonner-toaster][data-y-position="bottom"] {
+  bottom: calc(var(--offset-bottom) + 4rem);
+}
+@media (max-width: 600px) {
+  body:has([data-slot="floating-toolbar"])
+    [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--mobile-offset-bottom) + 4rem);
+  }
+}

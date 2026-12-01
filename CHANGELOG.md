@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+### Messages no longer cover the selection bar on phones · Fixed
+- Ticking pages and publishing, moving or deleting them shows its confirmation above the
+  "Selected pages" bar instead of on top of its buttons, so the next action is still one tap away.
+  The same goes for the editor's toolbar.
+- Try it: Admin → Pages on a phone, tick a few pages and publish them.
+
 ### See what each overlay does, pause it in a click, and leave a teaser (PRD 88, part C) · New
 - Admin → Overlays is now cards: a picture of each overlay, whether it's Live, a Draft,
   Scheduled or Paused, what opens it and who sees it in plain words, and its shows and how many
