@@ -410,7 +410,9 @@ test("file upload fields: upload, send, download, links and clean-up", {
       (
         await call(
           "GET",
-          `${link.pathname}${link.search.replace(/sig=./, "sig=x")}`,
+          // Another first character: one the signature already starts
+          // with would leave the link as signed.
+          `${link.pathname}${link.search.replace(/sig=(.)/, (_, first) => `sig=${first === "x" ? "y" : "x"}`)}`,
         )
       ).status,
       403,
