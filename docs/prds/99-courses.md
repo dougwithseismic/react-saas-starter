@@ -272,3 +272,23 @@ Decisions made while building:
 - The sample course's removal (`removeSampleCourse`) is ready for PRD 98's Remove sample content
   action; until then an admin deletes it from its page, which also stops the site patch adding
   it again.
+
+**In production (2026-12-01).** Merged as 1fbae15 (#120) after an access review. The fixes:
+- free-with-email needs a verified address;
+- unknown lesson pages are sealed to staff;
+- outline saves hold the course row;
+- draft lessons stay out of search;
+- completion events fire once.
+
+Migration 0070_courses ran on the server deploy (web and server live 20:51Z). The site patch dry run, then `--apply`:
+- added `/courses/course` and `/courses/list`;
+- replaced `/` and `/customers/this-site` (untouched template pages);
+- added the published sample course at `/courses/zero-to-one-growth`: 3 modules, 11 lessons, 1 h 29 min, Sam Rivera, Included with Pro.
+
+Checked signed out:
+- the course page answers 200 with `Course` JSON-LD and the syllabus;
+- the 4 first-module lessons are free previews, served whole (5 headings);
+- the Pro lessons (`price-on-value`, `check-each-loop-pays`) answer 200 with the sealed card, "Included with Pro" and `noindex`;
+- none of the lesson body text is in the HTML, only its title.
+
+Open: wiring `removeSampleCourse` into an admin action like the store's Remove sample products.

@@ -273,7 +273,7 @@ a cut."
   - Grants are given only on Stripe's paid webhook, and refunds revoke them.
   - A fair upgrade price for items the buyer already owns.
   - (User ask 2026-12-01; after 93B and 93C. Spec in `docs/prds/93-store.md`.)
-- [~] PRD 99 (part A building since 2026-12-01, side session stopped on a usage limit; resumed 2026-12-01 by a lead-session builder: ports 8200/8201, test DBs starter_gate_99a/starter_dev_99a, migration and template point regenerated at merge) — Courses:
+- [~] PRD 99 (part A LIVE 2026-12-01 1fbae15 (#120, migration 0070_courses; site patch added Course and Course list pages and the sample course, refreshed / and /customers/this-site); part B next) — Courses:
   - Part A:
     - modules and lessons, each lesson a page in the editor;
     - a course page with the full syllabus and the teacher, with `Course` data;
