@@ -13,6 +13,7 @@ import {
   resolvePlan,
 } from "./billing.js";
 import type { CourseClock } from "./course-release.js";
+import { siteTimeLabel, zonedPickerMoment } from "./site-status.js";
 
 /*
  * Members-only content (PRD 94). One system in two halves:
@@ -33,12 +34,14 @@ import type { CourseClock } from "./course-release.js";
 /* Who gets in --------------------------------------------------------- */
 
 /**
- * A lock's rule: any account (free included), any paid plan, one of these
- * plans, or a plan with this feature (so a plan that gains it later opens
- * it too). Written the same in the editor, the API and code:
+ * A lock's rule: free with your email (part B: the visitor joins the
+ * audience's list), any account (free included), any paid plan, one of
+ * these plans, or a plan with this feature (so a plan that gains it later
+ * opens it too). Written the same in the editor, the API and code:
  * `{ plans: ["team"] }`.
  */
 export const accessRuleSchema = z.union([
+  z.strictObject({ email: z.literal(true) }),
   z.strictObject({ signedIn: z.literal(true) }),
   z.strictObject({ paid: z.literal(true) }),
   z.strictObject({
@@ -50,20 +53,28 @@ export const accessRuleSchema = z.union([
   z.strictObject({ feature: z.enum(featureIds) }),
 ]);
 export type AccessRule = z.infer<typeof accessRuleSchema>;
-export type AccessRuleKind = "signedIn" | "paid" | "plans" | "feature";
+export type AccessRuleKind =
+  | "email"
+  | "signedIn"
+  | "paid"
+  | "plans"
+  | "feature";
 export const accessRuleKinds = [
+  "email",
   "signedIn",
   "paid",
   "plans",
   "feature",
 ] as const satisfies readonly AccessRuleKind[];
 export const accessRuleKindLabels: Record<AccessRuleKind, string> = {
+  email: "Free with your email",
   signedIn: "Signed in",
   paid: "Any paid plan",
   plans: "These plans",
   feature: "This feature",
 };
 export function accessRuleKind(rule: AccessRule): AccessRuleKind {
+  if ("email" in rule) return "email";
   if ("signedIn" in rule) return "signedIn";
   if ("paid" in rule) return "paid";
   if ("plans" in rule) return "plans";
@@ -74,6 +85,7 @@ export function accessRuleOf(
   kind: AccessRuleKind,
   previous?: AccessRule | null,
 ): AccessRule {
+  if (kind === "email") return { email: true };
   if (kind === "signedIn") return { signedIn: true };
   if (kind === "paid") return { paid: true };
   if (kind === "plans")
@@ -120,6 +132,13 @@ export type AccessViewer = {
    * (PRD 99, part B1), by course id: timed lessons open from it.
    */
   courseClocks?: Readonly<Record<string, CourseClock>>;
+  /**
+   * Whether "Free with your email" opens for them (part B): they gave their
+   * email in this browser session, or a confirmed subscriber backs this
+   * browser (signed out) or their verified address (signed in). Decided on
+   * the server (`createViewers`), never in the browser.
+   */
+  subscriber?: boolean;
 };
 export const everyoneViewer: AccessViewer = {
   signedIn: false,
@@ -138,8 +157,13 @@ export function planOfSubscriptions(
   return resolvePlan(rows.find((row) => isEntitled(row.status)) ?? null);
 }
 
-/** The plans that pass a rule, cheapest first ("free" for any account). */
+/**
+ * The plans that pass a rule, cheapest first ("free" for any account).
+ * None sells "Free with your email": the email does (paid members pass it
+ * all the same).
+ */
 export function plansFor(rule: AccessRule): PlanId[] {
+  if ("email" in rule) return [];
   if ("signedIn" in rule) return ["free"];
   if ("paid" in rule) return [...paidPlanIds];
   if ("plans" in rule)
@@ -155,6 +179,12 @@ export function passes(
   viewer: AccessViewer,
 ): boolean {
   if (!rule || viewer.staff) return true;
+  // A paying member never has to give their email to read a free page.
+  if ("email" in rule)
+    return (
+      viewer.subscriber === true ||
+      (viewer.signedIn && viewer.plans.some((plan) => plan !== "free"))
+    );
   if (!viewer.signedIn) return false;
   if ("signedIn" in rule) return true;
   if ("paid" in rule) return viewer.plans.some((plan) => plan !== "free");
@@ -171,6 +201,7 @@ const names = (ids: readonly PlanId[]) => {
 
 /** The plan a rule asks for, in words, for `{plan}`: "Pro or Team". */
 export function rulePlanWords(rule: AccessRule): string {
+  if ("email" in rule) return "your email";
   if ("signedIn" in rule) return "a free account";
   if ("paid" in rule) return "any paid plan";
   return names(plansFor(rule)) || "a paid plan";
@@ -179,6 +210,8 @@ export function rulePlanWords(rule: AccessRule): string {
 /** The rule as a sentence, for the editor and the Why block. */
 export function ruleSentence(rule: AccessRule | null | undefined): string {
   if (!rule) return "Everyone can read it.";
+  if ("email" in rule)
+    return "Free with your email: visitors join your list to read on.";
   if ("signedIn" in rule) return "Free with an account.";
   if ("paid" in rule) return "For members on any paid plan.";
   if ("plans" in rule) return `For members on ${names(plansFor(rule))}.`;
@@ -191,6 +224,8 @@ export function ruleSentence(rule: AccessRule | null | undefined): string {
 /** What the Why block says to a visitor without access. */
 export function whyLockedText(rule: AccessRule | null | undefined): string {
   if (!rule) return "";
+  if ("email" in rule)
+    return "This is free to read. Leave your email to keep reading.";
   if ("signedIn" in rule)
     return "This is free to read with an account. Sign up in a few seconds, or sign in.";
   if ("paid" in rule)
@@ -210,6 +245,7 @@ export function whyLockedText(rule: AccessRule | null | undefined): string {
 export const viewingAsValues = [
   "access",
   "everyone",
+  "subscriber",
   "signedIn",
   ...paidPlanIds,
 ] as const;
@@ -218,6 +254,7 @@ export const viewingAsSchema = z.enum(viewingAsValues);
 export const viewingAsLabels: Record<ViewingAs, string> = {
   access: "Has access",
   everyone: "Everyone",
+  subscriber: "Gave their email",
   signedIn: "Signed in (Free)",
   pro: plans.pro.name,
   team: plans.team.name,
@@ -225,6 +262,7 @@ export const viewingAsLabels: Record<ViewingAs, string> = {
 export function viewerFor(viewing: ViewingAs): AccessViewer {
   if (viewing === "access") return { signedIn: true, plans: [], staff: true };
   if (viewing === "everyone") return everyoneViewer;
+  if (viewing === "subscriber") return { ...everyoneViewer, subscriber: true };
   if (viewing === "signedIn")
     return { signedIn: true, plans: ["free"], staff: false };
   return { signedIn: true, plans: [viewing as PaidPlanId], staff: false };
@@ -238,10 +276,22 @@ export const pageAccessLimits = {
 } as const;
 
 /**
+ * When an early-access lock lifts (part B): an instant with its offset,
+ * read on the server's clock. Until then the lock applies; from then on
+ * whatever it locked is open to everyone, with no publish or deploy.
+ */
+export const opensAtSchema = z.iso
+  .datetime({ offset: true, message: "Choose a date and time" })
+  .nullable();
+
+/**
  * A page's or a folder's access (PRD 94). `rule` null is Everyone: a page
  * set so stays open inside a locked folder. `paywall` is the paywall's id,
  * null for the site's default. `visible` is how many of the page's first
  * sections show above the paywall: none, the first, or the first few.
+ * Part B's lead-ins: `meter` lets visitors without access read it with one
+ * of their free reads a month (the site's meter, `meterSettingsSchema`),
+ * and `opensAt` makes it early access: members first, everyone from then.
  */
 export const pageAccessSchema = z.strictObject({
   rule: accessRuleSchema.nullable(),
@@ -252,6 +302,8 @@ export const pageAccessSchema = z.strictObject({
     .min(pageAccessLimits.visible.min, "Choose 0 to 20 sections")
     .max(pageAccessLimits.visible.max, "Choose 0 to 20 sections")
     .default(1),
+  meter: z.boolean().optional(),
+  opensAt: opensAtSchema.optional(),
 });
 export type PageAccessSetting = z.infer<typeof pageAccessSchema>;
 export type PageAccessInput = z.input<typeof pageAccessSchema>;
@@ -291,24 +343,42 @@ export type EffectiveAccess = PageAccessSetting & {
 };
 
 /**
+ * Whether an early-access lock has lifted: its date has come, on the
+ * server's clock. A lock without one never lifts on its own.
+ */
+export function lockLifted(
+  opensAt: string | null | undefined,
+  now: Date = new Date(),
+) {
+  if (!opensAt) return false;
+  const at = Date.parse(opensAt);
+  return !Number.isNaN(at) && at <= now.getTime();
+}
+
+/**
  * A page's access: its own setting, else the deepest folder over it that
  * sets one (PRD 80's folder rule, so a folder's own page follows it too),
  * else none (null: open). A page or folder set to Everyone is open, and
- * null is returned for it too. `over` is `foldersOver(slug)` from pages.ts,
- * which imports this file.
+ * null is returned for it too, as for an early-access lock whose date has
+ * come (`now`, the server's clock). `over` is `foldersOver(slug)` from
+ * pages.ts, which imports this file.
  */
 export function effectiveAccess(
   page: { access: unknown; over: readonly string[] },
   folders: FolderAccess,
+  now: Date = new Date(),
 ): EffectiveAccess | null {
   const own = readPageAccess(page.access);
-  if (own) return own.rule ? { ...own, from: { scope: "page" } } : null;
+  if (own)
+    return own.rule && !lockLifted(own.opensAt, now)
+      ? { ...own, from: { scope: "page" } }
+      : null;
   const { over } = page;
   for (let at = over.length - 1; at >= 0; at--) {
     const folder = over[at] as string;
     const setting = folders.get(folder);
     if (setting)
-      return setting.rule
+      return setting.rule && !lockLifted(setting.opensAt, now)
         ? { ...setting, from: { scope: "folder", folder } }
         : null;
   }
@@ -383,6 +453,8 @@ export type SealedLock = {
   page: boolean;
   /** A course lesson's lock (PRD 99): the course shows its own offer. */
   course?: string;
+  /** When it opens to everyone, for an early-access lock (part B). */
+  opensAt?: string | null;
 };
 
 /**
@@ -392,7 +464,7 @@ export type SealedLock = {
  */
 export type PageLock = Pick<
   PageAccessSetting,
-  "rule" | "paywall" | "visible"
+  "rule" | "paywall" | "visible" | "opensAt"
 > & {
   course?: string;
   opens?: (viewer: AccessViewer) => boolean;
@@ -447,7 +519,30 @@ const lockedProps = (props: Record<string, unknown>) => ({
   paywall:
     typeof props.paywall === "string" && props.paywall ? props.paywall : null,
   otherwise: props.otherwise === "hide" ? "hide" : "paywall",
+  opensAt: opensAtSchema.safeParse(props.opensAt ?? null).data ?? null,
 });
+
+/**
+ * The next moment a Locked block in these trees lifts (an early-access
+ * one whose date is still to come), or null. Caches of what they show end
+ * there, so the page opens on time.
+ */
+export function nextLockLift(
+  contents: readonly unknown[],
+  now: Date = new Date(),
+): string | null {
+  let next: number | null = null;
+  for (const content of contents) {
+    if (!content || typeof content !== "object") continue;
+    for (const node of Object.values(content as Tree)) {
+      if (!isLockedNode(node)) continue;
+      const { opensAt } = lockedProps(node.props);
+      const at = opensAt ? Date.parse(opensAt) : Number.NaN;
+      if (at > now.getTime() && (next === null || at < next)) next = at;
+    }
+  }
+  return next === null ? null : new Date(next).toISOString();
+}
 
 /**
  * The tree as this viewer may see it (PRD 94): every Locked block they
@@ -463,17 +558,21 @@ export function lockContent<T extends Record<string, unknown>>(
   content: T,
   viewer: AccessViewer,
   page: PageLock | null = null,
+  now: Date = new Date(),
 ): { content: T; sealed: SealedLock[]; hidden: string[] } {
   const tree = content as unknown as Tree;
   const sealed: SealedLock[] = [];
   const hidden: string[] = [];
+  // An early-access lock whose date has come locks nothing (part B).
   const pageLocked =
     !!page?.rule &&
+    !lockLifted(page.opensAt, now) &&
     !(page.opens ? page.opens(viewer) : passes(page.rule, viewer));
-  const blocked = Object.entries(tree).filter(
-    ([, node]) =>
-      isLockedNode(node) && !passes(lockedProps(node.props).rule, viewer),
-  );
+  const blocked = Object.entries(tree).filter(([, node]) => {
+    if (!isLockedNode(node)) return false;
+    const props = lockedProps(node.props);
+    return !lockLifted(props.opensAt, now) && !passes(props.rule, viewer);
+  });
   if (!pageLocked && blocked.length === 0) return { content, sealed, hidden };
   const out: Tree = { ...tree };
   const drop = (id: string) => {
@@ -510,6 +609,7 @@ export function lockContent<T extends Record<string, unknown>>(
         sealed: true,
         page: true,
         ...(page.course ? { course: page.course } : {}),
+        ...(page.opensAt ? { opensAt: page.opensAt } : {}),
       },
       displayName: lockedBlockName,
       custom: {},
@@ -525,6 +625,7 @@ export function lockContent<T extends Record<string, unknown>>(
       paywall: page.paywall,
       page: true,
       ...(page.course ? { course: page.course } : {}),
+      opensAt: page.opensAt ?? null,
     });
   }
   for (const [id] of blocked) {
@@ -554,6 +655,7 @@ export function lockContent<T extends Record<string, unknown>>(
       rule: props.rule,
       paywall: props.paywall,
       page: false,
+      opensAt: props.opensAt,
     });
   }
   // A sealed block may have sat inside one dropped later in the walk, and
@@ -749,3 +851,338 @@ export const pageAccessStateSchema = z.object({
     .nullable(),
 });
 export type PageAccessState = z.infer<typeof pageAccessStateSchema>;
+
+/* Free reads (part B) ------------------------------------------------------ */
+
+/**
+ * The site's meter: how many locked pages a visitor without access may
+ * read a month, on the locks that allow it (`meter` on a page's, folder's
+ * or answer's access). Counted on the server per account, or per browser
+ * for a visitor who isn't signed in; 0 turns free reads off everywhere.
+ */
+export const meterLimits = { reads: { min: 0, max: 30 } } as const;
+export const meterSettingsSchema = z.strictObject({
+  reads: z
+    .number()
+    .int("Use a whole number of free reads")
+    .min(meterLimits.reads.min, "Choose 0 to 30 free reads")
+    .max(meterLimits.reads.max, "Choose 0 to 30 free reads"),
+});
+export type MeterSettings = z.infer<typeof meterSettingsSchema>;
+export const defaultMeterSettings: MeterSettings = { reads: 3 };
+export function readMeterSettings(value: unknown): MeterSettings {
+  const parsed = meterSettingsSchema.safeParse(value);
+  return parsed.success ? parsed.data : defaultMeterSettings;
+}
+
+function zonedYearMonth(at: Date, zone: string) {
+  const format = (timeZone: string) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+    }).formatToParts(at);
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = format(zone || "UTC");
+  } catch {
+    parts = format("UTC");
+  }
+  const value = (type: string) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return { year: value("year"), month: value("month") };
+}
+
+/** The month a free read counts in, in the site's time zone: "2026-12". */
+export function meterMonth(at: Date, zone: string) {
+  const { year, month } = zonedYearMonth(at, zone);
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+/**
+ * When this month's free reads start again: midnight on the 1st of next
+ * month in the site's time zone, as ISO.
+ */
+export function meterResets(at: Date, zone: string) {
+  const { year, month } = zonedYearMonth(at, zone);
+  const next =
+    month === 12
+      ? `${year + 1}-01`
+      : `${year}-${String(month + 1).padStart(2, "0")}`;
+  return (
+    zonedPickerMoment(`${next}-01T00:00`, zone) ??
+    new Date(`${next}-01T00:00:00Z`).toISOString()
+  );
+}
+
+/**
+ * Where a visitor stands with free reads, on a page whose lock allows one
+ * and that their plans don't open: the month's limit, how many they've
+ * used and have left, when they start again, and whether this page is
+ * open on one now (`opened`). Only real counts: a page read again in the
+ * month is free, and nothing is invented to hurry them.
+ */
+export const pageMeterSchema = z.object({
+  limit: tally,
+  used: tally,
+  left: tally,
+  resets: z.string(),
+  opened: z.boolean(),
+});
+export type PageMeter = z.infer<typeof pageMeterSchema>;
+
+/** "2 of 3 free reads left this month", or that they're used up. */
+export function meterWords(meter: Pick<PageMeter, "limit" | "left">) {
+  if (meter.left <= 0)
+    return meter.limit === 1
+      ? "You've read your free page this month."
+      : `You've read your ${meter.limit} free pages this month.`;
+  return `${meter.left} of ${meter.limit} free read${meter.limit === 1 ? "" : "s"} left this month.`;
+}
+
+/** When free reads start again, as a reader reads it: "1 January". */
+export function meterResetWords(resets: string, zone = "UTC") {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "long",
+      timeZone: zone || "UTC",
+    }).format(new Date(resets));
+  } catch {
+    return new Date(resets).toUTCString().slice(5, 16);
+  }
+}
+
+/**
+ * A page opened on a free read (part B): its tree as a member's, with a
+ * note where its paywall would be (a Locked node, `metered`, with no
+ * children) saying so and offering the plans. The note's place is the
+ * lock's cut, so it never splits a section.
+ */
+export function withMeterNote<T extends Record<string, unknown>>(
+  content: T,
+  lock: Pick<PageAccessSetting, "rule" | "paywall" | "visible">,
+): T {
+  const tree = content as unknown as Tree;
+  const root = tree.ROOT;
+  if (!root || !lock.rule) return content;
+  const nodes = root.nodes.filter((id) => id !== lockedPageNode);
+  const at = Math.min(lock.visible, nodes.length);
+  return {
+    ...tree,
+    [lockedPageNode]: {
+      type: { resolvedName: lockedBlockName },
+      isCanvas: false,
+      props: {
+        rule: lock.rule,
+        paywall: lock.paywall,
+        otherwise: "paywall",
+        metered: true,
+      },
+      displayName: lockedBlockName,
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent: "ROOT",
+    },
+    ROOT: {
+      ...root,
+      nodes: [...nodes.slice(0, at), lockedPageNode, ...nodes.slice(at)],
+    },
+  } as unknown as T;
+}
+
+/** The cookie that keeps a browser's free reads (a random id, signed). */
+export const readerCookie = "site_reader";
+/**
+ * The cookie, gone when the browser closes, that opens "Free with your
+ * email" for the session it was given in.
+ */
+export const readerEmailCookie = "site_reader_email";
+
+/* Free with your email (part B) -------------------------------------------- */
+
+/**
+ * "Free with your email" from a paywall: the address joins the audience
+ * through its double opt-in (PRD 35) with the consent line shown, and the
+ * page opens for this browser session at once. Signed in, it's the
+ * account's own address, and only once it's verified. Bots (the honeypot,
+ * a form sent too fast) are answered as people and opened nothing.
+ */
+export const paywallEmailInputSchema = z.strictObject({
+  // Left out when signed in: the account's address is used.
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254, "Enter a valid email address")
+    .pipe(z.email("Enter a valid email address"))
+    .optional(),
+  consent: z
+    .string()
+    .trim()
+    .min(1, "Agree to receive email to read on")
+    .max(500),
+  path: z
+    .string()
+    .max(300)
+    .regex(/^\/(?!\/)[^\s\\]*$/, "Choose a page of the site"),
+  paywall: z.string().min(1).max(200).nullish(),
+  referrer: z.string().trim().max(300).optional(),
+  utm: z
+    .object({
+      source: z.string().trim().max(100).optional(),
+      medium: z.string().trim().max(100).optional(),
+      campaign: z.string().trim().max(100).optional(),
+      term: z.string().trim().max(100).optional(),
+      content: z.string().trim().max(100).optional(),
+    })
+    .optional(),
+  nickname: z.string().max(200).optional(),
+  elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
+});
+export type PaywallEmailInput = z.input<typeof paywallEmailInputSchema>;
+
+/**
+ * What giving an email did: `open` (the page opens for this session;
+ * `confirmed` when this browser's own confirmation already came back, so
+ * it stays open), or `verify` (signed in with an address that isn't
+ * verified yet: nothing was sent). The names match courses' offer states
+ * (PRD 99).
+ */
+export const paywallEmailStates = ["open", "verify"] as const;
+export type PaywallEmailState = (typeof paywallEmailStates)[number];
+export const paywallEmailSchema = z.object({
+  state: z.enum(paywallEmailStates),
+  confirmed: z.boolean(),
+});
+export type PaywallEmail = z.infer<typeof paywallEmailSchema>;
+
+/** The audience source a paywall's signups are stored with. */
+export const paywallAudienceSource = "paywall";
+
+/* Locks on answers (part B) ------------------------------------------------- */
+
+/**
+ * Who can read an answer's full text: null (or no rule) is everyone. The
+ * question and short answer always show (what search and assistants
+ * quote); the body is cut out for anyone the rule doesn't pass, with the
+ * same lead-ins as a page: free reads and early access.
+ */
+export const answerAccessSchema = z.strictObject({
+  rule: accessRuleSchema,
+  paywall: z.string().min(1).max(200).nullable().default(null),
+  meter: z.boolean().optional(),
+  opensAt: opensAtSchema.optional(),
+});
+export type AnswerAccess = z.infer<typeof answerAccessSchema>;
+export const answerAccessInputSchema = z.strictObject({
+  access: answerAccessSchema.nullable(),
+});
+export function readAnswerAccess(value: unknown): AnswerAccess | null {
+  if (value === null || value === undefined) return null;
+  const parsed = answerAccessSchema.safeParse(value);
+  // A setting this build can't read still locks.
+  return parsed.success ? parsed.data : { rule: unreadable, paywall: null };
+}
+/** An answer's lock as it stands now: none once an early-access date has come. */
+export function answerLock(value: unknown, now: Date = new Date()) {
+  const access = readAnswerAccess(value);
+  return access && !lockLifted(access.opensAt, now) ? access : null;
+}
+
+/** An answer's sealed body, for a visitor its lock doesn't pass. */
+export const sealedAnswerSchema = z.object({
+  rule: accessRuleSchema,
+  paywall: z.string().nullable(),
+  opensAt: z.string().nullable(),
+});
+export type SealedAnswer = z.infer<typeof sealedAnswerSchema>;
+
+/* Early access words ------------------------------------------------------- */
+
+/** "Open to everyone from 09:00 GMT on 15 December 2026." */
+export function opensAtWords(opensAt: string, zone = "UTC") {
+  return `Open to everyone from ${siteTimeLabel(opensAt, zone)}.`;
+}
+
+/* Admin → Paywalls (part B) ------------------------------------------------- */
+
+const leadIns = {
+  meter: z.boolean(),
+  opensAt: z.string().nullable(),
+};
+
+/** What's locked, its rules and lead-ins, the meter, and what it earns. */
+export const paywallOverviewSchema = z.object({
+  pages: z.array(lockedPageSchema),
+  folders: z.array(z.object({ folder: z.string(), access: pageAccessSchema })),
+  sections: z.array(
+    z.object({
+      pageId: z.string(),
+      slug: z.string(),
+      title: z.string(),
+      status: z.enum(["draft", "published"]),
+      blocks: z.array(
+        z.object({
+          id: z.string(),
+          rule: z.string(),
+          hides: z.boolean(),
+          opensAt: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+  answers: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      question: z.string(),
+      status: z.enum(["draft", "published"]),
+      access: answerAccessSchema,
+      rule: z.string(),
+      ...leadIns,
+    }),
+  ),
+  defaultPaywall: z.string().nullable(),
+  meter: z.object({
+    reads: tally,
+    timeZone: z.string(),
+    month: z.string(),
+    resets: z.string(),
+    // Locks that let visitors use a free read: pages, folders and answers.
+    locks: tally,
+    // Free reads counted this month, and by how many readers.
+    used: tally,
+    readers: tally,
+  }),
+  earnings: z.object({
+    days: z.literal(30),
+    shows: tally,
+    clicks: tally,
+    conversions: tally,
+    trials: tally,
+    mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+    paywalls: z.array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        shows: tally,
+        clicks: tally,
+        conversions: tally,
+        mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+      }),
+    ),
+    pages: z.array(
+      z.object({
+        path: z.string(),
+        conversions: tally,
+        mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+      }),
+    ),
+  }),
+  // Addresses given on a paywall ("Free with your email"), all time.
+  emails: z.object({ joined: tally, confirmed: tally }),
+});
+export type PaywallOverview = z.infer<typeof paywallOverviewSchema>;

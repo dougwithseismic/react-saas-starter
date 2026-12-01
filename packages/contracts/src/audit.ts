@@ -60,6 +60,8 @@ export const auditActions = {
   // admin or an agent, and the site's default paywall.
   "page.access_changed": "Changed who can see a page",
   "paywall.default_changed": "Changed the site's default paywall",
+  // Part B: the site's free reads a month.
+  "paywall.meter_changed": "Changed the free reads a month",
   "page.template_saved": "Saved a page as a template",
   "page.template_updated": "Renamed a page template",
   "page.template_deleted": "Deleted a page template",
@@ -195,6 +197,8 @@ export const auditActions = {
   "answer.published": "Published an answer",
   "answer.unpublished": "Unpublished an answer",
   "answer.deleted": "Deleted an answer",
+  // Members-only answers (PRD 94, part B).
+  "answer.access_changed": "Changed who can read an answer",
   // Agents' revisions of live answers (PRD 59).
   "answer.revision_published": "Published an agent's revision",
   "answer.revision_discarded": "Discarded an agent's revision",

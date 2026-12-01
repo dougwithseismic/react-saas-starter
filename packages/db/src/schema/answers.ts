@@ -93,6 +93,14 @@ export const answers = pgTable(
     }>(),
     // Glossary term links in the explanation (PRD 96): off for this answer,
     // and the terms it doesn't link ("Don't link this term here").
+    // Who can read its full text (PRD 94, part B): null is everyone. The
+    // question and short answer always show. Not a draft: it applies at once.
+    access: jsonb("access").$type<{
+      rule: Record<string, unknown>;
+      paywall: string | null;
+      meter?: boolean;
+      opensAt?: string | null;
+    }>(),
     termLinks: boolean("term_links").default(true).notNull(),
     termLinkSkips: jsonb("term_link_skips")
       .$type<string[]>()

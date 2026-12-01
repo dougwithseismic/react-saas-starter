@@ -54,10 +54,14 @@ export const pages = pgTable("pages", {
   // Who may read the page (PRD 94): null follows its folder; a rule of
   // null opens it to everyone, even inside a locked folder. Not a draft:
   // it takes effect at once, like the password.
+  // Part B: `meter` lets a visitor read it with a free read, and `opensAt`
+  // opens it to everyone at that moment (early access).
   access: jsonb("access").$type<{
     rule: Record<string, unknown> | null;
     paywall: string | null;
     visible: number;
+    meter?: boolean;
+    opensAt?: string | null;
   }>(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
@@ -172,6 +176,8 @@ export const pageFolderAccess = pgTable("page_folder_access", {
       rule: Record<string, unknown> | null;
       paywall: string | null;
       visible: number;
+      meter?: boolean;
+      opensAt?: string | null;
     }>()
     .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
@@ -361,6 +367,12 @@ export const siteSettings = pgTable("site_settings", {
   // The paywall (PRD 94) every lock without its own uses: its page id.
   // Empty is none, which falls back to the first paywall.
   defaultPaywall: text("default_paywall").default("").notNull(),
+  // Free reads (PRD 94, part B): how many locked pages a visitor without
+  // access may read a month, on the locks that allow it. 0 is off.
+  paywallMeter: jsonb("paywall_meter")
+    .$type<{ reads: number }>()
+    .default({ reads: 3 })
+    .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
