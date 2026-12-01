@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_course`, `create_course`, `add_lesson`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -174,6 +174,13 @@ recorded as `page.access_changed` beside `agent_tool.called` (the handler's `aud
 access before and after), and `/api/agent/tools/set_page_access` clears the rendered pages like
 an admin change. The header, footer, overlays and system pages are refused. A folder's access and
 Locked blocks stay with people in the admin and the editor.
+
+The course tools (PRD 99, part A, `modules/agent-tools/course-tools.ts`) call the courses
+service, as Admin → Courses does. `get_course` returns a course's outline and settings.
+`create_course` starts a draft course with the modules' titles given (or one, Module 1),
+closed until an admin sets its access, and `add_lesson` adds a lesson at the end of a module: a draft page in the course's
+folder with the lesson's title over an empty article, which the agent then writes with the page
+tools. Agents draft: publishing a course or a lesson stays with an admin. See [Courses](courses).
 
 The content tools (PRD 59) let an agent research and write answers and articles; nothing they
 write is published. `list_answers` (`{ filter?: all|drafts|published|agent|stale, q?, limit? }`)

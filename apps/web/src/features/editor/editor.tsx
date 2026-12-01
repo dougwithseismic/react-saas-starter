@@ -12,6 +12,7 @@ import {
   isOverlaySlug,
   isPartSlug,
   isReadOnly,
+  lessonAddress,
   localisedPath,
   overlayHref,
   overlayName,
@@ -112,6 +113,7 @@ import {
 import { closedHistory, type PageHistorySearch } from "../admin/search";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { sessionOptions } from "../auth/queries";
+import { LessonSettings } from "../courses/admin/lesson-settings";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { formsQueryKey } from "../forms/api";
 import { GlossaryTerms } from "../glossary/links";
@@ -615,9 +617,15 @@ function StylePanel({
       )}
       {isPage && !variant && !translation && pageHasAddress(page.slug) && (
         <>
+          {/* A lesson opens by its course's access (PRD 99). */}
+          {lessonAddress(page.slug) && <LessonSettings pageId={page.id} />}
           <PageSharing page={page} />
-          <PagePassword page={page} />
-          <PageAccess page={page} />
+          {!lessonAddress(page.slug) && (
+            <>
+              <PagePassword page={page} />
+              <PageAccess page={page} />
+            </>
+          )}
           <PageKeepOpen page={page} />
           <PageTemplate page={page} saveDraft={saveDraft} />
         </>

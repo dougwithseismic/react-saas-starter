@@ -109,6 +109,11 @@ export type AccessViewer = {
   signedIn: boolean;
   plans: readonly PlanId[];
   staff: boolean;
+  /**
+   * The courses this person's own grants open (PRD 99): an admin enrolled
+   * them, or they joined the list for a free-with-email course.
+   */
+  courses?: readonly string[];
 };
 export const everyoneViewer: AccessViewer = {
   signedIn: false,
@@ -370,6 +375,21 @@ export type SealedLock = {
   /** The paywall it asked for; null for the site's default. */
   paywall: string | null;
   page: boolean;
+  /** A course lesson's lock (PRD 99): the course shows its own offer. */
+  course?: string;
+};
+
+/**
+ * A page's lock as sealing reads it: its setting, and for a course's
+ * lesson the course and who it opens for (its plans, its grants), in place
+ * of the rule alone.
+ */
+export type PageLock = Pick<
+  PageAccessSetting,
+  "rule" | "paywall" | "visible"
+> & {
+  course?: string;
+  opens?: (viewer: AccessViewer) => boolean;
 };
 
 const isLockedNode = (node: Node | undefined) =>
@@ -436,12 +456,14 @@ const lockedProps = (props: Record<string, unknown>) => ({
 export function lockContent<T extends Record<string, unknown>>(
   content: T,
   viewer: AccessViewer,
-  page: Pick<PageAccessSetting, "rule" | "paywall" | "visible"> | null = null,
+  page: PageLock | null = null,
 ): { content: T; sealed: SealedLock[]; hidden: string[] } {
   const tree = content as unknown as Tree;
   const sealed: SealedLock[] = [];
   const hidden: string[] = [];
-  const pageLocked = !!page?.rule && !passes(page.rule, viewer);
+  const pageLocked =
+    !!page?.rule &&
+    !(page.opens ? page.opens(viewer) : passes(page.rule, viewer));
   const blocked = Object.entries(tree).filter(
     ([, node]) =>
       isLockedNode(node) && !passes(lockedProps(node.props).rule, viewer),
@@ -481,6 +503,7 @@ export function lockContent<T extends Record<string, unknown>>(
         otherwise: "paywall",
         sealed: true,
         page: true,
+        ...(page.course ? { course: page.course } : {}),
       },
       displayName: lockedBlockName,
       custom: {},
@@ -495,6 +518,7 @@ export function lockContent<T extends Record<string, unknown>>(
       rule: page.rule,
       paywall: page.paywall,
       page: true,
+      ...(page.course ? { course: page.course } : {}),
     });
   }
   for (const [id] of blocked) {

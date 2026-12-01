@@ -1026,6 +1026,9 @@ test("the site patch adds the store's Product and Category pages to a site from 
   const storeSince = templateVersions.since[storePageSlugs.product] as number;
   const previous = storeSince - 1;
   const later = templateVersions.point > storeSince;
+  const newer = Object.entries(templateVersions.since as Record<string, number>)
+    .filter(([slug, since]) => since > previous && !storeSlugs.includes(slug))
+    .map(([slug]) => slug);
   const installedAt = async (db: Database) =>
     db.insert(schema.auditLog).values({
       id: crypto.randomUUID(),
@@ -1053,10 +1056,15 @@ test("the site patch adds the store's Product and Category pages to a site from 
         { slug: storePageSlugs.product, kind: "add", later },
         { slug: storePageSlugs.category, kind: "add", later },
       ]);
+      // Pages later releases brought (the courses', PRD 99) come too.
       // Every other page was the site's and it deleted them.
       for (const action of dry.actions)
         if (!storeSlugs.includes(action.slug))
-          assert.equal(action.kind, "leave", action.slug);
+          assert.equal(
+            action.kind,
+            newer.includes(action.slug) ? "add" : "leave",
+            action.slug,
+          );
 
       await runSitePatch(db, { apply: true });
       const pages = await db
@@ -1068,7 +1076,7 @@ test("the site patch adds the store's Product and Category pages to a site from 
         .from(schema.pages);
       assert.deepEqual(
         pages.map((page) => page.slug).sort(),
-        [...storeSlugs].sort(),
+        [...storeSlugs, ...newer].sort(),
       );
       for (const page of pages) {
         assert.ok(page.published, `${page.slug} is published`);

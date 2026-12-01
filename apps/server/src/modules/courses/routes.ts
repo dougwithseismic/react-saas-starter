@@ -1,0 +1,589 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  addedLessonSchema,
+  adminCourseListSchema,
+  adminCourseSchema,
+  courseAddress,
+  courseCatalogueSchema,
+  courseCreateSchema,
+  courseInputSchema,
+  courseJoinInputSchema,
+  courseJoinSchema,
+  courseOutlineSchema,
+  coursePageSlugs,
+  coursePath,
+  courseProgressSchema,
+  courseRemovedSchema,
+  coursesPath,
+  type Learner,
+  lessonAddress,
+  lessonCreateSchema,
+  lessonProgressInputSchema,
+  lessonUpdateSchema,
+  opensAdmin,
+  pageLessonSchema,
+  type SiteCourse,
+} from "@repo/contracts";
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
+import type { Auth } from "../auth/auth.js";
+import type { Pages } from "../pages/service.js";
+import type { Viewers } from "../paywalls/access.js";
+import type { Courses } from "./service.js";
+
+const tags = ["Courses"];
+/** The session's user as a learner: whether their address is verified too. */
+const learnerOf = (user: {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+}): Learner => ({
+  id: user.id,
+  email: user.email,
+  emailVerified: user.emailVerified,
+});
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const courseParams = z.object({ courseId: z.string().min(1).max(200) });
+const lessonParams = courseParams.extend({
+  lessonId: z.string().min(1).max(200),
+});
+const slugParams = z.object({ slug: z.string().min(1).max(80) });
+const learnerParams = z.object({ lessonId: z.string().min(1).max(200) });
+
+/** Whether the request comes from someone who may see drafts: an admin or viewer. */
+async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
+  if (!c.req.header("cookie")) return false;
+  const session = await requestSession(c, auth);
+  return opensAdmin(session?.user.role);
+}
+
+/**
+ * The pages API's hook (PRD 99): what a course address shows (the list at
+ * /courses, or a course), or the course a lesson page is in. Null for any
+ * other address. A draft course is a preview for staff only, kept by no
+ * one; anyone else gets a 404.
+ */
+export function coursePages(
+  courses: Pick<Courses, "site" | "lessonContext">,
+  auth: Auth,
+) {
+  return async (
+    path: string,
+    c: Context<AppEnv>,
+    pageSlug: string | null,
+  ): Promise<{
+    slug: string;
+    course: SiteCourse;
+    path: string;
+    private: boolean;
+  } | null> => {
+    if (pageSlug) {
+      if (!lessonAddress(pageSlug)) return null;
+      const found = await courses.lessonContext(pageSlug, {
+        staff: await seesDrafts(c, auth),
+      });
+      return found ? { slug: pageSlug, path: `/${pageSlug}`, ...found } : null;
+    }
+    const at = courseAddress(path);
+    if (!at) return null;
+    const shown = await courses.site(at, {
+      staff: at.kind === "course" && (await seesDrafts(c, auth)),
+    });
+    return {
+      ...shown,
+      path: at.kind === "list" ? coursesPath : coursePath(at.slug),
+    };
+  };
+}
+
+/**
+ * The server renderer's hook: staff opening a draft course, or a lesson of
+ * one, get the shell, which loads it with their cookies.
+ */
+export function courseOpens(courses: Pick<Courses, "hidden">, auth: Auth) {
+  return async (path: string, c: Context<AppEnv>) => {
+    const at = courseAddress(path);
+    const slug =
+      at?.kind === "course"
+        ? at.slug
+        : lessonAddress(path.replace(/^\/+|\/+$/g, ""))?.course;
+    if (!slug || !c.req.header("cookie")) return false;
+    if (!(await courses.hidden(slug))) return false;
+    return seesDrafts(c, auth);
+  };
+}
+
+/** Admin → Courses, the published list, and a learner's own progress. */
+export function courseRoutes(
+  auth: Auth,
+  courses: Courses,
+  pages: Pick<Pages, "installTemplate">,
+  viewers: Viewers,
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/admin/courses", requireAdmin(auth));
+  app.use("/admin/courses/*", requireAdmin(auth));
+  app.use("/admin/course-pages", requireAdmin(auth));
+  app.use("/admin/lesson-pages/*", requireAdmin(auth));
+  // Each one may send a confirmation email.
+  app.use(
+    "/courses/:slug/join",
+    rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 }),
+  );
+  const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
+    c.get("session").user.id;
+  /** The signed-in learner, or 401. */
+  const learner = async (c: Context<AppEnv>) => {
+    const session = await requestSession(c, auth);
+    if (!session)
+      throw new HTTPException(401, { message: "Sign in to continue" });
+    return learnerOf(session.user);
+  };
+  const learnerErrors = {
+    401: errorResponse("Sign in to continue"),
+    403: errorResponse("The course isn't open to this account"),
+    404: errorResponse("No lesson has that id"),
+  };
+  return (
+    app
+      // --- Public ------------------------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/courses",
+          tags,
+          responses: {
+            200: {
+              description:
+                "The published courses, by title, with their counts of published lessons. Public.",
+              content: json(courseCatalogueSchema),
+            },
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "public, max-age=60");
+          const shown = await courses.site({ kind: "list" });
+          return c.json({ courses: shown.course.courses ?? [] }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/courses/{slug}/progress",
+          tags,
+          request: { params: slugParams },
+          responses: {
+            200: {
+              description:
+                "The signed-in learner's place in a course: whether it's open to them (or what opens it), the lessons they've finished, where each video was left and the lesson to continue with. Signed out, only what opens it. Never cached.",
+              content: json(courseProgressSchema),
+            },
+            404: errorResponse("No published course has that address"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const session = await requestSession(c, auth);
+          const viewer = await viewers.of(c);
+          return c.json(
+            await courses.progress(
+              c.req.valid("param").slug,
+              viewer,
+              session ? learnerOf(session.user) : null,
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/courses/lessons/{lessonId}/open",
+          tags,
+          security: signedIn,
+          request: { params: learnerParams },
+          responses: {
+            200: {
+              description:
+                "A lesson opened in the player. Enrols the learner the first time they open a course that's open to them, and keeps the lesson as where they are. Returns their progress.",
+              content: json(courseProgressSchema),
+            },
+            ...learnerErrors,
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const user = await learner(c);
+          return c.json(
+            await courses.open(
+              c.req.valid("param").lessonId,
+              await viewers.of(c),
+              user,
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/courses/lessons/{lessonId}/progress",
+          tags,
+          security: signedIn,
+          request: {
+            params: learnerParams,
+            body: { required: true, content: json(lessonProgressInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Where the lesson's video is (whole seconds), or whether it's done. Finishing the last lesson finishes the course, once. Returns their progress.",
+              content: json(courseProgressSchema),
+            },
+            ...learnerErrors,
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const user = await learner(c);
+          return c.json(
+            await courses.saveProgress(
+              c.req.valid("param").lessonId,
+              await viewers.of(c),
+              user,
+              c.req.valid("json"),
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/courses/{slug}/join",
+          tags,
+          security: signedIn,
+          request: {
+            params: slugParams,
+            body: { required: true, content: json(courseJoinInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Free with email: signs the account's address up to the newsletter with double opt-in. `verify` while the account's own address isn't verified (nothing is sent); `email-sent` until they confirm; `open` once confirmed (enrolled) or when the course is already open to them.",
+              content: json(courseJoinSchema),
+            },
+            400: errorResponse("The course doesn't open with an email"),
+            401: errorResponse("Sign in to continue"),
+            404: errorResponse("No published course has that address"),
+            429: errorResponse("Too many tries; wait a few minutes"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const user = await learner(c);
+          return c.json(
+            await courses.join(
+              c.req.valid("param").slug,
+              await viewers.of(c),
+              user,
+              c.req.valid("json"),
+            ),
+            200,
+          );
+        },
+      )
+      // --- Admin -------------------------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/courses",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Every course, by title, with its counts, enrolments and completion; whether the site has the Course and Course list pages; and the authors a course can name as teacher.",
+              content: json(adminCourseListSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json(await courses.list(), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/courses",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(courseCreateSchema) },
+          },
+          responses: {
+            201: {
+              description:
+                "A new draft course with one empty module, closed until its access is set.",
+              content: json(adminCourseSchema),
+            },
+            409: errorResponse("Another course has that address"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await courses.create(actor(c), c.req.valid("json")), 201),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/courses/{courseId}",
+          tags,
+          security: signedIn,
+          request: { params: courseParams },
+          responses: {
+            200: {
+              description:
+                "A course with its outline: every module and lesson, drafts too, by their draft titles.",
+              content: json(adminCourseSchema),
+            },
+            404: errorResponse("No course has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await courses.get(c.req.valid("param").courseId), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/courses/{courseId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: courseParams,
+            body: { required: true, content: json(courseInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Saves the course's details, access or status. A new address moves its lessons, and their old addresses redirect. With `baseUpdatedAt`, refuses a change made since.",
+              content: json(adminCourseSchema),
+            },
+            400: errorResponse("A teacher isn't an author"),
+            404: errorResponse("No course has that id"),
+            409: errorResponse(
+              "Another course has that address, or it changed elsewhere",
+            ),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await courses.update(
+              actor(c),
+              c.req.valid("param").courseId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/courses/{courseId}",
+          tags,
+          security: signedIn,
+          request: { params: courseParams },
+          responses: {
+            200: {
+              description:
+                "Deletes the course, its lesson pages, and its learners' enrolments and progress.",
+              content: json(courseRemovedSchema),
+            },
+            404: errorResponse("No course has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const removed = await courses.remove(c.req.valid("param").courseId);
+          c.set("auditDetails", removed);
+          return c.json(removed, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/courses/{courseId}/outline",
+          tags,
+          security: signedIn,
+          request: {
+            params: courseParams,
+            body: { required: true, content: json(courseOutlineSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Saves the outline's order: the modules (new ones without an id; ones left out are deleted) and every lesson exactly once.",
+              content: json(adminCourseSchema),
+            },
+            404: errorResponse("No course has that id"),
+            409: errorResponse("The outline changed elsewhere"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await courses.setOutline(
+              actor(c),
+              c.req.valid("param").courseId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/courses/{courseId}/lessons",
+          tags,
+          security: signedIn,
+          request: {
+            params: courseParams,
+            body: { required: true, content: json(lessonCreateSchema) },
+          },
+          responses: {
+            201: {
+              description:
+                "Adds a lesson at the end of a module: a new draft page at `/courses/<course>/<lesson>`, to write in the page editor.",
+              content: json(addedLessonSchema),
+            },
+            404: errorResponse("No course or module has that id"),
+            409: errorResponse("Another lesson has that address"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await courses.addLesson(
+              actor(c),
+              c.req.valid("param").courseId,
+              c.req.valid("json"),
+            ),
+            201,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/courses/{courseId}/lessons/{lessonId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: lessonParams,
+            body: { required: true, content: json(lessonUpdateSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Renames a lesson (its page's draft title), sets it as a free preview, or sets its length.",
+              content: json(adminCourseSchema),
+            },
+            404: errorResponse("No lesson has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, lessonId } = c.req.valid("param");
+          return c.json(
+            await courses.updateLesson(
+              actor(c),
+              courseId,
+              lessonId,
+              c.req.valid("json"),
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/courses/{courseId}/lessons/{lessonId}",
+          tags,
+          security: signedIn,
+          request: { params: lessonParams },
+          responses: {
+            200: {
+              description:
+                "Deletes a lesson and its page; its old address no longer opens.",
+              content: json(adminCourseSchema),
+            },
+            404: errorResponse("No lesson has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, lessonId } = c.req.valid("param");
+          return c.json(await courses.removeLesson(courseId, lessonId), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/lesson-pages/{pageId}",
+          tags,
+          security: signedIn,
+          request: { params: z.object({ pageId: z.string().min(1).max(200) }) },
+          responses: {
+            200: {
+              description:
+                "The lesson a page is, with its course and module, for the page editor; null for a page that isn't a lesson.",
+              content: json(pageLessonSchema.nullable()),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await courses.pageLesson(c.req.valid("param").pageId), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/course-pages",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Adds the Course and Course list pages the site doesn't have, published, from the site template. Ones already there are left alone.",
+              content: json(adminCourseListSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { created: added } = await pages.installTemplate(actor(c), {
+            only: Object.values(coursePageSlugs),
+          });
+          c.set("auditDetails", { added });
+          return c.json(await courses.list(), 200);
+        },
+      )
+  );
+}

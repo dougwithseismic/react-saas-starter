@@ -12,6 +12,7 @@ import {
   siteTemplate,
 } from "@repo/contracts";
 import { AnswerCards } from "../answers/block";
+import { courseBlocks } from "../courses/blocks";
 import { GlossaryBlock, glossaryBlockDefaults } from "../glossary/block";
 import { storeBlocks } from "../store/blocks";
 import { Article } from "./blocks/article";
@@ -72,6 +73,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...storeBlocks,
   // The glossary (PRD 96)
   Glossary: GlossaryBlock as UserComponent<never>,
+  // Courses (PRD 99, part A)
+  ...courseBlocks,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {

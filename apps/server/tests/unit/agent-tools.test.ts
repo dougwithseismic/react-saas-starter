@@ -144,12 +144,17 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_glossary_term",
     "draft_glossary_term",
     "find_missing_terms",
+    "get_course",
+    "create_course",
+    "add_lesson",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
     .filter((entry) => !entry.annotations.readOnlyHint)
     .map((entry) => entry.name);
   assert.deepEqual(writers.sort(), [
+    "add_lesson",
+    "create_course",
     "create_experiment",
     "create_overlay",
     "decide_affiliate_application",

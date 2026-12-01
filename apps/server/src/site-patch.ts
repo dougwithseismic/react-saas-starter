@@ -3,7 +3,8 @@
 // nobody has changed, and adds the template's new sections to the draft of
 // pages that were edited. On a site the template was never installed on
 // (a new, empty database) it adds every page and the answers library, as
-// Admin → Pages → Install site template does. A dry run unless told
+// Admin → Pages → Install site template does. A site without courses gets
+// the sample course (PRD 99). A dry run unless told
 // `--apply`. Run inside the server's container, where its database is:
 //
 //   node apps/server/dist/site-patch.mjs                  # what it would do
@@ -21,6 +22,7 @@
 import { siteTemplate, slugFromPath } from "@repo/contracts";
 import { createDatabase, type Database } from "@repo/db";
 import { createAnswers } from "./modules/answers/service.js";
+import { installSampleCourse } from "./modules/courses/service.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import {
   describeSitePatch,
@@ -117,6 +119,9 @@ try {
             write,
           );
         },
+    // The sample course (PRD 99), on a site that has no courses.
+    courses: (tx, { apply, at }) =>
+      installSampleCourse(tx, { actorId: null, at, apply }),
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -129,6 +134,7 @@ try {
       store: skipSamples
         ? "Store: sample products left out, as --skip store-samples asks."
         : patch.store,
+      courses: patch.courses,
     }),
   );
 } catch (error) {

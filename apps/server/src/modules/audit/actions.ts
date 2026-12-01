@@ -526,6 +526,56 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/store/samples",
     action: "store.samples_removed",
   },
+  // Courses (PRD 99, part A): a course, its outline and lessons (a lesson's
+  // page is recorded as the page's own changes are), and adding the course
+  // pages.
+  {
+    method: "POST",
+    path: "/api/admin/courses",
+    action: "course.created",
+    target: { type: "course", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/courses/{courseId}",
+    action: "course.updated",
+    target: { type: "course", param: "courseId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/courses/{courseId}",
+    action: "course.deleted",
+    target: { type: "course", param: "courseId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/courses/{courseId}/outline",
+    action: "course.outline_updated",
+    target: { type: "course", param: "courseId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/courses/{courseId}/lessons",
+    action: "course.lesson_added",
+    target: { type: "lesson", response: "lesson.id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/courses/{courseId}/lessons/{lessonId}",
+    action: "course.lesson_updated",
+    target: { type: "lesson", param: "lessonId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/courses/{courseId}/lessons/{lessonId}",
+    action: "course.lesson_deleted",
+    target: { type: "lesson", param: "lessonId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/course-pages",
+    action: "course.pages_added",
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

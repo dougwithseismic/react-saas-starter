@@ -11,6 +11,7 @@ import {
   FileText,
   FlaskConical,
   Globe,
+  GraduationCap,
   Handshake,
   Images,
   Inbox,
@@ -61,6 +62,13 @@ export const adminGroups = [
       { to: "/admin/forms", label: "Forms", icon: ClipboardList, count: null },
       // Store (PRD 93)
       { to: "/admin/store", label: "Store", icon: ShoppingBag, count: null },
+      // Courses (PRD 99)
+      {
+        to: "/admin/courses",
+        label: "Courses",
+        icon: GraduationCap,
+        count: null,
+      },
       {
         to: "/admin/experiments",
         label: "Experiments",

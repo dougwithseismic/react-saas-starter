@@ -56,6 +56,7 @@ export * from "./captions.js";
 export * from "./changelog.js";
 export * from "./consent.js";
 export * from "./countries.js";
+export * from "./courses.js";
 export * from "./demo-clip.js";
 export * from "./demos.js";
 export * from "./doc-video.js";

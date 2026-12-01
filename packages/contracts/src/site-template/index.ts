@@ -8,6 +8,12 @@ export { templateAnswers } from "./answers.js";
 export type { BlockSpec, NavMode, TemplatePage } from "./build.js";
 export { buildContent, expand, type Preset } from "./build.js";
 export {
+  type SampleCourse,
+  type SampleCourseLesson,
+  type SampleCourseModule,
+  sampleCourse,
+} from "./course.js";
+export {
   featureBand,
   featureClip,
   featureSections,

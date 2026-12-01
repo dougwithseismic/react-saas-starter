@@ -1,0 +1,217 @@
+/*
+ * Courses' remote data (PRD 99, part A): a learner's own progress, the
+ * writes the player makes (opened, where the video is, done), joining a
+ * free-with-email course, and Admin → Courses. Progress is the learner's
+ * alone, so it's asked in the browser and never server-rendered.
+ */
+import {
+  addedLessonSchema,
+  adminCourseListSchema,
+  adminCourseSchema,
+  type CourseCreate,
+  type CourseInput,
+  type CourseJoinInput,
+  type CourseOutline,
+  type CourseProgress,
+  courseJoinSchema,
+  courseProgressSchema,
+  courseRemovedSchema,
+  type LessonCreate,
+  type LessonProgressInput,
+  type LessonUpdate,
+  pageLessonSchema,
+} from "@repo/contracts";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { api, post, remove } from "../../lib/api";
+import { ApiError } from "../../lib/auth-client";
+
+// --- The learner's own --------------------------------------------------
+
+export const courseProgressKey = (slug: string) =>
+  ["course-progress", slug] as const;
+
+/** Where the visitor is in a course, and whether its lessons open for them. */
+export const courseProgressOptions = (slug: string) =>
+  queryOptions({
+    queryKey: courseProgressKey(slug),
+    queryFn: ({ signal }) =>
+      api(
+        `/api/courses/${encodeURIComponent(slug)}/progress`,
+        courseProgressSchema,
+        signal,
+      ),
+    staleTime: 30_000,
+  });
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * A write tried again on a dropped connection or a server error, up to
+ * three times; a refusal (signed out, no access) isn't retried.
+ */
+async function retried<T>(write: () => Promise<T>): Promise<T> {
+  let last: unknown;
+  for (const delay of [0, 1_000, 4_000]) {
+    if (delay) await wait(delay);
+    try {
+      return await write();
+    } catch (error) {
+      last = error;
+      if (error instanceof ApiError && error.status < 500) throw error;
+    }
+  }
+  throw last;
+}
+
+/**
+ * The player's writes. Each one shows at once (the tick, the count) and
+ * is retried; the server's answer replaces the guess.
+ */
+export function useLessonWrites(slug: string) {
+  const client = useQueryClient();
+  const key = useMemo(() => courseProgressKey(slug), [slug]);
+  const settle = useCallback(
+    (progress: CourseProgress) => client.setQueryData(key, progress),
+    [client, key],
+  );
+  const open = useCallback(
+    async (lessonId: string) => {
+      const progress = await retried(() =>
+        post(
+          `/api/courses/lessons/${encodeURIComponent(lessonId)}/open`,
+          courseProgressSchema,
+        ),
+      );
+      settle(progress);
+      return progress;
+    },
+    [settle],
+  );
+  const save = useCallback(
+    async (lessonId: string, input: LessonProgressInput) => {
+      const before = client.getQueryData<CourseProgress>(key);
+      if (before) {
+        const completed = new Set(before.completed);
+        if (input.complete === true) completed.add(lessonId);
+        if (input.complete === false) completed.delete(lessonId);
+        client.setQueryData<CourseProgress>(key, {
+          ...before,
+          completed: [...completed],
+          positions:
+            input.seconds === undefined
+              ? before.positions
+              : { ...before.positions, [lessonId]: input.seconds },
+        });
+      }
+      try {
+        const progress = await retried(() =>
+          post(
+            `/api/courses/lessons/${encodeURIComponent(lessonId)}/progress`,
+            courseProgressSchema,
+            input,
+            "PUT",
+          ),
+        );
+        settle(progress);
+        return progress;
+      } catch (error) {
+        // A tick that didn't save comes off again.
+        if (before && input.complete !== undefined)
+          client.setQueryData(key, before);
+        throw error;
+      }
+    },
+    [client, key, settle],
+  );
+  return useMemo(() => ({ open, save }), [open, save]);
+}
+
+/**
+ * Where a video was left, sent as the page goes away: a beacon-style
+ * request the browser finishes after the tab closes.
+ */
+export function saveOnLeave(lessonId: string, seconds: number) {
+  try {
+    void fetch(
+      `/api/courses/lessons/${encodeURIComponent(lessonId)}/progress`,
+      {
+        method: "PUT",
+        credentials: "include",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seconds }),
+      },
+    ).catch(() => {});
+  } catch {
+    // Nothing to do: the last periodic save stands.
+  }
+}
+
+/** Free with email: the audience's double opt-in, then the course opens. */
+export const joinCourse = (slug: string, input: CourseJoinInput) =>
+  post(
+    `/api/courses/${encodeURIComponent(slug)}/join`,
+    courseJoinSchema,
+    input,
+  );
+
+// --- Admin → Courses -----------------------------------------------------
+
+export const adminCoursesOptions = queryOptions({
+  queryKey: ["admin", "courses"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/courses", adminCourseListSchema, signal),
+});
+
+export const adminCourseOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["admin", "courses", id],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/courses/${encodeURIComponent(id)}`,
+        adminCourseSchema,
+        signal,
+      ),
+  });
+
+/** The lesson a page is, for the editor's lesson settings; null when it isn't one. */
+export const lessonPageOptions = (pageId: string) =>
+  queryOptions({
+    queryKey: ["admin", "lesson-pages", pageId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/lesson-pages/${encodeURIComponent(pageId)}`,
+        pageLessonSchema.nullable(),
+        signal,
+      ),
+  });
+
+const courseUrl = (id: string) =>
+  `/api/admin/courses/${encodeURIComponent(id)}`;
+
+export const adminCourses = {
+  create: (input: CourseCreate) =>
+    post("/api/admin/courses", adminCourseSchema, input),
+  update: (id: string, input: CourseInput) =>
+    post(courseUrl(id), adminCourseSchema, input, "PUT"),
+  remove: (id: string) => remove(courseUrl(id), courseRemovedSchema),
+  outline: (id: string, outline: CourseOutline) =>
+    post(`${courseUrl(id)}/outline`, adminCourseSchema, outline, "PUT"),
+  addLesson: (id: string, input: LessonCreate) =>
+    post(`${courseUrl(id)}/lessons`, addedLessonSchema, input),
+  updateLesson: (id: string, lessonId: string, input: LessonUpdate) =>
+    post(
+      `${courseUrl(id)}/lessons/${encodeURIComponent(lessonId)}`,
+      adminCourseSchema,
+      input,
+      "PUT",
+    ),
+  removeLesson: (id: string, lessonId: string) =>
+    remove(
+      `${courseUrl(id)}/lessons/${encodeURIComponent(lessonId)}`,
+      adminCourseSchema,
+    ),
+  addPages: () =>
+    post("/api/admin/course-pages", adminCourseListSchema, undefined),
+};

@@ -236,6 +236,15 @@ export const auditActions = {
   // The template's sample products (PRD 98).
   "store.samples_added": "Added the sample products",
   "store.samples_removed": "Removed the sample products",
+  // Courses (PRD 99, part A).
+  "course.created": "Added a course",
+  "course.updated": "Edited a course",
+  "course.deleted": "Deleted a course",
+  "course.outline_updated": "Changed a course's outline",
+  "course.lesson_added": "Added a lesson",
+  "course.lesson_updated": "Edited a lesson",
+  "course.lesson_deleted": "Deleted a lesson",
+  "course.pages_added": "Added the course pages",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -282,6 +291,9 @@ export const auditTargetTypes = [
   // The store (PRD 93).
   "product",
   "category",
+  // Courses (PRD 99).
+  "course",
+  "lesson",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

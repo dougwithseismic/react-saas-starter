@@ -76,6 +76,8 @@ import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
+import { lessonLockOf } from "../courses/locks.js";
+import type { Courses } from "../courses/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Forms } from "../forms/service.js";
@@ -89,6 +91,7 @@ import type { PageTranslations } from "../pages/translations.js";
 import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
+import { courseTools } from "./course-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { refusedLinks } from "./links.js";
 import { overlayTools } from "./overlay-tools.js";
@@ -140,6 +143,8 @@ export type AgentToolServices = {
   paywalls?: Paywalls;
   // The glossary (PRD 96): agents read, draft and find missing terms.
   glossary?: Glossary;
+  // Courses (PRD 99): read a course, start one, add a lesson.
+  courses?: Courses;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -255,14 +260,17 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       annotations: readOnly,
       async handler() {
         const { pages: all } = await pages.list();
+        const lessons = await pages.lessons.of(all);
         return {
           pages: all
-            // Not those behind a password (PRD 80, parts C and H).
+            // Not those behind a password (PRD 80, parts C and H), nor a
+            // draft course's lessons (PRD 99).
             .filter(
               (page) =>
                 page.status === "published" &&
                 pageHasAddress(page.slug) &&
-                pageProtection(page) === null,
+                pageProtection(page) === null &&
+                !lessonLockOf(page, lessons)?.hidden,
             )
             .map((page) => ({ title: page.title, path: pagePath(page.slug) })),
         };
@@ -1616,5 +1624,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...paywallTools({ paywalls: services.paywalls }),
     // The glossary (PRD 96).
     ...glossaryTools({ glossary: services.glossary, answers, checkLinks }),
+    // Courses (PRD 99).
+    ...courseTools({ courses: services.courses }),
   ];
 }
