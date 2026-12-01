@@ -52,7 +52,7 @@ export type SealedLock = {
   /** The page's own lock. */
   page: boolean;
   /** Free reads apply to it (part B). */
-  meter: boolean;
+  meter?: boolean;
 };
 
 /** The sealed Locked nodes in a tree, in the order the page draws them. */
@@ -77,7 +77,7 @@ export function sealedLocks(content: PageContent | undefined): SealedLock[] {
         rule: readAccessRule(props.rule) ?? { paid: true },
         paywall: props.paywall || null,
         page: props.page === true,
-        meter: props.meter === true,
+        ...(props.meter === true ? { meter: true } : {}),
       });
     for (const child of [
       ...node.nodes,

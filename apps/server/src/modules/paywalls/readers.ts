@@ -37,6 +37,8 @@ import {
   eq,
   gte,
   isNotNull,
+  isNull,
+  lt,
   schema,
   sql,
 } from "@repo/db";
@@ -525,3 +527,30 @@ export function createReaders(
   };
 }
 export type Readers = ReturnType<typeof createReaders>;
+
+/**
+ * Deletes what free reads no longer need, once a day: reads from before
+ * last month (a month's count only ever looks at its own), and readers no
+ * account or address is linked to whose cookie has expired (a year after
+ * it was set; it's never set again). A deleted account's reads go with
+ * its month, and its readers a year on.
+ */
+export async function prunePaywallReaders(
+  db: Database,
+  now: Date = new Date(),
+) {
+  const kept = meterMonth(new Date(now.getTime() - 62 * 86_400_000), "UTC");
+  await db.delete(paywallReads).where(lt(paywallReads.month, kept));
+  await db
+    .delete(paywallReaders)
+    .where(
+      and(
+        isNull(paywallReaders.userId),
+        isNull(paywallReaders.subscriberId),
+        lt(
+          paywallReaders.createdAt,
+          new Date(now.getTime() - readerMaxAge * 1000),
+        ),
+      ),
+    );
+}

@@ -820,7 +820,10 @@ export function createAnswers(
           : `${row.question}\n\n${row.shortAnswer}\n\n${markdownText(row.body)}`;
       const at = now();
       rows.forEach((row) => {
-        const locked = answerLock(row.access, at) !== null;
+        const lock = answerLock(row.access, at);
+        const locked = lock !== null;
+        // An early-access lock's date: the search index reads it again then.
+        const until = lock?.opensAt ?? undefined;
         const live = byAnswer.get(row.id) ?? [];
         const links = hreflangLinks(
           alternatesOf(
@@ -837,6 +840,7 @@ export function createAnswers(
           lastmod: iso(row.updatedAt),
           text: words(row, locked),
           alternates,
+          until,
         });
         for (const copy of live) {
           if (!copy.published || !copy.publishedAt) continue;
@@ -847,6 +851,7 @@ export function createAnswers(
             lastmod: iso(copy.publishedAt),
             text: words(copy.published, locked),
             alternates,
+            until,
           });
         }
       });

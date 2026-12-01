@@ -328,6 +328,27 @@ describe("the locks a page holds", () => {
       { id: "inner", rule: { plans: ["team"] }, paywall: null, page: false },
     ]);
     expect(sealedLocks(undefined)).toEqual([]);
+    // A page lock that allows free reads says so (PRD 94, part B): the
+    // browser asks for its own copy when the server's had no meter.
+    const metered = {
+      ROOT: node("Page", {}, null, ["locked-page"], true),
+      "locked-page": node(
+        "Locked",
+        { rule: { paid: true }, sealed: true, page: true, meter: true },
+        "ROOT",
+        [],
+        true,
+      ),
+    } as unknown as PageContent;
+    expect(sealedLocks(metered)).toEqual([
+      {
+        id: "locked-page",
+        rule: { paid: true },
+        paywall: null,
+        page: true,
+        meter: true,
+      },
+    ]);
   });
 });
 

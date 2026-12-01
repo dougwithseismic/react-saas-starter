@@ -118,6 +118,7 @@ export function pagesSource(published: Published): SeoSource {
             noindex: page.noindex,
             private: page.asksForPassword || undefined,
             unsearched: !page.inSiteSearch || undefined,
+            until: page.lifts ?? undefined,
           },
           ...(page.translations ?? []).map((copy) => ({
             path: localisedPath(copy.language, page.slug),
@@ -129,6 +130,7 @@ export function pagesSource(published: Published): SeoSource {
             noindex: page.noindex,
             private: page.asksForPassword || undefined,
             unsearched: !page.inSiteSearch || undefined,
+            until: page.lifts ?? undefined,
           })),
         ];
       });

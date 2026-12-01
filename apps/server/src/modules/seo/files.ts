@@ -38,6 +38,12 @@ export type SeoEntry = {
    * cards too. Always noindex.
    */
   private?: boolean;
+  /**
+   * When what this entry says next changes on its own (ISO): an
+   * early-access lock lifting (PRD 94, part B). The site's search is
+   * built again from then.
+   */
+  until?: string;
 };
 /** A kind of public content that belongs in the sitemap and llms files. */
 export type SeoSource = { name: string; entries: () => Promise<SeoEntry[]> };

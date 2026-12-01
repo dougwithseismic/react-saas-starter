@@ -52,6 +52,7 @@ import { prunePreviewLinks } from "./modules/pages/preview-links.js";
 import { createPageSchedules } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
 import { prunePageVersions } from "./modules/pages/versions.js";
+import { prunePaywallReaders } from "./modules/paywalls/readers.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
 import { createSiteStatus } from "./modules/site-status/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
@@ -276,13 +277,15 @@ const approvals = setInterval(approveCommissions, 60 * 60 * 1000);
 approvals.unref();
 const speed = createSpeed(db, { logger });
 // Analytics events and speed samples past their retention windows are
-// deleted once a day.
+// deleted once a day, as are free reads from before last month and
+// expired readers (PRD 94, part B).
 async function pruneEvents() {
   try {
     await events.prune();
     await speed.prune();
     // Course emails' claims past 180 days (PRD 99, part B1).
     await pruneCourseEmails(db);
+    await prunePaywallReaders(db);
   } catch (error) {
     logger.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
