@@ -1,6 +1,9 @@
 import {
   type CommentAnchor,
+  type CommentPeople,
   commentPeopleSchema,
+  mentionedIds,
+  type PageComment,
   type PageCommentList,
   type PageCommentRead,
   type PageCommentThread,
@@ -123,11 +126,24 @@ export function useCommentActions(pageId: string, me: Me | null) {
       void queryClient.invalidateQueries({ queryKey: key });
   };
   const author = me ? { id: me.id, name: me.name, image: me.image } : null;
+  // Mentions by name while a comment saves, from the people it was written
+  // with, so none reads "@someone" until the server answers.
+  const mentionsIn = (body: string, known: PageComment["mentions"] = []) => {
+    const people =
+      queryClient.getQueryData<CommentPeople>(commentPeopleOptions.queryKey)
+        ?.people ?? [];
+    return mentionedIds(body).flatMap((id) => {
+      const found = known.find((each) => each.id === id);
+      if (found) return [found];
+      const person = people.find((each) => each.id === id);
+      return person ? [{ id, name: person.name, mentionable: true }] : [];
+    });
+  };
   const draftComment = (body: string) => ({
     id: `pending-${crypto.randomUUID()}`,
     author,
     body,
-    mentions: [],
+    mentions: mentionsIn(body),
     createdAt: now(),
     editedAt: null,
   });
@@ -214,7 +230,12 @@ export function useCommentActions(pageId: string, me: Me | null) {
                 ...thread,
                 comments: thread.comments.map((comment) =>
                   comment.id === input.commentId
-                    ? { ...comment, body: input.body, editedAt: now() }
+                    ? {
+                        ...comment,
+                        body: input.body,
+                        mentions: mentionsIn(input.body, comment.mentions),
+                        editedAt: now(),
+                      }
                     : comment,
                 ),
               }
