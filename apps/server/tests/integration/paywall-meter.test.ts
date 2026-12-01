@@ -717,11 +717,15 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       .update(schema.user)
       .set({ emailVerified: true })
       .where(eq(schema.user.id, account.id));
+    // From a browser that used a free read signed out: its reads move to
+    // the account, as signing in moves them.
     const verified = await give(
       { ...human, email: address("someone-else"), path: emailPath },
-      account.cookie,
+      both(account.cookie, fresh.reader),
     );
     assert.deepEqual(await ok(verified), { state: "open", confirmed: false });
+    assert.deepEqual(await readsOf(`r:${readerId(fresh.reader)}`), []);
+    assert.deepEqual(await readsOf(`u:${account.id}`), [three.id]);
     // The account's own address joined, not the one typed.
     assert.equal(await subscriberCount(accountEmail), 1);
     assert.equal(await subscriberCount(address("someone-else")), 0);

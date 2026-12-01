@@ -402,14 +402,13 @@ export function createReaders(
       const id = cookieReader(c);
       const reader =
         (id ? await readerRow(id) : null) ?? (await mint(c, user?.id ?? null));
+      // Signed in: linked as signing in links it, its reads moved over.
+      if (reader && user && reader.userId !== user.id)
+        await link(reader.id, user.id);
       if (reader && row)
         await db
           .update(paywallReaders)
-          .set({
-            subscriberId: row.id,
-            emailAt: now(),
-            ...(user ? { userId: user.id } : {}),
-          })
+          .set({ subscriberId: row.id, emailAt: now() })
           .where(eq(paywallReaders.id, reader.id));
       const expires = Math.floor(now().getTime() / 1000) + emailSessionSeconds;
       setCookie(
