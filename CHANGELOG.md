@@ -2,10 +2,10 @@
 
 ## 2026-12-01
 
-### Write answers, articles and store descriptions as they'll look, kept as Markdown (PRD 97) · New
-- An answer's full answer and its translations, an Article block's body and a product's or
-  category's description now show headings, lists, links, tables and images formatted as you
-  write, in your site's own type. Underneath it's still Markdown, so agents, translations,
+### Write answers, articles, store descriptions and glossary terms as they'll look, kept as Markdown (PRD 97) · New
+- An answer's full answer and its translations, an Article block's body, a product's or
+  category's description and a glossary term's explanation now show headings, lists, links,
+  tables and images formatted as you write, in your site's own type. Underneath it's still Markdown, so agents, translations,
   search and your llms files read it as before, and nothing needed migrating.
 - Format with the toolbar, the small bar over a selection, the `/` menu on an empty line, or
   Markdown as you type: `##` and a space for a heading, `-` for a list, `**bold**`. ⌘B, ⌘I, ⌘K
@@ -13,9 +13,10 @@
 - Paste from Google Docs, Notion, Word, Pages or a web page and the headings, bold, links,
   lists, quotes and tables come with it; fonts, colours and styling don't. ⇧⌘V pastes plain
   text.
-- ⌘K links to a page found by name: your pages, answers, guides, tools, products, categories and
-  the headings in the text. Only site pages, headings, https, email and phone links are saved;
-  a `javascript:` link is refused with a message, and a link to an unpublished page is marked.
+- ⌘K links to a page found by name: your pages, glossary terms (other names match too),
+  answers, guides, tools, products, categories and the headings in the text. Only site pages,
+  headings, https, email and phone links are saved; a `javascript:` link is refused with a
+  message, and a link to an unpublished page is marked.
 - Images come from the media library with their alt text, or upload in place when you paste or
   drop a file, then ask for alt text.
 - Choose Markdown to edit the Markdown itself, and back. A field with something the editor
@@ -24,7 +25,8 @@
 - In a narrow field, like the page editor's Style panel or a phone, the less-used tools fold
   into a More menu so the toolbar fits, and headings shrink to the field. On a phone every
   button is big enough to tap. Public pages never load the editor.
-- Try it: open an answer in Admin → Answers, select a word in the full answer and press ⌘K
+- Try it: open an answer in Admin → Answers, select a word in the full answer, press ⌘K and type
+  "mrr"
 
 ### A stocked demo store, led by the Fit for Business guide (PRD 98, part A) · New
 - The site template now comes with a shop to explore: twelve products in five categories
