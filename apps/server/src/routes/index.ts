@@ -376,7 +376,9 @@ export function apiRoutes(
         // The template's answers library and glossary install with its
         // pages, the glossary after the answers it links to, in one
         // transaction: a failure leaves neither half there. Then its sample
-        // products, on a store with nothing in it yet (PRD 98).
+        // products, on a store with nothing in it yet (PRD 98). They're
+        // extras: a failure there is logged, and the install, its pages
+        // already in, still succeeds and is recorded.
         onTemplateInstall: async (actorId) => {
           await db.transaction(async (tx) => {
             const within = tx as unknown as Database;
@@ -384,7 +386,12 @@ export function apiRoutes(
             await createGlossary(within).installTemplate(actorId);
           });
           glossary.forget();
-          await store.installSamples(actorId);
+          await store.installSamples(actorId).catch((error: unknown) => {
+            createLogger(env).warn(
+              { err: error },
+              "Adding the sample products failed",
+            );
+          });
         },
         media: (site) => media.siteManifest(site),
         access,
