@@ -1,0 +1,221 @@
+# PRD 102: Community
+
+## Goal
+
+The user, 2026-12-01:
+- "Spaces, posts, threads and reactions."
+- "Notifications in the app and as an email digest."
+- "Events with a calendar, whose replays become lessons."
+- "A member directory, levels like Skool's, and moderation roles."
+- "A web app that installs on phones before a native app."
+
+The community is the top rung of the creator ladder, and the one creators pay Circle, Skool or
+Mighty Networks for. It's also the stickiest: members who talk to each other stay subscribed.
+Here it shares the site's members, plans, courses, profiles (PRD 101) and analytics. So:
+- a space can be included in a plan;
+- a course can unlock at a level;
+- an event replay becomes a lesson;
+- churn and revenue can be read next to activity.
+
+The bar is classy. It looks like the site, it's quick on a phone, and it never shows fake
+activity: no invented "online now" counts or seeded posts from pretend members.
+
+## Market gaps this aims at
+
+(From `docs/MARKET.md`, creator platforms, 2026-12-01.)
+
+- **Skool's levels reward likes, not help.**
+  - Members get 1 point per like on a post or comment, and owners can't change the values.
+  - Levels 1–9 need 0 to 33,015 points, counted per group.
+  - Reviewers complain about content locked behind levels.
+  Ours reward answers, finished courses and events attended as well as reactions, and owners can
+  tune them.
+- **Notification overload.** Kajabi's per-channel all, mentions or none setting is the bar.
+  Digests are on by default, and instant emails only for what's about you.
+- **Content goes missing.** Mighty Networks and Circle have reports of deleted content. Posts here
+  keep version history and are soft-deleted, so they can be restored.
+- **Admin on a phone lags** on Circle and Skool. Moderation works one-handed on a phone.
+- **Social proof that can't be checked.** Circle's member reviews (November 2026) don't say how
+  they're verified. We count only real members and real activity.
+- **The mobile bar to match:**
+  - bottom tabs (Skool);
+  - a recently viewed card (Kajabi);
+  - push for replies, mentions and events with per-space controls;
+  - one-tap RSVP (Skool).
+  On iOS, web push only works after the app is added to the home screen, so the install prompt
+  matters.
+
+## Locked decisions
+
+### Spaces, posts and threads
+
+- `/community` is the community home: a feed of recent posts across the spaces a member can see,
+  with a space list beside it (a drawer on phones). The address can be changed in site settings.
+- A **space** has a name, an emoji or icon, a description, and a type:
+  - **discussion** (posts and threads);
+  - **announcements** (only admins and moderators post);
+  - **events**;
+  - **course** (attached to a PRD 99 course for its students).
+  Access is everyone signed in, these plans or features (PRD 94's rules), enrolled in a course,
+  or level N and above (part C). Spaces can be grouped and ordered.
+- A **post** has a title (optional in discussion), a body in PRD 97's editor, images, a link
+  preview and an optional poll. Posts can be pinned, closed to replies or moved.
+- **Threads:**
+  - replies are one level deep, with quoted replies;
+  - @mentions of members;
+  - "Mark as answer" in question posts;
+  - unread markers per post and per space, and "new since your last visit".
+- **Reactions:** a small fixed set (👍 ❤️ 🎉 💡 😂). Counts are real, and you can see who reacted.
+- Search covers posts and replies within the spaces you can see.
+- Posts and replies keep their version history and are soft-deleted. Moderators can restore them
+  for 30 days.
+- Editing works as in comments (PRD 101): free for 15 minutes, then an "edited" mark.
+
+### Notifications
+
+- **Per space:** members choose all, mentions only, or none, for the app and for email.
+- **In the app:**
+  - a bell in the site header for signed-in members;
+  - replies, mentions, reactions (grouped), new posts in followed spaces, event reminders and
+    moderation outcomes;
+  - live updates on the page while it's open.
+- **Email:**
+  - instant emails for mentions and replies, each one switchable;
+  - a **digest** (daily or weekly, chosen in members' home) with the best posts from the
+    member's spaces, ranked by real activity;
+  - digests skip members who've been active since the last one, and are never sent when empty.
+- Notification and digest email uses PRD 100's sending, suppression and one-click unsubscribe.
+- **Web push** on installed apps (part D), opt-in only after a member taps a "Turn on
+  notifications" prompt, never on first load.
+
+### Events (part B)
+
+- An **event** has:
+  - a title, description, cover, start, end and time zone (each member sees their own time);
+  - a place: online (a meeting link revealed to attendees 15 minutes before, or a live stream
+    URL) or in person (an address);
+  - a host;
+  - access rules like spaces.
+- **RSVP:** going, maybe or not, with an optional capacity and a waitlist.
+- **Calendar files:** `.ics` downloads and add-to-calendar links, plus a member's personal
+  calendar feed URL.
+- **Reminders** by email and in the app, 24 hours and 1 hour before.
+- `/community/events` shows a calendar (month on desktop, an agenda on phones) and past events.
+- **Replays:**
+  - after an event, the host uploads the recording to the media library or links it;
+  - one click turns it into a **lesson** in a chosen PRD 99 course and module, as a lesson page
+    with the Video block, the event's notes and its chat summary if given;
+  - the event page then links to the replay lesson.
+
+### Directory and levels (part C)
+
+- **Member directory** (`/community/members`):
+  - lists members whose profile is visible to members (PRD 101);
+  - filters by location, level and joined date, plus search;
+  - each card links to the profile and their recent posts.
+- **Levels, like Skool's:**
+  - Points come from real contributions, with values the owner can tune:
+    - a reaction received on your post or reply: 1 point each, not from yourself, capped per
+      giver per day;
+    - a reply marked as the answer: 5 points;
+    - finishing a course: 10 points;
+    - attending an event: 3 points.
+  - Nine levels with thresholds the owner can rename and tune.
+  - Levels show on profiles and posts.
+  - A level can unlock a space or a course ("Unlocks at level 3").
+  - A **leaderboard** for 7 days, 30 days and all time, which the owner can turn off.
+  - Points are explained to members.
+  - Admins can see and correct points, with an audit.
+  - Point farming (reaction rings) is flagged in moderation.
+
+### Moderation roles
+
+- Roles:
+  - **owner and admin:** the user's `role`, as today;
+  - **moderator:** for chosen spaces or all of them, assigned in Admin → Community;
+  - **member**.
+- Moderators can:
+  - hide and delete posts and replies;
+  - close, pin and move posts;
+  - mute members in their spaces;
+  - work the reports queue for their spaces.
+- They cannot change settings, roles or billing. All of it is checked on the server and audited.
+- Admins get everything in PRD 101's moderation, plus:
+  - slow mode per space;
+  - "new members' first post held";
+  - ban from the community (keeps billing and courses; that's the owner's call).
+- Reports from members go to the space's moderators, then to admins if no one acts within a set
+  time.
+
+### The installable web app (part D)
+
+- The site is a PWA:
+  - a manifest with the site's name, icons and theme colour;
+  - a service worker that caches the app shell and recent pages, and shows an offline page with
+    the member's last-opened lesson text where it's cached;
+  - an "Add to home screen" prompt shown once a member has come back a few times, never on
+    first visit.
+- **Installed experience:**
+  - a bottom tab bar on phones: Home, Community, Courses, Notifications and Profile;
+  - full-screen video;
+  - quick start from the home screen;
+  - web push for the notifications above.
+- iOS gets the same through Safari's installed web apps, with a short "Share → Add to Home
+  Screen" guide.
+- A native app wrapper is a later decision, after the PWA's numbers.
+
+### Admin, analytics and agents
+
+- Admin → Community: spaces, roles, moderation, levels, events and settings. Every write is
+  audited.
+- Analytics adds community numbers:
+  - weekly active members, posts and replies;
+  - members active in their first week;
+  - churn and revenue for active versus quiet members, so the owner can see if community keeps
+    people subscribed.
+- MCP tools:
+  - `community_digest` (what happened this week);
+  - `draft_post` in a space, which needs an admin to publish;
+  - `create_event`;
+  - `moderation_queue`;
+  - `moderate`, which needs a moderator or admin.
+  Agents never post as members.
+
+## Acceptance criteria
+
+- WHEN a member opens `/community` THEN they SHALL see only posts from spaces their plan, course or
+  level allows, AND a locked space SHALL show what unlocks it.
+- WHEN a member is @mentioned THEN they SHALL get one in-app notification at once and one email,
+  unless they've turned mention emails off.
+- WHEN the weekly digest runs THEN each member SHALL get at most one, with real posts from their
+  spaces, AND members with nothing to show SHALL get none.
+- WHEN an event ends and the host turns its recording into a lesson THEN the lesson SHALL appear
+  in the chosen course module with the video, AND the event SHALL link to it.
+- WHEN a member's post gets reactions from others THEN their points SHALL rise by one per reactor
+  (not themselves, capped per day). Reaching a level that unlocks a space SHALL open it.
+- WHEN a moderator of one space tries to hide a post in another THEN the server SHALL refuse it.
+- WHEN the site is installed on a phone and the member opens it offline THEN they SHALL see the
+  app shell and their cached last lesson, not a browser error.
+- WHEN any community page is checked THEN it SHALL show no invented counts, members or activity.
+
+## Parts
+
+- **Part A: talk.**
+  - Spaces, posts, threads, reactions, mentions, unread, search.
+  - In-app notifications and instant emails.
+  - The digest.
+  - Moderation roles and the reports flow.
+  - Admin → Community.
+  - Agent tools.
+  - Docs and changelog.
+- **Part B: meet.** Events with RSVP, calendar files, reminders, the events calendar, and replays
+  into lessons.
+- **Part C: belong.** The member directory, levels and points, unlocks and the leaderboard.
+- **Part D: install.** The PWA, the phone tab bar, offline, and web push.
+
+Part A depends on PRD 101 (profiles and moderation basics). Part B's replays need PRD 99A. Part D
+can follow any part.
+
+## Implementation Notes
+
+(Filled in as each part ships.)

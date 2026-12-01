@@ -1,0 +1,219 @@
+# PRD 100: Newsletter
+
+## Goal
+
+The user, 2026-12-01: posts "written in the rich text editor, published to an archive on the
+site and emailed to the audience. Paid posts use paywall locks, and a paid subscription is a plan.
+Welcome emails, referrals, and opens and clicks traced through to revenue. Built for
+deliverability from day one."
+
+Email is the second rung of the creator ladder, and the one creators rent from Substack (10% of
+paid subscriptions), beehiiv or Kit. Here the newsletter lives on the creator's own domain and
+Stripe account. Each issue is also a page on their site that search engines and answer engines
+read. Every click is followed through to sign-ups and real Stripe revenue, the same way the rest
+of the site is measured.
+
+## Market gaps this aims at
+
+(From `docs/MARKET.md`, creator platforms and email deliverability, 2026-12-01.)
+
+- **The platform's cut.** Substack takes 10% of paid subscriptions (about 13% with Stripe), which
+  is $1,000 a month at $10k in sales. Here there's no platform cut, only Stripe's fees and the
+  sender's cost.
+- **Reputation that leaves with you.** Substack sends from substack.com even on a custom domain, so
+  a writer's sender reputation stays behind when they leave. Still, 93% of Substack's Gmail mail
+  lands in Primary (August 2026). That's the bar, and we must reach it from the creator's own
+  domain.
+- **Attribution.** It's last-click on Substack, an add-on on Kajabi and per link on Circle. No one
+  credits the post that started a subscription. We trace each post through to Stripe revenue,
+  first and last touch.
+- **Email beside community is missing or extra.** Circle sells email as an add-on, Skool and
+  Mighty Networks have none, and Podia caps lists. Here the newsletter is part of the same
+  product.
+- **Lock-in.** Substack followers and iOS billing can't be exported. Here the list and the Stripe
+  subscriptions are the creator's own, and they export in one click.
+
+## Locked decisions
+
+### Posts and the archive
+
+- A **post** has:
+  - a title, slug, subtitle, cover, author(s) (the `/authors` profiles) and topics;
+  - a body written in PRD 97's rich text editor (stored as Markdown), with images from the media
+    library, buttons and embeds;
+  - an optional **paywall break**: "Paid subscribers only below this line".
+- Its statuses are draft, scheduled, published (web and email, web only, or email only) and
+  archived.
+- `/newsletter` is the archive.
+  - It's server-rendered, newest first, with topic filters, search and the signup.
+  - Each post is at `/newsletter/<slug>`, with `Article` structured data, a share image, an RSS
+    feed at `/newsletter/rss.xml`, and entries in the sitemap and llms files.
+- The post and archive pages are system pages designed in the editor, like store/product. They
+  look like the site.
+- Glossary terms (PRD 96) link in posts. Comments arrive with PRD 101.
+
+### Who gets it
+
+- The audience is the existing **Audience** (PRD 27): confirmed double opt-in subscribers. Members
+  are added only with their consent at sign-up.
+- Segments:
+  - all subscribers;
+  - free;
+  - paid (members whose plan passes the post's lock);
+  - topics a subscriber chose;
+  - audience properties (from PRD 95B's answers).
+  A send shows its exact recipient count before it goes.
+- Paid posts use PRD 94's locks.
+  - The paywall break seals everything below it on the web (server-side, no leaks).
+  - Free subscribers' emails stop at the break with the post's paywall call to action.
+  - Paid members get the whole post.
+- A paid subscription is a plan in `packages/contracts/src/billing.ts`. The docs show adding a
+  "Supporter" plan. There's no separate subscription system.
+- Every email has:
+  - a one-click unsubscribe (RFC 8058 `List-Unsubscribe` and `List-Unsubscribe-Post`, plus the
+    footer link), honoured at once, well inside Gmail and Yahoo's 48 hours;
+  - a "Manage what you get" link to topic and frequency choices, which needs no sign-in.
+
+### Sending, built for deliverability from day one
+
+- **The provider.**
+  - Broadcasts go through a provider adapter with a broadcast stream kept apart from
+    transactional mail. Loops stays on transactional unless it's chosen for both.
+  - The default provider is **Resend**, with **Amazon SES** as the cheaper alternative behind
+    the same adapter. The list, suppressions and send log live in Postgres, and the provider
+    only delivers. The provider's webhooks feed bounces, complaints and deliveries back.
+  - Resend is chosen because it lets us set `List-Unsubscribe` and `List-Unsubscribe-Post` to
+    our own endpoint, which Loops' transactional API can't. It costs about $20 a month at 10k
+    subscribers sent weekly.
+  - Before building, confirm that Resend's terms allow newsletters through its normal sending
+    API. If they don't, SES is the default.
+  - Mail sends from its own `news.` subdomain, so the newsletter's reputation is kept apart from
+    sign-in and receipt mail.
+  - The audience's existing marketing emails move to this sender too, so every marketing email
+    carries one-click unsubscribe. Today none does, although the unsubscribe endpoint already
+    exists.
+  - The user sets the provider's keys.
+- **Domain setup.**
+  - Admin → Newsletter → Sending checks, by live DNS lookup, the sending subdomain's SPF, DKIM,
+    DMARC (with alignment), return path and the click-tracking domain.
+  - Each record shows its exact value to add and a pass or fail.
+  - Sending to more than a test list is blocked until SPF, DKIM and DMARC pass.
+- **Sending itself.**
+  - A queue sends in batches with a rate limit, and follows a warm-up schedule for a new domain
+    or IP (daily caps that grow).
+  - Each email has a plain-text part, and the HTML is lean and accessible, with images given alt
+    text.
+  - A test send goes to yourself.
+  - A pre-send check covers: missing alt text, broken links, the size against Gmail's ~102 KB
+    clipping limit, an image-to-text ratio warning, and spam-trigger phrasing.
+- **Suppression.**
+  - Hard bounces, complaints and unsubscribes are suppressed for good.
+  - Soft bounces are retried, then suppressed after repeats.
+  - The complaint rate is tracked against the 0.1% target and 0.3% ceiling. Admin → Newsletter
+    warns before it gets close and pauses sending at the ceiling.
+- **Honest numbers.**
+  - Opens are reported as "opens (includes Apple Mail privacy opens)", with machine opens
+    flagged, so no one makes decisions on inflated opens.
+  - Clicks are the number that counts.
+  - Clicks go through a branded redirect on the site's own domain (`/l/<token>`), which tags the
+    visit to the post.
+
+### Measured to revenue
+
+- A click opens the site as a tagged visit (`utm_source=newsletter`, the post, the link).
+- The visit flows into Analytics' attribution:
+  - post → click → visit → sign-up → plan or order → Stripe revenue;
+  - first and last touch, like the rest of the site.
+- Each post shows: sent, delivered, honest opens, clicks per link, unsubscribes, complaints, new
+  free and paid subscribers it brought, and revenue traced to it.
+- `/newsletter` signups and the paywall break's upgrades are tracked as their own sources.
+
+### Welcome emails and referrals (part B)
+
+- **Welcome sequence.**
+  - One to three emails, written in the rich text editor, sent after confirmation on a delay
+    (e.g. now, day 2, day 5).
+  - Paid upgrades get their own welcome.
+  - They use the same sending and suppression rules, and are measured like posts.
+- **Referrals.**
+  - Each subscriber gets a referral link and a page showing their count.
+  - Milestones (e.g. 1, 3 and 10 confirmed referrals) unlock rewards the creator chooses:
+    - a download (such as chapter one of Fit for Business);
+    - a course;
+    - a month of a plan as a Stripe coupon;
+    - a thank-you.
+  - Only confirmed double opt-ins count. Self-referrals and disposable domains are refused.
+  - Rewards are granted once and audited.
+  - Referrals are separate from affiliates (PRD 21), who earn cash commissions on payments.
+- **Subject line tests:** two subjects go to a sample (e.g. 20%), and the winner by clicks (not
+  opens) goes to the rest after a set time.
+
+### Agents and admin
+
+- **Admin → Newsletter:**
+  - Posts: a list with status, sends and results.
+  - The editor: the rich text body on the left, and settings and a live email/web preview
+    toggle on the right.
+  - Schedule.
+  - Audience counts.
+  - Sending: domain checks, warm-up and health.
+  - Welcome and referrals.
+- **MCP tools:**
+  - `draft_post`;
+  - `update_post`;
+  - `schedule_post`, which needs an admin's confirmation in the editor before anything sends;
+  - `post_results`;
+  - `newsletter_health`.
+  Agents never send an email on their own.
+- Every send, schedule, cancel and suppression change is audited.
+
+## Acceptance criteria
+
+- WHEN an admin publishes a post to web and email THEN `/newsletter/<slug>` SHALL render on the
+  server with `Article` data and appear in the RSS feed, AND every confirmed subscriber in the
+  segment SHALL get the email once, even if the send is retried.
+- WHEN the sending domain's DKIM or DMARC fails THEN a send to more than the test list SHALL be
+  refused, with the record to fix.
+- WHEN a recipient uses one-click unsubscribe from their mail client THEN they SHALL be suppressed
+  before the next send, with no sign-in.
+- WHEN a post has a paywall break THEN free subscribers' email and web copy SHALL stop at the
+  break with the upgrade call to action, AND the sealed part SHALL be absent from the HTML for
+  them. Paid members SHALL get it all.
+- WHEN a hard bounce or complaint webhook arrives THEN the address SHALL be suppressed. WHEN
+  complaints reach 0.3% of a send THEN sending SHALL pause with a warning.
+- WHEN a reader clicks a link in a post and later subscribes to a plan THEN the post's results
+  SHALL show the click, the sign-up and the Stripe revenue traced to it.
+- WHEN opens are shown THEN they SHALL be labelled as including privacy opens. Tests and
+  decisions SHALL use clicks.
+- WHEN an email is rendered THEN it SHALL have a plain-text part, alt text on images, and be under
+  Gmail's clipping size. The pre-send check SHALL warn otherwise.
+
+## Parts
+
+- **Part A: write, publish and send.**
+  - Posts, the archive, RSS and SEO.
+  - The provider adapter and broadcast queue.
+  - Domain checks and the send block.
+  - One-click unsubscribe, manage preferences, and suppression from webhooks.
+  - Warm-up caps.
+  - The pre-send check and test send.
+  - Segments.
+  - Paid posts with the paywall break.
+  - Branded click tracking, and results with honest opens and clicks.
+  - Agent tools, docs and changelog.
+- **Part B: grow it.**
+  - Welcome sequences.
+  - Referrals with milestones.
+  - Subject line tests.
+  - Revenue traced per post in Analytics.
+  - A newsletter overlay starter (PRD 95).
+- **Part C: switch to it.**
+  - Import posts and subscribers from Substack, beehiiv, Ghost and Kit exports. Substack's export
+    carries Stripe ids, so paid subscriptions reattach in the same Stripe account, as Ghost does.
+  - Paid subscribers move via Stripe (the creator's own account), keeping their price.
+  - Translated posts (PRD 54).
+  - Recommendations: other newsletters a creator vouches for.
+
+## Implementation Notes
+
+(Filled in as each part ships.)

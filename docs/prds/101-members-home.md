@@ -1,0 +1,153 @@
+# PRD 101: Members' home
+
+## Goal
+
+The user, 2026-12-01: "One place for a member's courses, downloads, membership, orders and email
+settings. Member profiles. Comments on lessons and posts, with moderation: the first taste of
+community."
+
+Today a buyer lands in the SaaS app shell after signing in. That's right for a software product,
+but wrong for someone who joined a creator's membership. Members' home is the member's side of
+the site:
+- it uses the site's own header, footer and styles;
+- it holds everything they've bought or joined;
+- it's where they first meet other members, through comments.
+
+## Market gaps this aims at
+
+(From `docs/MARKET.md`, creator platforms, 2026-12-01.)
+
+- **Members live in the platform's app, not the creator's.** Skool and Kajabi put many creators in
+  one app. An app under the creator's own brand costs $399 a month on Kajabi and needs custom
+  pricing on Circle and Mighty Networks. Here it's the creator's own site, with no app fee.
+- **Shared homes confuse members.** Podia's June 2026 rebuild drew complaints about accounts and
+  notifications mixed across creators. Here there's one creator per site.
+- **Cancelling is painful** on Substack and Skool. Members' home puts orders, receipts,
+  cancellation and email settings in one self-serve place.
+- **Events and live rooms open in a web view** in Kajabi's app. Ours are pages of the site.
+
+## Locked decisions
+
+### Members' home
+
+- `/home` (the address can be changed in site settings) is rendered with the site's header, footer
+  and styles. It's an editor-designed system page, so it looks like the site, and server-rendered
+  for the signed-in member.
+- Signing in from the site returns there, unless the member came from a page they should go back
+  to.
+- The SaaS app shell is still where an organisation's admins and product users go. The site owner
+  chooses where members land: members' home, the app, or the page they came from.
+- Sections show only when they have something in them:
+  - **Continue:** the course and lesson to resume (PRD 99), with the video position.
+  - **Courses:** enrolled courses with progress, and those a plan includes but they haven't
+    started.
+  - **Downloads:** digital products (PRD 93C) with fresh expiring links, and gated downloads
+    from the audience.
+  - **Membership:** their plan, what it includes, renewal date, and a Manage billing button
+    (Stripe's billing portal), plus upgrade options read from billing's plans. Cancelling is
+    never hidden: "Cancel membership" is in plain sight and takes two steps.
+  - **Orders:** store orders with status, items, receipts and tracking (PRD 93C).
+  - **Email:** newsletter topics and frequency, digest settings (PRD 102), and unsubscribe from
+    all.
+  - **Profile:** see below.
+- Empty states are useful, not apologetic. A member with nothing yet sees what the site offers:
+  free courses, the newsletter and products.
+- On a phone it reads as an app home: a big Continue card, then sections, with the site's mobile
+  navigation.
+
+### Profiles
+
+- Each member has a **profile**:
+  - display name, avatar (uploaded to the media library's private bucket, cropped), short bio,
+    location (optional) and links;
+  - visibility: **members only** (default), **public**, or **hidden**.
+- Profiles show on comments (and later in PRD 102's community and directory).
+  - A public profile has a page at `/members/<handle>`, not indexed by default.
+  - Handles are unique and can be changed once a month. The old handle redirects.
+- Admins can edit or reset a profile that breaks the rules. This is audited.
+
+### Comments on lessons and posts
+
+- A **Comments** section on course lessons (PRD 99) and newsletter posts (PRD 100). Site owners
+  can turn it on or off per course, per post or for all.
+- Who can comment:
+  - **Lessons:** members with access to the course.
+  - **Posts:** signed-in members, or paid members only (a setting).
+- Comments:
+  - are written in a compact version of PRD 97's editor (bold, italic, links, code, lists, no
+    headings or images);
+  - are threaded one level deep;
+  - can be edited for 15 minutes, with an "edited" mark after that;
+  - can be deleted by their author.
+- **Reactions:** one "helpful" reaction (a heart), with a real count.
+- The teacher's or author's comments are marked as theirs. A comment can be pinned.
+- Comments are rendered on the server for posts (good for readers and search, with the commenter's
+  name only). For lessons they're behind access like the lesson.
+
+### Moderation
+
+- **Settings:**
+  - hold a member's first comment for approval (on by default);
+  - a blocked words list;
+  - links held for review from members under N days old;
+  - rate limits (e.g. 5 comments in 10 minutes).
+- **Reporting:** a Report menu on every comment, with a reason.
+- **Admin → Comments:**
+  - a queue of held and reported comments, plus all comments with filters;
+  - one-key actions: approve, hide, delete, and mute a member for a day, a week or for good.
+  - Every action is audited.
+- **Notifications:**
+  - Replies to your comment, and comments on your post or lesson (for authors and teachers),
+    send an email, which members can turn off in Email settings.
+  - New held comments notify admins in Admin and by the alert channels (PRD 82).
+- **Spam:** a honeypot, the rate limits, and a disposable email check at sign-up. Commenting
+  needs a confirmed email.
+
+### Agents
+
+MCP tools:
+- `list_comments` (with filters);
+- `moderation_queue`;
+- `moderate_comment`, which needs `role` admin;
+- `summarise_feedback` (read-only, to draft a lesson update from what members asked).
+
+## Acceptance criteria
+
+- WHEN a member signs in from the site THEN they SHALL land on members' home in the site's look,
+  with Continue showing their last lesson and video position.
+- WHEN a member has orders, downloads, a plan and courses THEN each section SHALL list them. A
+  download link SHALL be fresh and expire.
+- WHEN a member has nothing THEN members' home SHALL show what the site offers instead of empty
+  sections.
+- WHEN a member sets their profile to public THEN `/members/<handle>` SHALL show it, with
+  `noindex`. WHEN set to hidden THEN their comments SHALL show their display name only, with no
+  link.
+- WHEN a new member posts their first comment THEN it SHALL be held for approval and visible only
+  to them, marked "Waiting for approval".
+- WHEN a comment is reported THEN it SHALL appear in Admin → Comments' queue. Hiding it SHALL
+  remove it for everyone else at once, AND the action SHALL be audited.
+- WHEN someone replies to a member's comment THEN that member SHALL get one email, unless they've
+  turned replies off.
+- WHEN members' home and comments are used on a 390px phone THEN nothing SHALL overflow. Comment
+  actions SHALL be reachable with one thumb.
+
+## Parts
+
+- **Part A: members' home and profiles.**
+  - `/home` with Continue, Courses, Membership, Email and Profile.
+  - Downloads and Orders show when PRD 93C is live.
+  - Profiles and `/members/<handle>`.
+  - The landing choice.
+  - Docs and changelog.
+- **Part B: comments and moderation.**
+  - Comments on lessons and posts.
+  - Reactions and pins.
+  - Moderation settings, Admin → Comments, reports, mutes and the audit.
+  - Reply emails.
+  - Agent tools.
+
+Part A depends on PRD 99 part A. Part B needs PRD 99A and PRD 100A.
+
+## Implementation Notes
+
+(Filled in as each part ships.)

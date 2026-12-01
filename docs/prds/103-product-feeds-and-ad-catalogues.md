@@ -1,0 +1,217 @@
+# PRD 103: Product feeds and ad catalogues
+
+## Goal
+
+The user, 2026-12-01: "Without matching Conversions API events, a feed alone gives you a catalogue
+Meta can show but can't learn from. The `content_ids` matching the feed ids is what makes catalogue
+ads, retargeting and the return-on-spend numbers work. None of it exists yet."
+
+When checkout ships (PRD 93 part B), the store can sell. This PRD makes it advertisable:
+- a product feed Meta can trust;
+- server-side conversion events that match it;
+- a feed builder that serves Meta first and Google, Pinterest and TikTok from the same rules;
+- then (part B) ad spend next to real Stripe revenue, so return on ad spend is measured against
+  money that arrived, not the ad platform's own count.
+
+It comes right after PRD 93 part B, ahead of the creator wave.
+
+## What the platforms require
+
+(From `docs/MARKET.md`, ad catalogues and conversion events, 2026-12-01.)
+
+Detail and sources are in `docs/MARKET.md`. The facts that shape this PRD:
+
+- **Feed format.**
+  - `id` is the stable variant id, and `item_group_id` is the product id.
+  - When a variant has a compare-at price, `price` carries the compare-at and `sale_price` our
+    price, written like `12.50 GBP`.
+  - Variants we stop selling go out as `archived`, not deleted, so Meta's history stays
+    joined up.
+- **Fetching.** Meta fetches a URL, unguessable or basic auth, as a daily replace plus hourly
+  updates. Fast price and stock changes go through `items_batch`, because the old `/batch`
+  endpoint stops on Graph API v27.0. The API version is kept in an environment variable.
+- **Fields the store lacks.**
+  - brand, which defaults to the site name; Google and TikTok require it;
+  - condition;
+  - GTIN or MPN with `identifier_exists`;
+  - gender and age group;
+  - a Google product category per store category.
+- **Digital products.** Meta's Commerce Policies ban downloadable digital content in Shops, and
+  catalogues have no vertical for courses or ebooks. Google bans ebooks and non-physical services
+  from Shopping ads. Whether Meta's catalogue ads accept digital items is unconfirmed.
+- **Deduplication.** The pixel and the server send the same `event_name` and `event_id` (e.g.
+  `purchase:<checkout session id>`), and Meta merges them within 48 hours. `content_ids` are
+  variant ids with `content_type: product`.
+- **Purchase has no browser behind it.** Stripe's webhook has no visitor attached, so the
+  visitor's `fbp`, `fbc`, IP, user agent, page URL and consent answer are stored on the checkout
+  session when it's created. Email and phone are SHA-256 hashed after normalising; IP, user agent,
+  `fbp` and `fbc` are sent as they are.
+- **Consent.** Limited Data Use covers 14 US states only, and there's no EU consent mode for
+  server events. So the pixel and the Conversions API both wait for the site's own cookie consent.
+- **Tokens and ids.** Use a system user token. The "dataset id" is the same number as the pixel id.
+- **Ad spend.** It comes from the Insights endpoint with `ads_read`, by campaign, ad set, ad and
+  day. Figures settle over 28 days, and spend is in the ad account's currency.
+- **Google.** Google feeds must use the Merchant API; the Content API shut down on 18 Aug 2026.
+
+## Locked decisions
+
+### A feed Meta can trust
+
+- **The feed itself.**
+  - Each feed is served at an unguessable URL (`/feeds/<id>/<128-bit token>.xml` or `.csv`) that
+    the admin copies into Commerce Manager's scheduled fetch. The token can be rotated, and the
+    old URL then 404s.
+  - Feeds are built on a schedule (hourly by default) and on product changes, and cached. The
+    fetch reads the cached file.
+- **One row per variant**, with every field Meta's spec asks for:
+  - `id`, which is the variant's SKU, or the variant id when there's no SKU;
+  - `item_group_id`, the product's id, grouping its variants;
+  - `title` and `description`, plain text, trimmed to the limits;
+  - `availability`, from real stock and the "keep selling" setting;
+  - `condition`;
+  - `price` with currency;
+  - `sale_price` from compare-at, with `sale_price_effective_date` when a sale has dates;
+  - `link`;
+  - `image_link` (the variant's image first) and `additional_image_link`;
+  - `brand`;
+  - `size`, `color` and the other option values mapped to Meta's fields;
+  - `google_product_category` / `fb_product_category` where the admin set one;
+  - `product_type` from the category path;
+  - `custom_label_0`–`4`.
+- The store gains the fields feeds need:
+  - brand, defaulting to the site name;
+  - condition, defaulting to new;
+  - optional GTIN or MPN, with `identifier_exists` set when neither is given;
+  - gender and age group where they apply;
+  - a Google product category on each store category, inherited by its products.
+- A compare-at price is sent as `price`, with the selling price as `sale_price`. Stopped variants
+  are sent as `archived` rather than dropped.
+- **Links** carry UTM tags (`utm_source=meta&utm_medium=catalog&utm_campaign=<feed>`) and the
+  variant, so catalogue traffic lands on the right option and shows up in Analytics' sources.
+- **Validation.**
+  - Every row is checked against the destination's spec before the feed is built.
+  - A bad row is **held back** with its reasons (no image, title too long, missing brand, price
+    zero, broken image URL) and never breaks the feed.
+  - The feed always serves the good rows.
+- **Freshness.**
+  - Price and stock changes reach Meta quickly. Meta's `items_batch` API (with the catalogue id
+    and a token the user sets) pushes changed rows within minutes.
+  - Without a token, the admin is told to set a daily replace plus an hourly update fetch.
+- **Admin → Store → Feeds → Health:**
+  - each feed's last build, row count, held-back count and fetch log (when Meta last fetched);
+  - per product: status (in, held back, excluded by rule) and errors, with a link to fix the
+    product.
+
+### Events that match the feed
+
+- **The browser pixel.** Meta's pixel loads only after the visitor consents to marketing cookies
+  (PRD 80's consent).
+- **Conversions API events** are sent from the server:
+  - **ViewContent** on product pages;
+  - **AddToCart** when the cart changes;
+  - **InitiateCheckout** when checkout opens;
+  - **Purchase** only when Stripe's webhook marks an order paid, so it's always a real payment,
+    with the order's value and currency.
+  - Because the webhook has no browser, checkout stores the visitor's `fbp`, `fbc`, IP, user
+    agent, page URL and consent answer on the checkout session when it's created. Purchase is
+    built from that.
+- **Matching.**
+  - `content_ids` equal the feed's `id` values (the variant ids), with `content_type` `product`.
+  - Where only the product is known, the event uses `product_group` and the `item_group_id`.
+- **Deduplication.** Each event has an `event_id`, shared with the browser pixel's `eventID` for
+  the same action, so Meta counts it once.
+- **Consent.**
+  - Events respect consent. Without marketing consent, no pixel and no Conversions API event.
+  - PRD 80's region rules decide the default.
+  - `data_processing_options` are set where the law calls for them.
+- **User data** is hashed as Meta requires (email and phone, SHA-256, normalised) and sent only
+  when the person is known and has consented. The IP, user agent, `fbp` and `fbc` cookies are
+  sent to improve matching.
+- **Configuration.**
+  - The user sets the Meta dataset id and Conversions API access token themself. The token is
+    an environment variable, never stored in the database or shown.
+  - Admin → Store → Feeds → Events shows whether it's connected, a test-event mode (Meta's
+    `test_event_code`) and the last 50 events with their status.
+- **Delivery.**
+  - Events are queued and retried with backoff. A Meta outage never slows a page or a checkout.
+  - Purchase events are sent once per order, even across retries.
+
+### A feed builder
+
+- Several feeds, each with:
+  - a **destination preset**: Meta first; Google Merchant Center, Pinterest and TikTok in
+    part C;
+  - **rules** for which products go in: category, in stock only, price range, physical or
+    digital, tagged;
+  - **title and description templates** (`{product}, {colour}, {size}`, `{brand} {product}`)
+    with overrides per product;
+  - **custom labels** from rules or product fields, such as margin band, season or bestseller.
+    A bestseller label must come from real sales;
+  - a **preview** of the first rows exactly as the destination will see them, with any rows held
+    back.
+- Digital items (guides, courses, downloads) stay **out of feeds by default** until the market
+  scan's reading of each destination's policy says they're allowed.
+  - **Google:** never, because its policy bans them.
+  - **Meta, Pinterest and TikTok:** a per-product opt-in, with a warning that Meta's catalogue
+    ads may refuse them.
+- **Agent tools:**
+  - `create_feed`;
+  - `update_feed_rules`;
+  - `feed_health`, read-only;
+  - `events_status`, read-only.
+- Every change is audited: feeds, rules, overrides, token rotation and event settings.
+
+### Part B: ad spend next to revenue
+
+- With a Meta access token that has `ads_read` (set by the user), a daily job pulls spend,
+  impressions and clicks by campaign, ad set, ad and day from the Insights endpoint.
+- It re-fetches the last 28 days each run, because figures settle late. It converts the ad
+  account's currency to the store's at the day's rate, and shows both.
+- Analytics → Ads shows spend beside real Stripe revenue from the same traffic (by UTM and
+  `fbclid`), and **return on ad spend from Stripe revenue**. Meta's own reported purchases appear
+  beside it for comparison, never instead of it.
+- Refunds come off the revenue.
+- An agent tool, `ad_returns`, reads it.
+
+## Acceptance criteria
+
+- WHEN Meta fetches a feed URL THEN it SHALL get valid XML (or CSV) with one row per variant, AND
+  every row SHALL carry the required fields with `item_group_id` grouping variants.
+- WHEN a product has no image THEN it SHALL be held back with "No image" on the health page, AND
+  the feed SHALL still serve every other row.
+- WHEN a variant sells out THEN its row SHALL read `out of stock` in the next build. With the Batch
+  API connected, Meta SHALL be told within 5 minutes.
+- WHEN a consenting visitor views a product, adds it and pays THEN ViewContent, AddToCart,
+  InitiateCheckout and Purchase SHALL be sent from the server, with `content_ids` equal to the
+  feed ids and an `event_id` shared with the pixel. Purchase SHALL be sent only after Stripe's paid
+  webhook, and only once.
+- WHEN a visitor hasn't consented to marketing cookies THEN no pixel SHALL load AND no Conversions
+  API event SHALL be sent for them.
+- WHEN a feed's title template is `{product}, {colour}, {size}` THEN the preview and the feed SHALL
+  show "Default alive tee, Bone, M" for that variant.
+- WHEN digital products exist THEN they SHALL be excluded from feeds by default, with the reason
+  shown.
+- WHEN ad spend is imported (part B) THEN Analytics SHALL show return on ad spend computed from
+  Stripe revenue, net of refunds.
+
+## Parts
+
+- **Part A: Meta.**
+  - The feed (XML and CSV), with validation and held-back rows.
+  - The health page.
+  - The pixel with consent.
+  - Conversions API events with dedup and test mode.
+  - Batch API freshness.
+  - The builder: rules, templates, custom labels, preview.
+  - Agent tools and audit.
+  - Docs and changelog.
+- **Part B: ad spend and return on ad spend from Stripe revenue.**
+- **Part C: Google Merchant Center, Pinterest and TikTok presets** from the same builder, and
+  their conversion events where they have server APIs. Google goes through the Merchant API.
+
+Needs you: the Meta dataset id, Conversions API access token, catalogue id and (part B) an
+`ads_read` token, set as environment variables on Railway.
+
+## Implementation Notes
+
+(Filled in as each part ships.)

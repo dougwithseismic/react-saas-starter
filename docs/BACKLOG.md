@@ -18,6 +18,16 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   the daily experiment email unless `LOOPS_NOTICE_TEMPLATE_ID` is set). For PRD 42's welcome
   sequence also set `LOOPS_AUDIENCE_SYNC=true` and build the loop in Loops (recipe in
   `27-audience.md`).
+- **Meta catalogue and Conversions API (PRD 103, when part A ships)**:
+  - Create a dataset (pixel) and a catalogue in Meta's Events and Commerce Managers.
+  - Set `META_DATASET_ID`, `META_CATALOG_ID` and a system user's `META_CAPI_ACCESS_TOKEN` on
+    Railway's server service.
+  - Paste the feed URL from Admin → Store → Feeds into the catalogue's scheduled fetch.
+  - Part B also needs `META_AD_ACCOUNT_ID` and a token with `ads_read`.
+- **Newsletter sender (PRD 100, when part A ships)**:
+  - Set `RESEND_API_KEY` (or the SES keys) on Railway's server service.
+  - Add the SPF, DKIM, DMARC and return-path records for `news.<your domain>` that Admin →
+    Newsletter → Sending shows, in Cloudflare.
 - **Country targeting (optional)**: Railway's edge sends no visitor-country header, so PRD 61
   records no countries in production. To turn it on, proxy starter.withseismic.com through
   Cloudflare (orange cloud; a DNS change), keep the `*.up.railway.app` address private, then
@@ -212,6 +222,92 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 - [~] PRD 97 (part A building since 2026-12-01, autopilot builder: branch `autopilot/97a-rich-text`, ports 8100/8101, test DBs starter_gate_97a/starter_dev_97a, no migration) — Write formatted text the way it will look, stored as Markdown: a TipTap editor with Markdown shortcuts, toolbars, a slash menu, clean pasting from Google Docs/Notion/Word, link search across the site, media library images and a Markdown switch, in Answers (and translations), the Article block, product and category descriptions and glossary explanations; part B: in-place Article editing on the canvas, inline formatting in Text blocks, short fields, video, writing checks
 - [~] PRD 98 (part A building since 2026-12-01, autopilot builder: branch `autopilot/98a-demo-store`, ports 8180/8181, test DBs starter_gate_98a/starter_dev_98a, any migration and template point regenerated at merge) — A stocked demo store led by **Fit for Business**, a guide to growing a company and making it worth more every year: 12 sample products in four categories (guides, templates and tools, merch with Apparel and Desk) that show every store state (digital and physical, editions and variants, a sale price, sold-out and low stock, a draft), original Codex art, installed with the template, added to existing sites by the site patch only when the store is empty, and one-click Remove sample products in Admin → Store, audited (part A); the guide written for real with the lead-magnet-pdf skill, about 60 pages and a workbook, with chapter 1 given away for an email through a Free guide overlay (part B) (user ask 2026-12-01: "add demo products please (like ones that sell 'fit for business' guide that covers everything about growth and creating value"; part A takes the next free builder slot after PRDs 96A, 97A and 95A, so production's /shop stops being empty before checkout lands; part B can run alongside any code work)
 - [~] PRD 89 — A demo clip of every feature (recorded from scripts, captioned, re-recordable), one main demo video made with Remotion, a self-hosted Video block, clips on each docs page, a /demos page and the main video on the home page (user ask 2026-11-30; the last row of the run, after 87 and 88; part A LIVE 2026-11-30 (#95, migration 0063; Video block with library source, poster, captions and clip mode, docs `::video` directive, `pnpm demos:record` and `pnpm demos:publish`; server and web deployed 17:51Z, checked in production); part B (every clip and `/demos`) and part C (the main video) follow once 87, 88 and 90 are live)
+
+### Wave: the creator platform you own (planned 2026-12-01, user's brief)
+
+The user, 2026-12-01: "The starter becomes the platform a founder or expert uses to publish, teach,
+sell and build a community. It runs on code and a Stripe account they own, and no platform takes
+a cut."
+- The bar is classy: it looks like the site, it's at least as good on a phone as the best course
+  player and community, and it never shows fake social proof.
+- Targets come from `docs/MARKET.md` (creator platforms; feeds and deliverability).
+- Lanes run side by side, up to three builders. Migrations and template points are regenerated
+  at merge, and ports and DBs are reserved in each claim.
+- Feature demos (PRD 89B/C, 91B) stay last and cover this wave.
+
+| Lane | Rows, in order | Owns |
+| --- | --- | --- |
+| Store | 93B → 103A → 93C → 93D → 103B → 103C | `modules/store`, checkout, orders, a new `modules/feeds`, consent-gated pixel and Conversions API |
+| Creator | 99A → 100A → 101A → 99B → 100B → 101B → 102A → 102B → 102C → 102D → 99C (after 93D) → 100C | new `modules/courses`, `modules/newsletter`, `modules/members`, `modules/community`; the lesson page kind; the broadcast sender |
+| Polish | 77B → 78, 94B/C, 95B/C, 96B, 97B, 98B | as each PRD says |
+
+- [ ] PRD 103 — Product feeds and ad catalogues:
+  - Part A:
+    - a Meta feed with one row per variant (XML and CSV at an unguessable URL), every required
+      field, `item_group_id` and UTM-tagged links;
+    - validation that holds bad products back with reasons, and a health page;
+    - the pixel after consent;
+    - Conversions API events (ViewContent, AddToCart, InitiateCheckout, and Purchase only from
+      Stripe's paid webhook) with `content_ids` equal to the feed ids and `event_id` dedup;
+    - `items_batch` freshness;
+    - a feed builder with rules, templates, custom labels and preview;
+    - digital items out by default.
+  - Part B: ad spend from Meta's Insights next to Stripe revenue (return on ad spend net of
+    refunds).
+  - Part C: Google Merchant Center (Merchant API), Pinterest and TikTok presets.
+  - (User ask 2026-12-01; right after PRD 93 part B, ahead of the creator wave. Needs you: Meta
+    dataset id, Conversions API token, catalogue id, and `ads_read` for part B.)
+- [ ] PRD 93 part D — Bundles: one checkout grants several products, courses or plans.
+  - A plan in a bundle either starts the subscription or grants N months.
+  - "If bought separately" is always computed from real prices.
+  - Grants are given only on Stripe's paid webhook, and refunds revoke them.
+  - A fair upgrade price for items the buyer already owns.
+  - (User ask 2026-12-01; after 93B and 93C. Spec in `docs/prds/93-store.md`.)
+- [ ] PRD 99 — Courses:
+  - Part A:
+    - modules and lessons, each lesson a page in the editor;
+    - a course page with the full syllabus and the teacher, with `Course` data;
+    - a classy player on desktop and phone, with resume to the second;
+    - free previews, and access by free, email, plan or feature, sealed on the server;
+    - the sample course Zero to One Growth for Challenger Brands, leading into Fit for Business.
+  - Part B: timed release and cohorts, quizzes built with forms, certificates on every plan, the
+    completion funnel with the drop-off lesson beside refunds, and course emails.
+  - Part C: sold alone or in bundles, affiliates, translations, replays as lessons, and imports
+    from Kajabi and Teachable.
+  - (User ask 2026-12-01; part A needs no checkout.)
+- [ ] PRD 100 — Newsletter:
+  - Part A:
+    - posts in the rich text editor with an archive, RSS and SEO;
+    - sending through Resend (or SES) from a `news.` subdomain, blocked until SPF, DKIM and DMARC
+      pass;
+    - one-click unsubscribe, suppression and warm-up;
+    - paid posts behind a paywall break, with a paid subscription as a plan;
+    - honest opens, and clicks traced to revenue.
+  - Part B: welcome sequences, referrals with milestones, subject tests.
+  - Part C: imports from Substack (reattaching Stripe subscriptions), beehiiv, Ghost and Kit;
+    translations; recommendations.
+  - (User ask 2026-12-01. Needs you: the sender's key and the `news.` DNS records.)
+- [ ] PRD 101 — Members' home:
+  - Part A: `/home` in the site's look (Continue, courses, downloads, membership with plain
+    cancel, orders, email) and member profiles.
+  - Part B: comments on lessons and posts, with held first comments, reports, Admin → Comments
+    and reply emails.
+  - (User ask 2026-12-01; after 99A.)
+- [ ] PRD 102 — Community:
+  - Part A: spaces, posts, threads, reactions, per-space notifications, the digest, moderation
+    roles.
+  - Part B: events with a calendar, RSVP, reminders, and replays that become lessons.
+  - Part C: the member directory, and levels that reward help (answers, courses, events), with
+    unlocks and a leaderboard.
+  - Part D: the installable web app with offline and web push.
+  - (User ask 2026-12-01; after 101.)
+- [ ] Reposition the site as "The creator platform you own." once PRDs 99A, 100A, 101A and 102A
+  are live.
+  - The subline: "Your site, newsletter, store, courses and community in one codebase, with
+    growth tools that measure every step to revenue."
+  - "Everything you'd stitch together from Framer, Substack, Kajabi and Skool." goes only on the
+    comparison pages.
+  - (User call 2026-12-01; recorded in `docs/DECISIONS.md`.)
 
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
 

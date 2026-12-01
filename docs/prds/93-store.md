@@ -1,4 +1,4 @@
-# PRD 93 — A store on the site: products, categories, cart and inline checkout
+# PRD 93 — A store on the site: products, categories, cart, inline checkout and bundles
 
 ## Goal
 
@@ -140,6 +140,68 @@ CMS collections.
 - **Part C — Orders and growth**: Admin → Store → Orders (fulfil, refund, cancel), shipped and
   refunded emails, digital downloads, Account → Orders, events, the store funnel, agent tools,
   the demo store, the feature catalogue entry and clip recipe, CHANGELOG.
+
+## Part D: Bundles (planned 2026-12-01)
+
+The user, 2026-12-01: "Bundles. One checkout grants several products, courses or plans."
+
+Bundles are how creators raise order value ("the course, the guide and three months of the
+community"), and how Kajabi and Podia sell their offers. Here a bundle is a store product, so it
+uses the cart, checkout, orders, refunds, analytics, A/B tests and affiliates everything else
+uses.
+
+### Locked decisions
+
+- A **bundle** is a store product of kind `bundle`, with its own title, images, description, price
+  and page (the product page template, with a "What's included" section). It lists **items**:
+  - **products:** a whole product, or a specific variant, with a quantity;
+  - **courses** (PRD 99), giving lifetime access unless the course says otherwise;
+  - **a plan:** either "**starts the subscription**" (checkout runs in subscription mode with the
+    bundle's one-time part added to the first invoice) or "**N months of the plan**" (a prepaid
+    access grant that ends on its date, with no subscription).
+- **Price.**
+  - A bundle has its own price.
+  - "If bought separately" is computed from the items' current prices and shown only when it's
+    higher. It's always true, never typed in.
+  - Customers choose variants for items that have options: size, colour or edition.
+- **Stock and delivery.**
+  - A bundle is in stock only when every physical item is. Its stock is the smallest available.
+  - Physical items ship together on one order. Digital items and courses are granted at once.
+- **Granting.**
+  - Granting happens only when Stripe's webhook marks the order paid. It remains the only writer
+    of payment state.
+  - Each item becomes an **access grant**: enrolment, download, plan term or shipment line on
+    the order, which members' home (PRD 101) lists.
+- **Refunds.**
+  - A full refund revokes the bundle's grants.
+  - A partial refund lets the admin choose which grants to revoke.
+  - Revoking a "starts the subscription" plan cancels it at period end, unless the admin chooses
+    "now".
+- **Already own part of it.** A signed-in customer who already owns some items sees "You already
+  have: the guide". The owner can turn on a fair upgrade price that subtracts what they paid for
+  the owned items, down to a floor.
+- **Measured and grown.**
+  - Analytics shows the bundle's attach rate and revenue. Product pages can offer "Get it in a
+    bundle".
+  - Affiliates earn on bundle orders like other orders.
+  - Bundles can be A/B tested as page variants.
+- **Agents and audit.** Agent tools are `create_bundle` and `bundle_results`. Every write is
+  audited.
+
+### Acceptance criteria
+
+- WHEN a customer buys a bundle of a guide, a course and "3 months of Pro" THEN after Stripe's
+  paid webhook they SHALL see the download, the course and the plan with its end date in members'
+  home, AND nothing SHALL be granted before the webhook.
+- WHEN a bundle includes "starts the subscription" THEN checkout SHALL create the subscription and
+  charge the one-time part on the first invoice.
+- WHEN an item's price changes THEN "If bought separately" SHALL change with it, AND it SHALL be
+  hidden when it isn't higher than the bundle price.
+- WHEN one physical item is out of stock THEN the bundle SHALL show as sold out.
+- WHEN a bundle is fully refunded THEN its grants SHALL be revoked, AND the refund SHALL appear in
+  Analytics and in experiments' revenue.
+
+Part D follows parts B and C. PRD 99 part C sells courses in bundles.
 
 ## Implementation Notes
 

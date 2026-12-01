@@ -1,0 +1,245 @@
+# PRD 99: Courses
+
+## Goal
+
+The user, 2026-12-01: "The starter becomes the platform a founder or expert uses to publish,
+teach, sell and build a community. It runs on code and a Stripe account they own, and no platform
+takes a cut."
+
+Courses are the step of the ladder that makes the most money for a creator, and the one Kajabi,
+Teachable and Podia charge most for. A course here is built from the things the starter already
+does well:
+- each lesson is a page made in the editor, with every block, the Video block and forms;
+- access uses the paywall's server-side locks, so nothing leaks to HTML, search or crawlers;
+- sales go through the store's checkout and Stripe account;
+- analytics are measured to real revenue, with A/B tests, affiliates, translations and agent tools.
+
+The bar is classy:
+- The course looks like the site, not a bolted-on course theme.
+- On a phone, the player feels at least as good as the best course player.
+- There is never fake social proof: no invented enrolment counts, ratings or "students love it".
+
+## Market gaps this aims at
+
+(From the creator platforms section of `docs/MARKET.md`, 2026-12-01.)
+
+- **Lessons are fixed templates everywhere.** Every Skool community looks alike. Lessons built as
+  pages, in the site's own styles, are our clearest difference.
+- **No completion funnel is tied to revenue.** No platform links where students drop off to
+  refunds or renewals. Ours does: drop-off lesson, refunds and plan cancellations side by side.
+- **Credentials are thin or paywalled.**
+  - Skool has no quizzes or certificates.
+  - Circle has no native certificates.
+  - Podia's quizzes are multiple choice only.
+  - Teachable keeps certificates for its $139 plan.
+  Ours come with the product.
+- **Drip is rigid.** Skool can't start a cohort on a date, and Kajabi only added drip by date in
+  2026. We release by days after enrolment, on a date, or from a cohort's start date.
+- **Offline viewing** only works on Udemy and Teachable. The installed app (PRD 102 part D) aims to
+  match it.
+- **The mobile bar to match:** resume at the same second on any device; mark complete at 90%
+  watched; speed, captions, chapters and 10-second skips; one-handed navigation. Udemy is rated
+  4.7 on the App Store, the player to beat.
+
+## Locked decisions
+
+### Shape
+
+- A **course** has a title, slug, summary, cover, teacher(s), outcomes ("what you'll be able to
+  do"), and an ordered list of **modules**. Each module has an ordered list of **lessons**.
+  - The teacher is an author profile from `/authors/<slug>`, the same profiles answers use.
+  - Courses are rows, managed in Admin → Courses like store products. They are not CMS
+    collections: the course model is typed code in `packages/contracts/src/courses.ts`.
+- A **lesson** is a page made in the page editor.
+  - It lives in the course's own page folder, `/courses/<course>/<lesson>`.
+  - It has a page kind `lesson`, so the editor knows to show lesson settings.
+  - It has the full block set, including the Video block (PRD 89A: library source, poster,
+    captions), forms, embeds and the Article block with PRD 97's rich text.
+  - Lesson settings:
+    - a free preview switch;
+    - an estimated length, filled from the video's duration where there is one;
+    - a release rule (part B);
+    - a "complete when" rule: opened, video watched to 90%, or quiz passed (part B).
+- The **course page** at `/courses/<course>` is an editor-designed system page, like store/product
+  (PRD 93). Its template has:
+  - the hero with cover, title and the offer;
+  - outcomes;
+  - the full syllabus, with each module's lessons, lengths and which are free previews (playable
+    from the syllabus);
+  - the teacher, with photo, bio and their other courses;
+  - what's included: total length, lesson count, downloads, quizzes, access;
+  - FAQ;
+  - a final call to action.
+
+  Every number on it is computed from the course. It carries `Course` structured data (Google's
+  course info) and is in the sitemap. Lessons that aren't free previews are not indexed.
+- `/courses` lists the published courses, server-rendered.
+
+### Access
+
+- A course's access is one or more of:
+  - **free** (sign in to enrol);
+  - **free with email** (the audience's double opt-in, then enrol);
+  - **these plans** or **this feature**, PRD 94's lock rules, so a membership includes it;
+  - **bought** (part C, with PRD 93's checkout: the course is sold as a store product of kind
+    `course`, alone or in a PRD 93D bundle).
+- Access is checked on the server for the course page's offer state and for every lesson. The
+  page-access sealing from PRD 94 keeps locked lesson content out of HTML, the API, search, llms
+  files and crawlers.
+- Free preview lessons open for anyone, signed in or not. They show a quiet "Enrol to keep going"
+  bar, not a pop-up.
+- **Enrolment** is a row (member, course, source: free, plan, purchase, bundle, admin, and when).
+  - It's written when a member first opens a course they have access to, or when a purchase
+    grants it.
+  - Losing a plan keeps the progress but closes the lessons until access returns.
+  - Admins can enrol or remove someone by hand. Both are audited.
+
+### The player
+
+- **Desktop:**
+  - The lesson is on the left. The syllabus is a right-hand rail with module progress, ticks,
+    the current lesson and locked or upcoming lessons (with "Opens on 4 Dec" in part B).
+  - The lesson's own page is rendered in the site's styles, inside a quiet player frame: course
+    title, progress, previous and next, Mark complete.
+  - Keyboard: ← and → for previous and next, M for mark complete, S for the syllabus, and the
+    Video block's own keys.
+- **Phone:**
+  - The lesson is full width. A sticky bottom bar has previous, Mark complete or Next, and a
+    syllabus button that opens a full-height sheet.
+  - The video plays inline and goes landscape full screen, with speed, captions, chapters (from
+    the lesson's headings or set by hand), 10-second skips and lock-screen controls where the
+    browser allows.
+  - The bar hides while scrolling down and comes back on scrolling up.
+  - Tap targets are 44px or more, safe areas are respected, and nothing overflows at 360px.
+- **Resume:**
+  - The course page and members' home (PRD 101) say "Continue: Lesson 4, Pricing for value".
+  - Resume returns to the lesson and the video position (saved every 10 seconds and on leave,
+    to the second).
+  - Progress shows as "6 of 18 lessons". There are no fake streaks.
+- **Completion:** finishing the last lesson shows a classy completion screen with what's next. It
+  offers the course's chosen follow-up (another course, a product such as Fit for Business, or a
+  community space), and part B adds a certificate.
+- Lessons load as fast as site pages:
+  - the next lesson is prefetched on hover or idle;
+  - moving between lessons is a client navigation;
+  - progress writes are optimistic and retried.
+
+### Admin
+
+- Admin → Courses lists courses with enrolments, completion rate and revenue (part C). Each
+  course has:
+  - **Outline:** modules and lessons in a tree. Drag to reorder, add a lesson (it creates the
+    page and opens it in the editor), and rename and set free preview inline.
+  - **Details:** title, slug, summary, cover, teacher, outcomes, FAQ, follow-up and SEO.
+  - **Access:** the rules above.
+  - **Students** (part B): who's enrolled, their progress, last active, and a manual enrol or
+    remove.
+- The editor shows lesson settings in the page's settings when the page kind is `lesson`. A
+  breadcrumb leads back to the course outline.
+- Every write is audited. Admin routes check `role` on the server.
+
+### Agents
+
+MCP tools:
+- `create_course` from an outline;
+- `add_lesson`, which creates the page as a draft with blocks;
+- `get_course` (outline and settings);
+- `course_funnel` (part B).
+
+Agents draft. Publishing a lesson is the admin's choice in the editor, as with pages.
+
+### The sample course: Zero to One Growth for Challenger Brands
+
+- It installs with the template like PRD 98's sample products:
+  - `sample_` ids;
+  - the site patch adds it to existing sites only when there are no courses;
+  - the Remove sample content action covers it.
+- It has three modules of three to four lessons each, written for real in the house voice. Each
+  lesson is a short, useful page:
+  - a lesson video placeholder (the Video block with an original poster, and a short narrated
+    clip in part B);
+  - the main points;
+  - a worksheet download where it fits;
+  - a "Try this" exercise.
+- Modules:
+  1. Find the customer you can win.
+  2. A price and an offer worth switching for.
+  3. Growth loops a small team can run.
+- The first module is a free preview. The rest is included in the Pro plan, and sold alone at £79
+  once part C ships.
+- The completion screen and two lessons lead into **Fit for Business** (PRD 98's flagship guide),
+  as the honest next step: "Go deeper: the full guide".
+- Its teacher is the template's sample author.
+
+## Acceptance criteria
+
+- WHEN an admin adds a module and a lesson in Admin → Courses THEN a lesson page SHALL be created
+  in the course's folder and open in the editor. Reordering in the outline SHALL change the
+  syllabus everywhere.
+- WHEN a visitor opens `/courses/<course>` THEN they SHALL see the full syllabus with lengths and
+  free previews, the teacher, and what's included. Every count SHALL come from the course, AND
+  the page SHALL carry `Course` structured data.
+- WHEN a signed-out visitor opens a free preview lesson THEN it SHALL play in full with the enrol
+  bar. WHEN they open a locked lesson THEN its content SHALL be absent from the HTML and the API
+  response, AND they SHALL see the course's offer.
+- WHEN a member with access opens a lesson THEN they SHALL be enrolled once. Marking it complete
+  SHALL update the syllabus ticks and progress without a reload.
+- WHEN a member leaves a video at 3:12 and comes back from the course page's Continue THEN the
+  same lesson SHALL open at 3:12.
+- WHEN the player is used on a 390px phone THEN the bottom bar, syllabus sheet and video SHALL
+  work one-handed, AND nothing SHALL overflow.
+- WHEN a plan that granted access ends THEN the member's lessons SHALL lock, AND their progress
+  SHALL remain for when access returns.
+- WHEN the template installs, or the site patch runs on a site with no courses THEN the sample
+  course SHALL appear, AND a second run SHALL add nothing.
+- WHEN the copy and pages are checked THEN they SHALL contain no invented enrolment counts, ratings
+  or testimonials.
+
+## Parts
+
+- **Part A: courses you can take.**
+  - The model and migration.
+  - Admin → Courses with outline, details and access.
+  - Lessons as pages.
+  - The course page template and `/courses`.
+  - The player on desktop and phone, with enrolment, progress, resume and completion.
+  - Free previews.
+  - Access by free, free with email, plan and feature.
+  - The sample course.
+  - Agent tools.
+  - Docs and changelog.
+- **Part B: a course that runs itself.**
+  - **Timed release:**
+    - "N days after enrolment", "on a date", or "N days after the cohort starts";
+    - cohorts with their own start date, so a course can run as a class;
+    - an "Opens on" state in the syllabus;
+    - an email when a lesson opens.
+  - **Quizzes built with forms (PRD 73):**
+    - a form's quiz mode with correct answers per question, a score, a pass mark, retakes and
+      explanations shown after submitting;
+    - "complete when quiz passed".
+  - **Certificates of completion:** a designed page and a PDF with a verifiable link.
+  - **Students tab.**
+  - **The completion funnel in Analytics:**
+    - enrolled → started → each lesson → completed, with the lesson where most people drop off
+      highlighted;
+    - revenue per course;
+    - the course page as an A/B test target.
+  - **Emails:** welcome to the course, a nudge after 7 days inactive, and completion.
+  - The sample course's short narrated clips.
+- **Part C: sell it** (after PRD 93 parts B and D).
+  - A course as a store product of kind `course`, through checkout.
+  - The order grants enrolment, and a refund revokes it.
+  - Course in bundles.
+  - Affiliate commissions on course sales through billing's invoice and order listeners.
+  - Translations of the course page and player chrome (PRD 54).
+  - Event replays from PRD 102 become lessons.
+  - Import from Kajabi and Teachable: courses from video URLs, and students from CSV with their
+    access and progress.
+
+Part A can start before checkout: plans already sell memberships, and free courses need no
+payment.
+
+## Implementation Notes
+
+(Filled in as each part ships.)
