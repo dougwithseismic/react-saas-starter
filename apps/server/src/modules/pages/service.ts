@@ -13,9 +13,11 @@ import {
   type ImportRedirect,
   importOldPath,
   inFolder,
+  isCoursePageSlug,
   isModePageSlug,
   isOverlaySlug,
   isStorePageSlug,
+  lessonAddress,
   localisedPath,
   type OverlaySiteRulesInput,
   overlayLockedMessage,
@@ -71,6 +73,11 @@ import {
 } from "@repo/db";
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
+import {
+  createLessonLocks,
+  type LessonLockMap,
+  type LessonLocks,
+} from "../courses/locks.js";
 import { copyName, runningExperimentIds } from "../experiments/service.js";
 import { withoutSplitTests } from "../experiments/tree.js";
 import {
@@ -346,6 +353,7 @@ export function createPages(
   {
     languages = async () => defaultSiteLanguages,
     now = () => new Date(),
+    lessons = createLessonLocks(db),
   }: {
     /**
      * Site settings: the languages (PRD 54), and the custom code every live
@@ -361,10 +369,36 @@ export function createPages(
       }
     >;
     now?: () => Date;
+    /**
+     * Courses' lessons (PRD 99): a lesson's lock, in place of the page's
+     * own, for every answer that seals.
+     */
+    lessons?: LessonLocks;
   } = {},
 ) {
   const { pages, pageRedirects, pageTranslations, pageFolderPasswords } =
     schema;
+  /** A page's lock: a lesson's (PRD 99), else its own or its folder's. */
+  const pageLock = (
+    row: { id: string; slug: string; access: unknown },
+    access: FolderAccess,
+    lessonLocks: LessonLockMap,
+  ) => lessonLocks.get(row.id) ?? lockOf(row, access);
+  /** Whether any of these pages is a course's lesson (PRD 99). */
+  async function lessonAmong(
+    tx: Pick<Database, "select">,
+    ids: readonly string[],
+  ) {
+    if (ids.length === 0) return false;
+    const [row] = await tx
+      .select({ id: schema.courseLessons.id })
+      .from(schema.courseLessons)
+      .where(inArray(schema.courseLessons.pageId, [...ids]))
+      .limit(1);
+    return Boolean(row);
+  }
+  const lessonsMove =
+    "A lesson keeps its course's address. Change the course's address in Admin → Courses.";
   /**
    * The published screens and layouts of the forms in some content (PRD
    * 87): a link on a Thank you screen, or on a button between a form's
@@ -545,12 +579,14 @@ export function createPages(
     before: { id: string; slug: string; publishedAt: Date | null }[],
   ) {
     // Not one the app has reserved since (the store's /shop/…, PRD 93):
-    // moving the page out of the way hands the address to the app.
+    // moving the page out of the way hands the address to the app. A
+    // lesson's is its course's old one (PRD 99), which it keeps.
     const kept = before.filter(
       (page) =>
         page.publishedAt &&
         pageHasAddress(page.slug) &&
-        pageSlugSchema.safeParse(page.slug).success,
+        (pageSlugSchema.safeParse(page.slug).success ||
+          lessonAddress(page.slug) !== null),
     );
     if (!kept.length) return;
     await tx
@@ -761,6 +797,12 @@ export function createPages(
           message:
             "The store's Product and Category pages can't be deleted. Edit them instead.",
         });
+      // The courses' pages show every course (PRD 99).
+      if (found && isCoursePageSlug(found.slug))
+        throw new HTTPException(400, {
+          message:
+            "The Course and Courses pages can't be deleted. Edit them instead.",
+        });
       const [row] = await tx
         .delete(pages)
         .where(eq(pages.id, id))
@@ -772,6 +814,7 @@ export function createPages(
     });
     forgetFolderPasswords();
     folderAccess.forget();
+    lessons.forget();
   }
 
   return {
@@ -893,6 +936,8 @@ export function createPages(
             throw new HTTPException(400, {
               message: `${pagePath(input.slug)} is kept for the header, footer, not-found page and overlays.`,
             });
+          if (moved && (await lessonAmong(tx, [id])))
+            throw new HTTPException(400, { message: lessonsMove });
           if (moved && input.slug) {
             // The new address is this page's now, not an old one's.
             await tx
@@ -1095,7 +1140,16 @@ export function createPages(
      * renamed folder's password goes with it, and a folder left without
      * pages loses its own (part H).
      */
-    async move(actorId: string, { moves, folder }: PageMove) {
+    async move(
+      actorId: string,
+      { moves, folder }: PageMove,
+      {
+        lessons: movingLessons = false,
+      }: {
+        /** A course's new address moves its lessons (PRD 99). */
+        lessons?: boolean;
+      } = {},
+    ) {
       const ids = moves.map((move) => move.id);
       const slugs = moves.map((move) => move.slug);
       if (new Set(ids).size !== ids.length)
@@ -1123,6 +1177,8 @@ export function createPages(
             .where(inArray(pages.id, ids))
             .for("update");
           if (before.length !== ids.length) throw notFound();
+          if (!movingLessons && (await lessonAmong(tx, ids)))
+            throw new HTTPException(400, { message: lessonsMove });
           const fixed = before.find((row) => !pageHasAddress(row.slug));
           if (fixed)
             throw new HTTPException(400, {
@@ -1186,6 +1242,10 @@ export function createPages(
      */
     async duplicate(actorId: string, id: string) {
       const source = await find(id);
+      if (await lessonAmong(db, [id]))
+        throw new HTTPException(400, {
+          message: "Add a lesson to its course in Admin → Courses instead.",
+        });
       if (!pageHasAddress(source.slug))
         throw new HTTPException(400, {
           message: "The header, footer and not-found page can't be copied.",
@@ -1294,7 +1354,7 @@ export function createPages(
      */
     async publishedPages() {
       const site = await languages();
-      const [rows, folders, copies, access] = await Promise.all([
+      const [rows, folders, copies, access, lessonLocks] = await Promise.all([
         db.select().from(pages),
         folderPasswords(),
         site.languages.length === 0
@@ -1314,6 +1374,7 @@ export function createPages(
                 ),
               ),
         folderAccess.read(),
+        lessons.read(),
       ]);
       const byPage = new Map<string, typeof copies>();
       for (const copy of copies)
@@ -1342,7 +1403,9 @@ export function createPages(
         .map((row) => {
           // Members-only content (PRD 94): search, the sitemap's readers and
           // the llms files get what everyone sees, never what's locked.
-          const lock = lockOf(row, access);
+          const lock = pageLock(row, access, lessonLocks);
+          // A lesson that isn't a free preview (PRD 99) isn't indexed.
+          const lesson = lessonLocks.has(row.id);
           const asEveryone = (content: PageContent) =>
             sealTrees(everyoneViewer, lock, [content])
               .contents[0] as PageContent;
@@ -1367,7 +1430,7 @@ export function createPages(
             // its folder's, or a Locked block on it, in a translation of
             // it, or in the header or footer.
             locked: partsLock || anyLocks(lock, treesOf(row)),
-            ...pageSeo(row, asksForPassword),
+            ...pageSeo(row, asksForPassword || lesson),
             asksForPassword,
             // Its translations too (PRD 80, part F).
             inSiteSearch: row.published?.inSiteSearch !== false,
@@ -1405,7 +1468,7 @@ export function createPages(
     ): Promise<SitePage> {
       if (slug === siteParts.header || slug === siteParts.footer)
         throw notFound();
-      const [rows, site, folders, access] = await Promise.all([
+      const [rows, site, folders, access, lessonLocks] = await Promise.all([
         db
           .select()
           .from(pages)
@@ -1415,6 +1478,7 @@ export function createPages(
         languages(),
         folderPasswords(),
         folderAccess.read(),
+        lessons.read(),
       ]);
       const find = (wanted: string) =>
         rows.find((row) => row.slug === wanted && row.published);
@@ -1504,7 +1568,7 @@ export function createPages(
       // cut out of the page (its own lock or its folder's, and its Locked
       // blocks) and the header and footer, before anything reads them.
       const unsealed = publicPage(shown);
-      const lock = addressed ? lockOf(page, access) : null;
+      const lock = addressed ? pageLock(page, access, lessonLocks) : null;
       const paywalled = anyLocks(lock, [
         unsealed.content,
         unsealedHeader?.content,
@@ -1548,7 +1612,8 @@ export function createPages(
       const shownPage = {
         ...unsealed,
         content: sealedContent as PageContent,
-        ...pageSeo(page, gate !== null),
+        // A lesson that isn't a free preview (PRD 99) isn't indexed.
+        ...pageSeo(page, gate !== null || lessonLocks.has(page.id)),
       };
       // Highest priority first, with the site-wide rules (PRD 88, part B).
       const carry = (contents: unknown[]) =>
@@ -1708,17 +1773,20 @@ export function createPages(
      * preview. Null when it's open or there's no such page.
      */
     async lockOf(where: { id: string } | { slug: string }) {
-      const [[row], access] = await Promise.all([
+      const [[row], access, lessonLocks] = await Promise.all([
         db
-          .select({ slug: pages.slug, access: pages.access })
+          .select({ id: pages.id, slug: pages.slug, access: pages.access })
           .from(pages)
           .where(
             "id" in where ? eq(pages.id, where.id) : eq(pages.slug, where.slug),
           ),
         folderAccess.read(),
+        lessons.read(),
       ]);
-      return row ? lockOf(row, access) : null;
+      return row ? pageLock(row, access, lessonLocks) : null;
     },
+    /** Courses' lessons' locks (PRD 99), to forget after a course's change. */
+    lessons,
     /**
      * The locks still closed for this viewer at a page's address (PRD 94):
      * the page as published in its language, with its own lock or its
@@ -1733,7 +1801,7 @@ export function createPages(
       }: { language?: string | null; viewer: AccessViewer },
     ): Promise<string[]> {
       if (!pageHasAddress(slug)) return [];
-      const [rows, access] = await Promise.all([
+      const [rows, access, lessonLocks] = await Promise.all([
         db
           .select({
             id: pages.id,
@@ -1746,6 +1814,7 @@ export function createPages(
             inArray(pages.slug, [slug, siteParts.header, siteParts.footer]),
           ),
         folderAccess.read(),
+        lessons.read(),
       ]);
       const page = rows.find((row) => row.slug === slug && row.published);
       if (!page) return [];
@@ -1780,11 +1849,11 @@ export function createPages(
       };
       const content = contentOf(page, true);
       if (!content) return [];
-      const { sealed, hidden } = sealTrees(viewer, lockOf(page, access), [
-        content,
-        part(siteParts.header),
-        part(siteParts.footer),
-      ]);
+      const { sealed, hidden } = sealTrees(
+        viewer,
+        pageLock(page, access, lessonLocks),
+        [content, part(siteParts.header), part(siteParts.footer)],
+      );
       return [...sealed.map((lock) => lock.node), ...hidden];
     },
     /**

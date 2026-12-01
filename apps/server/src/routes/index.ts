@@ -49,6 +49,13 @@ import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
 import { consentGate } from "../modules/consent/gate.js";
 import { consentRoutes } from "../modules/consent/routes.js";
+import { coursePages, courseRoutes } from "../modules/courses/routes.js";
+import {
+  type Courses,
+  createCourses,
+  installSampleCourse,
+} from "../modules/courses/service.js";
+import { courseSources } from "../modules/courses/sources.js";
 import { demoRoutes } from "../modules/demo/routes.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
@@ -212,6 +219,12 @@ export function apiRoutes(
     store = createStore(db, {
       manifestOf: (ids) => media.manifestOf(ids),
     }),
+    courses = createCourses(db, {
+      pages,
+      lessons: pages.lessons,
+      events,
+      subscribe: (input) => audience.subscribe(input),
+    }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -258,6 +271,8 @@ export function apiRoutes(
     siteGate?: SiteGate;
     // The store's catalogue (PRD 93).
     store?: Store;
+    // Courses (PRD 99), sharing the pages' lesson locks.
+    courses?: Courses;
   } = {},
 ) {
   const gate =
@@ -275,6 +290,7 @@ export function apiRoutes(
     answersSource(answers),
     ...storeSources(store),
     glossarySource(glossary),
+    ...courseSources(courses),
     ...seoSources,
   ];
   const siteAddresses = async () =>
@@ -326,7 +342,9 @@ export function apiRoutes(
   const tracking = consent.middleware();
   // Members-only content (PRD 94): who a visitor is to a lock, and the
   // paywalls, for the page answers and the admin alike.
-  const viewers = createViewers(db, auth);
+  const viewers = createViewers(db, auth, {
+    courses: (user) => courses.grantsOf(user),
+  });
   const paywalls = createPaywalls(db, { pages, viewers, billing });
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
@@ -374,8 +392,9 @@ export function apiRoutes(
       "/api",
       pageRoutes(auth, pages, site, follow, {
         // The template's answers library and glossary install with its
-        // pages, the glossary after the answers it links to, in one
-        // transaction: a failure leaves neither half there. Then its sample
+        // pages, the glossary after the answers it links to, then the
+        // sample course (whose teacher is one of its authors), in one
+        // transaction: a failure leaves none of them there. Then its sample
         // products, on a store with nothing in it yet (PRD 98). They're
         // extras: a failure there is logged, and the install, its pages
         // already in, still succeeds and is recorded.
@@ -384,8 +403,10 @@ export function apiRoutes(
             const within = tx as unknown as Database;
             await createAnswers(within).installTemplate(actorId);
             await createGlossary(within).installTemplate(actorId);
+            await installSampleCourse(tx, { actorId });
           });
           glossary.forget();
+          courses.lessons.forget();
           await store.installSamples(actorId).catch((error: unknown) => {
             createLogger(env).warn(
               { err: error },
@@ -399,6 +420,7 @@ export function apiRoutes(
         forms,
         siteGate: gate,
         store: storePages(store, auth),
+        course: coursePages(courses, auth),
         viewer: (c) => viewers.of(c),
         // The glossary terms the page, its tests' variants and its
         // audiences' content mention (PRD 96).
@@ -417,6 +439,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", storeRoutes(auth, store, pages))
+    .route("/api", courseRoutes(auth, courses, pages, viewers))
     .route("/api", paywallRoutes(auth, paywalls, pages))
     .route(
       "/api",
@@ -519,6 +542,7 @@ export function apiRoutes(
             origin: env.APP_ORIGIN,
             overlays,
             paywalls,
+            courses,
           },
           {
             logger: createLogger(env),

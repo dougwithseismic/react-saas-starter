@@ -53,6 +53,9 @@ import { type Billing, createBilling } from "./modules/billing/service.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
+import { courseOpens } from "./modules/courses/routes.js";
+import { createCourses } from "./modules/courses/service.js";
+import { courseSources } from "./modules/courses/sources.js";
 import { docsSource, publicDocsRoutes } from "./modules/docs/public-routes.js";
 import {
   openApiDocument,
@@ -319,7 +322,15 @@ export function createApp(
       docs: () => publicDocs,
     }),
   });
-  const redirects = publishedRedirects([pages, answers, glossary]);
+  // Courses (PRD 99), sharing the pages' lesson locks.
+  const courses = createCourses(db, {
+    pages,
+    lessons: pages.lessons,
+    events,
+    subscribe: (input) => audience.subscribe(input),
+  });
+  // A course's old address follows its new one, as a page's does.
+  const redirects = publishedRedirects([pages, answers, glossary, courses]);
   const site = siteInfo(published, siteSettings);
   // Coming soon and maintenance mode (PRD 92): a change of status shows on
   // the next request, rendered or not.
@@ -344,6 +355,7 @@ export function createApp(
     siteSearch.clear();
     pages.forgetFolderPasswords();
     pages.folderAccess.forget();
+    pages.lessons.forget();
     // A page renamed or kept open changes what stays open.
     siteStatus.forget();
   };
@@ -412,6 +424,7 @@ export function createApp(
     manifestOf: (ids) => media.manifestOf(ids),
   });
   const openStore = storeOpens(store, auth);
+  const openCourse = courseOpens(courses, auth);
   // Every public address, which an admin's redirect never shadows.
   const siteSources = [
     pagesSource(published),
@@ -420,6 +433,7 @@ export function createApp(
     glossarySource(glossary),
     docsSource(publicDocs),
     ...storeSources(store),
+    ...courseSources(courses),
   ];
   // Redirects admins add (PRD 80), then renamed pages'; hits are saved
   // once a minute.
@@ -471,6 +485,7 @@ export function createApp(
       siteStatus,
       siteGate: gate,
       store,
+      courses,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -530,6 +545,8 @@ export function createApp(
       opened: async (path, c) => {
         // A product or category not on sale yet, for an admin (PRD 93).
         if (await openStore(path, c)) return true;
+        // A draft course, or a lesson of one, for an admin (PRD 99).
+        if (await openCourse(path, c)) return true;
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a
         // query, and only a protected one reads its password's hash.

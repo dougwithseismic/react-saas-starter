@@ -225,7 +225,19 @@ export async function plansOf(db: Database, userId: string): Promise<PlanId[]> {
  * and both can pick a Viewing as there. Anyone else's `viewing` is
  * ignored.
  */
-export function createViewers(db: Database, auth: Auth) {
+export function createViewers(
+  db: Database,
+  auth: Auth,
+  {
+    courses,
+  }: {
+    /**
+     * The courses a person's own grants open (PRD 99): an admin's
+     * enrolment, or a confirmed email for a free-with-email course.
+     */
+    courses?: (user: { id: string; email: string }) => Promise<string[]>;
+  } = {},
+) {
   async function of(
     c: Context<AppEnv>,
     { preview = false }: { preview?: boolean } = {},
@@ -244,10 +256,15 @@ export function createViewers(db: Database, auth: Auth) {
         : { signedIn: true, plans: [], staff: true };
     }
     if (preview) return everyoneViewer;
+    const [plans, granted] = await Promise.all([
+      plansOf(db, session.user.id),
+      courses?.(session.user) ?? [],
+    ]);
     return {
       signedIn: true,
-      plans: await plansOf(db, session.user.id),
+      plans,
       staff: false,
+      ...(granted.length ? { courses: granted } : {}),
     };
   }
   return { of };

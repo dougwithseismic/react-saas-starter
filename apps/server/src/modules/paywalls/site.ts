@@ -15,8 +15,8 @@ import {
   lockContent,
   overlayName,
   overlaySettingsOf,
-  type PageAccessSetting,
   type PageContent,
+  type PageLock,
   type SealedLock,
   type SitePaywall,
 } from "@repo/contracts";
@@ -40,10 +40,7 @@ export function lockOf(
 }
 
 /** Whether any of these trees, or the page's own setting, locks anything. */
-export function anyLocks(
-  lock: PageAccessSetting | null,
-  contents: readonly unknown[],
-) {
+export function anyLocks(lock: PageLock | null, contents: readonly unknown[]) {
   return Boolean(lock?.rule) || contents.some(hasLockedBlocks);
 }
 
@@ -57,7 +54,7 @@ export type SealedIn = SealedLock & { tree: PageContent };
  */
 export function sealTrees(
   viewer: AccessViewer,
-  lock: PageAccessSetting | null,
+  lock: PageLock | null,
   contents: readonly (PageContent | null | undefined)[],
 ) {
   const sealed: SealedIn[] = [];
@@ -110,22 +107,25 @@ export async function defaultPaywallId(db: Database) {
  * The paywalls the sealed locks show: each lock's own when it's published,
  * else the site's default, else the first published paywall. Each sealed
  * node is pointed at the one it shows, so the browser looks it up by id.
- * Without any published paywall, a sealed lock shows a plain message.
+ * Without any published paywall, a sealed lock shows a plain message. A
+ * course's lesson (PRD 99) shows the course's own offer, not a paywall.
  */
 export async function paywallsFor(
   db: Database,
-  sealed: readonly SealedIn[],
+  all: readonly SealedIn[],
   rows: readonly OverlayRow[],
 ): Promise<SitePaywall[]> {
+  const sealed = all.filter((lock) => !lock.course);
   if (sealed.length === 0) return [];
-  const all = paywallsIn(rows);
-  if (all.length === 0) return [];
-  const byId = new Map(all.map((paywall) => [paywall.id, paywall]));
+  const published = paywallsIn(rows);
+  if (published.length === 0) return [];
+  const byId = new Map(published.map((paywall) => [paywall.id, paywall]));
   const needsDefault = sealed.some(
     (lock) => !lock.paywall || !byId.has(lock.paywall),
   );
   const fallbackId = needsDefault ? await defaultPaywallId(db) : null;
-  const fallback = (fallbackId ? byId.get(fallbackId) : undefined) ?? all[0];
+  const fallback =
+    (fallbackId ? byId.get(fallbackId) : undefined) ?? published[0];
   const used = new Map<string, SitePaywall>();
   for (const lock of sealed) {
     const chosen =

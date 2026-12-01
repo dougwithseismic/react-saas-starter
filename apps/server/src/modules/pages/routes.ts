@@ -18,6 +18,7 @@ import {
   pageSchema,
   pageUnlockSchema,
   pageUpdateSchema,
+  type SiteCourse,
   type SitePage,
   type SiteStore,
   sitePageSchema,
@@ -85,6 +86,7 @@ export function pageRoutes(
     forms,
     siteGate,
     store,
+    course,
     viewer,
     terms,
   }: {
@@ -110,6 +112,19 @@ export function pageRoutes(
     ) => Promise<{
       slug: string;
       store: SiteStore;
+      path: string;
+      private: boolean;
+    } | null>;
+    // Courses (PRD 99): what a course address shows (the list, or a
+    // course's system page), or the course a lesson page is in. Null for
+    // any other address.
+    course?: (
+      path: string,
+      c: Context<AppEnv>,
+      pageSlug: string | null,
+    ) => Promise<{
+      slug: string;
+      course: SiteCourse;
       path: string;
       private: boolean;
     } | null>;
@@ -185,16 +200,23 @@ export function pageRoutes(
           // page, with what it shows. A draft only an admin sees is kept by
           // no one.
           const shop = address ? null : ((await store?.(path, c)) ?? null);
+          // A course's address, or a lesson's course (PRD 99): a draft
+          // course is a preview for staff, kept by no one.
+          const learn = shop
+            ? null
+            : ((await course?.(path, c, address?.slug ?? null)) ?? null);
+          const system = shop ?? (address ? null : learn);
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
-          const at = shop ? { slug: shop.slug, language: null } : address;
+          const at = system ? { slug: system.slug, language: null } : address;
           if (!at)
             throw new HTTPException(404, {
               message: "That page doesn't exist",
             });
           // A protected page's answer differs by visitor, so it's never
           // kept: not by the browser, not by anything between.
-          let gated = view.kind !== "live" || !!shop?.private;
+          let gated =
+            view.kind !== "live" || !!shop?.private || !!learn?.private;
           const [shown, info] = await Promise.all([
             pages.site(at.slug, {
               language: at.language,
@@ -208,7 +230,13 @@ export function pageRoutes(
           ]);
           const page = shop
             ? { ...shown, store: shop.store, path: shop.path }
-            : shown;
+            : learn
+              ? {
+                  ...shown,
+                  course: learn.course,
+                  ...(address ? {} : { path: learn.path }),
+                }
+              : shown;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
             // A translation links no terms yet: the terms are in the
@@ -230,7 +258,8 @@ export function pageRoutes(
                 ? "public, max-age=0, must-revalidate"
                 : "public, max-age=60",
           );
-          if (shop?.private) c.header("X-Robots-Tag", "noindex");
+          if (shop?.private || learn?.private)
+            c.header("X-Robots-Tag", "noindex");
           return c.json(
             {
               ...page,
