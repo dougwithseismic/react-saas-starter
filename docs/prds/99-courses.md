@@ -242,4 +242,33 @@ payment.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-01)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/courses.ts` (the course, outline, lesson and access
+  shapes, `opensCourse`, `courseAccessSentence`, progress, the agent tool shapes); the sample
+  course in `site-template/course.ts` and `course-copy.ts`, the Course and Course list pages in
+  `site-template/pages/courses.ts`; events in `analytics.ts`, audit actions in `audit.ts`.
+- **Database**: migration `0070_courses.sql`: `courses`, `course_modules`, `course_lessons`,
+  `course_enrolments`, `course_progress`.
+- **Server**: `apps/server/src/modules/courses/` (`service.ts`, `routes.ts`, `locks.ts` for
+  sealed lessons through PRD 94's page locks, `sources.ts` for the sitemap, llms and search);
+  agent tools in `modules/agent-tools/course-tools.ts`; the sample course in the template patch,
+  the site patch and `site-reset`.
+- **Web**: `apps/web/src/features/courses/` (the player, the sealed lesson, the offer, the
+  course blocks, Admin → Courses and the editor's Lesson section).
+- **Docs**: handbook page 40, with notes in 00, 23 and 32.
+
+Decisions made while building:
+
+- A lesson is any page at `courses/<course>/<lesson>`; there's no page kind column. The editor
+  shows Lesson settings by the address.
+- The sample lessons show their poster as an image: the Video block's clips come with part B.
+- `create_course` starts a course with one empty module, not from a whole outline; the agent
+  adds lessons one by one with `add_lesson`.
+- A course save changes only the fields it sends (the details have no defaults), so the Access
+  tab can't blank them.
+- The sample course's removal (`removeSampleCourse`) is ready for PRD 98's Remove sample content
+  action; until then an admin deletes it from its page, which also stops the site patch adding
+  it again.

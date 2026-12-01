@@ -2,6 +2,31 @@
 
 ## 2026-12-01
 
+### Teach courses on your site: lessons made in the editor, free previews and plan access (PRD 99, part A) · New
+- Admin → Courses holds your courses. Each has an outline of modules and lessons: rename them in
+  place, drag lessons into order, mark free previews and set each lesson's length. Add a lesson
+  and its page opens in the editor, with every block, so a lesson looks like the rest of your
+  site.
+- Choose who can take a course: anyone with an account, people who join your email list, or
+  members of the plans you pick. Details holds the summary, cover, teacher, outcomes, FAQ, what
+  to offer after the last lesson and how it looks in search.
+- `/courses` lists your courses, and each course has a page with its full syllabus, lengths,
+  free previews, teacher, what's included and FAQ. Every number comes from the course itself:
+  no invented ratings or student counts.
+- Lessons a visitor can't open never leave the server, not in the page, search or the llms
+  files. In their place the visitor sees the course's offer: enrol free, join the list, or the
+  plans that include it, and they come back to the same lesson after.
+- The player shows the syllabus beside the lesson on a computer, with ticks, progress and
+  previous and next (← and →, M to mark complete). On a phone a bottom bar holds previous, Mark
+  complete or Next, and the syllabus opens as a sheet. A video picks up where it was left, and
+  the course page says "Continue" with the lesson to go back to.
+- In the editor, a lesson's settings link back to its course and set the free preview and
+  length. Agents can read a course, draft one from an outline and add lessons as drafts.
+- New sites, and existing sites with no courses, get a sample course, "Zero to One Growth for
+  Challenger Brands": its first module is free and the rest is included with Pro. Delete it
+  from its page in Admin → Courses when you're ready.
+- Try it: open /courses, start the sample course, then open a lesson in module 2 signed out.
+
 ### Write answers, articles, store descriptions and glossary terms as they'll look, kept as Markdown (PRD 97) · New
 - An answer's full answer and its translations, an Article block's body, a product's or
   category's description and a glossary term's explanation now show headings, lists, links,
