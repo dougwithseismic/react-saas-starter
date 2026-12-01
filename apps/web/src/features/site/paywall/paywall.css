@@ -364,12 +364,51 @@
     line-height: 1.45;
     cursor: pointer;
   }
+  /*
+   * Drawn in the paywall's own colour: a native box follows the browser's
+   * colour scheme, and in dark mode an empty one reads as ticked on a light
+   * card.
+   */
   .site-paywall-email-consent input {
     flex: none;
+    display: grid;
+    place-content: center;
     width: 18px;
     height: 18px;
     margin: 1px 0 0;
-    accent-color: currentColor;
+    border: 1.5px solid currentColor;
+    border-radius: 4px;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
+  }
+  .site-paywall-email-consent input::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: currentColor;
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+    transform: scale(0);
+    transition: transform 120ms ease-out;
+  }
+  .site-paywall-email-consent input:checked::before {
+    transform: scale(1);
+  }
+  .site-paywall-email-consent input:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  .site-paywall-email-consent input:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  @media (forced-colors: active) {
+    .site-paywall-email-consent input {
+      appearance: auto;
+    }
+    .site-paywall-email-consent input::before {
+      content: none;
+    }
   }
   .site-paywall-email-submit {
     width: 100%;
@@ -400,6 +439,9 @@
    * facts, in the page's own type.
    */
   .site-lock-notes {
+    /* Above the paywall's fade, which covers the lines over the paywall. */
+    position: relative;
+    z-index: 1;
     display: grid;
     gap: 4px;
     max-width: 560px;
@@ -451,6 +493,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .site-paywall-email-consent input::before {
+      transition: none;
+    }
     .site-paywall-notice {
       animation: none;
     }
