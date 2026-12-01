@@ -18,6 +18,7 @@ import {
   formDetailSchema,
   formListSchema,
   formResultsSchema,
+  formScoresSchema,
   formSubmitResultSchema,
   okSchema,
   publicFormSchema,
@@ -107,6 +108,23 @@ export const resultsOptions = (id: string, days: number) =>
     queryKey: [...formsKey, id, "results", days],
     queryFn: ({ signal }) =>
       api(`${path(id)}/results?days=${days}`, formResultsSchema, signal),
+  });
+
+/**
+ * Its scored questions' scores (PRD 95), from every answer or only those
+ * sent from one overlay.
+ */
+export const scoresOptions = (id: string, days: number, overlay?: string) =>
+  queryOptions({
+    queryKey: [...formsKey, id, "scores", days, overlay ?? null],
+    queryFn: ({ signal }) =>
+      api(
+        `${path(id)}/scores?days=${days}${
+          overlay ? `&overlay=${encodeURIComponent(overlay)}` : ""
+        }`,
+        formScoresSchema,
+        signal,
+      ),
   });
 
 export const formsQueryKey = formsKey;

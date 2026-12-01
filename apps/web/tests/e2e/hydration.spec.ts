@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import {
   type Changelog,
+  countdownStart,
   headHtml,
   isStorePageSlug,
   lockedPageNode,
@@ -96,7 +97,11 @@ function embedsPage(): PublicPage {
   ) => {
     content[id] = {
       type: { resolvedName: name },
-      isCanvas: name !== "Text" && name !== "Image" && !name.endsWith("Embed"),
+      isCanvas:
+        name !== "Text" &&
+        name !== "Image" &&
+        name !== "Countdown" &&
+        !name.endsWith("Embed"),
       props,
       displayName: name,
       custom: {},
@@ -117,6 +122,29 @@ function embedsPage(): PublicPage {
     }
   }
   add("photo", "Image", { src: "/site/desk.webp", lightbox: true }, "hero");
+  // Countdowns (PRD 95): one ticking, one over, drawn by the browser's clock.
+  const countdown = {
+    zone: "Europe/London",
+    align: "center",
+    endedText: "Over",
+  };
+  add(
+    "countdown",
+    "Countdown",
+    {
+      ...countdown,
+      at: countdownStart(Date.now(), "Europe/London"),
+      style: "tiles",
+      ending: "text",
+    },
+    "hero",
+  );
+  add(
+    "countdown-over",
+    "Countdown",
+    { ...countdown, at: "2026-01-05T09:00", style: "line", ending: "text" },
+    "hero",
+  );
   return {
     slug: "embeds",
     title: "Embeds",

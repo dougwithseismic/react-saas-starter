@@ -1,0 +1,36 @@
+/*
+ * In place (PRD 95): the overlay's box in the page's flow, after the
+ * article or at the end, like a section. It arrives with the page and
+ * doesn't play in. On its own canvas (the editor, the gallery) it sits in
+ * the middle of the sketch, without the paywall's fade.
+ */
+@layer components {
+  .site-in-place {
+    position: relative;
+  }
+  .site-overlay-root[data-kind="inline"]:not([data-stage]) {
+    position: relative;
+    inset: auto;
+    z-index: 1;
+  }
+  :where([data-kind="inline"]:not([data-stage])) > .site-overlay-place {
+    position: relative;
+    inset: auto;
+    padding: 40px 24px;
+  }
+  :where([data-kind="inline"]) .site-overlay-box {
+    animation: none;
+  }
+  .site-overlay-root[data-kind="inline"][data-stage]::before {
+    content: none;
+  }
+  :where([data-kind="inline"][data-stage]) > .site-overlay-place {
+    align-items: center;
+    padding-bottom: 24px;
+  }
+  @container page (max-width: 809.98px) {
+    :where([data-kind="inline"]:not([data-stage])) > .site-overlay-place {
+      padding: 28px 16px;
+    }
+  }
+}

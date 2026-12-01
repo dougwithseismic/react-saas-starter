@@ -9,10 +9,12 @@
  */
 import {
   type FormDefinition,
+  formDestinationConfigSchema,
   type OverlaySettings,
   type OverlayStarter,
   overlayFolder,
   overlayStarterContent,
+  overlayStarterDestinations,
   overlayStarterForm,
   overlayStarterSettings,
 } from "@repo/contracts";
@@ -276,6 +278,23 @@ export async function applySampleOverlays(
         .onConflictDoNothing()
         .returning({ id: schema.forms.id })
     : [];
+  // Where their answers go, as the starter makes them: the newsletter's
+  // confirmation email, and the guide's download (to be chosen).
+  const steps = samples.flatMap((sample) =>
+    sample.form && insertedForms.some((form) => form.id === sample.form?.id)
+      ? overlayStarterDestinations(sample.starter).map((config, index) => ({
+          id: `${sample.form?.id}_step_${index + 1}`,
+          formId: sample.form?.id as string,
+          kind: config.kind,
+          config: formDestinationConfigSchema.parse(config),
+        }))
+      : [],
+  );
+  if (steps.length)
+    await db
+      .insert(schema.formDestinations)
+      .values(steps)
+      .onConflictDoNothing();
   const insertedPages = pages.length
     ? await db
         .insert(schema.pages)

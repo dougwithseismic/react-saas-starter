@@ -1,7 +1,8 @@
 /*
  * The Form block (PRD 73): a heading, a line of text and one of the forms
- * built in Admin → Forms, as a split band, a card, or plain for a narrow
- * place like an overlay (PRD 79, part C). Visitors get the
+ * built in Admin → Forms, as a split band, a card, plain for a narrow
+ * place like an overlay (PRD 79, part C), or a bar: its heading and a
+ * short form on one line, for a banner (PRD 95). Visitors get the
  * published version, with its designed Thank you, Error and Closed screens
  * (PRD 87, part A) and the blocks laid out between its fields (part B);
  * the editor shows the draft, with a note when it differs from what's
@@ -18,11 +19,12 @@ import { EText, Reveal, useEditing, useSite } from "../kit/editable";
 import { useFormScreen } from "../kit/form-screen";
 import { defineBlock, Kicker } from "../kit/ui";
 import { cx, PAD_Y, Section, WRAP } from "./pages/shared";
+import "./form-bar.css";
 
 export type FormBlockProps = {
   /** A form from Admin → Forms. */
   formId?: string;
-  layout?: "split" | "card" | "plain";
+  layout?: "split" | "card" | "plain" | "bar";
   tone?: "light" | "dark";
   kicker?: string;
   title?: string;
@@ -193,6 +195,21 @@ function FormView({
     <FormRenderer definition={formSample} tone={tone} mode="editing" />
   ) : null;
   const plain = layout === "plain";
+  // A bar (PRD 95): the heading as one line, then the form beside it.
+  if (layout === "bar")
+    return (
+      <Section style={{ background: "transparent" }}>
+        <div className="site-form-bar" data-tone={tone}>
+          <EText
+            path="title"
+            as="p"
+            className="t-body site-form-bar-title"
+            style={{ color: dark ? "#fff" : "var(--ink-2)" }}
+          />
+          <div className="site-form-bar-form">{form}</div>
+        </div>
+      </Section>
+    );
   const heading = (
     // Plain leaves room at the top right for an overlay's close button.
     <div className={cx("flex flex-col gap-4", plain && "pr-8")}>
@@ -266,6 +283,7 @@ export const Form = defineBlock(FormView, {
         ["split", "Split"],
         ["card", "Card"],
         ["plain", "Plain"],
+        ["bar", "Bar"],
       ],
     },
     {

@@ -46,6 +46,9 @@ export const basicBlockNames = [
 ] as const;
 // A section under test: SplitTest holds one SplitArm canvas per variant.
 export const experimentBlockNames = ["SplitTest", "SplitArm"] as const;
+// Overlay starters (PRD 95): a live countdown, and the spot on a page where
+// an in-place overlay shows (the server puts it there).
+export const starterBlockNames = ["Countdown", "InPlaceOverlay"] as const;
 export const pageComponentNames = [
   ...basicBlockNames,
   ...layoutBlockNames,
@@ -54,6 +57,7 @@ export const pageComponentNames = [
   // Members-only content (PRD 94): the Locked block, and the blocks only
   // a paywall offers.
   ...lockBlockNames,
+  ...starterBlockNames,
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
@@ -909,6 +913,9 @@ export const sitePageSchema = z.object({
   // tests' variants and audiences' content included, for its term links
   // and their cards. None on a translation.
   terms: z.array(linkTermSchema).optional(),
+  // In-place overlays (PRD 95), drawn where the server put their
+  // InPlaceOverlay nodes in the page.
+  inPlace: z.array(siteOverlaySchema).optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

@@ -19,7 +19,8 @@ The marketing site collects an audience without a third-party form tool:
 - **Enquiries.** The contact page and the home page's contact section post to the server. Each
   enquiry is stored and emailed to the owner.
 - **Gated downloads.** The `GatedDownload` block emails a link to a file. Ticking its optional
-  opt-in box also signs the address up, and opening the link confirms it.
+  opt-in box also signs the address up, and opening the link confirms it. A form's **Email a
+  download** step (PRD 95, see [Forms](forms)) sends the same email to whoever filled it in.
 
 Admin → Audience (`/admin/audience`) has three tabs, Subscribers, Enquiries and Downloads, with
 counts and 30-day sparklines, status and source filters, a side panel for each row, and CSV
@@ -91,7 +92,9 @@ list's current page.
 **Downloads** (`requestDownload`). An unknown slug is a 404 ("This download isn't available
 right now"). Otherwise a request row is stored and the `download` email sends the link and the
 download's `title`. With the opt-in box ticked, the address becomes `pending` with that consent
-line and opening the link confirms it.
+line and opening the link confirms it. `sendDownload` is the same send for a form's download
+step, after the form's own bot checks: it answers `sent`, `missing` (no download has the slug)
+or `unsent` (the email didn't go), and the step records that as sent, skipped or failed.
 
 **Spam.** Besides the honeypot and fill time, the three public forms share one rate limit per
 IP address: `publicPosts` (20) per `publicWindowMs` (10 minutes). Over it, the API answers 429

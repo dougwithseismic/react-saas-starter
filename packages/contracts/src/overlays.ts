@@ -13,6 +13,12 @@ import {
   overlayRuleLimits,
   overlayRuleOnPage,
 } from "./overlay-rules.js";
+import {
+  overlayPlaceholdersIn,
+  overlayUnlinkedButtons,
+  overlayUntimedCountdowns,
+} from "./overlay-starters/placeholders.js";
+import type { PageContent } from "./pages.js";
 import { notFoundSlug, pagePath, sitePartSlugs } from "./site.js";
 
 /*
@@ -130,6 +136,10 @@ export const overlayKinds = [
   "banner",
   "fullscreen",
   "corner",
+  // In place (PRD 95): part of the pages it's set for, after the article
+  // or at the end, drawn by the server like any section. Pages decide
+  // where it shows, so it has no triggers of its own.
+  "inline",
   // Members-only content (PRD 94): what a lock shows a visitor without
   // access. Locks decide when it shows, so it has no triggers of its own.
   "paywall",
@@ -141,6 +151,7 @@ export const overlayKindLabels: Record<OverlayKind, string> = {
   banner: "Banner",
   fullscreen: "Full screen",
   corner: "Corner",
+  inline: "In place",
   paywall: "Paywall",
 };
 /**
@@ -156,6 +167,7 @@ export const overlayKindTraits = {
   banner: { popup: true, backdrop: false },
   fullscreen: { popup: true, backdrop: true },
   corner: { popup: true, backdrop: false },
+  inline: { popup: false, backdrop: false },
   paywall: { popup: false, backdrop: true },
 } as const satisfies Record<OverlayKind, { popup: boolean; backdrop: boolean }>;
 type PopupKind = {
@@ -170,6 +182,19 @@ export const isPopupKind = (
 /** The kinds that open by themselves or from a link. */
 export const popupKinds = overlayKinds.filter(isPopupKind);
 
+/**
+ * Where an in-place overlay sits on its pages: after the article (the
+ * page's Article or post, else its end), or at the end of the page.
+ */
+export const overlayInPlaceSpots = ["article", "end"] as const;
+export type OverlayInPlaceSpot = (typeof overlayInPlaceSpots)[number];
+export const overlayInPlaceSpotLabels: Record<OverlayInPlaceSpot, string> = {
+  article: "After the article",
+  end: "At the end of the page",
+};
+/** In-place overlays one page shows, at most. */
+export const overlayInPlacePerPage = 3;
+
 /** Where each kind can sit; the first is its default. */
 export const overlayPositions = {
   modal: ["center", "top", "bottom"],
@@ -177,6 +202,7 @@ export const overlayPositions = {
   banner: ["bottom", "top"],
   fullscreen: ["center"],
   corner: ["bottom-right", "bottom-left", "top-right", "top-left"],
+  inline: ["center"],
   paywall: ["center"],
 } as const satisfies Record<OverlayKind, readonly string[]>;
 const positions = [
@@ -227,6 +253,7 @@ export const overlayPhoneOptions = {
   banner: ["same", "hidden"],
   fullscreen: ["same", "hidden"],
   corner: ["same", "sheet", "hidden"],
+  inline: ["same"],
   paywall: ["same"],
 } as const satisfies Record<OverlayKind, readonly OverlayPhoneMode[]>;
 
@@ -576,6 +603,10 @@ export const overlaySettingsSchema = z
         fade: z.boolean().default(true),
       })
       .default({ display: "inline", fade: true }),
+    // In place (PRD 95): where on its pages it sits.
+    inPlace: z
+      .object({ at: z.enum(overlayInPlaceSpots).default("article") })
+      .default({ at: "article" }),
   })
   .superRefine((settings, ctx) => {
     if (
@@ -615,6 +646,20 @@ export const overlaySettingsSchema = z
         message: outside
           ? "Keep the close button, or both Escape and a click outside, so visitors can always close it"
           : "Keep the close button, so visitors can always close it",
+      });
+    // In place, the server draws it into the page for everyone there: only
+    // which pages can decide.
+    if (
+      settings.kind === "inline" &&
+      overlayConditionsOf(settings.audience).some(
+        (condition) => condition.type !== "page",
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["audience"],
+        message:
+          "In place, it's part of the page for everyone who opens it: choose pages only",
       });
     if (settings.pages.show === "only" && settings.pages.include.length === 0)
       ctx.addIssue({
@@ -660,6 +705,15 @@ export const overlayCloseCanSitOutside = (kind: OverlayKind) =>
  */
 export function overlayBehaviour(settings: OverlaySettings, phone: boolean) {
   const { kind } = settings;
+  // In place (PRD 95): in the page's flow, a region like any section.
+  if (kind === "inline")
+    return {
+      layout: "inline",
+      dialog: false,
+      backdrop: false,
+      hidden: false,
+      outside: false,
+    } as const;
   // A paywall (PRD 94) is in the page's flow, or an aria-modal dialog over
   // it that nothing closes.
   if (kind === "paywall") {
@@ -718,6 +772,16 @@ export function defaultOverlaySettings(kind: OverlayKind): OverlaySettings {
     return { ...settings, width: 360, closeOnBackdrop: false };
   if (kind === "banner" || kind === "fullscreen")
     return { ...settings, closeOnBackdrop: false };
+  if (kind === "inline")
+    return {
+      ...settings,
+      width: 720,
+      closeButton: false,
+      closeOnEscape: false,
+      closeOnBackdrop: false,
+      entrance: { ...settings.entrance, type: "none" },
+      frequency: { ...settings.frequency, cap: "always", stopWhen: "never" },
+    };
   if (kind === "paywall")
     return {
       ...settings,
@@ -788,6 +852,99 @@ export function overlaySettingsOf(content: unknown): OverlaySettings | null {
   if (root?.props?.overlay === undefined) return null;
   const parsed = overlaySettingsSchema.safeParse(root.props.overlay);
   return parsed.success ? parsed.data : null;
+}
+
+/* In place (PRD 95) ---------------------------------------------------- */
+
+/** The block an in-place overlay stands in on a page; the server adds it. */
+export const inPlaceBlockName = "InPlaceOverlay";
+/** Its node's id on the page. */
+export const inPlaceNodeId = (overlayId: string) => `in-place-${overlayId}`;
+// The blocks that hold a page's article: it sits after the section with one.
+// A post's article is laid out from primitives, as a Stack drawn as an
+// <article> (presets/post-article.ts), so that counts too.
+const articleBlocks = new Set(["Article", "PostArticle", "CustomerStory"]);
+
+type PlaceNode = {
+  type?: { resolvedName?: string };
+  props?: { tag?: unknown };
+  nodes?: string[];
+  linkedNodes?: Record<string, string>;
+  [key: string]: unknown;
+};
+
+/**
+ * A page's content with each in-place overlay's node where it sits: after
+ * the top-level section holding the page's article (or at the end, when
+ * there's none), or at the end of the page. Overlays keep their order.
+ * The server places them: an In place node saved in the page itself (an
+ * agent can write one) is left out, so none is drawn twice.
+ */
+export function withInPlaceOverlays<T>(
+  content: T,
+  placed: readonly { id: string; at: OverlayInPlaceSpot }[],
+): T {
+  const given = content as unknown as Record<string, PlaceNode>;
+  if (!placed.length || !Array.isArray(given?.ROOT?.nodes)) return content;
+  const saved = new Set(
+    Object.keys(given).filter(
+      (id) => given[id]?.type?.resolvedName === inPlaceBlockName,
+    ),
+  );
+  const tree = saved.size
+    ? Object.fromEntries(
+        Object.entries(given)
+          .filter(([id]) => !saved.has(id))
+          .map(([id, node]) => [
+            id,
+            node.nodes?.some((child) => saved.has(child))
+              ? {
+                  ...node,
+                  nodes: node.nodes.filter((child) => !saved.has(child)),
+                }
+              : node,
+          ]),
+      )
+    : given;
+  const root = tree.ROOT;
+  if (!root || !Array.isArray(root.nodes)) return content;
+  const holdsArticle = (id: string, depth = 0): boolean => {
+    const node = tree[id];
+    if (!node || depth > 40) return false;
+    if (articleBlocks.has(node.type?.resolvedName ?? "")) return true;
+    if (node.props?.tag === "article") return true;
+    return [
+      ...(node.nodes ?? []),
+      ...Object.values(node.linkedNodes ?? {}),
+    ].some((child) => holdsArticle(child, depth + 1));
+  };
+  const articleAt = root.nodes.findIndex((id) => holdsArticle(id));
+  const after = new Map<number, string[]>();
+  const out: Record<string, unknown> = { ...tree };
+  for (const { id, at } of placed) {
+    const node = inPlaceNodeId(id);
+    if (out[node]) continue;
+    const index =
+      at === "article" && articleAt >= 0 ? articleAt : root.nodes.length - 1;
+    after.set(index, [...(after.get(index) ?? []), node]);
+    out[node] = {
+      type: { resolvedName: inPlaceBlockName },
+      isCanvas: false,
+      props: { overlay: id },
+      displayName: "In place",
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent: "ROOT",
+    };
+  }
+  const nodes = [...(after.get(-1) ?? [])];
+  root.nodes.forEach((id, index) => {
+    nodes.push(id, ...(after.get(index) ?? []));
+  });
+  out.ROOT = { ...root, nodes };
+  return out as T;
 }
 
 /** The pages and folders an overlay's settings name. */
@@ -1020,6 +1177,8 @@ export const overlayShowTriggers = [
   "preview",
   // Its teaser, clicked (PRD 88, part C).
   "teaser",
+  // In place on the page, scrolled into view (PRD 95).
+  "place",
 ] as const;
 export type OverlayShowTrigger = (typeof overlayShowTriggers)[number];
 /**
@@ -1047,6 +1206,9 @@ export function scrolledPercent(
 
 /** A short line saying what shows an overlay, for lists. */
 export function overlayTriggerSummary(settings: OverlaySettings) {
+  if (settings.kind === "inline")
+    return overlayInPlaceSpotLabels[settings.inPlace.at];
+  if (settings.kind === "paywall") return "Where a lock asks for it";
   const { triggers } = settings;
   const parts: string[] = [];
   if (overlayOpensOnLoad(settings)) parts.push("On load");
@@ -1074,13 +1236,21 @@ export function overlayTriggerSummary(settings: OverlaySettings) {
  * What an overlay is for: the gallery's starters by it, and Admin →
  * Overlays' list by what one asks of visitors (PRD 88, part C).
  */
-export const overlayGoals = ["list", "announce", "convert", "ask"] as const;
+export const overlayGoals = [
+  "list",
+  "announce",
+  "convert",
+  "ask",
+  // Refer a friend, follow along (PRD 95): the gallery's only.
+  "engage",
+] as const;
 export type OverlayGoal = (typeof overlayGoals)[number];
 export const overlayGoalLabels: Record<OverlayGoal, string> = {
   list: "Grow your list",
   announce: "Announce",
   convert: "Convert",
   ask: "Ask",
+  engage: "Engage",
 };
 
 const tally = z.number().int().nonnegative();
@@ -1351,6 +1521,7 @@ export const overlayTriggerLabels: Record<OverlayShowTrigger, string> = {
   country: "Country (before rules)",
   preview: "Preview",
   teaser: "Its teaser",
+  place: "In place on the page",
 };
 
 const split = z.object({
@@ -1517,28 +1688,66 @@ export const overlayListSchema = z.object({
 });
 export type OverlayList = z.infer<typeof overlayListSchema>;
 
-/** The gallery's starters (overlay-starters.ts has their layers and copy). */
+/**
+ * The gallery's starters, in its order: by goal, then the blanks
+ * (overlay-starters.ts and its folder have their layers and copy).
+ */
 export const overlayStarters = [
+  // Grow your list
   "newsletter",
   "lead-magnet",
   "discount",
-  "launch",
-  "top-bar",
-  "bottom-bar",
-  "exit-offer",
-  "book-demo",
-  "pricing-nudge",
+  "content-upgrade",
+  "before-you-go",
+  "waitlist",
+  "webinar",
+  "two-step",
+  "sticky-signup",
+  // Ask your visitors
+  "nps",
+  "heard-about",
   "feedback",
   "what-brings-you",
+  "csat",
+  "page-helpful",
+  "what-stopped-you",
+  "pricing-clarity",
+  "describes-you",
+  "build-next",
+  "pmf",
+  // Convert
+  "book-demo",
+  "pricing-nudge",
+  "exit-offer",
+  "bottom-bar",
+  "start-free",
+  "switching",
+  "talk-to-human",
+  "limited-offer",
+  "pick-up",
   "paywall-keep-reading",
   "paywall-members",
   "paywall-upgrade",
   "paywall-free-account",
+  // Announce
+  "launch",
+  "top-bar",
+  "new-feature",
+  "event-countdown-bar",
+  "maintenance",
+  "holiday-hours",
+  "hiring",
+  "launch-day",
+  // Engage
+  "refer-friend",
+  "follow-along",
+  // Start blank
   "blank-modal",
   "blank-drawer",
   "blank-banner",
   "blank-fullscreen",
   "blank-corner",
+  "blank-inline",
 ] as const;
 export type OverlayStarter = (typeof overlayStarters)[number];
 export const overlayCreateSchema = z.strictObject(
@@ -1585,6 +1794,9 @@ export const overlayChecksSchema = z.object({
       id: z.string(),
       name: z.string(),
       status: z.enum(["draft", "live", "closed", "missing"]),
+      // It emails a download that isn't chosen yet (PRD 95): it can't go
+      // live until it is.
+      unchosenDownload: z.boolean().optional(),
     }),
   ),
   // Whether the site reads a country header (Site settings → Countries):
@@ -1620,7 +1832,10 @@ export type OverlayProblem = {
     | "form-closed"
     | "form-missing"
     | "banner-tall"
-    | "country-unknown";
+    | "country-unknown"
+    | "placeholder"
+    | "link-missing"
+    | "countdown-unset";
   message: string;
   /** Where in the Overlay tab it's fixed, when it's a setting. */
   section: OverlaySection | null;
@@ -1645,7 +1860,9 @@ export function formPublishProblems(
         code: "form-draft",
         section: null,
         formId: form.id,
-        message: `The form “${form.name}” is a draft, so it can't take answers yet.`,
+        message: form.unchosenDownload
+          ? `The form “${form.name}” is a draft, and emails a download that isn't chosen yet. Choose it in the form's Connect tab, then it can go live.`
+          : `The form “${form.name}” is a draft, so it can't take answers yet.`,
       });
     else if (form.status === "closed" && closed)
       problems.push({
@@ -1673,21 +1890,67 @@ export const overlayMeasuresOnPhone = (settings: OverlaySettings) =>
   settings.kind === "banner" && settings.phone !== "hidden";
 
 /**
+ * What a starter left for the admin to fill in (PRD 95): words in braces
+ * like {code}, which visitors would read as they are; buttons with no
+ * link, which go nowhere; and a countdown with no time, which shows
+ * nothing (and never stops the overlay).
+ */
+function fillInProblems(content: PageContent | undefined, paywall: boolean) {
+  if (!content) return [];
+  const problems: OverlayProblem[] = [];
+  const words = overlayPlaceholdersIn(content, { paywall });
+  if (words.length)
+    problems.push({
+      code: "placeholder",
+      section: null,
+      message: `Its words still say ${and(words)}. Fill ${words.length === 1 ? "it" : "them"} in, or visitors read ${words.length === 1 ? "it" : "them"} as written.`,
+    });
+  const buttons = overlayUnlinkedButtons(content);
+  if (buttons.length)
+    problems.push({
+      code: "link-missing",
+      section: null,
+      message: `${and(buttons.map((label) => `“${label}”`))} ${buttons.length === 1 ? "has" : "have"} no link yet: add ${buttons.length === 1 ? "one" : "them"} in the button's settings, or a click goes nowhere.`,
+    });
+  const countdowns = overlayUntimedCountdowns(content);
+  if (countdowns)
+    problems.push({
+      code: "countdown-unset",
+      section: null,
+      message: `${countdowns === 1 ? "Its countdown has" : `${countdowns} countdowns have`} no time to count to yet: pick one in the countdown's settings, or it shows nothing.`,
+    });
+  return problems;
+}
+
+/**
  * What to check before an overlay goes live. They're warnings: settings
  * that can't work (no way to close it) are refused when saved instead.
  * `bannerHeight` is a banner's height on a phone, measured off screen at
- * a phone's width.
+ * a phone's width; `content` is its draft's layers, for words in braces
+ * still to fill in.
  */
 export function overlayPublishProblems(
   settings: OverlaySettings,
   checks: OverlayChecks,
   bannerHeight?: number | null,
+  content?: PageContent,
 ): OverlayProblem[] {
   const problems: OverlayProblem[] = [];
   // A paywall shows where a lock asks for it, not by triggers or links.
-  if (!isPopupKind(settings.kind))
-    return formPublishProblems(checks.forms, { closed: true });
-  if (!overlayHasAutoTrigger(settings) && !checks.linked)
+  if (settings.kind === "paywall")
+    return [
+      ...fillInProblems(content, true),
+      ...formPublishProblems(checks.forms, { closed: true }),
+    ];
+  problems.push(...fillInProblems(content, false));
+  // In place, its pages show it, not a trigger or a link. Its rule takes
+  // page conditions only and it's no banner, so the country and phone
+  // checks below can't fire for it either.
+  if (
+    settings.kind !== "inline" &&
+    !overlayHasAutoTrigger(settings) &&
+    !checks.linked
+  )
     problems.push({
       code: "unreachable",
       section: "opens",
@@ -1735,6 +1998,8 @@ const and = (parts: string[], word = "and") =>
 
 /** "A modal in the centre, a bottom sheet on phones". */
 export function overlayDesignSummary(settings: OverlaySettings) {
+  if (settings.kind === "inline")
+    return `In place, ${overlayInPlaceSpotLabels[settings.inPlace.at].toLowerCase()}`;
   if (settings.kind === "paywall")
     return settings.paywall.display === "page"
       ? "A paywall over the page, which faded behind it"
@@ -1761,6 +2026,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** "Opens when someone heads to leave, or after 8 seconds". */
 export function overlayOpensSummary(settings: OverlaySettings) {
+  if (settings.kind === "inline")
+    return "Part of the page, for everyone on the pages it's set to show on";
   if (!isPopupKind(settings.kind))
     return "Shows where a lock asks for it, to visitors without access";
   const { triggers } = settings;

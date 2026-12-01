@@ -15,6 +15,7 @@ import {
   type OverlayAfterSubmit,
   type OverlayCap,
   type OverlayEntrance,
+  type OverlayInPlaceSpot,
   type OverlayKind,
   type OverlayPhoneMode,
   type OverlayPosition,
@@ -31,6 +32,8 @@ import {
   overlayEntrances,
   overlayHasBackdrop,
   overlayHref,
+  overlayInPlaceSpotLabels,
+  overlayInPlaceSpots,
   overlayKindLabels,
   overlayLimits,
   overlayName,
@@ -191,6 +194,7 @@ function KindPicture({ kind }: { kind: OverlayKind }) {
     banner: { x: 2, y: 21, width: 36, height: 5 },
     fullscreen: { x: 2, y: 2, width: 36, height: 24 },
     corner: { x: 25, y: 16, width: 13, height: 10 },
+    inline: { x: 6, y: 10, width: 28, height: 8 },
     paywall: { x: 6, y: 12, width: 28, height: 14 },
   }[kind];
   return (
@@ -507,6 +511,109 @@ export function OverlayTab({ page }: { page: Page }) {
       Not saved yet: {issues[0]?.message}
     </p>
   );
+  const afterPart = (
+    <Part {...part("after")}>
+      <Rows readOnly={readOnly}>
+        <Pick<OverlayAfterSubmit>
+          label="Once sent"
+          value={draft.afterSubmit}
+          options={[
+            ["success", "Thank you inside"],
+            // In place, there's nothing to close.
+            ...(kind === "inline"
+              ? []
+              : [["close", "Thank you, then close"] as const]),
+            ["redirect", "Go to a page"],
+          ]}
+          onChange={(afterSubmit) => set("afterSubmit", afterSubmit)}
+        />
+        {draft.afterSubmit === "close" && (
+          <>
+            <NumberField
+              label="Close after"
+              unit="sec"
+              value={draft.closeAfter}
+              onCommit={(closeAfter) => set("closeAfter", closeAfter)}
+            />
+            <Problem>{at("closeAfter")}</Problem>
+          </>
+        )}
+        {draft.afterSubmit === "redirect" && (
+          <>
+            <PropertyRow label="Page">
+              <PagePicker
+                options={pageOptions}
+                label={(option) => option}
+                onPick={(redirectTo) => set("redirectTo", redirectTo)}
+                trigger={
+                  <Button
+                    variant="secondary"
+                    className="w-full min-w-0 justify-between px-2"
+                    aria-label="Page to go to"
+                  >
+                    <span className="truncate">
+                      {draft.redirectTo ?? "Choose a page"}
+                    </span>
+                    <ChevronDown className="size-2!" />
+                  </Button>
+                }
+              />
+            </PropertyRow>
+            <Problem>{at("redirectTo")}</Problem>
+          </>
+        )}
+        <Note>
+          For a Form block inside it. Its answers are marked with this overlay.
+        </Note>
+      </Rows>
+    </Part>
+  );
+  // In place (PRD 95): part of its pages, so where it sits, which pages,
+  // and what its form does once sent.
+  if (kind === "inline")
+    return (
+      <div>
+        {notSaved}
+        <Part {...part("design")}>
+          <Rows readOnly={readOnly}>
+            <Pick<OverlayInPlaceSpot>
+              label="Sits"
+              value={draft.inPlace.at}
+              options={overlayInPlaceSpots.map((spot) => [
+                spot,
+                overlayInPlaceSpotLabels[spot],
+              ])}
+              onChange={(spot) => set("inPlace", { at: spot })}
+            />
+            <NumberField
+              label="Width"
+              unit="px"
+              value={draft.width}
+              onCommit={(width) => set("width", width)}
+            />
+            <Problem>{at("width")}</Problem>
+          </Rows>
+          <Note>
+            Part of the page, in the server's HTML, so nothing jumps: it doesn't
+            open, close or play in. After the article means after the page's
+            Article or post; a page without one shows it at the end.
+          </Note>
+        </Part>
+        <Part {...part("who")}>
+          <Rows readOnly={readOnly}>
+            <RuleBuilder
+              audience={draft.audience}
+              onChange={(audience) => set("audience", audience)}
+              issues={issues}
+              lists={lists}
+              timeZone={timeZone}
+              pagesOnly
+            />
+          </Rows>
+        </Part>
+        {afterPart}
+      </div>
+    );
   // A paywall (PRD 94) shows where a lock asks for it: its design is all.
   if (!isPopupKind(kind))
     return (
@@ -966,59 +1073,7 @@ export function OverlayTab({ page }: { page: Page }) {
           Priority and quiet time across overlays are set in Admin → Overlays.
         </Note>
       </Part>
-      <Part {...part("after")}>
-        <Rows readOnly={readOnly}>
-          <Pick<OverlayAfterSubmit>
-            label="Once sent"
-            value={draft.afterSubmit}
-            options={[
-              ["success", "Thank you inside"],
-              ["close", "Thank you, then close"],
-              ["redirect", "Go to a page"],
-            ]}
-            onChange={(afterSubmit) => set("afterSubmit", afterSubmit)}
-          />
-          {draft.afterSubmit === "close" && (
-            <>
-              <NumberField
-                label="Close after"
-                unit="sec"
-                value={draft.closeAfter}
-                onCommit={(closeAfter) => set("closeAfter", closeAfter)}
-              />
-              <Problem>{at("closeAfter")}</Problem>
-            </>
-          )}
-          {draft.afterSubmit === "redirect" && (
-            <>
-              <PropertyRow label="Page">
-                <PagePicker
-                  options={pageOptions}
-                  label={(option) => option}
-                  onPick={(redirectTo) => set("redirectTo", redirectTo)}
-                  trigger={
-                    <Button
-                      variant="secondary"
-                      className="w-full min-w-0 justify-between px-2"
-                      aria-label="Page to go to"
-                    >
-                      <span className="truncate">
-                        {draft.redirectTo ?? "Choose a page"}
-                      </span>
-                      <ChevronDown className="size-2!" />
-                    </Button>
-                  }
-                />
-              </PropertyRow>
-              <Problem>{at("redirectTo")}</Problem>
-            </>
-          )}
-          <Note>
-            For a Form block inside it. Its answers are marked with this
-            overlay.
-          </Note>
-        </Rows>
-      </Part>
+      {afterPart}
       <Part {...part("teaser")}>
         <Rows readOnly={readOnly}>
           <Toggle

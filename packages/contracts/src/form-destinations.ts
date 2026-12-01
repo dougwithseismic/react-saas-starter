@@ -20,6 +20,7 @@ export const formDestinationKinds = [
   "slack",
   "reply",
   "newsletter",
+  "download",
 ] as const;
 export type FormDestinationKind = (typeof formDestinationKinds)[number];
 
@@ -45,6 +46,11 @@ export const formDestinationInfo: Record<
     label: "Add to the newsletter",
     description:
       "People who tick your consent box get the double opt-in email.",
+  },
+  download: {
+    label: "Email a download",
+    description:
+      "Whoever filled it in gets the link to a file from Admin → Audience → Downloads.",
   },
 };
 
@@ -94,6 +100,12 @@ export const newsletterDestinationSchema = z.object({
   // The checkbox that says they agreed to email.
   field: formFieldKeySchema,
 });
+export const downloadDestinationSchema = z.object({
+  kind: z.literal("download"),
+  // A download's slug (Admin → Audience → Downloads). Empty until one is
+  // chosen: a starter's (PRD 95), which can't go live until it is.
+  slug: z.string().trim().max(80),
+});
 
 export const formDestinationConfigSchema = z
   .discriminatedUnion("kind", [
@@ -101,6 +113,7 @@ export const formDestinationConfigSchema = z
     slackDestinationSchema,
     replyDestinationSchema,
     newsletterDestinationSchema,
+    downloadDestinationSchema,
   ])
   .superRefine((config, ctx) => {
     if (config.kind === "email" && !config.admins && !config.to.length)
@@ -150,6 +163,7 @@ const savedConfigSchema = z.discriminatedUnion("kind", [
   }),
   replyDestinationSchema,
   newsletterDestinationSchema,
+  downloadDestinationSchema,
 ]);
 
 export const formDestinationSchema = z.object({
@@ -175,6 +189,7 @@ export const formConnectSchema = z.object({
     email: z.boolean(),
     reply: z.boolean(),
     newsletter: z.boolean(),
+    download: z.boolean(),
     alertsChannel: z.boolean(),
   }),
 });
@@ -266,5 +281,9 @@ export function formDestinationLabel(config: FormDestination["config"]) {
       return "Reply to the sender";
     case "newsletter":
       return "Add to the newsletter";
+    case "download":
+      return config.slug
+        ? `Email the download “${config.slug}”`
+        : "Email a download";
   }
 }

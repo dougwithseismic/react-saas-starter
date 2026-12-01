@@ -15,6 +15,7 @@ import type { ReactElement } from "react";
 import { SplitTest } from "../experiments/split-test";
 import { templateProps } from "../site/registry";
 import { storeBlockNames } from "../store/blocks";
+import { countdownSpec } from "./countdown-block";
 import { itemSpec } from "./items";
 import { lockedSpec, paywallBlockSpecs } from "./locked-block";
 import { resolver } from "./panels";
@@ -182,6 +183,8 @@ export const insertables: Record<string, () => ReactElement> = {
     ]),
   ),
   SplitTest: () => <SplitTest />,
+  // A live countdown (PRD 95), a week ahead to start with.
+  Countdown: () => specElement(countdownSpec(), resolver),
   // Members-only content (PRD 94): Locked on pages, the rest in a paywall.
   Locked: () => specElement(lockedSpec(), resolver),
   ...Object.fromEntries(
@@ -227,7 +230,7 @@ export function imageElement(
 export const insertGroups: [string, string[]][] = [
   ["Layout", ["Section", "Stack", "Row", "Grid", "Spacer", "Divider"]],
   ["Basic", ["Heading", "Text", "Button", "Image", "Icon"]],
-  ["Interactive", ["Tabs", "Accordion", "Slideshow"]],
+  ["Interactive", ["Tabs", "Accordion", "Slideshow", "Countdown"]],
   ["Embeds", ["VideoEmbed", "MapEmbed", "HtmlEmbed"]],
   [
     "Sections",

@@ -31,6 +31,7 @@ import { LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { EmptyRow, Tile } from "../admin/list";
+import { ShowsLabel, showsLabel } from "../admin/shows-label";
 import { formatMoney } from "../billing/copy";
 import { count, percent, shortDay } from "../experiments/queries";
 import { paywallResultsOptions } from "./queries";
@@ -75,7 +76,11 @@ function Tiles({ data }: { data: PaywallResults }) {
   const { totals } = data;
   return (
     <div className="grid grid-cols-5 gap-2.5 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1">
-      <Tile label="Shows" value={count(totals.shows)} hint="Times it showed">
+      <Tile
+        label={<ShowsLabel />}
+        value={count(totals.shows)}
+        hint="Times it showed"
+      >
         <Sparkline
           label="Shows each day"
           values={data.daily.map((day) => day.shows)}
@@ -130,7 +135,7 @@ function Tiles({ data }: { data: PaywallResults }) {
 function Daily({ data }: { data: PaywallResults }) {
   const series = (
     [
-      ["shows", "Shows"],
+      ["shows", showsLabel],
       ["clicks", "Clicks"],
       ["conversions", "Subscriptions"],
     ] as const
@@ -177,7 +182,11 @@ function SplitTable({
       <TableHeader>
         <TableRow>
           <TableHead>{heading}</TableHead>
-          {shows && <TableHead className="text-right">Shows</TableHead>}
+          {shows && (
+            <TableHead className="text-right">
+              <ShowsLabel short />
+            </TableHead>
+          )}
           <TableHead className="text-right">Clicks</TableHead>
           <TableHead className="text-right">Subscriptions</TableHead>
           {shows && <TableHead className="text-right">Rate</TableHead>}

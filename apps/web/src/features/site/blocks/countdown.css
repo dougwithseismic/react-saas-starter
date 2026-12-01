@@ -1,0 +1,82 @@
+/*
+ * The Countdown block (PRD 95): tiles of a number over its unit, or one
+ * line of "02d 04h 13m 05s". Everything takes the colour of what it's in,
+ * so it reads on light and dark overlays; numbers keep one width, so
+ * nothing shifts as they tick or once the dashes give way.
+ */
+@layer components {
+  .site-countdown {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    align-self: stretch;
+    text-align: center;
+  }
+  .site-countdown[data-align="left"] {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .site-countdown-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .site-countdown[data-align="center"] .site-countdown-tiles {
+    justify-content: center;
+  }
+  .site-countdown-tile {
+    display: flex;
+    min-width: 64px;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    border-radius: 12px;
+    padding: 10px 8px 8px;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .site-countdown-value {
+    display: inline-block;
+    min-width: 2ch;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-align: center;
+  }
+  .site-countdown-tile .site-countdown-value {
+    margin: 0;
+  }
+  .site-countdown-unit {
+    opacity: 0.66;
+  }
+  .site-countdown-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5ch;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .site-countdown[data-align="center"] .site-countdown-line {
+    justify-content: center;
+  }
+  .site-countdown-short {
+    opacity: 0.66;
+  }
+  .site-countdown-ended {
+    margin: 0;
+  }
+  .site-countdown-empty {
+    margin: 0;
+    border: 1px dashed color-mix(in srgb, currentColor 30%, transparent);
+    border-radius: 8px;
+    padding: 10px 12px;
+    opacity: 0.75;
+  }
+  @media (max-width: 480px) {
+    .site-countdown-tile {
+      min-width: 56px;
+      padding: 8px 6px 6px;
+    }
+  }
+}

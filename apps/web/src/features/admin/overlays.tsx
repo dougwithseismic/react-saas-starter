@@ -85,6 +85,7 @@ import {
 import { OverlayPreview } from "./overlay-preview";
 import { overlayRulesOptions, overlaysOptions, pageOptions } from "./queries";
 import type { OverlayListSearch } from "./search";
+import { ShowsWhy } from "./shows-label";
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
@@ -384,18 +385,23 @@ function WeekStats({ overlay }: { overlay: OverlaySummary }) {
   const { shows, conversions } = overlay.week;
   if (!shows)
     return (
-      <span className="text-(--fr-text-muted)">
+      <span className="inline-flex items-center gap-1 text-(--fr-text-muted)">
         No shows in the last 7 days
+        <ShowsWhy />
       </span>
     );
   return (
-    <span className="text-muted-foreground tabular-nums">
-      <span className="font-[550] text-foreground">{count(shows)}</span>{" "}
-      {shows === 1 ? "show" : "shows"} ·{" "}
-      <span className="font-[550] text-foreground">
-        {percent(overlayRate(shows, conversions))}
-      </span>{" "}
-      acted · last 7 days
+    <span className="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
+      <span>
+        <span className="font-[550] text-foreground">{count(shows)}</span>{" "}
+        {shows === 1 ? "show" : "shows"} ·{" "}
+        <span className="font-[550] text-foreground">
+          {percent(overlayRate(shows, conversions))}
+        </span>{" "}
+        acted · last 7 days
+        <span className="sr-only">, visitors who allowed analytics</span>
+      </span>
+      <ShowsWhy />
     </span>
   );
 }
@@ -506,9 +512,11 @@ function OverlayCard({
               <>
                 <li className="truncate text-muted-foreground">
                   {status === "paused"
-                    ? settings.pausedLinks === "open"
-                      ? "Paused: opens only from its link"
-                      : "Paused: nothing opens it"
+                    ? settings.kind === "inline"
+                      ? "Paused: off its pages"
+                      : settings.pausedLinks === "open"
+                        ? "Paused: opens only from its link"
+                        : "Paused: nothing opens it"
                     : overlayOpensSummary(settings)}
                 </li>
                 <li className="truncate text-muted-foreground">

@@ -15,6 +15,7 @@ import {
   type FormStep,
   formFieldKey,
   formFieldKeySchema,
+  formFieldScore,
   formFields,
   formFieldTypeInfo,
   formFileHint,
@@ -22,10 +23,17 @@ import {
   formFileKinds,
   formFileRules,
   formLimits,
+  formOtherLabel,
+  formOtherValue,
+  formRatingStyleLabels,
+  formRatingStyles,
   formRuleOpLabels,
   formRuleOps,
   formRuleOpTakesValue,
+  formScoreOptions,
+  formScoreTypeLabels,
   isContentField,
+  ratingStyle,
   slugFrom,
 } from "@repo/contracts";
 import {
@@ -538,6 +546,11 @@ function RuleEditor({
                                 {option.label || option.value}
                               </SelectItem>
                             ))}
+                            {field.other && (
+                              <SelectItem value={formOtherValue}>
+                                {formOtherLabel(field)}
+                              </SelectItem>
+                            )}
                           </SelectContent>
                         </Select>
                       ) : (
@@ -613,6 +626,65 @@ function ProblemNote({ problems }: { problems: Problem[] }) {
         </span>
       ))}
     </div>
+  );
+}
+
+const scoreHints = {
+  nps: "Results show its NPS: promoters (9–10) minus detractors (0–6).",
+  csat: "Results show the share who chose 4 or 5, and the average.",
+  pmf: 'Results show the share who chose the "very disappointed" option.',
+  thumbs: "Results show the share of thumbs up, page by page.",
+  choices: "Results show how often each option was picked.",
+} as const;
+
+/** What its answers add up to in Results (PRD 95). */
+function ScoreSection({
+  field,
+  onChange,
+}: {
+  field: FormField;
+  onChange: (change: Partial<FormField>) => void;
+}) {
+  const options = formScoreOptions(field);
+  const auto = options[0];
+  const value =
+    field.score === "off"
+      ? "off"
+      : field.score && options.includes(field.score)
+        ? field.score
+        : "auto";
+  const shown = formFieldScore(field);
+  return (
+    <PanelSection title="Results">
+      <PropertyRow label="Score">
+        <Select
+          value={value}
+          onValueChange={(next) =>
+            onChange({
+              score: next === "auto" ? undefined : (next as FormField["score"]),
+            })
+          }
+        >
+          <SelectTrigger aria-label="Score">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">
+              Auto{auto ? ` (${formScoreTypeLabels[auto]})` : ""}
+            </SelectItem>
+            {options.map((type) => (
+              <SelectItem key={type} value={type}>
+                {formScoreTypeLabels[type]}
+              </SelectItem>
+            ))}
+            <SelectItem value="off">Off</SelectItem>
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+      <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
+        {shown ? scoreHints[shown] : "Results show no score for it."}
+      </p>
+    </PanelSection>
   );
 }
 
@@ -843,6 +915,41 @@ export function FieldInspector({
             onChange={(options) => set({ options })}
             error={problemAt("options")}
           />
+          {(field.type === "radio" || field.type === "checkboxes") && (
+            <>
+              <PropertyRow label="Other, with a box" htmlFor={`${id}-other`}>
+                <Switch
+                  id={`${id}-other`}
+                  checked={Boolean(field.other)}
+                  onCheckedChange={(other) =>
+                    set({
+                      other: other || undefined,
+                      otherLabel: other ? field.otherLabel : undefined,
+                    })
+                  }
+                />
+              </PropertyRow>
+              {field.other && (
+                <>
+                  <Stack label="Other's label" htmlFor={`${id}-other-label`}>
+                    <Input
+                      id={`${id}-other-label`}
+                      value={field.otherLabel ?? ""}
+                      maxLength={60}
+                      placeholder="Other"
+                      onChange={(event) =>
+                        set({ otherLabel: event.target.value || undefined })
+                      }
+                    />
+                  </Stack>
+                  <p className="pl-2.5 text-(--fr-text-muted) leading-[1.5]">
+                    Picking it shows a box to say more. Answers read "Other:"
+                    and what they typed.
+                  </p>
+                </>
+              )}
+            </>
+          )}
           {field.type === "checkboxes" && (
             <>
               <PropertyRow label="Pick at least">
@@ -868,50 +975,105 @@ export function FieldInspector({
 
       {field.type === "rating" && (
         <PanelSection title="Scale">
-          <PropertyRow label="Range">
+          <PropertyRow label="Style">
             <Select
-              value={`${field.min ?? 1}-${field.max ?? 5}`}
+              value={ratingStyle(field)}
               onValueChange={(value) => {
-                const [min, max] = value.split("-").map(Number);
+                const style = value as FormField["style"];
+                // Faces are 1–5 and thumbs down or up whatever the range;
+                // stars count 1 to 5.
+                const fixed =
+                  style === "faces" ||
+                  style === "thumbs" ||
+                  (style === "stars" &&
+                    ((field.min ?? 1) !== 1 || (field.max ?? 5) > 5));
                 set({
-                  min: min === 1 && max === 5 ? undefined : min,
-                  max: min === 1 && max === 5 ? undefined : max,
+                  style,
+                  ...(fixed ? { min: undefined, max: undefined } : {}),
                 });
               }}
             >
-              <SelectTrigger aria-label="Range">
+              <SelectTrigger aria-label="Style">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="1-5">1–5 stars</SelectItem>
-                <SelectItem value="1-10">1–10</SelectItem>
-                <SelectItem value="0-10">0–10 (NPS)</SelectItem>
+                {formRatingStyles.map((style) => (
+                  <SelectItem key={style} value={style}>
+                    {formRatingStyleLabels[style]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </PropertyRow>
-          <Stack label="Low end" htmlFor={`${id}-low`}>
+          {ratingStyle(field) === "numbers" && (
+            <PropertyRow label="Range">
+              <Select
+                value={`${field.min ?? 1}-${field.max ?? 5}`}
+                onValueChange={(value) => {
+                  const [min, max] = value.split("-").map(Number);
+                  set({
+                    style: "numbers",
+                    min: min === 1 && max === 5 ? undefined : min,
+                    max: min === 1 && max === 5 ? undefined : max,
+                  });
+                }}
+              >
+                <SelectTrigger aria-label="Range">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1-5">1–5</SelectItem>
+                  <SelectItem value="1-10">1–10</SelectItem>
+                  <SelectItem value="0-10">0–10 (NPS)</SelectItem>
+                </SelectContent>
+              </Select>
+            </PropertyRow>
+          )}
+          <Stack
+            label={
+              ratingStyle(field) === "thumbs" ? "Thumbs down words" : "Low end"
+            }
+            htmlFor={`${id}-low`}
+          >
             <Input
               id={`${id}-low`}
               value={field.lowLabel ?? ""}
               maxLength={60}
-              placeholder="Not likely"
+              placeholder={
+                ratingStyle(field) === "thumbs"
+                  ? "None, just the thumb"
+                  : "Not likely"
+              }
               onChange={(event) =>
                 set({ lowLabel: event.target.value || undefined })
               }
             />
           </Stack>
-          <Stack label="High end" htmlFor={`${id}-high`}>
+          <Stack
+            label={
+              ratingStyle(field) === "thumbs" ? "Thumbs up words" : "High end"
+            }
+            htmlFor={`${id}-high`}
+          >
             <Input
               id={`${id}-high`}
               value={field.highLabel ?? ""}
               maxLength={60}
-              placeholder="Very likely"
+              placeholder={
+                ratingStyle(field) === "thumbs"
+                  ? "None, just the thumb"
+                  : "Very likely"
+              }
               onChange={(event) =>
                 set({ highLabel: event.target.value || undefined })
               }
             />
           </Stack>
         </PanelSection>
+      )}
+
+      {formScoreOptions(field).length > 0 && (
+        <ScoreSection field={field} onChange={set} />
       )}
 
       {field.type === "file" && (

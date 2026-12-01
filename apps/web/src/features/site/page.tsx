@@ -18,6 +18,7 @@ import {
   roleSeesRealSite,
   type SiteCourse,
   type SitePaywall,
+  withInPlaceOverlays,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 import {
@@ -55,6 +56,7 @@ import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
 import { useOverlayRequests, useOverlaysWanted } from "./overlays/context";
+import { InPlaceContext } from "./overlays/in-place";
 import { BannerRoom, overlayRoomOn } from "./overlays/room";
 import { PasswordGate } from "./password-gate";
 import { pageOpened } from "./paywall/actions";
@@ -233,6 +235,21 @@ export default function SiteView(): ReactNode {
   // for them.
   const shownContent =
     pageVariant?.content ?? audience?.content ?? data?.page.content;
+  // In-place overlays (PRD 95) stand where they sit in what the page
+  // shows, whichever version that is.
+  const inPlace = data?.inPlace;
+  const mainContent = useMemo(
+    () =>
+      shownContent &&
+      withInPlaceOverlays(
+        withoutSitePartBlocks(shownContent),
+        (inPlace ?? []).map((overlay) => ({
+          id: overlay.id,
+          at: overlay.settings.inPlace.at,
+        })),
+      ),
+    [shownContent, inPlace],
+  );
   const sealed = useMemo(
     () =>
       data && !data.locked
@@ -294,63 +311,64 @@ export default function SiteView(): ReactNode {
   const site = (
     <GlossaryTerms terms={data.terms}>
       <PagePaywallsContext.Provider value={paywalls}>
-        <MediaContext.Provider value={media}>
-          <ExperimentContext.Provider value={variants}>
-            <PreviewMarks.Provider value={admin ? previewMarks : null}>
-              {data.header && (
+        <InPlaceContext.Provider value={inPlace ?? null}>
+          <MediaContext.Provider value={media}>
+            <ExperimentContext.Provider value={variants}>
+              <PreviewMarks.Provider value={admin ? previewMarks : null}>
+                {data.header && (
+                  <SiteContext.Provider
+                    value={{ nav, part: true, languages, language }}
+                  >
+                    <Content
+                      key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
+                      content={data.header.content}
+                    />
+                  </SiteContext.Provider>
+                )}
                 <SiteContext.Provider
-                  value={{ nav, part: true, languages, language }}
+                  value={{
+                    nav,
+                    part: false,
+                    languages,
+                    language,
+                    siteStatus: data.siteStatus,
+                    store: data.store,
+                    course: data.course,
+                  }}
                 >
-                  <Content
-                    key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
-                    content={data.header.content}
-                  />
+                  <main id="main-content">
+                    {data.locked ? (
+                      <PasswordGate path={pathname} page={data.page} />
+                    ) : (
+                      <InPlayer
+                        course={data.course}
+                        sealed={sealed.some((lock) => lock.page)}
+                      >
+                        <Content
+                          key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
+                          content={
+                            mainContent ??
+                            withoutSitePartBlocks(data.page.content)
+                          }
+                        />
+                      </InPlayer>
+                    )}
+                  </main>
                 </SiteContext.Provider>
-              )}
-              <SiteContext.Provider
-                value={{
-                  nav,
-                  part: false,
-                  languages,
-                  language,
-                  siteStatus: data.siteStatus,
-                  store: data.store,
-                  course: data.course,
-                }}
-              >
-                <main id="main-content">
-                  {data.locked ? (
-                    <PasswordGate path={pathname} page={data.page} />
-                  ) : (
-                    <InPlayer
-                      course={data.course}
-                      sealed={sealed.some((lock) => lock.page)}
-                    >
-                      <Content
-                        key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
-                        content={withoutSitePartBlocks(
-                          pageVariant?.content ??
-                            audience?.content ??
-                            data.page.content,
-                        )}
-                      />
-                    </InPlayer>
-                  )}
-                </main>
-              </SiteContext.Provider>
-              {data.footer && (
-                <SiteContext.Provider
-                  value={{ nav, part: true, languages, language }}
-                >
-                  <Content
-                    key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
-                    content={data.footer.content}
-                  />
-                </SiteContext.Provider>
-              )}
-            </PreviewMarks.Provider>
-          </ExperimentContext.Provider>
-        </MediaContext.Provider>
+                {data.footer && (
+                  <SiteContext.Provider
+                    value={{ nav, part: true, languages, language }}
+                  >
+                    <Content
+                      key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
+                      content={data.footer.content}
+                    />
+                  </SiteContext.Provider>
+                )}
+              </PreviewMarks.Provider>
+            </ExperimentContext.Provider>
+          </MediaContext.Provider>
+        </InPlaceContext.Provider>
       </PagePaywallsContext.Provider>
     </GlossaryTerms>
   );

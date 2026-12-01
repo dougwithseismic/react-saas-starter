@@ -329,6 +329,7 @@ export function apiRoutes(
     forms,
     settings: siteSettings,
     experiments,
+    destinations,
   });
   // What to test next (PRD 65): one service for the admin route and the
   // agent tool, so both return the same list.

@@ -7,6 +7,7 @@ import {
   formLimits,
   formListSchema,
   formResultsSchema,
+  formScoresSchema,
   formSubmitInputSchema,
   formSubmitResultSchema,
   formUpdateSchema,
@@ -602,6 +603,40 @@ export function formRoutes(
             ),
             200,
           ),
+      )
+      .openapi(
+        createRoute({
+          ...adminRoute("get", "/admin/forms/{formId}/scores"),
+          request: {
+            params: formParam,
+            query: z.object({
+              days: z.string().optional().openapi({ example: "30" }),
+              overlay: z.string().min(1).max(100).optional().openapi({
+                description: "Only the answers sent from this overlay",
+              }),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "Each scored question's score over 7, 30 or 90 days: NPS, CSAT, product–market fit, thumbs up and each choice's share, with the follow-up answers",
+              content: json(formScoresSchema),
+            },
+            ...notFound,
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const query = c.req.valid("query");
+          return c.json(
+            await forms.scores(
+              c.req.valid("param").formId,
+              analyticsWindowSchema.parse(query.days),
+              query.overlay,
+            ),
+            200,
+          );
+        },
       )
       .openapi(
         createRoute({

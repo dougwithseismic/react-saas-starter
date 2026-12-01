@@ -121,7 +121,12 @@ export function usePublishChecks({
           : null,
       ]);
       return {
-        problems: overlayPublishProblems(draft.settings, checks, height),
+        problems: overlayPublishProblems(
+          draft.settings,
+          checks,
+          height,
+          draft.content,
+        ),
         drafts: checks.forms.filter((form) => form.status === "draft"),
       };
     }
@@ -164,7 +169,14 @@ export function usePublishChecks({
     onMutate: () => finish.reset(),
     onSuccess: (found) => {
       if (found.problems.length > 0) {
-        setUnticked(new Set());
+        // A form whose download isn't chosen can't go live with it.
+        setUnticked(
+          new Set(
+            found.drafts
+              .filter((form) => form.unchosenDownload)
+              .map((form) => form.id),
+          ),
+        );
         setReview(found);
       } else if (found.mode === "publish")
         finish.mutate({ mode: "publish", forms: [] });
@@ -251,15 +263,18 @@ export function usePublishChecks({
                   {draft && (
                     <CheckboxField
                       className="pl-5.5"
+                      disabled={draft.unchosenDownload}
                       label={
                         scheduling
                           ? `Publish the form “${draft.name}” now`
                           : `Publish the form “${draft.name}” too`
                       }
                       description={
-                        scheduling
-                          ? "A scheduled publish won't go ahead while its form is a draft."
-                          : "It starts taking answers as this goes live."
+                        draft.unchosenDownload
+                          ? "Not until its download is chosen."
+                          : scheduling
+                            ? "A scheduled publish won't go ahead while its form is a draft."
+                            : "It starts taking answers as this goes live."
                       }
                       checked={!unticked.has(draft.id)}
                       onCheckedChange={(on) =>

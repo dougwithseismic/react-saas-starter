@@ -51,7 +51,8 @@ Browser events: `page_viewed`, `page_engaged` (10 seconds visible, once per page
 `billing_plans_viewed`, `affiliate_referral_visit`, `affiliate_applied`, `tool_used` (`slug`, once per
 tool visit), `booking_opened` (`slug` on a tool page), and for overlays (PRD 79, part C, by the
 overlay's page id) `overlay_shown` (`overlay`; `trigger`: click, address, api, anchor, load,
-exit, delay, scroll, view, idle, pages, time, form, country, preview or teaser; and `path`, the
+exit, delay, scroll, view, idle, pages, time, form, country, preview, teaser or place (an In
+place overlay scrolled into view, PRD 95); and `path`, the
 page it opened on, PRD 88 part B; from part C `device`, desktop, tablet or phone, and `source`,
 search, social, email, direct or referral by `overlaySourceOf`), `overlay_closed` (`overlay`,
 `how`: button, escape, backdrop, link, form) and `overlay_converted` (`overlay`, `action`: form or

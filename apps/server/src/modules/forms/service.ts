@@ -1,6 +1,7 @@
 import {
   checkAdminAnswers,
   checkFormAnswers,
+  computeFormScores,
   deviceClass,
   everyoneViewer,
   type FormCreate,
@@ -8,6 +9,7 @@ import {
   type FormDetail,
   type FormLayout,
   type FormResults,
+  type FormScores,
   type FormScreenKind,
   type FormScreens,
   type FormSubmitInput,
@@ -18,11 +20,13 @@ import {
   fileAnswers,
   formatFormValue,
   formDefinitionSchema,
+  formFieldScore,
   formFields,
   formLayoutIssues,
   formLayoutSchema,
   formLimits,
   formQuestionCount,
+  formScoreLimit,
   formScreenKinds,
   formScreenSchema,
   formTemplate,
@@ -45,6 +49,7 @@ import {
 } from "@repo/contracts";
 import {
   and,
+  count,
   type Database,
   desc,
   eq,
@@ -226,6 +231,33 @@ const compact = (value: Record<string, string | undefined> = {}) =>
       Boolean(entry[1]),
     ),
   );
+
+/**
+ * Of these forms, the ones with an "Email a download" step that doesn't say
+ * which download yet (a starter's, PRD 95): they can't go live until it
+ * does, or the thank-you would promise an email that never comes.
+ */
+export async function unchosenDownloads(
+  executor: Pick<Database, "select">,
+  ids: readonly string[],
+) {
+  if (!ids.length) return new Set<string>();
+  const rows = await executor
+    .select({ formId: schema.formDestinations.formId })
+    .from(schema.formDestinations)
+    .where(
+      and(
+        inArray(schema.formDestinations.formId, [...ids]),
+        eq(schema.formDestinations.kind, "download"),
+        eq(schema.formDestinations.enabled, true),
+        sql`coalesce(${schema.formDestinations.config}->>'slug', '') = ''`,
+      ),
+    );
+  return new Set(rows.map((item) => item.formId));
+}
+
+const unchosenDownload = (who: string) =>
+  `${who} emails a download, but which one isn't chosen yet. Choose it in the form's Connect tab, then publish.`;
 
 export function createForms(
   db: Database,
@@ -802,17 +834,20 @@ export function createForms(
       return detail(await row(id));
     },
 
-    // An agent's draft (PRD 74) brings its own definition.
+    // An agent's draft (PRD 74) brings its own definition; an overlay's
+    // starter (PRD 95), its Thank you screen too.
     async create(
       input: FormCreate,
       actorId: string | null,
       definition?: FormDefinition,
+      screens?: FormScreens,
     ) {
       return insertDraft(
         input.name,
         input.slug ?? input.name,
         definition ?? formTemplate(input.template).definition(),
         actorId,
+        screens,
       );
     },
 
@@ -863,6 +898,8 @@ export function createForms(
 
     async publish(id: string) {
       const form = await row(id);
+      if ((await unchosenDownloads(db, [form.id])).size)
+        throw new FormError(409, unchosenDownload("This form"));
       const { values, layout } = goLive(form);
       return touch(form.id, values, layout ?? undefined);
     },
@@ -880,6 +917,7 @@ export function createForms(
         .from(forms)
         .where(inArray(forms.id, wanted))
         .for("update");
+      const unchosen = await unchosenDownloads(tx, wanted);
       const published: { id: string; name: string }[] = [];
       for (const id of wanted) {
         const form = rows.find((item) => item.id === id);
@@ -888,6 +926,8 @@ export function createForms(
             404,
             "A form to publish with it was deleted. Reload, then publish again.",
           );
+        if (unchosen.has(form.id))
+          throw new FormError(409, unchosenDownload(`“${form.name}”`));
         let live: ReturnType<typeof goLive>;
         try {
           live = goLive(form);
@@ -1552,6 +1592,69 @@ export function createForms(
           source: entry.source,
           submissions: Number(entry.submissions),
         })),
+      };
+    },
+
+    /**
+     * Its scored questions' scores (PRD 95): NPS, CSAT, PMF, thumbs and
+     * each choice's share, from every answer in the window not filed as
+     * spam, the newest `formScoreLimit` at most (`total` counts them all).
+     * With an overlay, only the answers sent from it.
+     */
+    async scores(
+      formId: string,
+      days: number,
+      overlayId?: string,
+    ): Promise<FormScores> {
+      const form = await row(formId);
+      const definition = liveDefinition(form);
+      // No question with a score: nothing to read.
+      if (!formFields(definition).some(formFieldScore))
+        return { days, submissions: 0, total: 0, scores: [] };
+      const until = now();
+      const since = new Date(until.getTime() - days * 86_400_000);
+      const counted = and(
+        eq(formSubmissions.formId, form.id),
+        ne(formSubmissions.status, "spam"),
+        sql`${formSubmissions.createdAt} >= ${since}`,
+        // Not one an admin typed in, as Results leaves those out too.
+        sql`${formSubmissions.context} ->> 'addedBy' is null`,
+        overlayId
+          ? sql`${formSubmissions.context} -> 'overlay' ->> 'id' = ${overlayId}`
+          : undefined,
+      );
+      const rows = await db
+        .select({
+          answers: formSubmissions.answers,
+          createdAt: formSubmissions.createdAt,
+          page: sql<string | null>`${formSubmissions.context} ->> 'page'`,
+        })
+        .from(formSubmissions)
+        .where(counted)
+        .orderBy(desc(formSubmissions.createdAt))
+        .limit(formScoreLimit);
+      const total =
+        rows.length < formScoreLimit
+          ? rows.length
+          : ((
+              await db
+                .select({ total: count() })
+                .from(formSubmissions)
+                .where(counted)
+            )[0]?.total ?? rows.length);
+      return {
+        days,
+        submissions: rows.length,
+        total,
+        scores: computeFormScores(
+          definition,
+          rows.map((entry) => ({
+            answers: (entry.answers ?? {}) as Record<string, unknown>,
+            createdAt: entry.createdAt,
+            page: entry.page,
+          })),
+          { since, now: until },
+        ),
       };
     },
   };

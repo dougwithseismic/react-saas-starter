@@ -924,11 +924,14 @@ function AddCondition({
   label,
   disabled,
   variant = "secondary",
+  only,
   onAdd,
 }: {
   label: string;
   disabled?: boolean;
   variant?: "secondary" | "ghost";
+  /** The only condition types it offers. */
+  only?: readonly OverlayConditionType[];
   onAdd: (type: OverlayConditionType) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -954,27 +957,33 @@ function AddCondition({
           />
           <CommandList className="max-h-[min(340px,55vh)]">
             <CommandEmpty>No condition matches.</CommandEmpty>
-            {overlayConditionGroups.map((group) => (
-              <CommandGroup key={group.label} heading={group.label}>
-                {group.types.map((type) => (
-                  <CommandItem
-                    key={type}
-                    value={`${overlayConditionLabels[type]} ${group.label}`}
-                    onSelect={() => {
-                      onAdd(type);
-                      setOpen(false);
-                    }}
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      {overlayConditionLabels[type]}
-                    </span>
-                    {overlayServerConditions.includes(type) && (
-                      <Server aria-label="Asked of the server" />
-                    )}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ))}
+            {overlayConditionGroups
+              .filter((group) =>
+                group.types.some((type) => !only || only.includes(type)),
+              )
+              .map((group) => (
+                <CommandGroup key={group.label} heading={group.label}>
+                  {group.types
+                    .filter((type) => !only || only.includes(type))
+                    .map((type) => (
+                      <CommandItem
+                        key={type}
+                        value={`${overlayConditionLabels[type]} ${group.label}`}
+                        onSelect={() => {
+                          onAdd(type);
+                          setOpen(false);
+                        }}
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {overlayConditionLabels[type]}
+                        </span>
+                        {overlayServerConditions.includes(type) && (
+                          <Server aria-label="Asked of the server" />
+                        )}
+                      </CommandItem>
+                    ))}
+                </CommandGroup>
+              ))}
           </CommandList>
         </Command>
       </PopoverContent>
@@ -1083,12 +1092,18 @@ export function RuleBuilder({
   issues,
   lists,
   timeZone,
+  pagesOnly = false,
 }: {
   audience: OverlayAudience;
   onChange: (next: OverlayAudience) => void;
   issues: Issue[];
   lists: Lists;
   timeZone: string;
+  /**
+   * Offers only page conditions: for an in-place overlay (PRD 95), which
+   * is part of its pages for everyone on them.
+   */
+  pagesOnly?: boolean;
 }) {
   const { match, conditions } = audience;
   const set = (next: OverlayRuleItem[]) =>
@@ -1099,8 +1114,9 @@ export function RuleBuilder({
     <div className="grid gap-1.5">
       {conditions.length === 0 ? (
         <Note>
-          Everyone, on every page its triggers run on. Add a condition to choose
-          who sees it.
+          {pagesOnly
+            ? "Every page. Add a page condition to choose which pages show it."
+            : "Everyone, on every page its triggers run on. Add a condition to choose who sees it."}
         </Note>
       ) : (
         conditions.length > 1 && (
@@ -1161,11 +1177,12 @@ export function RuleBuilder({
       )}
       <div className="flex flex-wrap gap-1.5 px-2.5">
         <AddCondition
-          label="Add a condition"
+          label={pagesOnly ? "Add a page condition" : "Add a condition"}
           disabled={full}
+          only={pagesOnly ? ["page"] : undefined}
           onAdd={(type) => set([...conditions, fresh(type)])}
         />
-        {conditions.length > 0 && (
+        {conditions.length > 0 && !pagesOnly && (
           <AddCondition
             label="Add a group"
             variant="ghost"

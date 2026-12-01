@@ -51,6 +51,7 @@ import { type ReactNode, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
 import { count, percent, shortDay } from "../experiments/queries";
+import { FormScoresSection } from "../forms/admin/scores";
 import { PaywallReport } from "../paywalls/results";
 import { EmptyRow, Tile } from "./list";
 import {
@@ -60,6 +61,7 @@ import {
   PauseButton,
 } from "./overlay-actions";
 import { overlayResultsOptions, overlaysOptions } from "./queries";
+import { ShowsLabel, showsLabel } from "./shows-label";
 
 type Split = OverlayResults["triggers"][number];
 
@@ -95,7 +97,11 @@ function Tiles({ data }: { data: OverlayResults }) {
   const { totals } = data;
   return (
     <div className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
-      <Tile label="Shows" value={count(totals.shows)} hint="Times it opened">
+      <Tile
+        label={<ShowsLabel />}
+        value={count(totals.shows)}
+        hint="Times it opened"
+      >
         <Sparkline
           label="Shows each day"
           values={data.daily.map((day) => day.shows)}
@@ -150,7 +156,7 @@ function Tiles({ data }: { data: OverlayResults }) {
 function Daily({ data }: { data: OverlayResults }) {
   const series = (
     [
-      ["shows", "Shows"],
+      ["shows", showsLabel],
       ["conversions", "Conversions"],
       ["closes", "Closes"],
     ] as const
@@ -191,7 +197,9 @@ function SplitTable({
       <TableHeader>
         <TableRow>
           <TableHead>{heading}</TableHead>
-          <TableHead className="text-right">Shows</TableHead>
+          <TableHead className="text-right">
+            <ShowsLabel short />
+          </TableHead>
           <TableHead className="text-right">Conversions</TableHead>
           <TableHead className="text-right">Rate</TableHead>
         </TableRow>
@@ -269,25 +277,37 @@ function Answers({ data }: { data: OverlayResults }) {
       </p>
     );
   return (
-    <ul className="grid gap-2 px-5 pb-5">
+    <div className="grid gap-5 px-5 pb-5">
+      <ul className="grid gap-2">
+        {data.forms.map((form) => (
+          <li key={form.id} className="flex min-w-0 items-center gap-2.5">
+            <span className="min-w-0 flex-1 truncate text-foreground">
+              {form.name}
+            </span>
+            <Button size="sm" variant="secondary" asChild>
+              <Link
+                to="/admin/forms/$formId"
+                params={{ formId: form.id }}
+                search={{ tab: "submissions", overlay: data.id }}
+              >
+                <Inbox />
+                Answers from this overlay
+              </Link>
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {/* Its questions' NPS, CSAT and so on, from answers sent here (PRD 95). */}
       {data.forms.map((form) => (
-        <li key={form.id} className="flex min-w-0 items-center gap-2.5">
-          <span className="min-w-0 flex-1 truncate text-foreground">
-            {form.name}
-          </span>
-          <Button size="sm" variant="secondary" asChild>
-            <Link
-              to="/admin/forms/$formId"
-              params={{ formId: form.id }}
-              search={{ tab: "submissions", overlay: data.id }}
-            >
-              <Inbox />
-              Answers from this overlay
-            </Link>
-          </Button>
-        </li>
+        <FormScoresSection
+          key={form.id}
+          formId={form.id}
+          days={data.days}
+          overlayId={data.id}
+          title={data.forms.length > 1 ? `Scores: ${form.name}` : "Scores"}
+        />
       ))}
-    </ul>
+    </div>
   );
 }
 
@@ -404,8 +424,10 @@ function Header({
   onDelete: () => void;
 }) {
   const status = overlay ? overlayStatusOf(overlay) : null;
-  // A paywall (PRD 94) has no link: locks show it.
+  // A paywall (PRD 94) has no link: locks show it. Nor has one in place
+  // (PRD 95), though its results are an overlay's.
   const popup = !overlay?.settings || isPopupKind(overlay.settings.kind);
+  const paywall = overlay?.settings?.kind === "paywall";
   return (
     <div className="flex min-h-12.75 shrink-0 flex-wrap items-center gap-2.5 border-border border-b px-2.5 py-2">
       <Button variant="ghost" size="icon" asChild>
@@ -451,7 +473,7 @@ function Header({
       </Segmented>
       {overlay && (
         <>
-          {popup && (
+          {!paywall && (
             <Button variant="secondary" asChild>
               <a
                 href={`/api/admin/overlays/${encodeURIComponent(overlay.id)}/results/export?days=${days}`}
@@ -485,7 +507,7 @@ export default function OverlayResultsPage() {
   const list = useQuery(overlaysOptions);
   const overlay = list.data?.overlays.find((item) => item.id === overlayId);
   // A paywall's results are its own (PRD 94): clicks, subscriptions, revenue.
-  const paywall = !!overlay?.settings && !isPopupKind(overlay.settings.kind);
+  const paywall = overlay?.settings?.kind === "paywall";
   const results = useQuery({
     ...overlayResultsOptions(overlayId, days),
     enabled: list.isSuccess && !paywall,

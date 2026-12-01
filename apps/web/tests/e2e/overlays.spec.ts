@@ -599,7 +599,7 @@ test("an admin filters the gallery by its URL and starts from a card, at any wid
   await page.getByRole("link", { name: "New overlay" }).first().click();
   await expect(page).toHaveURL(/\/admin\/overlays\/new$/);
   const cards = page
-    .getByRole("list", { name: "Starting points" })
+    .getByRole("region", { name: "Starting points" })
     .getByRole("listitem");
   await expect(cards.first()).toBeVisible();
   expect(await cards.count()).toBeGreaterThanOrEqual(12);
@@ -630,7 +630,7 @@ test("an admin filters the gallery by its URL and starts from a card, at any wid
   await page.getByRole("link", { name: "Show them all" }).click();
   await expect(page).toHaveURL(/\/admin\/overlays\/new$/);
   await kind.getByRole("link", { name: /^Corner/ }).click();
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(16);
 
   // The keyboard reaches Use this, and Enter makes it.
   const use = page.getByRole("button", { name: "Use this: Pricing nudge" });

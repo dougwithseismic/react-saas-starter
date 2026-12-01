@@ -19,20 +19,37 @@ import {
   type FormScreenAction,
   type FormScreens,
   type FormValue,
+  formOtherLabel,
+  formOtherMax,
+  formOtherValue,
   formScreenActionsFor,
   formScreenContent,
   formVisibility,
   isContentField,
   isFilled,
+  isOtherAnswer,
   layoutHasBlocks,
   type PageContent,
+  ratingPointLabel,
   ratingRange,
+  ratingStyle,
 } from "@repo/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, Star } from "lucide-react";
+import {
+  Angry,
+  ChevronDown,
+  Frown,
+  Laugh,
+  Meh,
+  Smile,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -712,6 +729,186 @@ export function Progress({
   );
 }
 
+/** Faces from very unhappy (1) to very happy (5). */
+const faces = [Angry, Frown, Meh, Smile, Laugh];
+
+/**
+ * The box under a picked "Other": takes focus when it appears because the
+ * visitor clicked or pressed Space on Other (`focus`), not when arrow keys
+ * moving through the options land there or a step comes back, and keeps
+ * what they typed as they typed it.
+ */
+function OtherBox({
+  id,
+  label,
+  value,
+  disabled,
+  focus,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  disabled: boolean;
+  focus: RefObject<boolean>;
+  onChange: (text: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focus.current) return;
+    const box = input.current;
+    // At once, inside the click, so a phone brings its keyboard up.
+    box?.focus();
+    // Then again once the click has finished: WebKit on Linux focuses a
+    // label's control after the label's click has picked it, which takes
+    // focus from the box back to the Other option. The flag is cleared
+    // here, not above, so StrictMode's second run still focuses.
+    const settled = setTimeout(() => {
+      focus.current = false;
+      if (box && document.activeElement !== box) box.focus();
+    });
+    return () => clearTimeout(settled);
+  }, [focus]);
+  return (
+    <div className="fm-other aud-in">
+      <label htmlFor={id} className="sr-only">
+        {label}: tell us more
+      </label>
+      <input
+        ref={input}
+        id={id}
+        className="fm-input t-body"
+        value={value}
+        maxLength={formOtherMax}
+        disabled={disabled}
+        placeholder="Tell us more (optional)"
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}
+
+/**
+ * Radio buttons or checkboxes, with "Other" and a box (PRD 95) when the
+ * field asks for one.
+ */
+function ChoiceField({
+  id,
+  field,
+  value,
+  disabled,
+  readOnly,
+  onChange,
+  legend,
+  after,
+  aria,
+}: {
+  id: string;
+  field: FormField;
+  value: FormValue | undefined;
+  disabled: boolean;
+  readOnly: boolean;
+  onChange: (value: FormValue | undefined) => void;
+  legend: ReactNode;
+  after: ReactNode;
+  aria: {
+    "aria-invalid"?: true;
+    "aria-describedby"?: string;
+    "aria-required"?: true;
+  };
+}) {
+  // When the visitor last clicked Other or pressed Space on it, and whether
+  // its box should take focus as it shows.
+  const pickedAt = useRef(0);
+  const focusOther = useRef(false);
+  const many = field.type === "checkboxes";
+  const picked = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? [value]
+      : [];
+  // "Other" with a box (PRD 95): stored as `other`, or `other:` and what
+  // they typed, kept as typed until the server tidies it.
+  const other = field.other ? picked.find(isOtherAnswer) : undefined;
+  const otherLabel = formOtherLabel(field);
+  const otherText =
+    other?.startsWith(`${formOtherValue}:`) === true
+      ? other.slice(formOtherValue.length + 1)
+      : "";
+  const withOther = (text: string | null) => {
+    const rest = picked.filter((item) => !isOtherAnswer(item));
+    const mine =
+      text === null
+        ? []
+        : [text ? `${formOtherValue}:${text}` : formOtherValue];
+    if (!many) return mine[0];
+    const next = [...rest, ...mine];
+    return next.length ? next : undefined;
+  };
+  return (
+    <fieldset {...aria}>
+      <legend>{legend}</legend>
+      <div className="fm-chips t-body">
+        {(field.options ?? []).map((option) => (
+          <label key={option.value} className="fm-chip">
+            <input
+              type={many ? "checkbox" : "radio"}
+              name={id}
+              value={option.value}
+              checked={picked.includes(option.value)}
+              disabled={disabled}
+              onChange={(event) => {
+                if (!many) return onChange(option.value);
+                const next = event.target.checked
+                  ? [...picked, option.value]
+                  : picked.filter((item) => item !== option.value);
+                onChange(next.length ? next : undefined);
+              }}
+            />
+            {option.label || option.value}
+          </label>
+        ))}
+        {field.other && (
+          <label
+            className="fm-chip"
+            onPointerDown={() => {
+              pickedAt.current = Date.now();
+            }}
+            onKeyDown={(event) => {
+              if (event.key === " ") pickedAt.current = Date.now();
+            }}
+          >
+            <input
+              type={many ? "checkbox" : "radio"}
+              name={id}
+              value={formOtherValue}
+              checked={other !== undefined}
+              disabled={disabled}
+              onChange={(event) => {
+                const on = !many || event.target.checked;
+                focusOther.current = on && Date.now() - pickedAt.current < 1000;
+                onChange(withOther(on ? otherText : null));
+              }}
+            />
+            {otherLabel}
+          </label>
+        )}
+      </div>
+      {other !== undefined && (
+        <OtherBox
+          id={`${id}-other`}
+          label={otherLabel}
+          value={otherText}
+          disabled={disabled || readOnly}
+          focus={focusOther}
+          onChange={(text) => onChange(withOther(text))}
+        />
+      )}
+      {after}
+    </fieldset>
+  );
+}
+
 function FieldInput({
   id,
   field,
@@ -831,92 +1028,115 @@ function FieldInput({
       </div>
     );
 
-  if (field.type === "radio" || field.type === "checkboxes") {
-    const many = field.type === "checkboxes";
-    const picked = Array.isArray(value)
-      ? value
-      : typeof value === "string"
-        ? [value]
-        : [];
+  if (field.type === "radio" || field.type === "checkboxes")
     return (
-      <fieldset {...aria} aria-describedby={described}>
-        <legend>{label}</legend>
-        <div className="fm-chips t-body">
-          {(field.options ?? []).map((option) => (
-            <label key={option.value} className="fm-chip">
-              <input
-                type={many ? "checkbox" : "radio"}
-                name={id}
-                value={option.value}
-                checked={picked.includes(option.value)}
-                disabled={disabled}
-                onChange={(event) => {
-                  if (!many) return onChange(option.value);
-                  const next = event.target.checked
-                    ? [...picked, option.value]
-                    : picked.filter((item) => item !== option.value);
-                  onChange(next.length ? next : undefined);
-                }}
-              />
-              {option.label || option.value}
-            </label>
-          ))}
-        </div>
-        {after}
-      </fieldset>
+      <ChoiceField
+        id={id}
+        field={field}
+        value={value}
+        disabled={disabled}
+        readOnly={readOnly}
+        onChange={onChange}
+        legend={label}
+        after={after}
+        aria={aria}
+      />
     );
-  }
 
   if (field.type === "rating") {
+    const style = ratingStyle(field);
     const { min, max } = ratingRange(field);
     const numbers = Array.from({ length: max - min + 1 }, (_, at) => min + at);
     const current =
-      typeof value === "number" ? value : value ? Number(value) : null;
-    const stars = min === 1 && max <= 5;
+      typeof value === "number"
+        ? value
+        : typeof value === "string" && value.trim() !== ""
+          ? Number(value)
+          : null;
+    const option = (number: number, face: ReactNode, className: string) => {
+      const name = ratingPointLabel(field, number);
+      return (
+        <label
+          key={number}
+          className={className}
+          data-on={
+            style === "stars"
+              ? current !== null && number <= current
+              : current === number
+          }
+          title={name}
+        >
+          <input
+            type="radio"
+            name={id}
+            value={number}
+            checked={current === number}
+            disabled={disabled}
+            aria-label={name}
+            onChange={() => onChange(number)}
+          />
+          {face}
+        </label>
+      );
+    };
+    const ends = style !== "thumbs" && (field.lowLabel || field.highLabel);
     return (
-      <fieldset aria-describedby={described}>
+      <fieldset aria-describedby={described} data-rating={style}>
         <legend>{label}</legend>
-        {stars ? (
+        {style === "stars" ? (
           <div className="fm-stars">
-            {numbers.map((number) => (
-              <label
-                key={number}
-                className="fm-star"
-                data-on={current !== null && number <= current}
-                title={`${number} of ${max}`}
-              >
-                <input
-                  type="radio"
-                  name={id}
-                  value={number}
-                  checked={current === number}
-                  disabled={disabled}
-                  aria-label={`${number} of ${max}`}
-                  onChange={() => onChange(number)}
-                />
-                <Star size={26} fill="currentColor" strokeWidth={0} />
-              </label>
-            ))}
+            {numbers.map((number) =>
+              option(
+                number,
+                <Star
+                  size={26}
+                  fill="currentColor"
+                  strokeWidth={0}
+                  aria-hidden="true"
+                />,
+                "fm-star",
+              ),
+            )}
+          </div>
+        ) : style === "faces" ? (
+          <div className="fm-faces">
+            {numbers.map((number) => {
+              const Face = faces[number - 1] ?? Meh;
+              return option(
+                number,
+                <Face size={28} strokeWidth={1.6} aria-hidden="true" />,
+                "fm-face",
+              );
+            })}
+          </div>
+        ) : style === "thumbs" ? (
+          <div className="fm-thumbs t-body">
+            {numbers.map((number) => {
+              const Thumb = number >= 1 ? ThumbsUp : ThumbsDown;
+              const words = number >= 1 ? field.highLabel : field.lowLabel;
+              return option(
+                number,
+                <>
+                  <Thumb size={20} strokeWidth={1.8} aria-hidden="true" />
+                  {words && <span>{words}</span>}
+                </>,
+                "fm-chip fm-thumb",
+              );
+            })}
           </div>
         ) : (
-          <div className="fm-scale t-sm">
-            {numbers.map((number) => (
-              <label key={number} className="fm-chip">
-                <input
-                  type="radio"
-                  name={id}
-                  value={number}
-                  checked={current === number}
-                  disabled={disabled}
-                  onChange={() => onChange(number)}
-                />
-                {number}
-              </label>
-            ))}
+          <div className="fm-scale t-sm" data-count={numbers.length}>
+            {numbers.map((number) =>
+              option(
+                number,
+                <span aria-hidden="true">{number}</span>,
+                "fm-chip",
+              ),
+            )}
           </div>
         )}
-        {(field.lowLabel || field.highLabel) && (
-          <div className="fm-scale-ends t-sm">
+        {ends && (
+          <div className="fm-scale-ends t-sm" aria-hidden="true">
             <span>{field.lowLabel}</span>
             <span>{field.highLabel}</span>
           </div>

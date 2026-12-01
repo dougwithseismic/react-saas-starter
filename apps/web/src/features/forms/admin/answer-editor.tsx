@@ -10,7 +10,11 @@ import {
   type FormField,
   type FormValue,
   fileAnswers,
-  ratingRange,
+  formatFormValue,
+  formOtherLabel,
+  formOtherValue,
+  isOtherAnswer,
+  ratingChoices,
   type Submission,
 } from "@repo/contracts";
 import {
@@ -87,14 +91,21 @@ function AnswerField({
     case "rating": {
       let choices =
         field.type === "rating"
-          ? (() => {
-              const { min, max } = ratingRange(field);
-              return Array.from({ length: max - min + 1 }, (_, index) => {
-                const number = String(min + index);
-                return { value: number, label: number };
-              });
-            })()
-          : (field.options ?? []);
+          ? ratingChoices(field)
+          : [
+              ...(field.options ?? []),
+              // Other (PRD 95): what they typed stays with it.
+              ...(field.type === "radio" && field.other
+                ? [
+                    isOtherAnswer(text)
+                      ? { value: text, label: formatFormValue(field, text) }
+                      : {
+                          value: formOtherValue,
+                          label: formOtherLabel(field),
+                        },
+                  ]
+                : []),
+            ];
       // An answer to an option since removed still shows, so the check's
       // message under it makes sense.
       if (text && !choices.some((choice) => choice.value === text))
@@ -126,13 +137,25 @@ function AnswerField({
     case "checkboxes": {
       const picked = Array.isArray(value) ? value : [];
       const options = field.options ?? [];
+      const said = field.other ? picked.find(isOtherAnswer) : undefined;
       const gone = picked
-        .filter((item) => !options.some((option) => option.value === item))
+        .filter(
+          (item) =>
+            item !== said && !options.some((option) => option.value === item),
+        )
         .map((item) => ({ value: item, label: `${item} (no longer offered)` }));
+      // Other (PRD 95): what they typed stays with it.
+      const other = field.other
+        ? [
+            said
+              ? { value: said, label: formatFormValue(field, [said]) }
+              : { value: formOtherValue, label: formOtherLabel(field) },
+          ]
+        : [];
       return (
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-foreground">{label}</legend>
-          {[...options, ...gone].map((option) => (
+          {[...options, ...other, ...gone].map((option) => (
             <CheckboxField
               key={option.value}
               label={option.label || option.value}

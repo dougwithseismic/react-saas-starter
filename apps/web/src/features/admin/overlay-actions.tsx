@@ -123,6 +123,8 @@ function PauseDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  // In place (PRD 95), nothing links to it: pausing takes it off its pages.
+  const inPlace = overlay.settings?.kind === "inline";
   const [links, setLinks] = useState<OverlayPausedLinks>("open");
   useEffect(() => {
     if (open) setLinks("open");
@@ -135,9 +137,11 @@ function PauseDialog({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
       toast.success(
-        links === "open"
-          ? `Paused ${overlay.title}. Links to it still open it.`
-          : `Paused ${overlay.title}. Nothing opens it until you resume it.`,
+        inPlace
+          ? `Paused ${overlay.title}. It's off its pages until you resume it.`
+          : links === "open"
+            ? `Paused ${overlay.title}. Links to it still open it.`
+            : `Paused ${overlay.title}. Nothing opens it until you resume it.`,
       );
       onClose();
     },
@@ -149,29 +153,31 @@ function PauseDialog({
         <div className="grid gap-1.5 pr-6">
           <DialogTitle>Pause “{overlay.title}”?</DialogTitle>
           <DialogDescription>
-            It stops opening by itself on your site straight away, and its
-            teaser goes too. It stays published: Resume brings it back as it
-            was.
+            {inPlace
+              ? "It comes off its pages straight away. It stays published: Resume brings it back as it was."
+              : "It stops opening by itself on your site straight away, and its teaser goes too. It stays published: Resume brings it back as it was."}
           </DialogDescription>
         </div>
-        <RadioCards
-          aria-label="While it's paused"
-          columns={1}
-          value={links}
-          onValueChange={(value) => setLinks(value as OverlayPausedLinks)}
-          options={[
-            {
-              value: "open",
-              label: "Links still open it",
-              description: `Buttons and links to ${overlayHref(overlay.name)} open it as usual.`,
-            },
-            {
-              value: "off",
-              label: "Nothing opens it",
-              description: "Links to it do nothing until you resume it.",
-            },
-          ]}
-        />
+        {!inPlace && (
+          <RadioCards
+            aria-label="While it's paused"
+            columns={1}
+            value={links}
+            onValueChange={(value) => setLinks(value as OverlayPausedLinks)}
+            options={[
+              {
+                value: "open",
+                label: "Links still open it",
+                description: `Buttons and links to ${overlayHref(overlay.name)} open it as usual.`,
+              },
+              {
+                value: "off",
+                label: "Nothing opens it",
+                description: "Links to it do nothing until you resume it.",
+              },
+            ]}
+          />
+        )}
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
             Cancel
@@ -554,7 +560,7 @@ export function PauseButton({ overlay }: { overlay: OverlaySummary }) {
   const resume = useResume(overlay);
   const status = overlayStatusOf(overlay);
   // A paywall (PRD 94) shows wherever a lock asks for it: nothing to pause.
-  if (overlay.settings && !isPopupKind(overlay.settings.kind)) return null;
+  if (overlay.settings?.kind === "paywall") return null;
   if (status === "paused")
     return (
       <Button
@@ -686,8 +692,10 @@ export function OverlayActions({
     resume.isPending;
   const upToDate =
     overlay.status === "published" && !overlay.hasUnpublishedChanges;
-  // A paywall (PRD 94) has no link and no pause: locks show it.
-  const paywall = !!overlay.settings && !isPopupKind(overlay.settings.kind);
+  // A paywall (PRD 94) has no link and no pause: locks show it. One in
+  // place (PRD 95) has no link either: its pages show it.
+  const linkless = !!overlay.settings && !isPopupKind(overlay.settings.kind);
+  const paywall = overlay.settings?.kind === "paywall";
   return (
     <>
       {publish.dialog}
@@ -724,7 +732,7 @@ export function OverlayActions({
               </Link>
             </DropdownMenuItem>
           )}
-          {!paywall && (
+          {!linkless && (
             <DropdownMenuItem onSelect={() => copyOverlayLink(overlay.name)}>
               <Copy />
               Copy link to open it
@@ -755,7 +763,7 @@ export function OverlayActions({
                 <CopyPlus />
                 Duplicate
               </DropdownMenuItem>
-              {!paywall && (
+              {!linkless && (
                 <DropdownMenuItem onSelect={() => setDialog("rename")}>
                   <Link2 />
                   Change link name…

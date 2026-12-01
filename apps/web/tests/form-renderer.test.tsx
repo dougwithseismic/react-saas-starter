@@ -216,3 +216,117 @@ describe("counting views", () => {
     );
   });
 });
+
+// PRD 95: rating styles each say what they mean, and Other has a box.
+describe("rating styles and Other", () => {
+  const survey: FormDefinition = {
+    steps: [
+      {
+        id: "s1",
+        fields: [
+          {
+            id: "fnps",
+            key: "nps",
+            type: "rating",
+            label: "How likely are you to recommend us?",
+            min: 0,
+            max: 10,
+            lowLabel: "Not likely",
+            highLabel: "Very likely",
+          },
+          {
+            id: "fface",
+            key: "mood",
+            type: "rating",
+            label: "How was it?",
+            style: "faces",
+          },
+          {
+            id: "fthumb",
+            key: "helpful",
+            type: "rating",
+            label: "Was this page helpful?",
+            style: "thumbs",
+            required: true,
+          },
+        ],
+      },
+      {
+        id: "s2",
+        fields: [
+          {
+            id: "fheard",
+            key: "heard",
+            type: "radio",
+            label: "How did you hear about us?",
+            other: true,
+            options: [
+              { label: "Search engine", value: "search" },
+              { label: "A friend or colleague", value: "friend" },
+            ],
+          },
+        ],
+      },
+    ],
+    settings: defaultFormSettings,
+  };
+
+  it("names every point, and thumbs down counts as an answer", async () => {
+    const user = userEvent.setup();
+    renderForm({ definition: survey });
+    const nps = screen.getByRole("group", {
+      name: "How likely are you to recommend us?",
+    });
+    expect(nps.querySelectorAll('input[type="radio"]')).toHaveLength(11);
+    expect(screen.getByRole("radio", { name: "0: Not likely" })).toBeVisible();
+    expect(
+      screen.getByRole("radio", { name: "10: Very likely" }),
+    ).toBeVisible();
+    expect(screen.getByRole("radio", { name: "7 of 10" })).toBeVisible();
+    for (const name of [
+      "Very unhappy",
+      "Unhappy",
+      "Neutral",
+      "Happy",
+      "Very happy",
+    ])
+      expect(screen.getByRole("radio", { name })).toBeVisible();
+    await user.click(screen.getByRole("radio", { name: "Happy" }));
+    expect(screen.getByRole("radio", { name: "Happy" })).toBeChecked();
+    // Arrow keys move along a rating, as radios do.
+    await user.click(screen.getByRole("radio", { name: "Thumbs up" }));
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("radio", { name: "Thumbs down" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      await screen.findByRole("group", { name: "How did you hear about us?" }),
+    ).toBeVisible();
+  });
+
+  it("shows a box for Other, focused, and sends what they typed", async () => {
+    const user = userEvent.setup();
+    send.mockResolvedValue({ ok: true, id: "sub_1" });
+    renderForm({ definition: survey });
+    await user.click(screen.getByRole("radio", { name: "Thumbs up" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByLabelText("Other: tell us more")).toBeNull();
+    await user.click(await screen.findByRole("radio", { name: "Other" }));
+    const box = screen.getByLabelText("Other: tell us more");
+    expect(box).toHaveFocus();
+    expect(box).toHaveAttribute("maxLength", "180");
+    await user.type(box, "A podcast ");
+    // Back and forward again: the box keeps what they typed.
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    const again = await screen.findByLabelText("Other: tell us more");
+    expect(again).toHaveValue("A podcast ");
+    expect(again).not.toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByRole("heading", { name: "Thanks, we've got it" });
+    // As typed: the server tidies it, as it does every answer.
+    expect(sentWith(0).answers).toEqual({
+      helpful: 1,
+      heard: "other:A podcast ",
+    });
+  });
+});

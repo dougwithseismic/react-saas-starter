@@ -254,6 +254,72 @@ const isRegex = (value: string) => {
   }
 };
 
+/**
+ * How a rating looks (PRD 95): numbers in a row (0–10 or 1–5), stars,
+ * faces (1–5) or thumbs (down or up). Without one it's stars for 1 to 5 or
+ * fewer, numbers otherwise, as before.
+ */
+export const formRatingStyles = [
+  "numbers",
+  "stars",
+  "faces",
+  "thumbs",
+] as const;
+export type FormRatingStyle = (typeof formRatingStyles)[number];
+export const formRatingStyleLabels: Record<FormRatingStyle, string> = {
+  numbers: "Numbers",
+  stars: "Stars",
+  faces: "Faces",
+  thumbs: "Thumbs",
+};
+
+/**
+ * The number a question's answers add up to (PRD 95), shown in the form's
+ * and its overlay's results: NPS from a 0–10 rating, CSAT from 1–5, PMF
+ * from "how disappointed", thumbs as % helpful, and each choice's share.
+ */
+export const formScoreTypes = [
+  "nps",
+  "csat",
+  "pmf",
+  "thumbs",
+  "choices",
+] as const;
+export type FormScoreType = (typeof formScoreTypes)[number];
+export const formScoreTypeLabels: Record<FormScoreType, string> = {
+  nps: "NPS",
+  csat: "CSAT",
+  pmf: "Product–market fit",
+  thumbs: "Thumbs",
+  choices: "Choices",
+};
+
+/**
+ * "Other" with a box (PRD 95): a choice field's extra option whose answer
+ * is stored as `other`, or `other:` and what they typed.
+ */
+export const formOtherValue = "other";
+const otherPrefix = `${formOtherValue}:`;
+/** How long the Other box's text may be. */
+export const formOtherMax = 180;
+/** What the Other option says: its own label, else "Other". */
+export const formOtherLabel = (field: { otherLabel?: string }) =>
+  field.otherLabel || "Other";
+/** Whether a choice's stored value is Other (with or without its text). */
+export const isOtherAnswer = (value: unknown): value is string =>
+  typeof value === "string" &&
+  (value === formOtherValue || value.startsWith(otherPrefix));
+/** What they typed in the Other box, or "". */
+export const otherAnswerText = (value: unknown) =>
+  typeof value === "string" && value.startsWith(otherPrefix)
+    ? value.slice(otherPrefix.length).trim()
+    : "";
+/** Other as stored, with what they typed. */
+export const otherAnswer = (text: string) => {
+  const trimmed = text.trim().slice(0, formOtherMax);
+  return trimmed ? `${otherPrefix}${trimmed}` : formOtherValue;
+};
+
 export const formOptionSchema = z.object({
   value: line(200).min(1, "Give the option a value"),
   label: line(200),
@@ -285,6 +351,14 @@ export const formFieldSchema = z.object({
   // Rating: the words under each end, like "Not likely" and "Very likely".
   lowLabel: line(60).optional(),
   highLabel: line(60).optional(),
+  // Rating: how it looks (PRD 95).
+  style: z.enum(formRatingStyles).optional(),
+  // Single and multiple choice: an Other option with a box (PRD 95).
+  other: z.boolean().optional(),
+  otherLabel: line(60).optional(),
+  // The number its results show (PRD 95): found from its settings when
+  // unset; "off" shows none.
+  score: z.enum([...formScoreTypes, "off"]).optional(),
   // Hidden: the address parameter to read (?plan=pro), else `default`.
   param: z
     .string()
@@ -420,6 +494,15 @@ export const formDefinitionSchema = z
               message: "Two options share a value",
               path: [...path, "options"],
             });
+          if (
+            field.other &&
+            values.some((value) => value.toLowerCase() === formOtherValue)
+          )
+            ctx.addIssue({
+              code: "custom",
+              message: `An option already uses the value "${formOtherValue}": remove it, as Other adds its own`,
+              path: [...path, "options"],
+            });
         }
         if (
           field.min !== undefined &&
@@ -492,6 +575,9 @@ function conditionHolds(
   value: FormValue | undefined,
 ) {
   const target = (condition.value ?? "").trim().toLowerCase();
+  // An option picked; Other with its text is still Other (PRD 95).
+  const is = (item: string) =>
+    item === target || (target === formOtherValue && isOtherAnswer(item));
   switch (condition.op) {
     case "filled":
       return isFilled(value);
@@ -500,13 +586,13 @@ function conditionHolds(
     case "equals":
     case "not_equals": {
       const same = Array.isArray(value)
-        ? value.some((item) => item.trim().toLowerCase() === target)
-        : asText(value) === target;
+        ? value.some((item) => is(item.trim().toLowerCase()))
+        : is(asText(value));
       return condition.op === "equals" ? same : !same;
     }
     case "contains":
       return Array.isArray(value)
-        ? value.some((item) => item.trim().toLowerCase() === target)
+        ? value.some((item) => is(item.trim().toLowerCase()))
         : asText(value).includes(target);
     case "gt":
     case "lt": {
@@ -576,11 +662,53 @@ const requiredMessage = (field: FormField) => {
 const phonePattern = /^[+()\d\s.-]{5,30}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A rating's range: 1–5 unless the builder set it. */
-export const ratingRange = (field: FormField) => ({
-  min: field.min ?? 1,
-  max: field.max ?? 5,
-});
+/** How a rating looks: its style, or stars for 1–5 or fewer, else numbers. */
+export function ratingStyle(field: FormField): FormRatingStyle {
+  if (field.style) return field.style;
+  const min = field.min ?? 1;
+  const max = field.max ?? 5;
+  return min === 1 && max <= 5 ? "stars" : "numbers";
+}
+
+/**
+ * A rating's range: 1–5 unless the builder set it. Faces are always 1–5
+ * and thumbs 0 (down) or 1 (up), whatever the numbers say.
+ */
+export const ratingRange = (field: FormField) => {
+  const style = field.type === "rating" ? ratingStyle(field) : null;
+  if (style === "thumbs") return { min: 0, max: 1 };
+  if (style === "faces") return { min: 1, max: 5 };
+  return { min: field.min ?? 1, max: field.max ?? 5 };
+};
+
+/** The words for one point on a rating, for screen readers and the results. */
+export function ratingPointLabel(field: FormField, value: number) {
+  const style = ratingStyle(field);
+  const { min, max } = ratingRange(field);
+  if (style === "thumbs")
+    return value >= 1
+      ? field.highLabel || "Thumbs up"
+      : field.lowLabel || "Thumbs down";
+  if (style === "faces") {
+    const faces = ["Very unhappy", "Unhappy", "Neutral", "Happy", "Very happy"];
+    const word = faces[value - 1] ?? String(value);
+    const end =
+      value === min ? field.lowLabel : value === max ? field.highLabel : "";
+    return end && end !== word ? `${word} (${end})` : word;
+  }
+  const end =
+    value === min ? field.lowLabel : value === max ? field.highLabel : "";
+  return end ? `${value}: ${end}` : `${value} of ${max}`;
+}
+
+/** A rating's points, lowest first, as the value stored and their names. */
+export function ratingChoices(field: FormField) {
+  const { min, max } = ratingRange(field);
+  return Array.from({ length: max - min + 1 }, (_, at) => ({
+    value: String(min + at),
+    label: ratingPointLabel(field, min + at),
+  }));
+}
 
 /**
  * Checks one filled answer and returns it in its stored type, or a message.
@@ -653,13 +781,26 @@ function checkValue(
         : { error: "Enter a date" };
     case "select":
     case "radio":
+      if (field.type === "radio" && field.other && isOtherAnswer(text))
+        return { value: otherAnswer(otherAnswerText(text)) };
       return options.includes(text)
         ? { value: text }
         : { error: "Choose one of the options" };
     case "checkboxes": {
-      const picked = Array.isArray(raw) ? raw : [text];
-      if (picked.some((item) => !options.includes(item)))
+      const picked = (Array.isArray(raw) ? raw : [text]).map((item) =>
+        field.other && isOtherAnswer(item)
+          ? otherAnswer(otherAnswerText(item))
+          : item,
+      );
+      if (
+        picked.some(
+          (item) =>
+            !options.includes(item) && !(field.other && isOtherAnswer(item)),
+        )
+      )
         return { error: "Choose from the options" };
+      if (picked.filter((item) => isOtherAnswer(item)).length > 1)
+        return { error: "Choose Other once" };
       const unique = [...new Set(picked)];
       if (field.min !== undefined && unique.length < field.min)
         return { error: `Choose at least ${field.min}` };
@@ -759,20 +900,25 @@ export function formatFormValue(field: FormField | undefined, value: unknown) {
     return fileAnswers(value)
       .map((file) => file.name)
       .join(", ");
-  if (Array.isArray(value)) {
-    return value
-      .map(
-        (item) =>
-          field?.options?.find((option) => option.value === item)?.label ||
-          String(item),
-      )
-      .join(", ");
-  }
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (field?.options && typeof value === "string")
+  const choice = (item: unknown) => {
+    if (field?.other && isOtherAnswer(item)) {
+      const said = otherAnswerText(item);
+      const label = formOtherLabel(field);
+      return said ? `${label}: ${said}` : label;
+    }
     return (
-      field.options.find((option) => option.value === value)?.label || value
+      field?.options?.find((option) => option.value === item)?.label ||
+      String(item)
     );
+  };
+  if (Array.isArray(value)) return value.map(choice).join(", ");
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (field?.type === "rating" && typeof value === "number") {
+    const style = ratingStyle(field);
+    if (style === "thumbs" || style === "faces")
+      return ratingPointLabel(field, value);
+  }
+  if (field?.options && typeof value === "string") return choice(value);
   return String(value);
 }
 

@@ -12,6 +12,7 @@ import {
   type OverlayFacts,
   type OverlaySettings,
   overlayConditionsOf,
+  overlaySourceOf,
   overlayUpgradeSettings,
   type SiteVisitor,
   siteVisitorSchema,
@@ -58,6 +59,28 @@ export const browserDevice = (): OverlayDevice =>
     userAgent: navigator.userAgent,
     touchPoints: navigator.maxTouchPoints ?? 0,
   });
+
+/** The device and where the visit came from, sent with an overlay's results. */
+export function overlayReach() {
+  const visit = visitFacts();
+  return {
+    device: browserDevice(),
+    source: overlaySourceOf(visit.referrer, visit.utm),
+  };
+}
+
+/**
+ * Calls `fn` when a countdown set to stop its overlay (PRD 95) runs out, at
+ * `end` (`overlayCountdownEnd`); returns the cleanup, for an effect. Further
+ * off than a timer can wait (24 days), it never calls: nobody stays that long.
+ */
+export function whenCountdownEnds(end: number | null, fn: () => void) {
+  if (end === null) return;
+  const wait = end - Date.now();
+  if (wait > 2_147_483_647) return;
+  const timer = window.setTimeout(fn, Math.max(0, wait));
+  return () => window.clearTimeout(timer);
+}
 
 /** The server's facts as rules read them; none until asked. */
 export function serverFacts(

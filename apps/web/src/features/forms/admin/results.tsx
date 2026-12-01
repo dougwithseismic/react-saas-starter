@@ -1,7 +1,8 @@
 /*
  * A form's Results tab (PRD 73): how many saw it, started it and sent it in
- * the last 7, 30 or 90 days, where people gave up between steps, each day's
- * views and answers, and which sources the answers came from.
+ * the last 7, 30 or 90 days, its scored questions' scores (PRD 95), where
+ * people gave up between steps, each day's views and answers, and which
+ * sources the answers came from.
  */
 import type { FormDefinition, FormDetail } from "@repo/contracts";
 import {
@@ -22,6 +23,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { EmptyRow, Tile } from "../../admin/list";
 import { count, percent, shortDay } from "../../experiments/queries";
 import { resultsOptions } from "../api";
+import { FormScoresSection } from "./scores";
 
 const windows = [7, 30, 90] as const;
 
@@ -137,6 +139,8 @@ export function FormResults({
                 hint="Of visitors who started"
               />
             </div>
+
+            <FormScoresSection formId={form.id} days={days} />
 
             <section className="grid gap-2.5">
               <h3 className="font-[550] text-foreground">Each day</h3>

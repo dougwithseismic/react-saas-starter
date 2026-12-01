@@ -199,11 +199,13 @@ const textLink = (label: string, href: string) =>
 /**
  * The screen a form shows until one is designed: today's wording, in
  * ordinary blocks. Colours follow the form's tone (`--fm-*`), so one
- * default reads on light and dark sections.
+ * default reads on light and dark sections. `again: false` leaves Send
+ * another off the Thank you screen, for a form asked once (an overlay's).
  */
 export function defaultFormScreen(
   kind: FormScreenKind,
   settings: ScreenWording,
+  { again = true }: { again?: boolean } = {},
 ): PageContent {
   const sections =
     kind === "success"
@@ -223,7 +225,7 @@ export function defaultFormScreen(
             }),
             heading(settings.successTitle || "Thanks, we've got it"),
             settings.successMessage ? line(settings.successMessage) : null,
-            textLink("Send another", formScreenActions.reset),
+            again ? textLink("Send another", formScreenActions.reset) : null,
           ]),
         ]
       : kind === "error"

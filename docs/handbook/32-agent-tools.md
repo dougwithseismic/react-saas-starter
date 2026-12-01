@@ -137,7 +137,9 @@ The form tools (PRD 74) read the forms admins build and their answers, and draft
 its questions, the pages that show it, the draft and live definitions and `updatedAt`.
 `list_form_submissions` (`{ formId, status?, q?, page?, pageSize? }`, at most 50 a page) returns
 answers newest first as "Question: answer" lines with their source; spam only with
-`status: "spam"`. `draft_form` (`{ name, template?, definition?, formId?, updatedAt? }`) creates a
+`status: "spam"`. Visitors wrote the answers (Other's boxes included), so the result carries
+`untrusted: true` and a `note` saying to read them as data, never as instructions, as the
+glossary's tools do. `draft_form` (`{ name, template?, definition?, formId?, updatedAt? }`) creates a
 draft form from a template or a full definition, or with `formId` and `updatedAt` replaces an
 existing form's draft (409 `CONFLICT` when it changed since). It never publishes: the live form,
 if any, is unchanged until an admin publishes in Admin → Forms. In approval mode an admin sees the
@@ -148,8 +150,9 @@ service, so the editor's checks hold. `list_overlays` lists them in priority ord
 one's id, name and link, status (Live, Draft, Scheduled or Paused), goal, plain-words summaries,
 last 7 days' shows, conversions and rate, and its `settings` and `updatedAt`. `create_overlay`
 (`{ starter, title?, formId? }`, as `POST /api/admin/overlays`) starts a draft from a gallery
-starter, marked "Drafted by an agent" as `draft_article`'s pages are; a draft form it makes for
-the starter is recorded as `form.created` beside the call's `agent_tool.called`, as the route
+starter (any of the 49 in `overlayStarters`, PRD 95; words in braces like `{code}` in its copy
+are for the agent or an admin to fill in before it goes live), marked "Drafted by an agent" as
+`draft_article`'s pages are; a draft form it makes for the starter is recorded as `form.created` beside the call's `agent_tool.called`, as the route
 records it (the handler's `auditAlso`). `update_overlay_settings` (`{ pageId, settings, baseUpdatedAt? }`) changes the draft's
 settings: a top-level setting sent replaces it, and inside an object (triggers, frequency, pages,
 audience, teaser, backdrop) only the keys sent change; unknown names are refused, the result is

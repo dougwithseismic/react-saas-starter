@@ -1322,6 +1322,21 @@ function EditorChrome({
     );
     tab.location.href = `${path}?${overlayPreviewParam}=${encodeURIComponent(page.id)}`;
   }
+  // A preview opens the draft over a page; an in-place overlay is part of
+  // the page, drawn there only once it's published.
+  const inPlace = overlaySettings?.kind === "inline";
+  const previewButton = (
+    <Button
+      variant="secondary"
+      {...(inPlace
+        ? { "aria-disabled": true, className: "cursor-not-allowed opacity-50" }
+        : { onClick: () => void previewOnPage() })}
+    >
+      <ExternalLink />
+      <span className="max-md:hidden">Preview on page</span>
+      <span className="md:hidden">Preview</span>
+    </Button>
+  );
   const backLabel =
     variant?.backLabel ?? (overlay ? "Back to overlays" : "Back to pages");
   const preview = !enabled;
@@ -1671,13 +1686,16 @@ function EditorChrome({
                 Done
               </Button>
             )}
-            {!variant && overlay && !language && (
-              <Button variant="secondary" onClick={() => void previewOnPage()}>
-                <ExternalLink />
-                <span className="max-md:hidden">Preview on page</span>
-                <span className="md:hidden">Preview</span>
-              </Button>
-            )}
+            {!variant &&
+              overlay &&
+              !language &&
+              (inPlace ? (
+                <Tooltip content="In place overlays show inside their pages once published. The canvas shows this one on the page behind.">
+                  {previewButton}
+                </Tooltip>
+              ) : (
+                previewButton
+              ))}
             {!variant &&
               page.status === "published" &&
               !isPartSlug(page.slug) &&
