@@ -76,6 +76,7 @@ import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
+import { lessonLockOf } from "../courses/locks.js";
 import type { Courses } from "../courses/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
@@ -259,14 +260,17 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       annotations: readOnly,
       async handler() {
         const { pages: all } = await pages.list();
+        const lessons = await pages.lessons.of(all);
         return {
           pages: all
-            // Not those behind a password (PRD 80, parts C and H).
+            // Not those behind a password (PRD 80, parts C and H), nor a
+            // draft course's lessons (PRD 99).
             .filter(
               (page) =>
                 page.status === "published" &&
                 pageHasAddress(page.slug) &&
-                pageProtection(page) === null,
+                pageProtection(page) === null &&
+                !lessonLockOf(page, lessons)?.hidden,
             )
             .map((page) => ({ title: page.title, path: pagePath(page.slug) })),
         };

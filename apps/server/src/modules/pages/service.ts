@@ -77,6 +77,7 @@ import {
   createLessonLocks,
   type LessonLockMap,
   type LessonLocks,
+  lessonLockOf,
 } from "../courses/locks.js";
 import { copyName, runningExperimentIds } from "../experiments/service.js";
 import { withoutSplitTests } from "../experiments/tree.js";
@@ -383,7 +384,7 @@ export function createPages(
     row: { id: string; slug: string; access: unknown },
     access: FolderAccess,
     lessonLocks: LessonLockMap,
-  ) => lessonLocks.get(row.id) ?? lockOf(row, access);
+  ) => lessonLockOf(row, lessonLocks) ?? lockOf(row, access);
   /** Whether any of these pages is a course's lesson (PRD 99). */
   async function lessonAmong(
     tx: Pick<Database, "select">,
@@ -1354,7 +1355,7 @@ export function createPages(
      */
     async publishedPages() {
       const site = await languages();
-      const [rows, folders, copies, access, lessonLocks] = await Promise.all([
+      const [rows, folders, copies, access, cachedLocks] = await Promise.all([
         db.select().from(pages),
         folderPasswords(),
         site.languages.length === 0
@@ -1376,6 +1377,7 @@ export function createPages(
         folderAccess.read(),
         lessons.read(),
       ]);
+      const lessonLocks = await lessons.of(rows, cachedLocks);
       const byPage = new Map<string, typeof copies>();
       for (const copy of copies)
         if (copy.published)
@@ -1405,7 +1407,7 @@ export function createPages(
           // the llms files get what everyone sees, never what's locked.
           const lock = pageLock(row, access, lessonLocks);
           // A lesson that isn't a free preview (PRD 99) isn't indexed.
-          const lesson = lessonLocks.has(row.id);
+          const lesson = lessonLockOf(row, lessonLocks);
           const asEveryone = (content: PageContent) =>
             sealTrees(everyoneViewer, lock, [content])
               .contents[0] as PageContent;
@@ -1430,13 +1432,12 @@ export function createPages(
             // its folder's, or a Locked block on it, in a translation of
             // it, or in the header or footer.
             locked: partsLock || anyLocks(lock, treesOf(row)),
-            ...pageSeo(row, asksForPassword || lesson),
+            ...pageSeo(row, asksForPassword || lesson !== undefined),
             asksForPassword,
             // Its translations too (PRD 80, part F). A draft course's
             // lessons (PRD 99) aren't found either.
             inSiteSearch:
-              row.published?.inSiteSearch !== false &&
-              !lessonLocks.get(row.id)?.hidden,
+              row.published?.inSiteSearch !== false && !lesson?.hidden,
             updatedAt: (row.publishedAt as Date).toISOString(),
             translations,
             alternates: pageAlternates(
@@ -1471,7 +1472,7 @@ export function createPages(
     ): Promise<SitePage> {
       if (slug === siteParts.header || slug === siteParts.footer)
         throw notFound();
-      const [rows, site, folders, access, lessonLocks] = await Promise.all([
+      const [rows, site, folders, access, cachedLocks] = await Promise.all([
         db
           .select()
           .from(pages)
@@ -1483,6 +1484,7 @@ export function createPages(
         folderAccess.read(),
         lessons.read(),
       ]);
+      const lessonLocks = await lessons.of(rows, cachedLocks);
       const find = (wanted: string) =>
         rows.find((row) => row.slug === wanted && row.published);
       const page = find(slug);
@@ -1616,7 +1618,10 @@ export function createPages(
         ...unsealed,
         content: sealedContent as PageContent,
         // A lesson that isn't a free preview (PRD 99) isn't indexed.
-        ...pageSeo(page, gate !== null || lessonLocks.has(page.id)),
+        ...pageSeo(
+          page,
+          gate !== null || lessonLockOf(page, lessonLocks) !== undefined,
+        ),
       };
       // Highest priority first, with the site-wide rules (PRD 88, part B).
       const carry = (contents: unknown[]) =>
@@ -1776,7 +1781,7 @@ export function createPages(
      * preview. Null when it's open or there's no such page.
      */
     async lockOf(where: { id: string } | { slug: string }) {
-      const [[row], access, lessonLocks] = await Promise.all([
+      const [[row], access, cachedLocks] = await Promise.all([
         db
           .select({ id: pages.id, slug: pages.slug, access: pages.access })
           .from(pages)
@@ -1786,7 +1791,8 @@ export function createPages(
         folderAccess.read(),
         lessons.read(),
       ]);
-      return row ? pageLock(row, access, lessonLocks) : null;
+      if (!row) return null;
+      return pageLock(row, access, await lessons.of([row], cachedLocks));
     },
     /** Courses' lessons' locks (PRD 99), to forget after a course's change. */
     lessons,
@@ -1804,7 +1810,7 @@ export function createPages(
       }: { language?: string | null; viewer: AccessViewer },
     ): Promise<string[]> {
       if (!pageHasAddress(slug)) return [];
-      const [rows, access, lessonLocks] = await Promise.all([
+      const [rows, access, cachedLocks] = await Promise.all([
         db
           .select({
             id: pages.id,
@@ -1821,6 +1827,7 @@ export function createPages(
       ]);
       const page = rows.find((row) => row.slug === slug && row.published);
       if (!page) return [];
+      const lessonLocks = await lessons.of(rows, cachedLocks);
       const copies = language
         ? await db
             .select({

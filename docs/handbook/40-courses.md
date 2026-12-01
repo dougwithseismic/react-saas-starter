@@ -47,7 +47,8 @@ Visitors get:
 
 The offer follows the visitor: "Start the course" or "Continue" (with the lesson and the minute
 in the video) for a student, "Enrol free" (sign up and come back to the same lesson) when
-signed out, "Join free" and the double opt-in email for a free-with-email course, the plans
+signed out, "Join free" and the double opt-in email for a free-with-email course (after a
+"confirm your email address" step while the account's own address isn't verified), the plans
 that include it (through the paywall's checkout) for a plan course, and a note that it's open
 to people the team enrols for a closed one.
 
@@ -59,11 +60,16 @@ to people the team enrols for a closed one.
   (`{ free, email, plans, feature }`, JSON);
 - `course_modules`, in `position` order;
 - `course_lessons`: one row per lesson, pointing at its page (`page_id`), with its module,
-  position, `preview` and `minutes`. Deleting the page deletes the row;
+  position, `preview` and `minutes`. Deleting the page deletes the row. Its module is keyed
+  with its course (`(module_id, course_id)`), so a lesson's module is always its course's, and
+  a module that still has lessons can't be deleted (`no action`, checked at the end of the
+  statement, so deleting a course still takes its modules and lessons together);
 - `course_enrolments`: one per person and course, with how they came in (`source`: free,
-  email, plan, staff, or admin, purchase and bundle for the parts to come), the last lesson they opened and when they finished;
-- `course_progress`: one per person and lesson, with the video's place in seconds and when
-  it was completed.
+  email, plan, staff, or admin, purchase and bundle for the parts to come), the last lesson
+  they opened, when they finished (`completed_at`, cleared when a lesson is unticked) and when
+  they first did (`first_completed_at`, which stays);
+- `course_progress`: one per person and lesson, with the video's place in seconds, when it
+  was completed and when it first was.
 
 The shapes are in `packages/contracts/src/courses.ts`: `courseInputSchema` (a save changes only
 the fields it sends, so the Access tab never touches the details), `courseOutlineSchema`,
@@ -78,7 +84,10 @@ address; there's no separate page kind column. Changing a course's address saves
 first (so a save made meanwhile wins), then moves its lessons; if they can't move, the save is
 undone. Each published lesson's old address answers 301, and the course's old address follows
 from them (`redirectMap`), so a course renamed before any lesson was published gets no redirect.
-Deleting a course holds its row, deletes its lesson pages, then the course.
+Deleting a course holds its row, deletes its lesson pages, then the course. Saving the outline
+and adding a lesson hold the course's row too, and the outline checks `baseUpdatedAt` on the
+row it holds: a lesson added into a module an outline is dropping either lands first (and the
+outline gets 409) or finds its module gone (404, and its new page is removed).
 
 **Sealing.** `modules/courses/locks.ts` reads a lock for every lesson that isn't an open
 preview, and the pages service uses it in place of the page's own access (PRD 94). A visitor
@@ -88,7 +97,14 @@ a test's variant or a preview link. A draft course's lessons open to staff only.
 decides: the access rules as a paywall reads them (an account, plans, a feature), or the
 person's own grants (an email enrolment, an admin's, a purchase). When a plan ends, the lessons
 lock again and the progress rows stay. Locks are cached for ten seconds; this server's own
-writes forget them at once.
+writes forget them at once, and a page at a lesson address the cached copy doesn't know (a
+lesson another process added, such as the site patch) reads them again before deciding. It
+fails closed: a page in an existing course's folder that no lesson owns opens to staff alone.
+
+An email grant (an `email` enrolment, or a confirmed subscriber with the account's address)
+counts only while the account's own address is verified (`emailVerified`): sign-up doesn't
+require it, so anyone could register with a subscriber's address. The viewer hook passes it
+to `courses.grantsOf`.
 
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
@@ -99,11 +115,14 @@ writes forget them at once.
 - `PUT /api/courses/lessons/{lessonId}/progress`: `{ seconds }` and/or `{ complete }`.
   Completing the last lesson marks the course completed; unticking a lesson after that clears
   it until every lesson is done again;
-- `POST /api/courses/{slug}/join`: free with email. A confirmed address is in; otherwise the
-  audience's double opt-in sends the email.
+- `POST /api/courses/{slug}/join`: free with email. An account whose address isn't verified
+  gets `verify` (nothing is sent; the offer sends Better Auth's verification email, whose link
+  comes back to the lesson). A confirmed address is in; otherwise the audience's double opt-in
+  sends the email.
 
 Enrolling, completing a lesson and completing a course send `course.enrolled`,
-`course.lesson_completed` and `course.completed` to analytics.
+`course.lesson_completed` and `course.completed` to analytics, each the first time only:
+unticking and ticking again sends nothing new.
 
 **Admin routes**, all behind `requireAdmin` (a viewer reads and gets 403 on a write), with the
 passkey step-up and the audit log (`course.created`, `course.updated`, `course.deleted`,
@@ -120,7 +139,8 @@ copy the last one left, so quick moves in a row aren't taken for someone else's 
 `apps/web/src/features/courses/blocks.tsx`: Course hero, Outcomes, Syllabus, What's included,
 Teacher, FAQ, Offer and Course list. The renderer passes the course as `SiteContext.course`.
 Courses are in the sitemap, llms files and site search (`sources.ts`); a locked lesson is
-noindex, and a draft course's lessons are kept out of site search too.
+noindex, and a draft course's lessons are kept out of site search and the public
+`list_site_pages` agent tool too.
 
 **The player** (`apps/web/src/features/courses/player.tsx`) wraps a lesson's page:
 

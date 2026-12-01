@@ -15,6 +15,7 @@ import {
   courseProgressSchema,
   courseRemovedSchema,
   coursesPath,
+  type Learner,
   lessonAddress,
   lessonCreateSchema,
   lessonProgressInputSchema,
@@ -42,6 +43,16 @@ import type { Viewers } from "../paywalls/access.js";
 import type { Courses } from "./service.js";
 
 const tags = ["Courses"];
+/** The session's user as a learner: whether their address is verified too. */
+const learnerOf = (user: {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+}): Learner => ({
+  id: user.id,
+  email: user.email,
+  emailVerified: user.emailVerified,
+});
 const adminErrors = {
   401: errorResponse("Sign in to continue"),
   403: errorResponse("Only admins can open the admin panel"),
@@ -142,7 +153,7 @@ export function courseRoutes(
     const session = await requestSession(c, auth);
     if (!session)
       throw new HTTPException(401, { message: "Sign in to continue" });
-    return { id: session.user.id, email: session.user.email };
+    return learnerOf(session.user);
   };
   const learnerErrors = {
     401: errorResponse("Sign in to continue"),
@@ -194,9 +205,7 @@ export function courseRoutes(
             await courses.progress(
               c.req.valid("param").slug,
               viewer,
-              session
-                ? { id: session.user.id, email: session.user.email }
-                : null,
+              session ? learnerOf(session.user) : null,
             ),
             200,
           );
@@ -277,7 +286,7 @@ export function courseRoutes(
           responses: {
             200: {
               description:
-                "Free with email: signs the account's address up to the newsletter with double opt-in. `email-sent` until they confirm; `open` once confirmed (enrolled) or when the course is already open to them.",
+                "Free with email: signs the account's address up to the newsletter with double opt-in. `verify` while the account's own address isn't verified (nothing is sent); `email-sent` until they confirm; `open` once confirmed (enrolled) or when the course is already open to them.",
               content: json(courseJoinSchema),
             },
             400: errorResponse("The course doesn't open with an email"),

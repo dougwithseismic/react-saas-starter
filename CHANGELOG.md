@@ -8,7 +8,8 @@
   and its page opens in the editor, with every block, so a lesson looks like the rest of your
   site.
 - Choose who can take a course: anyone with an account, people who join your email list, or
-  members of the plans you pick. Details holds the summary, cover, teacher, outcomes, FAQ, what
+  members of the plans you pick. Joining the list needs a verified account address first, so
+  nobody gets in with someone else's. Details holds the summary, cover, teacher, outcomes, FAQ, what
   to offer after the last lesson and how it looks in search.
 - `/courses` lists your courses, and each course has a page with its full syllabus, lengths,
   free previews, teacher, what's included and FAQ. Every number comes from the course itself:

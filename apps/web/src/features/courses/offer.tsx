@@ -2,7 +2,8 @@
  * A course's offer (PRD 99, part A): what the visitor can do next, from
  * their own progress. Open: start, or continue where they were. Signed
  * out: an account (with the plan's checkout after it). Free with email:
- * the audience's double opt-in. A plan: the plans that include it, through
+ * the audience's double opt-in, once the account's own address is
+ * verified. A plan: the plans that include it, through
  * the paywall's checkout. Closed: only people the team enrols. The course
  * page's hero and final call to action draw it, and so does a sealed
  * lesson in place of its content.
@@ -20,7 +21,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Lock, Mail } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { ApiError } from "../../lib/auth-client";
+import { ApiError, authClient, unwrap } from "../../lib/auth-client";
 import { useHydrated } from "../../lib/ssr";
 import { sessionOptions } from "../auth/queries";
 import { SiteLink } from "../site/kit/editable";
@@ -198,6 +199,8 @@ function OfferActions({
     case "email":
     case "email-sent":
       return <EmailJoin course={course} progress={progress} />;
+    case "verify":
+      return <VerifyFirst back={back} />;
     case "plan":
       return <PlanActions course={course} plans={progress.plans} back={back} />;
     default:
@@ -231,6 +234,65 @@ function PlanActions({
           path: back,
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * Free with email, and the account's own address isn't verified: that
+ * comes first. Its link brings them back here, where they can join.
+ */
+function VerifyFirst({ back }: { back: string }) {
+  const session = useQuery(sessionOptions);
+  const email = session.data?.user.email;
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  async function resend() {
+    if (!email) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      unwrap(
+        await authClient.sendVerificationEmail({
+          email,
+          callbackURL: `${window.location.origin}${back}`,
+        }),
+      );
+      setSent(true);
+    } catch (error) {
+      setProblem(
+        error instanceof Error && error.message
+          ? error.message
+          : "That didn't send. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="co-offer-actions" role="status">
+      <p className="co-offer-sent">
+        <Mail aria-hidden="true" />
+        <span>
+          {sent
+            ? `Sent. Open the link in the email${email ? ` to ${email}` : ""}, then come back to join.`
+            : `Confirm your email address${email ? ` (${email})` : ""} first, then you can join free.`}
+        </span>
+      </p>
+      <button
+        type="button"
+        className="co-offer-link"
+        disabled={busy || !email}
+        onClick={() => void resend()}
+      >
+        {busy ? "Sending…" : sent ? "Send it again" : "Send the confirmation"}
+      </button>
+      {problem && (
+        <p role="alert" className="co-offer-problem">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

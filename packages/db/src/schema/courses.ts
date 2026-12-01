@@ -1,5 +1,6 @@
 import {
   boolean,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -7,6 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
@@ -75,11 +77,16 @@ export const courseModules = pgTable(
     title: text("title").notNull(),
     position: integer("position").notNull().default(0),
   },
-  (t) => [index("course_modules_course_idx").on(t.courseId, t.position)],
+  (t) => [
+    index("course_modules_course_idx").on(t.courseId, t.position),
+    // For lessons' (module, course) key: a lesson's module is its course's.
+    unique("course_modules_id_course_unique").on(t.id, t.courseId),
+  ],
 );
 
 // A lesson: its page, its place in a module, and its lesson settings.
-// Deleting the page deletes the lesson.
+// Deleting the page deletes the lesson. A module with lessons can't be
+// deleted: they're moved or deleted first, never swept away with it.
 export const courseLessons = pgTable(
   "course_lessons",
   {
@@ -87,9 +94,7 @@ export const courseLessons = pgTable(
     courseId: text("course_id")
       .notNull()
       .references(() => courses.id, { onDelete: "cascade" }),
-    moduleId: text("module_id")
-      .notNull()
-      .references(() => courseModules.id, { onDelete: "cascade" }),
+    moduleId: text("module_id").notNull(),
     pageId: text("page_id")
       .notNull()
       .unique()
@@ -100,7 +105,17 @@ export const courseLessons = pgTable(
     // The admin's estimate of its length.
     minutes: integer("minutes"),
   },
-  (t) => [index("course_lessons_module_idx").on(t.moduleId, t.position)],
+  (t) => [
+    index("course_lessons_module_idx").on(t.moduleId, t.position),
+    index("course_lessons_course_idx").on(t.courseId),
+    // Checked at the end of the statement, so a course's own delete still
+    // takes its modules and lessons together.
+    foreignKey({
+      name: "course_lessons_module_fk",
+      columns: [t.moduleId, t.courseId],
+      foreignColumns: [courseModules.id, courseModules.courseId],
+    }).onDelete("no action"),
+  ],
 );
 
 // Someone taking a course: once per person and course, from the first
@@ -122,7 +137,10 @@ export const courseEnrolments = pgTable(
     lastLessonId: text("last_lesson_id"),
     createdAt: at("created_at").defaultNow().notNull(),
     lastActiveAt: at("last_active_at").defaultNow().notNull(),
+    // Every lesson done; cleared when one is unticked.
     completedAt: at("completed_at"),
+    // The first time, which stays: the completion is counted once.
+    firstCompletedAt: at("first_completed_at"),
   },
   (t) => [
     uniqueIndex("course_enrolments_member_idx").on(t.courseId, t.userId),
@@ -145,11 +163,15 @@ export const courseProgress = pgTable(
       .notNull()
       .references(() => courses.id, { onDelete: "cascade" }),
     positionSeconds: integer("position_seconds").notNull().default(0),
+    // Done; cleared when it's unticked.
     completedAt: at("completed_at"),
+    // The first time, which stays: the lesson's completion is counted once.
+    firstCompletedAt: at("first_completed_at"),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.lessonId] }),
     index("course_progress_course_idx").on(t.courseId, t.userId),
+    index("course_progress_lesson_idx").on(t.lessonId),
   ],
 );

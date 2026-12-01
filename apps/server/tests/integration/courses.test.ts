@@ -14,6 +14,7 @@ import {
   eq,
   inArray,
   schema,
+  sql,
 } from "@repo/db";
 import { migrateDatabase } from "@repo/db/migrate";
 import { createApp } from "../../src/app.js";
@@ -415,6 +416,16 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       ),
       false,
     );
+    // Nor the public agent tool that lists the site's pages.
+    const listedPaths = async () =>
+      (
+        await ok(
+          await call("POST", "/api/agent/tools/list_site_pages", undefined, {
+            input: {},
+          }),
+        )
+      ).result.pages.map((page: { path: string }) => page.path) as string[];
+    assert.equal((await listedPaths()).includes(`/${intro.slug}`), false);
 
     // Pro only, on the site. Adding lessons changed the course since the
     // outline was saved, so that copy is out of date.
@@ -439,6 +450,44 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       { summary: "Old", baseUpdatedAt: outlined.updatedAt },
     );
     assert.equal(stale.status, 409);
+    // Published, its lessons are listed (their titles are on its page).
+    assert.equal((await listedPaths()).includes(`/${intro.slug}`), true);
+
+    // A published page in the course's folder that no lesson owns (made
+    // by another process, so this server's copy of the locks hasn't heard
+    // of it) fails closed: staff alone, never open to everyone.
+    const [pickRow] = await db
+      .select()
+      .from(schema.pages)
+      .where(eq(schema.pages.id, pick.pageId));
+    assert.ok(pickRow?.published);
+    const straySlug = `courses/${slug}/stray`;
+    systemPages.push(straySlug);
+    const strayWords = JSON.parse(
+      JSON.stringify(pickRow.published).replaceAll(
+        words("Pick a customer"),
+        words("A stray page"),
+      ),
+    );
+    await db.insert(schema.pages).values({
+      id: crypto.randomUUID(),
+      slug: straySlug,
+      title: "A stray page",
+      content: strayWords.content,
+      published: strayWords,
+      publishedAt: new Date(),
+    });
+    for (const cookie of [undefined, reader.cookie]) {
+      const stray = await shown(`/${straySlug}`, cookie);
+      assert.doesNotMatch(stray.json, new RegExp(words("A stray page")));
+      assert.equal(stray.body.page.noindex, true);
+    }
+    assert.match(
+      (await shown(`/${straySlug}`, admin.cookie)).json,
+      new RegExp(words("A stray page")),
+    );
+    assert.equal((await listedPaths()).includes(`/${straySlug}`), false);
+    await db.delete(schema.pages).where(eq(schema.pages.slug, straySlug));
 
     // The course page and the list: public, with the published outline.
     const course = await shown(`/courses/${slug}`);
@@ -615,6 +664,12 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       ),
     );
     assert.ok(redone.completedAt);
+    // Counted once: unticking and ticking again sends nothing new.
+    assert.equal((await eventsOf(member.id, "course.completed")).length, 1);
+    assert.equal(
+      (await eventsOf(member.id, "course.lesson_completed")).length,
+      3,
+    );
 
     // The plan lapses: sealed again, their progress kept for its return.
     await db
@@ -648,14 +703,56 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
     );
     assert.equal(emailOnly.summary, "Ship your first loop.");
     assert.equal(emailOnly.status, "published");
-    assert.equal(
+    // An account whose own address isn't verified proves nothing: signed
+    // up with a confirmed subscriber's address, it still verifies first,
+    // nothing is sent, and it isn't enrolled.
+    const readerState = async () =>
       (
         await ok(
           await call("GET", `/api/courses/${slug}/progress`, reader.cookie),
         )
-      ).state,
-      "email",
+      ).state;
+    await db.insert(schema.subscribers).values({
+      id: crypto.randomUUID(),
+      email: reader.email,
+      status: "confirmed",
+      source: "test",
+      confirmTokenHash: crypto.randomUUID(),
+      unsubscribeTokenHash: crypto.randomUUID(),
+    });
+    assert.equal(await readerState(), "verify");
+    assert.doesNotMatch(
+      (await shown(`/${pick.slug}`, reader.cookie)).json,
+      new RegExp(words("Pick a customer")),
     );
+    const unverified = await ok(
+      await call("POST", `/api/courses/${slug}/join`, reader.cookie, {
+        consent: "Email me the course and the newsletter.",
+        elapsedMs: 5000,
+      }),
+    );
+    assert.equal(unverified.state, "verify");
+    const readerEnrolments = () =>
+      db
+        .select()
+        .from(schema.courseEnrolments)
+        .where(
+          and(
+            eq(schema.courseEnrolments.userId, reader.id),
+            eq(schema.courseEnrolments.courseId, created.id),
+          ),
+        );
+    assert.equal((await readerEnrolments()).length, 0);
+    await db
+      .delete(schema.subscribers)
+      .where(eq(schema.subscribers.email, reader.email));
+    const verify = (emailVerified: boolean) =>
+      db
+        .update(schema.user)
+        .set({ emailVerified })
+        .where(eq(schema.user.id, reader.id));
+    await verify(true);
+    assert.equal(await readerState(), "email");
     const sent = await ok(
       await call("POST", `/api/courses/${slug}/join`, reader.cookie, {
         consent: "Email me the course and the newsletter.",
@@ -694,6 +791,19 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       }),
     );
     assert.equal(joined.state, "open");
+    // Opening a lesson enrols them by email; that grant, and the confirmed
+    // address, hold only while the account's address is verified.
+    await ok(
+      await call("POST", `/api/courses/lessons/${pick.id}/open`, reader.cookie),
+    );
+    assert.equal((await readerEnrolments())[0]?.source, "email");
+    await verify(false);
+    assert.doesNotMatch(
+      (await shown(`/${pick.slug}`, reader.cookie)).json,
+      new RegExp(words("Pick a customer")),
+    );
+    assert.equal(await readerState(), "verify");
+    await verify(true);
 
     // The sitemap lists the course, and the preview, not a locked lesson.
     await ok(
@@ -830,6 +940,64 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
     assert.equal(
       (await audits(agentLesson.result.lesson.id))[0]?.action,
       "course.lesson_added",
+    );
+
+    // A module with lessons can't be deleted out from under them.
+    const [here, further] = agentCreated.result.modules as {
+      id: string;
+      title: string;
+    }[];
+    assert.ok(here && further);
+    await assert.rejects(
+      db
+        .delete(schema.courseModules)
+        .where(eq(schema.courseModules.id, further.id)),
+    );
+    // A lesson added while an outline drops its module: one of them wins,
+    // and no page is left in the course's folder without its lesson.
+    const [racing, dropping] = await Promise.all([
+      call(
+        "POST",
+        `/api/admin/courses/${agentCreated.result.id}/lessons`,
+        admin.cookie,
+        { moduleId: further.id, title: "Racing" },
+      ),
+      call(
+        "PUT",
+        `/api/admin/courses/${agentCreated.result.id}/outline`,
+        admin.cookie,
+        {
+          modules: [
+            {
+              id: here.id,
+              title: here.title,
+              lessons: [agentLesson.result.lesson.id],
+            },
+          ],
+        },
+      ),
+    ]);
+    assert.ok([201, 404].includes(racing.status), String(racing.status));
+    assert.ok([200, 409].includes(dropping.status), String(dropping.status));
+    assert.notEqual(racing.status === 201, dropping.status === 200);
+    const [agentRow] = await db
+      .select({ slug: schema.courses.slug })
+      .from(schema.courses)
+      .where(eq(schema.courses.id, agentCreated.result.id));
+    const folder = await db
+      .select({ page: schema.pages.id, lesson: schema.courseLessons.id })
+      .from(schema.pages)
+      .leftJoin(
+        schema.courseLessons,
+        eq(schema.courseLessons.pageId, schema.pages.id),
+      )
+      .where(
+        sql`starts_with(${schema.pages.slug}, ${`courses/${agentRow?.slug}/`})`,
+      );
+    assert.ok(folder.length >= 1);
+    assert.equal(
+      folder.every((row) => row.lesson !== null),
+      true,
     );
 
     // Deleting a lesson deletes its page; deleting the course, the rest.

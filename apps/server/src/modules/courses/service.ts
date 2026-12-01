@@ -26,6 +26,7 @@ import {
   courseTotals,
   type EnrolmentSource,
   grantingSources,
+  type Learner,
   type LessonCreate,
   type LessonProgressInput,
   type LessonUpdate,
@@ -484,7 +485,7 @@ export function createCourses(
     row: CourseRow,
     course: PublicCourse,
     viewer: AccessViewer,
-    user: { id: string; email: string } | null,
+    user: Learner | null,
   ): Promise<CourseProgress> {
     const access = readCourseAccess(row.access);
     const open = opensCourse({ id: row.id, access }, viewer);
@@ -493,9 +494,11 @@ export function createCourses(
       : !user
         ? "sign-in"
         : access.email
-          ? (await pendingEmail(user.email))
-            ? "email-sent"
-            : "email"
+          ? !user.emailVerified
+            ? "verify"
+            : (await pendingEmail(user.email))
+              ? "email-sent"
+              : "email"
           : coursePlans(access).length
             ? "plan"
             : "closed";
@@ -836,9 +839,18 @@ export function createCourses(
     },
 
     async setOutline(actorId: string, id: string, outline: CourseOutline) {
-      const row = await rowById(id);
-      checkBase(row, outline.baseUpdatedAt);
+      await rowById(id);
       await db.transaction(async (tx) => {
+        // The course's row is held first, and the base checked on it: a
+        // lesson being added waits for the new outline (and finds its
+        // module, or not), and an outline from before it is a conflict.
+        const [held] = await tx
+          .select()
+          .from(courses)
+          .where(eq(courses.id, id))
+          .for("update");
+        if (!held) throw notFound();
+        checkBase(held, outline.baseUpdatedAt);
         const [modules, rows] = await Promise.all([
           tx
             .select({ id: courseModules.id })
@@ -885,6 +897,8 @@ export function createCourses(
               .set({ moduleId, position: index })
               .where(eq(courseLessons.id, lessonId));
         }
+        // Every lesson has moved out of these, and a module with lessons
+        // can't be deleted, so none is swept away with it.
         const gone = [...known].filter((module) => !keep.has(module));
         if (gone.length)
           await tx.delete(courseModules).where(inArray(courseModules.id, gone));
@@ -927,28 +941,50 @@ export function createCourses(
         { title: input.title, slug: lessonSlug(row.slug, name) },
         { content: lessonStarter(input.title, module.title) },
       );
-      const [last] = await db
-        .select({
-          position: sql<number>`coalesce(max(${courseLessons.position}), -1)::int`,
-        })
-        .from(courseLessons)
-        .where(eq(courseLessons.moduleId, module.id));
       const lessonId = crypto.randomUUID();
       try {
-        await db.insert(courseLessons).values({
-          id: lessonId,
-          courseId,
-          moduleId: module.id,
-          pageId: page.id,
-          position: (last?.position ?? -1) + 1,
-          preview: input.preview,
-          minutes: input.minutes,
+        await db.transaction(async (tx) => {
+          // The course's row, as an outline being saved holds it: its
+          // module is checked again once that's done, since it may be gone.
+          await tx
+            .select({ id: courses.id })
+            .from(courses)
+            .where(eq(courses.id, courseId))
+            .for("update");
+          const [still] = await tx
+            .select({ id: courseModules.id })
+            .from(courseModules)
+            .where(
+              and(
+                eq(courseModules.id, module.id),
+                eq(courseModules.courseId, courseId),
+              ),
+            );
+          if (!still)
+            throw new HTTPException(404, {
+              message: "That module doesn't exist",
+            });
+          const [last] = await tx
+            .select({
+              position: sql<number>`coalesce(max(${courseLessons.position}), -1)::int`,
+            })
+            .from(courseLessons)
+            .where(eq(courseLessons.moduleId, module.id));
+          await tx.insert(courseLessons).values({
+            id: lessonId,
+            courseId,
+            moduleId: module.id,
+            pageId: page.id,
+            position: (last?.position ?? -1) + 1,
+            preview: input.preview,
+            minutes: input.minutes,
+          });
+          await touch(tx, courseId, actorId);
         });
       } catch (error) {
         await pageService.remove(page.id).catch(() => undefined);
         throw error;
       }
-      await touch(db, courseId, actorId);
       lessons.forget();
       const course = await adminCourse(await rowById(courseId));
       const lesson = course.modules
@@ -1184,11 +1220,7 @@ export function createCourses(
     /* Learners ------------------------------------------------------------ */
 
     /** A learner's place in a course: theirs alone. */
-    async progress(
-      slug: string,
-      viewer: AccessViewer,
-      user: { id: string; email: string } | null,
-    ) {
+    async progress(slug: string, viewer: AccessViewer, user: Learner | null) {
       const { row, course } = await shownCourse(slug, viewer.staff);
       return progressOf(row, course, viewer, user);
     },
@@ -1197,11 +1229,7 @@ export function createCourses(
      * A lesson opened in the player: enrols someone who may take the course
      * (once), and keeps it as where they are.
      */
-    async open(
-      lessonId: string,
-      viewer: AccessViewer,
-      user: { id: string; email: string },
-    ) {
+    async open(lessonId: string, viewer: AccessViewer, user: Learner) {
       const found = await lessonForLearner(lessonId, viewer);
       const course = { id: found.course.id, access: found.access };
       if (opensCourse(course, viewer))
@@ -1214,7 +1242,7 @@ export function createCourses(
     async saveProgress(
       lessonId: string,
       viewer: AccessViewer,
-      user: { id: string; email: string },
+      user: Learner,
       input: LessonProgressInput,
     ) {
       const found = await lessonForLearner(lessonId, viewer);
@@ -1255,13 +1283,28 @@ export function createCourses(
           },
         });
       const path = pagePath(found.page.slug);
-      if (completedAt && !before?.completedAt)
-        enqueue(
-          "course.lesson_completed",
-          user.id,
-          { course: found.course.id, lesson: lessonId },
-          path,
-        );
+      // Counted the first time it's done, never again when it's unticked
+      // and ticked: the first completion is kept, and claimed once.
+      if (completedAt && !before?.firstCompletedAt) {
+        const [first] = await db
+          .update(courseProgress)
+          .set({ firstCompletedAt: completedAt })
+          .where(
+            and(
+              eq(courseProgress.userId, user.id),
+              eq(courseProgress.lessonId, lessonId),
+              sql`${courseProgress.firstCompletedAt} is null`,
+            ),
+          )
+          .returning({ lessonId: courseProgress.lessonId });
+        if (first)
+          enqueue(
+            "course.lesson_completed",
+            user.id,
+            { course: found.course.id, lesson: lessonId },
+            path,
+          );
+      }
       const course = { id: found.course.id, access: found.access };
       if (opensCourse(course, viewer))
         await enrol(found.course, user.id, sourceOf(course, viewer), lessonId);
@@ -1272,7 +1315,8 @@ export function createCourses(
         viewer,
         user,
       );
-      // The last lesson done: the course is, once.
+      // The last lesson done: the course is. Its completion is counted the
+      // first time only, however often a lesson is unticked and ticked.
       const total = (shown as PublicCourse).totals.lessons;
       if (
         progress.enrolled &&
@@ -1291,12 +1335,23 @@ export function createCourses(
           )
           .returning({ id: courseEnrolments.id });
         if (finished) {
-          enqueue(
-            "course.completed",
-            user.id,
-            { course: found.course.id },
-            path,
-          );
+          const [first] = await db
+            .update(courseEnrolments)
+            .set({ firstCompletedAt: at })
+            .where(
+              and(
+                eq(courseEnrolments.id, finished.id),
+                sql`${courseEnrolments.firstCompletedAt} is null`,
+              ),
+            )
+            .returning({ id: courseEnrolments.id });
+          if (first)
+            enqueue(
+              "course.completed",
+              user.id,
+              { course: found.course.id },
+              path,
+            );
           return { ...progress, completedAt: at.toISOString() };
         }
       }
@@ -1324,7 +1379,7 @@ export function createCourses(
     async join(
       slug: string,
       viewer: AccessViewer,
-      user: { id: string; email: string },
+      user: Learner,
       input: { consent: string; elapsedMs?: number; nickname?: string },
     ): Promise<{ state: CourseOfferState }> {
       const row = await rowBySlug(slug);
@@ -1335,6 +1390,8 @@ export function createCourses(
         throw new HTTPException(400, {
           message: "This course doesn't open with an email address.",
         });
+      // Their own address first: a subscriber's isn't theirs until it is.
+      if (!user.emailVerified) return { state: "verify" };
       const result = await subscribe({
         email: user.email,
         source: `course:${row.slug}`,
@@ -1350,14 +1407,22 @@ export function createCourses(
      * (email, an admin's, a purchase), or a confirmed email for a course
      * that opens with one.
      */
-    async grantsOf(user: { id: string; email: string }) {
+    async grantsOf(user: Learner) {
+      // An address the account hasn't verified proves nothing: anyone can
+      // sign up with a subscriber's. Its email grants wait until it is.
+      const sources = user.emailVerified
+        ? grantingSources
+        : grantingSources.filter((source) => source !== "email");
+      const enrolled = sql`exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...sources])})`;
       const rows = await db
         .select({ id: courses.id })
         .from(courses)
         .where(
-          sql`exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...grantingSources])})
+          user.emailVerified
+            ? sql`${enrolled}
             or (coalesce((${courses.access} ->> 'email')::boolean, false)
-              and exists (select 1 from ${subscribers} where ${subscribers.email} = ${user.email.toLowerCase()} and ${subscribers.status} = 'confirmed'))`,
+              and exists (select 1 from ${subscribers} where ${subscribers.email} = ${user.email.toLowerCase()} and ${subscribers.status} = 'confirmed'))`
+            : enrolled,
         );
       return rows.map((row) => row.id);
     },

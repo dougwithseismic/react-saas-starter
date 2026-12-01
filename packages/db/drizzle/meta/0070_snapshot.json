@@ -1,5 +1,5 @@
 {
-  "id": "d3dff3be-5047-42dc-9153-f83ec81dfde9",
+  "id": "ecbc5924-eb93-4852-b3e6-acbd3d6ee416",
   "prevId": "857b3dc1-55f0-4fb1-94ea-85ed5ed201f2",
   "version": "7",
   "dialect": "postgresql",
@@ -5951,6 +5951,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "first_completed_at": {
+          "name": "first_completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -6095,6 +6101,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "course_lessons_course_idx": {
+          "name": "course_lessons_course_idx",
+          "columns": [
+            {
+              "expression": "course_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6104,19 +6125,6 @@
           "tableTo": "courses",
           "columnsFrom": [
             "course_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "course_lessons_module_id_course_modules_id_fk": {
-          "name": "course_lessons_module_id_course_modules_id_fk",
-          "tableFrom": "course_lessons",
-          "tableTo": "course_modules",
-          "columnsFrom": [
-            "module_id"
           ],
           "columnsTo": [
             "id"
@@ -6135,6 +6143,21 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "course_lessons_module_fk": {
+          "name": "course_lessons_module_fk",
+          "tableFrom": "course_lessons",
+          "tableTo": "course_modules",
+          "columnsFrom": [
+            "module_id",
+            "course_id"
+          ],
+          "columnsTo": [
+            "id",
+            "course_id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -6221,7 +6244,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "course_modules_id_course_unique": {
+          "name": "course_modules_id_course_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "course_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -6261,6 +6293,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "first_completed_at": {
+          "name": "first_completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -6281,6 +6319,21 @@
             },
             {
               "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "course_progress_lesson_idx": {
+          "name": "course_progress_lesson_idx",
+          "columns": [
+            {
+              "expression": "lesson_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

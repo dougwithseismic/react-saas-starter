@@ -233,9 +233,14 @@ export function createViewers(
   }: {
     /**
      * The courses a person's own grants open (PRD 99): an admin's
-     * enrolment, or a confirmed email for a free-with-email course.
+     * enrolment, or a confirmed email for a free-with-email course (only
+     * once the account's address is verified).
      */
-    courses?: (user: { id: string; email: string }) => Promise<string[]>;
+    courses?: (user: {
+      id: string;
+      email: string;
+      emailVerified: boolean;
+    }) => Promise<string[]>;
   } = {},
 ) {
   async function of(

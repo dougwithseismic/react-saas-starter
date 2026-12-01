@@ -573,6 +573,9 @@ export const courseOfferStates = [
   "sign-in",
   "email",
   "email-sent",
+  // Free with email, and the account's address isn't confirmed yet: it's
+  // confirmed first, so nobody joins with an address that isn't theirs.
+  "verify",
   "plan",
   "closed",
 ] as const;
@@ -596,6 +599,9 @@ export const grantingSources: readonly EnrolmentSource[] = [
   "bundle",
 ];
 export type EnrolmentSource = (typeof enrolmentSources)[number];
+
+/** A signed-in learner, as the course service sees them. */
+export type Learner = { id: string; email: string; emailVerified: boolean };
 
 /** A learner's place in a course, for them alone (`private, no-store`). */
 export const courseProgressSchema = z.object({
