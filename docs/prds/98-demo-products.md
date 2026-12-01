@@ -199,3 +199,16 @@ made on these products.
   category chips widening the page instead of scrolling.
 - The public store doc doesn't exist yet (PRD 93 part A didn't write one); it's left for the
   store's own docs pass.
+
+**In production (2026-12-01)**
+
+- Merged as ce03f8c (#116); `server` and `web` deployed 19:21Z. The site patch dry run said
+  "adds 12 sample products in 5 categories"; `--apply` added them, and a second dry run added
+  nothing ("they were added before").
+- Checked signed out: `/shop` lists 11 products (the twelfth is the draft) across Guides,
+  Templates and tools and Merch, with art on every card and the Unit economics model sold out;
+  `/products/fit-for-business` and `/products/fit-for-business-hardback` answer 200.
+- CI caught a race in the new integration test (pg-pool's `end()` resolves before its sockets
+  close, so `DROP DATABASE ... WITH (FORCE)` killed one mid-close); the test now waits for the
+  database to empty before dropping it. `site-patch.test.ts` has the same latent race.
+
