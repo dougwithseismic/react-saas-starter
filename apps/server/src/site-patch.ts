@@ -86,6 +86,7 @@ try {
     describeSitePatch(patch.actions, {
       apply,
       installed: patch.installed,
+      reached: patch.reached,
       answers: patch.answers,
     }),
   );

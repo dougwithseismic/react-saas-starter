@@ -1211,11 +1211,16 @@ patch (PRD 91, `modules/pages/template-patch.ts`, `apps/server/src/site-patch.ts
 template page against the stored one and, per page:
 
 - **Missing**: adds it, published, unless the site took it off: a `page_redirects` row from its
-  address means it was renamed, and, on a site the template was installed on, a slug in
-  `template-versions.json`'s `earlier` (every slug a released template had: the commits on main)
-  means it was deleted. Both are left alone. On a site the template was never installed on (a
-  new, empty database) nothing was deleted, so every page is added, and the template's answers
-  library with them, as the Install site template button does.
+  address means it was renamed, and, on a site the template was installed on, a page the site's
+  own template had means it was deleted. Both are left alone. Which template a site has is the
+  newest point in the template's history it's known to have reached (below): a missing page
+  that came in after that point was never there, so it's added, and the report says it's new
+  since the site's template, unless the audit log has a `page.deleted` entry for its address.
+  When nothing tells the point, any slug in `template-versions.json`'s `earlier` (every slug a
+  released template had: the commits on main) counts as deleted, and the report says why;
+  `--replace <slug>` adds one. On a site the template was never installed on (a new, empty
+  database) nothing was deleted, so every page is added, and the template's answers library
+  with them, as the Install site template button does.
 - **Matches the template**: up to date.
 - **Published copy is exactly an older template's** (known by fingerprint): replaced, keeping its
   head code, with the old copy saved as a version. Unless a person published a version after the
@@ -1232,20 +1237,33 @@ template page against the stored one and, per page:
   set up or scheduled to start, audience rules, translations, an agent's waiting edits, a
   scheduled change, no published copy, or `--skip <slug>` (repeatable, a slug or an address).
 
-Whether the template was installed (`templateInstalled`) is read from what the install leaves
-behind, not from whether template pages are there now, since an owner can delete every one of
-them: a `page.template_installed` entry in the audit log (the Install site template button; the
-log is append-only and never pruned), any entry by the site patch, or a page at a template
-address that is, or first was, a copy of the template's page (its draft, published copy or first
-version matches a fingerprint on record), which covers `site:reset` and installs from before the
-audit log. A page a person made at a template address isn't a copy, so it doesn't count. The
-report says when the template was never installed.
+Whether the template was installed, and how far (`templateReach`), is read from what the
+install leaves behind, not from whether template pages are there now, since an owner can delete
+every one of them: a `page.template_installed` entry in the audit log (the Install site template
+button; the log is append-only and never pruned), any entry by the site patch, or a page at a
+template address that is, or first was, a copy of the template's page (its draft, published copy
+or first version matches a fingerprint on record), which covers `site:reset` and installs from
+before the audit log. A page a person made at a template address isn't a copy, so it doesn't
+count. The report says when the template was never installed.
+
+How far a site has got is a point in the template's history. `site:versions` numbers the states
+main's template went through, in order (`--first-parent`, so a merged branch's own commits don't
+count; a commit that leaves the pages as they were isn't a new point, so a squash merge or a
+change elsewhere in contracts renumbers nothing). `template-versions.json` keeps `point` (this
+template's: the last released one's, or the next if the branch changes the pages), `since` (the
+point each slug first appeared at) and `points` (the point each fingerprint first appeared at,
+by slug). Since 2026-12-01 the install route and every site-patch audit entry record
+`details.templatePoint`. A site's reached point is the highest of those and of the points its
+pages' copies (draft, published, first version) first appeared at: a lower bound, so a page
+that came in after it is added only when the audit log doesn't show its address deleted (only
+single deletes are labelled with an address; bulk deletes list page ids). A page left out of a
+run with `--skip` while missing counts as declined once that run records a later point.
 
 Every add, replacement and draft is in the audit log in the same transaction, by the actor
 `site-patch` ("Site patch", `sitePatchActor`): `page.published` for adds and replacements (so
-the publish notification reports them), `page.updated` for drafts, each with `details.change`
-and `details.sections`, the keys of the sections it put on the page. Those keys are how a later
-run knows what it offered. It knows an older template's page by fingerprint (`pageFingerprint`,
+the publish notification reports them), `page.updated` for drafts, each with `details.change`,
+`details.sections`, the keys of the sections it put on the page, and `details.templatePoint`.
+Those keys are how a later run knows what it offered. It knows an older template's page by fingerprint (`pageFingerprint`,
 a hash of title, description and content with keys sorted): `template-versions.json` holds every
 version from git history. Refresh it with `pnpm --filter @repo/server site:versions` whenever
 template pages change, and commit it; the patch warns when it's behind. A dry run by default:
@@ -1801,16 +1819,23 @@ pnpm --filter @repo/server site:reset
   template's order (the home bands build, grow, run; /features' clip and groups; pages whose ids
   aren't the template's, or that have none of the sections before them) with fresh ids and the
   owner's words kept, nothing added twice, nothing offered again, a person's restored copy left,
-  renamed, deleted and skipped pages left, the reasons, the report, and a site the template was
-  never installed on getting every page, renamed and skipped ones still left out) and
+  renamed, deleted and skipped pages left, the reasons, the report, a site the template was
+  never installed on getting every page, renamed and skipped ones still left out, a site at an
+  older point getting the pages later releases added but not one its template had, an address
+  the audit log shows deleted kept out, no point keeping the old rule, and every slug and
+  fingerprint on record having its point) and
   `apps/server/tests/integration/site-patch.test.ts` (all of it against a database: the old copy
   kept as a version, head code kept, the audit entries and the publish notification's items, a
   redirect, an earlier slug, `--skip` and a scheduled draft test leaving pages alone, a second
   run with nothing to do, then a person's restore and an owner's removed clip both kept; and, on
   throwaway databases it creates and drops, a new empty one getting every page and the answers
   library with a person's own page at a template address kept, then keeping them deleted once the
-  owner deletes them all, and a site installed with the button whose pages were all deleted
-  keeping them deleted). The throwaway databases need a `TEST_DATABASE_URL` user that can create
+  owner deletes them all, a site installed with the button whose pages were all deleted
+  keeping them deleted, and a site installed at an older point (read from its pages' first
+  versions) getting the pages two later releases added, a page its template had and a page at an
+  address the audit log shows deleted both kept out, and the page it added staying deleted once
+  the owner deletes it); `tests/integration/admin.test.ts` checks the install records
+  `templatePoint`. The throwaway databases need a `TEST_DATABASE_URL` user that can create
   databases; without one that test is skipped.
 - States and scroll effects: `apps/server/tests/unit/pages.test.ts` (states, transitions and
   scroll effects accepted, and refused out of range or with unknown keys; the compiled hover,

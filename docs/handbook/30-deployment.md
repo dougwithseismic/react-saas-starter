@@ -145,7 +145,9 @@ is in the server image:
    Compose, `docker compose … exec server node apps/server/dist/site-patch.mjs`). It lists each
    page as add, replace, draft (new sections added to an edited page's draft), up to date or
    left alone, with the reason. Pages the site deleted or renamed, or that a person restored to
-   an older copy, are left alone by themselves. On a new site whose template was never installed
+   an older copy, are left alone by themselves. A page a release after the site's own template
+   added is added even when the site skipped releases, and the report says it's new since the
+   site's template. On a new site whose template was never installed
    (an empty database) it adds every page and the answers library, as Admin → Pages → Install
    site template does, and says so.
 2. To keep any other page out, add `--skip <slug>` (or its address, like `--skip /pricing`), as

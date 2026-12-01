@@ -84,7 +84,7 @@ A new release can add pages or sections to the site template, such as a feature'
 2. If that's right, run it again with `--apply`. Add `--skip pricing` (any page's slug, as often as you like) to keep a page out.
 3. Look over the pages it gave new sections in their draft, and publish them from the editor.
 
-It adds pages the template gained and replaces pages nobody has changed, keeping the old copy in their history. On a new site where the template was never installed, it adds every page, as **Install site template** does. A page you edited gets only the new sections, in its draft, each once. Pages you deleted, renamed or restored to an older copy, and pages with a test, translations, audience rules, unpublished changes or a scheduled publish, are left alone. Each page it changes is in the audit log, by "Site patch".
+It adds pages the template gained and replaces pages nobody has changed, keeping the old copy in their history. On a new site where the template was never installed, it adds every page, as **Install site template** does. If you skipped releases, pages any of them added are added too. A page you edited gets only the new sections, in its draft, each once. Pages you deleted, renamed or restored to an older copy, and pages with a test, translations, audience rules, unpublished changes or a scheduled publish, are left alone. Each page it changes is in the audit log, by "Site patch".
 
 ## Not using Railway
 
