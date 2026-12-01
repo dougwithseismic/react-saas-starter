@@ -158,20 +158,31 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
       async handler(input, { session, auditAlso }) {
         return asTool(async () => {
           const { summary, modules, ...create } = input;
-          let course = await service().create(session.user.id, create);
-          if (summary)
-            course = await service().update(session.user.id, course.id, {
-              summary,
-            });
-          // The outline's modules: the first renames the one a course starts with.
-          if (modules)
-            course = await service().setOutline(session.user.id, course.id, {
-              modules: modules.map((title, index) => ({
-                id: index === 0 ? course.modules[0]?.id : undefined,
-                title,
-                lessons: [],
-              })),
-            });
+          const made = await service().create(session.user.id, create);
+          let course = made;
+          try {
+            if (summary)
+              course = await service().update(session.user.id, course.id, {
+                summary,
+              });
+            // The outline's modules: the first renames the one a course
+            // starts with.
+            if (modules)
+              course = await service().setOutline(session.user.id, course.id, {
+                modules: modules.map((title, index) => ({
+                  id: index === 0 ? made.modules[0]?.id : undefined,
+                  title,
+                  lessons: [],
+                })),
+              });
+          } catch (error) {
+            // The whole course or none: a call that fails leaves nothing
+            // unaudited behind for a retry to duplicate.
+            await service()
+              .remove(made.id)
+              .catch(() => undefined);
+            throw error;
+          }
           auditAlso({
             action: "course.created",
             targetType: "course",
