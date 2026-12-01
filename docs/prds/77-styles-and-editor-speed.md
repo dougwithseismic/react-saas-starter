@@ -232,3 +232,27 @@ CSS presets and only ⌘Z/⌘S. Make the editor quick to drive, and the look edi
   the toolbar sits a little closer under 810px so the button fits a 390px phone.
 - Tests: `apps/web/tests/editor-speed.test.ts` (43), `apps/web/tests/e2e/editor-speed.spec.ts`
   (23 on desktop, two on a phone) and a case in `apps/server/tests/unit/draft-state.test.ts`.
+
+### Part B in production (2026-12-02)
+
+- Merged as 6bbe99d (#121) and live on server and web at 23:06Z (2026-12-01 UTC). Migration
+  0072_site-styles ran: `site_styles` exists, empty until someone saves a style (73 migrations
+  applied). No site patch.
+- With nothing published, pages serve no `<style data-site-styles>` tag and look as before.
+- Checked with the read-only account:
+  - `GET /api/admin/site/styles` answers the template's styles (Primary #ff5600, Primary hover
+    #e14c00, Black, Charcoal…), with `changed: false` and `publishedAt: null`. Unsigned, it
+    answers 401.
+  - The page editor's Styles tab lists:
+    - the colours, and 13 tints;
+    - the text styles with desktop, tablet and phone sizes (Hero title 130 / 70 / 34, Body
+      16 / 16 / 14…);
+    - text links;
+    - fonts (Headings: Tanker).
+- Review before the merge:
+  - Every value written into the style tag is parsed on read: hex colours, family names of
+    letters, digits and spaces, fixed `/media/` font files, numbers and enums. Nothing an admin
+    types can close the tag.
+  - Google fonts come only from fonts.googleapis.com and fonts.gstatic.com, with the family
+    URL-encoded.
+  - The palette's Orange became Primary in labels only; saved pages keep `var(--primary)`.
