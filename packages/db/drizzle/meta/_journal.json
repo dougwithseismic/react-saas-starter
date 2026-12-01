@@ -519,6 +519,20 @@
       "when": 1796166355961,
       "tag": "0073_newsletter",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796168192641,
+      "tag": "0074_hooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796168193941,
+      "tag": "0075_hooks-payment-first-backfill",
+      "breakpoints": true
     }
   ]
 }

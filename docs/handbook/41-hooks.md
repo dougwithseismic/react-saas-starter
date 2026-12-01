@@ -143,7 +143,7 @@ on the page). A refused organisation answers 403.
 **Retention.** Once a day (`prune`, claimed in `job_runs` as `hooks.prune`, so one replica does
 it), finished runs older than 30 days go with their attempts, then events older than 30 days
 that no run points at, then old guard records. The `payment.first:<orgId>` markers are never
-deleted: they're how "first" stays first. Migration `0072_hooks-payment-first-backfill.sql`
+deleted: they're how "first" stays first. Migration `0075_hooks-payment-first-backfill.sql`
 copies the existing markers from `webhook_events`, so an organisation that already paid doesn't
 send `payment.first` to hooks.
 
@@ -157,7 +157,7 @@ input are sent to `role = admin` only. Retry now and Send a test event are audit
 - `packages/contracts/src/app-events.ts`: the catalogue, `hookLimits`, `guardInfo` and the
   Developers DTOs.
 - `packages/db/src/schema/hooks.ts`: `app_events`, `hook_runs`, `hook_attempts`, `guard_runs`
-  (migration `0071_hooks`), and `0072_hooks-payment-first-backfill.sql`, a custom migration.
+  (migration `0074_hooks`), and `0075_hooks-payment-first-backfill.sql`, a custom migration.
   Keep it after the schema migration if that one is regenerated.
 - `apps/server/src/app/index.ts`: the buyer's file, with the examples.
 - `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, the `Hook` and `Guard` types),

@@ -185,9 +185,9 @@ Where things live:
   "sent when" and samples, `hookLimits`, `guardInfo`, the Developers DTOs). `webhooks.ts` now
   builds `webhookEvents` from it (`webhookEventIds`), byte-identical to before; audit actions
   `hook.retried` and `hook.test_sent` in `audit.ts`; `customEventProperties` in `analytics.ts`.
-- **Database**: migration `0071_hooks.sql` (`app_events`, `hook_runs`, `hook_attempts`,
-  `guard_runs`) and the custom `0072_hooks-payment-first-backfill.sql`, which copies the
-  `payment.first:<orgId>` markers from `webhook_events`. Keep 0072 after 0071 when regenerating.
+- **Database**: migration `0074_hooks.sql` (`app_events`, `hook_runs`, `hook_attempts`,
+  `guard_runs`) and the custom `0075_hooks-payment-first-backfill.sql`, which copies the
+  `payment.first:<orgId>` markers from `webhook_events`. Keep the backfill straight after the hooks migration when regenerating.
 - **Server**: `apps/server/src/app/index.ts` (the buyer's file, examples off);
   `modules/hooks/` (`define.ts`, `service.ts`, `run.ts`, `payloads.ts` shared with webhooks,
   `testing.ts`, `routes.ts`); `hooks-fire.ts` (`pnpm hooks:fire`); the agent tools in
