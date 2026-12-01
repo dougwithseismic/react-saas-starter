@@ -421,6 +421,14 @@ two kinds of thing to connect, kept in different places:
     hour (`replyWindowMinutes`). Needs `LOOPS_FORM_REPLY_TEMPLATE_ID`.
   - `newsletter`: the key of a checkbox field. A ticked box calls audience's `subscribe`, which
     sends the double opt-in; an unticked one is skipped.
+  - `download` (PRD 95): a download's `slug` from Admin → Audience → Downloads. Audience's
+    `sendDownload` emails the answer's address the download's link, through the same
+    `LOOPS_DOWNLOAD_TEMPLATE_ID` email and `download_requests` row as the Gated download block
+    (source `form:<slug>`); an answer with no email, or a download deleted since, is skipped. Its
+    test checks the download exists and the email is set up, without emailing anyone. The
+    `slug` is empty when a starter made the step (below): `unchosenDownloads` finds those forms,
+    and `publish` and `publishWithin` refuse them with 409 until one is chosen, since their
+    thank-you says the link is on its way.
   Subjects and the reply body take merge tags, filled by `fillFormTemplate`: `{{form}}` and
   `{{<field key>}}`, formatted as people read them. An unknown key becomes empty.
 - **Webhooks** are ordinary outbound webhook endpoints (see [Outbound webhooks](webhooks))
@@ -461,8 +469,15 @@ step that reaches some recipients and not others counts as sent and names who mi
 retry never sends anyone a second copy. The list polls
 every 3 seconds while something is still sending.
 
+**Starters' steps.** An overlay starter whose form promises an email (PRD 95) declares the
+destinations that make it true (`destinations` in its entry in `overlay-starters/`, read by
+`overlayStarterDestinations`): the newsletter, double opt-in and the starters with a consent box
+(`toNewsletter`), and a download for the lead magnet, the content upgrade and the two-step opt-in
+(`toDownload`, slug empty). `overlays.create` adds them to the new form; the demo's sample
+overlays add theirs too. A form chosen instead of a new one is left as it is.
+
 **Setup.** `GET …/connect` returns the destinations, the webhooks and `setup` (whether email,
-the reply template, the newsletter and the alerts channel are configured), so the tab can warn
+the reply template, the newsletter, the download email and the alerts channel are configured), so the tab can warn
 before an admin adds a step that would only be skipped. Viewers get webhook addresses masked and
 no controls that change anything.
 

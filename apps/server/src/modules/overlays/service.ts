@@ -33,6 +33,7 @@ import {
   overlaySettingsOf,
   overlaySlugFor,
   overlayStarterContent,
+  overlayStarterDestinations,
   overlayStarterForm,
   overlayStarterInfo,
   overlayStarterSettings,
@@ -71,7 +72,8 @@ import { HTTPException } from "hono/http-exception";
 import { organizationSubscriptions } from "../billing/queries.js";
 import { copyName, type Experiments } from "../experiments/service.js";
 import { withoutSplitTests } from "../experiments/tree.js";
-import type { Forms } from "../forms/service.js";
+import type { Destinations } from "../forms/destinations.js";
+import { type Forms, unchosenDownloads } from "../forms/service.js";
 import { draftState, type Pages } from "../pages/service.js";
 import type { SiteSettingsStore } from "../seo/settings.js";
 import { overlayCounts, weekCounts } from "./results.js";
@@ -198,9 +200,15 @@ export function createOverlays(
     forms,
     settings,
     experiments,
+    destinations,
   }: {
     pages: Pick<Pages, "create" | "get" | "update">;
     forms: Pick<Forms, "create" | "get" | "remove">;
+    /**
+     * Where a starter's new form sends its answers (PRD 95): what makes its
+     * thank-you true, like the newsletter's confirmation email.
+     */
+    destinations?: Pick<Destinations, "create">;
     /** The site-wide rules and priority (PRD 88, part B). */
     settings?: RulesStore;
     /** Test it (PRD 88, part C): a split test of an overlay's content. */
@@ -886,6 +894,15 @@ export function createOverlays(
           },
         );
         form = { id: made.id, name: made.name, made: true };
+        const steps = overlayStarterDestinations(starter);
+        if (steps.length && destinations)
+          try {
+            for (const config of steps)
+              await destinations.create(made.id, { config }, actorId);
+          } catch (error) {
+            await forms.remove(made.id).catch(() => undefined);
+            throw error;
+          }
       }
       // A Countdown in it counts to a week from now, on the site's clock.
       const zone = settings
@@ -963,6 +980,7 @@ export function createOverlays(
           .map((row) => row.published?.content),
       ).has(name);
       const ids = formIdsIn(page.content);
+      const unchosen = await unchosenDownloads(db, ids);
       const found = ids.length
         ? await db
             .select({
@@ -983,6 +1001,7 @@ export function createOverlays(
                 id: form.id,
                 name: form.name,
                 status: form.status as "draft" | "live" | "closed",
+                ...(unchosen.has(form.id) ? { unchosenDownload: true } : {}),
               }
             : { id: formId, name: "", status: "missing" as const };
         }),

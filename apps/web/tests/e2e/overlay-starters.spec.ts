@@ -369,7 +369,7 @@ test("a content upgrade stands in the page after the article, and sends from the
     overlay: upgrade.id,
     answers: { email: "reader@example.com" },
   });
-  await expect(box.getByText("It's on its way")).toBeVisible();
+  await expect(box.getByText("Check your inbox")).toBeVisible();
 });
 
 test("a countdown ticks in its overlay, and one whose time has passed stops it showing", async ({

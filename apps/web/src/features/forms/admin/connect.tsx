@@ -1,11 +1,12 @@
 /*
  * A form's Connect tab (PRD 74): where each answer goes the moment it
  * arrives. Email the team, post to Slack, reply to the sender, add people
- * who ticked the consent box to the newsletter, and signed webhooks for
- * Zapier, Make or your own server. Each step shows its last result and can
+ * who ticked the consent box to the newsletter, email them a download
+ * (PRD 95), and signed webhooks for Zapier, Make or your own server. Each step shows its last result and can
  * send a test; each answer's drawer in the inbox shows where it went.
  */
 import {
+  type Download,
   type FormConnect,
   type FormDestination,
   type FormDestinationConfigInput,
@@ -62,10 +63,16 @@ import {
   Textarea,
   toast,
 } from "@repo/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type UseQueryResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
+  Download as DownloadIcon,
   Ellipsis,
   ExternalLink,
   Hash,
@@ -81,6 +88,7 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
 import { SecretReveal } from "../../admin/webhook-secret";
+import { downloadsOptions } from "../../audience/queries";
 import { sessionOptions } from "../../auth/queries";
 import {
   addDestination,
@@ -99,6 +107,7 @@ export const destinationIcons: Record<Kind, LucideIcon> = {
   slack: Hash,
   reply: Reply,
   newsletter: Newspaper,
+  download: DownloadIcon,
   webhook: Webhook,
 };
 
@@ -166,6 +175,12 @@ function setupIssue(
       return config.channel === "alerts" && !setup.alertsChannel
         ? "No Slack channel is set in Admin → Alerts yet."
         : null;
+    case "download":
+      if (!config.slug)
+        return "Choose the download to send: until you do, the form can't go live.";
+      return setup.download
+        ? null
+        : "The download email isn't set up on the server (LOOPS_DOWNLOAD_TEMPLATE_ID), so these are skipped for now.";
   }
 }
 
@@ -200,6 +215,8 @@ function testedTo(config: FormDestination["config"]) {
       return "Test posted to Slack.";
     case "newsletter":
       return "The newsletter is ready: people who tick the box get the confirmation email.";
+    case "download":
+      return "Ready: whoever fills it in gets the download's link by email.";
   }
 }
 
@@ -284,7 +301,7 @@ const defaultReply = (fields: FormField[]) => {
   };
 };
 
-/** Add or change an email, Slack, auto-reply or newsletter step. */
+/** Add or change an email, Slack, auto-reply, newsletter or download step. */
 function DestinationForm({
   form,
   kind,
@@ -333,6 +350,14 @@ function DestinationForm({
   const [field, setField] = useState(
     saved?.kind === "newsletter" ? saved.field : (checkboxes[0]?.key ?? ""),
   );
+  const [slug, setSlug] = useState(
+    saved?.kind === "download" ? saved.slug : "",
+  );
+  const downloads = useQuery({
+    ...downloadsOptions,
+    enabled: kind === "download",
+  });
+  const emails = fields.some((item) => item.type === "email");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -374,10 +399,16 @@ function DestinationForm({
         return { kind, subject, body };
       case "newsletter":
         return { kind, field };
+      case "download":
+        return { kind, slug };
     }
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (kind === "download" && !slug) {
+      setErrors({ slug: "Choose the download to send" });
+      return;
+    }
     const parsed = formDestinationConfigSchema.safeParse(config());
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -571,6 +602,20 @@ function DestinationForm({
           </Alert>
         ))}
 
+      {kind === "download" && (
+        <DownloadPicker
+          id={ids.to}
+          value={slug}
+          error={errors.slug}
+          downloads={downloads}
+          emails={emails}
+          onChange={(next) => {
+            setSlug(next);
+            clear("slug");
+          }}
+        />
+      )}
+
       {errors.form && kind !== "slack" && (
         <p role="alert" className="text-destructive">
           {errors.form}
@@ -583,12 +628,89 @@ function DestinationForm({
         <Button
           type="submit"
           loading={save.isPending}
-          disabled={kind === "newsletter" && !checkboxes.length}
+          disabled={
+            (kind === "newsletter" && !checkboxes.length) ||
+            (kind === "download" && downloads.data?.downloads.length === 0)
+          }
         >
           {destination ? "Save" : "Add"}
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/** Which download a "Email a download" step sends, from Admin → Audience. */
+function DownloadPicker({
+  id,
+  value,
+  error,
+  downloads,
+  emails,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  error?: string;
+  downloads: UseQueryResult<{ downloads: Download[] }>;
+  emails: boolean;
+  onChange: (slug: string) => void;
+}) {
+  if (downloads.isPending) return <Loading />;
+  if (downloads.isError)
+    return (
+      <QueryError error={downloads.error} retry={() => downloads.refetch()} />
+    );
+  const list = downloads.data.downloads;
+  if (!list.length)
+    return (
+      <Alert tone="warning" title="Add a download first">
+        There are no downloads yet.{" "}
+        <Link
+          to="/admin/audience"
+          search={{ tab: "downloads" }}
+          className="text-tint hover:underline"
+        >
+          Add one in Admin → Audience → Downloads
+        </Link>
+        , then come back and choose it here.
+      </Alert>
+    );
+  // A saved slug whose download was deleted since still shows, as missing.
+  const gone = value && !list.some((item) => item.slug === value);
+  return (
+    <>
+      <Field
+        label="The download"
+        htmlFor={id}
+        error={
+          error ??
+          (gone
+            ? `No download is called “${value}” any more. Choose another.`
+            : undefined)
+        }
+        hint="Whoever fills in the form gets an email with its link. Opening it counts in Admin → Audience → Downloads."
+      >
+        <Select value={gone ? "" : value} onValueChange={onChange}>
+          <SelectTrigger id={id}>
+            <SelectValue placeholder="Choose a download" />
+          </SelectTrigger>
+          <SelectContent>
+            {list.map((item) => (
+              <SelectItem key={item.id} value={item.slug}>
+                {item.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {!emails && (
+        <Alert tone="warning" title="Add an email field">
+          The link goes to the address in the form's email field, and this form
+          doesn't have one yet.
+        </Alert>
+      )}
+    </>
   );
 }
 

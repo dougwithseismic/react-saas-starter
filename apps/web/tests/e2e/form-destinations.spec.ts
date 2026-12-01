@@ -72,7 +72,13 @@ async function stubForm(page: Page, role: "admin" | "viewer" = "admin") {
   const state: FormConnect = {
     destinations: [],
     webhooks: [],
-    setup: { email: true, reply: true, newsletter: true, alertsChannel: true },
+    setup: {
+      email: true,
+      reply: true,
+      newsletter: true,
+      download: true,
+      alertsChannel: true,
+    },
   };
   const bodies: Record<string, unknown[]> = {
     destinations: [],

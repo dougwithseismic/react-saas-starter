@@ -276,6 +276,7 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
       email: true,
       reply: true,
       newsletter: true,
+      download: false,
       alertsChannel: false,
     });
 

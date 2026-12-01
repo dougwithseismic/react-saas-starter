@@ -229,6 +229,33 @@ const compact = (value: Record<string, string | undefined> = {}) =>
     ),
   );
 
+/**
+ * Of these forms, the ones with an "Email a download" step that doesn't say
+ * which download yet (a starter's, PRD 95): they can't go live until it
+ * does, or the thank-you would promise an email that never comes.
+ */
+export async function unchosenDownloads(
+  executor: Pick<Database, "select">,
+  ids: readonly string[],
+) {
+  if (!ids.length) return new Set<string>();
+  const rows = await executor
+    .select({ formId: schema.formDestinations.formId })
+    .from(schema.formDestinations)
+    .where(
+      and(
+        inArray(schema.formDestinations.formId, [...ids]),
+        eq(schema.formDestinations.kind, "download"),
+        eq(schema.formDestinations.enabled, true),
+        sql`coalesce(${schema.formDestinations.config}->>'slug', '') = ''`,
+      ),
+    );
+  return new Set(rows.map((item) => item.formId));
+}
+
+const unchosenDownload = (who: string) =>
+  `${who} emails a download, but which one isn't chosen yet. Choose it in the form's Connect tab, then publish.`;
+
 export function createForms(
   db: Database,
   {
@@ -868,6 +895,8 @@ export function createForms(
 
     async publish(id: string) {
       const form = await row(id);
+      if ((await unchosenDownloads(db, [form.id])).size)
+        throw new FormError(409, unchosenDownload("This form"));
       const { values, layout } = goLive(form);
       return touch(form.id, values, layout ?? undefined);
     },
@@ -885,6 +914,7 @@ export function createForms(
         .from(forms)
         .where(inArray(forms.id, wanted))
         .for("update");
+      const unchosen = await unchosenDownloads(tx, wanted);
       const published: { id: string; name: string }[] = [];
       for (const id of wanted) {
         const form = rows.find((item) => item.id === id);
@@ -893,6 +923,8 @@ export function createForms(
             404,
             "A form to publish with it was deleted. Reload, then publish again.",
           );
+        if (unchosen.has(form.id))
+          throw new FormError(409, unchosenDownload(`“${form.name}”`));
         let live: ReturnType<typeof goLive>;
         try {
           live = goLive(form);

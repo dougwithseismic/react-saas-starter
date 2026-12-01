@@ -4,6 +4,7 @@
  * the gallery has samples for (and drafts keep), and the defaults the PRD
  * names for NPS, How did you hear about us? and the rest. Also the in-place
  * spot on a page, and the publish warning for words still in braces.
+ * A thank-you that promises an email comes with the step that sends it.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -12,6 +13,7 @@ import {
   defaultOverlaySettings,
   type FormField,
   formDefinitionSchema,
+  formDestinationConfigSchema,
   formFieldScore,
   formFields,
   inPlaceNodeId,
@@ -23,6 +25,7 @@ import {
   overlaySettingsOf,
   overlaySettingsSchema,
   overlayStarterContent,
+  overlayStarterDestinations,
   overlayStarterForm,
   overlayStarterList,
   overlayStarterSettings,
@@ -100,8 +103,8 @@ test("every starter renders: valid settings, layers and form", () => {
       assert.ok(props.href?.trim(), `${item.id}: ${props.label} goes nowhere`);
     }
     // A form, when it has one: valid, shown by its Form block, its rules
-    // naming earlier fields, and no words to fill in (the gallery's samples
-    // are for the layers only).
+    // naming earlier fields, and words to fill in only ones the gallery
+    // knows (a discount's {code} on its thank-you).
     const form = overlayStarterForm(item.id);
     assert.equal(Boolean(form), item.form, item.id);
     if (!form) continue;
@@ -127,8 +130,50 @@ test("every starter renders: valid settings, layers and form", () => {
         );
       assert.ok(field.label.trim(), `${item.id}: ${field.key} has a label`);
     });
-    assert.doesNotMatch(JSON.stringify(form), /\{[a-z][a-z ]*\}/, item.id);
+    for (const word of JSON.stringify(form).match(/\{[a-z][a-z ]*\}/g) ?? [])
+      assert.ok(word in overlaySamples, `${item.id}: ${word} in its form`);
   }
+});
+
+test("a thank-you that promises an email comes with the step that sends it", () => {
+  const promised = [];
+  for (const item of overlayStarterList) {
+    const form = overlayStarterForm(item.id);
+    const steps = overlayStarterDestinations(item.id);
+    if (!form) {
+      assert.deepEqual(steps, [], item.id);
+      continue;
+    }
+    for (const step of steps)
+      assert.ok(formDestinationConfigSchema.safeParse(step).success, item.id);
+    const fields = fieldsOf(item.id);
+    const emails = fields.some((field) => field.type === "email");
+    for (const step of steps) {
+      assert.ok(emails, `${item.id}: ${step.kind} needs an email field`);
+      if (step.kind === "newsletter")
+        assert.equal(
+          fields.find((field) => field.key === step.field)?.type,
+          "checkbox",
+          `${item.id}: the consent box`,
+        );
+    }
+    const thanks = `${form.settings.successTitle} ${form.settings.successMessage}`;
+    // "Check your inbox", "the link is on its way": an email the site sends.
+    if (/inbox|on its way|confirm your address/i.test(thanks)) {
+      promised.push(item.id);
+      assert.ok(
+        steps.some(
+          (step) => step.kind === "newsletter" || step.kind === "download",
+        ),
+        `${item.id}: “${thanks}” with nothing to send it`,
+      );
+    }
+    // A download's step starts with none chosen: the admin picks it.
+    for (const step of steps)
+      if (step.kind === "download") assert.equal(step.slug, "", item.id);
+  }
+  assert.ok(promised.includes("content-upgrade"));
+  assert.ok(promised.includes("newsletter"));
 });
 
 test("the gallery has a sample for every word in braces; drafts keep them", () => {

@@ -18,6 +18,10 @@
 - Starters never make up facts. Where one needs something only you know, it says `{code}` or
   `{date}` for you to fill in; the gallery shows a sample in its place, and Publish reminds you
   of any left.
+- A thank-you only promises what happens. The newsletter starters add people who tick the
+  consent box to the newsletter, which emails them to confirm; the free guide, the content
+  upgrade and the two-step opt-in email the link to a download you choose, and can't go live
+  until you do. Any form can now **Email a download** from its Connect tab.
 - Ratings can be numbers, stars, faces or thumbs, with words at each end. Single and multiple
   choice questions can end with Other and a box to say what.
 - A form's results, and an overlay's, now show the number the question is for: NPS with

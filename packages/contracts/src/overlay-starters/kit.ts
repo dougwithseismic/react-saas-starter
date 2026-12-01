@@ -9,6 +9,7 @@ import {
   countdownDefaults,
   countdownStart,
 } from "../countdown.js";
+import type { FormDestinationConfigInput } from "../form-destinations.js";
 import {
   defaultFormSettings,
   type FormDefinition,
@@ -72,6 +73,11 @@ export type Starter = {
   look?: Look;
   /** The form it makes, for those that ask for something. */
   form?: () => FormDefinition;
+  /**
+   * Where its form's answers go (PRD 74), made with the form: what makes
+   * its thank-you true, like the newsletter's confirmation email.
+   */
+  destinations?: FormDestinationConfigInput[];
   content: (make: StarterMake) => BlockSpec[];
 };
 
@@ -112,6 +118,42 @@ export const when = (
   match: "all",
   conditions: [{ field, op, ...(value === undefined ? {} : { value }) }],
 });
+
+/** The consent box the newsletter step reads (a checkbox keyed `consent`). */
+export const consent = (
+  label = "Email me new posts. Unsubscribe any time.",
+  required = true,
+) =>
+  ({
+    key: "consent",
+    type: "checkbox",
+    label,
+    required,
+  }) satisfies Omit<FormField, "id">;
+/** Ticking the consent box sends the newsletter's confirmation email. */
+export const toNewsletter: FormDestinationConfigInput = {
+  kind: "newsletter",
+  field: "consent",
+};
+/**
+ * Emails a download from Admin → Audience → Downloads. Which one is the
+ * admin's to choose: the form can't go live until they do.
+ */
+export const toDownload: FormDestinationConfigInput = {
+  kind: "download",
+  slug: "",
+};
+/** What a newsletter form's thank-you says: the confirmation email is real. */
+export const confirmThanks = {
+  successTitle: "Check your inbox",
+  successMessage: "Confirm your address and you're in.",
+};
+/** What a download form's thank-you says, true once its download is chosen. */
+export const downloadThanks = {
+  successTitle: "Check your inbox",
+  successMessage:
+    "The link is on its way. If it isn't there in a few minutes, look in spam.",
+};
 
 /* Rules ------------------------------------------------------------- */
 
@@ -222,6 +264,25 @@ export const above = (name: string, children: BlockSpec[]) =>
         },
         undefined,
         { paddingTop: 24, paddingLeft: 24 },
+      ),
+    },
+    children,
+  );
+/** Something below a plain Form block, like a close link: it pads itself above. */
+export const below = (name: string, children: BlockSpec[]) =>
+  section(
+    {
+      name,
+      style: sx(
+        {
+          paddingTop: 0,
+          paddingLeft: 40,
+          paddingRight: 40,
+          paddingBottom: 32,
+          alignItems: "flex-start",
+        },
+        undefined,
+        { paddingLeft: 24, paddingRight: 24, paddingBottom: 24 },
       ),
     },
     children,

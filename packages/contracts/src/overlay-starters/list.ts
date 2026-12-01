@@ -1,20 +1,28 @@
 /*
  * Grow your list: starters that ask for an email. Words in braces, like
- * {download}, are for the admin to fill in; publishing warns while any
- * are left, and the gallery shows a sample in their place.
+ * {download}, are for the admin to fill in; publishing waits until they
+ * are, and the gallery shows a sample in their place. Each thank-you says
+ * only what happens: the forms that promise an email make the step that
+ * sends it (the newsletter's confirmation, or a download's link).
  */
+import { defaultFormSettings } from "../forms.js";
 import {
   above,
   articlePages,
+  below,
+  confirmThanks,
+  consent,
   countdown,
+  downloadThanks,
   email,
   form,
   formBlock,
+  noThanks,
   onPages,
-  options,
   paper,
   type Starters,
-  when,
+  toDownload,
+  toNewsletter,
 } from "./kit.js";
 
 export const listStarters = {
@@ -31,34 +39,23 @@ export const listStarters = {
       frequency: { ...base.frequency, cap: "days", days: 7 },
     }),
     form: () =>
-      form(
-        [
-          email(),
-          {
-            key: "consent",
-            type: "checkbox",
-            label: "Email me new posts. Unsubscribe any time.",
-            required: true,
-          },
-        ],
-        {
-          submitLabel: "Subscribe",
-          successTitle: "Check your inbox",
-          successMessage: "Confirm your address and you're in.",
-        },
-      ),
+      form([email(), consent()], {
+        submitLabel: "Subscribe",
+        ...confirmThanks,
+      }),
+    destinations: [toNewsletter],
     content: ({ formId }) => [
       formBlock(formId, {
         kicker: "Newsletter",
         title: "Get the next post in your inbox",
-        text: "One email a month with what we've shipped and what we learned. No spam, and you can leave any time.",
+        text: "New posts by email as they come out. You can leave any time.",
       }),
     ],
   },
   "lead-magnet": {
     name: "Free guide",
     description:
-      "A download for a name and an email, sliding in halfway down the page.",
+      "A download for a name and an email, sliding in halfway down the page. The form emails the link.",
     goal: "list",
     kind: "drawer",
     fit: ["articles", "any"],
@@ -74,25 +71,21 @@ export const listStarters = {
           { key: "name", type: "text", label: "First name", required: true },
           email(),
         ],
-        {
-          submitLabel: "Send me the guide",
-          successTitle: "It's on its way",
-          successMessage:
-            "Look for an email from us in the next few minutes. Check spam if it's not there.",
-        },
+        { submitLabel: "Send me the guide", ...downloadThanks },
       ),
+    destinations: [toDownload],
     content: ({ formId }) => [
       formBlock(formId, {
         kicker: "Free guide",
-        title: "The launch checklist we use for every release",
-        text: "Forty-two checks across copy, pricing, analytics and support, on one page. We'll email it to you.",
+        title: "Get {download}",
+        text: "Leave your email and we'll send you the link.",
       }),
     ],
   },
   discount: {
     name: "Discount for an email",
     description:
-      "10% off for joining the list, after eight seconds. Once a month at most.",
+      "A discount code for an email, shown as soon as it's sent, after eight seconds. Once a month at most.",
     goal: "list",
     kind: "modal",
     fit: ["any", "pricing"],
@@ -104,24 +97,30 @@ export const listStarters = {
       frequency: { ...base.frequency, cap: "days", days: 30 },
     }),
     form: () =>
-      form([email()], {
-        submitLabel: "Send my code",
-        successTitle: "Your code is on its way",
-        successMessage:
-          "It's in your inbox in a minute, and it works for 30 days.",
-      }),
+      form(
+        [
+          email(),
+          consent("Email me news and offers. Unsubscribe any time.", false),
+        ],
+        {
+          submitLabel: "Show my code",
+          successTitle: "Your code: {code}",
+          successMessage: "Use it at checkout for {discount} off.",
+        },
+      ),
+    destinations: [toNewsletter],
     content: ({ formId }) => [
       formBlock(formId, {
-        kicker: "10% off",
-        title: "Take 10% off your first order",
-        text: "Join the list and we'll send you a code straight away, plus a first look at anything new.",
+        kicker: "{discount} off",
+        title: "Take {discount} off your first order",
+        text: "Leave your email and your code shows here straight away.",
       }),
     ],
   },
   "content-upgrade": {
     name: "Content upgrade",
     description:
-      "A download that goes with the article, offered right after it as part of the page, not a popup.",
+      "A download that goes with the article, offered right after it as part of the page, not a popup. The form emails the link.",
     goal: "list",
     kind: "inline",
     fit: ["articles"],
@@ -131,17 +130,13 @@ export const listStarters = {
       inPlace: { at: "article" },
     }),
     form: () =>
-      form([email()], {
-        submitLabel: "Send it to me",
-        successTitle: "It's on its way",
-        successMessage:
-          "Look for an email from us in the next few minutes. Check spam if it's not there.",
-      }),
+      form([email()], { submitLabel: "Send it to me", ...downloadThanks }),
+    destinations: [toDownload],
     content: ({ formId }) => [
       formBlock(formId, {
         kicker: "Free download",
         title: "Get {download} for this post",
-        text: "Leave your email and we'll send it straight over.",
+        text: "Leave your email and we'll send you the link.",
       }),
     ],
   },
@@ -159,17 +154,16 @@ export const listStarters = {
       frequency: { ...base.frequency, cap: "days", days: 14 },
     }),
     form: () =>
-      form([email()], {
+      form([email(), consent()], {
         submitLabel: "Keep me posted",
-        successTitle: "You're on the list",
-        successMessage:
-          "Thanks. We'll write when there's something worth reading.",
+        ...confirmThanks,
       }),
+    destinations: [toNewsletter],
     content: ({ formId }) => [
       formBlock(formId, {
         kicker: "Before you go",
         title: "Get the next post by email",
-        text: "New posts as they come out, and nothing else. Unsubscribe any time.",
+        text: "New posts as they come out, and nothing else.",
       }),
     ],
   },
@@ -232,7 +226,7 @@ export const listStarters = {
   "two-step": {
     name: "Two-step opt-in",
     description:
-      "A yes or no first, then the email field for those who say yes. In the corner, halfway down the page.",
+      "A yes first, then the email field: “Not right now” just closes it. In the corner, halfway down the page. The form emails the link.",
     goal: "list",
     kind: "corner",
     fit: ["articles", "any"],
@@ -242,30 +236,38 @@ export const listStarters = {
       triggers: { ...base.triggers, scroll: 50 },
       frequency: { ...base.frequency, cap: "days", days: 14 },
     }),
-    form: () =>
-      form(
-        [
-          {
-            key: "wants",
-            type: "radio",
-            label: "Shall we send it?",
-            required: true,
-            options: options(["yes", "Yes, please"], ["no", "Not right now"]),
-          },
-          { ...email(), showIf: when("f1", "equals", "yes") },
-        ],
+    // Yes is the first step's Next, so only a yes reaches the email field
+    // and only an email sent counts as acting on it; no is a close link.
+    form: () => ({
+      steps: [
         {
-          submitLabel: "Send",
-          successTitle: "Thanks",
-          successMessage:
-            "If you asked for it, look for an email from us in the next few minutes.",
+          id: "s1",
+          fields: [
+            {
+              id: "f1",
+              key: "intro",
+              type: "paragraph",
+              label: "It's free. Say yes and we'll email you the link.",
+            },
+          ],
         },
-      ),
+        { id: "s2", fields: [{ id: "f2", ...email() }] },
+      ],
+      settings: {
+        ...defaultFormSettings,
+        nextLabel: "Yes, please",
+        submitLabel: "Send it to me",
+        progress: "none",
+        ...downloadThanks,
+      },
+    }),
+    destinations: [toDownload],
     content: ({ formId }) => [
       formBlock(formId, {
         kicker: "Free guide",
         title: "Want our guide to {topic}?",
       }),
+      below("Not now", [noThanks("Not right now")]),
     ],
   },
   "sticky-signup": {
@@ -280,11 +282,11 @@ export const listStarters = {
       triggers: { ...base.triggers, scroll: 25 },
     }),
     form: () =>
-      form([email()], {
+      form([email(), consent()], {
         submitLabel: "Subscribe",
-        successTitle: "You're on the list",
-        successMessage: "Thanks. Look out for the next one.",
+        ...confirmThanks,
       }),
+    destinations: [toNewsletter],
     content: ({ formId }) => [
       formBlock(formId, { title: "Get new posts by email" }, "bar"),
     ],

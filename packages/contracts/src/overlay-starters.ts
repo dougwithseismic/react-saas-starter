@@ -8,6 +8,7 @@
  * Adding one is a new entry in its goal's module and its id in
  * `overlayStarters`; the starters test renders every one.
  */
+import type { FormDestinationConfigInput } from "./form-destinations.js";
 import type { FormDefinition } from "./forms.js";
 import { announceStarters } from "./overlay-starters/announce.js";
 import { askStarters } from "./overlay-starters/ask.js";
@@ -87,6 +88,13 @@ export const overlayStarterInfo = (id: OverlayStarter): OverlayStarterInfo =>
 /** The form a starter makes, or null when it has none. */
 export function overlayStarterForm(id: OverlayStarter): FormDefinition | null {
   return starters[id].form?.() ?? null;
+}
+
+/** Where the answers to the form a starter makes go, made with it. */
+export function overlayStarterDestinations(
+  id: OverlayStarter,
+): FormDestinationConfigInput[] {
+  return starters[id].form ? [...(starters[id].destinations ?? [])] : [];
 }
 
 /** A starter's settings: its kind's defaults and what suits it. */

@@ -1,8 +1,8 @@
 ---
 title: Connect forms
-summary: Send each form's answers to the team's inbox, a Slack channel, the newsletter, an auto-reply or a signed webhook for Zapier, Make, Google Sheets, HubSpot or your own server, and see where every answer went.
+summary: Send each form's answers to the team's inbox, a Slack channel, the newsletter, an auto-reply, a download's link or a signed webhook for Zapier, Make, Google Sheets, HubSpot or your own server, and see where every answer went.
 section: Your site
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 Every form has a **Connect** tab that sets where its answers go. Answers always land in the form's inbox first. Connect sends them on from there, and the inbox shows what happened to each one.
@@ -15,13 +15,16 @@ Open a form in Admin → Forms and choose **Connect**. Pick a starter or choose 
 - **Post to Slack.** A short summary with a link to the answer, in the channel set in Admin → Alerts or in a channel of the form's own.
 - **Reply to the sender.** An email back to whoever filled it in, such as "Thanks, we'll be in touch within a day". It goes to each address once an hour at most, so a double click or a resend doesn't send it twice.
 - **Add to the newsletter.** People who tick the form's consent checkbox get the newsletter's double opt-in email. People who leave it unticked are never added. The form needs a checkbox question for this.
+- **Email a download.** Whoever fills it in gets an email with the link to a file from Admin → Audience → Downloads, the same email the Gated download block sends, and the request shows on that download. Choose the download from the list: add it in Downloads first. The form needs an email question for this. Its test checks the download exists and the email is set up, without emailing anyone.
 - **Send to a webhook.** Each answer as signed JSON to Zapier, Make, n8n or your own server. See the recipes below.
 
 Subjects and the reply's text can use **merge tags**: `{{form}}` for the form's name and `{{key}}` for any answer, like `Hi {{name}},`. Click a tag under the box to insert it. A tag for a question you've since removed comes out empty, never as braces.
 
 Each step has **Send a test**, which sends the form's latest answer (or made-up answers if it has none yet) so you can see the email or the Slack message without filling the form in. A test auto-reply comes to you, not to whoever filled the form in. A switch turns a step off without losing its settings.
 
-Email the team needs the server's email set up, and Reply to the sender also needs its own template (`LOOPS_FORM_REPLY_TEMPLATE_ID`; see [Email](/docs/email)). Until they are, Connect says so, and those steps are skipped with the reason shown.
+Email the team needs the server's email set up, and Reply to the sender and Email a download also need their own templates (`LOOPS_FORM_REPLY_TEMPLATE_ID` and `LOOPS_DOWNLOAD_TEMPLATE_ID`; see [Email](/docs/email)). Until they are, Connect says so, and those steps are skipped with the reason shown.
+
+A form made from an overlay starter that promises an email comes with the step that sends it: **Add to the newsletter** for the newsletter starters, which have a consent box, and **Email a download** for the free guide, the content upgrade and the two-step opt-in. A download step from a starter starts with no download chosen, and the form can't go live until you choose one, since its thank-you says the link is on its way.
 
 ## Where each answer went
 

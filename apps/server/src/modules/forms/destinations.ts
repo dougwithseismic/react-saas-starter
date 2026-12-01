@@ -181,7 +181,17 @@ export function submittedForm(
 
 export type DestinationsOptions = {
   webhooks: Webhooks;
-  audience?: { subscribe(input: SubscribeInput): Promise<SubscribeResult> };
+  audience?: {
+    subscribe(input: SubscribeInput): Promise<SubscribeResult>;
+    sendDownload(input: {
+      slug: string;
+      email: string;
+      source: string;
+      page?: string;
+      referrer?: string;
+      utm?: SubscribeInput["utm"];
+    }): Promise<"sent" | "missing" | "unsent">;
+  };
   alerts?: { channel(): Promise<string | null> };
   sendEmail?: (message: TransactionalEmail) => Promise<void>;
   policy?: AddressPolicy;
@@ -295,6 +305,12 @@ export function createDestinations(
         }
       return { kind: "slack", channel: "own", url };
     }
+    if (config.kind === "download" && config.slug) {
+      if (!(await downloadNamed(config.slug)))
+        throw new HTTPException(400, {
+          message: `No download is called “${config.slug}”. Add it in Admin → Audience → Downloads first.`,
+        });
+    }
     if (config.kind === "newsletter") {
       const fields = formFields(liveDefinition(form));
       const field = fields.find((item) => item.key === config.field);
@@ -304,6 +320,16 @@ export function createDestinations(
         });
     }
     return config;
+  }
+
+  /** The download with this slug (Admin → Audience → Downloads), if any. */
+  async function downloadNamed(slug: string) {
+    const [found] = await db
+      .select({ id: schema.downloads.id })
+      .from(schema.downloads)
+      .where(eq(schema.downloads.slug, slug))
+      .limit(1);
+    return found ?? null;
   }
 
   async function record(id: string, outcome: Outcome) {
@@ -544,6 +570,47 @@ export function createDestinations(
           // The form already passed its own bot checks.
           elapsedMs: 60_000,
         });
+        return sent;
+      }
+      case "download": {
+        if (!config.slug) return skipped("Choose the download to send");
+        // A test checks it would go, without emailing a visitor's link to
+        // the admin or adding them to the audience.
+        if (test) {
+          if (!(await downloadNamed(config.slug)))
+            return skipped(`No download is called “${config.slug}” any more`);
+          return emailConfigured(env, "download")
+            ? sent
+            : skipped(
+                "The download email isn't set up: add LOOPS_DOWNLOAD_TEMPLATE_ID",
+              );
+        }
+        if (!submission.email)
+          return skipped("The answer has no email address");
+        if (!options.audience) return skipped("Downloads aren't available");
+        const context = submission.context;
+        const result = await options.audience.sendDownload({
+          slug: config.slug,
+          email: submission.email,
+          source: `form:${form.slug}`.slice(0, 60),
+          page: context.page ?? undefined,
+          referrer: context.referrer ?? undefined,
+          utm: {
+            source: context.utm?.source,
+            medium: context.utm?.medium,
+            campaign: context.utm?.campaign,
+            term: context.utm?.term,
+            content: context.utm?.content,
+          },
+        });
+        if (result === "missing")
+          return skipped(`No download is called “${config.slug}” any more`);
+        if (result === "unsent")
+          return emailConfigured(env, "download")
+            ? failed("The download email didn't go")
+            : skipped(
+                "The download email isn't set up: add LOOPS_DOWNLOAD_TEMPLATE_ID",
+              );
         return sent;
       }
     }
@@ -814,6 +881,7 @@ export function createDestinations(
           email: emailConfigured(env, "formNotification"),
           reply: emailConfigured(env, "formReply"),
           newsletter: emailConfigured(env, "confirmSubscription"),
+          download: emailConfigured(env, "download"),
           alertsChannel: Boolean(channel),
         },
       };

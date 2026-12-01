@@ -1773,6 +1773,9 @@ export const overlayChecksSchema = z.object({
       id: z.string(),
       name: z.string(),
       status: z.enum(["draft", "live", "closed", "missing"]),
+      // It emails a download that isn't chosen yet (PRD 95): it can't go
+      // live until it is.
+      unchosenDownload: z.boolean().optional(),
     }),
   ),
   // Whether the site reads a country header (Site settings → Countries):
@@ -1834,7 +1837,9 @@ export function formPublishProblems(
         code: "form-draft",
         section: null,
         formId: form.id,
-        message: `The form “${form.name}” is a draft, so it can't take answers yet.`,
+        message: form.unchosenDownload
+          ? `The form “${form.name}” is a draft, and emails a download that isn't chosen yet. Choose it in the form's Connect tab, then it can go live.`
+          : `The form “${form.name}” is a draft, so it can't take answers yet.`,
       });
     else if (form.status === "closed" && closed)
       problems.push({

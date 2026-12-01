@@ -156,6 +156,42 @@ export function createAudience(
     }
   }
 
+  /**
+   * Emails a download's link to a subscriber and records the request. True
+   * when the email went.
+   */
+  async function emailDownload(
+    download: typeof downloads.$inferSelect,
+    row: typeof subscribers.$inferSelect,
+    context: { source: string; page?: string },
+  ) {
+    const token = randomBytes(32).toString("base64url");
+    const requestId = crypto.randomUUID();
+    await db.insert(downloadRequests).values({
+      id: requestId,
+      downloadId: download.id,
+      subscriberId: row.id,
+      tokenHash: sha256(token),
+      source: context.source,
+      page: cleanPath(context.page),
+      createdAt: now(),
+    });
+    const sent = await deliver({
+      kind: "download",
+      email: row.email,
+      name: "",
+      url: `${origin}/email/download?token=${token}`,
+      title: download.title,
+      unsubscribeUrl: links(row.id).unsubscribe,
+    });
+    if (sent)
+      await db
+        .update(downloadRequests)
+        .set({ sentAt: now() })
+        .where(eq(downloadRequests.id, requestId));
+    return sent;
+  }
+
   /** Calls Loops' contacts or events API, when the sync is on; never throws. */
   async function loops(
     method: "PUT" | "POST",
@@ -546,8 +582,8 @@ export function createAudience(
       if (looksLikeBot(input, audienceLimits.signupFillMs)) return;
       const source = input.source ?? `download:${download.slug}`;
       const row = await findOrCreate(input.email, { ...input, source });
-      const at = now();
-      if (input.consent && row.status !== "confirmed")
+      if (input.consent && row.status !== "confirmed") {
+        const at = now();
         await db
           .update(subscribers)
           .set({
@@ -557,30 +593,33 @@ export function createAudience(
             updatedAt: at,
           })
           .where(eq(subscribers.id, row.id));
-      const token = randomBytes(32).toString("base64url");
-      const requestId = crypto.randomUUID();
-      await db.insert(downloadRequests).values({
-        id: requestId,
-        downloadId: download.id,
-        subscriberId: row.id,
-        tokenHash: sha256(token),
-        source,
-        page: cleanPath(input.page),
-        createdAt: at,
-      });
-      const sent = await deliver({
-        kind: "download",
-        email: row.email,
-        name: "",
-        url: `${origin}/email/download?token=${token}`,
-        title: download.title,
-        unsubscribeUrl: links(row.id).unsubscribe,
-      });
-      if (sent)
-        await db
-          .update(downloadRequests)
-          .set({ sentAt: now() })
-          .where(eq(downloadRequests.id, requestId));
+      }
+      await emailDownload(download, row, { source, page: input.page });
+    },
+
+    /**
+     * Emails a download's link to whoever filled in a form (PRD 95): a
+     * form's "Email a download" step, once the form's own bot checks have
+     * passed. `missing` when no download has that slug; `unsent` when the
+     * email didn't go (not set up, or the provider failed), so the step
+     * can try again.
+     */
+    async sendDownload(input: {
+      slug: string;
+      email: string;
+      source: string;
+      page?: string;
+      referrer?: string;
+      utm?: SubscribeInput["utm"];
+    }): Promise<"sent" | "missing" | "unsent"> {
+      const [download] = await db
+        .select()
+        .from(downloads)
+        .where(eq(downloads.slug, input.slug))
+        .limit(1);
+      if (!download) return "missing";
+      const row = await findOrCreate(input.email.trim().toLowerCase(), input);
+      return (await emailDownload(download, row, input)) ? "sent" : "unsent";
     },
 
     /**
