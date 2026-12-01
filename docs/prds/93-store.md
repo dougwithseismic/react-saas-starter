@@ -302,3 +302,25 @@ Part D follows parts B and C. PRD 99 part C sells courses in bundles.
 - **Experiments, overlays and personalisation** reach store pages through the same `pages.site`
   call as any page, so a test on the Product page runs on every product's page. No test in part A
   covers this specifically.
+
+### Part B in production (2026-12-01)
+
+- Merged as 17e90bf (#117) and live on server and web at 22:45Z. Migration 0071_store-checkout
+  ran: `store_carts`, `store_cart_items`, `store_orders` and `store_order_items` exist (72
+  migrations applied).
+- Production has no Stripe keys, so checkout is off as designed:
+  - `GET /api/store/checkout` answers `{"enabled":false,"publishableKey":null,...}`;
+  - `POST /api/store/checkout` answers 503 "This shop isn't taking payments online right now.";
+  - `/products/fit-for-business-hardback` shows the price, "Tax included." and "In stock", with
+    no Add to cart or Buy now.
+- Site patch dry run: nothing to add or replace (46 up to date). `/store/product` has unpublished
+  changes in production, so the patch leaves it alone.
+- Before the merge: CI fully green on the pre-rebase head 87c23ee. After the changelog-only
+  rebase, `pnpm verify` passed locally, and the e2e suite passed 849 of 850 (the one failure was
+  the known `site-code.spec.ts` load flake).
+- Open:
+  - With checkout off, the purchase block still shows its "Quantity" label with nothing under it.
+    PRD 104 part B's labelled preview checkout replaces this for every store without keys.
+  - Needs you: `STRIPE_PUBLISHABLE_KEY`, `LOOPS_ORDER_TEMPLATE_ID`, and the four store webhook
+    events (in BACKLOG's Needs you).
+  - `order.paid` and `order.refunded` join PRD 105's event catalogue.
