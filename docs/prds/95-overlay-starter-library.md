@@ -250,3 +250,18 @@ because both add to the overlay gallery and starters.
 - Filter chips with no matches stay clickable rather than dimmed.
 - Forms made before this keep Send another on their Thank you.
 - No migration.
+
+### In production (2026-12-01)
+
+- Merged as 91a7706 (#118) and live on server and web at 22:29Z. No migration, no site patch.
+- Checked on starter.withseismic.com with the read-only account: Admin → Overlays → New overlay
+  shows "Pick a starting point" with all 49 starters. Filters: For (Grow your list 9, Ask your
+  visitors 11, Convert 13, Announce 8, Engage 2, Start blank 6), Shows as (Modal 13, Slide-in 3,
+  Banner 10, Full screen 1, Corner 16, In place 2, Paywall 4), Fits (Any page 35, Pricing 9,
+  Articles and docs 16, After sign-up 10). The read-only role sees "can look at these, but not
+  make overlays".
+- `/`, `/pricing` and the sample course still render after the page wrapper change.
+- CI before the merge: 824 passed. The one failure was main's courses admin test, red on main
+  since PRD 99 part A: its outline stub answered with the old order, so the first of two quick
+  moves moved the lesson back under the open menu. Fixed on main in bd0d160. `site-code.spec.ts`
+  flakes on desktop under load on every branch and passes on retry.
