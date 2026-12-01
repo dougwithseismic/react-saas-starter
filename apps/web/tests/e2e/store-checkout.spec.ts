@@ -405,7 +405,10 @@ test("Add to cart opens the drawer on the item, the header counts it, and quanti
   );
   await page.keyboard.press("Escape");
 
-  // The header's button opens it too; Remove empties it.
+  // The header's button opens it too; Remove empties it. The header tucks
+  // away once the page scrolls down (as reaching Add to cart can), and
+  // comes back at the top.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.getByRole("button", { name: "Cart, 3 items" }).first().click();
   await drawer.getByRole("button", { name: "Remove Linen tee, S" }).click();
   await expect(drawer.getByText("Your cart is empty")).toBeVisible();
