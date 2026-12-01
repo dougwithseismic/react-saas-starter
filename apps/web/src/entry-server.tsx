@@ -145,7 +145,16 @@ export async function render(input: RenderInput): Promise<RenderResult> {
         Boolean(site?.paywalled) ||
         queryClient
           .getQueryCache()
-          .findAll({ queryKey: ["site", "lock-check"] }).length > 0,
+          .findAll({ queryKey: ["site", "lock-check"] }).length > 0 ||
+        // A locked answer (PRD 94, part B).
+        queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["answers", "answer"] })
+          .some(
+            (query) =>
+              (query.state.data as { paywalled?: boolean } | undefined)
+                ?.paywalled === true,
+          ),
     };
   });
 }
