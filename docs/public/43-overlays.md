@@ -28,6 +28,8 @@ Choose **Use this** and the overlay is made and opens in the editor, named after
 
 Starters never make up facts about you. Where one needs something only you know, its words say so in braces, like `{code}`, `{date}`, `{download}` or `{event}`: "Get {download} for this post". The gallery shows a sample in their place, so you can see how it reads. Double-click the words in the editor to fill them in. **Publish** reminds you of any still in braces, as visitors would read them as written.
 
+Links work the same way. A button that needs an address only you know, like your profile on X, your contact email or your event's page, starts with no link, and a countdown starts with no date. **Publish** names each button still without a link and any countdown still without a date. The gallery's cards count to a week from now, so you can see how they look.
+
 ## Design it over your page
 
 The editor shows the overlay over a page of your site, dimmed by its backdrop, at its own place and width, as visitors will see it. The page behind is there to look at: nothing in it can be selected.
@@ -61,11 +63,11 @@ On your site the teaser:
 
 An **In place** overlay is part of the page rather than over it: a content upgrade after an article, say. Under **Design**, choose where it **Sits**: **After the article** (after a blog post, case study or the page's Article block, or at the end of a page without one) or **At the end of the page**. Under **Who sees it**, choose its pages with page conditions, like "in /blog".
 
-It's in the page's HTML, so it shows at once and nothing on the page jumps. It has no trigger, close button or teaser, as it's there to read like the rest of the page. It counts as shown when it scrolls into view, and as acted on when its form is sent or a link in it is followed. A page shows up to three.
+It's in the page's HTML, so it shows at once and nothing on the page jumps. It has no trigger, close button or teaser, as it's there to read like the rest of the page. It counts as shown when it scrolls into view, and as acted on when its form is sent or a link in it is followed. A page shows up to three. **Preview on page** isn't offered for it: the editor shows it on the page behind, and it appears inside its pages once published.
 
 ## Count down to a date
 
-Add a **Countdown** from **Insert** to count to a webinar, the end of an offer or a launch. In its settings, pick the date and time on your site's clock (**Site settings → General** sets the time zone), and choose **Tiles** or **One line**. Choose what happens when the time comes: **Say it's over** (with your words), **Hide the countdown**, or **Stop showing the overlay**, so an offer that's ended stops appearing without you unpublishing it. The webinar, limited-time offer and event countdown bar starters have one, set to a week from today at 5pm.
+Add a **Countdown** from **Insert** to count to a webinar, the end of an offer or a launch. In its settings, pick the date and time on your site's clock (**Site settings → General** sets the time zone), and choose **Tiles** or **One line**. Choose what happens when the time comes: **Say it's over** (with your words), **Hide the countdown**, or **Stop showing the overlay**, so an offer that's ended stops appearing without you unpublishing it; an In place overlay goes from the page when the time comes, even while a visitor is reading. The webinar, limited-time offer and event countdown bar starters have one with no date yet: pick yours before you publish.
 
 ## Forms in overlays
 
@@ -189,7 +191,8 @@ Under **Design**, choose how visitors close it: the **Close button** (an icon, o
 - a page or folder it's chosen for has gone;
 - a banner takes up more than a third of a phone's screen (checked at a phone's size, whatever the editor shows);
 - its form is a draft, closed or deleted;
-- its words still have something in braces to fill in, like `{code}`.
+- its words still have something in braces to fill in, like `{code}`;
+- a button in it has no link yet, or a countdown in it has no date.
 
 **Fix** takes you to the setting to change. A draft form can publish with the overlay: leave **Publish the form too** ticked and choose **Publish both**, and the two go live together, or neither does. These are warnings, so you can publish anyway. Pages with a Form block get the same check for a draft or deleted form. **Schedule** runs the checks too; a scheduled publish can't ask, so it won't go ahead while a form on it is a draft, and the checks offer to publish the form now. Unpublishing takes the overlay off every page; buttons that link to it stay, so change them too.
 

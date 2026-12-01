@@ -904,7 +904,7 @@ export function createOverlays(
             throw error;
           }
       }
-      // A Countdown in it counts to a week from now, on the site's clock.
+      // A Countdown in it is on the site's clock.
       const zone = settings
         ? await settings
             .current()
@@ -915,7 +915,6 @@ export function createOverlays(
         title: name,
         formId: form?.id,
         settings: starterSettings,
-        now: Date.now(),
         zone,
       });
       const page = await pageService

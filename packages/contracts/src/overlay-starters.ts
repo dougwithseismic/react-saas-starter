@@ -106,8 +106,8 @@ export function overlayStarterSettings(id: OverlayStarter): OverlaySettings {
 
 /**
  * A starter's layers, its frame's look and its settings, as page content.
- * A Countdown in it counts to a week from `now` at 17:00 in `zone`, the
- * site's time zone.
+ * A Countdown in it is on `zone`'s clock, the site's time zone, with no
+ * time yet.
  */
 export function overlayStarterContent(
   id: OverlayStarter,
@@ -115,19 +115,17 @@ export function overlayStarterContent(
     title,
     formId,
     settings,
-    now = Date.now(),
     zone = "UTC",
   }: {
     title?: string;
     formId?: string;
     settings?: OverlaySettings;
-    now?: number;
     zone?: string;
   } = {},
 ): PageContent {
   const starter = starters[id];
   const content = buildContent(
-    starter.content({ title: title ?? starter.name, formId, now, zone }),
+    starter.content({ title: title ?? starter.name, formId, zone }),
     starter.look ?? {},
   );
   const root = content.ROOT;

@@ -9,6 +9,7 @@ import {
   type PageContent,
   type SiteOverlay,
   starterPageContent,
+  withOverlaySamples,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
@@ -25,12 +26,21 @@ import { stubShell } from "./shell";
 // against a database in apps/server.
 const now = "2026-11-30T10:00:00.000Z";
 
+/** A starter as an admin publishes it: its braces and links filled in. */
+function filledIn(tree: PageContent): PageContent {
+  const out = withOverlaySamples(tree);
+  for (const node of Object.values(out))
+    if (node.type.resolvedName === "Button" && node.props.href === "")
+      node.props = { ...node.props, href: "/" };
+  return out;
+}
+
 function content(
   starter: OverlayStarter,
   title: string,
   change: (settings: OverlaySettings) => OverlaySettings = (s) => s,
 ) {
-  const tree = overlayStarterContent(starter, { title });
+  const tree = filledIn(overlayStarterContent(starter, { title }));
   const start = overlaySettingsOf(tree);
   if (!start || !tree.ROOT) throw new Error("A starter has settings");
   tree.ROOT.props = { ...tree.ROOT.props, overlay: change(start) };
@@ -378,7 +388,7 @@ test("cards show each overlay's picture, status, summary and week; filters and s
   await expect(launch).toContainText("7.5% acted");
   // Its picture is drawn from its draft.
   await expect(
-    launch.getByText("Meet Projects: everything for a launch in one place"),
+    launch.getByText("Meet Projects", { exact: true }),
   ).toBeAttached();
   const bar = page.getByRole("listitem", {
     name: "Launch week bar",
@@ -929,15 +939,13 @@ test("an admin turns on a teaser and designs it on its own screen", async ({
   await expect(page).toHaveURL(/screen=teaser/);
   const canvas = page.locator(".page-editor-frame");
   await expect(canvas.getByText("Open the offer")).toBeVisible();
-  await expect(
-    canvas.getByText("Meet Projects: everything for a launch in one place"),
-  ).toBeHidden();
+  await expect(canvas.getByText("Meet Projects", { exact: true })).toBeHidden();
   // The canvas toolbar switches screens.
   const screens = page.getByRole("group", { name: "Screen" });
   await screens.getByRole("button", { name: "Overlay" }).click();
   await expect(page).not.toHaveURL(/screen=teaser/);
   await expect(
-    canvas.getByText("Meet Projects: everything for a launch in one place"),
+    canvas.getByText("Meet Projects", { exact: true }),
   ).toBeVisible();
   await expect(canvas.getByText("Open the offer")).toBeHidden();
   await screens.getByRole("button", { name: "Teaser" }).click();

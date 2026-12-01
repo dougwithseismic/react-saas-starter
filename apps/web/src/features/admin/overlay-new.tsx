@@ -110,32 +110,63 @@ function StarterPreview({ starter }: { starter: OverlayStarter }) {
   return <OverlayPreview content={content} sample={sample} />;
 }
 
+/** One observer per scrolling box, telling each card it watches when it's near. */
+const nearWatchers = new Map<
+  Element | null,
+  {
+    observer: IntersectionObserver;
+    cards: Map<Element, (near: boolean) => void>;
+  }
+>();
+
+function watchNear(
+  root: Element | null,
+  element: Element,
+  onChange: (near: boolean) => void,
+) {
+  let watcher = nearWatchers.get(root);
+  if (!watcher) {
+    const cards = new Map<Element, (near: boolean) => void>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          cards.get(entry.target)?.(entry.isIntersecting);
+      },
+      { root, rootMargin: "100% 0px" },
+    );
+    watcher = { observer, cards };
+    nearWatchers.set(root, watcher);
+  }
+  const { observer, cards } = watcher;
+  cards.set(element, onChange);
+  observer.observe(element);
+  return () => {
+    observer.unobserve(element);
+    cards.delete(element);
+    if (cards.size) return;
+    observer.disconnect();
+    nearWatchers.delete(root);
+  };
+}
+
 /**
- * Whether the element has come within a screen of view, once. The gallery
- * scrolls in its own box, so that's what it watches: some fifty cards each
- * draw real blocks, and only those near the screen need to yet. They draw
- * as a transition, which yields to taps: drawn at once, a dozen previews
- * held the page for half a second after each filter.
+ * Whether the element is within a screen of view. The gallery scrolls in
+ * its own box, so that's what it watches: some fifty cards each draw real
+ * blocks, and only those near the screen need to, so a card's preview
+ * goes again once it's scrolled well away. They draw as a transition,
+ * which yields to taps: drawn at once, a dozen previews held the page for
+ * half a second after each filter.
  */
 function useNear(ref: RefObject<HTMLElement | null>) {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const element = ref.current;
-    if (!element || near) return;
+    if (!element) return;
     if (typeof IntersectionObserver === "undefined") return setNear(true);
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting))
-          startTransition(() => setNear(true));
-      },
-      {
-        root: element.closest<HTMLElement>("[data-gallery]"),
-        rootMargin: "100% 0px",
-      },
+    return watchNear(element.closest("[data-gallery]"), element, (now) =>
+      startTransition(() => setNear(now)),
     );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref, near]);
+  }, [ref]);
   return near;
 }
 

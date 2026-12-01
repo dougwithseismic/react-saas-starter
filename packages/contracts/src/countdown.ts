@@ -76,15 +76,6 @@ export function countdownLeft(target: number, now: number) {
   };
 }
 
-/** Whether a countdown in these props has passed at `now`. */
-export function countdownOver(
-  props: Pick<CountdownProps, "at" | "zone">,
-  now: number,
-) {
-  const target = countdownTarget(props);
-  return target !== null && target <= now;
-}
-
 /**
  * When an overlay stops showing because of a countdown in it set to stop
  * it (the soonest, if it holds several), in milliseconds; null when none.

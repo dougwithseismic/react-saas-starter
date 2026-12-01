@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type {
-  FormDetail,
-  FormScores,
-  FormSubmitResult,
-  OverlaySummary,
+import {
+  type FormDetail,
+  type FormScores,
+  type FormSubmitResult,
+  formScoreLimit,
+  type OverlaySummary,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
@@ -215,10 +216,32 @@ test("an NPS question's score shows in the form's and the overlay's results", {
       ),
     );
     assert.equal(all.submissions, 12);
+    assert.equal(all.total, 12);
     const overall = all.scores.find((score) => score.field === "score");
     assert.ok(overall && overall.type === "nps");
     assert.equal(overall.score, 17);
     assert.equal(overall.detractors, 4);
+
+    // Past the limit, scores read the newest and say how many there were.
+    const older = new Date(Date.now() - 86_400_000);
+    await db.insert(schema.formSubmissions).values(
+      Array.from({ length: formScoreLimit }, (_, at) => ({
+        id: `${form.id}-bulk-${at}`,
+        formId: form.id,
+        answers: { score: 10 },
+        context: {},
+        createdAt: older,
+      })),
+    );
+    const capped = await ok<FormScores>(
+      await call(
+        "GET",
+        `/api/admin/forms/${form.id}/scores?days=7`,
+        admin.cookie,
+      ),
+    );
+    assert.equal(capped.submissions, formScoreLimit);
+    assert.equal(capped.total, formScoreLimit + 12);
 
     // Turned off, the question has no score.
     const detail = await ok<FormDetail>(

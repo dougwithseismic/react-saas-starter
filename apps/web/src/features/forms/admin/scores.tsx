@@ -347,6 +347,8 @@ export function ScoreCard({ score }: { score: FormScore }) {
           </div>
           <p className="text-(--fr-text-muted)">
             From {plural(score.answers, "answer")}.
+            {score.outside > 0 &&
+              ` ${plural(score.outside, "answer")} sent before the question's scale changed ${score.outside === 1 ? "is" : "are"} left out.`}
           </p>
           <FollowUps score={score} />
         </>
@@ -381,7 +383,7 @@ export function FormScoresSection({
         <h3 className="font-[550] text-foreground">{title}</h3>
         <p className="text-muted-foreground">
           {data.submissions
-            ? `From ${plural(data.submissions, "answer")} in the last ${data.days} days${overlayId ? " sent from this overlay" : ""}, spam left out.`
+            ? `From ${data.total > data.submissions ? `the newest ${count(data.submissions)} of ${plural(data.total, "answer")}` : plural(data.submissions, "answer")} in the last ${data.days} days${overlayId ? " sent from this overlay" : ""}, spam left out.`
             : `No answers in the last ${data.days} days${overlayId ? " from this overlay" : ""} yet.`}
         </p>
       </div>

@@ -13,7 +13,11 @@ import {
   overlayRuleLimits,
   overlayRuleOnPage,
 } from "./overlay-rules.js";
-import { overlayPlaceholdersIn } from "./overlay-starters/placeholders.js";
+import {
+  overlayPlaceholdersIn,
+  overlayUnlinkedButtons,
+  overlayUntimedCountdowns,
+} from "./overlay-starters/placeholders.js";
 import type { PageContent } from "./pages.js";
 import { notFoundSlug, pagePath, sitePartSlugs } from "./site.js";
 
@@ -177,12 +181,6 @@ export const isPopupKind = (
 ): kind is PopupKind => !!kind && overlayKindTraits[kind].popup;
 /** The kinds that open by themselves or from a link. */
 export const popupKinds = overlayKinds.filter(isPopupKind);
-/** Whether it's a paywall (PRD 94), which locks show. */
-export const isPaywallKind = (kind: OverlayKind | null | undefined) =>
-  kind === "paywall";
-/** Whether it sits in place on its pages (PRD 95). */
-export const isInPlaceKind = (kind: OverlayKind | null | undefined) =>
-  kind === "inline";
 
 /**
  * Where an in-place overlay sits on its pages: after the article (the
@@ -879,14 +877,37 @@ type PlaceNode = {
  * A page's content with each in-place overlay's node where it sits: after
  * the top-level section holding the page's article (or at the end, when
  * there's none), or at the end of the page. Overlays keep their order.
+ * The server places them: an In place node saved in the page itself (an
+ * agent can write one) is left out, so none is drawn twice.
  */
 export function withInPlaceOverlays<T>(
   content: T,
   placed: readonly { id: string; at: OverlayInPlaceSpot }[],
 ): T {
-  const tree = content as unknown as Record<string, PlaceNode>;
-  const root = tree?.ROOT;
-  if (!placed.length || !root || !Array.isArray(root.nodes)) return content;
+  const given = content as unknown as Record<string, PlaceNode>;
+  if (!placed.length || !Array.isArray(given?.ROOT?.nodes)) return content;
+  const saved = new Set(
+    Object.keys(given).filter(
+      (id) => given[id]?.type?.resolvedName === inPlaceBlockName,
+    ),
+  );
+  const tree = saved.size
+    ? Object.fromEntries(
+        Object.entries(given)
+          .filter(([id]) => !saved.has(id))
+          .map(([id, node]) => [
+            id,
+            node.nodes?.some((child) => saved.has(child))
+              ? {
+                  ...node,
+                  nodes: node.nodes.filter((child) => !saved.has(child)),
+                }
+              : node,
+          ]),
+      )
+    : given;
+  const root = tree.ROOT;
+  if (!root || !Array.isArray(root.nodes)) return content;
   const holdsArticle = (id: string, depth = 0): boolean => {
     const node = tree[id];
     if (!node || depth > 40) return false;
@@ -1812,7 +1833,9 @@ export type OverlayProblem = {
     | "form-missing"
     | "banner-tall"
     | "country-unknown"
-    | "placeholder";
+    | "placeholder"
+    | "link-missing"
+    | "countdown-unset";
   message: string;
   /** Where in the Overlay tab it's fixed, when it's a setting. */
   section: OverlaySection | null;
@@ -1867,22 +1890,36 @@ export const overlayMeasuresOnPhone = (settings: OverlaySettings) =>
   settings.kind === "banner" && settings.phone !== "hidden";
 
 /**
- * Words in braces a starter left for the admin to fill in (PRD 95), like
- * {code}: visitors would read them as they are.
+ * What a starter left for the admin to fill in (PRD 95): words in braces
+ * like {code}, which visitors would read as they are; buttons with no
+ * link, which go nowhere; and a countdown with no time, which shows
+ * nothing (and never stops the overlay).
  */
-function placeholderProblems(
-  content: PageContent | undefined,
-  paywall: boolean,
-) {
-  const words = content ? overlayPlaceholdersIn(content, { paywall }) : [];
-  if (!words.length) return [];
-  return [
-    {
+function fillInProblems(content: PageContent | undefined, paywall: boolean) {
+  if (!content) return [];
+  const problems: OverlayProblem[] = [];
+  const words = overlayPlaceholdersIn(content, { paywall });
+  if (words.length)
+    problems.push({
       code: "placeholder",
       section: null,
       message: `Its words still say ${and(words)}. Fill ${words.length === 1 ? "it" : "them"} in, or visitors read ${words.length === 1 ? "it" : "them"} as written.`,
-    } satisfies OverlayProblem,
-  ];
+    });
+  const buttons = overlayUnlinkedButtons(content);
+  if (buttons.length)
+    problems.push({
+      code: "link-missing",
+      section: null,
+      message: `${and(buttons.map((label) => `“${label}”`))} ${buttons.length === 1 ? "has" : "have"} no link yet: add ${buttons.length === 1 ? "one" : "them"} in the button's settings, or a click goes nowhere.`,
+    });
+  const countdowns = overlayUntimedCountdowns(content);
+  if (countdowns)
+    problems.push({
+      code: "countdown-unset",
+      section: null,
+      message: `${countdowns === 1 ? "Its countdown has" : `${countdowns} countdowns have`} no time to count to yet: pick one in the countdown's settings, or it shows nothing.`,
+    });
+  return problems;
 }
 
 /**
@@ -1902,10 +1939,10 @@ export function overlayPublishProblems(
   // A paywall shows where a lock asks for it, not by triggers or links.
   if (settings.kind === "paywall")
     return [
-      ...placeholderProblems(content, true),
+      ...fillInProblems(content, true),
       ...formPublishProblems(checks.forms, { closed: true }),
     ];
-  problems.push(...placeholderProblems(content, false));
+  problems.push(...fillInProblems(content, false));
   // In place, its pages show it: only they can go missing.
   if (settings.kind === "inline") {
     for (const target of checks.missingTargets)

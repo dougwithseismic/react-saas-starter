@@ -93,19 +93,14 @@ export const engageStarters = {
         [
           heading("Enjoying this?", "h5"),
           body("Follow along for new posts and what we're working on."),
+          // The accounts are the admin's to link: publishing asks until they do.
           actions([
+            button({ label: "X", href: "" }, { variant: "outline-dark" }),
             button(
-              { label: "X", href: "https://x.com" },
+              { label: "LinkedIn", href: "" },
               { variant: "outline-dark" },
             ),
-            button(
-              { label: "LinkedIn", href: "https://www.linkedin.com" },
-              { variant: "outline-dark" },
-            ),
-            button(
-              { label: "GitHub", href: "https://github.com" },
-              { variant: "outline-dark" },
-            ),
+            button({ label: "GitHub", href: "" }, { variant: "outline-dark" }),
           ]),
         ],
         28,

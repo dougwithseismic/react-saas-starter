@@ -14,6 +14,7 @@ import {
   siteTimeLabel,
   starterPageContent,
 } from "@repo/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
@@ -60,10 +61,15 @@ function pageWith(countdowns: [string, Partial<CountdownProps>][]) {
   return page;
 }
 
+// The page's blocks read the glossary's terms through TanStack Query.
+const client = new QueryClient();
+
 const tree = (page: PageContent): ReactElement => (
-  <SiteContext.Provider value={{ nav: "light", part: false }}>
-    <Content content={page} />
-  </SiteContext.Provider>
+  <QueryClientProvider client={client}>
+    <SiteContext.Provider value={{ nav: "light", part: false }}>
+      <Content content={page} />
+    </SiteContext.Provider>
+  </QueryClientProvider>
 );
 
 let root: Root | null = null;

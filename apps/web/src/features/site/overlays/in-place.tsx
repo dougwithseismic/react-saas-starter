@@ -15,8 +15,8 @@ import {
 } from "@craftjs/core";
 import {
   overlayCloseHref,
+  overlayCountdownEnd,
   overlayNameFromHref,
-  overlaySourceOf,
   type SiteOverlay,
   withoutSitePartBlocks,
 } from "@repo/contracts";
@@ -28,13 +28,13 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { analytics } from "../../../lib/analytics";
-import { visitFacts } from "../../../lib/visit";
 import { SiteContext, useSite } from "../kit/editable";
 import { upgradeContent } from "../primitives";
 import { type OverlayForm, OverlayFormContext } from "./context";
-import { browserDevice } from "./facts";
+import { overlayReach } from "./facts";
 import { writeSeen } from "./seen";
 import { type OverlayFrameProps, OverlayShell } from "./shell";
 import "./overlays.css";
@@ -45,13 +45,23 @@ export const InPlaceContext = createContext<readonly SiteOverlay[] | null>(
   null,
 );
 
-const reach = () => {
-  const visit = visitFacts();
-  return {
-    device: browserDevice(),
-    source: overlaySourceOf(visit.referrer, visit.utm),
-  };
-};
+/**
+ * Whether a countdown in it set to stop it (PRD 95) has run out since the
+ * page loaded: the server leaves out one that had already.
+ */
+function useCountdownEnded(content: SiteOverlay["content"]) {
+  const end = useMemo(() => overlayCountdownEnd(content), [content]);
+  const [ended, setEnded] = useState(false);
+  useEffect(() => {
+    if (end === null) return;
+    const wait = end - Date.now();
+    // Further off than a timer can wait (24 days): nobody stays that long.
+    if (wait > 2_147_483_647) return;
+    const timer = window.setTimeout(() => setEnded(true), Math.max(0, wait));
+    return () => window.clearTimeout(timer);
+  }, [end]);
+  return ended;
+}
 
 function InPlaceView({
   overlay,
@@ -65,6 +75,7 @@ function InPlaceView({
   const preview = !!site.preview;
   const wrapper = useRef<HTMLDivElement>(null);
   const acted = useRef(false);
+  const ended = useCountdownEnded(overlay.content);
   const { id, settings } = overlay;
   // Shown once it's in view, once per page view.
   useEffect(() => {
@@ -76,7 +87,7 @@ function InPlaceView({
         overlay: id,
         trigger: "place",
         path: window.location.pathname,
-        ...reach(),
+        ...overlayReach(),
       });
     };
     if (!target || typeof IntersectionObserver === "undefined") {
@@ -106,7 +117,7 @@ function InPlaceView({
             overlay: id,
             action: "form",
             trigger: "place",
-            ...reach(),
+            ...overlayReach(),
           });
         }
         if (goesTo && !preview) void router.navigate({ href: goesTo });
@@ -124,7 +135,7 @@ function InPlaceView({
       overlay: id,
       action: "link",
       trigger: "place",
-      ...reach(),
+      ...overlayReach(),
     });
   };
   const data = useMemo(
@@ -133,6 +144,8 @@ function InPlaceView({
     [overlay.content],
   );
   const root = overlay.content.ROOT?.props as OverlayFrameProps | undefined;
+  // Its offer is over: the whole box goes, not just the countdown.
+  if (ended && !preview) return null;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only listens for clicks on the links inside, which are the controls
     // biome-ignore lint/a11y/useKeyWithClickEvents: links fire click from the keyboard too

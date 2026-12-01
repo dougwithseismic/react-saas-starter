@@ -502,12 +502,17 @@ Test signed out, or in a private window.
 ### Scores (PRD 95)
 
 `GET /admin/forms/{formId}/scores?days=7|30|90[&overlay=<id>]` (`forms.scores`,
-`computeFormScores` in `packages/contracts/src/form-scores.ts`) reads up to 5,000 non-spam
-answers in the window, leaving out those an admin added by hand, and returns a score for each
-question that has one (`formScoresSchema`):
+`computeFormScores` in `packages/contracts/src/form-scores.ts`) reads the newest
+`formScoreLimit` (5,000) non-spam answers in the window, leaving out those an admin added by
+hand, and returns `submissions` (how many it read), `total` (how many there are, counted only
+when it hit the limit) and a score for each question that has one (`formScoresSchema`). When
+`total` is bigger, the Results tab says the scores come from the newest 5,000 of them. An answer
+outside the question's scale (`ratingRange`), sent before its range or style changed, is left
+out of the score and counted as `outside`, which the card names:
 
 - **NPS** for a 0–10 rating: promoters (9–10), passives (7–8) and detractors (0–6), the score
-  (% promoters minus % detractors, -100 to 100, `npsOf`) and the score week by week (`weekOf`,
+  (% promoters minus % detractors, -100 to 100, rounded half away from zero so -12.5 is -13 and
+  12.5 is 13, `npsOf`) and the score week by week (`weekOf`,
   Monday-based, UTC);
 - **CSAT** for faces or a 1–5 rating: % satisfied (4–5), the average and the split;
 - **PMF** for a choice whose options say "very" and "not disappointed": % very disappointed,

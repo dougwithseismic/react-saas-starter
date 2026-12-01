@@ -4,7 +4,6 @@ import {
   countdownBlockName,
   countdownDefaults,
   countdownLeft,
-  countdownOver,
   countdownStart,
   countdownTarget,
   overlayCountdownEnd,
@@ -83,15 +82,7 @@ test("what's left is whole days, hours, minutes and seconds, and none once it's 
   });
   assert.equal(countdownLeft(target, target + 60_000).over, true);
   assert.equal(countdownLeft(target, target + 60_000).seconds, 0);
-  assert.equal(
-    countdownOver({ at: "2026-12-08T17:00", zone: "UTC" }, target),
-    true,
-  );
-  assert.equal(
-    countdownOver({ at: "2026-12-08T17:00", zone: "UTC" }, target - 1),
-    false,
-  );
-  assert.equal(countdownOver({ at: "", zone: "UTC" }, target), false);
+  assert.equal(countdownTarget({ at: "", zone: "UTC" }), null);
 });
 
 const overlayWith = (

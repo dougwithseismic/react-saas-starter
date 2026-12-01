@@ -54,7 +54,7 @@ export const convertStarters = {
       formBlock(formId, {
         kicker: "Demo",
         title: "See it working on your own site",
-        text: "A 20-minute call with someone from the team. Bring your questions and we'll show you the parts that matter to you.",
+        text: "A short call with someone from the team. Bring your questions and we'll show you the parts that matter to you.",
       }),
     ],
   },
@@ -80,7 +80,7 @@ export const convertStarters = {
         [
           heading("Questions about plans?", "h5"),
           body(
-            "Most teams start on Pro. Switch or cancel any time and we'll prorate the difference.",
+            "Not sure which plan fits? Tell us what you need and we'll point you to the right one.",
           ),
           actions([
             button(
@@ -97,7 +97,7 @@ export const convertStarters = {
   "exit-offer": {
     name: "Exit offer",
     description:
-      "Half off the first month for visitors heading to leave. Once a week at most.",
+      "A discount code on the first month for visitors heading to leave. Once a week at most.",
     goal: "convert",
     kind: "modal",
     fit: ["pricing", "any"],
@@ -111,14 +111,14 @@ export const convertStarters = {
     content: () => [
       card("Offer", [
         tag("Before you go"),
-        heading("Take your first month for half price", "h3"),
+        heading("Take {discount} off your first month", "h3"),
         body(
-          "Start today and pay 50% less for your first month on any plan. The offer ends when you close this.",
+          "Start today and use the code {code} at checkout for {discount} off your first month on any plan.",
           "var(--fog)",
         ),
         actions([
           button(
-            { label: "Claim 50% off", href: "/pricing" },
+            { label: "Claim {discount} off", href: "/pricing" },
             { variant: "accent" },
           ),
           noThanks("No thanks", "#ffffff"),
@@ -138,7 +138,7 @@ export const convertStarters = {
     }),
     content: () => [
       bar("Bottom bar", [
-        text("Try every feature free for 14 days. No card needed.", {
+        text("Try every feature free for {trial length}.", {
           preset: "body",
         }),
         button(
@@ -234,7 +234,8 @@ export const convertStarters = {
               { variant: "dark" },
             ),
             button(
-              { label: "Email us", href: "mailto:hello@example.com" },
+              // Their address: only the admin knows it.
+              { label: "Email us", href: "" },
               { variant: "link" },
             ),
           ]),
@@ -280,7 +281,7 @@ export const convertStarters = {
   "pick-up": {
     name: "Pick up where you left off",
     description:
-      "A bar for returning visitors who aren't signed in yet, inviting them to finish signing up. Once a visit.",
+      "A bar for returning visitors who aren't signed in, inviting them to sign in or finish signing up. Once a visit.",
     goal: "convert",
     kind: "banner",
     fit: ["any", "signup"],
@@ -291,14 +292,15 @@ export const convertStarters = {
     }),
     content: () => [
       bar("Pick up", [
-        text(
-          "Welcome back. Pick up where you left off and create your account.",
-          {
-            preset: "body",
-          },
+        // Returning and signed out takes in customers who signed out too,
+        // so it offers both.
+        text("Welcome back. Pick up where you left off.", { preset: "body" }),
+        button(
+          { label: "Sign in", href: "/sign-in" },
+          { variant: "outline-dark" },
         ),
         button(
-          { label: "Finish signing up", href: "/sign-up" },
+          { label: "Create your account", href: "/sign-up" },
           { variant: "accent" },
         ),
       ]),

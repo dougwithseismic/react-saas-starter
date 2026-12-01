@@ -17,20 +17,26 @@
   you love most?" depending on the score.
 - Starters never make up facts. Where one needs something only you know, it says `{code}` or
   `{date}` for you to fill in; the gallery shows a sample in its place, and Publish reminds you
-  of any left.
+  of any left. Buttons that need your own address (your X profile, your contact email, your
+  event's page) start with no link, and countdowns with no date: Publish names each one still to
+  set.
 - A thank-you only promises what happens. The newsletter starters add people who tick the
   consent box to the newsletter, which emails them to confirm; the free guide, the content
   upgrade and the two-step opt-in email the link to a download you choose, and can't go live
   until you do. Any form can now **Email a download** from its Connect tab.
-- Ratings can be numbers, stars, faces or thumbs, with words at each end. Single and multiple
-  choice questions can end with Other and a box to say what.
+- Ratings can be numbers, stars, faces or thumbs, with words at each end, and every point is at
+  least 44px tall on a phone, so ratings on your existing forms get easier to tap too. Single and
+  multiple choice questions can end with Other and a box to say what.
 - A form's results, and an overlay's, now show the number the question is for: NPS with
   promoters, passives, detractors and a line by week, CSAT, product–market fit against the 40%
   line, thumbs up by page, or each choice's share, with the follow-up answers grouped by score.
+  Scores read the newest 5,000 answers and say so when there are more, and leave out answers
+  sent before a question's scale changed, saying how many.
 - A Countdown block counts to a date on your site's clock. When it's over it says so, hides, or
   stops its overlay showing, so an ended offer goes away by itself.
 - In place overlays sit inside the page, after the article or at the end, part of the page
-  rather than over it, so nothing jumps.
+  rather than over it, so nothing jumps. One whose countdown stops it leaves the page when the
+  time comes.
 - Text typed on the editor's canvas is no longer lost when you finish by clicking another layer
   or the space around the page.
 - Try it: Admin → Overlays → New overlay, search "NPS", choose Use this and publish both. Signed

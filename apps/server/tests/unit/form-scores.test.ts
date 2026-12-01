@@ -381,3 +381,44 @@ test("CSAT, PMF, thumbs by page, and choices with what Other said", () => {
     ["A podcast"],
   );
 });
+
+test("NPS rounds half away from zero, so a small negative score isn't flattered", () => {
+  // 2 promoters, 3 passives and 3 detractors: -12.5; the mirror, +12.5.
+  assert.equal(npsOf(2, 3, 3), -13);
+  assert.equal(npsOf(3, 3, 2), 13);
+  assert.ok(Object.is(npsOf(1, 0, 1), 0));
+});
+
+test("answers outside the question's scale now are left out, and counted", () => {
+  // A live 0–10 question switched to faces: old 0s and 6–10s no longer fit.
+  const definition = one([
+    { key: "how", type: "rating", label: "How was it?", style: "faces" },
+  ]);
+  const now = new Date("2026-12-01T12:00:00Z");
+  const [csat] = computeFormScores(
+    definition,
+    [5, 4, 2, 9, 10, 0, 3.5].map((value) => ({
+      answers: { how: value },
+      createdAt: now,
+      page: null,
+    })),
+    { since: new Date(now.getTime() - 7 * 86_400_000), now },
+  );
+  assert.ok(csat && csat.type === "csat");
+  assert.equal(csat.answers, 3);
+  assert.equal(csat.outside, 4);
+  assert.equal(csat.satisfied, 2);
+  assert.equal(csat.average, 3.7);
+  // Thumbs: only 0 and 1 count.
+  const [thumbs] = computeFormScores(
+    one([{ key: "up", type: "rating", label: "Helpful?", style: "thumbs" }]),
+    [1, 0, 1, 7].map((value) => ({
+      answers: { up: value },
+      createdAt: now,
+      page: "/docs",
+    })),
+    { since: new Date(now.getTime() - 7 * 86_400_000), now },
+  );
+  assert.ok(thumbs && thumbs.type === "thumbs");
+  assert.deepEqual([thumbs.up, thumbs.down, thumbs.outside], [2, 1, 1]);
+});

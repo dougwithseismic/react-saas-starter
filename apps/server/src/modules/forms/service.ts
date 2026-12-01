@@ -25,6 +25,7 @@ import {
   formLayoutSchema,
   formLimits,
   formQuestionCount,
+  formScoreLimit,
   formScreenKinds,
   formScreenSchema,
   formTemplate,
@@ -47,6 +48,7 @@ import {
 } from "@repo/contracts";
 import {
   and,
+  count,
   type Database,
   desc,
   eq,
@@ -1595,8 +1597,8 @@ export function createForms(
     /**
      * Its scored questions' scores (PRD 95): NPS, CSAT, PMF, thumbs and
      * each choice's share, from every answer in the window not filed as
-     * spam, newest 5,000 at most. With an overlay, only the answers sent
-     * from it.
+     * spam, the newest `formScoreLimit` at most (`total` counts them all).
+     * With an overlay, only the answers sent from it.
      */
     async scores(
       formId: string,
@@ -1606,6 +1608,16 @@ export function createForms(
       const form = await row(formId);
       const until = now();
       const since = new Date(until.getTime() - days * 86_400_000);
+      const counted = and(
+        eq(formSubmissions.formId, form.id),
+        ne(formSubmissions.status, "spam"),
+        sql`${formSubmissions.createdAt} >= ${since}`,
+        // Not one an admin typed in, as Results leaves those out too.
+        sql`${formSubmissions.context} ->> 'addedBy' is null`,
+        overlayId
+          ? sql`${formSubmissions.context} -> 'overlay' ->> 'id' = ${overlayId}`
+          : undefined,
+      );
       const rows = await db
         .select({
           answers: formSubmissions.answers,
@@ -1613,23 +1625,22 @@ export function createForms(
           page: sql<string | null>`${formSubmissions.context} ->> 'page'`,
         })
         .from(formSubmissions)
-        .where(
-          and(
-            eq(formSubmissions.formId, form.id),
-            ne(formSubmissions.status, "spam"),
-            sql`${formSubmissions.createdAt} >= ${since}`,
-            // Not one an admin typed in, as Results leaves those out too.
-            sql`${formSubmissions.context} ->> 'addedBy' is null`,
-            overlayId
-              ? sql`${formSubmissions.context} -> 'overlay' ->> 'id' = ${overlayId}`
-              : undefined,
-          ),
-        )
+        .where(counted)
         .orderBy(desc(formSubmissions.createdAt))
-        .limit(5000);
+        .limit(formScoreLimit);
+      const total =
+        rows.length < formScoreLimit
+          ? rows.length
+          : ((
+              await db
+                .select({ total: count() })
+                .from(formSubmissions)
+                .where(counted)
+            )[0]?.total ?? rows.length);
       return {
         days,
         submissions: rows.length,
+        total,
         scores: computeFormScores(
           liveDefinition(form),
           rows.map((entry) => ({

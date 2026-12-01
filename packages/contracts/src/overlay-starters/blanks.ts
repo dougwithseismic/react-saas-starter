@@ -56,7 +56,7 @@ export const blankStarters = {
     content: () => [
       bar("Banner", [
         text("Say what's on in one line.", { preset: "body" }),
-        button({ label: "Find out more", href: "/" }, { variant: "dark" }),
+        button({ label: "Find out more", href: "" }, { variant: "dark" }),
       ]),
     ],
   },
@@ -123,7 +123,7 @@ export const blankStarters = {
           heading(title, "h5"),
           body("A short line and one thing to do."),
           actions([
-            button({ label: "Find out more", href: "/" }, { variant: "dark" }),
+            button({ label: "Find out more", href: "" }, { variant: "dark" }),
           ]),
         ],
         28,
@@ -146,7 +146,7 @@ export const blankStarters = {
           heading(title),
           body("Say what this is about and what to do next."),
           actions([
-            button({ label: "Find out more", href: "/" }, { variant: "dark" }),
+            button({ label: "Find out more", href: "" }, { variant: "dark" }),
           ]),
         ],
         40,

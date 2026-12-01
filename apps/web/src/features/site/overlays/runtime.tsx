@@ -51,7 +51,6 @@ import {
   overlayNameFromHref,
   overlayOpensOnLoad,
   overlayServerNeeds,
-  overlaySourceOf,
   overlayTeaserContent,
   overlayTeaserText,
   overlayVerdict,
@@ -93,9 +92,9 @@ import {
   OverlayFormContext,
 } from "./context";
 import {
-  browserDevice,
   browserFacts,
   isPhoneScreen,
+  overlayReach,
   phoneQuery,
   visitorOptions,
 } from "./facts";
@@ -499,15 +498,6 @@ const publishedOptions = (name: string, language?: string) => ({
   retry: false,
 });
 
-/** The device and where the visit came from, sent with its results. */
-function reach() {
-  const visit = visitFacts();
-  return {
-    device: browserDevice(),
-    source: overlaySourceOf(visit.referrer, visit.utm),
-  };
-}
-
 /**
  * Whether a visitor can see and reach it: not in a closed menu, a copy for
  * another screen size, or anything hidden.
@@ -665,7 +655,7 @@ export default function OverlayRuntime({
         overlay: next.overlay.id,
         trigger: next.trigger,
         path: window.location.pathname,
-        ...reach(),
+        ...overlayReach(),
       });
     },
     [cancelTimers],
@@ -919,7 +909,7 @@ export default function OverlayRuntime({
       overlay: was.overlay.id,
       action,
       trigger: was.trigger,
-      ...reach(),
+      ...overlayReach(),
     });
   }, []);
 

@@ -792,9 +792,10 @@ allowed analytics, with why in a tooltip (`ShowsLabel`, `ShowsWhy` in
 New overlay (`features/admin/overlay-new.tsx`, `/admin/overlays/new`) is a gallery of
 `overlayStarterList`, each card drawn by `OverlayShell` in `stage` mode over a sketched page in
 a 1080×675 screen scaled to the card, with the site's styles and a form sample
-(`SiteContext.formSample`). A card draws its preview only once it comes near the gallery's
-scroll area (`useNear`, an IntersectionObserver on `[data-gallery]`), so 49 live renders don't
-all mount at once, and draws it in a transition (`startTransition`), so a filter tapped while
+(`SiteContext.formSample`). A card draws its preview only while it's near the gallery's
+scroll area (`useNear`: one IntersectionObserver shared by every card on `[data-gallery]`,
+reaching a screen above and below) and drops it again once it's far, so 49 live renders don't
+all stay mounted, and draws it in a transition (`startTransition`), so a filter tapped while
 previews draw isn't held up or lost. Its search (`q`, matching the name, description, goal, kind, what opens it and where it fits) and filters,
 `goal` (a goal or `blank`), `kind` and `fit` (`overlayFits`: any page, pricing, articles and
 docs, after sign-up), are URL search (`overlayGallerySearch` in `features/admin/search.ts`); each
@@ -813,15 +814,18 @@ two to engage and a blank of each kind. Each lives as data in its goal's module 
 starter is `{ name, description, goal, kind, fit, look?, settings?(base), form?(), content(make) }`:
 `settings` gets its kind's defaults and returns what suits it (trigger, pages, rule, frequency,
 phone layout); `form` returns the definition the draft form starts with; `content` gets the
-title, the new form's id, `now` and the site's `zone`. `overlayStarterContent(id, { now, zone })`
-builds it, so a Countdown in a starter counts to a week from now at 17:00 on the site's clock
-(`countdownStart`). Copy never invents a fact: what only the admin knows is a word in braces
-(`{code}`, `{date}`, `{download}`, `{event}`, `{feature}`, `{discount}` and so on).
-`overlayPlaceholdersIn(content, { paywall })` lists those left (a paywall's `{page title}` and
-`{plan}`, `overlayLiveTokens`, are filled in on the page and don't count), and
-`overlayPublishProblems` turns them into a `placeholder` warning; `withOverlaySamples` swaps in
-`overlaySamples` for the gallery's cards only (Plans' label is left alone, and an empty Video
-shows as the room it takes). A starter's form is made with its Thank you screen designed
+title, the new form's id and the site's `zone`, and `overlayStarterContent(id, { zone })`
+builds it. Copy never invents a fact: what only the admin knows is a word in braces (`{code}`,
+`{date}`, `{download}`, `{event}`, `{feature}`, `{discount}` and so on), a link only the admin
+knows (a social profile, a contact address, an event or launch page) starts empty, and a
+Countdown starts with no time on the site's clock. `overlayPublishProblems` warns of each
+(`fillInProblems`): `placeholder` for the braces left (`overlayPlaceholdersIn(content,
+{ paywall })`; a paywall's `{page title}` and `{plan}`, `overlayLiveTokens`, are filled in on the
+page and don't count), `link-missing` naming each button with a label and no link
+(`overlayUnlinkedButtons`), and `countdown-unset` (`overlayUntimedCountdowns`). They're warnings,
+so an admin can still publish. `withOverlaySamples` fills the gallery's cards only: braces from
+`overlaySamples`, and an empty Countdown counting to a week from now at 17:00 (`countdownStart`)
+(Plans' label is left alone, and an empty Video shows as the room it takes). A starter's form is made with its Thank you screen designed
 already (`defaultFormScreen("success", settings, { again: false })`): asked once, in an overlay,
 it offers no Send another, which would count a second score from the same visitor. Adding one:
 an entry in its goal's module, its id in `overlayStarters`, and the two starter tests
@@ -837,10 +841,14 @@ when there's none) or `end`. `inPlaceOverlays` in `modules/overlays/site.ts` pic
 conditions (`overlayShowsOn`) and not stopped by an ended countdown, and `pages.site` returns
 them as `inPlace`. `page.tsx` adds a node for each (`withInPlaceOverlays`, an `InPlaceOverlay`
 block) to whichever version of the page the visitor gets, so it's in the server's HTML and
-nothing jumps; `features/site/overlays/in-place.tsx` draws it in the overlay's own box like
+nothing jumps; it removes any `InPlaceOverlay` node saved in the page first, so only the server's
+choice shows; `features/site/overlays/in-place.tsx` draws it in the overlay's own box like
 PRD 94's paywall in place, and sends `overlay_shown` (trigger `place`) once it scrolls into view
-and `overlay_converted` when its form is sent or a link in it is followed. It has no triggers,
-frequency, teaser or close button; the editor's stage draws it over the page behind.
+and `overlay_converted` when its form is sent or a link in it is followed. If its countdown stops
+the overlay, it goes once the time passes while the page is open (`useCountdownEnded`), except in
+a preview. It has no triggers, frequency, teaser or close button; the editor's stage draws it
+over the page behind, and its "Preview on page" is greyed out with a tooltip saying it shows
+inside its pages once published.
 
 *Countdown (PRD 95).* The Countdown block (`site/blocks/countdown.tsx`, settings in
 `features/editor/countdown-block.tsx`, rules in `packages/contracts/src/countdown.ts`) counts to
@@ -849,8 +857,8 @@ line, left or centred. Once it's over it says `endedText`, hides, or (`ending: "
 stops the overlay it's in: `overlayCountdownEnded` keeps an ended one out of `publishedOverlays`
 and `inPlaceOverlays`, and the runtime won't open one whose time has passed since the page
 loaded. The server renders dashes for the numbers and the client hydrates the same markup, then
-reads its clock and ticks every second (`apps/web/tests/ssr-countdown.test.tsx` checks the two
-match), so an ended "hide" or "text" countdown shows dashes until hydration.
+reads its clock and ticks every second until it's over (`apps/web/tests/ssr-countdown.test.tsx`
+checks the two match), so an ended "hide" or "text" countdown shows dashes until hydration.
 
 *The editor.* An overlay's canvas is a stage (`features/editor/overlay-stage.tsx`): the overlay
 drawn over a page of the site at the breakpoint's screen (`stageHeights`), read only and dimmed
@@ -863,7 +871,7 @@ tabs (`?panel=overlay|style`): Overlay (`OverlayTab` in `features/editor/overlay
 whose parts (`overlaySections`: Design, Opens when, Who sees it, How often, After sending,
 Teaser, the open one in `?section=`) each show a summary while folded and keep a refused value in the panel
 beside its reason, unsaved; and Style (`FrameStyleSections` in `layout-panel.tsx`). The top bar
-has the `#overlay-<name>` badge and "Preview on page", which opens the first published page its
+has the `#overlay-<name>` badge and "Preview on page" (greyed out for In place), which opens the first published page its
 triggers run on (`overlayPreviewPath`) with `?overlay-preview=<id>` for this admin only, and a
 bar (`overlays/preview-bar.tsx`) that fires each trigger by hand and shows "Would it show?" for
 this browser on that page, as the live site decides it, with each reason. A paused overlay has a
@@ -2022,7 +2030,7 @@ The site patch adds both pages to a site installed before PRD 93 (template point
 - `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=` and `?node=`).
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
 - Overlays (PRD 79, part C; PRD 88, part A): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayKinds`, `overlayPositions`, `overlayPhoneOptions`, `overlayBehaviour`, `overlayHasBackdrop`, `overlayHasOutside`, `overlaySections`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, `overlayTitleFor`, `overlayChecksSchema`, `overlayPublishProblems`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterList`, `overlayStarterContent`, `overlayStarterForm`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview, checks; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx`, `overlay-new.tsx` (the gallery), `publish-checks.tsx` (`usePublishChecks`, for pages too) and `phone-measure.tsx`; `features/editor/overlay-stage.tsx` (`OverlayStage`, `behindDefault`, `stageHeights`), `overlay-panel.tsx` (`OverlayTab`, `overlayPreviewPath`) and `form-place.tsx` (`FormPlace`, `newFormName`); `FrameStyleSections` in `layout-panel.tsx`; `features/forms/admin/fields-sheet.tsx` and `form-fields.tsx` (`useFormFields`); `forms.publishWithin` and the publish route's `{ forms }` in `modules/pages/routes.ts`; `features/site/kit/form-screen.ts` (`showFormScreen`, `useShownFormScreen`); `features/site/overlays/` (`shell.tsx` with `OverlayShell` and `replayOverlayEntrance`, `runtime.tsx`, `room.tsx` (`BannerRoom`), `seen.ts`, `preview-bar.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
-- Overlay starters, In place and Countdown (PRD 95, part A): `packages/contracts/src/overlay-starters.ts` (`overlayStarterList`, `overlayStarterInfo`, `overlayStarterForm`, `overlayStarterSettings`, `overlayStarterContent`) and `overlay-starters/` (`kit.ts` with `overlayFits` and `overlayFitLabels`, one module per goal, `placeholders.ts` with `overlayPlaceholdersIn`, `overlaySamples`, `overlayLiveTokens` and `withOverlaySamples`); `overlayInPlaceSpots`, `overlayInPlacePerPage`, `withInPlaceOverlays`, `inPlaceBlockName` and the `placeholder` problem in `overlays.ts`; the site page answer's `inPlace` (a list of `siteOverlaySchema`) in `pages.ts`; `packages/contracts/src/countdown.ts`; `inPlaceOverlays` in `modules/overlays/site.ts`; `apps/web/src/features/site/overlays/in-place.tsx` and `in-place.css`; `apps/web/src/features/site/blocks/countdown.tsx` and `countdown.css`; `apps/web/src/features/editor/countdown-block.tsx`; `overlayGallerySearch` in `features/admin/search.ts`.
+- Overlay starters, In place and Countdown (PRD 95, part A): `packages/contracts/src/overlay-starters.ts` (`overlayStarterList`, `overlayStarterInfo`, `overlayStarterForm`, `overlayStarterSettings`, `overlayStarterContent`) and `overlay-starters/` (`kit.ts` with `overlayFits` and `overlayFitLabels`, one module per goal, `placeholders.ts` with `overlayPlaceholdersIn`, `overlaySamples`, `overlayLiveTokens` and `withOverlaySamples`, `overlayUnlinkedButtons` and `overlayUntimedCountdowns`); `overlayInPlaceSpots`, `overlayInPlacePerPage`, `withInPlaceOverlays`, `inPlaceBlockName` and the `placeholder`, `link-missing` and `countdown-unset` problems in `overlays.ts`; `overlayReach` in `features/site/overlays/facts.ts`; the site page answer's `inPlace` (a list of `siteOverlaySchema`) in `pages.ts`; `packages/contracts/src/countdown.ts`; `inPlaceOverlays` in `modules/overlays/site.ts`; `apps/web/src/features/site/overlays/in-place.tsx` and `in-place.css`; `apps/web/src/features/site/blocks/countdown.tsx` and `countdown.css`; `apps/web/src/features/editor/countdown-block.tsx`; `overlayGallerySearch` in `features/admin/search.ts`.
 - Members-only content (PRD 94, part A): `packages/contracts/src/paywalls.ts` (`accessRuleSchema`, `accessRuleKinds`, `passes`, `plansFor`, `ruleSentence`, `whyLockedText`, `viewingAsValues`, `viewerFor`, `pageAccessSchema`, `effectiveAccess`, `lockContent`, `lockedPageNode`, `paywallWords`, the checkout, check, results and list DTOs) and the paywall starters in `overlay-starters.ts`; `sitePaywallSchema`, `paywalled` and `paywalls` in `pages.ts`; `pages.access`, `page_folder_access` and `site_settings.default_paywall` in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/paywalls/` (`access.ts`: `createFolderAccess`, `plansOf`, `createViewers`; `site.ts`: `lockOf`, `sealTrees`, `paywallsFor`; `service.ts`: `createPaywalls` with `seal`, `sealVariant`, `sealPreview`, `accessCheck`, `lockCheck`, `checkout`, `locked`, `setPageAccess`, `setFolderAccess`, `setDefault`; `results.ts`; `attribution.ts`; `routes.ts`); `apps/web/src/features/site/paywall/` (`locked.tsx`, `view.tsx`, `blocks.tsx`, `context.ts`, `actions.ts`, `return.tsx`, `code.tsx`, `paywall.css`); `apps/web/src/features/editor/locked-block.tsx`, `viewing-as.tsx` and `paywall-panel.tsx`; `apps/web/src/features/paywalls/` (`access.tsx`, `queries.ts`, `results.tsx`).
 - Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
 - The store's pages (PRD 93): `storePageSlugs`, `isStorePageSlug`, `storePageAddress` and `SiteStore` in `packages/contracts/src/store.ts`; `site-template/pages/store.ts`; the `store` hook in `modules/pages/routes.ts` and the delete guard in `pages/service.ts`; `apps/web/src/features/store/blocks/` and `pick-field.tsx`; `store` in `features/site/kit/editable.tsx`, `page.tsx` and `live-editor.tsx`; the `store` field and `when` in `kit/fields.tsx`; the Store group in `features/editor/blocks.tsx`; the badge in `features/admin/pages.tsx`.

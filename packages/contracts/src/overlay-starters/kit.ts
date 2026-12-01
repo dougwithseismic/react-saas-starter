@@ -7,7 +7,6 @@ import {
   type CountdownProps,
   countdownBlockName,
   countdownDefaults,
-  countdownStart,
 } from "../countdown.js";
 import type { FormDestinationConfigInput } from "../form-destinations.js";
 import {
@@ -51,8 +50,7 @@ export type Look = { background?: string; color?: string };
 export type StarterMake = {
   title: string;
   formId?: string;
-  /** Now, and the site's time zone: where a Countdown starts counting to. */
-  now: number;
+  /** The site's time zone, for a Countdown. */
   zone: string;
 };
 
@@ -311,19 +309,17 @@ export const bar = (name: string, children: BlockSpec[]) =>
     children,
   );
 
-/** A Countdown to a week from now at 17:00 on the site's clock. */
+/**
+ * A Countdown on the site's clock with no time yet: only the admin knows
+ * when their offer or event ends, so publishing asks until they pick it.
+ */
 export const countdown = (
-  make: Pick<StarterMake, "now" | "zone">,
+  make: Pick<StarterMake, "zone">,
   props: Partial<CountdownProps> = {},
 ): BlockSpec => ({
   block: countdownBlockName,
   name: "Countdown",
-  props: {
-    ...countdownDefaults,
-    at: countdownStart(make.now, make.zone),
-    zone: make.zone,
-    ...props,
-  },
+  props: { ...countdownDefaults, zone: make.zone, ...props },
 });
 
 /** The Video block (PRD 89), waiting for a link. */

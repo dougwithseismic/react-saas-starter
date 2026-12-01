@@ -30,6 +30,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -232,7 +233,7 @@ export function EText({
   }));
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLElement | null>(null);
-  // Saves what's being typed (set below, while editing).
+  // Saves what's being typed, when editing.
   const finish = useRef(() => {});
   const heading =
     headingProp ?? (typeof Tag === "string" && /^h[1-6]$/.test(Tag));
@@ -258,6 +259,11 @@ export function EText({
     />
   ) : null;
 
+  // Kept current after each commit, never during render, so a render
+  // React throws away can't leave a stale one behind.
+  useLayoutEffect(() => {
+    finish.current = () => editing && commit();
+  });
   // Choosing something else ends the edit and keeps what was typed: the
   // selection moves before the blur that would have saved it.
   useEffect(() => {
@@ -339,7 +345,6 @@ export function EText({
     setValue(multiline ? next : next.replace(/\n+/g, " ").trim());
     setEditing(false);
   }
-  finish.current = () => editing && commit();
   return (
     <Tag
       ref={mergeRefs(ref, rootRef)}

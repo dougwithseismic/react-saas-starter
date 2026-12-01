@@ -1671,13 +1671,33 @@ function EditorChrome({
                 Done
               </Button>
             )}
-            {!variant && overlay && !language && (
-              <Button variant="secondary" onClick={() => void previewOnPage()}>
-                <ExternalLink />
-                <span className="max-md:hidden">Preview on page</span>
-                <span className="md:hidden">Preview</span>
-              </Button>
-            )}
+            {!variant &&
+              overlay &&
+              !language &&
+              (overlaySettings?.kind === "inline" ? (
+                // A preview opens the draft over a page; an in-place overlay
+                // is part of the page, drawn there only once it's published.
+                <Tooltip content="In place overlays show inside their pages once published. The canvas shows this one on the page behind.">
+                  <Button
+                    variant="secondary"
+                    aria-disabled="true"
+                    className="cursor-not-allowed opacity-50"
+                  >
+                    <ExternalLink />
+                    <span className="max-md:hidden">Preview on page</span>
+                    <span className="md:hidden">Preview</span>
+                  </Button>
+                </Tooltip>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => void previewOnPage()}
+                >
+                  <ExternalLink />
+                  <span className="max-md:hidden">Preview on page</span>
+                  <span className="md:hidden">Preview</span>
+                </Button>
+              ))}
             {!variant &&
               page.status === "published" &&
               !isPartSlug(page.slug) &&

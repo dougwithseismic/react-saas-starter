@@ -177,7 +177,7 @@ because both add to the overlay gallery and starters.
   plus PRD 94's 4 paywalls, 8 announcements, 2 to engage, and a blank of each of the six kinds.
   They are grouped by goal, with search (`q`), kind and fit filters in the URL
   (`overlayGallerySearch`). Each card is a live render in the site's look, says what opens it,
-  and draws only once it nears the screen.
+  and draws only while it's near the screen.
 - Starters are data, one module per goal in `packages/contracts/src/overlay-starters/`, built
   from `kit.ts`. `apps/server/tests/unit/overlay-starters.test.ts` checks every starter's
   settings, layers, form, copy and placeholders. `apps/web/tests/overlay-starters.test.tsx`
@@ -186,18 +186,22 @@ because both add to the overlay gallery and starters.
 - Facts only the admin knows are words in braces (`{code}`, `{date}`, `{download}`…). The gallery
   shows samples (`withOverlaySamples`); drafts keep the braces; publishing warns with a
   `placeholder` problem. A paywall's `{page title}` and `{plan}` are filled in on the page and
-  don't count.
+  don't count. Links only the admin knows (social profiles, a contact address, an event or launch
+  page) start empty and warn as `link-missing`; a Countdown starts with no time and warns as
+  `countdown-unset`, while its gallery card counts to a week from now.
 - Rating styles: numbers, stars, faces and thumbs, with end labels. Other with a box on radio
   and checkboxes, stored as `other:<text>`.
 - The Countdown block, on the site's clock, with three endings: say it's over, hide, or stop the
   overlay. The server and the first client render match (dashes until the browser has its
   clock).
 - In place (`inline`) overlays, drawn by the page in the server's HTML after the article or at
-  the end, in the same box as PRD 94's in-place paywall.
+  the end, in the same box as PRD 94's in-place paywall. Saved `InPlaceOverlay` nodes are dropped
+  before the server's are added, and one whose countdown stops it goes when the time passes.
 - Scores (`form-scores.ts`): NPS, CSAT, PMF, thumbs and choices, found from the field's settings
   or set with its `score`. Each has its follow-ups grouped by answer and, for NPS, a weekly
   trend. They show on the form's Results tab and, for the answers sent from it, on the overlay's
-  results page.
+  results page. They read the newest 5,000 answers (`formScoreLimit`) and say so when there are
+  more; answers outside a question's current scale are left out and counted.
 
 **Decisions.**
 - The trigger, pages, rule and frequency a starter needs come from the existing overlay
@@ -208,7 +212,14 @@ because both add to the overlay gallery and starters.
 - "After the article" finds an `Article`, `PostArticle` or `CustomerStory` block, or a layer drawn
   as `<article>` (a post laid out from primitives), and sits after its top-level section. In
   place overlays take page conditions only. A page shows up to 3.
-- Scores leave out spam and answers an admin added by hand, as Results does.
+- Scores leave out spam and answers an admin added by hand, as Results does. NPS rounds half away
+  from zero, so the same split reads 13 or -13.
+- "Pick up where you left off" was meant for visitors who started sign-up and didn't finish, but
+  no rule knows that, so it shows to signed-out returning visitors (customers among them) and
+  offers both Sign in and Create your account.
+- "Preview on page" is greyed out for In place overlays, with a tooltip, since preview links don't
+  draw them; the canvas shows one on the page behind.
+- `list_form_submissions` marks its result untrusted: visitors wrote the answers.
 - Clicking away from text being typed on the canvas now saves it (`EText` in
   `site/kit/editable.tsx`). Before, the selection moved before the blur that saves, and the
   typed words showed but were lost. This came up filling a starter's braces.
@@ -230,7 +241,9 @@ because both add to the overlay gallery and starters.
   the gallery checked at 390px).
 
 **Left for later.**
-- Preview links (`?overlay-preview=`) don't draw in-place overlays.
+- Preview links (`?overlay-preview=`) don't draw in-place overlays, so Preview on page is off for
+  them.
+- A "started sign-up and didn't finish" rule, for Pick up where you left off.
 - A "hide" or "text" countdown that has ended shows dashes until hydration.
 - The Design part's kind tiles don't switch a popup to In place or back; In place starts from the gallery.
 - The only full-screen starter is the blank one.

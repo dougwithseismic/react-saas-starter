@@ -17,6 +17,7 @@ import {
   formFieldScore,
   formFields,
   inPlaceNodeId,
+  overlayCountdownEnded,
   overlayFits,
   overlayLiveTokens,
   overlayPlaceholdersIn,
@@ -36,6 +37,7 @@ import {
   withOverlaySamples,
 } from "@repo/contracts";
 
+const noChecks = { linked: true, missingTargets: [], forms: [] };
 const nodesOf = (content: PageContent, name: string) =>
   Object.values(content).filter((node) => node.type.resolvedName === name);
 const textOf = (content: PageContent) => JSON.stringify(content);
@@ -72,7 +74,6 @@ test("at least 32 starters across the five goals, plus a blank of every kind", (
 });
 
 test("every starter renders: valid settings, layers and form", () => {
-  const now = Date.parse("2026-12-01T10:00:00Z");
   for (const item of overlayStarterList) {
     const settings = overlayStarterSettings(item.id);
     const parsed = overlaySettingsSchema.safeParse(settings);
@@ -82,7 +83,6 @@ test("every starter renders: valid settings, layers and form", () => {
     );
     const content = overlayStarterContent(item.id, {
       formId: "form-1",
-      now,
       zone: "Europe/London",
     });
     const page = pageContentSchema.safeParse(content);
@@ -96,11 +96,21 @@ test("every starter renders: valid settings, layers and form", () => {
         assert.ok(content[child], `${item.id}: ${child}`);
         assert.equal(content[child]?.parent, id, `${item.id}: ${child}`);
       }
-    // Buttons say what they do, and go somewhere.
+    // Buttons say what they do, and go somewhere, or wait for a link only
+    // the admin knows, which publishing asks for by name.
+    const unlinked = overlayPublishProblems(
+      overlayStarterSettings(item.id),
+      noChecks,
+      null,
+      content,
+    ).find((problem) => problem.code === "link-missing");
     for (const node of nodesOf(content, "Button")) {
       const props = node.props as { label?: string; href?: string };
       assert.ok(props.label?.trim(), `${item.id}: a button with no words`);
-      assert.ok(props.href?.trim(), `${item.id}: ${props.label} goes nowhere`);
+      assert.ok(
+        props.href?.trim() || unlinked?.message.includes(`“${props.label}”`),
+        `${item.id}: ${props.label} goes nowhere`,
+      );
     }
     // A form, when it has one: valid, shown by its Form block, its rules
     // naming earlier fields, and words to fill in only ones the gallery
@@ -208,9 +218,9 @@ test("the gallery has a sample for every word in braces; drafts keep them", () =
 });
 
 test("publishing warns of words still in braces, but not a paywall's own", () => {
-  const checks = { linked: true, missingTargets: [], forms: [] };
+  const checks = noChecks;
   const offer = overlayStarterContent("limited-offer");
-  const [problem] = overlayPublishProblems(
+  const [problem, countdown] = overlayPublishProblems(
     overlayStarterSettings("limited-offer"),
     checks,
     null,
@@ -218,11 +228,13 @@ test("publishing warns of words still in braces, but not a paywall's own", () =>
   );
   assert.equal(problem?.code, "placeholder");
   assert.match(problem?.message ?? "", /\{discount\} and \{code\}/);
-  // Filled in, nothing to say.
+  assert.equal(countdown?.code, "countdown-unset");
+  // Filled in, with a time to count to, nothing to say.
   const filled = JSON.parse(
     textOf(offer)
       .replaceAll("{discount}", "15%")
-      .replaceAll("{code}", "WINTER"),
+      .replaceAll("{code}", "WINTER")
+      .replace('"at":""', '"at":"2026-12-24T17:00"'),
   ) as PageContent;
   assert.deepEqual(
     overlayPublishProblems(
@@ -247,6 +259,33 @@ test("publishing warns of words still in braces, but not a paywall's own", () =>
     overlayPlaceholdersIn(overlayStarterContent("paywall-members")),
     [...overlayLiveTokens],
   );
+});
+
+test("links only the admin knows start empty, and publishing names the buttons", () => {
+  for (const [id, labels] of [
+    ["talk-to-human", ["Email us"]],
+    ["follow-along", ["X", "LinkedIn", "GitHub"]],
+    ["event-countdown-bar", ["Save your seat"]],
+    ["launch", ["See what's new"]],
+    ["blank-banner", ["Find out more"]],
+  ] as const) {
+    const content = overlayStarterContent(id);
+    const problem = overlayPublishProblems(
+      overlayStarterSettings(id),
+      noChecks,
+      null,
+      content,
+    ).find((item) => item.code === "link-missing");
+    for (const label of labels)
+      assert.match(problem?.message ?? "", new RegExp(`“${label}”`), id);
+  }
+  // No starter links to a made-up address.
+  for (const item of overlayStarterList)
+    assert.doesNotMatch(
+      textOf(overlayStarterContent(item.id)),
+      /example\.com|"href":"https:\/\/(x|github)\.com"|linkedin\.com"/,
+      item.id,
+    );
 });
 
 test("NPS: 0 to 10, a follow-up by score, in the corner, every 90 days", () => {
@@ -304,17 +343,15 @@ test("the other questions' scores and choices", () => {
   assert.deepEqual(stopped.pages.include, ["/pricing"]);
 });
 
-test("countdowns count to a week from now at 17:00 on the site's clock", () => {
+test("countdowns wait for the admin's time, on the site's clock, and publishing asks for it", () => {
   const now = Date.parse("2026-12-01T10:00:00Z");
   for (const id of [
     "webinar",
     "limited-offer",
     "event-countdown-bar",
   ] as const) {
-    const [countdown] = nodesOf(
-      overlayStarterContent(id, { now, zone: "America/New_York" }),
-      "Countdown",
-    );
+    const content = overlayStarterContent(id, { zone: "America/New_York" });
+    const [countdown] = nodesOf(content, "Countdown");
     const props = (countdown?.props ?? {}) as {
       at?: string;
       zone?: string;
@@ -322,11 +359,26 @@ test("countdowns count to a week from now at 17:00 on the site's clock", () => {
     };
     assert.deepEqual(
       { at: props.at, zone: props.zone, ending: props.ending },
-      {
-        at: countdownStart(now, "America/New_York"),
-        zone: "America/New_York",
-        ending: "overlay",
-      },
+      { at: "", zone: "America/New_York", ending: "overlay" },
+      id,
+    );
+    // Untimed, it never stops the overlay; publishing says so.
+    assert.equal(overlayCountdownEnded(content, now), false, id);
+    const problems = overlayPublishProblems(
+      overlayStarterSettings(id),
+      noChecks,
+      null,
+      content,
+    );
+    assert.ok(
+      problems.some((problem) => problem.code === "countdown-unset"),
+      id,
+    );
+    // The gallery's card counts to a week from now instead.
+    const [sampled] = nodesOf(withOverlaySamples(content, now), "Countdown");
+    assert.equal(
+      (sampled?.props as { at?: string } | undefined)?.at,
+      countdownStart(now, "America/New_York"),
       id,
     );
   }
@@ -409,4 +461,26 @@ test("an in-place overlay's spot: after the article's section, or at the end", (
     inPlaceNodeId("a"),
     "more",
   ]);
+  // One saved in the page (an agent wrote it) is left out: the server
+  // places them, so none is drawn twice.
+  const saved = withInPlaceOverlays(
+    {
+      ...page,
+      more: node("Section", ["stray"]),
+      stray: {
+        ...node("InPlaceOverlay"),
+        props: { overlay: "a" },
+        parent: "more",
+      },
+    } as PageContent,
+    [{ id: "a", at: "end" }],
+  );
+  assert.equal(saved.stray, undefined);
+  assert.deepEqual(saved.more?.nodes, []);
+  assert.equal(
+    nodesOf(saved, "InPlaceOverlay").filter(
+      (item) => (item.props as { overlay?: string }).overlay === "a",
+    ).length,
+    1,
+  );
 });

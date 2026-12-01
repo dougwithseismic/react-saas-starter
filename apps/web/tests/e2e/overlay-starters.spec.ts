@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  countdownStart,
   type FormDefinition,
   type OverlaySettings,
   type OverlayStarter,
@@ -391,8 +392,19 @@ test("a countdown ticks in its overlay, and one whose time has passed stops it s
   await page.waitForTimeout(2_500);
   await expect(page.locator(".site-overlay-box")).toHaveCount(0);
 
+  // A starter's countdown has no time until the admin picks one.
+  const live = starter(
+    "limited-offer",
+    "Limited offer",
+    undefined,
+    (content) => {
+      for (const item of Object.values(content))
+        if (item.type.resolvedName === "Countdown")
+          item.props = { ...item.props, at: countdownStart(Date.now(), "UTC") };
+    },
+  );
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await visit(page, { overlays: [starter("limited-offer", "Limited offer")] });
+  await visit(page, { overlays: [live] });
   await page.reload();
   const box = page.locator(".site-overlay-box");
   await expect(box).toBeVisible({ timeout: 5_000 });

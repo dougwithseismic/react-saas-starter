@@ -33,18 +33,24 @@ const units = [
 ] as const;
 
 /**
- * Ticks every second while `on`, from the browser's clock: from the first
- * render when nothing is hydrating (an overlay, the editor), else from the
- * render after hydration.
+ * Ticks every second while `on`, from the browser's clock, and stops once
+ * it reaches `until`: from the first render when nothing is hydrating (an
+ * overlay, the editor), else from the render after hydration.
  */
-function useNow(on: boolean) {
+function useNow(on: boolean, until: number) {
   const [now, setNow] = useState<number | null>(() => (on ? Date.now() : null));
   useEffect(() => {
     if (!on) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    let timer: number | undefined;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      if (at >= until) window.clearInterval(timer);
+    };
+    tick();
+    if (Date.now() < until) timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [on]);
+  }, [on, until]);
   return on ? now : null;
 }
 
@@ -56,7 +62,7 @@ export const Countdown: UserComponent<Partial<CountdownProps>> = (given) => {
   const editing = useEditing();
   const hydrated = useHydrated();
   const target = countdownTarget(props);
-  const now = useNow(hydrated && target !== null);
+  const now = useNow(hydrated && target !== null, target ?? 0);
   const iso = target === null ? null : new Date(target).toISOString();
   if (iso === null || target === null) {
     if (!editing) return null;

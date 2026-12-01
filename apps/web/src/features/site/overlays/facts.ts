@@ -12,6 +12,7 @@ import {
   type OverlayFacts,
   type OverlaySettings,
   overlayConditionsOf,
+  overlaySourceOf,
   overlayUpgradeSettings,
   type SiteVisitor,
   siteVisitorSchema,
@@ -58,6 +59,15 @@ export const browserDevice = (): OverlayDevice =>
     userAgent: navigator.userAgent,
     touchPoints: navigator.maxTouchPoints ?? 0,
   });
+
+/** The device and where the visit came from, sent with an overlay's results. */
+export function overlayReach() {
+  const visit = visitFacts();
+  return {
+    device: browserDevice(),
+    source: overlaySourceOf(visit.referrer, visit.utm),
+  };
+}
 
 /** The server's facts as rules read them; none until asked. */
 export function serverFacts(

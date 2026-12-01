@@ -37,12 +37,11 @@ export const announceStarters = {
     content: () => [
       card("Announcement", [
         tag("New"),
-        heading("Meet Projects: everything for a launch in one place", "h3"),
-        body(
-          "Plan the work, share drafts and see what's shipped without leaving the app. It's on every plan from today.",
-        ),
+        heading("Meet {feature}", "h3"),
+        body("{what it does}"),
         actions([
-          button({ label: "See what's new", href: "/" }, { variant: "accent" }),
+          // The page about it: only the admin knows where that is.
+          button({ label: "See what's new", href: "" }, { variant: "accent" }),
           noThanks("Maybe later"),
         ]),
       ]),
@@ -63,7 +62,7 @@ export const announceStarters = {
     }),
     content: () => [
       bar("Top bar", [
-        line("Launch week: 20% off every plan until Friday."),
+        line("Launch week: {discount} off every plan until {last day}."),
         button(
           { label: "See plans", href: "/pricing" },
           { variant: "light", arrow: true },
@@ -118,7 +117,8 @@ export const announceStarters = {
         line("{event} starts in"),
         countdown(make, { style: "line", align: "left", ending: "overlay" }),
         button(
-          { label: "Save your seat", href: "/" },
+          // The event's sign-up page: only the admin knows it.
+          { label: "Save your seat", href: "" },
           { variant: "light", arrow: true },
         ),
       ]),

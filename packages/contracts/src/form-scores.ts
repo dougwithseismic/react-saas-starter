@@ -83,6 +83,9 @@ const base = {
   label: z.string(),
   // Answers to this question in the window.
   answers: z.number().int(),
+  // Ratings outside the question's scale now (sent before its style or
+  // range changed), left out of the score.
+  outside: z.number().int(),
   followUps,
 };
 const count = z.object({
@@ -163,14 +166,19 @@ export type FormScore = z.infer<typeof formScoreSchema>;
 export const formScoresSchema = z.object({
   days: z.number().int(),
   // Answers counted: every one not filed as spam, from the overlay when
-  // asked for one.
+  // asked for one, the newest `formScoreLimit` at most.
   submissions: z.number().int(),
+  // Every such answer in the window: more than `submissions` when capped.
+  total: z.number().int(),
   scores: z.array(formScoreSchema),
 });
 export type FormScores = z.infer<typeof formScoresSchema>;
 
 /** The PMF line: 40% or more "very disappointed" (Sean Ellis's rule of thumb). */
 export const pmfBenchmark = 0.4;
+
+/** The most answers scores read, newest first. */
+export const formScoreLimit = 5000;
 
 /** How many quotes each group keeps, newest first. */
 export const formScoreQuotes = 20;
@@ -183,11 +191,15 @@ export type ScoredSubmission = {
   page: string | null;
 };
 
-/** NPS from the counts: % promoters minus % detractors, rounded. */
+/**
+ * NPS from the counts: % promoters minus % detractors, rounded half away
+ * from zero, so -12.5 is -13 as 12.5 is 13.
+ */
 export function npsOf(promoters: number, passives: number, detractors: number) {
   const total = promoters + passives + detractors;
   if (!total) return null;
-  return Math.round(((promoters - detractors) / total) * 100);
+  const nps = ((promoters - detractors) / total) * 100;
+  return Math.sign(nps) * Math.round(Math.abs(nps)) || 0;
 }
 
 /** Which NPS group a 0–10 answer is in. */
@@ -239,6 +251,17 @@ const numberOf = (value: unknown) => {
     ? number
     : null;
 };
+/** A rating answer that's a point on the field's scale now, else null. */
+const ratingOf = (field: FormField, value: unknown) => {
+  const number = numberOf(value);
+  const { min, max } = ratingRange(field);
+  return number !== null &&
+    Number.isInteger(number) &&
+    number >= min &&
+    number <= max
+    ? number
+    : null;
+};
 const textOf = (value: unknown) =>
   typeof value === "string" ? value.trim() : "";
 const iso = (at: string | Date) => new Date(at).toISOString();
@@ -277,7 +300,7 @@ function groupOf(
   field: FormField,
   value: unknown,
 ): { key: string; label: string } | null {
-  const number = numberOf(value);
+  const number = ratingOf(field, value);
   if (type === "nps")
     return number === null
       ? null
@@ -340,18 +363,21 @@ export function computeFormScores(
   for (const field of formFields(definition)) {
     const type = formFieldScore(field);
     if (!type) continue;
+    const rating = field.type === "rating";
+    let outside = 0;
     const answered = newest.filter((row) => {
       const value = row.answers[field.key];
-      return Array.isArray(value)
-        ? value.length > 0
-        : field.type === "rating"
-          ? numberOf(value) !== null
-          : textOf(value) !== "";
+      if (Array.isArray(value)) return value.length > 0;
+      if (!rating) return textOf(value) !== "";
+      if (ratingOf(field, value) !== null) return true;
+      if (numberOf(value) !== null) outside += 1;
+      return false;
     });
     const base = {
       field: field.key,
       label: field.label || field.key,
       answers: answered.length,
+      outside,
       followUps: formFollowUps(definition, field).map((follow) => {
         const groups = new Map<
           string,
@@ -390,7 +416,7 @@ export function computeFormScores(
       }),
     };
     const numbers = answered
-      .map((row) => numberOf(row.answers[field.key]))
+      .map((row) => ratingOf(field, row.answers[field.key]))
       .filter((value): value is number => value !== null);
     const tally = () => {
       const counts = new Map<string, number>();
@@ -401,8 +427,8 @@ export function computeFormScores(
           const key =
             field.other && isOtherAnswer(item)
               ? "other"
-              : field.type === "rating"
-                ? String(numberOf(item))
+              : rating
+                ? String(ratingOf(field, item))
                 : String(item);
           counts.set(key, (counts.get(key) ?? 0) + 1);
         }
@@ -413,7 +439,7 @@ export function computeFormScores(
       const group = (rows: ScoredSubmission[]) => {
         const counts = { promoters: 0, passives: 0, detractors: 0 };
         for (const row of rows) {
-          const value = numberOf(row.answers[field.key]);
+          const value = ratingOf(field, row.answers[field.key]);
           if (value !== null) counts[npsGroup(value)] += 1;
         }
         return counts;
@@ -422,7 +448,9 @@ export function computeFormScores(
       const byWeek = new Map<string, ScoredSubmission[]>();
       for (const row of answered) {
         const week = weekOf(new Date(row.createdAt));
-        byWeek.set(week, [...(byWeek.get(week) ?? []), row]);
+        const rows = byWeek.get(week);
+        if (rows) rows.push(row);
+        else byWeek.set(week, [row]);
       }
       scores.push({
         type,
@@ -487,7 +515,7 @@ export function computeFormScores(
         { page: string; up: number; down: number }
       >();
       for (const row of answered) {
-        const value = numberOf(row.answers[field.key]);
+        const value = ratingOf(field, row.answers[field.key]);
         if (value === null || !row.page) continue;
         const entry = pages.get(row.page) ?? { page: row.page, up: 0, down: 0 };
         if (value >= 1) entry.up += 1;
