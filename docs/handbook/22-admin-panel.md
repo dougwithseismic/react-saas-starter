@@ -527,7 +527,10 @@ passes the media library and the site's link search into the generic `RichTextEd
 
 - **Its own chunk.** `components/rich-text/index.tsx` holds only types and a placeholder of the
   same height; `./editor` and TipTap load with `lazy()` the first time a field shows, so the public
-  site never downloads them, and nothing jumps when they arrive.
+  site never downloads them, and nothing jumps when they arrive. If the chunk fails, it's asked
+  for twice more, 300 ms and 1.2 s apart, at its address with a fresh query (a browser keeps a
+  failed module and won't fetch it again). After that the field says "Couldn't load the editor"
+  with Retry, its value untouched; any other error goes on to the screen's own boundary.
 - **The dialect** is what `AnswerMarkdown` renders, in `packages/contracts/src/markdown.ts`:
   `markdownDialect` lists it, `markdownOutlines` gives each field its heading levels (`standard`
   is `##` and `###`; `article` adds `####`), `dialectIssue` names the first thing outside it,

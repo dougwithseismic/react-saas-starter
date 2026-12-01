@@ -521,6 +521,48 @@ test("the cursor keeps its place across the Markdown switch, both ways", async (
   ).toBe("Intro line.\n\n## Pricing".length);
 });
 
+/** Fails the editor's chunk `times` times (every time when omitted). */
+async function dropEditorChunk(page: BrowserPage, times = Infinity) {
+  let dropped = 0;
+  // The suite runs on the dev server, which serves the module as it is.
+  const chunk = /\/src\/components\/rich-text\/editor\.tsx(\?|$)/;
+  await page.route(chunk, (route) => {
+    if (dropped >= times) return route.fallback();
+    dropped++;
+    return route.abort("connectionreset");
+  });
+  return { dropped: () => dropped, restore: () => page.unroute(chunk) };
+}
+
+test("the editor loads on a second try when its chunk fails once", async ({
+  page,
+}) => {
+  const chunk = await dropEditorChunk(page, 1);
+  const { state, field } = await openAnswer(page, "Intro.");
+  await expect(field).toHaveText("Intro.");
+  expect(chunk.dropped()).toBe(1);
+  await expect(page.getByText("Couldn't load the editor")).toHaveCount(0);
+  expect(state.answer.body).toBe("Intro.");
+});
+
+test("when the editor can't load, the field says so and Retry loads it", async ({
+  page,
+}) => {
+  const chunk = await dropEditorChunk(page);
+  const { state, field } = await openAnswer(page, "Intro.");
+  const failed = page.getByRole("alert").filter({
+    hasText: "Couldn't load the editor",
+  });
+  await expect(failed).toBeVisible();
+  // It tried three times before giving up.
+  expect(chunk.dropped()).toBe(3);
+  await chunk.restore();
+  await failed.getByRole("button", { name: "Retry" }).click();
+  await expect(field).toHaveText("Intro.");
+  await expect(failed).toHaveCount(0);
+  expect(state.answer.body).toBe("Intro.");
+});
+
 test("a published answer's top bar keeps every control apart and on screen", async ({
   page,
 }) => {

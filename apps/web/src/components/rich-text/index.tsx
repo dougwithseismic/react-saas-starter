@@ -6,8 +6,15 @@
  * pages: each screen passes those in as `providers`.
  */
 import type { MarkdownOutline } from "@repo/contracts";
-import { Skeleton } from "@repo/ui";
-import { type ComponentType, lazy, type ReactNode, Suspense } from "react";
+import { Button, Skeleton } from "@repo/ui";
+import { AlertTriangle } from "lucide-react";
+import {
+  Component,
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  Suspense,
+} from "react";
 
 /** Somewhere a link can go, as the link box offers it. */
 export type LinkSuggestion = {
@@ -78,10 +85,125 @@ export type RichTextProps = {
   className?: string;
 };
 
-const Editor = lazy(() => import("./editor"));
+type EditorModule = typeof import("./editor");
+
+/** The editor's chunk didn't arrive, after the retries. */
+class EditorLoadError extends Error {}
+
+/** Waits after each failed try before the next: two more, close together. */
+const retryWaits = [300, 1200];
+let loading: Promise<EditorModule> | null = null;
+let failed = false;
+let tries = 0;
+
+/**
+ * The address a failed import names. A browser keeps a module that failed to
+ * load and fails it again without asking, so a retry asks for the address
+ * afresh, with a query of its own.
+ */
+function freshImport(error: unknown): Promise<EditorModule> {
+  const url = /https?:\/\/[^\s'"]+/.exec(String(error))?.[0];
+  if (!url) return import("./editor");
+  tries++;
+  return import(
+    /* @vite-ignore */ `${url}${url.includes("?") ? "&" : "?"}retry=${tries}`
+  );
+}
+
+/**
+ * Loads the editor's chunk once for every field, trying again twice after a
+ * short wait (a dropped connection, a deploy mid-session). If it still fails,
+ * the next call starts again.
+ */
+function loadEditor(): Promise<EditorModule> {
+  loading ??= (async () => {
+    // The first failure names the chunk's own address.
+    let first: unknown = null;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await (first === null ? import("./editor") : freshImport(first));
+      } catch (error) {
+        first ??= error;
+        const wait = retryWaits[attempt];
+        if (wait === undefined) throw new EditorLoadError(String(error));
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
+  })().catch((error: unknown) => {
+    loading = null;
+    failed = true;
+    throw error;
+  });
+  return loading;
+}
+
+let Editor = lazy(loadEditor);
 
 /** Starts loading the editor, say when a screen that has one opens. */
-export const preloadRichText = () => import("./editor");
+export const preloadRichText = () => {
+  loadEditor().catch(() => undefined);
+};
+
+/**
+ * The editor once it's loaded, or in its place when it can't load, with
+ * Retry. The value is untouched: nothing was shown, so nothing was edited.
+ */
+class LoadedEditor extends Component<
+  { field: RichTextProps },
+  { error: unknown }
+> {
+  state: { error: unknown } = { error: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  retry = () => {
+    // A lazy component that failed stays failed: make a fresh one.
+    if (failed) {
+      failed = false;
+      Editor = lazy(loadEditor);
+    }
+    this.setState({ error: null });
+  };
+  render() {
+    const { field } = this.props;
+    const { error } = this.state;
+    if (error === null)
+      return (
+        <Suspense fallback={<Placeholder minHeight={field.minHeight} />}>
+          <Editor {...field} />
+        </Suspense>
+      );
+    // Anything else is a bug, for the screen's own error boundary.
+    if (!(error instanceof EditorLoadError)) throw error;
+    return <LoadFailed minHeight={field.minHeight} retry={this.retry} />;
+  }
+}
+
+function LoadFailed({
+  minHeight = 240,
+  retry,
+}: {
+  minHeight?: number;
+  retry: () => void;
+}) {
+  return (
+    <div
+      className="rich-text grid place-content-center justify-items-center gap-2 rounded-lg bg-input p-4 text-center"
+      style={{ minHeight: minHeight + 40 }}
+      role="alert"
+    >
+      <AlertTriangle aria-hidden className="size-4 text-(--fr-text-muted)" />
+      <p className="font-[550] text-foreground">Couldn't load the editor</p>
+      <p className="max-w-80 text-(--fr-text-muted)">
+        Nothing in this field has changed. Check your connection and try again,
+        or reload the page if the site was just updated.
+      </p>
+      <Button variant="secondary" onClick={retry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
 
 /** The toolbar's height plus the writing area's, so nothing jumps on load. */
 function Placeholder({ minHeight = 240 }: { minHeight?: number }) {
@@ -100,9 +222,5 @@ function Placeholder({ minHeight = 240 }: { minHeight?: number }) {
 
 /** A Markdown field written as it will look (see `RichTextProps`). */
 export function RichTextEditor(props: RichTextProps) {
-  return (
-    <Suspense fallback={<Placeholder minHeight={props.minHeight} />}>
-      <Editor {...props} />
-    </Suspense>
-  );
+  return <LoadedEditor field={props} />;
 }
