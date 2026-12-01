@@ -163,8 +163,31 @@ test.afterEach(async ({ page }) => {
   expect(errorsOf.get(page) ?? []).toEqual([]);
 });
 
-async function learner(page: Page, signedIn: boolean) {
+async function learner(
+  page: Page,
+  signedIn: boolean,
+  // Signed in, on a free-with-email course, with an address that isn't
+  // verified: the lesson stays sealed and the offer asks to verify it.
+  { unverified = false } = {},
+) {
   const state = { completed: [] as string[], writes: [] as unknown[] };
+  const open = signedIn && !unverified;
+  const shown: PublicCourse = unverified
+    ? {
+        ...course,
+        access: { free: false, email: true, plans: [], feature: null },
+      }
+    : course;
+  const user = session("user");
+  const progress = (completed: string[]): CourseProgress =>
+    unverified
+      ? {
+          ...progressOf(true, completed),
+          state: "verify",
+          enrolled: false,
+          enrolledAt: null,
+        }
+      : progressOf(signedIn, completed);
   await stubShell(page);
   await page
     .context()
@@ -174,7 +197,9 @@ async function learner(page: Page, signedIn: boolean) {
   );
   await page.route("**/api/auth/get-session*", (route) =>
     signedIn
-      ? route.fulfill({ json: session("user") })
+      ? route.fulfill({
+          json: { ...user, user: { ...user.user, emailVerified: !unverified } },
+        })
       : route.fulfill({ contentType: "application/json", body: "null" }),
   );
   await page.route(
@@ -186,18 +211,18 @@ async function learner(page: Page, signedIn: boolean) {
             slug: "courses/growth/price",
             title: "Price on value",
             description: "",
-            content: lesson(signedIn),
+            content: lesson(open),
             publishedAt: now,
           },
           header: null,
           footer: null,
           experiments: [],
           personalised: false,
-          paywalled: !signedIn,
+          paywalled: !open,
           signedIn,
           course: {
             kind: "lesson",
-            course,
+            course: shown,
             lesson: { id: "lesson_2", moduleId: "mod_2" },
           },
         },
@@ -205,14 +230,14 @@ async function learner(page: Page, signedIn: boolean) {
   );
   await page.route("**/api/site/page-access*", (route) =>
     route.fulfill({
-      json: { open: signedIn, signedIn, closed: signedIn ? [] : ["x"] },
+      json: { open, signedIn, closed: open ? [] : ["x"] },
     }),
   );
   await page.route("**/api/courses/growth/progress", (route) =>
-    route.fulfill({ json: progressOf(signedIn, state.completed) }),
+    route.fulfill({ json: progress(state.completed) }),
   );
   await page.route("**/api/courses/lessons/lesson_2/open", (route) =>
-    route.fulfill({ json: progressOf(signedIn, state.completed) }),
+    route.fulfill({ json: progress(state.completed) }),
   );
   await page.route("**/api/courses/lessons/lesson_2/progress", (route) => {
     const body = route.request().postDataJSON() as {
@@ -222,7 +247,7 @@ async function learner(page: Page, signedIn: boolean) {
     state.writes.push(body);
     if (body.complete === true) state.completed = ["lesson_2"];
     if (body.complete === false) state.completed = [];
-    return route.fulfill({ json: progressOf(signedIn, state.completed) });
+    return route.fulfill({ json: progress(state.completed) });
   });
   return state;
 }
@@ -256,6 +281,38 @@ test("a visitor meets the course's offer in place of a locked lesson", async ({
   await expect(
     page.getByRole("link", { name: "Growth for challengers" }).first(),
   ).toHaveAttribute("href", "/courses/growth");
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("an account whose address isn't verified confirms it before joining the list", async ({
+  page,
+}) => {
+  await learner(page, true, { unverified: true });
+  const sent: unknown[] = [];
+  await page.route("**/api/auth/send-verification-email", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { status: true } });
+  });
+  await page.goto("/courses/growth/price");
+  await expect(page.getByText("Set the price on value")).toHaveCount(0);
+  await expect(
+    page.getByText("Confirm your email address (ada@example.com) first", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Join free" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Send the confirmation" }).click();
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      expect.objectContaining({
+        email: "ada@example.com",
+        callbackURL: expect.stringContaining("/courses/growth/price"),
+      }),
+    ]);
+  await expect(
+    page.getByText("Sent. Open the link", { exact: false }),
+  ).toBeVisible();
   expect(await overflowsSideways(page)).toBe(false);
 });
 
