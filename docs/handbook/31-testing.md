@@ -91,7 +91,13 @@ build), then `stack.ts`:
    as `DATABASE_URL`. It runs migrations, then adds the site template and answers, two
    accounts (Avery Chen, an admin, and Jordan Ellis, a viewer, `@northwind.example`, with random
    passwords that are never printed), and the demo organisation's sample data
-   (`planSampleData`/`applySampleData`) with Jordan's sessions in it;
+   (`planSampleData`/`applySampleData`) with Jordan's sessions in it. Then
+   `demos-stage-biz.ts` adds what the Grow, Sell, Teach and Run clips show: the template's
+   glossary, sample products and course, Avery in Northwind Studio, subscriptions made by
+   feeding sample Stripe events to the webhook's handler (Stripe is never called), single
+   sign-on, audit history, 90 days of analytics, subscribers and enquiries, a finished headline
+   test, an agent's waiting proposal and a webhook's delivery log (to an `.example` address,
+   for an event the clips never fire, so nothing is sent);
 2. starts the built server (`node dist/index.mjs`) with `NODE_ENV=production` and an environment
    built from nothing: no `.env`, no bucket, Stripe or email, a random `BETTER_AUTH_SECRET`, a
    temporary `MEDIA_DIR`, and `ADMIN_PASSKEY_STEP_UP=off`. Its log goes to
@@ -100,7 +106,8 @@ build), then `stack.ts`:
    clips show, in referral links and all) through `proxy.ts`, which routes like
    `deploy/Caddyfile` (the API's paths to the server, built files from `apps/web/dist`,
    everything else server-rendered) over HTTPS on `DEMOS_WEB_PORT`, with a certificate `openssl`
-   makes for the run. Nothing can reach production: Chromium maps `starter.withseismic.com`, and
+   makes for the run, which Chromium trusts by its key's hash
+   (`--ignore-certificate-errors-spki-list`). Nothing can reach production: Chromium maps `starter.withseismic.com`, and
    only it, to the front door (`--host-resolver-rules`) and every other `withseismic.com` name to
    nowhere, and the server is started with a lookup guard that fails any `withseismic.com` name.
 
@@ -218,7 +225,7 @@ cancels its run still in progress. Two jobs run side by side:
 - `.github/workflows/ci.yml`: the CI pipeline.
 - `apps/web/tests/demos/`: the demo recorder (`record.ts`, `stack.ts`, `proxy.ts`,
   `recorder.ts`, `director.ts`, `timeline.ts`, `manifest.ts`, `recipes.ts`);
-  `apps/server/scripts/demos-stage.ts` and `demos-publish.ts`;
+  `apps/server/scripts/demos-stage.ts`, `demos-stage-biz.ts` and `demos-publish.ts`;
   `apps/server/src/modules/demo/clips.ts` and `publish.ts`; `apps/server/src/demos-apply.ts`
   (built to `dist/demos-apply.mjs`, in the server's image); `packages/contracts/src/demos.ts`;
   `demos/out/` (git-ignored) and `demos/published.json`.

@@ -41,6 +41,7 @@ import {
   planSampleData,
 } from "../src/modules/demo/sample-data.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
+import { stageBusinessClips } from "./demos-stage-biz.js";
 import { stageSite } from "./demos-stage-site.js";
 
 const localHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -164,6 +165,7 @@ try {
   // The store's sample products, added by the admin as site:reset adds them.
   await createStoreSamples(db).installFor(ids.admin ?? "");
   await stageSite(db, ids.admin ?? "");
+  await stageBusinessClips(db, { adminId: ids.admin ?? "" });
   // The demo account opens on its organisation, Northwind Studio.
   const [membership] = await db
     .select({ organizationId: schema.member.organizationId })

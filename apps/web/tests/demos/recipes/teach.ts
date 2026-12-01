@@ -1,13 +1,63 @@
 // Teach and community (PRD 104). One recipe per feature, in catalogue order.
-import { type Recipe, stub } from "./recipe";
+import type { Recipe } from "./recipe";
+import { asVisitor, revealed } from "./steps";
 
 export const teachRecipes: Recipe[] = [
-  stub(
-    "courses",
-    "Courses",
-    "The sample course's page with its syllabus, a free preview lesson opened in the player, and the next lesson.",
-    "courses",
-  ),
+  {
+    feature: "courses",
+    title: "Courses",
+    alt: "The sample course's page with its syllabus, a free preview lesson opened in the player, and the next lesson.",
+    docs: "courses",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      await asVisitor(d);
+      await d.open(
+        "/courses/zero-to-one-growth",
+        page.getByRole("heading", { level: 1 }),
+      );
+      await revealed(d);
+      d.caption(
+        "A course's page: what you'll learn, the plan it's included with, and a free lesson to start.",
+      );
+      await d.point(page.getByText("Included with Pro.").first());
+      await d.hold(3600);
+      d.caption("The syllabus, with the free preview lessons marked.");
+      // The syllabus row, not the "Watch a free lesson" link up by the plan.
+      const row = page
+        .locator("a.co-lesson-row")
+        .filter({ hasText: "Pick the customer you can win first" })
+        .first();
+      await d.scrollTo(row, "center");
+      await d.point(row.getByText("Free preview", { exact: true }));
+      await d.hold(1300);
+      d.caption("A free preview opens in the lesson player.");
+      await d.click(row);
+      await d.waitFor(
+        page.getByRole("heading", {
+          level: 1,
+          name: /Pick the customer you can win first/i,
+        }),
+      );
+      await revealed(d, 600);
+      await d.hold(1200);
+      d.caption("The lessons sit alongside it, the paid ones locked.");
+      const rail = page.getByRole("complementary", { name: "Syllabus" });
+      await d.point(rail.getByText("Price on the value you create"));
+      d.poster();
+      await d.hold(2300);
+      d.caption("Next goes on to the following lesson.");
+      await d.click(page.getByRole("link", { name: /^Next lesson:/ }).first());
+      await d.waitFor(
+        page.getByRole("heading", {
+          level: 1,
+          name: /Find the moment they switch/i,
+        }),
+      );
+      await revealed(d, 600);
+      await d.hold(1800);
+    },
+  },
   {
     feature: "newsletter",
     title: "Newsletter",
