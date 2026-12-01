@@ -478,6 +478,9 @@ test("the product editor: cover, options into variants, bulk set, activation and
   );
   await page.getByRole("button", { name: "Save" }).click();
   expect(sent.filter((each) => each.method === "PUT")).toEqual([]);
+  // Off the toast: on a phone it lands over Save, and a pointer resting on
+  // a toast keeps it open.
+  await page.mouse.move(0, 0);
   await page.getByLabel("Price", { exact: true }).fill("25");
   await expect(
     page.getByText("Add a price before making this product active."),

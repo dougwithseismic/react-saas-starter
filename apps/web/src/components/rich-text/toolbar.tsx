@@ -1,0 +1,623 @@
+/*
+ * The slim toolbar over the field, and the bubble toolbar over a selection.
+ * Both are toolbars to assistive tech: one stop on Tab, arrow keys between
+ * buttons, each button named, its shortcut in its tooltip, and its state
+ * (pressed) announced. On a phone the bar scrolls sideways and every button
+ * is 40px.
+ */
+import type { HeadingLevel } from "@repo/contracts";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+  Tooltip,
+} from "@repo/ui";
+import type { Editor } from "@tiptap/core";
+import { useEditorState } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDownToLine,
+  ArrowRightToLine,
+  Bold,
+  ChevronDown,
+  Code,
+  FileCode2,
+  ImageIcon,
+  Italic,
+  Link2,
+  List,
+  ListChecks,
+  ListOrdered,
+  type LucideIcon,
+  Strikethrough,
+  Table2,
+  Trash2,
+} from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { blockActions, keyLabel, menuHost, textStyle } from "./commands";
+
+/** Arrow keys move between a toolbar's buttons; Tab leaves it. */
+const toolbarItems = (bar: HTMLElement | null) =>
+  Array.from(
+    bar?.querySelectorAll<HTMLElement>("[data-toolbar-item]") ?? [],
+  ).filter((item) => !item.hasAttribute("disabled"));
+
+function useRovingFocus() {
+  const bar = useRef<HTMLDivElement>(null);
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    const list = toolbarItems(bar.current);
+    const index = list.indexOf(document.activeElement as HTMLElement);
+    if (index < 0) return;
+    const next =
+      event.key === "ArrowRight"
+        ? (index + 1) % list.length
+        : event.key === "ArrowLeft"
+          ? (index - 1 + list.length) % list.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? list.length - 1
+              : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    for (const item of list) item.tabIndex = -1;
+    const target = list[next];
+    if (target) {
+      target.tabIndex = 0;
+      target.focus();
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, []);
+  // The first button is the toolbar's one stop on Tab until another is used.
+  const onFocus = useCallback(() => {
+    const list = toolbarItems(bar.current);
+    if (!list.some((item) => item.tabIndex === 0) && list[0])
+      list[0].tabIndex = 0;
+  }, []);
+  return { ref: bar, onKeyDown, onFocus };
+}
+
+function ToolButton({
+  label,
+  keys,
+  icon: Icon,
+  pressed,
+  disabled,
+  onClick,
+  first,
+  children,
+}: {
+  label: string;
+  keys?: readonly string[];
+  icon: LucideIcon;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  first?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Tooltip
+      content={
+        <span className="flex items-center gap-2">
+          {label}
+          {keys && (
+            <span className="text-(--fr-text-muted)">{keyLabel(keys)}</span>
+          )}
+        </span>
+      }
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        data-toolbar-item
+        tabIndex={first ? 0 : -1}
+        aria-label={label}
+        aria-pressed={pressed === undefined ? undefined : pressed}
+        aria-keyshortcuts={keys ? keyShortcut(keys) : undefined}
+        data-state={pressed ? "on" : "off"}
+        disabled={disabled}
+        // Keep the text's selection while the button is pressed.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onClick}
+        className="rich-text-tool"
+      >
+        <Icon aria-hidden />
+        {children}
+      </Button>
+    </Tooltip>
+  );
+}
+
+/** keys as aria-keyshortcuts writes them: Meta+Alt+2 or Control+Alt+2. */
+function keyShortcut(keys: readonly string[]) {
+  const mac = /mac|iphone|ipad/i.test(
+    typeof navigator === "undefined" ? "" : navigator.platform,
+  );
+  return keys
+    .map(
+      (key) =>
+        ({ mod: mac ? "Meta" : "Control", shift: "Shift", alt: "Alt" })[
+          key as "mod"
+        ] ?? key.toUpperCase(),
+    )
+    .join("+");
+}
+
+function Divider() {
+  return (
+    <span
+      aria-hidden
+      className="mx-0.5 h-4 w-px shrink-0 bg-(--fr-panel-divider)"
+    />
+  );
+}
+
+const align = (editor: Editor, value: "left" | "center" | "right" | null) =>
+  editor.chain().focus().setCellAttribute("align", value).run();
+
+/** Everything the toolbar shows, read from the editor once per change. */
+function useToolbarState(editor: Editor, levels: readonly HeadingLevel[]) {
+  return useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      style: textStyle(current, levels),
+      bold: current.isActive("bold"),
+      italic: current.isActive("italic"),
+      strike: current.isActive("strike"),
+      code: current.isActive("code"),
+      link: current.isActive("link"),
+      bulletList: current.isActive("bulletList"),
+      orderedList: current.isActive("orderedList"),
+      taskList: current.isActive("taskList"),
+      blockquote: current.isActive("blockquote"),
+      codeBlock: current.isActive("codeBlock"),
+      table: current.isActive("table"),
+      editable: current.isEditable,
+    }),
+  });
+}
+
+export function Toolbar({
+  editor,
+  levels,
+  markdown,
+  onMarkdown,
+  onLink,
+  onImage,
+  canImage,
+  readOnly,
+}: {
+  editor: Editor | null;
+  levels: readonly HeadingLevel[];
+  /** Markdown mode is on. */
+  markdown: boolean;
+  onMarkdown: (on: boolean) => void;
+  onLink: () => void;
+  onImage: () => void;
+  canImage: boolean;
+  readOnly?: boolean;
+}) {
+  const roving = useRovingFocus();
+  const tools = useScrollEdges();
+  return (
+    <div
+      ref={roving.ref}
+      role="toolbar"
+      aria-label="Formatting"
+      aria-orientation="horizontal"
+      onKeyDown={roving.onKeyDown}
+      onFocus={roving.onFocus}
+      className="rich-text-toolbar"
+    >
+      {/* The tools scroll sideways when the field is narrow; Markdown stays. */}
+      <div
+        ref={tools.ref}
+        onScroll={tools.update}
+        data-more={tools.more}
+        className="rich-text-tools"
+      >
+        <div className="rich-text-tools-row">
+          {editor && !markdown && !readOnly ? (
+            <Tools
+              editor={editor}
+              levels={levels}
+              onLink={onLink}
+              onImage={onImage}
+              canImage={canImage}
+            />
+          ) : (
+            <span className="px-2 text-(--fr-text-muted) text-[11px]">
+              {readOnly ? "Read only" : "Markdown"}
+            </span>
+          )}
+        </div>
+      </div>
+      {!readOnly && <Divider />}
+      {!readOnly && (
+        <Tooltip
+          content={markdown ? "Show it formatted" : "Write the Markdown itself"}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-toolbar-item
+            tabIndex={-1}
+            aria-label="Markdown"
+            aria-pressed={markdown}
+            data-state={markdown ? "on" : "off"}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onMarkdown(!markdown)}
+            className="rich-text-tool rich-text-mode gap-1"
+          >
+            <FileCode2 aria-hidden />
+            <span className="rich-text-mode-label">Markdown</span>
+          </Button>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+/** Which ends of a sideways scroller have more past them, for its fade. */
+function useScrollEdges() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState<"start" | "end" | "both">();
+  const update = useCallback(() => {
+    const box = ref.current;
+    if (!box) return;
+    const start = box.scrollLeft > 1;
+    const end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+    setMore(start && end ? "both" : start ? "start" : end ? "end" : undefined);
+  }, []);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    return () => observer.disconnect();
+  }, [update]);
+  return { ref, more, update };
+}
+
+function Tools({
+  editor,
+  levels,
+  onLink,
+  onImage,
+  canImage,
+}: {
+  editor: Editor;
+  levels: readonly HeadingLevel[];
+  onLink: () => void;
+  onImage: () => void;
+  canImage: boolean;
+}) {
+  const state = useToolbarState(editor, levels);
+  // The style menu: the text's kind, then the blocks that hold text.
+  const actions = blockActions(levels);
+  const styles = actions.filter(
+    (action) => action.id === "paragraph" || action.id.startsWith("heading"),
+  );
+  const holders = actions.filter(
+    (action) => action.id === "quote" || action.id === "code-block",
+  );
+  const current = [...styles, ...holders].find(
+    (action) => action.id === state.style,
+  );
+  const holding = (id: string) =>
+    id === "quote" ? state.blockquote : state.codeBlock;
+  const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
+    fn(editor.chain().focus());
+  // Plain text from a quote or code is out of it, not a paragraph inside.
+  const choose = (id: string, action: (typeof actions)[number]) =>
+    id === "paragraph"
+      ? editor.chain().focus().setParagraph().lift("blockquote").run()
+      : action.run(editor, { pickImage: onImage });
+  return (
+    <>
+      <DropdownMenu modal={false}>
+        <Tooltip content="Text style">
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-toolbar-item
+              tabIndex={0}
+              aria-label={`Text style: ${current?.label ?? "Paragraph"}`}
+              onMouseDown={(event) => event.preventDefault()}
+              className="rich-text-tool rich-text-style w-28 justify-between"
+            >
+              <span className="truncate">{current?.label ?? "Paragraph"}</span>
+              <ChevronDown aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+        </Tooltip>
+        <DropdownMenuContent
+          align="start"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            editor.commands.focus();
+          }}
+        >
+          {styles.map((action) => (
+            <DropdownMenuItem
+              key={action.id}
+              onSelect={() => choose(action.id, action)}
+              data-active={action.id === state.style || undefined}
+              className="data-[active]:font-[550]"
+            >
+              <action.icon aria-hidden />
+              {action.label}
+              {action.keys && (
+                <DropdownMenuShortcut>
+                  {keyLabel(action.keys)}
+                </DropdownMenuShortcut>
+              )}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          {holders.map((action) => (
+            <DropdownMenuItem
+              key={action.id}
+              onSelect={() => choose(action.id, action)}
+              data-active={holding(action.id) || undefined}
+              className="data-[active]:font-[550]"
+            >
+              <action.icon aria-hidden />
+              {action.label}
+              {action.keys && (
+                <DropdownMenuShortcut>
+                  {keyLabel(action.keys)}
+                </DropdownMenuShortcut>
+              )}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Divider />
+      <ToolButton
+        label="Bold"
+        keys={["mod", "b"]}
+        icon={Bold}
+        pressed={state.bold}
+        onClick={run((chain) => chain.toggleBold().run())}
+      />
+      <ToolButton
+        label="Italic"
+        keys={["mod", "i"]}
+        icon={Italic}
+        pressed={state.italic}
+        onClick={run((chain) => chain.toggleItalic().run())}
+      />
+      <ToolButton
+        label="Link"
+        keys={["mod", "k"]}
+        icon={Link2}
+        pressed={state.link}
+        onClick={onLink}
+      />
+      <Divider />
+      <ToolButton
+        label="Bulleted list"
+        keys={["mod", "shift", "8"]}
+        icon={List}
+        pressed={state.bulletList}
+        onClick={run((chain) => chain.toggleBulletList().run())}
+      />
+      <ToolButton
+        label="Numbered list"
+        keys={["mod", "shift", "7"]}
+        icon={ListOrdered}
+        pressed={state.orderedList}
+        onClick={run((chain) => chain.toggleOrderedList().run())}
+      />
+      <ToolButton
+        label="Task list"
+        keys={["mod", "shift", "9"]}
+        icon={ListChecks}
+        pressed={state.taskList}
+        onClick={run((chain) => chain.toggleTaskList().run())}
+      />
+      <Divider />
+      {state.table ? (
+        <TableMenu editor={editor} />
+      ) : (
+        <ToolButton
+          label="Table"
+          icon={Table2}
+          onClick={run((chain) =>
+            chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+          )}
+        />
+      )}
+      {canImage && (
+        <ToolButton label="Image" icon={ImageIcon} onClick={onImage} />
+      )}
+    </>
+  );
+}
+
+/** Rows, columns and alignment of the table the cursor is in. */
+function TableMenu({ editor }: { editor: Editor }) {
+  const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
+    fn(editor.chain().focus());
+  return (
+    <DropdownMenu modal={false}>
+      <Tooltip content="Table">
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-toolbar-item
+            tabIndex={-1}
+            aria-label="Table options"
+            data-state="on"
+            onMouseDown={(event) => event.preventDefault()}
+            className="rich-text-tool gap-0.5"
+          >
+            <Table2 aria-hidden />
+            <ChevronDown aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+      </Tooltip>
+      <DropdownMenuContent
+        align="start"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
+        <DropdownMenuItem onSelect={run((chain) => chain.addRowAfter().run())}>
+          <ArrowDownToLine aria-hidden />
+          Add a row below
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={run((chain) => chain.addColumnAfter().run())}
+        >
+          <ArrowRightToLine aria-hidden />
+          Add a column to the right
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => align(editor, "left")}>
+          <AlignLeft aria-hidden />
+          Align column left
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => align(editor, "center")}>
+          <AlignCenter aria-hidden />
+          Centre column
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => align(editor, "right")}>
+          <AlignRight aria-hidden />
+          Align column right
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={run((chain) => chain.deleteRow().run())}>
+          <Trash2 aria-hidden />
+          Delete this row
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={run((chain) => chain.deleteColumn().run())}>
+          <Trash2 aria-hidden />
+          Delete this column
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={run((chain) => chain.deleteTable().run())}
+        >
+          <Trash2 aria-hidden />
+          Delete the table
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Over a text selection: bold, italic, strikethrough, code and link. */
+export function SelectionMenu({
+  editor,
+  onLink,
+}: {
+  editor: Editor;
+  onLink: () => void;
+}) {
+  const roving = useRovingFocus();
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      bold: current.isActive("bold"),
+      italic: current.isActive("italic"),
+      strike: current.isActive("strike"),
+      code: current.isActive("code"),
+      link: current.isActive("link"),
+    }),
+  });
+  const coarse =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(pointer: coarse)").matches;
+  const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
+    fn(editor.chain().focus());
+  return (
+    <BubbleMenu
+      editor={editor}
+      className="rich-text-bubble"
+      appendTo={() => menuHost(editor)}
+      pluginKey="richTextSelectionMenu"
+      shouldShow={({ state: view, from, to }) => {
+        if (!editor.isEditable || from === to) return false;
+        if (editor.isActive("codeBlock") || editor.isActive("image"))
+          return false;
+        return view.doc.textBetween(from, to, " ").trim().length > 0;
+      }}
+      // Under the selection on a phone, where the system's own menu sits above it.
+      options={{
+        placement: coarse ? "bottom" : "top",
+        offset: 8,
+        flip: true,
+        shift: { padding: 8 },
+      }}
+    >
+      <div
+        ref={roving.ref}
+        role="toolbar"
+        aria-label="Format the selection"
+        onKeyDown={roving.onKeyDown}
+        onFocus={roving.onFocus}
+        className="rich-text-floating flex items-center gap-0.5 rounded-xl bg-(--fr-menu) p-1 shadow-(--fr-modal-shadow)"
+      >
+        <ToolButton
+          first
+          label="Bold"
+          keys={["mod", "b"]}
+          icon={Bold}
+          pressed={state.bold}
+          onClick={run((chain) => chain.toggleBold().run())}
+        />
+        <ToolButton
+          label="Italic"
+          keys={["mod", "i"]}
+          icon={Italic}
+          pressed={state.italic}
+          onClick={run((chain) => chain.toggleItalic().run())}
+        />
+        <ToolButton
+          label="Strikethrough"
+          keys={["mod", "shift", "x"]}
+          icon={Strikethrough}
+          pressed={state.strike}
+          onClick={run((chain) => chain.toggleStrike().run())}
+        />
+        <ToolButton
+          label="Inline code"
+          keys={["mod", "e"]}
+          icon={Code}
+          pressed={state.code}
+          onClick={run((chain) => chain.toggleCode().run())}
+        />
+        <ToolButton
+          label="Link"
+          keys={["mod", "k"]}
+          icon={Link2}
+          pressed={state.link}
+          onClick={onLink}
+        />
+      </div>
+    </BubbleMenu>
+  );
+}

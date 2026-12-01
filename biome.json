@@ -11,6 +11,7 @@
       "**",
       "!**/drizzle/meta",
       "!**/routeTree.gen.ts",
+      "!**/tests/fixtures/paste",
       "!pnpm-lock.yaml"
     ]
   },

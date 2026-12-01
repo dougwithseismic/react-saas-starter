@@ -48,7 +48,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  Textarea,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -61,6 +60,7 @@ import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
+import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { categoryTree, ProductSearch } from "../pick-field";
 import {
   adminCategoriesOptions,
@@ -480,14 +480,17 @@ function CategoryDialog({
               label="Description"
               htmlFor={ids.description}
               optional
-              hint="Shown at the top of its page. Markdown works."
+              hint="Shown at the top of its page."
             >
-              <Textarea
+              <MarkdownEditor
                 id={ids.description}
-                rows={3}
+                kind="category-description"
+                label="Description"
                 value={draft.description}
-                maxLength={storeLimits.description}
-                onChange={(event) => set("description", event.target.value)}
+                limit={storeLimits.description}
+                readOnly={readOnly}
+                minHeight={120}
+                onChange={(markdown) => set("description", markdown)}
               />
             </Field>
             <ImageField

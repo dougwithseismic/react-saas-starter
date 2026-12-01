@@ -2,7 +2,7 @@
 title: Answers, comparisons and free tools
 summary: The answers library, the comparison, alternatives and case study blocks, and the free calculators, and how each one turns a buyer's question into a next step.
 section: Your site
-updated: 2026-11-29
+updated: 2026-12-01
 ---
 
 Buyers ask questions before they pay, compare you with the alternatives, and try something useful if it's free. The starter has a page type for each: an answers library, three blocks for comparison and case study pages, and free tools at `/tools`. All of them are server-rendered and listed in the sitemap.
@@ -21,7 +21,7 @@ Write answers at Admin → Answers. The editor has the fields on the left and th
 
 - A draft saves itself as you type. A published answer is live, so its edits wait for **Update** or ⌘S.
 - The editor counts the short answer's words against the 40 to 60 target and shows the answer as a search result.
-- The body is Markdown: tables, lists and code render; raw HTML is dropped.
+- You write the body as it will look, with headings, lists, tables, links and images from the media library. It's kept as Markdown, and raw HTML is never shown. See [Writing formatted text](/docs/writing-formatted-text).
 - Publishing needs a question and a short answer. Publish and Unpublish are one click.
 - Renaming a published answer, a topic or an author keeps the old address working with a permanent redirect.
 

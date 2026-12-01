@@ -56,6 +56,7 @@ describe("UI preferences storage", () => {
       tourResume: null,
       adminFolded: [],
       shortcutsSeen: false,
+      markdownKinds: [],
     });
     useUiStore.getState().closeNavigation();
     useUiStore.getState().setCommandOpen(false);
@@ -68,6 +69,17 @@ describe("UI preferences storage", () => {
     hideChecklist("user-1");
     const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
     expect(saved.state.checklistHidden).toEqual(["user-1"]);
+  });
+
+  it("remembers which kinds of text field are written as Markdown", () => {
+    const { setMarkdownKind } = useUiStore.getState();
+    setMarkdownKind("article", true);
+    setMarkdownKind("article", true);
+    setMarkdownKind("answer-body", true);
+    setMarkdownKind("answer-body", false);
+    const saved = JSON.parse(localStorage.getItem("ui-preferences") ?? "{}");
+    expect(saved.state.markdownKinds).toEqual(["article"]);
+    useUiStore.setState({ markdownKinds: [] });
   });
 
   it("remembers the newest changelog day seen, never going back", () => {

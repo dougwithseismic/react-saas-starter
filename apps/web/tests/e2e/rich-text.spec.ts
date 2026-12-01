@@ -1,0 +1,508 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  type Page as BrowserPage,
+  expect,
+  type Locator,
+  test,
+} from "@playwright/test";
+import {
+  type MediaAsset,
+  siteTemplate,
+  templateAnswers,
+  templateContent,
+} from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// The rich text editor (PRD 97): the answer editor's body, written as it will
+// look and stored as Markdown, against a stubbed API. The Article field's
+// own run is in article.spec.ts.
+const now = "2026-12-01T10:00:00.000Z";
+const fixture = (name: string) =>
+  readFileSync(
+    fileURLToPath(new URL(`../fixtures/paste/${name}`, import.meta.url)),
+    "utf8",
+  );
+
+const runtimeErrors = new WeakMap<BrowserPage, string[]>();
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  runtimeErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+});
+test.afterEach(async ({ page }) => {
+  expect(runtimeErrors.get(page) ?? []).toEqual([]);
+});
+
+const photo: MediaAsset = {
+  id: "asset_lounge",
+  kind: "image",
+  visibility: "public",
+  filename: "lounge.jpg",
+  mime: "image/jpeg",
+  bytes: 245_000,
+  width: 2400,
+  height: 1600,
+  alt: "A lounge with two sofas",
+  focus: null,
+  folder: "",
+  renditions: [320, 640].map((width) => ({
+    width,
+    height: Math.round((width * 2) / 3),
+    bytes: width * 20,
+  })),
+  placeholder:
+    "data:image/webp;base64,UklGRhYAAABXRUJQVlA4IAoAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==",
+  color: "#6a7b8c",
+  url: "/media/asset_lounge/original.jpg",
+  src: "/media/asset_lounge/640.webp?v=1",
+  thumb: "/media/asset_lounge/320.webp?v=1",
+  revision: "1",
+  uploadedBy: { id: "user_e2e", name: "Grace" },
+  usedOn: [],
+  video: null,
+  createdAt: now,
+  updatedAt: now,
+};
+
+type Answer = {
+  id: string;
+  slug: string;
+  question: string;
+  shortAnswer: string;
+  body: string;
+  status: "draft" | "published";
+  authorId: string | null;
+  topicIds: string[];
+  nextStep: null;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** The answer editor on `body`, with every save kept. */
+async function openAnswer(
+  page: BrowserPage,
+  body: string,
+  status: Answer["status"] = "draft",
+) {
+  // Anything not answered below is missing, rather than reaching a real API
+  // that doesn't know this session.
+  await page.route("**/api/**", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "NOT_FOUND", message: "Not stubbed" } },
+    }),
+  );
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "admin",
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  const state = {
+    answer: {
+      id: "answer_1",
+      slug: "how-do-refunds-work",
+      question: "How do refunds work?",
+      shortAnswer: "Ask within 30 days and the whole payment comes back.",
+      body,
+      status,
+      authorId: null,
+      topicIds: [],
+      nextStep: null,
+      publishedAt: status === "published" ? now : null,
+      createdAt: now,
+      updatedAt: now,
+    } as Answer,
+    saves: [] as Record<string, unknown>[],
+  };
+  await page.route("**/api/admin/authors", (route) =>
+    route.fulfill({ json: { authors: [] } }),
+  );
+  await page.route("**/api/admin/topics", (route) =>
+    route.fulfill({ json: { topics: [] } }),
+  );
+  await page.route(`**/api/admin/answers/${state.answer.id}`, (route) => {
+    if (route.request().method() === "PATCH") {
+      const patch = route.request().postDataJSON();
+      state.saves.push(patch);
+      state.answer = { ...state.answer, ...patch, updatedAt: now };
+    }
+    return route.fulfill({ json: state.answer });
+  });
+  // Where links can go: the site's pages, then its search.
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({
+      json: {
+        pages: [
+          ["page_pricing", "pricing", "Pricing", "published"],
+          ["page_launch", "launch", "Launch week", "draft"],
+        ].map(([id, slug, title, pageStatus]) => ({
+          id,
+          slug,
+          title,
+          status: pageStatus,
+          hasUnpublishedChanges: false,
+          publishedAt: pageStatus === "published" ? now : null,
+          updatedAt: now,
+          updatedBy: null,
+        })),
+      },
+    }),
+  );
+  await page.route("**/api/site/search?*", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    return route.fulfill({
+      json: {
+        query: q,
+        results: /pric/i.test(q)
+          ? [
+              {
+                path: "/answers/how-is-pricing-set",
+                kind: "answers",
+                title: [
+                  { text: "How is " },
+                  { text: "pric", match: true },
+                  { text: "ing set?" },
+                ],
+                snippet: [],
+              },
+            ]
+          : [],
+      },
+    });
+  });
+  await page.route("**/api/admin/media?*", (route) =>
+    route.fulfill({
+      json: {
+        assets: [photo],
+        storage: { ready: true, kind: "disk", problem: null },
+        total: 1,
+        page: 1,
+        pageSize: 60,
+        folders: [],
+        counts: {
+          all: 1,
+          image: 1,
+          video: 0,
+          document: 0,
+          captions: 0,
+          other: 0,
+          missingAlt: 0,
+        },
+        limits: { image: 20 << 20, video: 100 << 20, document: 25 << 20 },
+      },
+    }),
+  );
+  await page.goto(`/admin/answers/${state.answer.id}/edit`);
+  const field = page.getByRole("textbox", { name: "The full answer" });
+  await expect(page.getByLabel("Question")).toHaveValue("How do refunds work?");
+  return { state, field };
+}
+
+/** The answer's body as last saved. */
+const savedBody = (state: { answer: Answer }) => () => state.answer.body;
+
+const toolbar = (page: BrowserPage) =>
+  page.getByRole("toolbar", { name: "Formatting" });
+
+/** The key to the end of a text box: macOS has no Ctrl+End. */
+const textEnd =
+  process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
+
+/** Puts the cursor at the end of the field's text. */
+async function toEnd(page: BrowserPage, field: Locator) {
+  await field.click();
+  await page.keyboard.press(textEnd);
+}
+
+test("opening an answer shows it formatted and saving it untouched changes nothing", async ({
+  page,
+}) => {
+  const original = templateAnswers.answers.find((each) =>
+    /\n\|/.test(each.body),
+  )?.body;
+  if (!original) throw new Error("A template answer has a table");
+  const { state, field } = await openAnswer(page, original, "published");
+  await expect(field.getByRole("heading", { level: 2 }).first()).toBeVisible();
+  await expect(field.getByRole("table")).toBeVisible();
+  // In and out of the field, and ⌘S: nothing to save, nothing changed.
+  await field.click();
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.getByLabel("Question").click();
+  await page.waitForTimeout(600);
+  expect(state.saves).toEqual([]);
+  await expect(page.getByText("not live until you update")).toHaveCount(0);
+});
+
+test("typing ## gives a subheading, stored as Markdown and listed in the outline", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "");
+  await field.click();
+  await page.keyboard.type("## Pricing");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Plans start at ");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type("£20");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type(" a month.");
+  await expect(
+    field.getByRole("heading", { level: 2, name: "Pricing" }),
+  ).toBeVisible();
+  await expect(page.getByText("1 section: Pricing")).toBeVisible();
+  await expect
+    .poll(savedBody(state))
+    .toBe("## Pricing\n\nPlans start at **£20** a month.");
+});
+
+test("the slash menu adds a block, and the toolbar names every control", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "Intro.");
+  await toEnd(page, field);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/num");
+  const menu = page.getByRole("listbox", { name: "Add a block" });
+  await expect(menu.getByRole("option")).toHaveText([/Numbered list/]);
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.type("First");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Second");
+  await expect.poll(savedBody(state)).toBe("Intro.\n\n1. First\n2. Second");
+
+  for (const control of await toolbar(page).locator("button").all())
+    expect(
+      (await control.getAttribute("aria-label")) ??
+        (await control.textContent())?.trim(),
+    ).toBeTruthy();
+});
+
+test("⌘K links the selection to a page found by name, and refuses javascript:", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "See our plans first.");
+  await toEnd(page, field);
+  // Select "plans first." back to "plans".
+  await page.keyboard.press("ArrowLeft");
+  for (let step = 0; step < 6; step += 1)
+    await page.keyboard.press("ArrowLeft");
+  for (let step = 0; step < 5; step += 1)
+    await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("ControlOrMeta+k");
+  const input = page.getByTestId("rich-text-link-input");
+  await expect(input).toBeFocused();
+  await input.fill("javascript:alert(1)");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("javascript:");
+  await input.fill("pric");
+  const places = page.getByRole("listbox", { name: "Places to link to" });
+  await expect(places.getByRole("option").first()).toContainText("Pricing");
+  // The site's search adds what the pages don't have.
+  await expect(places).toContainText("How is pricing set?");
+  await page.keyboard.press("Enter");
+  await expect(field.getByRole("link", { name: "plans" })).toBeVisible();
+  await expect.poll(savedBody(state)).toBe("See our [plans](/pricing) first.");
+  expect(JSON.stringify(state.saves)).not.toContain("javascript");
+});
+
+test("an image from the library stores its address and alt text", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "Before.");
+  await toEnd(page, field);
+  await page.keyboard.press("Enter");
+  await toolbar(page).getByRole("button", { name: "Image" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose an image" });
+  await dialog.getByRole("button", { name: /^lounge\.jpg/ }).click();
+  await dialog.getByRole("button", { name: "Use image" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(field.getByRole("img", { name: photo.alt })).toBeVisible();
+  await expect
+    .poll(savedBody(state))
+    .toBe(`Before.\n\n![${photo.alt}](${photo.url})`);
+});
+
+test("a Google Docs paste keeps its structure as Markdown, with no styles", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "");
+  await field.click();
+  await field.evaluate((element, html) => {
+    const data = new DataTransfer();
+    data.setData("text/html", html);
+    data.setData("text/plain", "Pricing that grows with you");
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    element.dispatchEvent(event);
+  }, fixture("google-docs.html"));
+  await expect(field.getByRole("table")).toBeVisible();
+  await expect
+    .poll(savedBody(state))
+    .toBe(
+      [
+        "## Pricing that grows with you",
+        "",
+        "**Every plan** includes the editor, and *no card* is needed to start.",
+        "",
+        "- Starter",
+        "  - One seat",
+        "- Team",
+        "",
+        "Read [the comparison](https://example.com/compare) first.",
+        "",
+        "| Plan | Seats | Price |",
+        "| --- | --- | --- |",
+        "| Starter | 1 | Free |",
+        "| Team | 5 | £20 a month |",
+      ].join("\n"),
+    );
+  expect(state.answer.body).not.toMatch(/<|style|span/);
+});
+
+test("a footnote opens as Markdown with the reason, and stays as it was", async ({
+  page,
+}) => {
+  const body = "Refunds take a week.[^1]\n\n[^1]: Five working days.";
+  const { state } = await openAnswer(page, body);
+  await expect(
+    page.getByRole("status").filter({ hasText: "footnote" }),
+  ).toContainText("Opened as Markdown. It has a footnote.");
+  const source = page.getByTestId("rich-text-source");
+  await expect(source).toHaveValue(body);
+  await source.click();
+  await page.getByLabel("Question").click();
+  await page.waitForTimeout(600);
+  expect(state.saves).toEqual([]);
+});
+
+test("a paste that would go over the limit pastes nothing and says by how much", async ({
+  page,
+}) => {
+  // 59,981 characters: the count shows from 80% of the 60,000.
+  const body = "Plain words. ".repeat(4614).trim();
+  const { state, field } = await openAnswer(page, body);
+  await expect(page.getByText("59,981 / 60,000")).toBeVisible();
+  await toEnd(page, field);
+  await field.evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", " Extra words that go over");
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    element.dispatchEvent(event);
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    /characters? too long for this field, so nothing was pasted\./,
+  );
+  await page.getByLabel("Question").click();
+  await page.waitForTimeout(600);
+  expect(state.saves).toEqual([]);
+  await expect(page.getByText("59,981 / 60,000")).toBeVisible();
+});
+
+test("an edit in Markdown shows formatted back in the visual editor", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "Intro.");
+  const mode = toolbar(page).getByRole("button", { name: "Markdown" });
+  await mode.click();
+  await expect(mode).toHaveAttribute("aria-pressed", "true");
+  const source = page.getByTestId("rich-text-source");
+  await expect(source).toHaveValue("Intro.");
+  await source.press(textEnd);
+  await source.pressSequentially("\n\n## Added\n\n- one\n- two");
+  await mode.click();
+  await expect(
+    field.getByRole("heading", { level: 2, name: "Added" }),
+  ).toBeVisible();
+  await expect(field.getByRole("listitem")).toHaveText(["one", "two"]);
+  await expect
+    .poll(savedBody(state))
+    .toBe("Intro.\n\n## Added\n\n- one\n- two");
+});
+
+test("on a phone the toolbar fits the screen and every control has a name", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone's layout");
+  const { field } = await openAnswer(page, "## A section\n\nText.");
+  await expect(field.getByRole("heading", { level: 2 })).toBeVisible();
+  const bar = await toolbar(page).boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  expect(bar?.x).toBeGreaterThanOrEqual(0);
+  expect((bar?.x ?? 0) + (bar?.width ?? 0)).toBeLessThanOrEqual(width);
+  const controls = await toolbar(page).locator("button").all();
+  expect(controls.length).toBeGreaterThan(8);
+  for (const control of controls) {
+    const name =
+      (await control.getAttribute("aria-label")) ??
+      (await control.textContent())?.trim();
+    expect(name).toBeTruthy();
+    // Big enough to tap.
+    const box = await control.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(36);
+  }
+  // The text itself takes the field's width.
+  const text = await field.boundingBox();
+  expect(text?.width ?? 0).toBeGreaterThan(width - 120);
+});
+
+test("a public page never loads the editor", async ({ page }) => {
+  const slug = "guides/write-an-article";
+  const stored = (name: string) => {
+    const found = siteTemplate.find((item) => item.slug === name);
+    if (!found) throw new Error(`No template page ${name}`);
+    return {
+      slug: name,
+      title: found.title,
+      description: found.description ?? "",
+      content: templateContent(found),
+      publishedAt: now,
+    };
+  };
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: stored(slug),
+          header: stored("site-header"),
+          footer: stored("site-footer"),
+          experiments: [],
+        },
+      }),
+  );
+  const loaded: string[] = [];
+  page.on("request", (request) => loaded.push(request.url()));
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(
+    loaded.filter((url) => /tiptap|prosemirror|rich-text\/editor/i.test(url)),
+  ).toEqual([]);
+});

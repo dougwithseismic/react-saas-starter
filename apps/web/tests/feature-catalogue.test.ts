@@ -37,6 +37,8 @@ const docText = (slug: string) => {
 const docsSellingNone: Record<string, string> = {
   "run-it-locally": "setting up, not a feature",
   "connect-forms": "the forms feature's second page, on where answers go",
+  "writing-formatted-text":
+    "how to write in the text fields of answers, articles and the store",
 };
 /** Template pages of the kinds that sell features but sell none, and why. */
 const pagesSellingNone: Record<string, string> = {

@@ -580,9 +580,14 @@ search, assistants or the share card.
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
 `title` (the page's `h1`), `lead`, `markdown` and two switches, `contents` and `readingTime` (both
 on unless set to false). The Style panel's `markdown` field (`MarkdownField` in `kit/fields.tsx`)
-is a full-width box in its own section; it commits a quarter of a second after each pause and on
-blur, so the canvas shows the text as it's typed and each pause is one undo step. Under the box it
-counts words, minutes and sections. Double-clicking the body on the canvas focuses the box. The
+is the formatted text editor (PRD 97; see [Admin panel](admin-panel)) in its own full-width
+section, with `outline="article"` so it offers `####` too. It is written as it will look and
+stored as Markdown; it commits a quarter of a second after each pause and on blur, so the canvas
+shows the text as it's typed and each pause is one undo step. Opening the block, or clicking into
+the field, commits nothing and adds no undo step. Under the field it counts words, minutes and
+sections. Double-clicking the body on the canvas focuses the field (`focusBox` in
+`blocks/article.tsx`). Agents' proposals and translations of the block stay Markdown with their
+own guards. The
 body renders with the answers' `AnswerMarkdown` (GitHub tables and lists, `skipHtml`, internal
 links through the router), so it is in the server's first response like every block; `##` and `###`
 get the ids `answerOutline` lists. With two or more headings, "On this page" (`OnThisPage` in

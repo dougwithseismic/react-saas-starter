@@ -56,12 +56,15 @@ function ArticleView({
     only: only ?? [],
   });
 
-  // In the editor a double-click on the body opens its Markdown box, and
-  // links stay put rather than leaving the editor.
-  const focusBox = () =>
-    requestAnimationFrame(() =>
-      document.getElementById(markdownFieldId(id, markdownPath))?.focus(),
-    );
+  // In the editor a double-click on the body puts the cursor in its text
+  // field in the panel (which loads on demand, so it may take a few frames),
+  // and links stay put rather than leaving the editor.
+  const focusBox = (tries = 30) =>
+    requestAnimationFrame(() => {
+      const field = document.getElementById(markdownFieldId(id, markdownPath));
+      if (field) field.focus();
+      else if (tries > 0) focusBox(tries - 1);
+    });
   const stayInEditor = (event: MouseEvent) => {
     if ((event.target as HTMLElement).closest("a")) event.preventDefault();
   };
@@ -127,22 +130,22 @@ function ArticleView({
               )}
               {body ? (
                 // biome-ignore lint/a11y/noStaticElementInteractions: an editor-only shortcut; the panel's Markdown box is the keyboard route
-                <div onDoubleClick={editing ? focusBox : undefined}>
+                <div onDoubleClick={editing ? () => focusBox() : undefined}>
                   <AnswerMarkdown body={body} termLinks={termLinks} />
                 </div>
               ) : (
                 editing && (
                   <button
                     type="button"
-                    onDoubleClick={focusBox}
+                    onDoubleClick={() => focusBox()}
                     className="t-body w-full rounded-[8px] border border-dashed px-6 py-10 text-left"
                     style={{
                       borderColor: "var(--stroke)",
                       color: "var(--disable)",
                     }}
                   >
-                    Write the article in Markdown in the panel on the right; it
-                    shows here as you type. Double-click to start.
+                    Write the article in the panel on the right; it shows here
+                    as you type. Double-click to start.
                   </button>
                 )
               )}

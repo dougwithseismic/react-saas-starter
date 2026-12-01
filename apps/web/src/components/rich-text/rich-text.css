@@ -1,0 +1,362 @@
+/*
+ * The rich text editor (PRD 97): admin chrome around text in the site's own
+ * type styles. The writing area carries `.site .answer-body` (the screen
+ * loads those styles), with the site's colours swapped for the admin's, so
+ * the text reads right in the light and dark themes.
+ */
+@layer components {
+  /* One column that never grows past the field: a wide table or a long
+     address scrolls or wraps inside it. */
+  .rich-text {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--fr-input);
+    transition: border-color var(--duration-fast, 120ms);
+  }
+  .rich-text:focus-within {
+    border-color: var(--fr-input-border-active);
+  }
+
+  /* The toolbar: stays at the top of the panel as the text scrolls. Its
+     tools scroll sideways when they don't fit, fading at the edge that has
+     more; the Markdown switch stays put on the right. */
+  .rich-text {
+    container: rich-text / inline-size;
+  }
+  .rich-text-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 4px;
+    border-bottom: 1px solid var(--fr-panel-divider);
+    border-radius: 9px 9px 0 0;
+    background: var(--fr-panel);
+  }
+  /* Menus over a selection sit above the toolbar when the text is near it. */
+  .rich-text-bubble {
+    z-index: 3;
+  }
+  .rich-text-tools {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .rich-text-tools::-webkit-scrollbar {
+    display: none;
+  }
+  .rich-text-tools[data-more="end"] {
+    mask-image: linear-gradient(to left, transparent, #000 28px);
+  }
+  .rich-text-tools[data-more="start"] {
+    mask-image: linear-gradient(to right, transparent, #000 28px);
+  }
+  .rich-text-tools[data-more="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 28px,
+      #000 calc(100% - 28px),
+      transparent
+    );
+  }
+  .rich-text-tools-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: max-content;
+  }
+  /* A narrow field keeps the switch's icon; its name is still "Markdown". */
+  @container rich-text (max-width: 560px) {
+    .rich-text-mode-label {
+      display: none;
+    }
+  }
+  .rich-text-tool {
+    flex-shrink: 0;
+  }
+  .rich-text-tool[aria-pressed="true"],
+  .rich-text-tool[data-state="on"] {
+    background: var(--fr-button);
+    color: var(--fr-title);
+  }
+  .rich-text-mode {
+    color: var(--fr-text-muted);
+  }
+  @media (pointer: coarse) {
+    .rich-text-tool {
+      min-width: 40px;
+      min-height: 40px;
+    }
+  }
+
+  .rich-text-notice {
+    display: flex;
+    gap: 6px;
+    margin: 0;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--fr-panel-divider);
+    background: var(--fr-tint-dimmed);
+    color: var(--fr-title);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .rich-text-surface {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 16px 18px;
+    cursor: text;
+  }
+  .rich-text-surface[hidden] {
+    display: none;
+  }
+  .rich-text-surface > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rich-text textarea.rich-text-source {
+    min-height: 240px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 14px 16px;
+    resize: vertical;
+  }
+
+  .rich-text-footer {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 12px;
+    border-top: 1px solid var(--fr-panel-divider);
+    color: var(--fr-text-muted);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .rich-text-message {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    align-items: flex-start;
+    color: var(--fr-destructive);
+  }
+  .rich-text-message svg {
+    margin-top: 2px;
+  }
+  .rich-text-note {
+    padding: 7px 12px;
+    border-top: 1px solid var(--fr-panel-divider);
+    color: var(--fr-warning);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .rich-text-note:empty {
+    display: none;
+  }
+  .rich-text-count {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .rich-text-count[data-over] {
+    color: var(--fr-destructive);
+  }
+
+  /* The text, in the site's type styles (the surface is a `.site`, the
+     text its `.answer-body`) and the admin's colours; also Markdown shown
+     read-only beside an editor, like a translation's original. */
+  .rich-text .rich-text-surface.site,
+  .rich-text-read.site {
+    --neutral: var(--fr-title);
+    --secondary: var(--fr-title);
+    --dark-text: var(--fr-input-text);
+    --card: var(--fr-button);
+    --stroke: var(--fr-input-placeholder);
+    --primary: var(--fr-tint);
+    --off-white: var(--fr-title);
+    background: transparent;
+    color: var(--dark-text);
+  }
+  .rich-text .rich-text-content {
+    min-height: inherit;
+    outline: none;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    word-break: normal;
+  }
+  .rich-text .site .rich-text-content ::selection {
+    background: color-mix(in srgb, var(--fr-tint) 32%, transparent);
+  }
+  .rich-text .site .rich-text-content a {
+    cursor: text;
+  }
+  .rich-text .site .rich-text-content h4 {
+    margin-top: 28px;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-transform: uppercase;
+    color: var(--neutral);
+  }
+  .rich-text .site .rich-text-content pre {
+    background: var(--fr-button);
+    color: var(--fr-title);
+    white-space: pre;
+  }
+
+  /* Placeholders: the whole field's, then the current empty line's. */
+  .rich-text .rich-text-content .is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--fr-input-placeholder);
+    pointer-events: none;
+  }
+  .rich-text
+    .rich-text-content:not(:focus)
+    .is-empty:not(.is-editor-empty)::before {
+    content: none;
+  }
+
+  /* Task lists: a checkbox for the site's square; done items look as they
+     will on the site, not struck through. */
+  .rich-text .site .rich-text-content ul[data-type="taskList"] {
+    padding-left: 4px;
+  }
+  .rich-text .site .rich-text-content ul[data-type="taskList"] > li::before {
+    content: none;
+  }
+  .rich-text .site .rich-text-content ul[data-type="taskList"] > li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .rich-text .site .rich-text-content ul[data-type="taskList"] > li > label {
+    flex-shrink: 0;
+    margin-top: 4px;
+    user-select: none;
+  }
+  .rich-text
+    .site
+    .rich-text-content
+    ul[data-type="taskList"]
+    > li
+    > label
+    input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--fr-tint);
+  }
+  .rich-text .site .rich-text-content ul[data-type="taskList"] > li > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Tables: scroll sideways, and show the cells chosen. */
+  .rich-text .site .rich-text-content .tableWrapper {
+    overflow-x: auto;
+  }
+  .rich-text .site .rich-text-content table {
+    table-layout: auto;
+  }
+  .rich-text .site .rich-text-content td,
+  .rich-text .site .rich-text-content th {
+    position: relative;
+    min-width: 72px;
+  }
+  .rich-text .site .rich-text-content td[align="center"],
+  .rich-text .site .rich-text-content th[align="center"] {
+    text-align: center;
+  }
+  .rich-text .site .rich-text-content td[align="right"],
+  .rich-text .site .rich-text-content th[align="right"] {
+    text-align: right;
+  }
+  .rich-text .site .rich-text-content .selectedCell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--fr-tint-dimmed);
+    pointer-events: none;
+  }
+
+  /* Images, with their upload progress and missing alt text. */
+  .rich-text .rich-text-image {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    line-height: 0;
+    vertical-align: bottom;
+  }
+  .rich-text .rich-text-image img {
+    max-width: 100%;
+    border-radius: var(--radius, 8px);
+  }
+  .rich-text .rich-text-image[data-selected] img,
+  .rich-text .ProseMirror-selectednode.rich-text-image img {
+    outline: 2px solid var(--fr-tint);
+    outline-offset: 2px;
+  }
+  .rich-text .rich-text-image[data-uploading] img {
+    opacity: 0.5;
+  }
+  .rich-text-image-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    line-height: normal;
+  }
+  .rich-text-image-cancel {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--fr-panel);
+    color: var(--fr-title);
+    box-shadow: var(--fr-popover-shadow);
+  }
+  .rich-text-image-flag {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--fr-panel);
+    color: var(--fr-warning);
+    font-family: var(--font-body);
+    font-size: 11px;
+    line-height: 18px;
+    text-transform: none;
+    box-shadow: var(--fr-popover-shadow);
+  }
+
+  /* The "/…" being typed for the slash menu. */
+  .rich-text .rich-text-content .suggestion {
+    border-radius: 4px;
+    background: var(--fr-tint-dimmed);
+  }
+
+  .rich-text .ProseMirror-gapcursor::after {
+    border-top-color: var(--fr-title);
+  }
+}

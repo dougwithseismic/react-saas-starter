@@ -1,0 +1,474 @@
+/*
+ * The link box (⌘K): one field that searches the site and this text's own
+ * headings, or takes an address as typed. Addresses are checked before they
+ * are saved: site paths, #anchors, https:, mailto: and tel: only. An
+ * existing link shows where it goes, with edit, open and remove, and a
+ * warning when its page isn't published.
+ */
+import {
+  answerOutline,
+  markdownLinkProblem,
+  tidyLinkInput,
+} from "@repo/contracts";
+import {
+  Button,
+  cn,
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  Spinner,
+} from "@repo/ui";
+import type { Editor } from "@tiptap/core";
+import { getMarkRange } from "@tiptap/core";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CornerDownLeft,
+  Hash,
+  Link2,
+  Link2Off,
+  Pencil,
+} from "lucide-react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { LinkSuggestion, RichTextProviders } from "./index";
+
+export type LinkState = { mode: "view" | "edit"; key: number } | null;
+
+/** Whether what was typed is meant as an address rather than a search. */
+const looksLikeAddress = (text: string) =>
+  !/\s/.test(text.trim()) &&
+  /^(\/|#|[a-z][a-z0-9+.-]*:|www\.|[^@\s]+@)|\.[a-z]{2,}(\/|$)|^\+?\d[\d ().-]{5,}$/i.test(
+    text.trim(),
+  );
+
+/** The selection's place on screen, for the box to sit under. */
+function selectionRect(editor: Editor) {
+  const { from, to } = editor.state.selection;
+  try {
+    const start = editor.view.coordsAtPos(from);
+    const end = editor.view.coordsAtPos(to);
+    const top = Math.min(start.top, end.top);
+    const bottom = Math.max(start.bottom, end.bottom);
+    const left =
+      start.top === end.top ? Math.min(start.left, end.left) : start.left;
+    const right =
+      start.top === end.top ? Math.max(start.right, end.right) : left + 1;
+    return new DOMRect(left, top, Math.max(1, right - left), bottom - top);
+  } catch {
+    return editor.view.dom.getBoundingClientRect();
+  }
+}
+
+/** Where a link goes, opened in a new tab: site paths on this site. */
+function openHref(href: string) {
+  if (href.startsWith("#")) return;
+  window.open(href, "_blank", "noopener,noreferrer");
+}
+
+export function LinkPopover({
+  editor,
+  state,
+  onClose,
+  providers,
+  markdown,
+}: {
+  editor: Editor;
+  state: LinkState;
+  onClose: (refocus: boolean) => void;
+  providers?: RichTextProviders;
+  /** The text as Markdown, for its headings. */
+  markdown: () => string;
+}) {
+  const open = state !== null;
+  const href = open
+    ? ((editor.getAttributes("link").href as string | undefined) ?? "")
+    : "";
+  const [editing, setEditing] = useState(state?.mode === "edit");
+  // Measured each time it opens (`state.key`), not as the text moves.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured when it opens
+  const rect = useMemo(
+    () => (open ? selectionRect(editor) : null),
+    [open, state?.key, editor],
+  );
+  const anchor = useRef({ getBoundingClientRect: () => rect ?? new DOMRect() });
+  anchor.current.getBoundingClientRect = () => rect ?? new DOMRect();
+  useEffect(() => setEditing(state?.mode === "edit"), [state]);
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose(false);
+      }}
+    >
+      <PopoverAnchor virtualRef={anchor} />
+      <PopoverContent
+        align="start"
+        side="bottom"
+        collisionPadding={8}
+        className="w-[min(360px,calc(100vw-16px))] p-0"
+        onOpenAutoFocus={(event) => {
+          if (!editing) event.preventDefault();
+        }}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          event.preventDefault();
+          onClose(true);
+        }}
+      >
+        {editing || !href ? (
+          <LinkSearch
+            editor={editor}
+            current={href}
+            providers={providers}
+            markdown={markdown}
+            onDone={() => onClose(true)}
+          />
+        ) : (
+          <LinkView
+            href={href}
+            providers={providers}
+            onEdit={() => setEditing(true)}
+            onRemove={() => {
+              editor.chain().focus().extendMarkRange("link").unsetLink().run();
+              onClose(true);
+            }}
+          />
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** An existing link: where it goes, and what to do with it. */
+function LinkView({
+  href,
+  providers,
+  onEdit,
+  onRemove,
+}: {
+  href: string;
+  providers?: RichTextProviders;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const [warning, setWarning] = useState<string | null>(null);
+  const check = providers?.checkLink;
+  useEffect(() => {
+    setWarning(null);
+    if (!check) return;
+    const controller = new AbortController();
+    check(href, controller.signal)
+      .then((problem) => {
+        if (!controller.signal.aborted) setWarning(problem);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [href, check]);
+  return (
+    <div className="grid gap-2 p-2">
+      <div className="flex items-center gap-1">
+        <Link2 className="ml-1.5 size-3.5 shrink-0 text-(--fr-text-muted)" />
+        <span
+          className="min-w-0 flex-1 truncate px-1 text-foreground"
+          title={href}
+          data-testid="rich-text-link-href"
+        >
+          {href}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="pointer-coarse:size-10"
+          aria-label="Edit link"
+          onClick={onEdit}
+        >
+          <Pencil />
+        </Button>
+        {!href.startsWith("#") && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="pointer-coarse:size-10"
+            aria-label="Open link in a new tab"
+            onClick={() => openHref(href)}
+          >
+            <ArrowUpRight />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="pointer-coarse:size-10"
+          aria-label="Remove link"
+          onClick={onRemove}
+        >
+          <Link2Off />
+        </Button>
+      </div>
+      {warning && (
+        <p
+          className="flex items-start gap-1.5 rounded-md bg-(--fr-warning-dimmed) px-2 py-1.5 text-[11px] text-foreground leading-[1.5]"
+          role="status"
+        >
+          <AlertTriangle className="mt-0.5 size-3 shrink-0 text-(--fr-warning)" />
+          {warning}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type Option = LinkSuggestion & { id: string; group: string };
+
+/** The search-or-address box. */
+function LinkSearch({
+  editor,
+  current,
+  providers,
+  markdown,
+  onDone,
+}: {
+  editor: Editor;
+  current: string;
+  providers?: RichTextProviders;
+  /** The text as Markdown, for its headings. */
+  markdown: () => string;
+  onDone: () => void;
+}) {
+  const listId = useId();
+  const [query, setQuery] = useState(current);
+  const [found, setFound] = useState<LinkSuggestion[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [active, setActive] = useState(0);
+  const [refused, setRefused] = useState<string | null>(null);
+  const search = providers?.searchLinks;
+  const trimmed = query.trim();
+  const address = looksLikeAddress(trimmed) ? tidyLinkInput(trimmed) : null;
+  const problem = address ? markdownLinkProblem(address) : null;
+
+  useEffect(() => {
+    setRefused(null);
+    if (!search || trimmed.length < 2 || address) {
+      setFound([]);
+      setSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSearching(true);
+    const timer = setTimeout(() => {
+      search(trimmed, controller.signal)
+        .then((results) => {
+          if (controller.signal.aborted) return;
+          setFound(results);
+          setSearching(false);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearching(false);
+        });
+    }, 120);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trimmed, address, search]);
+
+  const options = useMemo(() => {
+    const out: Option[] = [];
+    if (address && !problem)
+      out.push({
+        id: "address",
+        group: "Address",
+        href: address,
+        title: address,
+        kind: "Link",
+      });
+    const words = trimmed.toLowerCase();
+    const headings = answerOutline(markdown())
+      .filter(
+        (item) =>
+          !address &&
+          (!words || item.text.toLowerCase().includes(words.replace(/^#/, ""))),
+      )
+      .slice(0, 5)
+      .map(
+        (item): Option => ({
+          id: `#${item.id}`,
+          group: "On this page",
+          href: `#${item.id}`,
+          title: item.text,
+          kind: "Heading",
+        }),
+      );
+    if (!address && words) out.push(...headings);
+    const seen = new Set(out.map((option) => option.href));
+    for (const result of found)
+      if (!seen.has(result.href)) {
+        seen.add(result.href);
+        out.push({ ...result, id: result.href, group: "On the site" });
+      }
+    if (!words) out.push(...headings);
+    return out;
+  }, [address, problem, trimmed, found, markdown]);
+
+  useEffect(() => {
+    if (active >= options.length) setActive(0);
+  }, [options.length, active]);
+
+  const apply = (option: { href: string; title: string }) => {
+    const reason = markdownLinkProblem(option.href);
+    if (reason) {
+      setRefused(reason);
+      return;
+    }
+    const chain = editor.chain().focus();
+    const { empty } = editor.state.selection;
+    if (editor.isActive("link")) {
+      chain.extendMarkRange("link").setLink({ href: option.href }).run();
+    } else if (empty) {
+      chain
+        .insertContent({
+          type: "text",
+          text: option.title,
+          marks: [{ type: "link", attrs: { href: option.href } }],
+        })
+        .unsetMark("link")
+        .run();
+    } else chain.setLink({ href: option.href }).run();
+    onDone();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" && options.length) {
+      event.preventDefault();
+      setActive((index) => (index + 1) % options.length);
+    } else if (event.key === "ArrowUp" && options.length) {
+      event.preventDefault();
+      setActive((index) => (index - 1 + options.length) % options.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const option = options[active];
+      if (option) apply(option);
+      else if (trimmed) apply({ href: tidyLinkInput(trimmed), title: trimmed });
+    }
+  };
+
+  const message = refused ?? (address ? problem : null);
+  let group = "";
+  return (
+    <div className="grid">
+      <div className="flex items-center gap-2 border-(--fr-menu-separator) border-b px-3">
+        <Link2 className="size-3.5 shrink-0 text-(--fr-text-muted)" />
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the box opens to be typed in
+          autoFocus
+          role="combobox"
+          aria-expanded={options.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={
+            options[active] ? `${listId}-${active}` : undefined
+          }
+          aria-label="Search pages or type an address"
+          aria-invalid={message ? true : undefined}
+          aria-describedby={message ? `${listId}-message` : undefined}
+          placeholder="Search pages, or paste a link"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+          className="h-11 min-w-0 flex-1 border-0 bg-transparent text-[13px] text-foreground outline-none placeholder:text-(--fr-input-placeholder) pointer-coarse:text-[16px]"
+          data-testid="rich-text-link-input"
+        />
+        {searching && <Spinner className="size-3.5" />}
+      </div>
+      {message && (
+        <p
+          id={`${listId}-message`}
+          role="alert"
+          className="flex items-start gap-1.5 px-3 pt-2 text-[11px] text-destructive leading-[1.5]"
+        >
+          <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+          {message}
+        </p>
+      )}
+      <div
+        id={listId}
+        role="listbox"
+        aria-label="Places to link to"
+        className="max-h-[min(300px,40vh)] overflow-y-auto overscroll-contain p-1.5 empty:hidden"
+      >
+        {options.map((option, index) => {
+          const heading = option.group !== group ? option.group : null;
+          group = option.group;
+          return (
+            <div key={option.id}>
+              {heading && (
+                <div className="px-2.5 pt-2 pb-1 text-(--fr-text-muted) text-[11px]">
+                  {heading}
+                </div>
+              )}
+              <div
+                id={`${listId}-${index}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={index === active}
+                data-selected={index === active}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseMove={() => setActive(index)}
+                onClick={() => apply(option)}
+                onKeyDown={() => undefined}
+                className={cn(
+                  "flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-[selected=true]:bg-accent pointer-coarse:min-h-11",
+                )}
+              >
+                {option.kind === "Heading" ? (
+                  <Hash className="size-3.5 shrink-0 text-(--fr-text-muted)" />
+                ) : (
+                  <Link2 className="size-3.5 shrink-0 text-(--fr-text-muted)" />
+                )}
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate text-foreground">
+                    {option.title}
+                  </span>
+                  <span className="truncate text-(--fr-text-muted) text-[11px]">
+                    {option.detail ?? option.href}
+                  </span>
+                </span>
+                <span className="shrink-0 text-(--fr-text-muted) text-[11px]">
+                  {index === active ? (
+                    <CornerDownLeft className="size-3" aria-hidden />
+                  ) : (
+                    option.kind
+                  )}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {!options.length && !message && (
+        <p className="px-3 py-2.5 text-(--fr-text-muted) text-[11px] leading-[1.5]">
+          {trimmed.length >= 2 && !searching && search
+            ? `Nothing on the site matches “${trimmed}”. Type a full address to link to it.`
+            : "A page on this site (/pricing), a heading (#…), https://, an email or a phone number."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The link around a position, as a range, if there is one. */
+export function linkRangeAt(editor: Editor, pos: number) {
+  const type = editor.schema.marks.link;
+  if (!type) return null;
+  return getMarkRange(editor.state.doc.resolve(pos), type) ?? null;
+}

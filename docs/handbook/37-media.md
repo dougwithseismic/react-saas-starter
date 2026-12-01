@@ -41,6 +41,11 @@ Admins upload their own files and use them on the site without a deploy:
   inside the container under the pointer, after the layer under it, or in a new Section when
   dropped between sections. It arrives selected, with the file's aspect ratio and never wider
   than the file.
+- **Formatted text** (an answer's body, an Article, a product's or category's description; PRD
+  97) puts in images from the same picker with the asset's alt text, stored as
+  `![alt](<asset url>)`. Image files pasted or dropped into the text upload through
+  `uploadMedia` in place, with progress and a cancel button, and then ask for alt text. Usage
+  finds them through the fields it already searches.
 - Admin → Site settings' share image has "Choose from library".
 - Visitors get `srcset` and `sizes`, `width` and `height` (so the box is kept before the file
   arrives), a blurred placeholder, and the focal point as `object-position`, in the server

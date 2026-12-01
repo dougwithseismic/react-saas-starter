@@ -2,6 +2,29 @@
 
 ## 2026-12-01
 
+### Write answers, articles and store descriptions as they'll look, kept as Markdown (PRD 97) · New
+- An answer's full answer and its translations, an Article block's body and a product's or
+  category's description now show headings, lists, links, tables and images formatted as you
+  write, in your site's own type. Underneath it's still Markdown, so agents, translations,
+  search and your llms files read it as before, and nothing needed migrating.
+- Format with the toolbar, the small bar over a selection, the `/` menu on an empty line, or
+  Markdown as you type: `##` and a space for a heading, `-` for a list, `**bold**`. ⌘B, ⌘I, ⌘K
+  and the rest work as in a document, with Ctrl and Alt on Windows and Linux.
+- Paste from Google Docs, Notion, Word, Pages or a web page and the headings, bold, links,
+  lists, quotes and tables come with it; fonts, colours and styling don't. ⇧⌘V pastes plain
+  text.
+- ⌘K links to a page found by name: your pages, answers, guides, tools, products, categories and
+  the headings in the text. Only site pages, headings, https, email and phone links are saved;
+  a `javascript:` link is refused with a message, and a link to an unpublished page is marked.
+- Images come from the media library with their alt text, or upload in place when you paste or
+  drop a file, then ask for alt text.
+- Choose Markdown to edit the Markdown itself, and back. A field with something the editor
+  can't show exactly, like raw HTML or a footnote, opens as Markdown and says why, and saving
+  leaves it as it was. Opening a field never counts as a change.
+- On a phone the toolbar scrolls sideways and every button is big enough to tap. Public pages
+  never load the editor.
+- Try it: open an answer in Admin → Answers, select a word in the full answer and press ⌘K
+
 ### A stocked demo store, led by the Fit for Business guide (PRD 98, part A) · New
 - The site template now comes with a shop to explore: twelve products in five categories
   (Guides, Templates and tools, and Merch with Apparel and Desk), each with its own cover art.

@@ -15,6 +15,7 @@ import {
   answerTextKeys,
   answerTranslationSchema,
   answerTranslationUpdateSchema,
+  markdownLinkCounts,
   publishIssues,
   type SiteLanguageCode,
   siteLanguage,
@@ -66,7 +67,9 @@ import {
   type SaveState,
   SaveStatus,
 } from "../../editor/autosave";
+import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { AnswerView } from "../answer-view";
+import { AnswerMarkdown } from "../markdown";
 import { draftOf } from "./draft";
 import { previewPage } from "./editor";
 import { WordCount } from "./fields";
@@ -93,6 +96,33 @@ const fieldLabels: Record<AnswerTextKey, string> = {
   shortAnswer: "Short answer",
   body: "The full answer",
 };
+
+const plural = (count: number, one: string) =>
+  `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** Whether the translation kept the original's links and images. */
+function LinkCountNote({
+  original,
+  translation,
+}: {
+  original: string;
+  translation: string;
+}) {
+  const before = useMemo(() => markdownLinkCounts(original), [original]);
+  const after = useMemo(() => markdownLinkCounts(translation), [translation]);
+  if (!translation.trim()) return null;
+  const parts: string[] = [];
+  if (before.links !== after.links)
+    parts.push(
+      `The original has ${plural(before.links, "link")}, this has ${after.links}.`,
+    );
+  if (before.images !== after.images)
+    parts.push(
+      `The original has ${plural(before.images, "image")}, this has ${after.images}.`,
+    );
+  if (!parts.length) return null;
+  return <span data-testid="translation-link-note">{parts.join(" ")}</span>;
+}
 
 /** Saves the translation's draft a moment after each change. */
 function useTranslationDraft(translation: AnswerTranslation) {
@@ -505,36 +535,60 @@ function TranslationEditor({
                           <span className="text-amber-700"> · changed</span>
                         )}
                       </summary>
-                      <p className="max-h-60 overflow-y-auto whitespace-pre-wrap border-border border-t px-2.5 py-2 text-foreground leading-[1.6]">
-                        {answer[key] || "—"}
-                      </p>
+                      {key === "body" && answer.body ? (
+                        <div className="rich-text-read site max-h-96 overflow-y-auto border-border border-t px-2.5 py-2">
+                          <AnswerMarkdown body={answer.body} />
+                        </div>
+                      ) : (
+                        <p className="max-h-60 overflow-y-auto whitespace-pre-wrap border-border border-t px-2.5 py-2 text-foreground leading-[1.6]">
+                          {answer[key] || "—"}
+                        </p>
+                      )}
                     </details>
-                    <Field
-                      label={`${fieldLabels[key]} in ${known?.name ?? language}`}
-                      hint={
-                        key === "shortAnswer" ? (
-                          <WordCount text={draft.shortAnswer} />
-                        ) : key === "body" ? (
-                          "Markdown. Keep every link and image address as the original has it."
-                        ) : undefined
-                      }
-                    >
-                      <Textarea
-                        lang={known?.tag ?? language}
-                        rows={key === "body" ? 18 : key === "question" ? 2 : 5}
-                        value={draft[key]}
-                        maxLength={answerLimits[key]}
-                        spellCheck
-                        onChange={(event) =>
-                          update({ [key]: event.target.value })
+                    {key === "body" ? (
+                      <Field
+                        label={`${fieldLabels.body} in ${known?.name ?? language}`}
+                        htmlFor="translation-body"
+                      >
+                        <MarkdownEditor
+                          id="translation-body"
+                          kind="answer-body"
+                          label={`${fieldLabels.body} in ${known?.name ?? language}`}
+                          lang={known?.tag ?? language}
+                          value={draft.body}
+                          limit={answerLimits.body}
+                          minHeight={320}
+                          onChange={(body) => update({ body })}
+                          hint="Keep every link and image as the original has it."
+                          note={
+                            <LinkCountNote
+                              original={answer.body}
+                              translation={draft.body}
+                            />
+                          }
+                        />
+                      </Field>
+                    ) : (
+                      <Field
+                        label={`${fieldLabels[key]} in ${known?.name ?? language}`}
+                        hint={
+                          key === "shortAnswer" ? (
+                            <WordCount text={draft.shortAnswer} />
+                          ) : undefined
                         }
-                        className={
-                          key === "body"
-                            ? "min-h-80 font-mono text-[12px] leading-[1.6]"
-                            : undefined
-                        }
-                      />
-                    </Field>
+                      >
+                        <Textarea
+                          lang={known?.tag ?? language}
+                          rows={key === "question" ? 2 : 5}
+                          value={draft[key]}
+                          maxLength={answerLimits[key]}
+                          spellCheck
+                          onChange={(event) =>
+                            update({ [key]: event.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
                   </div>
                 </PanelSection>
               ))}
