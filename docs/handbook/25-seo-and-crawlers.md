@@ -262,6 +262,19 @@ words:
   server's own caches only (`clearSite` in `app.ts`). Another instance catches up when its
   caches expire (60 seconds for a render, 10 for folder access), and a CDN on its next
   revalidation.
+- Part B's lead-ins (see [Site editor](site-editor)). Crawlers never use free reads: a bot's
+  or crawler's user agent (an empty one included) gets no meter, and the shared render sends no
+  user agent, so Googlebot reads the sealed page with its markup like any visitor without
+  access. A metered page's or answer's HTML is rendered for every other browser with its own
+  reader (`personal` returns `{ cookie }`, and the minted `site_reader` cookie is set on the
+  HTML), `private, no-store`. An early-access lock's date is read on the server's clock with no
+  publish: the published list carries `lifts` and is read again then, the renderer keeps a
+  shared render no later (`until`), site search rebuilds at the earliest `until` of its entries
+  (`SeoEntry.until`, set by the pages and answers sources, `current()` in `search.ts`), and the
+  members' words reach search and `llms-full.txt` from then on. Before the date the page answers
+  as any locked page; after it, as an open one (`public, max-age=60` for `/api/pages`). A locked
+  answer's explanation is left out of search and `llms-full.txt` the same way, and its JSON-LD
+  marks the `.site-locked` part.
 
 **The server** (`apps/server/src/modules/seo`):
 

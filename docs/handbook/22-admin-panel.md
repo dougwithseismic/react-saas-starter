@@ -41,6 +41,19 @@ place an admin can:
   "Shown where a page is locked" under its title, and opens results of shows, clicks,
   subscriptions (trials counted, without monthly revenue until they pay) and new monthly revenue
   (see [Site editor and pages](site-editor));
+- see what's locked and what it earns in Growth → Paywalls (`/admin/paywalls`, PRD 94, part B;
+  `features/paywalls/overview.tsx`, `GET /api/admin/paywalls/overview`, `requireAdmin`): every
+  lock (pages and folders with their rule, pages with Locked sections, locked answers) with its
+  lead-ins in words on the site's clock ("Free reads count · Open to everyone from 09:00 GMT on
+  15 December 2026"); Free reads, the number a month (0 to 30, saved with
+  `PUT /api/admin/paywalls/meter`, `requireAdmin`; a viewer sees it read-only) beside this month's
+  real use (reads, readers, metered locks; months start on the 1st in the site's time zone); and
+  What it earns, the last 30 UTC days of `paywall_shown`, `paywall_clicked` and
+  `paywall_converted` counted as each paywall's results and Analytics count them (shows, clicks,
+  subscriptions, trials, new monthly revenue, by paywall and by page), with the addresses given
+  on paywalls and how many confirmed. Nothing is estimated: each empty table says nothing
+  happened yet. Page settings' and the folder dialog's Lead-ins set free reads and early access;
+  an answer's are in its editor (see [Answers library](answers));
 - write and publish answers, and manage their authors and topics (see [Answers library](answers));
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
 - run experiments (see [Experiments](experiments));
@@ -304,7 +317,10 @@ Members-only content (PRD 94, part A) adds `page.access_changed`, a page's acces
 (`PUT /api/admin/page-folders/access`, with its `scope`), and `paywall.default_changed`, the
 site's default paywall (`PUT /api/admin/paywalls/default`). Each has the setting `before` and
 `after` in the details. The agent tool `set_page_access` records the same action, also with
-before and after. A paywall's card
+before and after. Part B adds `paywall.meter_changed` (the free reads a month,
+`PUT /api/admin/paywalls/meter`, no target) and `answer.access_changed` (who can read an answer,
+`PUT /api/admin/answers/{answerId}/access`, the answer as target), both with `before` and
+`after`; the agent tools `set_free_reads` and `set_answer_access` record the same. A paywall's card
 has no Pause, Copy link or Change link name (a lock shows it, not an address), and its Test it
 counts the subscribe goal.
 

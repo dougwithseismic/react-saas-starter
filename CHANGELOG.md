@@ -257,6 +257,29 @@
 - Try it: switch on the welcome email example, run `pnpm hooks:fire user.signed_up`, then open
   Admin → Developers.
 
+### Free reads, free with your email and early access for members-only content, and locked answers (PRD 94, part B) · New
+- Let visitors read some locked pages before they subscribe. Tick Free reads on a lock and
+  choose how many a visitor gets a month in Admin → Paywalls (3 to start with). A page read on a
+  free read shows all of it, with a note such as "2 of 3 free reads left this month" and your
+  plans. Reading the same page again that month is free; past the last, the page stays locked.
+- Reads are counted on your server, per account when someone is signed in, so signing out or
+  clearing cookies doesn't reset them. Search engines and other bots never use them, and see the
+  locked page like anyone without access.
+- Free with your email: a lock that opens for an email address. The visitor joins your email
+  list with its usual consent line and confirmation, and the page opens at once, for good once
+  they confirm. Signed in, it's their account's address, once it's verified.
+- Early access: members first, everyone from a date and time you choose, in your site's time
+  zone. The page opens on time without publishing anything, and the paywall says when.
+- Lock an answer's full explanation from its editor. The question and short answer stay public,
+  so it's still found in search, with the same rules, free reads and early access as a page.
+- Admin → Paywalls shows everything that's locked with its lead-ins, the free reads and this
+  month's use, and what your paywalls earned in the last 30 days, by paywall and by page. Every
+  number is a real count, and an empty table says nothing has happened yet.
+- Agents can read the overview, lock an answer and set the free reads, once an admin turns those
+  tools on. Every change is in the audit log.
+- Try it: in Admin → Paywalls set 2 free reads, tick Free reads on three members-only pages,
+  then open them signed out in a private window: the third stays locked
+
 ### A newsletter on your own domain: write, publish and send (PRD 100, part A) · New
 - Admin → Newsletter writes posts in the formatted text editor, with a cover, authors, topics,
   the email's subject and preview line, and how the post looks in search. Publish now or

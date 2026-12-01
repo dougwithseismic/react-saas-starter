@@ -114,7 +114,7 @@ export function paywallTools({
       name: "set_page_access",
       title: "Set who can see a page",
       description:
-        "Sets who can see a page, on the live site at once (not a draft change): Everyone, or signed-in visitors, any paid plan, anyone who gives their email, some plans or a plan feature, with the paywall the rest see and how much of the page shows above it. It can also let visitors open it with a free read a month, and open it to everyone at a date (early access, in the site's time zone unless the date says otherwise). Locked content is cut out on the server for visitors without access, and from search and the llms files. Off until an admin turns it on.",
+        "Sets who can see a page, on the live site at once (not a draft change): Everyone, or signed-in visitors, any paid plan, anyone who gives their email, some plans or a plan feature, with the paywall the rest see and how much of the page shows above it. It can also let visitors open it with a free read a month, and open it to everyone from a moment you give with its offset (early access; get_paywall_overview says the site's time zone). Locked content is cut out on the server for visitors without access, and from search and the llms files. Off until an admin turns it on.",
       audience: "admin",
       input: setInputSchema,
       annotations: changesAccess,

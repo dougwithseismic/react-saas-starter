@@ -300,3 +300,79 @@ leak through the normal flows. What changed, and the choices made:
   paywall says what visitors see until it's published; the default paywall's change is audited
   as `paywall.default_changed`; the Plans split drops the Shows and Rate columns (plans are
   chosen after the show); results count trials (no MRR yet) and take expanded discounts off.
+
+### Part B (2026-12-01)
+
+Built on part A and PRD 99's grant rule. Migration `0071_paywall-meter.sql` adds
+`paywall_readers` (`id`, `user_id` and `subscriber_id`, both `set null`, `email_at`),
+`paywall_reads` (primary key `subject, month, target`), `answers.access` and
+`site_settings.paywall_meter` (default `{"reads":3}`).
+
+- **Free reads** (`apps/server/src/modules/paywalls/readers.ts`, `meter` on a page's, folder's or
+  answer's access). Counted on the server per subject: the account (`u:<id>`) when signed in,
+  else the account the browser's reader was linked to, else the reader (`r:<id>`, the signed
+  httpOnly `site_reader` cookie, a year). Signing in links the reader and moves its reads to the
+  account, so clearing the cookie or signing out never resets an account's month. A read is
+  `(subject, month, target)`, so a page read again that month costs nothing; `take` holds a
+  per-subject advisory lock so two tabs can't share the last read. The month is the site's time
+  zone. Bots and crawlers (empty user agent included), admins and free reads at 0 get no meter;
+  signed out, one address mints at most 30 readers an hour. An opened page is the member's tree
+  with a `metered` note where the paywall goes ("2 of 3 free reads left this month."); past the
+  last it's sealed as before, with the count over the paywall, in the API and the HTML alike. The
+  HTML route renders a metered page or answer for every non-bot browser with its reader (minted
+  in that render, its cookie set on the HTML), `private, no-store`; the shared render sends no
+  user agent, so it counts nobody. A browser holding a sealed copy that didn't ask the meter asks
+  once more after its first commit.
+- **Free with your email** is the rule `{ email: true }`. `POST /api/site/paywall-email` goes
+  through `audience.subscribe` (source `paywall`, the page as `firstPage`, the consent line,
+  double opt-in, the honeypot and fill time) on the audience's public form limit. It opens the
+  lock for the browser session (`site_reader_email`, signed, no Max-Age, 12 hours at most) and
+  records the subscriber and time on the reader; the lock opens for good once that subscriber
+  confirms after the address was given (signed out), or, as courses decide, when the account's
+  address is verified and a confirmed subscriber backs it (signed in). Signed in with an
+  unverified address it answers `verify` and sends nothing. A paid member passes without an
+  address.
+- **Early access** (`opensAt`, an instant with its offset) on pages, folders, answers and Locked
+  blocks. `lockLifted` against the server's clock in `effectiveAccess`, `sealTrees` and
+  `answerLock`; the published list's `lifts`, the renderer's `until` and site search's
+  `SeoEntry.until` end every cached copy at the lift. The integration test flips a page lock, a
+  Locked block and an answer five seconds out and checks the headers on both sides
+  (`public, max-age=0, must-revalidate` / `private, no-store` before; `public, max-age=60`
+  after), the HTML, search and `llms-full.txt`. The editor's picker is in the site's time zone
+  and writes the moment with its zone, plus the editor's own time when it differs.
+- **Locks on answers**: `answers.access` (`answerAccessSchema`), set at once from the editor's
+  Access section or `PUT /api/admin/answers/{answerId}/access` (`requireAdmin`, audited as
+  `answer.access_changed`). The question and short answer always show; the body is cut out on
+  the server for every language, and from library search, site search and `llms-full.txt`. The
+  reply varies by `Cookie` (`private, no-store` for a session, a reader or a meter). JSON-LD adds
+  `isAccessibleForFree: false`.
+- **Admin → Paywalls** (`/admin/paywalls`, Growth, after Audience): what's locked (pages,
+  folders, Locked sections, answers) with lead-ins in words; free reads (`PUT
+  /api/admin/paywalls/meter`, audited as `paywall.meter_changed`) with this month's reads and
+  readers; and the last 30 UTC days of the paywalls' own events by paywall and page, plus
+  addresses given and confirmed. Empty tables say nothing happened yet.
+- **Agent tools**: `get_paywall_overview` (read), `set_answer_access` and `set_free_reads` (off
+  by default, audited as the screens are); `set_page_access` takes the email rule, `meter` and
+  `opensAt`.
+- **Housekeeping**: the daily events prune also drops reads from before the month 62 days ago
+  and readers over a year old never linked to an account or an address.
+
+Decisions:
+
+- The email grant without a confirmation lasts the browser session (a cookie with no Max-Age),
+  capped at 12 hours for browsers that restore sessions.
+- `paywall_clicked` gains the target `email`; an answer's paywall reports `lock: page`.
+- Paywalled `/api/pages` and answer replies carry the site's `timeZone`, so dates read the same
+  on the server's render and in the browser.
+- An answer's paywall always shows in place, never over the page: the question and short answer
+  stay readable above it.
+- Free reads open a page's own (or its folder's) lock only; Locked blocks inside it keep their
+  own rules. Course lessons are never metered.
+- The reader cookies aren't held back by the cookie banner's Ask first: they carry no personal
+  data, serve only these features, and without them a visitor gets no free reads.
+- A deleted account's reader loses its user (`set null`); its `u:` reads age out with the prune
+  within about two months.
+
+Lifecycle moments app code may want to hook (for PRD 105's catalogue, not added here):
+`paywall.meterRead`, `paywall.meterExhausted`, `paywall.emailGiven`, `paywall.emailConfirmed`,
+`paywall.earlyAccessOpened`, `paywall.meterSettingsChanged` and `answer.accessChanged`.

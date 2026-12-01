@@ -465,7 +465,8 @@ search, assistants or the share card.
 
 - The rule (`accessRuleSchema` in `packages/contracts/src/paywalls.ts`) is one of
   `{ signedIn: true }` (free with an account), `{ paid: true }` (any paid plan), `{ plans }` or
-  `{ feature }` (the plans whose entitlements include it, now or later). `passes(rule, viewer)`
+  `{ feature }` (the plans whose entitlements include it, now or later), or since part B
+  `{ email: true }` (free with your email; see Lead-ins below). `passes(rule, viewer)`
   decides. Admins (`role` admin, `viewers.of` in `modules/paywalls/access.ts`) pass every lock
   on the live site. A read-only `viewer` (a demo login) is treated like anyone else there: it gets
   what its plans open. **A viewer can still read every page's draft in the admin, locked parts
@@ -487,8 +488,9 @@ search, assistants or the share card.
   footer, overlays and the not-found page can't be locked (400).
 - Access takes effect at once, not on publish, like a password. Page settings has "Access"
   (`PageAccess` in `features/paywalls/access.tsx`), a folder's menu in Admin → Pages has "Make it
-  members-only", and both open `AccessDialog`: Everyone (or "Same as /folder/"), Signed in, Any
-  paid plan, These plans or This feature, the paywall, and "Shown above it". The routes are
+  members-only", and both open `AccessDialog`: Everyone (or "Same as /folder/"), Free with your
+  email, Signed in, Any paid plan, These plans or This feature, the paywall, "Shown above it" and
+  the Lead-ins (free reads and early access, part B). The routes are
   `PUT /api/admin/pages/{pageId}/access` and `PUT /api/admin/page-folders/access`, both
   `requireAdmin` and audited as `page.access_changed` with the setting before and after (the
   folder's with its `scope`). Admin → Pages badges a locked page or folder "Members".
@@ -591,6 +593,66 @@ search, assistants or the share card.
 - Paywalls themselves are overlays of the kind `paywall` (see Overlays below and
   [Admin panel](admin-panel)): four starters in the gallery, Design only in the Overlay tab, and
   no triggers, audience, frequency, link or pause.
+
+**Lead-ins (PRD 94, part B).** Ways in short of a plan, and locks on answers (see
+[Answers library](answers)). A page's, folder's or answer's access gains `meter` and `opensAt`,
+and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
+`features/paywalls/lead-ins.tsx`) and the Locked block's settings set them.
+
+- **Free with your email** is a rule (`{ email: true }`). No plan sells it; a paying member
+  passes it as is, and anyone else passes when `viewers.of` finds them a `subscriber`
+  (`readers.subscriber` in `modules/paywalls/readers.ts`): this browser gave an address this
+  session (the signed `site_reader_email` cookie, with no Max-Age and at most 12 hours), or a
+  confirmed subscriber backs them. Signed in, that's the account's verified address, as courses
+  decide (PRD 99); signed out, this browser's reader, confirmed after it gave the address. A
+  paywall for that rule shows the form (`PaywallEmail` in `features/site/paywall/email.tsx`)
+  instead of plans: the address, the audience's consent line as a checkbox the button waits for,
+  and the audience's bot checks (honeypot, time to fill). `POST /api/site/paywall-email` (the
+  audience's public form limit) subscribes through `audience.subscribe` with the source `paywall`
+  and the page as `firstPage`, so the double opt-in, consent record and resend rules are the
+  audience's. It answers `open` (the page refetches and says "You're in. Confirm your email from
+  your inbox to keep it open.", or "You're in. Enjoy the rest." when `confirmed`) or `verify`
+  (signed in with an unverified address: nothing is sent, and the paywall asks them to confirm
+  their address first). Signed in, the account's address is used and the form has no field.
+  `paywall_clicked` has the target `email`.
+- **Free reads** (`meter: true` on a lock) let a visitor without access open N locked pages or
+  answers a month (`site_settings.paywall_meter`, `{ reads }` from 0 to 30, default 3; 0 turns
+  them off), counted on the server in `paywall_reads` (`subject`, `month` in the site's time
+  zone, `target`: a page's id or `answer:<id>`). The subject is the account (`u:<id>`) when
+  signed in, else the account this browser's reader is linked to, else the reader (`r:<id>`,
+  from the signed, httpOnly `site_reader` cookie, kept a year). Signing in links the browser's
+  reader and moves its reads to the account, so signing out or clearing the cookie counts on from
+  the account. `readers.meter` returns null, and the lock stays shut, for bots and crawlers (an
+  empty user agent included), admins, free reads off, or a signed-out browser past the mint limit
+  (30 new readers an hour per address). A page read already this month opens again for nothing;
+  a new one uses a read while any are left, under a per-subject advisory lock so two tabs can't
+  both take the last. `pages.site` asks only when the lock allows one and doesn't pass the
+  visitor. An opened page is sealed as a member's would be (its Locked blocks still decided on
+  their own rules), with a `metered` note node where its paywall would be ("2 of 3 free reads
+  left this month." and the plans), and the answer carries `meter` (`limit`, `used`, `left`,
+  `resets`, `opened`). Past the last read the page stays sealed, with "You've read your 3 free
+  pages this month." over the paywall. The HTML route renders a metered page for any browser
+  that isn't a bot, minting its reader in that render, so the first paint is the counted one; the
+  shared render sends no user agent, so it never uses a read. A browser holding a sealed copy of
+  a metered lock that didn't ask the meter (`meter` on the sealed lock, none in the answer) asks
+  once more after its first commit (`PaywallReturn`, `AnswerLock`). A course's lesson is never
+  metered.
+- **Early access** (`opensAt`, an ISO instant) keeps the lock until then and opens to everyone
+  from then on the server's clock, with no publish (`lockLifted`, read by `effectiveAccess`,
+  `sealTrees` and answer locks). The editor's picker is in the site's time zone (Admin → Site
+  settings), writes the moment out with its zone ("09:00 GMT on 15 December 2026, on the site's
+  clock.") and adds the editor's own time when that differs. A sealed lock carries `opensAt`, and
+  its paywall says "Members first. Open to everyone from …". Caches end at the lift: the
+  published list carries `lifts` (the earliest of the page's or folder's date, its Locked
+  blocks', and the header's or footer's), the renderer keeps a shared render no later than
+  that, and site search rebuilds at the earliest `until` of its entries (see
+  [SEO and crawlers](seo-and-crawlers)).
+- A paywalled answer from `/api/pages` carries `timeZone`, so its dates are written in the
+  site's.
+- The events prune (`pruneEvents` in `index.ts`, daily) also runs `prunePaywallReaders`: reads
+  from before the month 62 days ago, and readers older than a year that were never linked to an
+  account or an address. A deleted account's readers lose their `user_id` (`set null`), and its
+  reads age out with the rest.
 
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
@@ -2307,6 +2369,16 @@ handbook 32).
 5. An agent does the same with `set_page_access` (off by default) and checks with
    `list_locked_pages` (see [Agent tools](agent-tools)).
 
+### Add a lead-in to a lock
+
+1. In the Access dialog (or an answer's Access section), tick Free reads, Early access or both
+   under Lead-ins, or choose the rule Free with your email. Early access takes a date and time in
+   the site's time zone.
+2. Set the free reads a month in Admin → Paywalls (0 turns them off everywhere).
+3. Check it signed out in a private window: the note counts down on each new page, a page read
+   again doesn't count, and past the last the page is sealed. `curl` the page's HTML with a
+   crawler's user agent: the members' part isn't there and no `site_reader` cookie is set.
+
 ### Add a rule kind
 
 1. Add its shape to `accessRuleSchema`, a label to `accessRuleKindLabels`, and a branch to
@@ -2380,6 +2452,14 @@ handbook 32).
   nodes. Overlays and paywalls go to every visitor whole, so `pageContentSchema` refuses a
   Locked block in any tree whose root has overlay settings; keep that check. A coded page's
   `<Locked>` ships its children in the bundle: never put secrets in it.
+- Free reads are counted on the server only (`readers.meter`), against the account when there is
+  one; never trust a count or a reader id from the browser, and never meter a bot, an admin or a
+  shared render. A page opened on a free read, or by an email, is `private, no-store`. An
+  early-access date is compared with the server's clock, and anything that keeps a copy of a
+  locked page (the published list, the renderer, site search) must end it at the lift.
+  "Free with your email" subscribes through the audience (its consent, double opt-in and limits);
+  don't write `subscribers` rows here, and grant a signed-in account only once its address is
+  verified.
 - The header and footer blocks (`sitePartBlockNames`) live only in `site-header` and
   `site-footer`. The Insert tab doesn't offer them, and public rendering drops any saved into a
   page body (`withoutSitePartBlocks`).
@@ -2427,6 +2507,9 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 pnpm --filter @repo/server exec tsx --test tests/unit/paywalls.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-paywalls.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/paywalls.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/paywall-meter.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/paywall-meter.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/paywall-lead-ins.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/page-preview.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-preview-links.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-passwords.spec.ts

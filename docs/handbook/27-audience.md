@@ -16,6 +16,12 @@ The marketing site collects an audience without a third-party form tool:
   coming soon page's waitlist signs people up through the same subscribe path, with source
   `waitlist` and the page's consent line (the blocks' standard line when it's left empty; the
   server refuses a signup without one, 400). Each joiner confirms from an email like any signup.
+- **Free with your email.** A paywall whose lock is "Free with your email" (PRD 94, part B, see
+  [Site editor](site-editor)) signs the address up through the same subscribe path, with source
+  `paywall`, the page as its first page and the paywall's consent line, on the public forms'
+  rate limit and bot checks. The page opens for that browser session at once and stays open
+  once the address confirms. Signed in, the account's own address is used, and only once it's
+  verified. Admin → Paywalls counts the addresses given on paywalls and how many confirmed.
 - **Enquiries.** The contact page and the home page's contact section post to the server. Each
   enquiry is stored and emailed to the owner.
 - **Gated downloads.** The `GatedDownload` block emails a link to a file. Ticking its optional
