@@ -531,6 +531,22 @@ Fixed after code review:
   It now matches when the host contains the value.
 - The checker's Device choice was cramped; it's a select.
 
+**In production (part C, 2026-12-01)**
+
+- Live in #107 (e6d13f5, no migration). Server and web were deployed at 09:13Z.
+- Admin → Overlays shows the four overlays as cards with their thumbnails, status, when they open
+  and who sees them in words, and the last 7 days ("Free guide": 1 show, 0.0% acted).
+- The results page for "Free guide" over 30 days shows 1 show, 0 conversions and 0 closes, opened
+  by scrolling on `/features/page-editor`. Admin → Analytics over the same 30 days counts
+  `overlay_shown` 1, `overlay_closed` 0 and `overlay_converted` 0, so the two agree.
+- `GET /api/site/overlays/free-guide` carries the new settings (`paused: false`,
+  `pausedLinks: "open"`, `teaser: {on: false}`).
+- Admin → Agents lists `list_overlays`, `create_overlay` and `update_overlay_settings`.
+- Not exercised in production, and covered by the integration and e2e tests instead:
+  - pause and resume, a write the read-only demo account can't make;
+  - the teaser, because no overlay has it on;
+  - the French overlay, because the production site has no other languages (0 translations).
+
 **Part C (built on `autopilot/88c-overlay-results`)**
 
 No migration. Pause, its link choice and the teaser live in the overlay's settings (the root
