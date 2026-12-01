@@ -19,15 +19,7 @@ import {
   Quote,
   Table2,
 } from "lucide-react";
-
-/** A Mac, an iPhone or an iPad: ⌘ rather than Ctrl. */
-export function isMac() {
-  if (typeof navigator === "undefined") return true;
-  const platform =
-    (navigator as { userAgentData?: { platform?: string } }).userAgentData
-      ?.platform ?? navigator.platform;
-  return /mac|iphone|ipad|ipod/i.test(platform || navigator.userAgent);
-}
+import { isMac } from "../../lib/platform";
 
 /** A shortcut as it's written on this computer: ⌥⌘2 on a Mac, Ctrl+Alt+2 elsewhere. */
 export function keyLabel(keys: readonly string[], mac = isMac()) {

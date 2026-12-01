@@ -283,6 +283,16 @@ export function ImageMenu({
       requestAnimationFrame(() => input.current?.focus());
     }
   });
+  // A dialog round the field hears Escape first, and would close: in the
+  // alt box it goes back to the text instead (onKeyDown below).
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && event.target === input.current)
+        event.preventDefault();
+    };
+    window.addEventListener("keydown", keep, true);
+    return () => window.removeEventListener("keydown", keep, true);
+  }, []);
   const appendTo = useCallback(() => menuHost(editor), [editor]);
   const setAlt = (value: string) => {
     const { selection: current } = editor.state;

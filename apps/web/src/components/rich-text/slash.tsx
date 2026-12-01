@@ -8,6 +8,7 @@ import { Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import { ReactRenderer } from "@tiptap/react";
 import Suggestion, {
+  exitSuggestion,
   type SuggestionKeyDownProps,
   type SuggestionProps,
 } from "@tiptap/suggestion";
@@ -18,7 +19,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { type ActionHost, type BlockAction, keyLabel } from "./commands";
+import {
+  type ActionHost,
+  type BlockAction,
+  keyLabel,
+  menuHost,
+} from "./commands";
 
 /** Actions whose name or other words start with what was typed. */
 export function matchActions(actions: BlockAction[], query: string) {
@@ -131,10 +137,11 @@ export function slashCommands(
   return Extension.create({
     name: "slashCommands",
     addProseMirrorPlugins() {
+      const pluginKey = new PluginKey("slashCommands");
       return [
         Suggestion<BlockAction, BlockAction>({
           editor: this.editor,
-          pluginKey: new PluginKey("slashCommands"),
+          pluginKey,
           char: "/",
           startOfLine: true,
           // Only on a line of its own, outside tables and code.
@@ -157,22 +164,40 @@ export function slashCommands(
           render: () => {
             let list: ReactRenderer<ListHandle, ListProps> | null = null;
             let unmount: (() => void) | undefined;
+            let onEscape: ((event: KeyboardEvent) => void) | undefined;
             return {
               onStart: (props) => {
                 list = new ReactRenderer(SlashList, {
                   props,
                   editor: props.editor,
                 });
-                unmount = props.mount(list.element as HTMLElement);
+                // In the field rather than on the body, which takes no
+                // clicks while a dialog is open.
+                const element = list.element as HTMLElement;
+                menuHost(props.editor).append(element);
+                unmount = props.mount(element);
+                // Escape closes the menu, not a dialog round the field,
+                // which hears it before the editor does. ProseMirror then
+                // leaves the handled key alone, so the menu closes here.
+                const { view } = props.editor;
+                onEscape = (event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  exitSuggestion(view, pluginKey);
+                };
+                window.addEventListener("keydown", onEscape, true);
               },
               onUpdate: (props) => list?.updateProps(props),
-              // Escape closes it in the plugin, which then calls onExit.
               onKeyDown: ({ event }: SuggestionKeyDownProps) =>
                 event.key !== "Escape" &&
                 (list?.ref?.onKeyDown(event) ?? false),
               onExit: () => {
+                if (onEscape)
+                  window.removeEventListener("keydown", onEscape, true);
+                onEscape = undefined;
                 unmount?.();
                 unmount = undefined;
+                list?.element.remove();
                 list?.destroy();
                 list = null;
               },

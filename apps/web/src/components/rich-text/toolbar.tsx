@@ -22,6 +22,7 @@ import {
   Tooltip,
 } from "@repo/ui";
 import type { Editor } from "@tiptap/core";
+import { isInTable, selectedRect } from "@tiptap/pm/tables";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import {
@@ -55,6 +56,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isMac } from "../../lib/platform";
 import { blockActions, keyLabel, menuHost, textStyle } from "./commands";
 
 /** Arrow keys move between a toolbar's buttons (the ones showing); Tab leaves it. */
@@ -155,9 +157,7 @@ function ToolButton({
 
 /** keys as aria-keyshortcuts writes them: Meta+Alt+2 or Control+Alt+2. */
 function keyShortcut(keys: readonly string[]) {
-  const mac = /mac|iphone|ipad/i.test(
-    typeof navigator === "undefined" ? "" : navigator.platform,
-  );
+  const mac = isMac();
   return keys
     .map(
       (key) =>
@@ -193,8 +193,24 @@ function Fold({ level, children }: { level: FoldLevel; children: ReactNode }) {
   );
 }
 
+/** Aligns every cell in the cursor's column: Markdown aligns columns, not cells. */
 const align = (editor: Editor, value: "left" | "center" | "right" | null) =>
-  editor.chain().focus().setCellAttribute("align", value).run();
+  editor
+    .chain()
+    .focus()
+    .command(({ state, tr }) => {
+      if (!isInTable(state)) return false;
+      const { map, left, right, tableStart } = selectedRect(state);
+      for (let row = 0; row < map.height; row++)
+        for (let column = left; column < right; column++) {
+          const pos = tableStart + (map.map[row * map.width + column] ?? 0);
+          const cell = tr.doc.nodeAt(pos);
+          if (cell && cell.attrs.align !== value)
+            tr.setNodeMarkup(pos, undefined, { ...cell.attrs, align: value });
+        }
+      return true;
+    })
+    .run();
 
 /** Everything the toolbar shows, read from the editor once per change. */
 function useToolbarState(editor: Editor, levels: readonly HeadingLevel[]) {
@@ -293,7 +309,8 @@ export function Toolbar({
             variant="ghost"
             size="sm"
             data-toolbar-item
-            tabIndex={-1}
+            // In Markdown it's the toolbar's only item, so its Tab stop.
+            tabIndex={markdown ? 0 : -1}
             aria-label="Markdown"
             aria-pressed={markdown}
             aria-disabled={uploading || undefined}

@@ -139,11 +139,6 @@ function loadEditor(): Promise<EditorModule> {
 
 let Editor = lazy(loadEditor);
 
-/** Starts loading the editor, say when a screen that has one opens. */
-export const preloadRichText = () => {
-  loadEditor().catch(() => undefined);
-};
-
 /**
  * The editor once it's loaded, or in its place when it can't load, with
  * Retry. The value is untouched: nothing was shown, so nothing was edited.

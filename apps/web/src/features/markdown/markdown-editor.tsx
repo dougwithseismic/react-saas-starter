@@ -24,7 +24,6 @@ import {
 import "../site/kit/site.css";
 import "../answers/answers.css";
 
-export { preloadRichText } from "../../components/rich-text";
 export type { LinkSource } from "./links";
 
 /** Images go in folderless, as the media library's own uploads do. */
@@ -41,8 +40,8 @@ function ImagePicker({ open, onOpenChange, onPick }: ImagePickerProps) {
 
 export type MarkdownEditorProps = Omit<RichTextProps, "providers"> & {
   /**
-   * Where the link box looks, in order. The site's pages and its search
-   * unless given; the glossary adds its terms here.
+   * Where the link box looks, in order: the site's pages, the glossary's
+   * terms and its search, unless given.
    */
   linkSources?: readonly LinkSource[];
   /**

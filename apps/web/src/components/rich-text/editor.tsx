@@ -52,12 +52,19 @@ import "./rich-text.css";
 
 const resetMeta = "richTextReset";
 
+/** Characters the Markdown may write with a backslash before them. */
+const escapable = /[\\`*_[\]~<>&#|=+\-.)]/g;
+
+/** Text's length as Markdown at most: each escapable character twice. */
+const escapedLength = (text: string) =>
+  text.length + (text.match(escapable)?.length ?? 0);
+
 /** A cheap upper bound on the Markdown a document makes, for the limit. */
 function estimate(doc: ProseNode) {
   let size = 0;
   doc.descendants((node, _pos, parent) => {
     if (node.isText) {
-      size += Math.ceil((node.text?.length ?? 0) * 1.1);
+      size += escapedLength(node.text ?? "");
       for (const mark of node.marks)
         size +=
           mark.type.name === "link"
@@ -66,7 +73,7 @@ function estimate(doc: ProseNode) {
     } else if (node.type.name === "image")
       size +=
         String(node.attrs.src ?? "").length +
-        String(node.attrs.alt ?? "").length +
+        escapedLength(String(node.attrs.alt ?? "")) +
         8;
     else
       size += node.isBlock ? 6 + (parent?.type.name === "listItem" ? 4 : 0) : 3;
@@ -410,6 +417,10 @@ export default function RichTextEditorChunk({
 
   function schedule() {
     dirty.current = true;
+    // The first edit after a pause passes on at once, so the screen knows
+    // straight away there's something unsaved (its leave-the-page check
+    // reads that); the rest wait for the next pause.
+    if (timer.current === undefined) flushRef.current();
     clearTimeout(timer.current);
     timer.current = setTimeout(
       () => flushRef.current(),
@@ -480,6 +491,15 @@ export default function RichTextEditorChunk({
     },
     [],
   );
+
+  // And when the page hides: the tab closing, the phone switching apps.
+  useEffect(() => {
+    const hide = () => {
+      if (document.visibilityState === "hidden") flushRef.current();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, []);
 
   const uploading = useUploading(editor);
 

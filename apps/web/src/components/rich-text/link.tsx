@@ -43,12 +43,18 @@ import { matchQuality, rankLinks } from "./rank";
 
 export type LinkState = { mode: "view" | "edit"; key: number } | null;
 
-/** Whether what was typed is meant as an address rather than a search. */
-const looksLikeAddress = (text: string) =>
-  !/\s/.test(text.trim()) &&
-  /^(\/|#|[a-z][a-z0-9+.-]*:|www\.|[^@\s]+@)|\.[a-z]{2,}(\/|$)|^\+?\d[\d ().-]{5,}$/i.test(
-    text.trim(),
-  );
+/**
+ * Whether what was typed is an address: surely ("/pricing", "mailto:…",
+ * "www.…"), perhaps ("example.com", but "Node.js" reads the same), or not.
+ */
+function addressKind(text: string): "sure" | "perhaps" | null {
+  if (/\s/.test(text)) return null;
+  if (
+    /^(\/|#|[a-z][a-z0-9+.-]*:|www\.|[^@\s]+@)|^\+?\d[\d().-]{5,}$/i.test(text)
+  )
+    return "sure";
+  return /\.[a-z]{2,}(\/|$)/i.test(text) ? "perhaps" : null;
+}
 
 /** The selection's place on screen, for the box to sit under. */
 function selectionRect(editor: Editor) {
@@ -253,12 +259,15 @@ function LinkSearch({
   const [refused, setRefused] = useState<string | null>(null);
   const search = providers?.searchLinks;
   const trimmed = query.trim();
-  const address = looksLikeAddress(trimmed) ? tidyLinkInput(trimmed) : null;
+  const kind = addressKind(trimmed);
+  const address = kind ? tidyLinkInput(trimmed) : null;
   const problem = address ? markdownLinkProblem(address) : null;
+  // Enter pressed mid-search, to act on once the results for what's typed are in.
+  const enterWaiting = useRef(false);
 
   useEffect(() => {
     setRefused(null);
-    if (!search || trimmed.length < 2 || address) {
+    if (!search || trimmed.length < 2 || kind === "sure") {
       setFound([]);
       setSearching(false);
       return;
@@ -273,22 +282,25 @@ function LinkSearch({
           setSearching(false);
         })
         .catch(() => {
-          if (!controller.signal.aborted) setSearching(false);
+          if (controller.signal.aborted) return;
+          setFound([]);
+          setSearching(false);
         });
     }, 120);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed, address, search]);
+  }, [trimmed, kind, search]);
 
-  // A typed address first; then the site's places and this text's headings,
-  // best match first (`rankLinks`).
+  // A typed address alone; else the site's places and this text's headings,
+  // best match first (`rankLinks`), then what was typed if it may be one.
   const options = useMemo(() => {
-    if (address)
-      return problem
-        ? []
-        : [{ id: "address", href: address, title: address, kind: "Link" }];
+    const typed: Option[] =
+      address && !problem
+        ? [{ id: "address", href: address, title: address, kind: "Link" }]
+        : [];
+    if (kind === "sure") return typed;
     const words = trimmed.toLowerCase().replace(/^#/, "");
     const headings = answerOutline(markdown())
       .filter((item) => !words || matchQuality(item.text, words) < 4)
@@ -309,11 +321,14 @@ function LinkSearch({
         seen.add(result.href);
         places.push({ ...result, id: result.href });
       }
-    return rankLinks(trimmed, [
-      { tier: 0, items: places },
-      { tier: 1, items: headings },
-    ]);
-  }, [address, problem, trimmed, found, markdown]);
+    return [
+      ...rankLinks(trimmed, [
+        { tier: 0, items: places },
+        { tier: 1, items: headings },
+      ]),
+      ...typed,
+    ];
+  }, [kind, address, problem, trimmed, found, markdown]);
 
   useEffect(() => {
     if (active >= options.length) setActive(0);
@@ -351,13 +366,25 @@ function LinkSearch({
       setActive((index) => (index - 1 + options.length) % options.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const option = options[active];
-      if (option) apply(option);
-      else if (trimmed) apply({ href: tidyLinkInput(trimmed), title: trimmed });
+      // The list may still be the last search's: wait for this one's.
+      if (searching) enterWaiting.current = true;
+      else choose();
     }
   };
 
-  const message = refused ?? (address ? problem : null);
+  const choose = () => {
+    const option = options[active];
+    if (option) apply(option);
+    else if (trimmed) apply({ href: tidyLinkInput(trimmed), title: trimmed });
+  };
+
+  useEffect(() => {
+    if (searching || !enterWaiting.current) return;
+    enterWaiting.current = false;
+    choose();
+  });
+
+  const message = refused ?? (kind === "sure" ? problem : null);
   return (
     <div className="grid">
       <div className="flex items-center gap-2 border-(--fr-menu-separator) border-b px-3">
@@ -379,6 +406,7 @@ function LinkSearch({
           onChange={(event) => {
             setQuery(event.target.value);
             setActive(0);
+            enterWaiting.current = false;
           }}
           onKeyDown={onKeyDown}
           className="h-11 min-w-0 flex-1 border-0 bg-transparent text-[13px] text-foreground outline-none placeholder:text-(--fr-input-placeholder) pointer-coarse:text-[16px]"
