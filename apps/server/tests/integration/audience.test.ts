@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import { audienceLimits } from "@repo/contracts";
 import { createDatabase, eq, ilike, inArray, schema } from "@repo/db";
@@ -9,6 +8,7 @@ import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAudience } from "../../src/modules/audience/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { createEmailSender } from "../../src/modules/auth/email.js";
+import { testIp } from "./client-ip.js";
 
 const browser =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
@@ -90,7 +90,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
         origin: env.APP_ORIGIN,
         "user-agent": browser,
         // Each call from its own address, so the form limit isn't shared.
-        [CLIENT_IP_HEADER]: `198.51.100.${randomInt(1, 250)}`,
+        [CLIENT_IP_HEADER]: testIp(),
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

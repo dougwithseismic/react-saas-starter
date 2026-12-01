@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import {
   type FormDetail,
@@ -17,6 +16,7 @@ import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { createForms } from "../../src/modules/forms/service.js";
+import { testIp } from "./client-ip.js";
 
 // PRD 73: forms built in the admin, published, filled in on the site and
 // worked in the inbox. Nothing here leaves the process.
@@ -69,7 +69,7 @@ test("forms are built, published, submitted with their context and worked in the
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
         "user-agent": browser,
-        [CLIENT_IP_HEADER]: `198.51.100.${randomInt(1, 250)}`,
+        [CLIENT_IP_HEADER]: testIp(),
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

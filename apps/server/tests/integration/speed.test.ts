@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import {
   type ExperimentSpeed,
@@ -16,6 +15,7 @@ import { windowDays } from "../../src/modules/analytics/metrics.js";
 import { createSpeed } from "../../src/modules/analytics/speed.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { createExperiments } from "../../src/modules/experiments/service.js";
+import { testIp } from "./client-ip.js";
 
 const desktop =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
@@ -54,7 +54,7 @@ test("speed samples become p75 per page and per variant", {
   const pageId = `page-${suffix}`;
   const users: string[] = [];
   let experimentId = "";
-  const ip = () => `198.51.100.${randomInt(1, 250)}`;
+  const ip = () => testIp();
 
   async function vitals(
     body: unknown,

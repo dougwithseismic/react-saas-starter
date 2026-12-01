@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import type { AnalyticsContent, FirstTouch } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
@@ -10,6 +9,7 @@ import { createAnalytics } from "../../src/modules/analytics/analytics.js";
 import { createAttribution } from "../../src/modules/analytics/attribution.js";
 import { createEventStore } from "../../src/modules/analytics/store.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { testIp } from "./client-ip.js";
 
 const browser =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
@@ -55,7 +55,7 @@ test("first touch follows a visitor to its account and organisation, and the con
     "content-type": "application/json",
     origin: env.APP_ORIGIN,
     "user-agent": browser,
-    [CLIENT_IP_HEADER]: `203.0.113.${randomInt(1, 250)}`,
+    [CLIENT_IP_HEADER]: testIp(),
     ...(cookie ? { cookie } : {}),
   });
 

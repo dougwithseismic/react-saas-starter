@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import type { AnalyticsConversion, AnalyticsOverview } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
@@ -9,6 +8,7 @@ import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAnalytics } from "../../src/modules/analytics/analytics.js";
 import { createEventStore } from "../../src/modules/analytics/store.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { testIp } from "./client-ip.js";
 
 const browser =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
@@ -43,7 +43,7 @@ test("analytics stores events first-party and measures sessions, bounces and con
   const path = (name: string) => `/t-${suffix}/${name}`;
   const users: string[] = [];
   const visitors: string[] = [];
-  const ip = () => `203.0.113.${randomInt(1, 250)}`;
+  const ip = () => testIp();
 
   async function events(
     body: unknown,

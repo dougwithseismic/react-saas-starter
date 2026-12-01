@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { testIp } from "./client-ip.js";
 
 const browser =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -41,7 +41,7 @@ test("with opt-in, the server hands out no visitor id until the visitor says yes
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
         "user-agent": browser,
-        [CLIENT_IP_HEADER]: `203.0.113.${randomInt(1, 250)}`,
+        [CLIENT_IP_HEADER]: testIp(),
         ...(options.cookie ? { cookie: options.cookie } : {}),
         ...(options.country ? { "cf-ipcountry": options.country } : {}),
       },

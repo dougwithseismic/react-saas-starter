@@ -4,6 +4,7 @@ import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { testIp } from "./client-ip.js";
 
 // Site search (PRD 80, part F), against a database.
 test("site search finds published pages, and leaves out the ones it should", {
@@ -36,7 +37,7 @@ test("site search finds published pages, and leaves out the ones it should", {
       headers: {
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
-        "x-forwarded-for": `203.0.113.${Math.floor(Math.random() * 200)}`,
+        "x-forwarded-for": testIp(),
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

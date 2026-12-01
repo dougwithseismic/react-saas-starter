@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
@@ -24,6 +23,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createDestinations } from "../../src/modules/forms/destinations.js";
 import { createWebhooks } from "../../src/modules/webhooks/service.js";
+import { testIp } from "./client-ip.js";
 
 // PRD 74: each answer goes to the form's destinations (email, Slack, an
 // auto-reply, the newsletter) and webhooks, once, and the inbox says where
@@ -151,7 +151,7 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
         "user-agent": browser,
-        [CLIENT_IP_HEADER]: `198.51.100.${randomInt(1, 250)}`,
+        [CLIENT_IP_HEADER]: testIp(),
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
