@@ -95,8 +95,9 @@ CMS collections.
   value), shown as a store funnel in Admin → Analytics.
 - Agent tools: list and read products, draft a product or a description (as a draft for a
   person to publish, like page edits), and an orders summary. No agent can refund or publish.
-- Demo: the demo organisation gets a small sample store (a dozen products, three categories,
-  a few orders) through the demo script, removable with `--remove`.
+- Demo: the sample catalogue itself is PRD 98 (the template's sample products, led by the Fit
+  for Business guide). Part C adds a few demo orders on those products through the demo script,
+  removable with `--remove`.
 
 ## Acceptance criteria
 
