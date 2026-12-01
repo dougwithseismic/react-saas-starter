@@ -1,6 +1,6 @@
 ---
 title: Hooks and guards
-summary: The buyer's own code in apps/server/src/app runs on 18 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day), guards can refuse a sign-up or a new organisation, and Admin → Developers shows every run.
+summary: The buyer's own code in apps/server/src/app runs on 20 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day), guards can refuse a sign-up or a new organisation, and Admin → Developers shows every run.
 area: Platform
 order: 41
 ---
@@ -27,7 +27,7 @@ Admins and viewers open Admin → Developers (`/admin/developers`, in the Settin
 - **Hooks**: each event with hooks, its label, name and "sent when"; each hook's time limit, its
   last run and its failures in the last 7 days (a link to the failed runs). Admins get **Send a
   test event** per event. With no hooks, the card shows the example to copy,
-  `pnpm hooks:fire`, and a link to `/docs/hooks`. "The 18 events you can hook" lists the whole
+  `pnpm hooks:fire`, and a link to `/docs/hooks`. "The 20 events you can hook" lists the whole
   catalogue, marking the ones webhooks offer too.
 - **Runs**: the latest 50, filtered by event and status in the address
   (`?event=user.signed_up&status=failed`). A run (`?run=<id>`) opens in a dialog with every
@@ -62,6 +62,8 @@ same `data` for the same event.
 | `subscription.started`, `.changed`, `.cancelled` | billing's `planChanged` listener: from Free to paid, paid to paid (plan or seats), paid to Free |
 | `payment.first` | billing's `invoicePaid`, keyed `payment.first:<orgId>` so it's once per organisation |
 | `invoice.paid`, `payment.failed` | billing's `invoicePaid` and `invoicePaymentFailed` |
+| `order.paid` | the store's order writer (`storeOrderHooks`' `onPaid`), keyed `order.paid:<orderId>` |
+| `order.refunded` | the order writer's `onRefunded`, each time a paid order's refund or lost dispute changes (a refund Stripe sent before the payment shows in `order.paid`'s status instead) |
 | `form.submitted` | `forms.onSubmitted`, keyed `form.submitted:<submissionId>` |
 | `enquiry.received`, `affiliate.approved`, `experiment.finished` | the modules' `onEnquiry`, `onApproved`, `onFinished` |
 | `page.published` | `createPages`' `onPublished`, inside the publish transaction |
@@ -78,7 +80,8 @@ no hooks is still saved, for part B's replay. A keyed event is inserted with
 - `raise` (straight after the change commits) never throws: a failure is logged.
 - `within(tx, …)` raises inside the caller's transaction in a savepoint, so the event is saved
   only if the change is, and a failed insert can't fail the change. Billing's listeners use it
-  inside the Stripe webhook's transaction (and kick the worker with `afterCommit`); pages'
+  inside the Stripe webhook's transaction (and kick the worker with `afterCommit`), and so do the
+  store's `order.*` events, from the order writer in the same transaction; pages'
   `page.published` uses it inside the publish (and kicks a second later).
 
 Billing events come only from Stripe's webhook handling. The listeners read and insert into the
@@ -225,5 +228,7 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
   organisation guard, the Stripe `invoice.paid` fixture giving `payment.first` once, a rollback
   running no hook, two workers on one database running each hook once, and the daily prune
   keeping the first-payment markers.
+- `tests/integration/store-checkout.test.ts`: a paid order raises `order.paid` once however often
+  Stripe replays it, and each refund that changes the amount raises one `order.refunded`.
 - `apps/web/tests/e2e/developers.spec.ts`: the page on desktop and mobile with the API stubbed,
   including a viewer's view.

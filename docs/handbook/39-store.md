@@ -436,7 +436,9 @@ variant had less stock left than the order took (an earlier session that couldn'
 say), it logs a warning and marks the order `oversold`. Any refund Stripe sent before the
 payment is applied then, so an order paid after a full refund ends refunded. After the
 commit it records `store.purchased` and emails the confirmation through Loops
-(`LOOPS_ORDER_TEMPLATE_ID`; without it the email is logged and skipped).
+(`LOOPS_ORDER_TEMPLATE_ID`; without it the email is logged and skipped). Inside the same
+transaction it raises the `order.paid` hook event (`onPaid`), and a changed refund raises
+`order.refunded` (`onRefunded`); see [Hooks](41-hooks.md).
 `checkout.session.expired` and `async_payment_failed` let the hold go; a failed bank debit
 also puts its items back in the buyer's cart, if the cart's still there. `charge.refunded` and
 a lost dispute record the amount refunded in `store_payment_refunds` whatever the order's

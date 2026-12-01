@@ -1,6 +1,6 @@
 ---
 title: "Hooks: run your code when things happen"
-summary: Register your own typed functions for sign-ups, payments, form answers and 15 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers. Guards can turn away a sign-up or a new organisation.
+summary: Register your own typed functions for sign-ups, payments, form answers and 17 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers. Guards can turn away a sign-up or a new organisation.
 section: Operate
 updated: 2026-12-01
 ---
@@ -61,6 +61,8 @@ The payload is the event's, and the second argument has what most hooks need:
 | `payment.first` | An organisation's first paid invoice above zero, once per organisation |
 | `invoice.paid` | Stripe reports an invoice paid |
 | `payment.failed` | Stripe reports a failed payment for an invoice |
+| `order.paid` | Stripe confirms a store checkout's payment, once per order, including one that settles days later |
+| `order.refunded` | Stripe reports a refund or a lost chargeback on a paid store order, each time the amount changes |
 | `form.submitted` | Someone sends one of your forms and it isn't spam, or you restore an answer the spam filter caught |
 | `enquiry.received` | The contact form sends an enquiry |
 | `affiliate.approved` | An admin approves an affiliate application |
@@ -70,7 +72,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | `lesson.completed` | Someone finishes a lesson for the first time |
 | `course.completed` | Someone finishes the last lesson of a course for the first time |
 
-Payment and subscription events come only from Stripe's webhook, never from the browser. Six of these events can also go to a webhook; see [Webhooks and alerts](/docs/webhooks-and-alerts). **Admin → Developers** lists every event with a sample payload, and so does `pnpm hooks:fire --list`.
+Payment, subscription and order events come only from Stripe's webhook, never from the browser. Six of these events can also go to a webhook; see [Webhooks and alerts](/docs/webhooks-and-alerts). **Admin → Developers** lists every event with a sample payload, and so does `pnpm hooks:fire --list`.
 
 ## When a hook fails
 

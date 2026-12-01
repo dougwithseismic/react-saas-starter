@@ -77,8 +77,10 @@ import {
   coursePayload,
   type FinishedExperiment,
   firstPaymentKey,
+  type PaidOrder,
   payloads,
   type ReceivedEnquiry,
+  type RefundedOrder,
   type SignedUpUser,
   type SubmittedForm,
 } from "./payloads.js";
@@ -1012,6 +1014,37 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         );
         return (await insert(savepoint, "page.published", payload)).runs;
       }),
+    /** The store's order writer, inside Stripe's webhook transaction. */
+    orderPaid: (tx: Runner, paid: PaidOrder, context: BillingHookContext) =>
+      within(
+        tx,
+        "order.paid",
+        async (savepoint) =>
+          (
+            await insert(savepoint, "order.paid", payloads.orderPaid(paid), {
+              key: `order.paid:${paid.order.id}`,
+            })
+          ).runs,
+        context,
+      ),
+    orderRefunded: (
+      tx: Runner,
+      refunded: RefundedOrder,
+      context: BillingHookContext,
+    ) =>
+      within(
+        tx,
+        "order.refunded",
+        async (savepoint) =>
+          (
+            await insert(
+              savepoint,
+              "order.refunded",
+              payloads.orderRefunded(refunded),
+            )
+          ).runs,
+        context,
+      ),
     /** Courses' analytics moments, with the course and person read. */
     async courseMoment(
       moment: CourseMoment,

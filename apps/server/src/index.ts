@@ -167,6 +167,8 @@ const billing = createBilling(db, env, {
       emailReady: emailConfigured(env, "order"),
       experiments,
       logger,
+      onPaid: appEvents.orderPaid,
+      onRefunded: appEvents.orderRefunded,
     }),
   ),
 });

@@ -181,7 +181,7 @@ Each PR ships:
 
 Where things live:
 
-- **Contracts**: `packages/contracts/src/app-events.ts` (the catalogue of 18 events with schemas,
+- **Contracts**: `packages/contracts/src/app-events.ts` (the catalogue of 20 events with schemas,
   "sent when" and samples, `hookLimits`, `guardInfo`, the Developers DTOs). `webhooks.ts` now
   builds `webhookEvents` from it (`webhookEventIds`), byte-identical to before; audit actions
   `hook.retried` and `hook.test_sent` in `audit.ts`; `customEventProperties` in `analytics.ts`.
@@ -192,8 +192,8 @@ Where things live:
   `modules/hooks/` (`define.ts`, `service.ts`, `run.ts`, `payloads.ts` shared with webhooks,
   `testing.ts`, `routes.ts`); `hooks-fire.ts` (`pnpm hooks:fire`); the agent tools in
   `modules/agent-tools/hook-tools.ts`. One-line hook-in points in `auth/auth.ts`,
-  `organizations/plugin.ts`, `app.ts`, `index.ts`, `pages/service.ts` (`onPublished`) and
-  `courses/service.ts` (`onMoment`); billing events through `appEvents.hooks` in
+  `organizations/plugin.ts`, `app.ts`, `index.ts`, `pages/service.ts` (`onPublished`),
+  `courses/service.ts` (`onMoment`) and `store/orders.ts` (`onPaid`, `onRefunded`); billing events through `appEvents.hooks` in
   `combineHooks`.
 - **Web**: `apps/web/src/features/admin/developers.tsx` (Admin → Developers), nav, route and
   queries.
@@ -233,5 +233,9 @@ Decisions made while building:
   take them.
 - The worker runs up to 10 hooks at once, each independently, and shutdown drains them within
   the existing 10-second limit.
+- `order.paid` and `order.refunded` are in part A: PRD 93 part B went live while this was being
+  built. The store's order writer raises them inside Stripe's webhook transaction, `order.paid`
+  once per order and `order.refunded` each time what came back changes. They aren't webhook
+  events.
 - The daily prune keeps only the `payment.first:` keyed events forever; keyed `form.submitted`
   events go with the rest after 30 days.

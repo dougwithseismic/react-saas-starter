@@ -395,7 +395,7 @@ const details: Detail[] = [
         "An event is saved in the same transaction as the change that raised it, so a sign-up that fails or a payment that rolls back never runs a hook. Each run gets the event's id to make it safe to repeat.",
       ],
       checks: [
-        "18 events, from sign-ups to finished courses",
+        "20 events, from sign-ups to finished courses",
         "Retries for about a day, then Retry now",
         "Guards before sign-up and new organisations",
         "Every run with its error and payload",

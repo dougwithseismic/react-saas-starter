@@ -181,6 +181,18 @@ export type OrderWriterDeps = {
   emailReady?: boolean;
   experiments?: Pick<Experiments, "creditOrder" | "refundOrder">;
   logger?: Pick<Logger, "info" | "warn">;
+  /** The app's `order.paid` event (PRD 105), inside this transaction. */
+  onPaid?: (
+    tx: BillingTransaction,
+    paid: { order: PublicOrder; name: string | null; userId: string | null },
+    context: BillingHookContext,
+  ) => Promise<void>;
+  /** The app's `order.refunded` event, each time what came back changes. */
+  onRefunded?: (
+    tx: BillingTransaction,
+    refunded: { order: OrderRow; reason: "refund" | "chargeback" },
+    context: BillingHookContext,
+  ) => Promise<void>;
 };
 
 /** Stripe's address on a session, as an order keeps it. */
@@ -503,6 +515,11 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       await refundTests(tx, now, ledger);
     }
     const shown = publicOrder(now, items, settings.pricesIncludeTax);
+    await deps.onPaid?.(
+      tx,
+      { order: shown, name: now.name, userId: now.userId },
+      context,
+    );
     context.afterCommit(() => {
       void deps.events?.enqueue([
         {
@@ -677,7 +694,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       },
     ],
     storeRefunded: [
-      async (event: StoreChargeRefunded, tx) => {
+      async (event: StoreChargeRefunded, tx, context) => {
         // Kept by payment intent first, whatever the order's state: Stripe
         // may send this before the payment, and won't send it again.
         // Refunds are Stripe's running total; a lost chargeback is the
@@ -716,7 +733,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         // Not paid yet: paying applies it.
         if (!ledger || !order || !orderPaid(order.status as OrderStatus))
           return;
-        const { changed } = await applyRefunds(tx, order, ledger);
+        const { order: now, changed } = await applyRefunds(tx, order, ledger);
         if (!changed) return;
         await deps.experiments?.refundOrder(tx, order.id, {
           eventId: event.eventId,
@@ -727,6 +744,11 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           fullyRefunded: event.fullyRefunded,
           refundedAt: event.refundedAt,
         });
+        await deps.onRefunded?.(
+          tx,
+          { order: now, reason: event.reason },
+          context,
+        );
       },
     ],
   };

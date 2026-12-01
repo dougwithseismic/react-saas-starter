@@ -683,7 +683,7 @@ export const featureCatalogue: CatalogueFeature[] = [
     page: "/features/hooks",
     pages: [],
     points: [
-      "Typed functions for 18 events, registered in one file you own.",
+      "Typed functions for 20 events, registered in one file you own.",
       "Run after the change is saved, with retries for about a day.",
       "Guards that can turn away a sign-up or a new organisation.",
       "Every run in the admin, with its error, payload and Retry now.",

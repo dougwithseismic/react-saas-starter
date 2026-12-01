@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { planIdSchema } from "./billing.js";
 import { enrolmentSources } from "./courses.js";
+import { orderStatuses, publicOrderSchema } from "./store-checkout.js";
 
 /**
  * The app's events (PRD 105): every lifecycle moment the starter raises,
@@ -52,6 +53,44 @@ const samplePerson = {
   id: "usr_3j9x2",
   email: "ada@example.com",
   name: "Ada Lovelace",
+};
+const sampleOrder = {
+  id: "ord_7k2m9",
+  number: 1042,
+  status: "paid" as const,
+  currency: "usd",
+  items: [
+    {
+      title: "Field notebook",
+      variantTitle: "Dot grid",
+      image: null,
+      slug: null,
+      kind: "physical" as const,
+      unitPrice: 1800,
+      quantity: 2,
+      total: 3600,
+    },
+  ],
+  subtotal: 3600,
+  shipping: 500,
+  discount: 0,
+  tax: 0,
+  total: 4100,
+  pricesIncludeTax: true,
+  email: "ada@example.com",
+  shippingAddress: {
+    name: "Ada Lovelace",
+    line1: "12 St James's Square",
+    line2: "",
+    city: "London",
+    state: "",
+    postalCode: "SW1Y 4JH",
+    country: "GB",
+  },
+  shippingRate: "Standard",
+  promotionCodes: [],
+  paidAt: "2026-12-01T10:00:00.000Z",
+  createdAt: "2026-12-01T09:58:00.000Z",
 };
 const sampleCourse = {
   id: "crs_launch",
@@ -249,6 +288,65 @@ export const appEvents = {
     sample: {
       organization: sampleOrganization,
       invoice: { id: "in_1QxY3b", amountDue: 4900, currency: "usd" },
+    },
+  }),
+  "order.paid": appEvent({
+    label: "A store order was paid",
+    description:
+      "Someone paid for an order in your store, with what they bought and where it ships.",
+    sentWhen:
+      "Stripe confirms a store checkout's payment, once per order, including one that settles days later.",
+    schema: z.object({
+      order: publicOrderSchema,
+      customer: z.object({
+        userId: z.string().nullable(),
+        name: z.string().nullable(),
+      }),
+    }),
+    sample: {
+      order: sampleOrder,
+      customer: { userId: samplePerson.id, name: samplePerson.name },
+    },
+  }),
+  "order.refunded": appEvent({
+    label: "A store order was refunded",
+    description:
+      "Money came back from a store order: a refund, in part or in full, or a lost chargeback.",
+    sentWhen:
+      "Stripe reports a refund or a lost chargeback on a paid store order, each time the amount changes.",
+    schema: z.object({
+      order: z.object({
+        id: z.string(),
+        number: z.number().int(),
+        status: z.enum(orderStatuses),
+        email: z.string().nullable(),
+        currency: z.string(),
+        total: z.number().int(),
+      }),
+      refund: z.object({
+        reason: z.enum(["refund", "chargeback"]),
+        amountRefunded: z.number().int(),
+        amountDisputed: z.number().int(),
+        fullyRefunded: z.boolean(),
+        refundedAt: z.string().nullable(),
+      }),
+    }),
+    sample: {
+      order: {
+        id: sampleOrder.id,
+        number: sampleOrder.number,
+        status: "refunded",
+        email: sampleOrder.email,
+        currency: sampleOrder.currency,
+        total: sampleOrder.total,
+      },
+      refund: {
+        reason: "refund",
+        amountRefunded: 4100,
+        amountDisputed: 0,
+        fullyRefunded: true,
+        refundedAt: "2026-12-03T14:20:00.000Z",
+      },
     },
   }),
   "form.submitted": appEvent({

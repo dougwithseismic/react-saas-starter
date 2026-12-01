@@ -5,9 +5,9 @@
 ### Run your own code when things happen: hooks and guards (PRD 105, part A) · New
 - Write a typed function, register it for an event in `apps/server/src/app/index.ts`, and it runs
   every time that thing happens: a sign-up, a verified email, a new organisation or member, a
-  subscription starting, changing or ending, a first payment, a paid or failed invoice, a form
-  answer, an enquiry, an approved affiliate, a finished test, a published page, or a course
-  started, a lesson finished or a course completed. 18 events, each with a typed payload.
+  subscription starting, changing or ending, a first payment, a paid or failed invoice, a store
+  order paid or refunded, a form answer, an enquiry, an approved affiliate, a finished test, a published page, or a course
+  started, a lesson finished or a course completed. 20 events, each with a typed payload.
 - Hooks run after the change is saved, in the background, so a slow or failing hook never holds
   up a sign-up or a checkout, and a change that rolls back runs nothing. A hook that throws is
   retried for about a day on the same schedule as webhooks. With more than one server, each hook

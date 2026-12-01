@@ -5,7 +5,12 @@
  * buyer's hooks and other people's Zaps read them. Schemas and samples are
  * in packages/contracts/src/app-events.ts.
  */
-import type { AppEventName, AppEventPayload } from "@repo/contracts";
+import type {
+  AppEventName,
+  AppEventPayload,
+  OrderStatus,
+  PublicOrder,
+} from "@repo/contracts";
 import type {
   InvoicePaid,
   InvoicePaymentFailed,
@@ -13,6 +18,25 @@ import type {
 } from "../billing/hooks.js";
 
 /** The people and records each event carries, as documented. */
+export type PaidOrder = {
+  order: PublicOrder;
+  name: string | null;
+  userId: string | null;
+};
+export type RefundedOrder = {
+  order: {
+    id: string;
+    number: number;
+    status: string;
+    email: string | null;
+    currency: string;
+    total: number;
+    amountRefunded: number;
+    amountDisputed: number;
+    refundedAt: Date | null;
+  };
+  reason: "refund" | "chargeback";
+};
 export type SignedUpUser = {
   id: string;
   email: string;
@@ -198,6 +222,36 @@ export const payloads = {
       id: failed.invoiceId,
       amountDue: failed.amountDue,
       currency: failed.currency,
+    },
+  }),
+
+  orderPaid: ({
+    order,
+    name,
+    userId,
+  }: PaidOrder): AppEventPayload<"order.paid"> => ({
+    order,
+    customer: { userId, name },
+  }),
+
+  orderRefunded: ({
+    order,
+    reason,
+  }: RefundedOrder): AppEventPayload<"order.refunded"> => ({
+    order: {
+      id: order.id,
+      number: order.number,
+      status: order.status as OrderStatus,
+      email: order.email,
+      currency: order.currency,
+      total: order.total,
+    },
+    refund: {
+      reason,
+      amountRefunded: order.amountRefunded,
+      amountDisputed: order.amountDisputed,
+      fullyRefunded: order.status === "refunded",
+      refundedAt: order.refundedAt?.toISOString() ?? null,
     },
   }),
 
