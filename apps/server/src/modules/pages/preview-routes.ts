@@ -1,6 +1,8 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type LinkTerm,
   type MediaManifest,
+  type PageContent,
   type PagePreview,
   pagePreviewLinkCreatedSchema,
   pagePreviewLinkCreateSchema,
@@ -50,12 +52,15 @@ export function previewRoutes(
   {
     media,
     seal,
+    terms,
   }: {
     // The library assets the draft shows (PRD 75), for srcset and alt text.
     media?: (site: SitePage) => Promise<MediaManifest>;
     // Members-only content (PRD 94): the draft as a visitor without access
     // sees it, unless an admin picks a Viewing as.
     seal?: (c: Context<AppEnv>, preview: PagePreview) => Promise<PagePreview>;
+    // The glossary terms the draft mentions or links (PRD 96).
+    terms?: (content: PageContent) => Promise<LinkTerm[]>;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -95,17 +100,21 @@ export function previewRoutes(
       async (c) => {
         const opened = await links.open(c.req.valid("param").token);
         const preview = seal ? await seal(c, opened) : opened;
-        const assets = media
-          ? await media({
-              page: preview.page,
-              header: preview.header,
-              footer: preview.footer,
-            })
-          : {};
+        const [assets, mentioned] = await Promise.all([
+          media
+            ? media({
+                page: preview.page,
+                header: preview.header,
+                footer: preview.footer,
+              })
+            : {},
+          terms ? terms(preview.page.content) : undefined,
+        ]);
         return c.json(
           {
             ...preview,
             ...(Object.keys(assets).length ? { media: assets } : {}),
+            ...(mentioned?.length ? { terms: mentioned } : {}),
           },
           200,
         );

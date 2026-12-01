@@ -35,6 +35,7 @@ import { post } from "../../lib/api";
 import { PagePasswordInput } from "../admin/page-folders";
 import { SaveTemplateDialog } from "../admin/page-templates";
 import { adminKey, pageOptions } from "../admin/queries";
+import { PageTermLinks } from "../glossary/page-setting";
 import { MediaPicker } from "../media/picker";
 import { noteDraft, trackSettingsSave } from "./autosave";
 
@@ -258,6 +259,8 @@ export function PageSharing({ page }: { page: Page }) {
           Changes go live when you publish.
         </p>
       </div>
+      {/* Glossary term links in the page's text (PRD 96) */}
+      <PageTermLinks />
       <div className="pl-2.5">
         <Feedback error={update.error?.message} />
       </div>

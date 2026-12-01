@@ -2,7 +2,7 @@
 title: The admin panel
 summary: What each Admin screen does, who can open it, and the passkey step-up, audit log and read-only viewer role that keep admin changes safe.
 section: Operate
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 The admin panel at `/admin` is where you run the business: users, organisations, subscriptions, pages, answers, analytics, the audience, experiments, affiliates and agent tools, in one place. Only accounts whose role is `admin` or `viewer` can open it. The server checks the role on every request; hiding the panel in the web app is not what protects it.
@@ -17,8 +17,9 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Setup | What's switched on and what's left (basics, payments, email, sign-in, site and agents), with the next step for each |
 | Pages | Create, edit, publish and delete site pages, in folders, several at once; duplicate a page; password-protect a folder; save pages as templates and start new ones from them; share a draft with a preview link; schedule a publish or unpublish; install the site template |
 | Overlays | Make modals, drawers and banners, copy the link that opens each, unpublish or delete them; see [Overlays](/docs/overlays) |
-| Answers | Write and publish answers; manage authors and topics |
 | Experiments | The test dashboard, new tests and results |
+| Answers | Write and publish answers; manage authors and topics |
+| Glossary | Write and publish terms, see where each is linked from, and what visitors searched for but didn't find; see [The glossary](/docs/the-glossary) |
 | Analytics | Traffic, bounces, events and the content report |
 | Audience | Subscribers, enquiries and downloads |
 | Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |
@@ -32,7 +33,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Audit | Every admin change, newest first |
 | Docs | Your team's internal notes on the codebase |
 
-The sidebar groups the screens under Site, Growth, Customers and Settings. Click a group's heading to fold it away; your browser remembers, and a folded group still shows the screen you're on. ⌥1 to ⌥9 switch to the first nine screens, in sidebar order. Search, page and the selected row live in the address, so you can share a link to exactly what you're looking at. The menu at the top left also switches the theme.
+The sidebar groups the screens under Site, SEO, Growth, Customers and Settings. Click a group's heading to fold it away; your browser remembers, and a folded group still shows the screen you're on. ⌥1 to ⌥9 switch to the first nine screens, in sidebar order. Search, page and the selected row live in the address, so you can share a link to exactly what you're looking at. The menu at the top left also switches the theme.
 
 The full-window page editor and variant editor open from Pages and Experiments. See [Edit pages in place](/docs/edit-pages-in-place) and [A/B and bandit tests](/docs/ab-and-bandit-tests).
 

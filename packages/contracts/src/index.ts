@@ -68,6 +68,7 @@ export * from "./form-destinations.js";
 export * from "./form-layout.js";
 export * from "./form-screens.js";
 export * from "./forms.js";
+export * from "./glossary.js";
 export * from "./handbook.js";
 export * from "./languages.js";
 export * from "./layout.js";

@@ -4,6 +4,7 @@ import {
   formIdsIn,
   homeSlug,
   importRedirectSchema,
+  type LinkTerm,
   type MediaManifest,
   pageBulkResultSchema,
   pageBulkSchema,
@@ -85,6 +86,7 @@ export function pageRoutes(
     siteGate,
     store,
     viewer,
+    terms,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
@@ -114,6 +116,9 @@ export function pageRoutes(
     // Who's looking, for members-only content (PRD 94). Without it, every
     // visitor is seen as signed out.
     viewer?: (c: Context<AppEnv>) => Promise<AccessViewer>;
+    // The glossary terms a page in the site's own language mentions or
+    // links (PRD 96), for its term links and their cards.
+    terms?: (site: SitePage) => Promise<LinkTerm[]>;
   },
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -204,7 +209,12 @@ export function pageRoutes(
           const page = shop
             ? { ...shown, store: shop.store, path: shop.path }
             : shown;
-          const assets = media ? await media(page) : {};
+          const [assets, mentioned] = await Promise.all([
+            media ? media(page) : {},
+            // A translation links no terms yet: the terms are in the
+            // site's own language.
+            terms && !at.language && !page.locked ? terms(page) : undefined,
+          ]);
           // Members-only content (PRD 94): a signed-in visitor's answer is
           // theirs alone; a signed-out one's is the locked page everyone
           // gets, checked again each time so it isn't kept past a sign-in.
@@ -226,6 +236,7 @@ export function pageRoutes(
               ...page,
               ...(info ? { site: info } : {}),
               ...(Object.keys(assets).length ? { media: assets } : {}),
+              ...(mentioned?.length ? { terms: mentioned } : {}),
             },
             200,
           );

@@ -47,11 +47,14 @@ import {
   Smartphone,
   Trash2,
 } from "lucide-react";
-import { type MouseEvent, useMemo, useState } from "react";
+import { type MouseEvent, useCallback, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
+import { TermLinkSettings } from "../../glossary/admin/term-links";
+import { GlossaryLinkButton } from "../../glossary/link-term";
+import { GlossaryTerms } from "../../glossary/links";
 import { AnswerView } from "../answer-view";
 import { type AnswerDraft, filledSources, useAnswerDraft } from "./draft";
 import { AnswerStatus, SnippetPreview, TopicPicker, WordCount } from "./fields";
@@ -104,6 +107,8 @@ export function previewPage(
       sources: filledSources(draft.sources).filter((source) =>
         /^https?:\/\/\S+$/i.test(source.url.trim()),
       ),
+      termLinks: draft.termLinks,
+      termLinkSkips: draft.termLinkSkips,
     },
     related: [],
   };
@@ -123,7 +128,7 @@ function withRevision(draft: AnswerDraft, answer: AdminAnswer): AnswerDraft {
   };
 }
 
-function Sources({
+export function Sources({
   sources,
   update,
 }: {
@@ -209,6 +214,7 @@ function Fields({
 }) {
   const outline = answerOutline(draft.body);
   const step = draft.nextStep;
+  const body = useRef<HTMLTextAreaElement>(null);
   return (
     <div className="grid gap-0 px-2.5 pb-10">
       <PanelSection title="Question">
@@ -253,7 +259,16 @@ function Fields({
           </div>
         </div>
       </PanelSection>
-      <PanelSection title="Body">
+      <PanelSection
+        title="Body"
+        action={
+          <GlossaryLinkButton
+            box={body}
+            value={draft.body}
+            onChange={(text) => update({ body: text })}
+          />
+        }
+      >
         <Field
           className="pl-1.25"
           label="The full answer"
@@ -264,6 +279,7 @@ function Fields({
           }
         >
           <Textarea
+            ref={body}
             rows={18}
             value={draft.body}
             maxLength={answerLimits.body}
@@ -279,6 +295,14 @@ function Fields({
           update={(sources) => update({ sources })}
         />
       </PanelSection>
+      <TermLinkSettings
+        what="answer"
+        on={draft.termLinks}
+        skips={draft.termLinkSkips}
+        update={(termLinks, termLinkSkips) =>
+          update({ termLinks, termLinkSkips })
+        }
+      />
       <PanelSection title="Filing">
         <div className="grid gap-4 pl-1.25">
           <Field label="Author">
@@ -443,6 +467,16 @@ function Editor({
     },
   });
   const issues = publishIssues(draft);
+  // "Don't link this term here", from a term's card in the preview.
+  const skipTerm = useCallback(
+    (termId: string) =>
+      update({
+        termLinkSkips: draft.termLinkSkips.includes(termId)
+          ? draft.termLinkSkips
+          : [...draft.termLinkSkips, termId],
+      }),
+    [update, draft.termLinkSkips],
+  );
   const showRevision = previewing && answer.revision !== null;
   const page = useMemo(
     () =>
@@ -657,7 +691,9 @@ function Editor({
                 className="site @container/page mx-auto bg-white shadow-sm"
                 style={{ maxWidth: width === "phone" ? 390 : 1280 }}
               >
-                <AnswerView page={page} preview />
+                <GlossaryTerms terms="all">
+                  <AnswerView page={page} preview onSkipTerm={skipTerm} />
+                </GlossaryTerms>
               </div>
             </div>
           </section>

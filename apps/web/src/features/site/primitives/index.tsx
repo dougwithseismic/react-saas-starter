@@ -24,6 +24,7 @@ import {
 } from "@repo/contracts";
 import { Check } from "lucide-react";
 import type { CSSProperties, ElementType, ReactNode } from "react";
+import { TermPlanProvider } from "../../glossary/page-plan";
 import {
   EText,
   RollLabel,
@@ -173,7 +174,10 @@ export const Page: UserComponent<{
         overlay,
       })}
     >
-      {children}
+      {/* Glossary term links in the page's own text (PRD 96). */}
+      <TermPlanProvider active={!part && !screen && !overlay}>
+        {children}
+      </TermPlanProvider>
       {empty && (
         <EmptyHint>
           {screen

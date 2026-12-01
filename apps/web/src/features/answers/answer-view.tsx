@@ -8,6 +8,7 @@
  */
 import { type AnswerPage, answerOutline } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
+import { useMarkdownTermLinks } from "../glossary/links";
 import { formatDay, updatedLater } from "./format";
 import { AnswerMarkdown } from "./markdown";
 import { OnThisPage } from "./outline";
@@ -25,12 +26,15 @@ export function AnswerView({
   page,
   preview = false,
   language = null,
+  onSkipTerm,
 }: {
   page: AnswerPage;
   /** In the editor: no motion, links don't leave the editor */
   preview?: boolean;
   /** A translation's language (PRD 60): related answers link to theirs. */
   language?: string | null;
+  /** In the editor: a term's card offers "Don't link this term here". */
+  onSkipTerm?: (termId: string) => void;
 }) {
   const { answer, related } = page;
   const outline = answerOutline(answer.body);
@@ -38,6 +42,13 @@ export function AnswerView({
   const author = answer.author;
   const updated = updatedLater(answer.publishedAt, answer.updatedAt);
   const aside = outline.length > 1;
+  // Glossary terms it mentions link to their definitions (PRD 96), unless
+  // the answer turns them off.
+  const termLinks = useMarkdownTermLinks({
+    auto: answer.termLinks,
+    skip: answer.termLinkSkips,
+    onSkip: onSkipTerm,
+  });
   return (
     <article>
       <AnswersHero
@@ -104,7 +115,7 @@ export function AnswerView({
             )}
             {answer.body.trim() && (
               <div className="answers-body-wrap">
-                <AnswerMarkdown body={answer.body} />
+                <AnswerMarkdown body={answer.body} termLinks={termLinks} />
               </div>
             )}
             {answer.sources.length > 0 && (

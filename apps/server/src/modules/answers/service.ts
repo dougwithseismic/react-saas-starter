@@ -339,6 +339,8 @@ export function createAnswers(
       agentDraftedAt: row.agentDraftedAt ? iso(row.agentDraftedAt) : null,
       revision: row.agentRevision ?? null,
       staleDays: staleDays(row),
+      termLinks: row.termLinks,
+      termLinkSkips: row.termLinkSkips,
     };
   }
 
@@ -604,6 +606,8 @@ export function createAnswers(
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
           sources: row.sources,
+          termLinks: row.termLinks,
+          termLinkSkips: row.termLinkSkips,
         },
         related,
         language: language ?? site.defaultLanguage,

@@ -24,11 +24,18 @@ import {
   siteTemplate,
   starterPageContent,
   storePageSlugs,
+  type TermPlanNode,
   templateContent,
 } from "@repo/contracts";
 import react from "@vitejs/plugin-react";
 import { createServer, type ViteDevServer } from "vite";
 import type { RenderResult } from "../../src/entry-server";
+import {
+  answerWithTerm,
+  glossaryIndex,
+  glossaryTermPage,
+  mentionedIn,
+} from "./glossary-fixtures";
 
 type Render = (input: {
   url: string;
@@ -241,6 +248,7 @@ function lockedPage(slug: keyof typeof lockedPages, open = false): PublicPage {
 }
 
 const parts = new Set(["site-header", "site-footer"]);
+const answered = answerWithTerm("conversion rate");
 function published(slug: string, member = false): PublicPage | null {
   if (slug === "embeds") return embedsPage();
   if (slug === "states") return statesPage();
@@ -392,12 +400,20 @@ function answer(path: string, held = false, member = false): Response {
     if (!page)
       return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
     const locked = lockedPages[page.slug as keyof typeof lockedPages];
+    // The glossary terms its text mentions (PRD 96); none while it's locked.
+    const terms =
+      locked && !member
+        ? []
+        : mentionedIn({
+            pages: [page.content as Record<string, TermPlanNode>],
+          });
     const body: SitePage = {
       page,
       header: published("site-header"),
       footer: published("site-footer"),
       experiments: [],
       personalised: held,
+      ...(terms.length ? { terms } : {}),
       ...(locked && member ? { paywalled: true, signedIn: true } : {}),
       ...(locked && !member
         ? { paywalled: true, signedIn: false, paywalls: [locked.paywall] }
@@ -406,6 +422,15 @@ function answer(path: string, held = false, member = false): Response {
     return Response.json(body);
   }
   if (url.pathname === "/api/changelog") return Response.json(changelog);
+  // The glossary (PRD 96). Pages come with the terms they mention, so
+  // nothing here serves the whole glossary.
+  if (url.pathname === "/api/glossary") return Response.json(glossaryIndex);
+  if (url.pathname.startsWith("/api/glossary/")) {
+    const term = glossaryTermPage(url.pathname.split("/").pop() ?? "");
+    if (term) return Response.json(term);
+  }
+  if (url.pathname === `/api/answers/${answered.slug}`)
+    return Response.json(answered.body);
   if (url.pathname === "/api/site/personalise")
     return Response.json({ ruleId: null, content: null });
   if (url.pathname === "/api/auth/get-session")
@@ -603,6 +628,18 @@ for (const address of ["/members", "/members-only"])
     await expectHydrated(page, address, baseURL as string, { member: true });
     await expect(page.getByText("The members' part")).toBeVisible();
     await expect(page.locator(".site-locked")).toHaveCount(0);
+  });
+// The glossary's pages, and an answer whose mentions link to terms: the
+// server and the browser link the same mentions.
+for (const [address, links] of [
+  ["/glossary", false],
+  ["/glossary/churn-rate", true],
+  [`/answers/${answered.slug}`, true],
+] as const)
+  test(`${address} hydrates the server's HTML`, async ({ page, baseURL }) => {
+    await expectHydrated(page, address, baseURL as string);
+    if (links)
+      await expect(page.locator("main a.term-link").first()).toBeVisible();
   });
 
 // Preferences only the browser knows (a theme, the changelog already read)

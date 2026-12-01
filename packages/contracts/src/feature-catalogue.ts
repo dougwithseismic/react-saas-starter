@@ -406,6 +406,23 @@ export const featureCatalogue: CatalogueFeature[] = [
     icon: "help",
   },
   {
+    key: "glossary",
+    name: "Glossary",
+    pitch:
+      "Define the words you use, and link every mention to its definition.",
+    group: "grow",
+    docs: "the-glossary",
+    clip: "glossary",
+    pages: [],
+    points: [
+      "An A–Z glossary with search, and a page for every term.",
+      "Mentions across answers, docs and pages link to their term.",
+      "A definition card on hover, tap or keyboard focus.",
+      "Terms an agent drafts, and the ones visitors searched for.",
+    ],
+    icon: "glossary",
+  },
+  {
     key: "comparisons",
     name: "Comparisons and case studies",
     pitch:

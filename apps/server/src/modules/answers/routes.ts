@@ -16,6 +16,8 @@ import {
   authorInputSchema,
   authorPageSchema,
   authorUpdateSchema,
+  isTranslation,
+  type LinkTerm,
   topicInputSchema,
   topicPageSchema,
   topicUpdateSchema,
@@ -62,7 +64,17 @@ function slugOr404(slug: string, what: string) {
   return parsed.data;
 }
 
-export function answerRoutes(auth: Auth, answers: Answers) {
+export function answerRoutes(
+  auth: Auth,
+  answers: Answers,
+  {
+    terms,
+  }: {
+    // The glossary terms an answer's explanation mentions or links (PRD 96),
+    // for its term links and their cards.
+    terms?: (markdown: string) => Promise<LinkTerm[]>;
+  } = {},
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -113,12 +125,19 @@ export function answerRoutes(auth: Auth, answers: Answers) {
           },
         }),
         async (c) => {
+          const language = c.req.valid("query").language ?? null;
           const page = await answers.answer(
             slugOr404(c.req.valid("param").slug, "answer"),
-            { language: c.req.valid("query").language ?? null },
+            { language },
           );
+          // A translation links no terms yet: they're in the site's language.
+          const mentioned =
+            terms && !isTranslation(page) ? await terms(page.answer.body) : [];
           cached(c);
-          return c.json(page, 200);
+          return c.json(
+            mentioned.length ? { ...page, terms: mentioned } : page,
+            200,
+          );
         },
       )
       .openapi(

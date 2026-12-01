@@ -45,6 +45,7 @@ import {
   previewFromSearch,
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
+import { GlossaryTerms } from "../glossary/links";
 import { useSiteCode } from "./code";
 import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
@@ -269,60 +270,63 @@ export default function SiteView(): ReactNode {
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
+  // The glossary terms the page mentions (PRD 96); none on a translation.
   const site = (
-    <PagePaywallsContext.Provider value={paywalls}>
-      <MediaContext.Provider value={media}>
-        <ExperimentContext.Provider value={variants}>
-          <PreviewMarks.Provider value={admin ? previewMarks : null}>
-            {data.header && (
-              <SiteContext.Provider
-                value={{ nav, part: true, languages, language }}
-              >
-                <Content
-                  key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
-                  content={data.header.content}
-                />
-              </SiteContext.Provider>
-            )}
-            <SiteContext.Provider
-              value={{
-                nav,
-                part: false,
-                languages,
-                language,
-                siteStatus: data.siteStatus,
-                store: data.store,
-              }}
-            >
-              <main id="main-content">
-                {data.locked ? (
-                  <PasswordGate path={pathname} page={data.page} />
-                ) : (
+    <GlossaryTerms terms={data.terms}>
+      <PagePaywallsContext.Provider value={paywalls}>
+        <MediaContext.Provider value={media}>
+          <ExperimentContext.Provider value={variants}>
+            <PreviewMarks.Provider value={admin ? previewMarks : null}>
+              {data.header && (
+                <SiteContext.Provider
+                  value={{ nav, part: true, languages, language }}
+                >
                   <Content
-                    key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
-                    content={withoutSitePartBlocks(
-                      pageVariant?.content ??
-                        audience?.content ??
-                        data.page.content,
-                    )}
+                    key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
+                    content={data.header.content}
                   />
-                )}
-              </main>
-            </SiteContext.Provider>
-            {data.footer && (
+                </SiteContext.Provider>
+              )}
               <SiteContext.Provider
-                value={{ nav, part: true, languages, language }}
+                value={{
+                  nav,
+                  part: false,
+                  languages,
+                  language,
+                  siteStatus: data.siteStatus,
+                  store: data.store,
+                }}
               >
-                <Content
-                  key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
-                  content={data.footer.content}
-                />
+                <main id="main-content">
+                  {data.locked ? (
+                    <PasswordGate path={pathname} page={data.page} />
+                  ) : (
+                    <Content
+                      key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
+                      content={withoutSitePartBlocks(
+                        pageVariant?.content ??
+                          audience?.content ??
+                          data.page.content,
+                      )}
+                    />
+                  )}
+                </main>
               </SiteContext.Provider>
-            )}
-          </PreviewMarks.Provider>
-        </ExperimentContext.Provider>
-      </MediaContext.Provider>
-    </PagePaywallsContext.Provider>
+              {data.footer && (
+                <SiteContext.Provider
+                  value={{ nav, part: true, languages, language }}
+                >
+                  <Content
+                    key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
+                    content={data.footer.content}
+                  />
+                </SiteContext.Provider>
+              )}
+            </PreviewMarks.Provider>
+          </ExperimentContext.Provider>
+        </MediaContext.Provider>
+      </PagePaywallsContext.Provider>
+    </GlossaryTerms>
   );
   // A variant preview shows the page as that variant's visitors see it;
   // the editing tools would edit the page itself, not the variant. A

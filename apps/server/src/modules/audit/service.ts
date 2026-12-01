@@ -73,6 +73,7 @@ export function createAudit(
     answers,
     authors,
     topics,
+    glossaryTerms,
   } = schema;
 
   async function snapshot(
@@ -181,6 +182,23 @@ export function createAudit(
           .from(topics)
           .where(eq(topics.id, id));
         return row ? { label: row.name, state: {} } : null;
+      }
+      // The glossary (PRD 96): the term's address, as an answer's is.
+      case "glossary_term": {
+        const [row] = await db
+          .select({
+            slug: glossaryTerms.slug,
+            name: glossaryTerms.name,
+            status: glossaryTerms.status,
+          })
+          .from(glossaryTerms)
+          .where(eq(glossaryTerms.id, id));
+        return row
+          ? {
+              label: `/glossary/${row.slug}`,
+              state: { name: row.name, status: row.status },
+            }
+          : null;
       }
       case "agent_tool":
         return { label: id, state: {} };

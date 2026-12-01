@@ -1642,6 +1642,36 @@ export function createPages(
       };
     },
     /**
+     * The other trees a published page can show a visitor in place of its
+     * own: its running tests' variants and its audiences' content, as
+     * everyone sees them (Locked blocks cut out). The glossary reads their
+     * terms (PRD 96), so a variant's mentions link too.
+     */
+    async alternateContents(slug: string, experiments: readonly string[]) {
+      const [variants, rules] = await Promise.all([
+        experiments.length
+          ? db
+              .select({ content: schema.experimentVariants.content })
+              .from(schema.experimentVariants)
+              .where(
+                inArray(schema.experimentVariants.experimentId, [
+                  ...experiments,
+                ]),
+              )
+          : [],
+        db
+          .select({ content: schema.pageRules.content })
+          .from(schema.pageRules)
+          .innerJoin(pages, eq(pages.id, schema.pageRules.pageId))
+          .where(eq(pages.slug, slug)),
+      ]);
+      return sealTrees(
+        everyoneViewer,
+        null,
+        [...variants, ...rules].map((row) => row.content as PageContent | null),
+      ).contents.filter((content): content is PageContent => Boolean(content));
+    },
+    /**
      * The page slug and language at a public address (`/fr/pricing` is the
      * French pricing page, PRD 54), or null when it can't be a page's.
      */

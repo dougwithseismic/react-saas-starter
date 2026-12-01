@@ -212,4 +212,115 @@ PRD 95 part A. Its migration number is set at rebase, after PRD 93 part A's 0067
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A
+
+Built on `autopilot/96a-glossary`. Migration `0069_glossary` (drizzle-kit, regenerated after
+PRDs 93A and 94A took 0067 and 0068): `glossary_terms`, `glossary_names`,
+`glossary_term_topics`, `glossary_related_terms`, `glossary_related_answers` and
+`glossary_redirects`, an index on every foreign key they're read by and on
+`glossary_terms.status`, plus `term_links` and `term_link_skips` on `answers`. Template point 28.
+
+**What was built**
+
+- Contracts (`glossary.ts`): limits, the public and admin DTOs, `definitionLength` (15 to 45
+  words), `glossaryPublishIssues`, `termClash` and `termClashMessage`, `searchGlossary` (shared
+  by the server's `?q=` and the index's search as you type), the JSON-LD builders
+  (DefinedTermSet, DefinedTerm, BreadcrumbList, FAQPage), `glossaryText` for the llms files, and
+  the linker: `termMatcher` (a word trie), `linkTerms` for text, `parseMarkdown` and
+  `linkTermsInMarkdown` for Markdown, `pageTermPlan` for a Craft page in reading order and
+  `termsMentioned` for what a page needs. The template's 20 terms live in
+  `site-template/glossary.ts`, checked against the handbook.
+- Server (`modules/glossary`): public reads (`/api/glossary-links`, `/api/glossary`,
+  `/api/glossary/{slug}`, drafts 404, old addresses 301), admin routes behind `requireAdmin`
+  with an audit rule for every write, unique names through `glossary_names` in the same
+  transaction (a clash is a 409 naming the owner), `baseUpdatedAt` conflicts, slug redirects,
+  results (views, link clicks, the pages linking to a term) and "Missing" from the
+  `glossary_searched` events that found nothing. `glossarySource` feeds the sitemap,
+  `llms.txt`, `llms-full.txt`, share cards and site search. Agent tools:
+  `list_glossary_terms`, `get_glossary_term`, `draft_glossary_term` (drafts and revisions only,
+  through the link guard) and `find_missing_terms`. The template install, `site-reset.ts` and
+  the site patch (template point 28) add the terms in one transaction without overwriting
+  anything that exists; the template's Resources menu and footer link to `/glossary`. Public
+  responses (site pages, previews, answers, docs, term pages) carry the `terms` they mention.
+- Web: `/glossary` (hero search kept in `?q=`, `noindex` while searching, topic chips, an A–Z
+  bar that greys out empty letters, terms under their letters) and `/glossary/<slug>` (the term
+  as the only `h1` with its aliases, the definition box, the explanation with its outline,
+  related terms and answers, sources, author, next step, previous and next). Both render on
+  the server with their head tags and JSON-LD. Term links with the definition card in answers,
+  term explanations, public docs, and site pages' Text blocks and Article blocks; the card opens
+  on hover, focus and tap (a second tap follows), closes with Esc or a tap elsewhere, and
+  stays in the viewport. The off switches: a term's Link automatically, a page's Link glossary
+  terms (Search and sharing), an answer's Link terms, and "Don't link this term here" from the
+  editors' previews. The Glossary block, Link to glossary term in every Markdown box, and
+  "A glossary term" as a link kind. Admin → Glossary in a new SEO sidebar group with Answers:
+  the list with its filters and inspector (results, linked from), the two-pane editor
+  (autosaving drafts, Update or ⌘S live, word count, search result preview, phone preview,
+  relations, sources, next step, agent revisions) and Missing.
+- Docs: `docs/handbook/39-glossary.md`, `docs/public/54-the-glossary.md`, the admin panel
+  pages for the SEO group, the Answers page for its new columns, the feature catalogue entry,
+  a demo recipe, and the CHANGELOG.
+- Tests: server unit tests for the linker (longest match, first mention, skip zones, case,
+  aliases, the page cap, the page plan) and integration tests for roles, clashes, redirects,
+  SEO sources, agent tools, the site patch and audit; web unit tests for Markdown linking and
+  the block; `e2e/glossary.spec.ts` on both projects (index, term page, not found, the card on
+  hover, keyboard and tap, the editor's word count, clash and publish); and the hydration spec
+  now serves the glossary, so every template page renders term links, plus `/glossary`, a term
+  and an answer with links.
+
+**Decisions**
+
+- The linker is pure and shared. Each public response carries only the terms its content
+  mentions (`termsMentioned`, proven to link exactly as the whole glossary would), so the
+  server's HTML and the first client render link the same mentions without shipping every
+  term. Editors read every published term from `/api/glossary-links`. Pages are linked only
+  where they're given terms (`GlossaryTerms`), so a surface someone forgets links nothing
+  rather than loading the glossary.
+- The matcher is a word trie built once per set of published terms and cached on the server:
+  one pass over a page's words, about 2.5 ms for 60,000 characters at 1,000 terms with 10
+  aliases each, with a unit test that fails above 10 ms. Building it takes about 15 ms.
+- Names match a plural `s` or `es` on their last word, so aliases never list plurals; a name in
+  capitals matches only in capitals; `.` and `@` between letters join a word.
+- Markdown is linked on its syntax tree (mdast) by the same walk on the server, in the renderer
+  and in the page plan.
+- A site page's links are planned once for the whole page (`pageTermPlan`), not per block, so
+  "first mention" and the cap of ten hold across blocks. The page's switches ride on the Craft
+  ROOT node's props and publish with the page.
+- Names are unique in the database (`glossary_names`' primary key on `termKey`), not only in
+  application code. A mention inside the page's own term's name stays unlinked rather than
+  falling back to a shorter term inside it.
+- Terms share Answers' topics and authors rather than having their own.
+- The index loads the whole glossary once and filters in the page with `searchGlossary`, the
+  server's own rules, so search is instant and the server's `?q=` agrees with it.
+
+**After review**
+
+- The linker was rewritten as a word trie with a server cache and a speed guard; pages carry
+  only their own terms; translations link nothing; plural and capitals rules replaced the
+  plural aliases; Markdown links on mdast with one shared helper.
+- Missing lists only searches at least three visitors made, in safe characters up to 60, with
+  emails and phone numbers dropped; agent tool output labels them as visitors' input and the
+  copyable prompt quotes one as data. `glossary_searched` fires only after typing, written as
+  `termKey` compares names.
+- `/glossary` is reserved: the slug check explains it, the site patch lists published pages
+  there as hidden, and Admin → Pages tells the owner to rename or delete such a page.
+- The template install is one transaction that fails on a name taken meanwhile; the site patch
+  adds the glossary only where the template is or is being added (`--skip glossary` leaves it
+  out), and next steps pointing at missing pages fall back to the default.
+- Clashes carry `NAME_TAKEN` or `SLUG_TAKEN`, so the editor tells them from a newer save. The
+  editor shows a query error when any of its reads fails; the Glossary block draws nothing
+  while loading or failed; the card sits by the wrapped line the pointer is on; the site
+  editor's plan follows node data changes, 300 ms after the last.
+- Rough edges fixed: a search lists matches best first in one list; the term preview shows
+  related answers' short answers and "Not published yet" on a draft; "Latest" is by publish
+  date; focus moves to the short definition after Create and write; the editor's field is
+  "Name", not a second "Term".
+
+**Known gaps**
+
+- Overlays, the answers library's chrome and other parts outside a page's own content get no
+  term links; a written link to a term there is a plain link without the card.
+- A member who sees a locked block inside a test variant or audience content gets no link for a
+  term mentioned only there (locked content isn't scanned for everyone's response).
+- Translations link no terms until part B translates the glossary.
+- Answers and the glossary each keep their own agent revision code; a shared revision helper
+  was left out of this part.

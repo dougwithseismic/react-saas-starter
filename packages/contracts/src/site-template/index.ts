@@ -12,6 +12,7 @@ export {
   featureClip,
   featureSections,
 } from "./features.js";
+export { templateGlossary } from "./glossary.js";
 export { homeHeroBadges, homeProps, migratedHeroBadges } from "./home.js";
 export {
   type ArticlePreset,

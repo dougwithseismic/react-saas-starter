@@ -3,6 +3,7 @@ import { countWords, markdownText } from "./answers.js";
 import { docVideosIn } from "./doc-video.js";
 import { handbookHeadingSchema, handbookSlugSchema } from "./handbook.js";
 import { languageTag } from "./languages.js";
+import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
 import { pageAlternateSchema } from "./pages.js";
 import { absoluteUrl, breadcrumbs, videoStructuredData } from "./seo.js";
@@ -69,6 +70,9 @@ export const docPageSchema = z.object({
   // The library videos the doc plays (PRD 89), with their posters, by id.
   // Its `::video` lines name them as src="media:<id>" by then.
   media: mediaManifestSchema.optional(),
+  // The glossary terms it mentions or links (PRD 96), for its term links
+  // and their cards. None on a translation.
+  terms: z.array(linkTermSchema).optional(),
 });
 export type DocPage = z.infer<typeof docPageSchema>;
 

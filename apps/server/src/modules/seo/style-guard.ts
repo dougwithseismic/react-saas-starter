@@ -28,6 +28,10 @@ export const siteRouteModules = [
   "src/features/docs/doc-page.tsx",
   "src/features/docs/not-found.tsx",
   "src/features/audience/landing.tsx",
+  // The glossary (PRD 96)
+  "src/features/glossary/index-page.tsx",
+  "src/features/glossary/term-page.tsx",
+  "src/features/glossary/not-found.tsx",
 ];
 
 /** Every stylesheet the chunks load, statically or on demand, from these. */

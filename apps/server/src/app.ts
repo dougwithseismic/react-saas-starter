@@ -73,6 +73,9 @@ import {
   signFileLinks,
 } from "./modules/forms/files.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
+import { glossarySource } from "./modules/glossary/seo.js";
+import { createGlossary } from "./modules/glossary/service.js";
+import { glossaryLinkSources } from "./modules/glossary/sources.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
@@ -308,7 +311,15 @@ export function createApp(
   const answers = createAnswers(db, {
     languages: () => siteSettings.current(),
   });
-  const redirects = publishedRedirects([pages, answers]);
+  // The glossary (PRD 96). A term's results read the pages and docs that
+  // link to it.
+  const glossary = createGlossary(db, {
+    sources: glossaryLinkSources({
+      pages: () => published(),
+      docs: () => publicDocs,
+    }),
+  });
+  const redirects = publishedRedirects([pages, answers, glossary]);
   const site = siteInfo(published, siteSettings);
   // Coming soon and maintenance mode (PRD 92): a change of status shows on
   // the next request, rendered or not.
@@ -406,6 +417,7 @@ export function createApp(
     pagesSource(published),
     toolsSource(),
     answersSource(answers),
+    glossarySource(glossary),
     docsSource(publicDocs),
     ...storeSources(store),
   ];
@@ -441,6 +453,7 @@ export function createApp(
       site,
       redirects,
       answers,
+      glossary,
       audience,
       attribution,
       alerts,
@@ -466,7 +479,12 @@ export function createApp(
     logger,
   });
   app.route("/api", changelogRoutes(changelog));
-  app.route("/api", publicDocsRoutes(publicDocs));
+  app.route(
+    "/api",
+    publicDocsRoutes(publicDocs, {
+      terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
+    }),
+  );
   app.route(
     "/",
     changelogFeedRoutes(changelog, {

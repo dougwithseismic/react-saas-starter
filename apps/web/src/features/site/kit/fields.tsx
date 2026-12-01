@@ -12,6 +12,8 @@ import {
   formScreenActionOf,
   formScreenActions,
   formScreenActionsFor,
+  glossarySlugOf,
+  glossaryTermPath,
   hasPlanTokens,
   imageAccept,
   isSafeUrl,
@@ -62,6 +64,7 @@ import {
 import { CodeCount } from "../../../components/code-count";
 import { overlaysOptions } from "../../admin/queries";
 import { FormPlace } from "../../editor/form-place";
+import { GlossaryLinkButton, TermSelect } from "../../glossary/link-term";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
 import { useUploads } from "../../media/use-uploads";
@@ -131,6 +134,8 @@ export type Field = (
   | { type: "icon"; key: string; label: string }
   /** A form from Admin → Forms, by id. */
   | { type: "form"; key: string; label: string }
+  /** A published glossary term, by its address (PRD 96). */
+  | { type: "term"; key: string; label: string }
   /**
    * A Video block's source (PRD 89): `url` (a link, parsed with `parse`)
    * with its `poster`, or `src` (a library video) and `clip`. Key "" is the
@@ -390,7 +395,20 @@ function MarkdownField({ path, label }: { path: string; label: string }) {
   };
   const id = markdownFieldId(node, path);
   return (
-    <PanelSection title={label}>
+    <PanelSection
+      title={label}
+      action={
+        // The glossary (PRD 96): the selected words link to a term.
+        <GlossaryLinkButton
+          box={box}
+          value={draft}
+          onChange={(text) => {
+            setDraft(text);
+            commit(text);
+          }}
+        />
+      }
+    >
       <FormField
         className="pl-1.25"
         label="Markdown"
@@ -473,7 +491,7 @@ function CodeField({
   );
 }
 
-type LinkKind = "address" | "overlay" | "close" | "form";
+type LinkKind = "address" | "overlay" | "close" | "form" | "term";
 const linkKindOf = (href: string): LinkKind =>
   formScreenActionOf(href)
     ? "form"
@@ -481,7 +499,9 @@ const linkKindOf = (href: string): LinkKind =>
       ? "close"
       : overlayNameFromHref(href)
         ? "overlay"
-        : "address";
+        : glossarySlugOf(href)
+          ? "term"
+          : "address";
 
 /**
  * Where a link goes: an address, an overlay it opens (PRD 79, part C),
@@ -526,6 +546,8 @@ function HrefField({ path, label }: { path: string; label: string }) {
             // An overlay's link or #close gives way to an empty address.
             else if (to === "address" && linkKindOf(href) !== "address")
               setValue("", 0);
+            else if (to === "term" && linkKindOf(href) !== "term")
+              setValue("", 0);
           }}
         >
           <SelectTrigger aria-label={`${label}: kind`}>
@@ -533,6 +555,7 @@ function HrefField({ path, label }: { path: string; label: string }) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="address">An address</SelectItem>
+            <SelectItem value="term">A glossary term</SelectItem>
             <SelectItem value="overlay">Open an overlay</SelectItem>
             {(inOverlay || kind === "close") && (
               <SelectItem value="close">Close the overlay</SelectItem>
@@ -608,6 +631,15 @@ function HrefField({ path, label }: { path: string; label: string }) {
             </a>
           </div>
         </>
+      )}
+      {kind === "term" && (
+        <PropertyRow label="Term">
+          <TermSelect
+            label="Glossary term"
+            value={glossarySlugOf(href) ?? undefined}
+            onChange={(slug) => setValue(glossaryTermPath(slug), 0)}
+          />
+        </PropertyRow>
       )}
       {kind === "close" && (
         <p className="pl-2.5 text-[11px] text-muted-foreground">
@@ -793,6 +825,20 @@ function FormPickerField({ path, label }: { path: string; label: string }) {
       value={value}
       onChange={(next) => setValue(next, 0)}
     />
+  );
+}
+
+/** A glossary term, by its address (PRD 96). */
+function TermPickerField({ path, label }: { path: string; label: string }) {
+  const [value, setValue] = usePath<string | undefined>(path);
+  return (
+    <PropertyRow label={label}>
+      <TermSelect
+        label={label}
+        value={value}
+        onChange={(next) => setValue(next, 0)}
+      />
+    </PropertyRow>
   );
 }
 
@@ -1125,6 +1171,10 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
           case "form":
             return (
               <FormPickerField key={path} path={path} label={field.label} />
+            );
+          case "term":
+            return (
+              <TermPickerField key={path} path={path} label={field.label} />
             );
           case "video": {
             const at = (key: string) => (path ? `${path}.${key}` : key);

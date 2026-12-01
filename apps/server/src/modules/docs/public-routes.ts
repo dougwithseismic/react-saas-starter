@@ -9,6 +9,8 @@ import {
   docsSearchSchema,
   handbookSlugSchema,
   hreflangLinks,
+  isTranslation,
+  type LinkTerm,
   localisedDocPath,
   withoutDocVideos,
 } from "@repo/contracts";
@@ -25,7 +27,16 @@ const tags = ["Docs"];
 const cached = (c: Context) => c.header("Cache-Control", "public, max-age=300");
 
 /** The public docs (PRD 40): no sign-in, the same for everyone. */
-export function publicDocsRoutes(docs: PublicDocs) {
+export function publicDocsRoutes(
+  docs: PublicDocs,
+  {
+    terms,
+  }: {
+    // The glossary terms a doc mentions or links (PRD 96), for its term
+    // links and their cards.
+    terms?: (markdown: string) => Promise<LinkTerm[]>;
+  } = {},
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -99,8 +110,14 @@ export function publicDocsRoutes(docs: PublicDocs) {
         });
         if (!page)
           throw new HTTPException(404, { message: "No doc with that slug" });
+        // A translation links no terms yet: they're in the site's language.
+        const mentioned =
+          terms && !isTranslation(page) ? await terms(page.doc.markdown) : [];
         cached(c);
-        return c.json(page, 200);
+        return c.json(
+          mentioned.length ? { ...page, terms: mentioned } : page,
+          200,
+        );
       },
     );
 }

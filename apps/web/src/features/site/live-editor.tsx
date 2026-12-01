@@ -70,6 +70,7 @@ import { BreakpointContext } from "../editor/layout-panel";
 import { OverlayContext, RenderNode } from "../editor/overlay";
 import { resolver } from "../editor/panels";
 import { StyleStateProvider } from "../editor/style-state";
+import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
 import { SiteContext } from "./kit/editable";
 import { primitives, upgradeContent } from "./primitives";
@@ -442,14 +443,22 @@ function EditableRegion({
   const changes = useRef<Changes | null>(null);
   return (
     <SiteContext.Provider value={{ nav, part: region.part, live: true, store }}>
-      <Editor
-        resolver={resolver}
-        onRender={RenderNode}
-        indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
-        onNodesChange={(query) => changes.current?.(() => query.serialize())}
-      >
-        <RegionInner region={region} page={page} changes={changes} {...rest} />
-      </Editor>
+      {/* Any edit may mention any term. */}
+      <GlossaryTerms terms="all">
+        <Editor
+          resolver={resolver}
+          onRender={RenderNode}
+          indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
+          onNodesChange={(query) => changes.current?.(() => query.serialize())}
+        >
+          <RegionInner
+            region={region}
+            page={page}
+            changes={changes}
+            {...rest}
+          />
+        </Editor>
+      </GlossaryTerms>
     </SiteContext.Provider>
   );
 }

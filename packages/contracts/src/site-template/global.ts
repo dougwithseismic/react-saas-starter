@@ -187,6 +187,12 @@ export const navProps = {
           icon: "help",
           href: sitemap.answers,
         },
+        {
+          label: "Glossary",
+          text: "The terms on this site, defined in plain English.",
+          icon: "glossary",
+          href: sitemap.glossary,
+        },
       ],
       feature: {
         tag: "From the blog",
@@ -284,6 +290,7 @@ export const footerProps = {
       links: [
         { label: "Docs", href: sitemap.docs },
         { label: "Answers", href: sitemap.answers },
+        { label: "Glossary", href: sitemap.glossary },
         { label: "Alternatives", href: sitemap.compare.alternatives },
         { label: "Blog", href: sitemap.blog },
         { label: "Changelog", href: sitemap.changelog },

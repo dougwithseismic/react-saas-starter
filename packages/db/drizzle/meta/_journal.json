@@ -484,6 +484,13 @@
       "when": 1796131536360,
       "tag": "0068_page-access",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796136636676,
+      "tag": "0069_glossary",
+      "breakpoints": true
     }
   ]
 }

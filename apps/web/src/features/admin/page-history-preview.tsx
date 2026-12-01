@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
 import { SiteContext } from "../site/kit/editable";
 import { prefersReducedMotion } from "../site/kit/motion";
@@ -133,15 +134,17 @@ function Pane({
           >
             <PaneBoundary key={side.key}>
               <SiteContext.Provider value={{ nav: "light", part }}>
-                <Editor
-                  resolver={resolver}
-                  onRender={MarkNode}
-                  // Laid out as the canvas: motion off, every block connected
-                  // to its element, so changes can be marked.
-                  enabled
-                >
-                  <Frame data={data} />
-                </Editor>
+                <GlossaryTerms terms="all">
+                  <Editor
+                    resolver={resolver}
+                    onRender={MarkNode}
+                    // Laid out as the canvas: motion off, every block connected
+                    // to its element, so changes can be marked.
+                    enabled
+                  >
+                    <Frame data={data} />
+                  </Editor>
+                </GlossaryTerms>
               </SiteContext.Provider>
             </PaneBoundary>
           </div>

@@ -2,6 +2,31 @@
 
 ## 2026-12-01
 
+### Define your terms, and every mention links to the definition (PRD 96) · New
+- `/glossary` lists your terms A to Z with a letter bar, search as you type (other names match,
+  so "MRR" finds Monthly recurring revenue) and topic chips. Each term has its own page with a
+  short definition first, the full explanation, related terms and answers, sources, the author
+  and the next and previous terms. Both are rendered on the server with structured data, and
+  terms are in the sitemap, the llms files and site search.
+- The first mention of each term in your answers, docs, other terms and site pages' text links
+  to its page, plurals included ("conversion rates"), at most ten a page, never in headings,
+  buttons, links or code. Hover, tap or tab to a link to see the definition in a card. Pages
+  load only the terms they mention, so a long glossary doesn't slow them down. Pages in your
+  other languages don't link terms yet.
+- Turn links off for a term, an answer or a page, or choose "Don't link this term here" on one
+  link in the editor. "Link to glossary term" links any words by hand, and the Glossary block
+  shows a few terms, or all of them, on a page.
+- Admin → Glossary, in a new SEO group in the sidebar with Answers, has the two-pane editor
+  answers have, with a word count for the short definition, and refuses a name or other name
+  another term already has, saying which. Each term shows its views, link clicks and the pages
+  that link to it. "Missing" lists what at least three visitors searched for and didn't find
+  (never emails or phone numbers), and agents can draft terms and find phrases your site uses
+  that have none.
+- The site template comes with 20 terms; existing sites get them without changes to their own.
+  The glossary now answers at /glossary and every address under it: if you had a page there,
+  Admin → Pages marks it so you can rename or delete it.
+- Try it: open /glossary, search for "mrr", then hover a dotted link on an answer.
+
 ### Members-only pages, folders and sections, with a paywall that sells your plans (PRD 94, part A) · New
 - Make any page or folder members-only from its menu in Admin → Pages: everyone signed in, any
   paid plan, the plans you pick, or a plan feature. It applies at once, no publish needed. Choose

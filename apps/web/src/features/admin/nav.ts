@@ -1,6 +1,7 @@
 import type { AdminOverview } from "@repo/contracts";
 import {
   Bell,
+  BookA,
   BookOpen,
   Bot,
   Building2,
@@ -60,6 +61,18 @@ export const adminGroups = [
       { to: "/admin/forms", label: "Forms", icon: ClipboardList, count: null },
       // Store (PRD 93)
       { to: "/admin/store", label: "Store", icon: ShoppingBag, count: null },
+      {
+        to: "/admin/experiments",
+        label: "Experiments",
+        icon: FlaskConical,
+        count: null,
+      },
+    ],
+  },
+  // What the site publishes for search and assistants.
+  {
+    label: "SEO",
+    sections: [
       // Answers library (PRD 34)
       {
         to: "/admin/answers",
@@ -67,12 +80,8 @@ export const adminGroups = [
         icon: MessageCircleQuestion,
         count: null,
       },
-      {
-        to: "/admin/experiments",
-        label: "Experiments",
-        icon: FlaskConical,
-        count: null,
-      },
+      // The glossary (PRD 96)
+      { to: "/admin/glossary", label: "Glossary", icon: BookA, count: null },
     ],
   },
   {

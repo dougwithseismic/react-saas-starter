@@ -140,6 +140,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_paywalls",
     "list_locked_pages",
     "set_page_access",
+    "list_glossary_terms",
+    "get_glossary_term",
+    "draft_glossary_term",
+    "find_missing_terms",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -152,6 +156,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_answer",
     "draft_article",
     "draft_form",
+    "draft_glossary_term",
     "import_page",
     "propose_page_edit",
     "propose_section_test",

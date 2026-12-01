@@ -22,6 +22,7 @@ import {
   referrerHost,
 } from "../experiments/runtime";
 import { formIdsIn, publicFormOptions } from "../forms/api";
+import { glossaryIndexOptions } from "../glossary/queries";
 import { visitorQuery } from "../site-status/queries";
 import { prefetchStore } from "../store/queries";
 
@@ -163,6 +164,12 @@ export async function loadSite(
     ),
     hasBlock(content, "ChangelogFeed")
       ? queryClient.ensureQueryData(changelogOptions).catch(() => undefined)
+      : undefined,
+    // A Glossary block lists the glossary's terms (PRD 96).
+    hasBlock(content, "Glossary")
+      ? queryClient
+          .ensureQueryData(glossaryIndexOptions({}))
+          .catch(() => undefined)
       : undefined,
   ]);
   return data;
