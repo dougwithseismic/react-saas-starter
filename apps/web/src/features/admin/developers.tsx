@@ -564,9 +564,12 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
         hookRunDetailSchema,
         undefined,
       ),
-    onSuccess: (detail) => {
-      // The answer is the run as it now stands; the lists catch up.
-      queryClient.setQueryData(hookRunOptions(runId).queryKey, detail);
+    onSuccess: async (detail) => {
+      // The answer is the run as it now stands (a read already on its way
+      // would bring the run as it was); the lists catch up.
+      const { queryKey } = hookRunOptions(runId);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, detail);
       void refresh();
       toast.success("Running it again");
     },

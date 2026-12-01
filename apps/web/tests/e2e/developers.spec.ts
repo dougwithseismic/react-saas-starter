@@ -253,9 +253,12 @@ test("an admin opens a failed run, reads why and retries it", async ({
 
   // Send a test event: it runs once, marked as a test.
   await event.getByRole("button", { name: "Send a test event" }).click();
-  expect(sent).toEqual([{ event: "user.signed_up" }]);
+  await expect.poll(() => sent).toEqual([{ event: "user.signed_up" }]);
   await expect(page).toHaveURL(/run=hkr_test/);
+  // The address changes first; Escape once the run has opened.
+  await expect(page.getByRole("dialog")).toContainText("Test");
   await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/run=/);
   await expect(
     page.getByRole("list", { name: "Runs" }).getByText("Test"),
   ).toBeVisible();
