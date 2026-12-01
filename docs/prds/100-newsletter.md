@@ -278,3 +278,30 @@ of the site is measured.
   `NEWSLETTER_PROVIDER=ses`), the sending domain's DNS records as Admin → Newsletter → Sending
   lists them, the Resend webhook at `/api/newsletter/webhooks/resend`, the postal address,
   and recording the `newsletter` clip after deploy.
+
+### Part A in production (2026-12-02)
+
+- Merged as fd61b55 (#122) and live on server and web at 23:27Z (2026-12-01 UTC). Migration
+  0073_newsletter ran.
+- Site patch applied:
+  - added `/features/newsletter` and the `newsletter/post` and `newsletter/archive` templates;
+  - replaced `/`, `/features`, `/pricing` and `/customers/this-site`;
+  - left `/store/product` alone, since it has unpublished changes.
+- Checked signed out:
+  - `/newsletter` renders "The newsletter" archive with Subscribe;
+  - `/features/newsletter` renders;
+  - `/newsletter/rss.xml` answers 200 as `application/rss+xml`.
+- Checked with the read-only account, Admin → Newsletter shows:
+  - 0 posts;
+  - "Emails can only go to your test list";
+  - the provider keys to set;
+  - 0 confirmed subscribers.
+- Review before the merge:
+  - recipients are confirmed subscribers less suppressions;
+  - admin routes use `requireAdmin`;
+  - the Resend webhook is svix-verified with a timing-safe compare, and answers 404 until
+    `RESEND_WEBHOOK_SECRET` is set;
+  - tracked links redirect only to URLs stored at send time;
+  - with no provider, production sends nothing.
+- Needs you: `RESEND_API_KEY` (or the SES keys with `NEWSLETTER_PROVIDER=ses`) and
+  `RESEND_WEBHOOK_SECRET`, plus the `news.` DNS records Admin → Newsletter → Sending shows.
