@@ -61,6 +61,9 @@
   /* --- Product card ------------------------------------------------------ */
   .st-card {
     display: flex;
+    /* Fills its grid cell: the cover is absolutely placed, so without this
+       a card is only as wide as its title. */
+    width: 100%;
     min-width: 0;
     flex-direction: column;
     gap: 14px;
@@ -147,6 +150,9 @@
   }
   .st-head {
     display: grid;
+    /* A bare grid track grows to its widest child, so the chip row
+       would widen the page instead of scrolling. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     margin-bottom: 40px;
   }

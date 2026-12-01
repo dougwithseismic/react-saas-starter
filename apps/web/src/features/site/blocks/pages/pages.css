@@ -185,9 +185,12 @@
   /*
    * The app's base layer styles inputs and underlines links in hover for the
    * admin UI; inside these sections form controls start bare. The Form
-   * block's renderer styles its own controls, so it's left out.
+   * block's renderer and the store's toolbar and quantity field style their
+   * own controls, so they're left out.
    */
-  .site .pages-block :where(input, select, textarea):not(.fm *) {
+  .site
+    .pages-block
+    :where(input, select, textarea):not(.fm *, .st-tools *, .st-qty *) {
     width: 100%;
     height: auto;
     min-width: 0;
