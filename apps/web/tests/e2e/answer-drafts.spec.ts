@@ -277,6 +277,7 @@ test("an agent's revision of a live answer waits in the editor until a person pu
     body: "## Asking\n\nEmail us.",
     status: "published",
     authorId: null,
+    access: null,
     topicIds: [],
     nextStep: null,
     sources: [],

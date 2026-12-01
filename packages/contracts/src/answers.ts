@@ -8,7 +8,7 @@ import {
   pageMeterSchema,
   sealedAnswerSchema,
 } from "./paywalls.js";
-import { absoluteUrl, breadcrumbs } from "./seo.js";
+import { absoluteUrl, breadcrumbs, lockedPartClass } from "./seo.js";
 
 // The answers library (PRD 34): one real buyer question per page, answered in
 // the first lines, written by a named person, grouped by topic. Public
@@ -258,6 +258,8 @@ export const answerPageSchema = z.object({
   paywalls: z.array(sitePaywallSchema).optional(),
   // Free reads: where this visitor stands, when its lock allows one.
   meter: pageMeterSchema.optional(),
+  // With paywalled: the site's time zone, for those dates.
+  timeZone: z.string().optional(),
 });
 export type AnswerPage = z.infer<typeof answerPageSchema>;
 
@@ -540,6 +542,18 @@ export function answerStructuredData(origin: string, page: AnswerPage) {
         }
       : {}),
     wordCount: countWords(`${answer.shortAnswer} ${markdownText(answer.body)}`),
+    // Google's markup for paywalled content (PRD 94, part B): the
+    // explanation is locked, where the class says.
+    ...(page.paywalled
+      ? {
+          isAccessibleForFree: false,
+          hasPart: {
+            "@type": "WebPageElement",
+            isAccessibleForFree: false,
+            cssSelector: `.${lockedPartClass}`,
+          },
+        }
+      : {}),
   };
   const faq = {
     "@context": "https://schema.org",

@@ -257,12 +257,19 @@ export function FallbackPaywall({ lock }: { lock: LockInfo }) {
 
 /**
  * A lock's plans and sign-in on their own, outside any paywall: a course's
- * offer (PRD 99) uses the same checkout.
+ * offer (PRD 99) uses the same checkout, and so does a page opened with a
+ * free read (part B), with why it's locked.
  */
-export function LockOffer({ lock }: { lock: LockInfo }) {
+export function LockOffer({
+  lock,
+  why = false,
+}: {
+  lock: LockInfo;
+  why?: boolean;
+}) {
   return (
     <LockContext.Provider value={lock}>
-      <FallbackBlocks shown={offerBlocks} />
+      <FallbackBlocks shown={why ? fallbackBlocks : offerBlocks} />
     </LockContext.Provider>
   );
 }

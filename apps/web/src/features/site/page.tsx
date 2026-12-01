@@ -33,6 +33,7 @@ import {
   Suspense,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useConsent } from "../../lib/consent";
@@ -271,6 +272,18 @@ export default function SiteView(): ReactNode {
   );
   const variantPaywalls = pageVariant?.paywalls;
   const audiencePaywalls = audience?.paywalls;
+  const client = useQueryClient();
+  // What the page shows, as it is for them now: the page, and the variant
+  // or audience content it shows instead. After checkout, or once "Free
+  // with your email" opens it (part B).
+  const reopen = () =>
+    Promise.all([
+      client.refetchQueries({ queryKey: siteOptions(pathname).queryKey }),
+      pageVariant ? assigned.refetch() : null,
+      audience ? personal.refetch() : null,
+    ]);
+  const reopenRef = useRef(reopen);
+  reopenRef.current = reopen;
   const homePath = localisedPath(
     translated && language ? language : null,
     homeSlug,
@@ -299,9 +312,11 @@ export default function SiteView(): ReactNode {
         pathname === homePath
           ? null
           : { name: data.site?.name || "the home page", path: homePath },
+      ...(data.meter ? { meter: data.meter } : {}),
+      ...(data.timeZone ? { timeZone: data.timeZone } : {}),
+      reopen: () => reopenRef.current(),
     };
   }, [data, pathname, sealed, variantPaywalls, audiencePaywalls, homePath]);
-  const client = useQueryClient();
   const paywallParams = new URLSearchParams(search);
   const backFromPaywall =
     paywallParams.has(paywallReturnParam) ||
@@ -428,18 +443,11 @@ export default function SiteView(): ReactNode {
                 ? breakOpened(breakLock.rule)
                 : pageOpened(pathname, sealed)
             }
-            // What the page shows, as it is for them now: the page, and
-            // the variant or audience content it shows instead.
-            reopen={() =>
-              Promise.all([
-                client.refetchQueries({
-                  queryKey: siteOptions(pathname).queryKey,
-                }),
-                pageVariant ? assigned.refetch() : null,
-                audience ? personal.refetch() : null,
-              ])
-            }
+            reopen={reopen}
             signedOutCopy={!!data.paywalled && data.signedIn === false}
+            // Sealed without asking the meter (the server's shared render):
+            // asked once more, so a free read left opens it.
+            uncounted={sealed.some((lock) => lock.meter) && !data.meter}
           />
         )}
       {hydrated && overlaysOn && (

@@ -472,8 +472,11 @@ export function createApp(
     commentPaths.test(c.req.path) ? next() : clearRendered(c, next),
   );
   app.use("/api/mcp", clearRendered);
-  // An agent locking a page (PRD 94) changes what visitors see at once.
+  // An agent locking a page or an answer, or changing the free reads
+  // (PRD 94), changes what visitors see at once.
   app.use("/api/agent/tools/set_page_access", clearRendered);
+  app.use("/api/agent/tools/set_answer_access", clearRendered);
+  app.use("/api/agent/tools/set_free_reads", clearRendered);
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);

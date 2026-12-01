@@ -1,9 +1,11 @@
 /*
- * Who can see a page or a folder (PRD 94): Everyone, any account, any paid
- * plan, chosen plans, or the plans with a feature; the paywall the others
- * meet; and how many of the page's first sections show above it. Saved at
- * once, without publishing, like a password. In Page settings for a page,
- * and in a folder's menu in Admin → Pages for every page inside it.
+ * Who can see a page or a folder (PRD 94): Everyone, anyone who gives
+ * their email, any account, any paid plan, chosen plans, or the plans with
+ * a feature; the paywall the others meet; how many of the page's first
+ * sections show above it; and its lead-ins (part B: free reads, early
+ * access). Saved at once, without publishing, like a password. In Page
+ * settings for a page, and in a folder's menu in Admin → Pages for every
+ * page inside it.
  */
 import {
   type AccessRule,
@@ -51,6 +53,12 @@ import { LockKeyhole, LockKeyholeOpen } from "lucide-react";
 import { useId, useState } from "react";
 import { sessionOptions } from "../auth/queries";
 import {
+  LeadIns,
+  type LeadInValues,
+  leadInWords,
+  useSiteZone,
+} from "./lead-ins";
+import {
   paywallsOptions,
   standInWords,
   useSetFolderAccess,
@@ -60,7 +68,8 @@ import {
 /** The choices: follow the folder, everyone, or one of the rule kinds. */
 type Choice = "folder" | "everyone" | AccessRuleKind;
 
-const ruleDescriptions: Record<AccessRuleKind, string> = {
+export const ruleDescriptions: Record<AccessRuleKind, string> = {
+  email: "Free with an email: visitors join your list to read on.",
   signedIn: "Free with an account: visitors sign up to read on.",
   paid: "Members on any paid plan.",
   plans: "Members on the plans you choose.",
@@ -68,7 +77,9 @@ const ruleDescriptions: Record<AccessRuleKind, string> = {
 };
 
 /** Who can see it, in a few words, for the panel and the pages list. */
-export function accessWords(access: PageAccessSetting | null | undefined) {
+export function accessWords(
+  access: Pick<PageAccessSetting, "rule"> | null | undefined,
+) {
   if (!access?.rule) return "Everyone";
   const kind = accessRuleKind(access.rule);
   if (kind === "plans" && "plans" in access.rule)
@@ -272,6 +283,10 @@ export function AccessDialog({
   const [visible, setVisible] = useState(
     current?.visible ?? folder?.access.visible ?? 1,
   );
+  const [leadIns, setLeadIns] = useState<LeadInValues>({
+    meter: (current ?? folder?.access)?.meter === true,
+    opensAt: (current ?? folder?.access)?.opensAt ?? null,
+  });
   const [problem, setProblem] = useState<string | null>(null);
   const page = useSetPageAccess(isPage ? target.page.id : "");
   const folderSave = useSetFolderAccess(isPage ? "" : target.folder);
@@ -307,7 +322,13 @@ export function AccessDialog({
       return folder?.access.rule
         ? { rule: null, paywall: null, visible: 1 }
         : null;
-    const parsed = pageAccessSchema.safeParse({ rule, paywall, visible });
+    const parsed = pageAccessSchema.safeParse({
+      rule,
+      paywall,
+      visible,
+      ...(leadIns.meter ? { meter: true } : {}),
+      ...(leadIns.opensAt ? { opensAt: leadIns.opensAt } : {}),
+    });
     if (parsed.success) return parsed.data;
     setProblem(parsed.error.issues[0]?.message ?? "Check the settings.");
     return "invalid";
@@ -389,6 +410,14 @@ export function AccessDialog({
                   />
                 </Field>
               </div>
+              <LeadIns
+                value={leadIns}
+                onChange={(value) => {
+                  setProblem(null);
+                  setLeadIns(value);
+                }}
+                what={isPage ? "page" : "folder's pages"}
+              />
             </>
           )}
           <Feedback error={problem} />
@@ -415,10 +444,12 @@ export function PageAccess({ page }: { page: Page }) {
   const [open, setOpen] = useState(false);
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
+  const zone = useSiteZone();
   const own = page.access ?? null;
   const folder = page.accessFolder ?? null;
   const effective = own ?? folder?.access ?? null;
   const locked = !!effective?.rule;
+  const leads = locked ? leadInWords(effective, zone) : [];
   const Icon = locked ? LockKeyhole : LockKeyholeOpen;
   return (
     <PanelSection title="Access">
@@ -437,6 +468,11 @@ export function PageAccess({ page }: { page: Page }) {
                 ? aboveWords(effective?.visible ?? 0)
                 : "Lock it to members, or lock a section with the Locked block."}
           </span>
+          {leads.map((line) => (
+            <span key={line} className="text-(--fr-text-muted) leading-[1.5]">
+              {line}.
+            </span>
+          ))}
         </span>
         <span className="flex flex-wrap gap-1.5">
           <Button

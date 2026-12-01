@@ -933,6 +933,9 @@ export const sitePageSchema = z.object({
   // Free reads (PRD 94, part B): where this visitor stands, on a page whose
   // lock allows one and doesn't pass them. `opened` when it's open on one.
   meter: pageMeterSchema.optional(),
+  // With paywalled: the site's time zone, which free reads' months and an
+  // early-access date are shown in.
+  timeZone: z.string().optional(),
   // The glossary terms the page's text mentions or links (PRD 96), its
   // tests' variants and audiences' content included, for its term links
   // and their cards. None on a translation.

@@ -65,6 +65,8 @@ const AdminSiteSettingsPage = lazy(
   () => import("../features/admin/site-settings"),
 );
 const AdminAudiencePage = lazy(() => import("../features/audience/admin"));
+// Admin → Paywalls (PRD 94, part B): what's locked and what it earns.
+const AdminPaywallsPage = lazy(() => import("../features/paywalls/overview"));
 const AdminFormsPage = lazy(() => import("../features/forms/admin/list"));
 const NewFormPage = lazy(() => import("../features/forms/admin/new"));
 const FormPage = lazy(() => import("../features/forms/admin/form"));
@@ -1137,6 +1139,11 @@ const adminAudience = createRoute({
   component: AdminAudiencePage,
   validateSearch: (search) => audienceSearch.parse(search),
 });
+const adminPaywalls = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "paywalls",
+  component: AdminPaywallsPage,
+});
 // Forms (PRD 73). The editor has its own panels, so it opens full screen.
 const adminForms = createRoute({
   getParentRoute: () => adminRoute,
@@ -1561,6 +1568,7 @@ const routeTree = root.addChildren([
     adminAnswers,
     adminGlossary,
     adminAudience,
+    adminPaywalls,
     adminForms,
     adminNewForm,
     adminStore,

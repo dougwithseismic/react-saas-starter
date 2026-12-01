@@ -9,6 +9,10 @@
  * In the page editor it's badged, and Viewing as shows it either way
  * without changing anything. It's a plain Craft node: copied, pasted and
  * undone like any other.
+ *
+ * Part B: above a sealed lock, where the visitor stands with free reads
+ * and when early access ends; and on a page opened with a free read, a
+ * note where its paywall would be (a `metered` node, from the server).
  */
 import { type UserComponent, useEditor, useNode } from "@craftjs/core";
 import {
@@ -16,6 +20,10 @@ import {
   accessRuleKind,
   type LockedOtherwise,
   lockedPageNode,
+  meterResetWords,
+  meterWords,
+  opensAtWords,
+  type PageMeter,
   passes,
   plans,
   plansFor,
@@ -28,7 +36,7 @@ import { SealedLesson } from "../../courses/sealed";
 import { useBlockRoot, useEditing, useSite } from "../kit/editable";
 import { EmptyHint, useEmptyInEditor } from "../primitives/layer";
 import { useEditorViewing, usePagePaywalls } from "./context";
-import { FallbackPaywall, PaywallView } from "./view";
+import { FallbackPaywall, LockOffer, PaywallView } from "./view";
 
 export type LockedProps = {
   rule?: AccessRule;
@@ -41,6 +49,12 @@ export type LockedProps = {
   page?: boolean;
   /** A course lesson's lock (PRD 99): the course's offer shows instead. */
   course?: string;
+  /** Early access (part B): open to everyone from then. */
+  opensAt?: string | null;
+  /** Free reads apply to this lock (part B). */
+  meter?: boolean;
+  /** Set by the server on a page opened with a free read: the note. */
+  metered?: boolean;
   children?: ReactNode;
 };
 
@@ -50,6 +64,7 @@ export const newLockedRule: AccessRule = { signedIn: true };
 /** The rule in a few words, for the badge: "Pro", "Any paid plan". */
 export function ruleBadge(rule: AccessRule) {
   const kind = accessRuleKind(rule);
+  if (kind === "email") return "Email";
   if (kind === "signedIn") return "Signed in";
   if (kind === "paid") return "Any paid plan";
   const names = plansFor(rule).map((id) => plans[id].name);
@@ -64,8 +79,78 @@ function usePageFill() {
   })).fill;
 }
 
+/** "1 January", when free reads start again. */
+const resetWords = (meter: PageMeter, zone?: string) =>
+  `Free reads start again on ${meterResetWords(meter.resets, zone)}.`;
+
+/**
+ * Above a sealed lock: where the visitor stands with free reads (only when
+ * the lock allows them and the server counted), and when it opens to
+ * everyone. Real numbers, nothing to hurry them.
+ */
+function LockNotes({
+  meter,
+  opensAt,
+  zone,
+}: {
+  meter?: PageMeter;
+  opensAt?: string | null;
+  zone?: string;
+}) {
+  if (!meter && !opensAt) return null;
+  return (
+    <div className="site-lock-notes">
+      {meter && (
+        <p data-meter="">
+          {meterWords(meter)} {meter.left <= 0 && resetWords(meter, zone)}
+        </p>
+      )}
+      {opensAt && (
+        <p data-opens="">Members first. {opensAtWords(opensAt, zone)}</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * On a page opened with a free read: says so where its paywall would be,
+ * with the month's real count, and offers what opens it for good.
+ */
+function MeterNote({ rule, paywall }: LockedProps) {
+  const found = usePagePaywalls();
+  const { id } = useNode();
+  const { preview } = useSite();
+  const meter = found?.meter;
+  const readable = readAccessRule(rule) ?? { paid: true };
+  return (
+    <aside className="site-meter-note" data-block="locked" data-metered="">
+      <p>
+        <strong>You're reading this with a free read.</strong>{" "}
+        {meter && meterWords(meter)}
+      </p>
+      <details>
+        <summary>
+          {"email" in readable ? "Keep reading free" : "Read everything"}
+        </summary>
+        <LockOffer
+          lock={{
+            node: id,
+            rule: readable,
+            paywall: paywall ?? "",
+            lock: "page",
+            pageTitle: found?.pageTitle ?? "",
+            path: found?.path ?? "/",
+            preview: !!preview,
+          }}
+          why
+        />
+      </details>
+    </aside>
+  );
+}
+
 /** For a visitor who doesn't pass: the paywall the server chose for it. */
-function Sealed({ rule, paywall, page, course }: LockedProps) {
+function Sealed({ rule, paywall, page, course, opensAt, meter }: LockedProps) {
   const found = usePagePaywalls();
   const { id } = useNode();
   const { query } = useEditor();
@@ -86,6 +171,11 @@ function Sealed({ rule, paywall, page, course }: LockedProps) {
   if (course) return <SealedLesson path={found?.path} />;
   return (
     <div data-block="locked" data-sealed="">
+      <LockNotes
+        meter={meter && page ? found?.meter : undefined}
+        opensAt={opensAt}
+        zone={found?.timeZone}
+      />
       {shown ? (
         <PaywallView
           paywall={shown}
@@ -144,6 +234,7 @@ function InEditor({ rule, paywall, otherwise, children }: LockedProps) {
 export const Locked: UserComponent<LockedProps> = (props) => {
   const enabled = useEditing();
   if (props.sealed) return <Sealed {...props} />;
+  if (props.metered) return <MeterNote {...props} />;
   if (enabled) return <InEditor {...props} />;
   // Open to this visitor: its blocks, as if it weren't there.
   return <div className="site-locked-open">{props.children}</div>;

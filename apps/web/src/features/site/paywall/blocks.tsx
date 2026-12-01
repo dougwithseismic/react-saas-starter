@@ -1,9 +1,10 @@
 /*
  * The blocks only a paywall offers (PRD 94): Plans (the plans that open
- * the lock, each with its price and a button), Sign in ("Already a
- * member? Sign in", back to the page) and Why it's locked (which plan
- * opens it, in words). They read the lock from LockContext; on the
- * paywall's own canvas there's none, so they show any paid plan.
+ * the lock, each with its price and a button; for "Free with your email",
+ * part B, the email form instead), Sign in ("Already a member? Sign in",
+ * back to the page) and Why it's locked (which plan opens it, in words).
+ * They read the lock from LockContext; on the paywall's own canvas there's
+ * none, so they show any paid plan.
  *
  * A plan's button signs a visitor up first, or for someone signed in goes
  * straight to checkout for the workspace it bills ("Billed to …" when
@@ -37,6 +38,7 @@ import {
   workspaceHref,
 } from "./actions";
 import { type LockInfo, useLock } from "./context";
+import { PaywallEmailForm } from "./email";
 
 /** What a paywall's canvas shows its blocks for: any paid plan. */
 const designRule: AccessRule = { paid: true };
@@ -159,14 +161,36 @@ function PlanButton({
   );
 }
 
-type PlansProps = { label?: string; freeLabel?: string; features?: boolean };
+type PlansProps = {
+  label?: string;
+  freeLabel?: string;
+  emailLabel?: string;
+  features?: boolean;
+};
 
-function PaywallPlansView({
+function PaywallPlansView(props: PlansProps) {
+  const { rule, lock, preview } = useShownLock();
+  const connect = useBlockRoot<HTMLDivElement>();
+  // Free with your email (part B): the address opens it, not a plan.
+  if ("email" in rule)
+    return (
+      <div ref={connect} className="site-paywall-plans" data-free="">
+        <PaywallEmailForm
+          lock={lock}
+          preview={preview}
+          label={props.emailLabel || "Read on free"}
+        />
+      </div>
+    );
+  return <PlanList {...props} connect={connect} />;
+}
+
+function PlanList({
   label = "Choose {plan}",
   freeLabel = "Create a free account",
   features = true,
-}: PlansProps) {
-  const connect = useBlockRoot<HTMLDivElement>();
+  connect,
+}: PlansProps & { connect: (element: HTMLDivElement | null) => void }) {
   const { rule, lock, preview } = useShownLock();
   const { signedIn, pending } = useSignedIn(preview);
   // The workspace checkout would bill, or why there's none.
@@ -296,6 +320,7 @@ export const PaywallPlans = defineBlock(PaywallPlansView, {
   fields: [
     { type: "text", key: "label", label: "Button" },
     { type: "text", key: "freeLabel", label: "Free button" },
+    { type: "text", key: "emailLabel", label: "Email button" },
     {
       type: "toggle",
       key: "features",
@@ -309,6 +334,7 @@ PaywallPlans.craft = {
   props: {
     label: "Choose {plan}",
     freeLabel: "Create a free account",
+    emailLabel: "Read on free",
     features: true,
   },
 };

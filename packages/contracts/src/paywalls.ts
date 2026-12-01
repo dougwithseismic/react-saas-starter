@@ -677,7 +677,8 @@ export function lockContent<T extends Record<string, unknown>>(
 /* Events and results ----------------------------------------------------- */
 
 /** What the visitor clicked on a paywall: a plan's button or Sign in. */
-export const paywallClickTargets = ["plan", "signIn"] as const;
+// "email": "Free with your email" sent (part B).
+export const paywallClickTargets = ["plan", "signIn", "email"] as const;
 export type PaywallClickTarget = (typeof paywallClickTargets)[number];
 
 /** Where a lock comes from, sent with paywall_shown. */
@@ -1103,6 +1104,9 @@ export const sealedAnswerSchema = z.object({
   rule: accessRuleSchema,
   paywall: z.string().nullable(),
   opensAt: z.string().nullable(),
+  // Free reads apply: a copy sealed without asking the meter (the server's
+  // shared render) is asked for again by the browser.
+  meter: z.boolean().optional(),
 });
 export type SealedAnswer = z.infer<typeof sealedAnswerSchema>;
 

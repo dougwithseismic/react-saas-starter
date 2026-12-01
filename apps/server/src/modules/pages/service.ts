@@ -1678,7 +1678,13 @@ export function createPages(
       };
       const paywalls = await paywallsFor(db, sealed, overlayRows);
       const paywallParts = {
-        ...(paywalled ? { paywalled: true, signedIn: who.signedIn } : {}),
+        ...(paywalled
+          ? {
+              paywalled: true,
+              signedIn: who.signedIn,
+              timeZone: site.timeZone || "UTC",
+            }
+          : {}),
         ...(paywalls.length ? { paywalls } : {}),
         ...(read ? { meter: read } : {}),
       };

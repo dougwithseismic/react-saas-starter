@@ -192,7 +192,8 @@ export function createAnswers(
   }: {
     now?: () => Date;
     /** The site's languages (PRD 60), from Site settings. */
-    languages?: () => Promise<SiteLanguagesInput>;
+    // The languages (PRD 60), and the site's time zone (PRD 94, part B).
+    languages?: () => Promise<SiteLanguagesInput & { timeZone?: string }>;
   } = {},
 ) {
   const published = eq(answers.status, "published");
@@ -646,13 +647,20 @@ export function createAnswers(
         ? ((await reader?.paywall(sealed.paywall)) ?? null)
         : null;
       return {
-        ...(lock ? { paywalled: true, signedIn: viewer.signedIn } : {}),
+        ...(lock
+          ? {
+              paywalled: true,
+              signedIn: viewer.signedIn,
+              timeZone: site.timeZone || "UTC",
+            }
+          : {}),
         ...(sealed
           ? {
               sealed: {
                 rule: sealed.rule,
                 paywall: paywall?.id ?? null,
                 opensAt: sealed.opensAt ?? null,
+                ...(sealed.meter ? { meter: true } : {}),
               },
               ...(paywall ? { paywalls: [paywall] } : {}),
             }

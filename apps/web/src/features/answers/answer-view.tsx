@@ -4,12 +4,14 @@
  * short answer, the body with "On this page" beside it on wide screens
  * (folded above it below 992px), topics, the next step, the author and
  * related answers. The editor's live preview renders this same view from the
- * draft.
+ * draft. A locked answer (PRD 94, part B) shows its paywall in place of the
+ * explanation for a visitor its rule doesn't pass.
  */
 import { type AnswerPage, answerOutline } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
 import { useMarkdownTermLinks } from "../glossary/links";
 import { formatDay, updatedLater } from "./format";
+import { AnswerLock } from "./locked";
 import { AnswerMarkdown } from "./markdown";
 import { OnThisPage } from "./outline";
 import {
@@ -112,6 +114,9 @@ export function AnswerView({
                 <summary>On this page</summary>
                 <OnThisPage items={outline} bare />
               </details>
+            )}
+            {!preview && page.paywalled && (
+              <AnswerLock page={page} language={language} />
             )}
             {answer.body.trim() && (
               <div className="answers-body-wrap">
