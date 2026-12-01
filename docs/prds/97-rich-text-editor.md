@@ -354,3 +354,10 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
     textarea.
   - On the canvas, an article that links glossary terms automatically renders whole on each
     commit rather than a section at a time.
+
+**In production (2026-12-01).** Merged as 622f503 (#119); web and server deployed 19:31–19:32Z.
+The site patch updated 3 guide pages (template points regenerated), with no pages a person had
+edited touched. `/guides/write-an-article` answers 200 with its new heading. Signed in as the
+read-only demo viewer, an answer's edit page loads the editor with its toolbar (style menu, bold,
+italic, link, lists, image, Markdown switch) over the stored Markdown, and the preview renders
+beside it. Open: the server-side `javascript:` refusal above.
