@@ -189,70 +189,74 @@ export const buildRecipes: Recipe[] = [
   {
     feature: "overlays",
     title: "Overlays",
-    alt: "A launch announcement made from the overlay gallery, turned from a modal into a slide-in in the editor, its opening rules shown, then previewed sliding in over the home page.",
+    alt: "The overlay gallery narrowed to Announce, where the top bar plays its entrance, then searched for surveys: the NPS survey and the pricing page's exit survey. The exit survey opens in the editor over the pricing page, already set to open as visitors head to leave, at most once every 30 days.",
     docs: "overlays",
     as: "admin",
     async run(d) {
       const { page } = d;
-      const starter = page.getByRole("listitem").filter({
-        has: page.getByRole("heading", { name: "Launch announcement" }),
-      });
-      await d.open("/admin/overlays/new", starter);
-      d.caption(
-        "New overlay starts from a gallery of modals, slide-ins, banners, full screens and corner cards.",
+      const goals = page.getByRole("navigation", { name: "For" });
+      const announce = goals.getByRole("link", { name: /^Announce/ });
+      const card = (name: string) =>
+        page.getByRole("listitem").filter({
+          has: page.getByRole("heading", { name, exact: true }),
+        });
+      // A card draws its preview once it's near the screen: the first ones
+      // are drawn before the clip starts.
+      await d.open(
+        "/admin/overlays/new",
+        page.locator("[data-starter] .site-overlay-box").first(),
       );
-      await d.point(starter);
-      await d.hold(2300);
-      await d.click(
-        page.getByRole("button", { name: "Use this: Launch announcement" }),
-      );
-      const slideIn = page.getByRole("radio", { name: "Slide-in" });
-      await d.waitFor(slideIn);
       await d.settle();
       d.caption(
-        "It opens in the editor over a page of your site, as visitors will see it.",
+        "Overlays start from a gallery, grouped by what each one is for.",
       );
-      await d.hold(900);
-      await d.click(slideIn);
-      await d.hold(1600);
-      d.caption(
-        "Opens when and Who sees it decide when it opens by itself, and for whom.",
-      );
-      // Design folds away first, so Opens when is in reach without
-      // scrolling the panel.
-      await d.click(page.getByRole("button", { name: "Design", exact: true }));
-      await d.click(page.getByRole("button", { name: /^Opens when/ }));
-      await d.type(page.getByRole("textbox", { name: "Wait" }), "8", {
-        clear: true,
-      });
-      await d.hold(1300);
-      // Preview on page opens a tab of its own: the clip goes there instead.
-      const opened = page.context().waitForEvent("page");
-      await d.click(page.getByRole("button", { name: "Preview on page" }));
-      await d.recorder.offCamera(async () => {
-        const tab = await opened;
-        await tab.waitForURL(/overlay-preview=/);
-        const address = new URL(tab.url());
-        await tab.close();
-        await d.open(
-          `${address.pathname}${address.search}`,
-          page.getByText(/^Previewing/),
-        );
-      });
-      const announcement = page.getByRole("heading", {
-        name: /^Meet Projects/,
-      });
-      await d.waitFor(announcement);
-      d.caption(
-        "Preview on page tries it on the live site. Visitors see nothing until you publish.",
-      );
-      await d.hold(1000);
-      // Closed, then brought back without its eight seconds' wait.
-      await d.click(page.getByRole("button", { name: "Close" }));
-      await d.hold(400);
-      await d.click(page.getByRole("button", { name: "Skip the wait" }));
-      await announcement.waitFor({ timeout: 5000 });
       await d.hold(700);
+      await d.click(announce);
+      const topBar = card("Top bar");
+      await d.waitFor(topBar.locator(".site-overlay-box"));
+      await d.hold(300);
+      // Pointing at a card plays its entrance again.
+      await d.point(topBar);
+      await d.hold(1900);
+      d.caption("Search them too, by name or by what they do.");
+      await d.click(goals.getByRole("link", { name: /^All/ }));
+      await d.type(page.getByLabel("Search starting points"), "survey");
+      // "survey" finds the NPS survey by its name and the pricing page's
+      // exit survey by what it does.
+      const nps = card("NPS survey");
+      const exit = card("What stopped you today?");
+      await d.waitFor(nps.locator(".site-overlay-box"));
+      await d.waitFor(exit.locator(".site-overlay-box"));
+      await d.hold(300);
+      await d.point(nps);
+      await d.hold(1300);
+      await d.point(exit);
+      await d.hold(900);
+      d.caption(
+        "Use this opens it in the editor, with its form and timing set.",
+      );
+      await d.click(
+        page.getByRole("button", { name: "Use this: What stopped you today?" }),
+      );
+      const opens = page.getByRole("button", { name: /^Opens when/ });
+      await d.waitFor(opens);
+      await d.settle();
+      await d.hold(2000);
+      d.caption(
+        "This one opens as visitors head to leave the pricing page, at most once every 30 days.",
+      );
+      // Design folds away, so each part shows what it's set to. The pointer
+      // rests on each part's chevron, clear of the words under its name.
+      await d.click(page.getByRole("button", { name: "Design", exact: true }));
+      await d.hold(300);
+      const chevron = (part: RegExp) =>
+        page.getByRole("button", { name: part }).locator("svg").first();
+      await d.point(chevron(/^Opens when/));
+      await d.hold(800);
+      await d.point(chevron(/^Who sees it/));
+      await d.hold(800);
+      await d.point(chevron(/^How often/));
+      await d.hold(300);
       d.poster();
       await d.hold(1500);
     },

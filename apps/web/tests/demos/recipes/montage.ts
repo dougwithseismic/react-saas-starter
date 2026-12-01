@@ -30,7 +30,8 @@ export const montageRecipes: Recipe[] = [
       );
       d.caption("Three plans, billed per organisation through Stripe.");
       await d.hold(500);
-      await d.scrollBy(430);
+      // Down to the plans, the heading scrolled away rather than cut in half.
+      await d.scrollBy(570);
       await d.hold(1500);
       const form = page.getByRole("heading", { name: "Send us a message" });
       await d.recorder.offCamera(async () => {
