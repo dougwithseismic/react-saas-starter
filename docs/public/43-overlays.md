@@ -206,7 +206,7 @@ Your analytics count each time an overlay shows (what opened it, on which page, 
 
 **Results** on a card opens the overlay's own page, over the last 7, 30 or 90 days:
 
-- its shows, conversions, conversion rate and closes, with a chart of each day;
+- its shows, conversions, conversion rate and closes, with a chart of each day. Shows are labelled **Shows (visitors who allowed analytics)**, and the **i** beside them says why: a visitor who said no to analytics, or hasn't said yes where your cookie banner asks first, isn't counted. Form answers aren't analytics, so every one is there;
 - shows, conversions and rate by what opened it, by page, by device and by where visitors came from;
 - how visitors closed it: the close button, Escape, a click outside, or a link inside it;
 - a link to its form's answers, in the form's inbox, showing only those sent from this overlay;

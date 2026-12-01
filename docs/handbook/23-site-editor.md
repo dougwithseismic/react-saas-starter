@@ -784,6 +784,10 @@ device and source (`overlaySourceOf`), how it was closed (`overlayCloseHowLabels
 form's answers (a link to the form's inbox filtered with `?overlay=<id>`). Events from before
 part C have no device or source and count as "Not recorded". The CSV holds the same rows, with
 cells that would run as a spreadsheet formula escaped.
+The cookie banner gates these events, so every place a show count appears (the tiles, the chart,
+the tables' headings, the list's card, and a paywall's report) says it counts visitors who
+allowed analytics, with why in a tooltip (`ShowsLabel`, `ShowsWhy` in
+`features/admin/shows-label.tsx`, PRD 95).
 
 New overlay (`features/admin/overlay-new.tsx`, `/admin/overlays/new`) is a gallery of
 `overlayStarterList`, each card drawn by `OverlayShell` in `stage` mode over a sketched page in

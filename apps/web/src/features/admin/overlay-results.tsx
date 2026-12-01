@@ -61,6 +61,7 @@ import {
   PauseButton,
 } from "./overlay-actions";
 import { overlayResultsOptions, overlaysOptions } from "./queries";
+import { ShowsLabel, showsLabel } from "./shows-label";
 
 type Split = OverlayResults["triggers"][number];
 
@@ -96,7 +97,11 @@ function Tiles({ data }: { data: OverlayResults }) {
   const { totals } = data;
   return (
     <div className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2 max-sm:grid-cols-1">
-      <Tile label="Shows" value={count(totals.shows)} hint="Times it opened">
+      <Tile
+        label={<ShowsLabel />}
+        value={count(totals.shows)}
+        hint="Times it opened"
+      >
         <Sparkline
           label="Shows each day"
           values={data.daily.map((day) => day.shows)}
@@ -151,7 +156,7 @@ function Tiles({ data }: { data: OverlayResults }) {
 function Daily({ data }: { data: OverlayResults }) {
   const series = (
     [
-      ["shows", "Shows"],
+      ["shows", showsLabel],
       ["conversions", "Conversions"],
       ["closes", "Closes"],
     ] as const
@@ -192,7 +197,9 @@ function SplitTable({
       <TableHeader>
         <TableRow>
           <TableHead>{heading}</TableHead>
-          <TableHead className="text-right">Shows</TableHead>
+          <TableHead className="text-right">
+            <ShowsLabel short />
+          </TableHead>
           <TableHead className="text-right">Conversions</TableHead>
           <TableHead className="text-right">Rate</TableHead>
         </TableRow>

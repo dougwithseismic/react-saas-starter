@@ -258,7 +258,7 @@ export function Tile({
   hint,
   children,
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   hint?: ReactNode;
   children?: ReactNode;
