@@ -41,7 +41,7 @@ export function keyLabel(keys: readonly string[], mac = isMac()) {
 }
 
 /** Headings by level, named as a writer would. */
-export const headingNames: Record<HeadingLevel, string> = {
+const headingNames: Record<HeadingLevel, string> = {
   2: "Heading",
   3: "Subheading",
   4: "Minor heading",

@@ -27,7 +27,7 @@ import {
 } from "./commands";
 
 /** Actions whose name or other words start with what was typed. */
-export function matchActions(actions: BlockAction[], query: string) {
+function matchActions(actions: BlockAction[], query: string) {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!words.length) return actions;
   const score = (action: BlockAction) => {

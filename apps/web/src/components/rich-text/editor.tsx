@@ -11,7 +11,12 @@ import {
   markdownOutlines,
 } from "@repo/contracts";
 import { cn, Textarea, TooltipProvider } from "@repo/ui";
-import { type Editor, Extension, type JSONContent } from "@tiptap/core";
+import {
+  type Editor,
+  type EditorOptions,
+  Extension,
+  type JSONContent,
+} from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
 import type { Node as ProseNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection } from "@tiptap/pm/state";
@@ -39,7 +44,7 @@ import {
   withImageView,
 } from "./image";
 import type { RichTextProps } from "./index";
-import { LinkPopover, type LinkState, linkRangeAt } from "./link";
+import { insertLink, LinkPopover, type LinkState, linkRangeAt } from "./link";
 import {
   cleanPastedHtml,
   isStyledPlainText,
@@ -59,26 +64,41 @@ const escapable = /[\\`*_[\]~<>&#|=+\-.)]/g;
 const escapedLength = (text: string) =>
   text.length + (text.match(escapable)?.length ?? 0);
 
-/** A cheap upper bound on the Markdown a document makes, for the limit. */
-function estimate(doc: ProseNode) {
-  let size = 0;
-  doc.descendants((node, _pos, parent) => {
-    if (node.isText) {
-      size += escapedLength(node.text ?? "");
-      for (const mark of node.marks)
-        size +=
-          mark.type.name === "link"
-            ? String(mark.attrs.href ?? "").length + 8
-            : 4;
-    } else if (node.type.name === "image")
+/** The most Markdown a node of its own writes, besides its content's. */
+function ownSize(node: ProseNode, parent: ProseNode) {
+  if (node.isText) {
+    let size = escapedLength(node.text ?? "");
+    for (const mark of node.marks)
       size +=
-        String(node.attrs.src ?? "").length +
-        escapedLength(String(node.attrs.alt ?? "")) +
-        8;
-    else
-      size += node.isBlock ? 6 + (parent?.type.name === "listItem" ? 4 : 0) : 3;
-    return true;
+        mark.type.name === "link"
+          ? String(mark.attrs.href ?? "").length + 8
+          : 4;
+    return size;
+  }
+  if (node.type.name === "image")
+    return (
+      String(node.attrs.src ?? "").length +
+      escapedLength(String(node.attrs.alt ?? "")) +
+      8
+    );
+  return node.isBlock ? 6 + (parent.type.name === "listItem" ? 4 : 0) : 3;
+}
+
+/**
+ * Each node's content's estimate. Nodes never change, and an edit keeps the
+ * ones it didn't touch, so only the edited branch is counted again.
+ */
+const contentSizes = new WeakMap<ProseNode, number>();
+
+/** A cheap upper bound on the Markdown a document makes, for the limit. */
+function estimate(node: ProseNode): number {
+  const known = contentSizes.get(node);
+  if (known !== undefined) return known;
+  let size = 0;
+  node.forEach((child) => {
+    size += ownSize(child, node) + estimate(child);
   });
+  contentSizes.set(node, size);
   return size;
 }
 
@@ -200,8 +220,6 @@ export default function RichTextEditorChunk({
     clearTimeout(messageTimer.current);
     messageTimer.current = setTimeout(() => setMessage(null), 6000);
   }, []);
-  const sayRef = useRef(say);
-  sayRef.current = say;
 
   const actions = useMemo(() => blockActions(levels), [levels]);
   const actionsRef = useRef(actions);
@@ -264,7 +282,7 @@ export default function RichTextEditorChunk({
                 const exact = dialect.serialize(tr.doc.toJSON()).length;
                 if (exact <= max) return true;
                 const over = exact - max;
-                sayRef.current(
+                say(
                   tr.getMeta("uiEvent") === "paste" ||
                     tr.getMeta("uiEvent") === "drop"
                     ? `That's ${over.toLocaleString("en-GB")} ${over === 1 ? "character" : "characters"} too long for this field, so nothing was pasted.`
@@ -281,14 +299,11 @@ export default function RichTextEditorChunk({
   );
 
   const editorRef = useRef<Editor | null>(null);
-  const editor: Editor | null = useEditor({
-    extensions,
-    content: opening.mode === "visual" ? opening.doc : dialect.parse(""),
-    editable: !readOnly,
-    shouldRerenderOnTransaction: false,
-    editorProps: {
-      // `useEditor` applies these again after each render, so the id moves
-      // to whichever box is showing.
+  // The same object until one of these changes: `useEditor` applies its
+  // options again whenever they differ, which moves the id to whichever box
+  // is showing. The handlers read the rest through refs.
+  const editorProps = useMemo(
+    (): EditorOptions["editorProps"] => ({
       attributes: contentAttributes(
         mode === "visual" ? id : undefined,
         label,
@@ -318,7 +333,7 @@ export default function RichTextEditorChunk({
         const files = Array.from(data.files ?? []);
         const upload = live.current.providers?.uploadImage;
         if (files.length && upload && (!html || !/<img/i.test(html)))
-          return uploadImages(current, files, upload, sayRef.current);
+          return uploadImages(current, files, upload, say);
         if (current.isActive("codeBlock")) return false;
         // ⌘⇧V: plain text, as the editor pastes it by default.
         if (
@@ -327,20 +342,8 @@ export default function RichTextEditorChunk({
         )
           return false;
         const url = text.trim();
-        if (/^https:\/\/\S+$/i.test(url) && !/\s/.test(url)) {
-          const { empty } = view.state.selection;
-          if (empty)
-            current
-              .chain()
-              .focus()
-              .insertContent({
-                type: "text",
-                text: url,
-                marks: [{ type: "link", attrs: { href: url } }],
-              })
-              .unsetMark("link")
-              .run();
-          else current.chain().focus().setLink({ href: url }).run();
+        if (/^https:\/\/\S+$/i.test(url)) {
+          insertLink(current, url, url);
           return true;
         }
         if (
@@ -369,7 +372,7 @@ export default function RichTextEditorChunk({
           top: event.clientY,
         });
         event.preventDefault();
-        return uploadImages(current, files, upload, sayRef.current, at?.pos);
+        return uploadImages(current, files, upload, say, at?.pos);
       },
       handleClick: (_view, pos): boolean => {
         const current = editorRef.current;
@@ -382,7 +385,20 @@ export default function RichTextEditorChunk({
         });
         return false;
       },
-    },
+    }),
+    [mode, id, label, lang, levels, dialect, say],
+  );
+  // What the editor opens on, worked out once.
+  const [content] = useState(() =>
+    opening.mode === "visual" ? opening.doc : dialect.parse(""),
+  );
+
+  const editor: Editor | null = useEditor({
+    extensions,
+    content,
+    editable: !readOnly,
+    shouldRerenderOnTransaction: false,
+    editorProps,
     // Only an edit to the text counts: `setEditable` and the like emit an
     // update that changes nothing.
     onUpdate: ({ transaction }) => {
@@ -563,10 +579,8 @@ export default function RichTextEditorChunk({
   };
 
   const Picker = providers?.ImagePicker;
-  const showCount =
-    length >= limit * 0.8 ||
-    (mode === "markdown" && source.length >= limit * 0.8);
   const counted = mode === "markdown" ? source.length : length;
+  const showCount = counted >= limit * 0.8;
 
   return (
     <TooltipProvider delayDuration={400}>

@@ -39,7 +39,7 @@ const isPunctuation = (char: string) => /[!-/:-@[-`{-~]/.test(char);
  * would otherwise be read as formatting: `snake_case`, "5 * 3", "R&D" and
  * "a < b" stay as typed.
  */
-export function escapeText(text: string) {
+function escapeText(text: string) {
   let out = "";
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index] as string;
@@ -85,7 +85,7 @@ const delimiterRow = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
  * heading, list, quote, divider, a setext underline, or a table's delimiter
  * row after a line break.
  */
-export function escapeLineStarts(markdown: string) {
+function escapeLineStarts(markdown: string) {
   return markdown
     .split("\n")
     .map((line) =>
@@ -155,7 +155,7 @@ const alignMarks: Record<string, string> = {
  * and writing Markdown without one. `levels` are the heading levels the
  * field offers.
  */
-export function dialectExtensions(levels: readonly HeadingLevel[]) {
+function dialectExtensions(levels: readonly HeadingLevel[]) {
   return [
     StarterKit.configure({
       heading: false,
@@ -281,7 +281,7 @@ export function dialectExtensions(levels: readonly HeadingLevel[]) {
 }
 
 /** The house table, written for the Table node (see `dialectExtensions`). */
-export function tableMarkdown(
+function tableMarkdown(
   node: JSONContent,
   render: (content: JSONContent[]) => string,
 ) {

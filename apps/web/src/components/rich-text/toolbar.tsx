@@ -38,9 +38,6 @@ import {
   ImageIcon,
   Italic,
   Link2,
-  List,
-  ListChecks,
-  ListOrdered,
   type LucideIcon,
   MoreHorizontal,
   Pilcrow,
@@ -53,11 +50,18 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { isMac } from "../../lib/platform";
-import { blockActions, keyLabel, menuHost, textStyle } from "./commands";
+import {
+  type BlockAction,
+  blockActions,
+  keyLabel,
+  menuHost,
+  textStyle,
+} from "./commands";
 
 /** Arrow keys move between a toolbar's buttons (the ones showing); Tab leaves it. */
 const toolbarItems = (bar: HTMLElement | null) =>
@@ -365,8 +369,14 @@ function Tools({
   canImage: boolean;
 }) {
   const state = useToolbarState(editor, levels);
+  const actions = useMemo(() => blockActions(levels), [levels]);
+  const host = { pickImage: onImage };
+  const byId = (id: string) => {
+    const found = actions.find((each) => each.id === id);
+    if (!found) throw new Error(`No block action "${id}"`);
+    return found;
+  };
   // The style menu: the text's kind, then the blocks that hold text.
-  const actions = blockActions(levels);
   const styles = actions.filter(
     (action) => action.id === "paragraph" || action.id.startsWith("heading"),
   );
@@ -381,10 +391,10 @@ function Tools({
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
     fn(editor.chain().focus());
   // Plain text from a quote or code is out of it, not a paragraph inside.
-  const choose = (id: string, action: (typeof actions)[number]) =>
-    id === "paragraph"
+  const choose = (chosen: BlockAction) =>
+    chosen.id === "paragraph"
       ? editor.chain().focus().setParagraph().lift("blockquote").run()
-      : action.run(editor, { pickImage: onImage });
+      : chosen.run(editor, host);
   const italic = {
     tool: "italic",
     fold: 3 as const,
@@ -394,38 +404,27 @@ function Tools({
     pressed: state.italic,
     onClick: run((chain) => chain.toggleItalic().run()),
   };
-  const lists = [
-    {
-      tool: "bullet-list",
-      fold: 2 as const,
-      label: "Bulleted list",
-      keys: ["mod", "shift", "8"],
-      icon: List,
-      pressed: state.bulletList,
-      onClick: run((chain) => chain.toggleBulletList().run()),
+  // The lists and the table as the slash menu names them (commands.ts).
+  const pressed = {
+    "bullet-list": state.bulletList,
+    "ordered-list": state.orderedList,
+    "task-list": state.taskList,
+  };
+  const lists = (["bullet-list", "ordered-list", "task-list"] as const).map(
+    (id) => {
+      const list = byId(id);
+      return {
+        tool: id,
+        fold: id === "task-list" ? (1 as const) : (2 as const),
+        label: list.label,
+        keys: list.keys,
+        icon: list.icon,
+        pressed: pressed[id],
+        onClick: () => list.run(editor, host),
+      };
     },
-    {
-      tool: "ordered-list",
-      fold: 2 as const,
-      label: "Numbered list",
-      keys: ["mod", "shift", "7"],
-      icon: ListOrdered,
-      pressed: state.orderedList,
-      onClick: run((chain) => chain.toggleOrderedList().run()),
-    },
-    {
-      tool: "task-list",
-      fold: 1 as const,
-      label: "Task list",
-      keys: ["mod", "shift", "9"],
-      icon: ListChecks,
-      pressed: state.taskList,
-      onClick: run((chain) => chain.toggleTaskList().run()),
-    },
-  ];
-  const insertTable = run((chain) =>
-    chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
   );
+  const insertTable = () => byId("table").run(editor, host);
   const CurrentIcon = current?.icon ?? Pilcrow;
   const more = useRef<HTMLSpanElement>(null);
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
@@ -462,7 +461,7 @@ function Tools({
           {styles.map((action) => (
             <DropdownMenuItem
               key={action.id}
-              onSelect={() => choose(action.id, action)}
+              onSelect={() => choose(action)}
               data-active={action.id === state.style || undefined}
               className="data-[active]:font-[550]"
             >
@@ -479,7 +478,7 @@ function Tools({
           {holders.map((action) => (
             <DropdownMenuItem
               key={action.id}
-              onSelect={() => choose(action.id, action)}
+              onSelect={() => choose(action)}
               data-active={holding(action.id) || undefined}
               className="data-[active]:font-[550]"
             >
@@ -596,7 +595,7 @@ function MoreMenu({
     tool: string;
     fold: FoldLevel;
     label: string;
-    keys: string[];
+    keys?: readonly string[];
     icon: LucideIcon;
     pressed: boolean;
     onClick: () => void;
@@ -624,7 +623,9 @@ function MoreMenu({
           >
             <item.icon aria-hidden />
             {item.label}
-            <DropdownMenuShortcut>{keyLabel(item.keys)}</DropdownMenuShortcut>
+            {item.keys && (
+              <DropdownMenuShortcut>{keyLabel(item.keys)}</DropdownMenuShortcut>
+            )}
           </DropdownMenuItem>
         ))}
       {folded.has(1) && (
@@ -738,6 +739,29 @@ function TableItems({ editor }: { editor: Editor }) {
 }
 
 /** Over a text selection: bold, italic, strikethrough, code and link. */
+// Kept the same between renders, as the image menu's are: the menu applies
+// its options again whenever one of these changes.
+const selectionMenuOptions = (placement: "top" | "bottom") =>
+  ({ placement, offset: 8, flip: true, shift: { padding: 8 } }) as const;
+const selectionMenuAbove = selectionMenuOptions("top");
+// Under the selection on a phone, where the system's own menu sits above it.
+const selectionMenuBelow = selectionMenuOptions("bottom");
+const showSelectionMenu = ({
+  editor,
+  state,
+  from,
+  to,
+}: {
+  editor: Editor;
+  state: Editor["state"];
+  from: number;
+  to: number;
+}) => {
+  if (!editor.isEditable || from === to) return false;
+  if (editor.isActive("codeBlock") || editor.isActive("image")) return false;
+  return state.doc.textBetween(from, to, " ").trim().length > 0;
+};
+
 export function SelectionMenu({
   editor,
   onLink,
@@ -759,27 +783,17 @@ export function SelectionMenu({
   const coarse =
     typeof window !== "undefined" &&
     window.matchMedia?.("(pointer: coarse)").matches;
+  const appendTo = useCallback(() => menuHost(editor), [editor]);
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
     fn(editor.chain().focus());
   return (
     <BubbleMenu
       editor={editor}
       className="rich-text-bubble"
-      appendTo={() => menuHost(editor)}
+      appendTo={appendTo}
       pluginKey="richTextSelectionMenu"
-      shouldShow={({ state: view, from, to }) => {
-        if (!editor.isEditable || from === to) return false;
-        if (editor.isActive("codeBlock") || editor.isActive("image"))
-          return false;
-        return view.doc.textBetween(from, to, " ").trim().length > 0;
-      }}
-      // Under the selection on a phone, where the system's own menu sits above it.
-      options={{
-        placement: coarse ? "bottom" : "top",
-        offset: 8,
-        flip: true,
-        shift: { padding: 8 },
-      }}
+      shouldShow={showSelectionMenu}
+      options={coarse ? selectionMenuBelow : selectionMenuAbove}
     >
       <div
         ref={roving.ref}

@@ -54,7 +54,7 @@ import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { TermLinkSettings } from "../../glossary/admin/term-links";
 import { GlossaryTerms } from "../../glossary/links";
-import { MarkdownEditor } from "../../markdown/markdown-editor";
+import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
 import { AnswerView } from "../answer-view";
 import { type AnswerDraft, filledSources, useAnswerDraft } from "./draft";
 import { AnswerStatus, SnippetPreview, TopicPicker, WordCount } from "./fields";
@@ -276,11 +276,10 @@ function Fields({
             limit={answerLimits.body}
             minHeight={320}
             onChange={(body) => update({ body })}
-            hint={
-              outline.length > 0
-                ? `${outline.length} ${outline.length === 1 ? "section" : "sections"}: ${outline.map((item) => item.text).join(" · ")}`
-                : "Start a section with a heading, so the answer has an outline."
-            }
+            hint={outlineHint(
+              outline,
+              "Start a section with a heading, so the answer has an outline.",
+            )}
           />
         </Field>
       </PanelSection>

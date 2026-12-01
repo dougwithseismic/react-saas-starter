@@ -23,31 +23,6 @@ export const markdownOutlines = {
 } as const satisfies Record<string, readonly HeadingLevel[]>;
 export type MarkdownOutline = keyof typeof markdownOutlines;
 
-/**
- * The dialect, as the public doc and the editor's help describe it. Anything
- * else (raw HTML, footnotes, reference links, directives, other heading
- * levels) opens the field as Markdown instead.
- */
-export const markdownDialect = [
-  { name: "Section heading", markdown: "## Heading" },
-  { name: "Subheading", markdown: "### Subheading" },
-  { name: "Minor heading (Article only)", markdown: "#### Minor heading" },
-  { name: "Bold", markdown: "**bold**" },
-  { name: "Italic", markdown: "*italic*" },
-  { name: "Strikethrough", markdown: "~~struck~~" },
-  { name: "Inline code", markdown: "`code`" },
-  { name: "Link", markdown: "[text](/pricing)" },
-  { name: "Image", markdown: "![alt text](/media/…)" },
-  { name: "Bulleted list", markdown: "- item" },
-  { name: "Numbered list", markdown: "1. step" },
-  { name: "Task list", markdown: "- [ ] to do" },
-  { name: "Quote", markdown: "> quote" },
-  { name: "Code block", markdown: "```ts" },
-  { name: "Table", markdown: "| A | B |" },
-  { name: "Divider", markdown: "---" },
-  { name: "Line break", markdown: "two spaces at the end of a line" },
-] as const;
-
 /** A piece of Markdown as the site's parser reads it. */
 export function markdownTree(markdown: string): Root {
   return fromMarkdown(markdown, {

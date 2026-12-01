@@ -7,6 +7,7 @@
  */
 import {
   answersPath,
+  decodedPath,
   glossaryTermPath,
   type PageSummary,
   pagePath,
@@ -42,7 +43,7 @@ const sitePages = (list: PageSummary[]) =>
   list.filter((page) => !sitePartSlugs.includes(page.slug));
 
 /** The site's pages whose title or address has the words, titles first. */
-export const pageLinks: LinkSource = async (query) => {
+const pageLinks: LinkSource = async (query) => {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const { pages: list } = await pages();
@@ -69,7 +70,7 @@ export const pageLinks: LinkSource = async (query) => {
 };
 
 /** Published glossary terms whose name or an alias has the words, names first. */
-export const termLinks: LinkSource = async (query) => {
+const termLinks: LinkSource = async (query) => {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const { terms } = await queryClient.fetchQuery(glossaryLinksOptions);
@@ -111,14 +112,23 @@ function resultKind(kind: string, path: string) {
 }
 
 /** The site's search: answers, guides, tools, products and categories too. */
-export const siteLinks: LinkSource = async (query) => {
-  const { results } = await queryClient.fetchQuery(siteSearchOptions(query));
-  return results.map((result) => ({
-    href: result.path,
-    title: result.title.map((segment) => segment.text).join(""),
-    kind: resultKind(result.kind, result.path),
-    detail: result.path,
-  }));
+const siteLinks: LinkSource = async (query, signal) => {
+  const options = siteSearchOptions(query);
+  // A newer search stops this one's request.
+  const cancel = () =>
+    void queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const { results } = await queryClient.fetchQuery(options);
+    return results.map((result) => ({
+      href: result.path,
+      title: result.title.map((segment) => segment.text).join(""),
+      kind: resultKind(result.kind, result.path),
+      detail: result.path,
+    }));
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
 };
 
 const languageCodes = siteLanguages.map((language) => language.code);
@@ -175,13 +185,7 @@ export function searchLinkSources(
  */
 export async function checkSiteLink(href: string): Promise<string | null> {
   if (!href.startsWith("/") || href.startsWith("//")) return null;
-  const path = href.replace(/[?#].*$/, "");
-  let slug: string;
-  try {
-    slug = slugFromPath(decodeURI(path));
-  } catch {
-    return null;
-  }
+  const slug = slugFromPath(decodedPath(href.replace(/[?#].*$/, "")));
   // Answers, guides, the store, media and the app's own screens are
   // addressed by their sections, which aren't checked here.
   if ((reservedPaths as readonly string[]).includes(slug.split("/")[0] ?? ""))

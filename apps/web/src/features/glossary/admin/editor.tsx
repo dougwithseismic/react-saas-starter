@@ -73,7 +73,7 @@ import {
 } from "../../answers/admin/queries";
 import { answerOptions } from "../../answers/queries";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
-import { MarkdownEditor } from "../../markdown/markdown-editor";
+import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
 import { GlossaryTerms } from "../links";
 import { glossaryKey, glossaryLinksOptions } from "../queries";
 import { TermView } from "../term-view";
@@ -311,11 +311,10 @@ function Fields({
             limit={glossaryLimits.body}
             minHeight={280}
             onChange={(body) => update({ body })}
-            hint={
-              outline.length > 0
-                ? `${outline.length} ${outline.length === 1 ? "section" : "sections"}: ${outline.map((item) => item.text).join(" · ")}`
-                : "Start a section with a heading. A formula or a worked example helps."
-            }
+            hint={outlineHint(
+              outline,
+              "Start a section with a heading. A formula or a worked example helps.",
+            )}
           />
         </Field>
       </PanelSection>

@@ -257,6 +257,8 @@ function LinkSearch({
   const [searching, setSearching] = useState(false);
   const [active, setActive] = useState(0);
   const [refused, setRefused] = useState<string | null>(null);
+  // The text doesn't change while the box has the focus.
+  const [outline] = useState(() => answerOutline(markdown()));
   const search = providers?.searchLinks;
   const trimmed = query.trim();
   const kind = addressKind(trimmed);
@@ -302,7 +304,7 @@ function LinkSearch({
         : [];
     if (kind === "sure") return typed;
     const words = trimmed.toLowerCase().replace(/^#/, "");
-    const headings = answerOutline(markdown())
+    const headings = outline
       .filter((item) => !words || matchQuality(item.text, words) < 4)
       .slice(0, 5)
       .map(
@@ -328,7 +330,7 @@ function LinkSearch({
       ]),
       ...typed,
     ];
-  }, [kind, address, problem, trimmed, found, markdown]);
+  }, [kind, address, problem, trimmed, found, outline]);
 
   useEffect(() => {
     if (active >= options.length) setActive(0);
@@ -340,20 +342,14 @@ function LinkSearch({
       setRefused(reason);
       return;
     }
-    const chain = editor.chain().focus();
-    const { empty } = editor.state.selection;
-    if (editor.isActive("link")) {
-      chain.extendMarkRange("link").setLink({ href: option.href }).run();
-    } else if (empty) {
-      chain
-        .insertContent({
-          type: "text",
-          text: option.title,
-          marks: [{ type: "link", attrs: { href: option.href } }],
-        })
-        .unsetMark("link")
+    if (editor.isActive("link"))
+      editor
+        .chain()
+        .focus()
+        .extendMarkRange("link")
+        .setLink({ href: option.href })
         .run();
-    } else chain.setLink({ href: option.href }).run();
+    else insertLink(editor, option.href, option.title);
     onDone();
   };
 
@@ -478,6 +474,24 @@ function LinkSearch({
       )}
     </div>
   );
+}
+
+/**
+ * Links the selection to `href`, or with nothing selected types `text` as
+ * the link, the cursor after it and outside it.
+ */
+export function insertLink(editor: Editor, href: string, text: string) {
+  const chain = editor.chain().focus();
+  if (!editor.state.selection.empty) chain.setLink({ href }).run();
+  else
+    chain
+      .insertContent({
+        type: "text",
+        text,
+        marks: [{ type: "link", attrs: { href } }],
+      })
+      .unsetMark("link")
+      .run();
 }
 
 /** The link around a position, as a range, if there is one. */

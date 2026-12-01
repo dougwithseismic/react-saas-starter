@@ -534,7 +534,7 @@ into the generic `RichTextEditor`
   failed module and won't fetch it again). After that the field says "Couldn't load the editor"
   with Retry, its value untouched; any other error goes on to the screen's own boundary.
 - **The dialect** is what `AnswerMarkdown` renders, in `packages/contracts/src/markdown.ts`:
-  `markdownDialect` lists it, `markdownOutlines` gives each field its heading levels (`standard`
+  `markdownTree` parses it, `markdownOutlines` gives each field its heading levels (`standard`
   is `##` and `###`; `article` adds `####`), `dialectIssue` names the first thing outside it,
   and `sameMarkdown` compares two strings' mdast after normalising, with the parser the server's
   link guard uses. `markdownLinkProblem`, `tidyLinkInput` and `isMarkdownImageSrc` are the link
@@ -566,8 +566,9 @@ into the generic `RichTextEditor`
   dialect before TipTap reads it: Google's bold spans and Word's list paragraphs become tags, and
   every style, class and wrapper goes. Headings clamp to the field's levels. A paste that would go
   over the limit pastes nothing and says by how much.
-- **Links** (`link.tsx`): ⌘K opens one box that searches the `linkSources` (the site's pages,
-  then site search) and the text's own `##` and `###` headings, or takes an address as typed.
+- **Links** (`link.tsx`): ⌘K opens one box that searches `defaultLinkSources` (the site's pages,
+  the glossary's published terms, then site search) and the text's own `##` and `###` headings,
+  or takes an address as typed.
   Results are one list, best match first (`rank.ts`: the whole title, then its start, then a
   word's start, then anywhere); for the same match the site's places come before the headings.
   Site search results are named by what they are: answers, topics, authors and the answers'
@@ -679,10 +680,8 @@ wrapped in `AdminGate`.
    at, `self` (the address of what's being edited, so the link box never offers it), and
    `outline="article"` only if the field takes `####`.
 2. Keep the field's save path as it is. `onChange` gets Markdown, after edits only.
-3. To search more places from the link box, pass `linkSources`. When the glossary (PRD 96)
-   lands, its terms join every field with one line: add its `LinkSource` to
-   `defaultLinkSources` in `features/markdown/links.ts`. Its explanation field is step 1 with
-   `kind="glossary-explanation"`.
+3. To search more places from the link box, add a `LinkSource` to `defaultLinkSources` in
+   `features/markdown/links.ts`; every field then searches it, as the glossary's terms are.
 4. Add its Markdown to the round-trip corpus in `apps/web/tests/rich-text-dialect.test.ts` if it
    ships content with the template.
 

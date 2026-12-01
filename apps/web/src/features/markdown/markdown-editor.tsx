@@ -14,17 +14,10 @@ import {
 import { MediaPicker } from "../media/picker";
 import { refreshMedia } from "../media/queries";
 import { uploadMedia } from "../media/upload";
-import {
-  checkSiteLink,
-  defaultLinkSources,
-  type LinkSource,
-  searchLinkSources,
-} from "./links";
+import { checkSiteLink, defaultLinkSources, searchLinkSources } from "./links";
 // The writing area shows text in the site's own type styles.
 import "../site/kit/site.css";
 import "../answers/answers.css";
-
-export type { LinkSource } from "./links";
 
 /** Images go in folderless, as the media library's own uploads do. */
 function ImagePicker({ open, onOpenChange, onPick }: ImagePickerProps) {
@@ -40,11 +33,6 @@ function ImagePicker({ open, onOpenChange, onPick }: ImagePickerProps) {
 
 export type MarkdownEditorProps = Omit<RichTextProps, "providers"> & {
   /**
-   * Where the link box looks, in order: the site's pages, the glossary's
-   * terms and its search, unless given.
-   */
-  linkSources?: readonly LinkSource[];
-  /**
    * The address of what's being edited (`/answers/how-much`, `/pricing`):
    * the link box never offers it, in any language.
    */
@@ -52,15 +40,12 @@ export type MarkdownEditorProps = Omit<RichTextProps, "providers"> & {
 };
 
 /** A Markdown field: written as it will look, stored as Markdown. */
-export function MarkdownEditor({
-  linkSources = defaultLinkSources,
-  self,
-  ...props
-}: MarkdownEditorProps) {
+export function MarkdownEditor({ self, ...props }: MarkdownEditorProps) {
   const queryClient = useQueryClient();
   const providers = useMemo<RichTextProviders>(
     () => ({
-      searchLinks: searchLinkSources(linkSources, self),
+      // The site's pages, the glossary's terms, then the site's search.
+      searchLinks: searchLinkSources(defaultLinkSources, self),
       checkLink: (href) => checkSiteLink(href),
       ImagePicker,
       uploadImage: async (file, { onProgress, signal }) => {
@@ -69,7 +54,17 @@ export function MarkdownEditor({
         return { src: asset.url, alt: asset.alt };
       },
     }),
-    [linkSources, self, queryClient],
+    [self, queryClient],
   );
   return <RichTextEditor {...props} providers={providers} />;
+}
+
+/** A field's footer hint: its sections by name, or `empty` until it has one. */
+export function outlineHint(
+  outline: readonly { text: string }[],
+  empty: string,
+) {
+  if (!outline.length) return empty;
+  const sections = outline.length === 1 ? "section" : "sections";
+  return `${outline.length} ${sections}: ${outline.map((item) => item.text).join(" · ")}`;
 }

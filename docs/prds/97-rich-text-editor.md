@@ -260,7 +260,7 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   `MarkdownEditor` in `apps/web/src/features/markdown/`, which plugs in `MediaPicker`,
   `uploadMedia` and the link sources. Each field passes a `kind`, the name its Markdown mode is
   remembered under (`markdownKinds` in the UI store).
-- **The dialect** is in `packages/contracts/src/markdown.ts`: `markdownDialect`,
+- **The dialect** is in `packages/contracts/src/markdown.ts`: `markdownTree`,
   `markdownOutlines` (`standard` is `##`/`###`, `article` adds `####`), `dialectIssue`,
   `sameMarkdown` (normalised mdast), `markdownDifference` (the first changed line, for the reason),
   `markdownLinkCounts`, `markdownLinkProblem`, `tidyLinkInput` and `isMarkdownImageSrc`.
