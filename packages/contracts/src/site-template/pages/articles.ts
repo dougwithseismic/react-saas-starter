@@ -29,41 +29,44 @@ const writing: ArticleGuide = {
     tag: "Writing",
     image: img("talk", "A woman pinning shapes to a glass wall"),
     title: "Write a long post in the page editor",
-    text: "Type Markdown in the Style panel and watch it set on the page, with a contents list built from your headings.",
+    text: "Write in the Style panel as it will look, and watch it set on the page, with a contents list built from your headings.",
     link: { label: "Read guide", href: sitemap.guide.writeArticle },
   },
   description:
-    "Write a guide or blog post as Markdown in the page editor with the Article block: headings, lists, tables, images and a contents list.",
-  lead: "Most of a site is built from sections. A guide or a long post is prose, and it's easier to write as text than to assemble from blocks. The Article block takes Markdown and shows it formatted as you type.",
+    "Write a guide or blog post in the page editor with the Article block, as it will look: headings, lists, tables, images, links and a contents list.",
+  lead: "Most of a site is built from sections. A guide or a long post is prose, and it's easier to write as text than to assemble from blocks. In the Article block you write it as it will look, and it's set on the page as you type.",
   markdown: `## Add the block
 
 1. Open the page in Admin → Pages and choose the Insert tab.
 2. Under Sections, drag **Article** onto the page, or click it to add it at the end.
-3. Select it. The Style panel shows the kicker, the title and the lead, two switches, and a large box for the article itself.
+3. Select it. The Style panel shows the kicker, the title and the lead, two switches, and a large field for the article itself.
 
 The title is the page's main heading, so use one Article per page.
 
-## Write in Markdown
+## Write it as it will look
 
-Markdown is plain text with a few marks for structure:
+The field shows the article formatted. The bar above it has the text style, bold, italic, a link, lists, a table and an image, with the less-used ones under **More** (⋯) when the panel is narrow. Select some text for a small toolbar of its own, or type \`/\` on an empty line for everything you can add.
+
+A few keys format as you type:
 
 | Type | To get |
 | --- | --- |
-| \`## Getting started\` | a section, listed under "On this page" |
-| \`### Before you begin\` | a part of a section, indented in that list |
-| \`**bold**\` and \`*italic*\` | emphasis |
-| \`- item\` or \`1. step\` | a list |
-| \`> a quote\` | a pull quote |
-| \`[pricing](/pricing)\` | a link; addresses on this site open without a reload |
-| \`![a desk](/site/desk.webp)\` | an image, with its alt text in the brackets |
+| \`##\` and a space | a section, listed under "On this page" |
+| \`###\` and a space | a part of a section, indented in that list |
+| \`**bold**\` or \`*italic*\` | emphasis, as you close it |
+| \`-\` or \`1.\` and a space | a list |
+| \`>\` and a space | a pull quote |
+| ⌘K, or Ctrl+K | a link: search the site's pages or type an address |
 
-Code goes between two lines of three backticks. HTML is never shown, so a pasted \`<script>\` stays text and does nothing. An article holds up to ${pageLimits.markdown.toLocaleString("en-GB")} characters, around ${(Math.round(pageLimits.markdown / 6 / 100) * 100).toLocaleString("en-GB")} words.
+Images come from the media library with their alt text, or upload when you paste or drop one in. Paste from Google Docs, Word or Notion and the headings, lists, links and tables come with it.
+
+Underneath, the article is Markdown, and **Markdown** at the right of the bar shows it for anyone who'd rather type it. HTML is never shown, so a pasted \`<script>\` stays text and does nothing. An article holds up to ${pageLimits.markdown.toLocaleString("en-GB")} characters, around ${(Math.round(pageLimits.markdown / 6 / 100) * 100).toLocaleString("en-GB")} words.
 
 ## On this page
 
 Once the article has two sections, a list of them sits beside the text on wide screens and folds above it on phones. The section being read is marked as the reader scrolls. Turn it off with the **On this page** switch when a short piece doesn't need it.
 
-Under the box, the panel counts the words, the minutes to read and the sections, so you can see the shape of a piece while you write it.
+Under the field, the panel counts the words, the minutes to read and the sections, so you can see the shape of a piece while you write it.
 
 ## Publish
 

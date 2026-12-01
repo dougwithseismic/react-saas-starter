@@ -65,7 +65,7 @@ test("an article reads as formatted text with its contents beside it", async ({
   ).toBeVisible();
   await expect(page.getByText(/^\d+ min read$/)).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: "Write in Markdown" }),
+    page.getByRole("heading", { level: 2, name: "Write it as it will look" }),
   ).toBeVisible();
   await expect(page.getByRole("table")).toContainText("a pull quote");
   await expect(page.locator("blockquote")).toContainText("Write the answer");
@@ -196,6 +196,8 @@ test("an admin writes the article and the canvas shows it as they type", async (
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
+  // Focus comes back to the text a task after the menu goes.
+  await expect(box).toBeFocused();
   const heading = box.getByRole("heading", { level: 2 }).first();
   expect(
     await heading.evaluate((el) =>
