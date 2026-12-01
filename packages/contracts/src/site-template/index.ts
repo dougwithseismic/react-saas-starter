@@ -23,6 +23,15 @@ export {
 } from "./pages/articles.js";
 export { presets } from "./presets/index.js";
 export { railwayTemplate, sitemap } from "./sitemap.js";
+export {
+  fitForBusinessChapters,
+  type SampleCategory,
+  type SampleProduct,
+  sampleIdPrefix,
+  storeArt,
+  storeImages,
+  templateStore,
+} from "./store.js";
 
 /**
  * Every page of the site template, with its node tree built, and each page

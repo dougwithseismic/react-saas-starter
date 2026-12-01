@@ -517,6 +517,11 @@ export const adminProductRowSchema = z.object({
   /** What it needs before it can go on sale (see activationIssues). */
   issues: z.array(z.string()),
   updatedAt: z.string(),
+  /**
+   * A sample from the site template nobody has edited (PRD 98), which
+   * Remove sample products deletes.
+   */
+  sample: z.boolean().optional(),
 });
 export type AdminProductRow = z.infer<typeof adminProductRowSchema>;
 
@@ -799,6 +804,8 @@ export const adminCategorySchema = z.object({
   seoDescription: z.string(),
   productIds: z.array(z.string()),
   updatedAt: z.string(),
+  /** A sample category nobody has edited (PRD 98); see AdminProductRow. */
+  sample: z.boolean().optional(),
 });
 export type AdminCategory = z.infer<typeof adminCategorySchema>;
 export const adminCategoryListSchema = z.object({
@@ -853,8 +860,35 @@ export const storeOverviewSchema = z.object({
       path: z.string(),
     }),
   ),
+  /**
+   * The template's sample products and categories nobody has edited (PRD
+   * 98): what Remove sample products deletes. None once they're all gone
+   * or the admin's own.
+   */
+  samples: z
+    .object({
+      products: z.number().int(),
+      categories: z.number().int(),
+    })
+    .optional(),
 });
 export type StoreOverview = z.infer<typeof storeOverviewSchema>;
+
+/**
+ * What Remove sample products did (PRD 98): the unedited samples it
+ * deleted, and the edited ones it kept, which are the admin's now.
+ */
+export const storeSamplesRemovedSchema = z.object({
+  removed: z.object({
+    products: z.number().int(),
+    categories: z.number().int(),
+  }),
+  kept: z.object({
+    products: z.number().int(),
+    categories: z.number().int(),
+  }),
+});
+export type StoreSamplesRemoved = z.infer<typeof storeSamplesRemovedSchema>;
 
 // --- What visitors get -----------------------------------------------------
 
