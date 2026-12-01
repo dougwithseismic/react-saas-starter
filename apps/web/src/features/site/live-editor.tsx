@@ -16,6 +16,7 @@ import {
   type NavMode,
   type Page,
   pageSchema,
+  type SiteCourse,
   type SiteStore,
 } from "@repo/contracts";
 import {
@@ -131,6 +132,7 @@ export default function LiveSite({
             regions={regions}
             nav={nav}
             store={data.store}
+            course={data.course}
             onDone={() => onEditing(false)}
           />
         </EditorMedia>
@@ -178,6 +180,7 @@ function EditSession({
   regions,
   nav,
   store,
+  course,
   onDone,
 }: {
   /** The page as visitors see it, kept up while the drafts load. */
@@ -186,6 +189,8 @@ function EditSession({
   nav: NavMode;
   /** On a store page (PRD 93), the product or category it shows. */
   store?: SiteStore;
+  /** On a course page or lesson (PRD 99), the course. */
+  course?: SiteCourse;
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -326,6 +331,7 @@ function EditSession({
                 page={page}
                 nav={nav}
                 store={region.part ? undefined : store}
+                course={region.part ? undefined : course}
                 active={active === region.key}
                 onActivate={setActive}
                 onState={onState}
@@ -427,6 +433,7 @@ function EditableRegion({
   page,
   nav,
   store,
+  course,
   ...rest
 }: {
   region: Region;
@@ -434,6 +441,8 @@ function EditableRegion({
   nav: NavMode;
   /** On a store page (PRD 93), the product or category it shows. */
   store?: SiteStore;
+  /** On a course page or lesson (PRD 99), the course. */
+  course?: SiteCourse;
   active: boolean;
   onActivate: (key: RegionKey) => void;
   onState: (key: RegionKey, state: SaveState) => void;
@@ -442,7 +451,9 @@ function EditableRegion({
 }) {
   const changes = useRef<Changes | null>(null);
   return (
-    <SiteContext.Provider value={{ nav, part: region.part, live: true, store }}>
+    <SiteContext.Provider
+      value={{ nav, part: region.part, live: true, store, course }}
+    >
       {/* Any edit may mention any term. */}
       <GlossaryTerms terms="all">
         <Editor

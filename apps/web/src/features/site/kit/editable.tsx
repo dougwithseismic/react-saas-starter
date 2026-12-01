@@ -14,6 +14,7 @@ import {
   type PageAlternate,
   resolvePlanTokens,
   type ShownSiteStatus,
+  type SiteCourse,
   type SiteStore,
 } from "@repo/contracts";
 import { useRouter } from "@tanstack/react-router";
@@ -101,6 +102,12 @@ export const SiteContext = createContext<{
    * their own settings pick.
    */
   store?: SiteStore;
+  /**
+   * On a course page, a lesson or /courses (PRD 99): the course, the
+   * lesson the page is, or the list. The course blocks and the player read
+   * it; elsewhere the blocks show a sample in the editor.
+   */
+  course?: SiteCourse;
 }>({
   nav: "light",
   part: false,
