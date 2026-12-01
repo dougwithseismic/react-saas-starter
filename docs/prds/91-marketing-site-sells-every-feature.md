@@ -282,3 +282,10 @@ The user then chose the template's copy over their edits ("we can ditch my chang
 - **Open (part B):** record and publish the clips (every recipe is a stub), make the coverage
   test strict, and apply the patch in production and check it page by page.
 - **Open (later):** the signed-in affiliate and admin screens still say "program".
+
+### Headline put back (2026-12-01)
+
+The owner preferred the earlier headline ("our h1 changed a while back and it isnt great. can you
+put it back"): the home hero is "The hard parts / already built / ship your SaaS" again, as it was
+from install until this part's template replaced it on 2026-11-30. The line under it ("A site
+builder and growth tools on top of accounts, billing and admin."), the chips and the stats stay.
