@@ -112,7 +112,7 @@ export function checkDocVideos(
     for (const video of videos) {
       if (video.demo && !clips.has(video.demo))
         problems.push(
-          `${doc.source}:${video.line}: there's no "${video.demo}" clip. Use a feature's clip key from packages/contracts/src/feature-catalogue.ts, or add the feature there with a recipe in apps/web/tests/demos/recipes.ts.`,
+          `${doc.source}:${video.line}: there's no "${video.demo}" clip. Use a feature's clip key from packages/contracts/src/feature-catalogue.ts, or add the feature there with a recipe in apps/web/tests/demos/recipes/.`,
         );
       if (video.id && !videoIds.has(video.id))
         problems.push(

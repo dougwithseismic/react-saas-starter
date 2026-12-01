@@ -68,9 +68,7 @@ export function featureSections(group: FeatureGroup, tone: Tone): BlockSpec {
         demo: feature.clip,
         points: feature.points.map((text) => ({ text })),
         docs: docsLink(feature),
-        ...(feature.page
-          ? { page: { label: "Learn more", href: feature.page } }
-          : {}),
+        page: { label: "Learn more", href: featureHref(feature) },
       })),
     },
   };
