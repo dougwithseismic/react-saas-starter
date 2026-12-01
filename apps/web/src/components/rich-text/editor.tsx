@@ -252,6 +252,8 @@ export default function RichTextEditorChunk({
     editable: !readOnly,
     shouldRerenderOnTransaction: false,
     editorProps: {
+      // `useEditor` applies these again after each render, so the id moves
+      // to whichever box is showing.
       attributes: contentAttributes(
         mode === "visual" ? id : undefined,
         label,
@@ -342,16 +344,18 @@ export default function RichTextEditorChunk({
         return false;
       },
     },
-    onCreate: ({ editor: created }) => {
-      base.current = { doc: created.state.doc, markdown: value };
-    },
+    // Only an edit to the text counts: `setEditable` and the like emit an
+    // update that changes nothing.
     onUpdate: ({ transaction }) => {
-      if (transaction.getMeta(resetMeta)) return;
+      if (!transaction.docChanged || transaction.getMeta(resetMeta)) return;
       schedule();
     },
     onBlur: () => flushRef.current(),
   });
   editorRef.current = editor;
+  // The document as it opened, from the first render, so the opening bytes
+  // come back for an untouched text whenever it's asked for.
+  if (editor && !base.current.doc) base.current.doc = editor.state.doc;
 
   /** The text as Markdown now: the opening bytes if it's back as it opened. */
   const currentMarkdown = useCallback(() => {
@@ -432,23 +436,13 @@ export default function RichTextEditorChunk({
   }, [value, dialect, showDoc, setMode, setSource]);
 
   useEffect(() => {
-    editor?.setEditable(!readOnly);
+    if (
+      editor &&
+      !editor.isDestroyed &&
+      editor.isEditable === Boolean(readOnly)
+    )
+      editor.setEditable(!readOnly, false);
   }, [editor, readOnly]);
-
-  // The id goes on whichever box is showing, for its label and for focus.
-  useEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    editor.setOptions({
-      editorProps: {
-        ...editor.options.editorProps,
-        attributes: contentAttributes(
-          mode === "visual" ? id : undefined,
-          label,
-          lang,
-        ),
-      },
-    });
-  }, [editor, mode, id, label, lang]);
 
   // Whatever is pending goes to the screen when the field closes.
   useEffect(

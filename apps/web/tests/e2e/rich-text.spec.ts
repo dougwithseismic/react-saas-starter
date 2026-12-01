@@ -476,6 +476,12 @@ test("an edit in Markdown shows formatted back in the visual editor", async ({
   await expect(mode).toHaveAttribute("aria-pressed", "true");
   const source = page.getByTestId("rich-text-source");
   await expect(source).toHaveValue("Intro.");
+  // The id moves to whichever box shows, for the label and for focus.
+  await expect(page.locator("#answer-body")).toHaveCount(1);
+  await expect(page.locator("#answer-body")).toHaveAttribute(
+    "data-testid",
+    "rich-text-source",
+  );
   await source.press(textEnd);
   await source.pressSequentially("\n\n## Added\n\n- one\n- two");
   await mode.click();
@@ -483,6 +489,10 @@ test("an edit in Markdown shows formatted back in the visual editor", async ({
     field.getByRole("heading", { level: 2, name: "Added" }),
   ).toBeVisible();
   await expect(field.getByRole("listitem")).toHaveText(["one", "two"]);
+  await expect(page.locator("#answer-body")).toHaveAttribute(
+    "data-testid",
+    "rich-text-content",
+  );
   await expect
     .poll(savedBody(state))
     .toBe("Intro.\n\n## Added\n\n- one\n- two");

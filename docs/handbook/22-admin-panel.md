@@ -544,7 +544,12 @@ passes the media library and the site's link search into the generic `RichTextEd
   each pause (`commitDelay`), on blur, on ⌘S and on unmount, so opening a field never marks it
   changed, adds an undo step or saves a draft. The editor writes the house style (`**bold**`,
   `*italic*`, `-` bullets, `1.` numbers, fenced code, unpadded tables) and drops empty
-  paragraphs, so a field resaved without an edit keeps its bytes.
+  paragraphs, so a field resaved without an edit keeps its bytes. Two guards make sure of it:
+  only a transaction that changes the document marks the field changed (`setEditable` emits an
+  update that doesn't), and a document equal to the one it opened with gives back the opening
+  bytes, kept from the first render. `tests/rich-text-open.test.tsx` mounts uneven Markdown
+  (`_em_`, `*` bullets, a setext heading) under StrictMode, toggles read-only and unmounts, and
+  checks `onChange` never runs.
 - **Writing.** Markdown input rules, a slim toolbar (`toolbar.tsx`: text style, bold, italic,
   link, lists, table, image and the Markdown switch, pinned at the right), a bubble toolbar over
   a selection, and a slash menu (`slash.tsx`). In a narrow field the less-used tools fold into a
