@@ -271,14 +271,13 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   250 ms after a pause, on blur, on ⌘S and on unmount. `sameMarkdown` ignores writing style
   (`*` or `-` bullets, `_` or `*`, fence style, table padding, escapes) and whether a list has
   blank lines between its items, so once a field is edited, a loose list is written tight.
-- **Round trip.** `apps/web/tests/rich-text-dialect.test.ts` runs 43 items: the template's two
-  Article pages, the Article starter, the six template answers and the 34 public docs (their
-  `::video` lines taken out, as no field has them). 42 open visually with `sameMarkdown` holding
-  and a second save byte-stable; 40 of those come back byte for byte, and two docs
+- **Round trip.** `apps/web/tests/rich-text-dialect.test.ts` runs the template's two Article
+  pages, the Article starter, the six template answers, the 20 template glossary terms and the
+  public docs (their `::video` lines taken out, as no field has them). All but one open visually
+  with `sameMarkdown` holding and a second save byte-stable; two docs
   (`20-plans-and-billing`, `39-embeds-tabs-and-slideshows`) differ only in a blank line between
   list items. `03-deploy-to-railway` opens as Markdown: its Railway badge is an image inside a
-  link, which the editor can't show. The 20 glossary terms aren't in it, because PRD 96 part A
-  hasn't merged.
+  link, which the editor can't show.
 - **Answers.** The editor replaces the body's Textarea; the hint lists the sections as they're
   written. The side preview stays, unlike the plan: it shows the whole page (question, short
   answer, outline, sources, next step) at desktop or phone width, and an agent's revision, which
@@ -289,14 +288,17 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   loads on demand. ⌘K inside the field opens the link box and stops there, so the page editor's
   quick actions don't open.
 - **Store.** Product and category descriptions use it; the "Markdown works" hints went.
-- **Glossary.** Not wired. When 96A merges, its explanation field is
-  `<MarkdownEditor kind="glossary-explanation" …/>`, and its terms join the link box with one
-  line: a `LinkSource` added to `defaultLinkSources` in `features/markdown/links.ts`.
-- **Links** search the pages list (drafts marked "Not published yet") and the site search, both
-  existing queries, then the text's own headings. `checkSiteLink` checks site paths against the
+- **Glossary.** A term's explanation is `<MarkdownEditor kind="glossary-explanation" …/>`, and
+  published terms join the link box as `termLinks` in `features/markdown/links.ts` (name or
+  alias, from the editors' `/api/glossary-links` list), between pages and the site search. PRD
+  96's "Link to glossary term" button, which worked on a textarea, went: the link box does it.
+- **Links** search the pages list (drafts marked "Not published yet"), the glossary's terms and
+  the site search, all existing queries, then the text's own headings. A dotted word ("Node.js")
+  is searched and also offered as an address, last; Enter pressed mid-search waits for that
+  search's results. `checkSiteLink` checks site paths against the
   pages list and leaves sections (answers, guides, the store) unchecked.
-- **The limit** is a ProseMirror `filterTransaction`: a cheap estimate, then the exact serialised
-  length from 85% of the limit. A paste that would go over pastes nothing and says by how much.
+- **The limit** is a ProseMirror `filterTransaction`: a cheap estimate (escapable characters
+  counted twice), then the exact serialised length from 85% of the limit. A paste that would go over pastes nothing and says by how much.
 - **Uploads** keep their progress outside the document, so progress isn't an edit or an undo
   step. A fresh upload without alt text selects the image, and its menu focuses the alt field.
 - **Narrow fields.** Container queries on the field's own width fold the less-used tools into
@@ -336,7 +338,19 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   Chromium on an M-series Mac, CPU throttled through CDP): production build, worst input delay
   3–9 ms at 1×, 7–11 ms at 2× and 21–25 ms at 3×, with no long task at 1× or 2×; dev build
   25–27 ms at 1×. The PRD's target is 50 ms on a mid-range laptop, which 2–3× stands in for.
+- **Review fixes.** Links to schemes the site doesn't allow (`javascript:`, `data:` images) open
+  the field as Markdown with the reason (`refusedScheme` and `dialectIssue` in contracts), and
+  pasted ones are dropped. A heading ending in `#`, a delimiter row after a line break and an
+  image's alt are escaped so they read back the same. Column alignment applies to the whole
+  column. The first edit after a pause is passed on at once, so a screen's leave-the-page check
+  sees it, and a hidden page flushes. In a dialog (category descriptions), the slash menu mounts
+  in the field and Escape in it or in the alt box closes only that.
 - **Open items:**
   - On a phone the page editor has no Style panel, so the Article field can be edited on wide
     screens only, as before. That's the page editor on phones, PRD 77 part B, not this PRD.
-  - Glossary terms (PRD 96, part A) aren't offered in the link box until 96A merges.
+  - The server doesn't refuse `javascript:` links in saved Markdown; the editor opens such a field
+    as Markdown and the public renderer drops the link, as before PRD 97.
+  - The category dialog closes without asking when it has unsaved changes, as it did with the
+    textarea.
+  - On the canvas, an article that links glossary terms automatically renders whole on each
+    commit rather than a section at a time.

@@ -8,6 +8,7 @@ import {
   siteTemplate,
   templateAnswers,
   templateContent,
+  templateGlossary,
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { dialectFor, openMarkdown } from "../src/components/rich-text/dialect";
@@ -80,6 +81,12 @@ function corpus(): Item[] {
       markdown: answer.body,
       levels: markdownOutlines.standard,
     });
+  for (const term of templateGlossary.terms)
+    items.push({
+      name: `term ${term.slug}`,
+      markdown: term.body,
+      levels: markdownOutlines.standard,
+    });
   const docs = new URL("../../../docs/public/", import.meta.url);
   for (const file of readdirSync(docs).filter((name) => name.endsWith(".md")))
     items.push({
@@ -104,13 +111,16 @@ const opensAsMarkdown: Record<string, RegExp> = {
 describe("rich text round trip", () => {
   const items = corpus();
 
-  it("covers the template's articles and answers and the public docs", () => {
+  it("covers the template's articles, answers and glossary and the public docs", () => {
     expect(
       items.filter((item) => item.name.startsWith("article")).length,
     ).toBeGreaterThanOrEqual(3);
     expect(
       items.filter((item) => item.name.startsWith("answer")).length,
     ).toBeGreaterThanOrEqual(3);
+    expect(
+      items.filter((item) => item.name.startsWith("term")).length,
+    ).toBeGreaterThanOrEqual(20);
     expect(
       items.filter((item) => item.name.startsWith("doc")).length,
     ).toBeGreaterThanOrEqual(30);

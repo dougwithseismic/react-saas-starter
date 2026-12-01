@@ -55,7 +55,7 @@ To stop links where you don't want them:
 - **One answer**: turn off **Link terms** in the answer editor's **Glossary links** section.
 - **One term on one page**: hover the link in the editor's preview and choose **Don't link this term here**. The terms you've skipped are listed under **Glossary links** (or under **Search and sharing** for a site page), each with a button to link it again.
 
-To link words that don't match a term's name, such as "this metric", select them in a Markdown box and choose **Link to glossary term**. A button or link in the site editor can also point at a term: choose **A glossary term** as its link type.
+To link words that don't match a term's name, such as "this metric", select them in a text field, press ⌘K (or choose **Link**) and type the term's name: published terms are listed with your pages and answers. A button or link in the site editor can also point at a term: choose **A glossary term** as its link type.
 
 ## Show terms on a page
 

@@ -518,10 +518,12 @@ stable key where it happens, and cover it in `apps/server/tests/integration/aler
 
 **Formatted text fields (PRD 97).** The admin's long Markdown fields are written as they will
 look: an answer's full answer and its translation, the Article block's body in the page editor's
-Style panel, and a product's and a category's description. They are TipTap 3 with
+Style panel, a product's and a category's description, and a glossary term's explanation. They are TipTap 3 with
 `@tiptap/markdown`, and still read and write Markdown, so nothing stored, sent to agents or
 rendered changed. Screens use `MarkdownEditor` (`features/markdown/markdown-editor.tsx`), which
-passes the media library and the site's link search into the generic `RichTextEditor`
+passes the media library and the site's link search (pages, then published glossary terms by
+name or alias, then the site's search: `defaultLinkSources` in `features/markdown/links.ts`)
+into the generic `RichTextEditor`
 (`components/rich-text/`). That editor has no feature imports; it takes them as `providers`
 (`searchLinks`, `checkLink`, `ImagePicker`, `uploadImage`).
 
@@ -633,7 +635,7 @@ wrapped in `AdminGate`.
   `categories.tsx`, `settings.tsx` and their parts; `apps/server/src/modules/store/routes.ts`
   for its routes.
 - `apps/web/src/components/rich-text/`: the formatted text editor (PRD 97): `index.tsx` (types,
-  the lazy `RichTextEditor`, `preloadRichText`), `editor.tsx`, `dialect.ts` (schema, Markdown
+  the lazy `RichTextEditor`), `editor.tsx`, `dialect.ts` (schema, Markdown
   writer, `openMarkdown`), `toolbar.tsx`, `commands.ts`, `slash.tsx`, `link.tsx`, `image.tsx`,
   `paste.ts`, `rich-text.css`; `apps/web/src/features/markdown/` for `MarkdownEditor` and the
   link sources; `packages/contracts/src/markdown.ts` for the dialect and the link rules.

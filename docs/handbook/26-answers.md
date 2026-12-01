@@ -38,7 +38,8 @@ the [Glossary](glossary).
 The first mention of each published glossary term in an answer links to the term's page, with
 a definition card on hover, tap and focus (PRD 96). The editor's **Glossary links** section
 turns that off for one answer and lists the terms someone chose "Don't link this term here" for
-in the preview; **Link to glossary term** above the body links words by hand.
+in the preview. To link words by hand, the body's link box (⌘K) lists published terms by name
+or alias, beside pages and answers.
 
 **Agents draft answers (PRD 59).** A connected agent, such as Claude Code, can research and
 write answers through four agent tools (see [Agent tools](agent-tools)): `list_answers` and

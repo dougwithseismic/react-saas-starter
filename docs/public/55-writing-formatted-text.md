@@ -1,11 +1,11 @@
 ---
 title: Writing formatted text
-summary: Answers, articles and store descriptions are written as they'll look, with a toolbar, a slash menu and Markdown shortcuts, links from a search of your site and images from the media library, and kept as Markdown underneath.
+summary: Answers, articles, store descriptions and glossary explanations are written as they'll look, with a toolbar, a slash menu and Markdown shortcuts, links from a search of your site and images from the media library, and kept as Markdown underneath.
 section: Your site
 updated: 2026-12-01
 ---
 
-The long text fields in Admin show your writing as it will look on the site: an answer's full answer and its translations, an Article block's body, and a product's or category's description. Headings, lists, links, tables and images appear formatted as you type, in your site's own type. Underneath, each field is still Markdown, so agents, translations, site search and your `llms.txt` read it exactly as before.
+The long text fields in Admin show your writing as it will look on the site: an answer's full answer and its translations, an Article block's body, a product's or category's description, and a glossary term's explanation. Headings, lists, links, tables and images appear formatted as you type, in your site's own type. Underneath, each field is still Markdown, so agents, translations, site search and your `llms.txt` read it exactly as before.
 
 Opening a field changes nothing. Until you type, nothing is saved and the page shows no unpublished changes.
 
@@ -57,7 +57,7 @@ Paste from Google Docs, Notion, Word, Pages or a web page, and the headings, bol
 
 ## Links
 
-Press ⌘K, or choose **Link**, and start typing. The box searches your site's pages, answers, topics, guides, tools, products and categories, and the headings in the text you're writing, and lists the best match first. It never offers the page or answer you're editing. Choose one to link to it, or type an address: a page like `/pricing`, a web address, an email address or a phone number.
+Press ⌘K, or choose **Link**, and start typing. The box searches your site's pages, glossary terms (by name or alias), answers, topics, guides, tools, products and categories, and the headings in the text you're writing, and lists the best match first. It never offers the page, answer or term you're editing. Choose one to link to it, or type an address: a page like `/pricing`, a web address, an email address or a phone number.
 
 Links can go to a page on your site, a heading on the same page (`#pricing`), an `https://` address, an email (`mailto:`) or a phone number (`tel:`). Anything else, such as a `javascript:` link, is refused with a message saying why.
 

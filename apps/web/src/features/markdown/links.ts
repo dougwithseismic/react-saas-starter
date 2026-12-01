@@ -1,11 +1,13 @@
 /*
  * Where a Markdown field's links can go (PRD 97): the link box searches the
- * site's own pages (drafts too, marked) and then the site's search, which
- * finds answers, guides, tools, products and categories. Both are lists the
- * app already has; nothing here is a new request on the server.
+ * site's own pages (drafts too, marked), the glossary's published terms
+ * (PRD 96), then the site's search, which finds answers, guides, tools,
+ * products and categories. Each is a list the app already has; nothing here
+ * is a new request on the server.
  */
 import {
   answersPath,
+  glossaryTermPath,
   type PageSummary,
   pagePath,
   reservedPaths,
@@ -18,11 +20,12 @@ import {
 import type { LinkSuggestion } from "../../components/rich-text";
 import { queryClient } from "../../lib/query-client";
 import { pagesOptions } from "../admin/queries";
+import { glossaryLinksOptions } from "../glossary/queries";
 import { siteSearchOptions } from "../site/search/queries";
 
 /**
- * Somewhere to look for links: the site's pages, its search, and (when it
- * lands) the glossary's terms. Results come back best first.
+ * Somewhere to look for links: the site's pages, the glossary's terms, the
+ * site's search. Results come back best first.
  */
 export type LinkSource = (
   query: string,
@@ -65,6 +68,34 @@ export const pageLinks: LinkSource = async (query) => {
   }));
 };
 
+/** Published glossary terms whose name or an alias has the words, names first. */
+export const termLinks: LinkSource = async (query) => {
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const { terms } = await queryClient.fetchQuery(glossaryLinksOptions);
+  return terms
+    .map((term) => {
+      const name = term.name.toLowerCase();
+      const alias = term.aliases.find((each) =>
+        words.every((word) => each.toLowerCase().includes(word)),
+      );
+      const inName = words.every((word) => name.includes(word));
+      const score = inName ? (name.startsWith(words[0] ?? "") ? 0 : 1) : 2;
+      return { term, alias, score, found: inName || alias !== undefined };
+    })
+    .filter((entry) => entry.found)
+    .sort((a, b) => a.score - b.score)
+    .slice(0, shown)
+    .map(({ term, alias }) => ({
+      href: glossaryTermPath(term.slug),
+      title: term.name,
+      kind: "Term",
+      detail: alias
+        ? `${alias} · ${glossaryTermPath(term.slug)}`
+        : glossaryTermPath(term.slug),
+    }));
+};
+
 /**
  * What a search result is, as a word. The answers' source also lists its
  * topics, authors and the answers' own index, each under its own name.
@@ -101,7 +132,11 @@ const bare = (href: string) =>
   href.replace(/[?#].*$/, "").replace(/\/+$/, "") || "/";
 
 /** The sources every Markdown field searches, in order. */
-export const defaultLinkSources: readonly LinkSource[] = [pageLinks, siteLinks];
+export const defaultLinkSources: readonly LinkSource[] = [
+  pageLinks,
+  termLinks,
+  siteLinks,
+];
 
 /**
  * Searches each source at once and lists what they find, the first source's

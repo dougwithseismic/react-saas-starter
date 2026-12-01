@@ -181,9 +181,11 @@ and every published term for the sitemap, `llms.txt`, `llms-full.txt` (the term'
 cards (the latest, one topic's, or picked) with a link to `/glossary`, or every term A–Z in two
 columns; the page's loader fetches the index when a page has one, so it renders on the server.
 "Latest" means most recently published. Visitors never see it empty, loading or failed (it
-draws nothing); the editor says why it is. Every Markdown box (answers, terms, the
-Article block) has **Link to glossary term**, which wraps the selection, or inserts the term's
-name, as `[words](/glossary/<slug>)`. A link field's **A glossary term** kind points a button
+draws nothing); the editor says why it is. Every Markdown field (answers, terms'
+explanations, the Article block, store descriptions) is the formatted text editor (PRD 97),
+whose link box lists published terms by name or alias (`termLinks` in
+`apps/web/src/features/markdown/links.ts`, from `/api/glossary-links`) and links the selection,
+or inserts the term's name, as `[words](/glossary/<slug>)`. A link field's **A glossary term** kind points a button
 or link at a term.
 
 **Agents** (`apps/server/src/modules/agent-tools/glossary-tools.ts`):
@@ -223,7 +225,7 @@ this address; rename or delete this page."
 | `apps/server/src/modules/glossary/routes.ts` | Public and admin routes |
 | `apps/server/src/modules/glossary/seo.ts`, `sources.ts`, `missing.ts` | The SEO source; the pages and docs results read; the missing-terms heuristic |
 | `apps/server/src/modules/agent-tools/glossary-tools.ts` | The four agent tools |
-| `apps/web/src/features/glossary/` | The index and term pages, head tags, the linker plumbing and card (`links.tsx`, `page-plan.tsx`), the Glossary block, Link to glossary term |
+| `apps/web/src/features/glossary/` | The index and term pages, head tags, the linker plumbing and card (`links.tsx`, `page-plan.tsx`), the Glossary block, `TermSelect` |
 | `apps/web/src/features/glossary/admin/` | The list, editor, autosave, aliases and pickers, the off switches and the agent prompts |
 | `apps/server/tests/unit/glossary.test.ts`, `apps/server/tests/integration/glossary.test.ts` | The linker (with its speed guard), search, clashes, structured data, the template and the missing heuristic; roles, clashes, redirects, the terms each page carries, the reserved address, missing searches, SEO sources, agent tools and audit against a database |
 | `apps/web/tests/e2e/glossary.spec.ts` | The index, a term page, the card on hover, tap and keyboard, the editor and an answer with links, on desktop and phone, with public pages never loading every term; `hydration.spec.ts` serves each page its terms; `page-folders.spec.ts` checks the reserved address in Admin → Pages |
