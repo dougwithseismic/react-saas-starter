@@ -1226,9 +1226,11 @@ template page against the stored one and, per page:
   with them, as the Install site template button does.
 - **Matches the template**: up to date.
 - **Published copy is exactly an older template's** (known by fingerprint): replaced, keeping its
-  head code, with the old copy saved as a version. Unless a person published a version after the
-  first (`page_versions.number > 1` with `published_by` set): someone chose that copy, say by
-  restoring it, so it's left alone.
+  head code, with the old copy saved as a version. Unless a person published the live copy, and
+  it isn't the page's first version (its latest `page_versions` row has `number > 1` and
+  `published_by` set): someone chose that copy, say by restoring it, so it's left alone. Only the
+  latest version counts, so a page the patch has replaced since (with `--replace`, say) follows
+  the template again, whoever published it before.
 - **Edited**: the template's new sections (`FeatureClip`, `FeatureBand`, `FeatureSections`) go
   into its draft for the owner to publish, each after the section that precedes it in the
   template. Which page section is which template section is matched strongest first (the same

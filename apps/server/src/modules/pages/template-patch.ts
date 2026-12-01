@@ -55,10 +55,9 @@ import {
   and,
   count,
   type Database,
+  desc,
   eq,
-  gt,
   inArray,
-  isNotNull,
   or,
   schema,
   sql,
@@ -514,20 +513,28 @@ async function busyPages(db: Database | Transaction, ids: string[]) {
   return busy;
 }
 
-/** The pages a person published after their first version. */
+/**
+ * The pages whose live copy a person published after their first version
+ * (restoring an older one, say). Only the latest version counts: a page the
+ * patch has replaced since was published by the patch, whoever published it
+ * before.
+ */
 async function publishedByPeople(db: Database | Transaction, ids: string[]) {
   if (!ids.length) return new Set<string>();
-  const rows = await db
-    .selectDistinct({ id: schema.pageVersions.pageId })
+  const latest = await db
+    .selectDistinctOn([schema.pageVersions.pageId], {
+      id: schema.pageVersions.pageId,
+      number: schema.pageVersions.number,
+      publishedBy: schema.pageVersions.publishedBy,
+    })
     .from(schema.pageVersions)
-    .where(
-      and(
-        inArray(schema.pageVersions.pageId, ids),
-        gt(schema.pageVersions.number, 1),
-        isNotNull(schema.pageVersions.publishedBy),
-      ),
-    );
-  return new Set(rows.map((row) => row.id));
+    .where(inArray(schema.pageVersions.pageId, ids))
+    .orderBy(schema.pageVersions.pageId, desc(schema.pageVersions.number));
+  return new Set(
+    latest
+      .filter((row) => row.number > 1 && row.publishedBy !== null)
+      .map((row) => row.id),
+  );
 }
 
 /** The sections the patch has put on or offered each page, from its audit entries. */

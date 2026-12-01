@@ -24,6 +24,13 @@
 - Times follow your site's time zone. Agents can read the status and, when you ask, switch it.
 - Try it: Admin → Site settings → Site status
 
+### The site patch keeps pages you made the template's again up to date · Fixed
+- A page you'd once published yourself was left alone by every later site patch, even after
+  `--replace` made it the template's own copy again. The patch now looks at who published the
+  copy that's live: if it was the patch, the page follows the template, and a copy you restored
+  and published yourself still stays.
+- Try it: Admin → Docs → Deployment, "Bring the site's pages up to the template".
+
 ### The site patch sets up a brand-new site, and catches up one that skipped releases · Fixed
 - On a new site with an empty database, the site patch added no pages: it took every page as
   one you'd deleted, because an earlier release had it. It now sees that the template was never

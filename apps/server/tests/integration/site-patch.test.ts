@@ -438,6 +438,39 @@ test("the site patch brings pages up to the template without overwriting anyone'
       );
     const details = forcedEntry?.details as { forced?: boolean } | undefined;
     assert.equal(details?.forced, true);
+
+    // The restored page is made the template's again, and the next release
+    // changes the template's page. Its live copy is the patch's now, so the
+    // patch replaces it, though a person published an earlier version.
+    const after = new Date(latest.getTime() + day);
+    await runSitePatch(db, {
+      apply: true,
+      ...options,
+      replace: [slug("old")],
+      at: after,
+    });
+    const next = template.map((entry) =>
+      entry.slug === slug("old")
+        ? { ...entry, title: `${entry.title}, again` }
+        : entry,
+    );
+    const { actions: release } = await runSitePatch(db, {
+      apply: true,
+      ...options,
+      template: next,
+      known: {
+        ...known,
+        [slug("old")]: [
+          ...(known[slug("old")] ?? []),
+          pageFingerprint(page("old")),
+        ],
+      },
+      at: new Date(after.getTime() + day),
+    });
+    assert.deepEqual(
+      release.find((action) => action.slug === slug("old")),
+      { kind: "replace", slug: slug("old"), id: id("old") },
+    );
   } finally {
     await db
       .delete(schema.pageTranslations)
