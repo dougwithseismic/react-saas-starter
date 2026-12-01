@@ -50,7 +50,8 @@ place an admin can:
   real use (reads, readers, metered locks; months start on the 1st in the site's time zone); and
   What it earns, the last 30 UTC days of `paywall_shown`, `paywall_clicked` and
   `paywall_converted` counted as each paywall's results and Analytics count them (shows, clicks,
-  subscriptions, trials, new monthly revenue, by paywall and by page), with the addresses given
+  subscriptions, trials, new monthly revenue, by paywall and by page; the plain message is one
+  row, `default`, and a paywall since deleted is named so, with no link), with the addresses given
   on paywalls and how many confirmed. Nothing is estimated: each empty table says nothing
   happened yet. Page settings' and the folder dialog's Lead-ins set free reads and early access;
   an answer's are in its editor (see [Answers library](answers));

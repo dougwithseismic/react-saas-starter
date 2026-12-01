@@ -123,6 +123,8 @@ const addMoney = (map: Map<string, number>, currency: string, n: number) =>
 export async function paywallEarnings(db: Database, now = new Date()) {
   const range = windowDays(30, now);
   const since = new Date(`${range[0]}T00:00:00Z`);
+  // Shows and clicks on the plain message carry an empty paywall, its
+  // subscriptions "default": one row.
   const result = await db.execute<{
     id: string;
     page: string | null;
@@ -132,7 +134,7 @@ export async function paywallEarnings(db: Database, now = new Date()) {
     n: unknown;
     amount: unknown;
   }>(sql`
-    select properties ->> 'paywall' as id,
+    select coalesce(nullif(properties ->> 'paywall', ''), 'default') as id,
       coalesce(path, properties ->> 'path') as page,
       name,
       properties ->> 'currency' as currency,

@@ -151,6 +151,7 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     audience,
   );
   const users: string[] = [];
+  const eventIds: string[] = [];
   const pageIds: string[] = [];
   const answerIds: string[] = [];
   let settingsBefore: (typeof schema.siteSettings.$inferSelect)[] | null = null;
@@ -882,6 +883,36 @@ test("free reads count down and seal, Free with your email opens a page, and ear
         ).results,
       );
     assert.equal(await search(`Secret early ${suffix}`), "[]");
+    // What the paywalls earned: the plain message's shows and clicks (an
+    // empty paywall) and its subscriptions ("default") are one row, and a
+    // paywall that's gone has no editor to open.
+    const gone = `gone-${suffix}`;
+    const event = (
+      name: string,
+      properties: Record<string, string | number>,
+    ) => {
+      const id = crypto.randomUUID();
+      eventIds.push(id);
+      return {
+        id,
+        name,
+        source: "client",
+        visitorId: `v-${suffix}`,
+        path: `/earn-${suffix}`,
+        properties,
+      };
+    };
+    await db.insert(schema.analyticsEvents).values([
+      event("paywall_shown", { paywall: "", lock: "page" }),
+      event("paywall_clicked", { paywall: "", target: "plan" }),
+      event("paywall_converted", {
+        paywall: "default",
+        plan: "pro",
+        amount: 1900,
+        currency: "usd",
+      }),
+      event("paywall_shown", { paywall: gone, lock: "page" }),
+    ]);
     // The overview lists every lock with its lead-ins.
     const overview = await ok(
       await call("GET", "/api/admin/paywalls/overview", admin.cookie),
@@ -910,6 +941,19 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     );
     assert.ok(overview.emails.joined >= 2);
     assert.ok(overview.emails.confirmed >= 2);
+    const earned = (id: string) =>
+      overview.earnings.paywalls.find((row: { id: string }) => row.id === id);
+    assert.equal(earned(""), undefined);
+    assert.ok(earned("default").shows >= 1);
+    assert.ok(earned("default").clicks >= 1);
+    assert.ok(earned("default").conversions >= 1);
+    assert.equal(earned("default").deleted, false);
+    assert.equal(
+      earned("default").title,
+      "The plain message (no paywall published)",
+    );
+    assert.equal(earned(gone).deleted, true);
+    assert.equal(earned(gone).shows, 1);
 
     // The moment comes: everyone reads it, with no publish or deploy, and
     // the shared copies kept before it are let go.
@@ -1022,6 +1066,10 @@ test("free reads count down and seal, Free with your email opens a page, and ear
   } finally {
     template.close();
     rmSync(bundle, { recursive: true, force: true });
+    if (eventIds.length)
+      await db
+        .delete(schema.analyticsEvents)
+        .where(inArray(schema.analyticsEvents.id, eventIds));
     await db
       .delete(schema.agentToolSettings)
       .where(

@@ -366,7 +366,7 @@ function Earnings({ data }: { data: PaywallOverview }) {
           {earnings.paywalls.map((row) => (
             <TableRow key={row.id}>
               <TableCell className="text-foreground">
-                {row.id === "default" ? (
+                {row.id === "default" || row.deleted ? (
                   row.title
                 ) : (
                   <Link

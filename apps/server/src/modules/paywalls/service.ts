@@ -731,6 +731,7 @@ export function createPaywalls(
               (each.id === "default"
                 ? "The plain message (no paywall published)"
                 : "A deleted paywall"),
+            deleted: each.id !== "default" && !titles.has(each.id),
             shows: each.shows,
             clicks: each.clicks,
             conversions: each.conversions,
