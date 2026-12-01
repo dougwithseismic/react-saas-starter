@@ -265,8 +265,8 @@ Decisions made while building:
 - A lesson is any page at `courses/<course>/<lesson>`; there's no page kind column. The editor
   shows Lesson settings by the address.
 - The sample lessons show their poster as an image: the Video block's clips come with part B.
-- `create_course` starts a course with one empty module, not from a whole outline; the agent
-  adds lessons one by one with `add_lesson`.
+- `create_course` takes the outline's module titles; the agent adds the lessons one by one
+  with `add_lesson`, then writes each with the page tools.
 - A course save changes only the fields it sends (the details have no defaults), so the Access
   tab can't blank them.
 - The sample course's removal (`removeSampleCourse`) is ready for PRD 98's Remove sample content

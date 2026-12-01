@@ -177,8 +177,8 @@ Locked blocks stay with people in the admin and the editor.
 
 The course tools (PRD 99, part A, `modules/agent-tools/course-tools.ts`) call the courses
 service, as Admin → Courses does. `get_course` returns a course's outline and settings.
-`create_course` starts a draft course with one empty module, closed until an admin sets its
-access, and `add_lesson` adds a lesson at the end of a module: a draft page in the course's
+`create_course` starts a draft course with the modules' titles given (or one, Module 1),
+closed until an admin sets its access, and `add_lesson` adds a lesson at the end of a module: a draft page in the course's
 folder with the lesson's title over an empty article, which the agent then writes with the page
 tools. Agents draft: publishing a course or a lesson stays with an admin. See [Courses](courses).
 

@@ -9,6 +9,7 @@
 import {
   courseAccessSentence,
   courseCreateSchema,
+  courseLimits,
   coursePath,
   lessonCreateSchema,
   pagePath,
@@ -47,6 +48,14 @@ const createInputSchema = courseCreateSchema
       .max(300)
       .optional()
       .describe("One or two sentences for the course page and the list"),
+    modules: z
+      .array(z.string().trim().min(1).max(courseLimits.moduleTitle))
+      .min(1)
+      .max(courseLimits.modules)
+      .optional()
+      .describe(
+        "The modules' titles, in order. Leave out for one module, Module 1. Add lessons to them with add_lesson.",
+      ),
   })
   .strict();
 
@@ -142,17 +151,26 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
       name: "create_course",
       title: "Create a course",
       description:
-        "Starts a draft course with one empty module, closed to everyone until an admin sets who it's open to and publishes it in Admin → Courses. Returns its id and first module's id for add_lesson.",
+        "Starts a draft course with its modules (or one, Module 1), closed to everyone until an admin sets who it's open to and publishes it in Admin → Courses. Returns its id and its modules' ids for add_lesson.",
       audience: "admin",
       input: createInputSchema,
       annotations: drafts,
       async handler(input, { session, auditAlso }) {
         return asTool(async () => {
-          const { summary, ...create } = input;
+          const { summary, modules, ...create } = input;
           let course = await service().create(session.user.id, create);
           if (summary)
             course = await service().update(session.user.id, course.id, {
               summary,
+            });
+          // The outline's modules: the first renames the one a course starts with.
+          if (modules)
+            course = await service().setOutline(session.user.id, course.id, {
+              modules: modules.map((title, index) => ({
+                id: index === 0 ? course.modules[0]?.id : undefined,
+                title,
+                lessons: [],
+              })),
             });
           auditAlso({
             action: "course.created",

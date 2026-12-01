@@ -137,7 +137,7 @@ run adds nothing, and nor does a run after an admin deleted it. `removeSampleCou
 and its lesson pages.
 
 **Agent tools** (`modules/agent-tools/course-tools.ts`): `get_course` (outline and settings),
-`create_course` (a draft course with one module) and `add_lesson`, which creates the lesson's
+`create_course` (a draft course with its modules' titles) and `add_lesson`, which creates the lesson's
 page as a draft for the page tools to write.
 Agents draft; publishing a lesson is the admin's choice in the editor.
 

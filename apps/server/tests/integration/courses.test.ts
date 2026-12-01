@@ -777,16 +777,26 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       await tool("create_course", admin.cookie, {
         title: `Agent's course ${suffix}`,
         summary: "Written by an agent.",
+        modules: ["Start here", "Go further"],
       }),
     );
     courseIds.push(agentCreated.result.id);
+    assert.deepEqual(
+      agentCreated.result.modules.map((one: { title: string }) => one.title),
+      ["Start here", "Go further"],
+    );
     const agentLesson = await ok(
       await tool("add_lesson", admin.cookie, {
         courseId: agentCreated.result.id,
+        moduleId: agentCreated.result.modules[1].id,
         title: "First steps",
       }),
     );
     assert.match(agentLesson.result.lesson.editor, /^\/admin\/pages\//);
+    assert.equal(
+      agentLesson.result.lesson.moduleId,
+      agentCreated.result.modules[1].id,
+    );
     assert.equal(
       (await audits(agentLesson.result.lesson.id))[0]?.action,
       "course.lesson_added",
