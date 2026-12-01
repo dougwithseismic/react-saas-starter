@@ -303,7 +303,7 @@ leak through the normal flows. What changed, and the choices made:
 
 ### Part B (2026-12-01)
 
-Built on part A and PRD 99's grant rule. Migration `0071_paywall-meter.sql` adds
+Built on part A and PRD 99's grant rule. Migration `0072_paywall-meter.sql` adds
 `paywall_readers` (`id`, `user_id` and `subscriber_id`, both `set null`, `email_at`),
 `paywall_reads` (primary key `subject, month, target`), `answers.access` and
 `site_settings.paywall_meter` (default `{"reads":3}`).
