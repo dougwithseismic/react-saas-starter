@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCoursePageSlug, siteCourseSchema } from "./courses.js";
 import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { linkTermSchema } from "./link-term.js";
@@ -587,8 +588,9 @@ export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
 /**
  * Whether a page has an address of its own: not the header, footer,
  * not-found page, an overlay (PRD 79, part C), the coming soon and
- * maintenance pages (PRD 92) or one of the store's system pages (PRD 93),
- * which show at every product's or category's address.
+ * maintenance pages (PRD 92), one of the store's system pages (PRD 93),
+ * which show at every product's or category's address, or the courses'
+ * (PRD 99).
  */
 export function pageHasAddress(slug: string) {
   return (
@@ -596,7 +598,8 @@ export function pageHasAddress(slug: string) {
     slug !== notFoundSlug &&
     !isOverlaySlug(slug) &&
     !isModePageSlug(slug) &&
-    !isStorePageSlug(slug)
+    !isStorePageSlug(slug) &&
+    !isCoursePageSlug(slug)
   );
 }
 
@@ -889,6 +892,9 @@ export const sitePageSchema = z.object({
   siteStatus: shownSiteStatusSchema.optional(),
   // On a store page (PRD 93): the product or category it shows.
   store: siteStoreSchema.optional(),
+  // On a course's page, the course list, or a lesson (PRD 99): the course,
+  // its outline and the lesson. Nobody's own progress: that's asked apart.
+  course: siteCourseSchema.optional(),
   // Members-only content (PRD 94): the page or a block on it is locked,
   // whoever's looking (for its structured data). Left out when not.
   paywalled: z.boolean().optional(),

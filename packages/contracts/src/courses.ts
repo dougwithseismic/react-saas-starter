@@ -1,0 +1,831 @@
+/*
+ * Courses (PRD 99, part A). A course is a row with an ordered outline of
+ * modules and lessons; each lesson is a page made in the page editor, kept
+ * in the course's own folder (`/courses/<course>/<lesson>`). The course page
+ * (`/courses/<course>`) and the list (`/courses`) are system pages designed
+ * in the editor, like the store's.
+ *
+ * Who may open a course's lessons is decided on the server: a lesson that
+ * isn't a free preview is sealed like a page behind a paywall (PRD 94), so
+ * nothing locked reaches the HTML, the API, search or the llms files.
+ *
+ * Kept free of pages.ts, which imports this file.
+ */
+import { z } from "zod";
+import {
+  entitlementsFor,
+  type Feature,
+  featureIds,
+  hasFeature,
+  type PaidPlanId,
+  paidPlanIdSchema,
+  paidPlanIds,
+  plans,
+} from "./billing.js";
+import {
+  type AccessRule,
+  type AccessViewer,
+  featureLabels,
+} from "./paywalls.js";
+import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
+
+export const courseLimits = {
+  title: 120,
+  slug: 80,
+  summary: 300,
+  about: 4000,
+  outcomes: 8,
+  outcome: 140,
+  faq: 12,
+  question: 200,
+  answer: 1000,
+  teachers: 3,
+  modules: 30,
+  moduleTitle: 120,
+  lessons: 200,
+  lessonTitle: 200,
+  minutes: 600,
+  seoTitle: 70,
+  seoDescription: 300,
+  followLabel: 60,
+  followText: 300,
+} as const;
+
+/* Addresses ------------------------------------------------------------ */
+
+/** The courses' public folder: the list, each course and its lessons. */
+export const coursesPath = "/courses";
+export const coursesFolder = "courses";
+export const coursePath = (slug: string) => `${coursesPath}/${slug}`;
+/** A lesson page's slug: in its course's folder. */
+export const lessonSlug = (course: string, lesson: string) =>
+  `${coursesFolder}/${course}/${lesson}`;
+
+/**
+ * The two system pages: how every course's page looks, and the list at
+ * /courses. Neither has an address of its own; their names can't be a
+ * course's address.
+ */
+export const coursePageSlugs = {
+  course: "courses/course",
+  list: "courses/list",
+} as const;
+export type CoursePageKind = keyof typeof coursePageSlugs;
+export function isCoursePageSlug(slug: string) {
+  return slug === coursePageSlugs.course || slug === coursePageSlugs.list;
+}
+/** Where a system page shows, for the pages list. */
+export function coursePageAddress(slug: string) {
+  return slug === coursePageSlugs.list
+    ? "The course list, at /courses"
+    : "Every course, at /courses/…";
+}
+const reservedCourseSlugs = ["course", "list"];
+
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const courseSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "Enter an address")
+  .max(courseLimits.slug)
+  .regex(slugPattern, "Use lowercase letters, numbers and single hyphens")
+  .refine(
+    (value) => !reservedCourseSlugs.includes(value),
+    "The course pages use that address",
+  );
+/** A lesson's address inside its course. */
+export const lessonNameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "Enter an address")
+  .max(courseLimits.slug)
+  .regex(slugPattern, "Use lowercase letters, numbers and single hyphens");
+
+/** Lowercase words joined by single hyphens: "Price for value" → "price-for-value". */
+export function slugify(text: string, max: number = courseLimits.slug) {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, max)
+    .replace(/-+$/g, "");
+}
+
+/**
+ * What a course address shows: the list (`/courses`), a course, or null
+ * when it isn't one of those. Lessons are pages, found as pages are.
+ */
+export function courseAddress(
+  path: string,
+): { kind: "list" } | { kind: "course"; slug: string } | null {
+  const clean = path
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
+  if (clean === coursesPath) return { kind: "list" };
+  const match = /^\/courses\/([^/]+)$/.exec(clean);
+  if (!match?.[1] || !slugPattern.test(match[1])) return null;
+  if (reservedCourseSlugs.includes(match[1])) return null;
+  return { kind: "course", slug: match[1] };
+}
+/** The course and lesson parts of a lesson page's slug, or null. */
+export function lessonAddress(
+  slug: string,
+): { course: string; lesson: string } | null {
+  const match = /^courses\/([^/]+)\/([^/]+)$/.exec(slug);
+  return match?.[1] && match[2] ? { course: match[1], lesson: match[2] } : null;
+}
+
+/* Who gets in ---------------------------------------------------------- */
+
+/**
+ * A course's access: one or more ways in. Free needs an account; free with
+ * email needs an account whose address is confirmed on the email list
+ * (the audience's double opt-in); plans and a feature work as a paywall's
+ * rules do (PRD 94), so a membership includes the course. With none, only
+ * people an admin enrols get in (and buying it, in part C).
+ */
+export const courseAccessSchema = z.strictObject({
+  free: z.boolean().default(false),
+  email: z.boolean().default(false),
+  plans: z
+    .array(paidPlanIdSchema)
+    .max(paidPlanIds.length)
+    .default([])
+    .transform((list) => [...new Set(list)]),
+  feature: z.enum(featureIds).nullable().default(null),
+});
+export type CourseAccess = z.infer<typeof courseAccessSchema>;
+export const closedCourseAccess: CourseAccess = {
+  free: false,
+  email: false,
+  plans: [],
+  feature: null,
+};
+/** A stored access, or closed when it's missing or this build can't read it. */
+export function readCourseAccess(value: unknown): CourseAccess {
+  const parsed = courseAccessSchema.safeParse(value ?? {});
+  return parsed.success ? parsed.data : closedCourseAccess;
+}
+
+/** The paid plans that open a course: its plans and those with its feature. */
+export function coursePlans(access: CourseAccess): PaidPlanId[] {
+  return paidPlanIds.filter(
+    (plan) =>
+      access.plans.includes(plan) ||
+      (access.feature !== null &&
+        hasFeature(entitlementsFor(plan), access.feature)),
+  );
+}
+
+/**
+ * Whether the rules alone (no one's own grant) open a course for this
+ * viewer. Staff always pass, as with every lock.
+ */
+export function rulesOpen(access: CourseAccess, viewer: AccessViewer) {
+  if (viewer.staff) return true;
+  if (!viewer.signedIn) return false;
+  if (access.free) return true;
+  const opens = coursePlans(access);
+  return viewer.plans.some((plan) => (opens as string[]).includes(plan));
+}
+
+/**
+ * Whether a viewer may open a course's lessons: staff, the rules, or a
+ * grant of their own (`viewer.courses`: an admin enrolled them, or they
+ * confirmed their email for a free-with-email course).
+ */
+export function opensCourse(
+  course: { id: string; access: CourseAccess },
+  viewer: AccessViewer,
+) {
+  return (
+    rulesOpen(course.access, viewer) ||
+    (viewer.signedIn && !!viewer.courses?.includes(course.id))
+  );
+}
+
+/**
+ * The paywall rule a sealed lesson is labelled with, for the paywalled
+ * markup and "what's still locked": the plans when plans open it, else an
+ * account.
+ */
+export function courseLockRule(access: CourseAccess): AccessRule {
+  if (access.free || access.email) return { signedIn: true };
+  if (access.plans.length) return { plans: access.plans };
+  if (access.feature) return { feature: access.feature };
+  return { paid: true };
+}
+
+const planNames = (ids: readonly PaidPlanId[]) => {
+  const list = ids.map((id) => plans[id].name);
+  return list.length <= 1
+    ? (list[0] ?? "")
+    : `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
+};
+
+/** How a course opens, in words, for the admin and the course page. */
+export function courseAccessSentence(access: CourseAccess): string {
+  if (access.free) return "Free with an account.";
+  const ways: string[] = [];
+  if (access.email) ways.push("free when you join the email list");
+  const opens = coursePlans(access);
+  if (opens.length) ways.push(`included with ${planNames(opens)}`);
+  if (ways.length === 0) return "Only people you enrol can take it.";
+  const sentence = ways.join(", or ");
+  return `${sentence[0]?.toUpperCase()}${sentence.slice(1)}.`;
+}
+
+/** Whether anyone could open the course today, rules alone. */
+export function courseIsOpen(access: CourseAccess) {
+  return access.free || access.email || coursePlans(access).length > 0;
+}
+
+/* The course ------------------------------------------------------------ */
+
+export const courseStatuses = ["draft", "published"] as const;
+export const courseStatusSchema = z.enum(courseStatuses);
+export type CourseStatus = z.infer<typeof courseStatusSchema>;
+
+export const courseImageSchema = z.object({
+  src: imageAddressSchema,
+  alt: z.string().trim().max(300).default(""),
+});
+export type CourseImage = z.infer<typeof courseImageSchema>;
+
+export const courseFaqSchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(1, "Enter a question")
+    .max(courseLimits.question),
+  answer: z.string().trim().min(1, "Enter an answer").max(courseLimits.answer),
+});
+export type CourseFaq = z.infer<typeof courseFaqSchema>;
+
+/**
+ * What the completion screen offers next: another course, a product (Fit
+ * for Business) or any page of the site.
+ */
+export const courseFollowUpSchema = z.object({
+  heading: z
+    .string()
+    .trim()
+    .min(1, "Enter a heading")
+    .max(courseLimits.followLabel),
+  text: z.string().trim().max(courseLimits.followText).default(""),
+  label: z
+    .string()
+    .trim()
+    .min(1, "Enter the button's words")
+    .max(courseLimits.followLabel),
+  href: z
+    .string()
+    .trim()
+    .max(300)
+    .regex(/^\/(?![/\\])[^\s]*$/, "Choose a page of this site, like /shop"),
+});
+export type CourseFollowUp = z.infer<typeof courseFollowUpSchema>;
+
+/** What an admin sets in Details. */
+export const courseDetailsSchema = z.object({
+  title: z.string().trim().min(1, "Enter a title").max(courseLimits.title),
+  slug: courseSlugSchema,
+  summary: z.string().trim().max(courseLimits.summary).default(""),
+  about: z.string().trim().max(courseLimits.about).default(""),
+  cover: courseImageSchema.nullable().default(null),
+  // Author profiles' ids (`/authors/<slug>`), in order.
+  teachers: z
+    .array(z.string().min(1).max(200))
+    .max(courseLimits.teachers)
+    .default([]),
+  outcomes: z
+    .array(z.string().trim().min(1).max(courseLimits.outcome))
+    .max(courseLimits.outcomes)
+    .default([]),
+  faq: z.array(courseFaqSchema).max(courseLimits.faq).default([]),
+  followUp: courseFollowUpSchema.nullable().default(null),
+  seoTitle: z.string().trim().max(courseLimits.seoTitle).default(""),
+  seoDescription: z
+    .string()
+    .trim()
+    .max(courseLimits.seoDescription)
+    .default(""),
+});
+export type CourseDetails = z.infer<typeof courseDetailsSchema>;
+
+export const courseCreateSchema = z.object({
+  title: courseDetailsSchema.shape.title,
+  slug: courseSlugSchema.optional(),
+});
+export type CourseCreate = z.infer<typeof courseCreateSchema>;
+
+/** A save from Admin → Courses: any of the details, the access or the status. */
+export const courseInputSchema = courseDetailsSchema.partial().extend({
+  access: courseAccessSchema.optional(),
+  status: courseStatusSchema.optional(),
+  // The updatedAt the editor loaded: refused with CONFLICT when the
+  // course was saved since.
+  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
+});
+export type CourseInput = z.infer<typeof courseInputSchema>;
+
+/* The outline ------------------------------------------------------------ */
+
+export const lessonMinutesSchema = z
+  .number()
+  .int("Use whole minutes")
+  .min(1, "Use 1 to 600 minutes")
+  .max(courseLimits.minutes, "Use 1 to 600 minutes");
+
+export const adminLessonSchema = z.object({
+  id: z.string(),
+  moduleId: z.string(),
+  pageId: z.string(),
+  title: z.string(),
+  // The lesson's address inside the course, and its page's whole slug.
+  name: z.string(),
+  slug: z.string(),
+  preview: z.boolean(),
+  // The admin's estimate; null when it isn't set.
+  minutes: z.number().int().nullable(),
+  // Its page: draft, published, or published with unpublished changes.
+  status: z.enum(["draft", "published"]),
+  hasUnpublishedChanges: z.boolean(),
+});
+export type AdminLesson = z.infer<typeof adminLessonSchema>;
+export const adminModuleSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  lessons: z.array(adminLessonSchema),
+});
+export type AdminModule = z.infer<typeof adminModuleSchema>;
+
+export const adminCourseSchema = courseDetailsSchema.extend({
+  id: z.string(),
+  status: courseStatusSchema,
+  access: courseAccessSchema,
+  modules: z.array(adminModuleSchema),
+  // Sample content the template installed (`sample_`), until edited.
+  sample: z.boolean(),
+  enrolments: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  publishedAt: z.string().nullable(),
+});
+export type AdminCourse = z.infer<typeof adminCourseSchema>;
+
+export const adminCourseSummarySchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  status: courseStatusSchema,
+  cover: courseImageSchema.nullable(),
+  access: courseAccessSchema,
+  modules: z.number().int(),
+  lessons: z.number().int(),
+  published: z.number().int(),
+  enrolments: z.number().int(),
+  // Of the people enrolled, the share who finished every lesson (0 to 1).
+  completion: z.number(),
+  sample: z.boolean(),
+  updatedAt: z.string(),
+});
+export type AdminCourseSummary = z.infer<typeof adminCourseSummarySchema>;
+export const adminCourseListSchema = z.object({
+  courses: z.array(adminCourseSummarySchema),
+  // Whether the site has the Course and Course list pages.
+  pages: z.object({ course: z.boolean(), list: z.boolean() }),
+  // The authors a course can name as its teacher.
+  authors: z.array(
+    z.object({ id: z.string(), slug: z.string(), name: z.string() }),
+  ),
+});
+export type AdminCourseList = z.infer<typeof adminCourseListSchema>;
+
+/**
+ * The whole outline, in order: every module (an existing one by id, a new
+ * one without), and every lesson of the course exactly once. A module left
+ * out is deleted, and must have no lessons left.
+ */
+export const courseOutlineSchema = z.object({
+  modules: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(200).optional(),
+        title: z
+          .string()
+          .trim()
+          .min(1, "Name the module")
+          .max(courseLimits.moduleTitle),
+        lessons: z.array(z.string().min(1).max(200)).max(courseLimits.lessons),
+      }),
+    )
+    .max(courseLimits.modules),
+  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
+});
+export type CourseOutline = z.infer<typeof courseOutlineSchema>;
+
+/** Adds a lesson: a new draft page in the course's folder, opened in the editor. */
+export const lessonCreateSchema = z.object({
+  moduleId: z.string().min(1).max(200),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a title")
+    .max(courseLimits.lessonTitle),
+  name: lessonNameSchema.optional(),
+  preview: z.boolean().default(false),
+  minutes: lessonMinutesSchema.nullable().default(null),
+});
+export type LessonCreate = z.input<typeof lessonCreateSchema>;
+/** Renames a lesson or sets it as a free preview, inline or in its page's settings. */
+export const lessonUpdateSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, "Enter a title")
+      .max(courseLimits.lessonTitle),
+    preview: z.boolean(),
+    minutes: lessonMinutesSchema.nullable(),
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, "Nothing to change");
+export type LessonUpdate = z.infer<typeof lessonUpdateSchema>;
+
+/** A lesson just added, and the course it's in. */
+export const addedLessonSchema = z.object({
+  lesson: adminLessonSchema,
+  course: adminCourseSchema,
+});
+/** A deleted course: its title, and how many lesson pages went with it. */
+export const courseRemovedSchema = z.object({
+  title: z.string(),
+  lessons: z.number().int(),
+});
+
+/** What the page editor shows when the page is a lesson. */
+export const pageLessonSchema = z.object({
+  course: z.object({
+    id: z.string(),
+    title: z.string(),
+    slug: z.string(),
+    status: courseStatusSchema,
+  }),
+  module: z.object({ id: z.string(), title: z.string() }),
+  lesson: adminLessonSchema,
+});
+export type PageLesson = z.infer<typeof pageLessonSchema>;
+
+/* What visitors see ---------------------------------------------------- */
+
+export const courseTeacherSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  role: z.string(),
+  bio: z.string(),
+  photoUrl: z.string(),
+  // Their other published courses.
+  courses: z.array(z.object({ slug: z.string(), title: z.string() })),
+});
+export type CourseTeacher = z.infer<typeof courseTeacherSchema>;
+
+export const publicLessonSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  path: z.string(),
+  minutes: z.number().int().nullable(),
+  preview: z.boolean(),
+});
+export type PublicLesson = z.infer<typeof publicLessonSchema>;
+export const publicModuleSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  lessons: z.array(publicLessonSchema),
+});
+export type PublicModule = z.infer<typeof publicModuleSchema>;
+
+/** Every count a course page shows, from its published lessons. */
+export const courseTotalsSchema = z.object({
+  modules: z.number().int(),
+  lessons: z.number().int(),
+  minutes: z.number().int(),
+  previews: z.number().int(),
+});
+export type CourseTotals = z.infer<typeof courseTotalsSchema>;
+
+export const publicCourseSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  about: z.string(),
+  cover: courseImageSchema.nullable(),
+  teachers: z.array(courseTeacherSchema),
+  outcomes: z.array(z.string()),
+  faq: z.array(courseFaqSchema),
+  followUp: courseFollowUpSchema.nullable(),
+  access: courseAccessSchema,
+  seoTitle: z.string(),
+  seoDescription: z.string(),
+  // Published lessons only, in order; empty modules are left out.
+  modules: z.array(publicModuleSchema),
+  totals: courseTotalsSchema,
+  updatedAt: z.string(),
+});
+export type PublicCourse = z.infer<typeof publicCourseSchema>;
+
+export const courseCardSchema = publicCourseSchema.pick({
+  id: true,
+  slug: true,
+  title: true,
+  summary: true,
+  cover: true,
+  access: true,
+  totals: true,
+});
+export type CourseCard = z.infer<typeof courseCardSchema>;
+
+/**
+ * What a course address, or a lesson page, carries in the pages API: the
+ * course (a draft one only for an admin, as a preview), the lesson the page
+ * is, or the list at /courses.
+ */
+export const siteCourseSchema = z.object({
+  kind: z.enum(["course", "lesson", "list"]),
+  course: publicCourseSchema.optional(),
+  lesson: z.object({ id: z.string(), moduleId: z.string() }).optional(),
+  courses: z.array(courseCardSchema).optional(),
+  preview: z.boolean().optional(),
+});
+export type SiteCourse = z.infer<typeof siteCourseSchema>;
+
+/* The learner's own -------------------------------------------------------- */
+
+/** Why a signed-in or signed-out visitor can't open the lessons yet. */
+export const courseOfferStates = [
+  "open",
+  "sign-in",
+  "email",
+  "email-sent",
+  "plan",
+  "closed",
+] as const;
+export type CourseOfferState = (typeof courseOfferStates)[number];
+
+export const enrolmentSources = [
+  "free",
+  "email",
+  "plan",
+  "admin",
+  "purchase",
+  "bundle",
+  // An admin taking the course themselves: tracked, never a grant.
+  "staff",
+] as const;
+/** Enrolments that open a course whatever its rules say. */
+export const grantingSources: readonly EnrolmentSource[] = [
+  "email",
+  "admin",
+  "purchase",
+  "bundle",
+];
+export type EnrolmentSource = (typeof enrolmentSources)[number];
+
+/** A learner's place in a course, for them alone (`private, no-store`). */
+export const courseProgressSchema = z.object({
+  signedIn: z.boolean(),
+  state: z.enum(courseOfferStates),
+  // The plans that open it, for a "plan" state.
+  plans: z.array(paidPlanIdSchema),
+  enrolled: z.boolean(),
+  enrolledAt: z.string().nullable(),
+  completed: z.array(z.string()),
+  // Where each lesson's video was left, in whole seconds.
+  positions: z.record(z.string(), z.number().int().nonnegative()),
+  // The lesson to continue with, and where in its video.
+  resume: z
+    .object({
+      lessonId: z.string(),
+      path: z.string(),
+      title: z.string(),
+      seconds: z.number().int().nonnegative(),
+    })
+    .nullable(),
+  completedAt: z.string().nullable(),
+});
+export type CourseProgress = z.infer<typeof courseProgressSchema>;
+
+/**
+ * A lesson's progress: opened (which enrols someone with access, once),
+ * where its video is, or done. Sent optimistically and retried.
+ */
+export const lessonProgressInputSchema = z.strictObject({
+  seconds: z.number().int().nonnegative().max(86_400).optional(),
+  complete: z.boolean().optional(),
+});
+export type LessonProgressInput = z.infer<typeof lessonProgressInputSchema>;
+
+/** Free with email: the consent line they saw, and the form's bot checks. */
+export const courseJoinInputSchema = z.object({
+  consent: z.string().trim().min(1, "Agree to receive email to join").max(500),
+  nickname: z.string().max(200).optional(),
+  elapsedMs: z.number().int().min(0).max(86_400_000).optional(),
+});
+export type CourseJoinInput = z.infer<typeof courseJoinInputSchema>;
+export const courseJoinSchema = z.object({
+  state: z.enum(courseOfferStates),
+});
+/** The published courses, for the agent and the list block. */
+export const courseCatalogueSchema = z.object({
+  courses: z.array(courseCardSchema),
+});
+
+/* Totals, resume and words ------------------------------------------------ */
+
+/** The course's counts, from what's published. */
+export function courseTotals(modules: readonly PublicModule[]): CourseTotals {
+  const lessons = modules.flatMap((module) => module.lessons);
+  return {
+    modules: modules.length,
+    lessons: lessons.length,
+    minutes: lessons.reduce((sum, lesson) => sum + (lesson.minutes ?? 0), 0),
+    previews: lessons.filter((lesson) => lesson.preview).length,
+  };
+}
+
+/** The lessons in order, flat. */
+export function courseLessons(course: Pick<PublicCourse, "modules">) {
+  return course.modules.flatMap((module) =>
+    module.lessons.map((lesson) => ({ ...lesson, moduleId: module.id })),
+  );
+}
+
+/**
+ * The lesson to continue with: the one after the last finished, else the
+ * first not finished, else the first. Null for a course without lessons.
+ */
+export function nextLesson(
+  course: Pick<PublicCourse, "modules">,
+  completed: readonly string[],
+  last: string | null = null,
+) {
+  const lessons = courseLessons(course);
+  if (lessons.length === 0) return null;
+  const done = new Set(completed);
+  if (last) {
+    const at = lessons.findIndex((lesson) => lesson.id === last);
+    if (at >= 0 && !done.has(last)) return lessons[at] ?? null;
+    const after = lessons.slice(at + 1).find((lesson) => !done.has(lesson.id));
+    if (at >= 0 && after) return after;
+  }
+  return lessons.find((lesson) => !done.has(lesson.id)) ?? lessons[0] ?? null;
+}
+
+/** "1 h 25 min", "45 min" or "" for none. */
+export function formatMinutes(total: number) {
+  if (!total) return "";
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!hours) return `${minutes} min`;
+  return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
+}
+
+/** "6 of 18 lessons". */
+export function progressWords(done: number, total: number) {
+  return `${done} of ${total} lesson${total === 1 ? "" : "s"}`;
+}
+
+/** "3 lessons", "1 lesson". */
+export function lessonCount(count: number) {
+  return `${count} lesson${count === 1 ? "" : "s"}`;
+}
+
+/** The share of a video watched that marks a lesson complete. */
+export const watchedShare = 0.9;
+/** How often a playing video's place is saved, in seconds. */
+export const positionEverySeconds = 10;
+
+/**
+ * Course structured data (Google's course info): the course, its provider
+ * (the site) and its teachers, with an offer and the free or paid state.
+ */
+export function courseStructuredData(input: {
+  origin: string;
+  siteName: string;
+  course: PublicCourse;
+}): Record<string, unknown> {
+  const { origin, siteName, course } = input;
+  const url = absoluteUrl(origin, coursePath(course.slug));
+  const free = course.access.free || course.access.email;
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Course",
+    name: course.title,
+    description: course.seoDescription || course.summary || course.title,
+    url,
+    provider: {
+      "@type": "Organization",
+      name: siteName,
+      sameAs: absoluteUrl(origin, "/"),
+    },
+    isAccessibleForFree: free,
+    inLanguage: "en-GB",
+    hasCourseInstance: {
+      "@type": "CourseInstance",
+      courseMode: "online",
+      courseWorkload: course.totals.minutes
+        ? `PT${course.totals.minutes}M`
+        : undefined,
+      ...(course.teachers.length
+        ? {
+            instructor: course.teachers.map((teacher) => ({
+              "@type": "Person",
+              name: teacher.name,
+              url: absoluteUrl(origin, `/authors/${teacher.slug}`),
+            })),
+          }
+        : {}),
+    },
+    syllabusSections: course.modules.map((module) => ({
+      "@type": "Syllabus",
+      name: module.title,
+    })),
+    ...(course.cover?.src
+      ? { image: absoluteUrl(origin, course.cover.src) }
+      : {}),
+    ...(free
+      ? {
+          offers: {
+            "@type": "Offer",
+            category: "Free",
+            price: "0",
+            priceCurrency: "GBP",
+            url,
+          },
+        }
+      : {}),
+  };
+  if (course.outcomes.length) data.teaches = course.outcomes;
+  return data;
+}
+
+/** A course page's head: its title, description and share image. */
+export function courseHead(site: SiteCourse): {
+  title: string;
+  description: string;
+  image?: string;
+} {
+  const course = site.course;
+  if (site.kind === "list" || !course)
+    return {
+      title: "Courses",
+      description: "Every course, with what you'll learn and how to start.",
+    };
+  return {
+    title: course.seoTitle || course.title,
+    description: course.seoDescription || course.summary || course.title,
+    image: course.cover?.src || undefined,
+  };
+}
+
+/**
+ * A course address's structured data: the course and its breadcrumbs, or
+ * the list's. A lesson is a page, with its page's own.
+ */
+export function courseSiteStructuredData(input: {
+  origin: string;
+  siteName: string;
+  site: SiteCourse;
+}): Record<string, unknown>[] {
+  const { origin, siteName, site } = input;
+  const trail = [
+    { name: "Home", path: "/" },
+    { name: "Courses", path: coursesPath },
+  ];
+  const course = site.course;
+  if (site.kind !== "course" || !course) return [breadcrumbs(origin, trail)];
+  return [
+    courseStructuredData({ origin, siteName, course }),
+    breadcrumbs(origin, [
+      ...trail,
+      { name: course.title, path: coursePath(course.slug) },
+    ]),
+  ];
+}
+
+/** What a feature's name reads as, for the access editor. */
+export function featureName(feature: Feature) {
+  return featureLabels[feature];
+}
+
+/* Sample content ---------------------------------------------------------- */
+
+/** The sample course's id: `sample_`, like the other sample content. */
+export const sampleCourseId = "sample_course_zero_to_one";

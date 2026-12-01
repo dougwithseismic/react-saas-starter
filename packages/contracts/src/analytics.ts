@@ -39,6 +39,7 @@ export const analyticsCategories = {
   affiliate: "Affiliates",
   audience: "Audience",
   form: "Forms",
+  course: "Courses",
 } as const;
 export type AnalyticsCategory = keyof typeof analyticsCategories;
 
@@ -396,6 +397,35 @@ export const analyticsEvents = {
     category: "billing",
     goal: true,
     properties: ["paywall", "path", "device", "source", ...money],
+  },
+  // Courses (PRD 99, part A): by the course's id, for the completion
+  // funnel (part B).
+  "course.enrolled": {
+    label: "Enrolled in a course",
+    description:
+      "A member opened a course they have access to for the first time, or an admin enrolled them. Sent once per member and course, with how they got in.",
+    source: "server",
+    category: "course",
+    goal: true,
+    properties: ["course", "how"],
+  },
+  "course.lesson_completed": {
+    label: "Finished a lesson",
+    description:
+      "A member marked a lesson complete, or watched its video to 90%. Sent once per member and lesson.",
+    source: "server",
+    category: "course",
+    goal: false,
+    properties: ["course", "lesson"],
+  },
+  "course.completed": {
+    label: "Finished a course",
+    description:
+      "A member finished the last of a course's lessons. Sent once per member and course.",
+    source: "server",
+    category: "course",
+    goal: true,
+    properties: ["course"],
   },
   "form.submitted": {
     label: "Submitted a form",

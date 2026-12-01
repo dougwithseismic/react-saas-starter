@@ -80,6 +80,15 @@ export const siteBlockNames = [
   "CategoryList",
   // The glossary (PRD 96)
   "Glossary",
+  // Courses (PRD 99, part A)
+  "CourseHero",
+  "CourseOutcomes",
+  "CourseSyllabus",
+  "CourseIncluded",
+  "CourseTeacher",
+  "CourseFaq",
+  "CourseOffer",
+  "CourseList",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -173,6 +182,8 @@ export const reservedPaths = [
   "products",
   "shop",
   "store",
+  // Courses (PRD 99): the list, each course, and its lessons' folder.
+  "courses",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */
