@@ -132,7 +132,13 @@ async function visit(page: BrowserPage) {
     (route) => {
       const path = new URL(route.request().url()).searchParams.get("path");
       const base = { header: null, footer: null, experiments: [] };
-      const store = { currency: "GBP", pricesIncludeTax: true };
+      // As the pages API sends it on a site without Stripe's keys: checkout
+      // off, so the product page asks nothing more and shows no buttons.
+      const store = {
+        currency: "GBP",
+        pricesIncludeTax: true,
+        checkout: false,
+      };
       if (path === "/shop")
         return route.fulfill({
           json: {
