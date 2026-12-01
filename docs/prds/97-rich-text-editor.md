@@ -1,0 +1,244 @@
+# PRD 97 — Write formatted text the way it will look, and keep it Markdown
+
+## Goal
+
+The user asked on 2026-12-01: "A few places where we should be able to get Markdown in, but that
+should require a WYSIWYG editor as well, like TipTap or something."
+
+Today an admin writes an answer, an article, a product or a category description by typing
+Markdown into a monospace box, with at best a preview beside it. A marketer who has never seen
+Markdown can't make text bold without a cheat sheet, can't paste from Google Docs without losing
+the formatting, and can't add an image without copying an address out of the media library. Framer,
+Webflow and Ghost all let you write formatted text as it will look. We should too, and better:
+
+- The text is formatted as you type, in the site's own look.
+- Pasting from Google Docs, Notion, Word or a web page keeps the headings, lists, links and tables
+  and drops the rest.
+- Images come from the media library, and links come from a search of the site.
+- Anyone who prefers Markdown can switch to it and back.
+
+The stored format stays Markdown. Agents, the link guard, translations, search, `llms.txt`, the
+renderer and the API keep working unchanged, and nothing needs migrating.
+
+## What exists today
+
+Every field below is stored as a Markdown string and rendered through `AnswerMarkdown`
+(`apps/web/src/features/answers/markdown.tsx`), which uses GFM and `skipHtml`, demotes `#` to h2,
+and gives `##` and `###` ids for the "On this page" outline.
+
+| Field | Input today | Limit | Agents write it |
+| --- | --- | --- | --- |
+| Answers → editor → The full answer | `answers/admin/editor.tsx`, Textarea plus preview | `answerLimits.body` | `draft_answer` (link guard) |
+| Answers → Translations → body | `answers/admin/translation-editor.tsx` | same | `save_answer_translation` (`linkChanges`) |
+| Page editor → Article block → Markdown | `MarkdownField`, `site/kit/fields.tsx` (commits 250 ms after a pause) | `pageLimits.markdown` (60,000) | `draft_article`, `import_page`, `propose_page_edit`, `save_page_translation` |
+| Store → Product → Description | `store/admin/product.tsx` | store limits | no |
+| Store → Category → Description | `store/admin/categories.tsx` | store limits | no |
+| Glossary → term → Explanation (PRD 96 part A) | Textarea | glossary limits | `draft_glossary_term` |
+
+`docs/public`, the handbook and `CHANGELOG.md` are files in the repo with no admin editor; they stay
+out of scope. No rich-text library is installed. Markdown is parsed with `mdast-util-from-markdown`
+and GFM on the server (`agent-tools/links.ts`) and with `react-markdown` and `remark-gfm` on the web.
+
+## Locked decisions
+
+### One editor, Markdown in and out
+
+- The editor is TipTap 3 with its official `@tiptap/markdown` extension, plus StarterKit, Link,
+  Image, Table, TaskList and Placeholder. Add each with `pnpm add <pkg>@latest`.
+- **Where it lives.** One component, `RichTextEditor`, takes `value` (Markdown), `onChange`
+  (Markdown), `limit`, `placeholder`, an `outline` setting (which heading levels it offers), and
+  optional `pickImage` and `searchLinks` providers. It has no feature imports, so the media library
+  and the site's link search are passed in by each screen. This keeps the primitive apart from
+  feature behaviour, as AGENTS.md asks.
+- **Loading.** It loads as its own chunk on admin screens only, so the public site never downloads
+  it. While the chunk loads, the field shows a placeholder of the same height, so nothing jumps.
+- **The dialect** the editor supports is what `AnswerMarkdown` renders:
+  - headings `##` and `###` (and `####` in Article);
+  - bold, italic, strikethrough and inline code;
+  - links and images;
+  - bulleted, numbered and task lists;
+  - quotes, code blocks with a language, and GFM tables;
+  - horizontal rules and hard line breaks.
+
+  It lives in `packages/contracts/src/markdown.ts`. That module holds the list and a
+  `sameMarkdown(a, b)` check, which compares the two strings' mdast after normalising, using the
+  parser the server already uses.
+- **Serialising.** It matches the house style, so saving doesn't rewrite content nobody touched:
+  `**bold**`, `*italic*`, `-` bullets, `1.` numbers and fenced code blocks.
+- **Never lose content.** When a field opens, the editor parses it and serialises it again, then
+  checks the result with `sameMarkdown`. If the field uses Markdown the editor can't show exactly
+  (raw HTML, footnotes, reference-style links, an unknown directive, a heading level the field
+  doesn't offer), it opens in Markdown mode with one line saying why. It never rewrites the field
+  silently.
+- **Opening isn't editing.** The editor calls `onChange` only after the admin edits. Opening an
+  Article block, an answer or a product never marks it as changed, never adds an undo step to the
+  page editor, and never adds a draft.
+
+### Writing
+
+- **Markdown shortcuts as you type**:
+  - `## ` and `### ` make headings;
+  - `- `, `* `, `1. ` and `[ ] ` make lists;
+  - `> ` makes a quote;
+  - three backticks make a code block;
+  - `**x**`, `*x*`, `~~x~~` and backticked text format as they close;
+  - `---` makes a rule.
+- **Toolbars**:
+  - A slim toolbar sits above larger fields: text style (Paragraph, Heading, Subheading), bold,
+    italic, link, lists, quote, code block, table, image, and the Markdown switch.
+  - A bubble toolbar appears over a selection: bold, italic, strikethrough, code and link.
+  - Both are `role="toolbar"`, with roving focus, accessible names, the shortcut shown in each
+    tooltip, and the current state (pressed) announced.
+- **Slash menu.** Typing `/` on an empty line opens a filtered list: headings, lists, quote, code,
+  table, image, divider. It uses the same look and keys as the editor's quick-actions palette
+  (PRD 77).
+- **Keyboard**:
+  - ⌘B bold, ⌘I italic, ⌘⇧X strikethrough, ⌘E inline code and ⌘K link;
+  - ⌘⇧7 numbered list, ⌘⇧8 bulleted list and ⌘⇧9 task list;
+  - ⌘⌥2 and ⌘⌥3 for headings, ⌘⌥0 back to a paragraph;
+  - Tab and ⇧Tab indent lists and move between table cells;
+  - ⌘Z and ⌘⇧Z undo and redo within the field.
+
+  These shortcuts are Ctrl-based on Windows and Linux. They don't clash with the page editor's own
+  shortcuts while the field has focus.
+- **Tables**: insert 3×3 with a header row. A cell menu adds and removes rows and columns and sets
+  column alignment. Rows and columns are never merged, because GFM can't store that.
+- **Looks like the page.** Inside the editor, text uses the same type styles as the published
+  answer, article or product description (the `.answer-body` styles and the site's fonts on page
+  and store screens), within the admin's own colours.
+
+### Pasting
+
+- Pasting HTML (from Google Docs, Notion, Word, Pages or a web page) keeps:
+  - headings (h1 becomes h2; anything below the field's lowest level becomes its lowest);
+  - bold, italic, strikethrough and code;
+  - links and lists, including nested ones;
+  - quotes, tables and images (see below).
+
+  It drops styles, fonts, colours, classes, empty paragraphs, comments, and tracking wrappers such
+  as Google's `<b style="font-weight:normal">` and Word's `mso-` markup. Pasting with ⌘⇧V pastes
+  plain text.
+- Pasting plain text that is Markdown turns into formatting.
+- Pasting a URL over selected text makes a link. Pasting a URL on its own line keeps it as a link,
+  never an embed.
+- Pasted or dropped image files upload to the media library through the existing upload API, show
+  progress in place, and ask for alt text before the image counts as done. Images pasted as remote
+  addresses are kept only if they are `https`.
+- Pasting more than the field's limit pastes nothing and says how far over it would go.
+
+### Links and images
+
+- **The link popover** (⌘K or the toolbar) has one box that searches:
+  - the site's published pages;
+  - Answers, glossary terms (PRD 96) and docs;
+  - store products and categories;
+  - headings on the current page, as `#anchors`.
+
+  Typing a full address takes it as is. Saved links are site paths (`/pricing`), `#anchors`,
+  `https:`, `mailto:` or `tel:` only. Anything else, `javascript:` included, is refused with a
+  message.
+- The popover shows where an existing link goes, with edit, open and remove. A site path that
+  doesn't match a published page is marked "No published page at this address", which is the same
+  check the site audit uses.
+- **Images** come from the media library picker (the same one the Image block uses), with alt text
+  pre-filled from the media item's alt and editable. Image nodes show a small menu: alt text,
+  replace, remove. Markdown has no image sizes, so there are none.
+
+### The Markdown switch
+
+- A "Markdown" switch on the toolbar shows the raw Markdown in the existing monospace box, and
+  switches back by parsing it. Switching back to visual is refused, with the reason, if the
+  Markdown can't be shown exactly.
+- Which mode an admin prefers is remembered per field kind as a UI preference (Zustand), not per
+  item.
+
+### Each field
+
+- **Answers body.** The editor replaces the Textarea. The side preview goes, since the editor is
+  the preview. The "On this page" outline beside it updates live from the `##` and `###` headings.
+- **Answer translations.** The translation's body uses the editor. The original shows above it
+  rendered, not as raw Markdown. Under the editor, a quiet line says when the translation has a
+  different number of links from the original ("The original has 3 links, this has 2"), because
+  the agent-side guard (`linkChanges`) holds agents to that.
+- **Article block.**
+  - The Style panel's Markdown box becomes the editor, in a taller panel layout.
+  - Double-clicking the article body on the canvas still focuses it.
+  - It keeps the 250 ms commit after a pause, so a sentence is one undo step on the page, not one
+    per letter.
+  - Agent proposals (`propose_page_edit`) and translations stay Markdown and keep their guards.
+- **Product and category descriptions.** The editor replaces the Textareas and the "Markdown
+  works" hints. The plain-text copy for search, `llms.txt` and SEO is unchanged.
+- **Glossary explanation** (PRD 96 part A): uses the editor once 96A has merged.
+
+### Phones, speed and safety
+
+- On a 390px phone, the toolbar scrolls sideways and stays visible above the keyboard. The bubble
+  toolbar never covers the selected text. Every control is at least 40px to tap.
+- Typing stays smooth in a 60,000-character article: no input delay over 50 ms on a mid-range
+  laptop. The Markdown is serialised after a pause, not on every keystroke.
+- A character count against the field's limit shows from 80% of it. At the limit, typing stops and
+  the field says why. The limit is counted on the serialised Markdown, the same as the server.
+- The editor never lets raw HTML into the stored Markdown, and the renderer's `skipHtml` stays as
+  it is.
+
+## Acceptance criteria
+
+- WHEN an admin opens an existing answer, article, product or category whose Markdown is in the
+  dialect THEN it SHALL show formatted, AND saving without an edit SHALL leave the stored Markdown
+  byte-for-byte unchanged, AND the page SHALL not be marked as having unpublished changes.
+- WHEN the round-trip test runs over every Markdown field in the site templates, the 20 glossary
+  terms, the answers fixtures and `docs/public` THEN `sameMarkdown(original, serialise(parse(original)))`
+  SHALL hold for each, or the field SHALL be listed as opening in Markdown mode with its reason.
+- WHEN an admin types `## Pricing`, a space and a line THEN a subheading SHALL appear, AND the stored
+  Markdown SHALL be `## Pricing`, AND the answer's "On this page" outline SHALL list it.
+- WHEN an admin pastes a Google Docs fixture containing a heading, bold text, a nested list, a link
+  and a 3×3 table THEN those SHALL survive as Markdown, AND no inline styles, spans or HTML SHALL be
+  stored.
+- WHEN an admin presses ⌘K and types "pric" THEN the Pricing page SHALL be offered, AND choosing it
+  SHALL store `[text](/pricing)`.
+- WHEN an admin enters `javascript:alert(1)` as a link THEN it SHALL be refused with a message.
+- WHEN an admin inserts an image from the media library THEN the stored Markdown SHALL be
+  `![alt](<media address>)` with the media item's alt text.
+- WHEN a field contains a footnote or raw HTML THEN it SHALL open in Markdown mode with the reason,
+  AND its content SHALL be unchanged after saving.
+- WHEN an admin switches to Markdown, edits, and switches back THEN the edit SHALL show formatted.
+- WHEN an admin opens the page editor on a phone (390px) THEN the Article editor's toolbar SHALL fit,
+  AND every control SHALL have an accessible name.
+- WHEN a visitor opens any public page THEN the editor's chunk SHALL not load.
+
+## Parts
+
+- **Part A: the editor where Markdown already is.**
+  - The `RichTextEditor` component with its dialect, round-trip check, shortcuts, toolbars, slash
+    menu, pasting, link search, media library images, Markdown switch, limits and lazy chunk.
+  - Wired into the six fields above.
+  - Docs:
+    - the handbook pages for Answers, the site editor, the store and the glossary;
+    - a public doc, "Writing formatted text";
+    - a changelog entry.
+  - Tests:
+    - unit: the dialect, `sameMarkdown`, pasting fixtures (Google Docs, Notion, Word, a web page)
+      and link rules;
+    - a round-trip corpus test;
+    - e2e on desktop and phone: shortcuts, slash menu, link popover, image, Markdown switch, limit,
+      no change on open, and that the chunk doesn't load on a public page.
+- **Part B: formatting in more places, and on the canvas.**
+  - **Edit Article bodies in place on the canvas** with the same editor, styled exactly as the
+    published page.
+  - **Inline formatting in Text blocks**: bold, italic, links and inline code from a bubble toolbar
+    on the canvas. They're stored as inline Markdown with a `format: "markdown"` flag, so existing
+    plain text stays literal. `sameLinks` and the agents' page-text tools learn the flag.
+  - **Formatting for short fields** that are plain text today: author bio, topic description, the
+    form Paragraph and step intro, and the auto-reply email (rendered to email-safe HTML).
+  - **Video** from the media library in answers and articles: the `::video` directive, with the
+    renderer extension the docs already use.
+  - **Writing checks** in the editor's footer: a skipped heading level, an image without alt text, a
+    link to a page that isn't published, a very long paragraph, and reading time.
+
+Part A depends only on what's live, plus PRD 96 part A for the glossary field and the glossary terms
+in link search. If 96A hasn't merged, part A ships the other five fields and the glossary follows in
+96A's own branch or the next round.
+
+## Implementation Notes
+
+(Filled in as each part ships.)
