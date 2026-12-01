@@ -37,6 +37,19 @@ async function emptyDatabase(name: string) {
     throw error;
   }
   const drop = async () => {
+    // A pool's end() resolves before its connections have closed (pg-pool
+    // ends each client without waiting), so WITH (FORCE) straight after it
+    // can kill one mid-close, and its "terminating connection" error lands
+    // on a client nothing listens to. Wait for every connection to the
+    // database to go; FORCE is only for one that never does.
+    for (let tries = 0; tries < 100; tries++) {
+      const { rows } = await server.pool.query<{ open: number }>(
+        "select count(*)::int as open from pg_stat_activity where datname = $1",
+        [name],
+      );
+      if (!rows[0]?.open) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     await server.pool.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     await server.pool.end();
   };
