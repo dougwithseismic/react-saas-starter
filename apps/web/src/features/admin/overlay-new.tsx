@@ -17,6 +17,7 @@ import {
   type OverlayStarterInfo,
   overlayFitLabels,
   overlayFits,
+  overlayGoalLabels,
   overlayKindLabels,
   overlayKinds,
   overlayStarterContent,
@@ -32,6 +33,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import {
+  memo,
   type RefObject,
   startTransition,
   useEffect,
@@ -41,6 +43,7 @@ import {
 } from "react";
 import { post } from "../../lib/api";
 import { sessionOptions } from "../auth/queries";
+import { plural } from "../experiments/queries";
 import { replayOverlayEntrance } from "../site/overlays/shell";
 import { OverlayPreview } from "./overlay-preview";
 import { adminKey } from "./queries";
@@ -51,11 +54,8 @@ import "../site/overlays/overlays.css";
 type GalleryGoal = (typeof overlayGalleryGoals)[number];
 
 const goalLabels: Record<GalleryGoal, string> = {
-  list: "Grow your list",
+  ...overlayGoalLabels,
   ask: "Ask your visitors",
-  convert: "Convert",
-  announce: "Announce",
-  engage: "Engage",
   blank: "Start blank",
 };
 const goalNotes: Record<GalleryGoal, string> = {
@@ -97,8 +97,15 @@ const searchText = new Map(
   ]),
 );
 
-/** A starter as visitors would meet it, scaled down to its card. */
-function StarterPreview({ starter }: { starter: OverlayStarter }) {
+/**
+ * A starter as visitors would meet it, scaled down to its card. Memoised:
+ * its id is all it takes, so typing in the search doesn't redraw it.
+ */
+const StarterPreview = memo(function StarterPreview({
+  starter,
+}: {
+  starter: OverlayStarter;
+}) {
   const { content, sample } = useMemo(
     () => ({
       // Samples in place of words to fill in: the draft keeps them.
@@ -108,7 +115,7 @@ function StarterPreview({ starter }: { starter: OverlayStarter }) {
     [starter],
   );
   return <OverlayPreview content={content} sample={sample} />;
-}
+});
 
 /** One observer per scrolling box, telling each card it watches when it's near. */
 const nearWatchers = new Map<
@@ -312,8 +319,6 @@ const matching = ({ words, goal, kind, fit }: Filter) =>
 const wordsOf = (query: string) =>
   query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
-const plural = (n: number) => `${n} starting point${n === 1 ? "" : "s"}`;
-
 /** Why nothing shows, in words, from what's chosen. */
 function emptyMessage(query: string, search: OverlayGallerySearch) {
   const chosen = !!(search.goal || search.kind || search.fit);
@@ -441,7 +446,7 @@ export default function NewOverlayPage() {
             />
           </div>
           <p className="sr-only" aria-live="polite">
-            {filtered ? plural(shown.length) : ""}
+            {filtered ? plural(shown.length, "starting point") : ""}
           </p>
           {groups.length > 0 ? (
             <section

@@ -1943,18 +1943,14 @@ export function overlayPublishProblems(
       ...formPublishProblems(checks.forms, { closed: true }),
     ];
   problems.push(...fillInProblems(content, false));
-  // In place, its pages show it: only they can go missing.
-  if (settings.kind === "inline") {
-    for (const target of checks.missingTargets)
-      problems.push({
-        code: "target-missing",
-        section: "who",
-        message: `${target.endsWith("/*") ? `${target.slice(0, -2)} has no pages` : `${target} isn't a page`} any more, so it never shows there.`,
-      });
-    problems.push(...formPublishProblems(checks.forms, { closed: true }));
-    return problems;
-  }
-  if (!overlayHasAutoTrigger(settings) && !checks.linked)
+  // In place, its pages show it, not a trigger or a link. Its rule takes
+  // page conditions only and it's no banner, so the country and phone
+  // checks below can't fire for it either.
+  if (
+    settings.kind !== "inline" &&
+    !overlayHasAutoTrigger(settings) &&
+    !checks.linked
+  )
     problems.push({
       code: "unreachable",
       section: "opens",

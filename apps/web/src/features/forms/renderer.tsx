@@ -19,6 +19,7 @@ import {
   type FormScreenAction,
   type FormScreens,
   type FormValue,
+  formOtherLabel,
   formOtherMax,
   formOtherValue,
   formScreenActionsFor,
@@ -819,7 +820,7 @@ function ChoiceField({
   // "Other" with a box (PRD 95): stored as `other`, or `other:` and what
   // they typed, kept as typed until the server tidies it.
   const other = field.other ? picked.find(isOtherAnswer) : undefined;
-  const otherLabel = field.otherLabel || "Other";
+  const otherLabel = formOtherLabel(field);
   const otherText =
     other?.startsWith(`${formOtherValue}:`) === true
       ? other.slice(formOtherValue.length + 1)

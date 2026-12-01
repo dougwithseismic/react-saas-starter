@@ -15,6 +15,7 @@ import {
   type FormStep,
   formFieldKey,
   formFieldKeySchema,
+  formFieldScore,
   formFields,
   formFieldTypeInfo,
   formFileHint,
@@ -22,6 +23,7 @@ import {
   formFileKinds,
   formFileRules,
   formLimits,
+  formOtherLabel,
   formOtherValue,
   formRatingStyleLabels,
   formRatingStyles,
@@ -546,7 +548,7 @@ function RuleEditor({
                             ))}
                             {field.other && (
                               <SelectItem value={formOtherValue}>
-                                {field.otherLabel || "Other"}
+                                {formOtherLabel(field)}
                               </SelectItem>
                             )}
                           </SelectContent>
@@ -651,7 +653,7 @@ function ScoreSection({
       : field.score && options.includes(field.score)
         ? field.score
         : "auto";
-  const shown = value === "auto" ? auto : value === "off" ? null : value;
+  const shown = formFieldScore(field);
   return (
     <PanelSection title="Results">
       <PropertyRow label="Score">

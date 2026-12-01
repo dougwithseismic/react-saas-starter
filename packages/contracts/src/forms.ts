@@ -302,6 +302,9 @@ export const formOtherValue = "other";
 const otherPrefix = `${formOtherValue}:`;
 /** How long the Other box's text may be. */
 export const formOtherMax = 180;
+/** What the Other option says: its own label, else "Other". */
+export const formOtherLabel = (field: { otherLabel?: string }) =>
+  field.otherLabel || "Other";
 /** Whether a choice's stored value is Other (with or without its text). */
 export const isOtherAnswer = (value: unknown): value is string =>
   typeof value === "string" &&
@@ -572,6 +575,9 @@ function conditionHolds(
   value: FormValue | undefined,
 ) {
   const target = (condition.value ?? "").trim().toLowerCase();
+  // An option picked; Other with its text is still Other (PRD 95).
+  const is = (item: string) =>
+    item === target || (target === formOtherValue && isOtherAnswer(item));
   switch (condition.op) {
     case "filled":
       return isFilled(value);
@@ -579,9 +585,6 @@ function conditionHolds(
       return !isFilled(value);
     case "equals":
     case "not_equals": {
-      // Other with its text is still Other (PRD 95).
-      const is = (item: string) =>
-        item === target || (target === formOtherValue && isOtherAnswer(item));
       const same = Array.isArray(value)
         ? value.some((item) => is(item.trim().toLowerCase()))
         : is(asText(value));
@@ -589,13 +592,7 @@ function conditionHolds(
     }
     case "contains":
       return Array.isArray(value)
-        ? value.some((item) => {
-            const each = item.trim().toLowerCase();
-            return (
-              each === target ||
-              (target === formOtherValue && isOtherAnswer(each))
-            );
-          })
+        ? value.some((item) => is(item.trim().toLowerCase()))
         : asText(value).includes(target);
     case "gt":
     case "lt": {
@@ -702,6 +699,15 @@ export function ratingPointLabel(field: FormField, value: number) {
   const end =
     value === min ? field.lowLabel : value === max ? field.highLabel : "";
   return end ? `${value}: ${end}` : `${value} of ${max}`;
+}
+
+/** A rating's points, lowest first, as the value stored and their names. */
+export function ratingChoices(field: FormField) {
+  const { min, max } = ratingRange(field);
+  return Array.from({ length: max - min + 1 }, (_, at) => ({
+    value: String(min + at),
+    label: ratingPointLabel(field, min + at),
+  }));
 }
 
 /**
@@ -897,7 +903,7 @@ export function formatFormValue(field: FormField | undefined, value: unknown) {
   const choice = (item: unknown) => {
     if (field?.other && isOtherAnswer(item)) {
       const said = otherAnswerText(item);
-      const label = field.otherLabel || "Other";
+      const label = formOtherLabel(field);
       return said ? `${label}: ${said}` : label;
     }
     return (

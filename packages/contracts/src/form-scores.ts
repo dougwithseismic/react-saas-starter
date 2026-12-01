@@ -13,8 +13,10 @@ import {
   type FormField,
   type FormScoreType,
   formFields,
+  formOtherLabel,
   isOtherAnswer,
   otherAnswerText,
+  ratingChoices,
   ratingPointLabel,
   ratingRange,
   ratingStyle,
@@ -316,7 +318,7 @@ function groupOf(
   const first = Array.isArray(value) ? value[0] : value;
   if (typeof first !== "string" || !first) return null;
   if (field.other && isOtherAnswer(first))
-    return { key: "other", label: field.otherLabel || "Other" };
+    return { key: "other", label: formOtherLabel(field) };
   const option = field.options?.find((item) => item.value === first);
   return { key: first, label: option?.label || first };
 }
@@ -334,13 +336,7 @@ function groupOrder(type: FormScoreType, field: FormField) {
 
 /** Every option of a choice or rating question, with its label. */
 function choicesOf(field: FormField) {
-  if (field.type === "rating") {
-    const { min, max } = ratingRange(field);
-    return Array.from({ length: max - min + 1 }, (_, at) => ({
-      value: String(min + at),
-      label: ratingPointLabel(field, min + at),
-    }));
-  }
+  if (field.type === "rating") return ratingChoices(field);
   return (field.options ?? []).map((option) => ({
     value: option.value,
     label: option.label || option.value,
@@ -435,6 +431,12 @@ export function computeFormScores(
       }
       return counts;
     };
+    // Each option with how many picked it, in the field's order.
+    const split = (counts: Map<string, number>) =>
+      choicesOf(field).map((choice) => ({
+        ...choice,
+        count: counts.get(choice.value) ?? 0,
+      }));
     if (type === "nps") {
       const group = (rows: ScoredSubmission[]) => {
         const counts = { promoters: 0, passives: 0, detractors: 0 };
@@ -482,10 +484,7 @@ export function computeFormScores(
                 10,
             ) / 10
           : null,
-        counts: choicesOf(field).map((choice) => ({
-          ...choice,
-          count: counts.get(choice.value) ?? 0,
-        })),
+        counts: split(counts),
       });
     } else if (type === "pmf") {
       const counts = tally();
@@ -502,10 +501,7 @@ export function computeFormScores(
         very: veryCount,
         veryValue: very?.value ?? null,
         benchmark: pmfBenchmark,
-        counts: choicesOf(field).map((choice) => ({
-          ...choice,
-          count: counts.get(choice.value) ?? 0,
-        })),
+        counts: split(counts),
       });
     } else if (type === "thumbs") {
       const up = numbers.filter((value) => value >= 1).length;
@@ -550,13 +546,10 @@ export function computeFormScores(
         type: "choices",
         ...base,
         multiple: field.type === "checkboxes",
-        counts: choicesOf(field).map((choice) => ({
-          ...choice,
-          count: counts.get(choice.value) ?? 0,
-        })),
+        counts: split(counts),
         other: field.other
           ? {
-              label: field.otherLabel || "Other",
+              label: formOtherLabel(field),
               count: counts.get("other") ?? 0,
               answers: others.slice(0, formScoreQuotes),
             }

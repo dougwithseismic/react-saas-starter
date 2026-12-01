@@ -11,10 +11,10 @@ import {
   type FormValue,
   fileAnswers,
   formatFormValue,
+  formOtherLabel,
   formOtherValue,
   isOtherAnswer,
-  ratingPointLabel,
-  ratingRange,
+  ratingChoices,
   type Submission,
 } from "@repo/contracts";
 import {
@@ -91,13 +91,7 @@ function AnswerField({
     case "rating": {
       let choices =
         field.type === "rating"
-          ? (() => {
-              const { min, max } = ratingRange(field);
-              return Array.from({ length: max - min + 1 }, (_, index) => ({
-                value: String(min + index),
-                label: ratingPointLabel(field, min + index),
-              }));
-            })()
+          ? ratingChoices(field)
           : [
               ...(field.options ?? []),
               // Other (PRD 95): what they typed stays with it.
@@ -107,7 +101,7 @@ function AnswerField({
                       ? { value: text, label: formatFormValue(field, text) }
                       : {
                           value: formOtherValue,
-                          label: field.otherLabel || "Other",
+                          label: formOtherLabel(field),
                         },
                   ]
                 : []),
@@ -155,7 +149,7 @@ function AnswerField({
         ? [
             said
               ? { value: said, label: formatFormValue(field, [said]) }
-              : { value: formOtherValue, label: field.otherLabel || "Other" },
+              : { value: formOtherValue, label: formOtherLabel(field) },
           ]
         : [];
       return (

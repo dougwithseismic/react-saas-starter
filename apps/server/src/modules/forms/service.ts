@@ -20,6 +20,7 @@ import {
   fileAnswers,
   formatFormValue,
   formDefinitionSchema,
+  formFieldScore,
   formFields,
   formLayoutIssues,
   formLayoutSchema,
@@ -1606,6 +1607,10 @@ export function createForms(
       overlayId?: string,
     ): Promise<FormScores> {
       const form = await row(formId);
+      const definition = liveDefinition(form);
+      // No question with a score: nothing to read.
+      if (!formFields(definition).some(formFieldScore))
+        return { days, submissions: 0, total: 0, scores: [] };
       const until = now();
       const since = new Date(until.getTime() - days * 86_400_000);
       const counted = and(
@@ -1642,7 +1647,7 @@ export function createForms(
         submissions: rows.length,
         total,
         scores: computeFormScores(
-          liveDefinition(form),
+          definition,
           rows.map((entry) => ({
             answers: (entry.answers ?? {}) as Record<string, unknown>,
             createdAt: entry.createdAt,

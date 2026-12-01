@@ -99,6 +99,17 @@ export type EnquiryReceived = {
   createdAt: Date;
 };
 
+/** Where a new subscriber came from: kept on their row the first time. */
+export type AudienceVisit = {
+  source: string;
+  page?: string;
+  referrer?: string;
+  utm?: SubscribeInput["utm"];
+};
+
+/** A download's link to email, and who asked for it (PRD 95). */
+export type SendDownloadInput = AudienceVisit & { slug: string; email: string };
+
 export function createAudience(
   db: Database,
   env: Environment,
@@ -254,15 +265,7 @@ export function createAudience(
    * The subscriber for an address, created when new with where they came
    * from. An existing row keeps its first source.
    */
-  async function findOrCreate(
-    email: string,
-    context: {
-      source: string;
-      page?: string;
-      referrer?: string;
-      utm?: SubscribeInput["utm"];
-    },
-  ) {
+  async function findOrCreate(email: string, context: AudienceVisit) {
     const [existing] = await db
       .select()
       .from(subscribers)
@@ -604,14 +607,9 @@ export function createAudience(
      * email didn't go (not set up, or the provider failed), so the step
      * can try again.
      */
-    async sendDownload(input: {
-      slug: string;
-      email: string;
-      source: string;
-      page?: string;
-      referrer?: string;
-      utm?: SubscribeInput["utm"];
-    }): Promise<"sent" | "missing" | "unsent"> {
+    async sendDownload(
+      input: SendDownloadInput,
+    ): Promise<"sent" | "missing" | "unsent"> {
       const [download] = await db
         .select()
         .from(downloads)

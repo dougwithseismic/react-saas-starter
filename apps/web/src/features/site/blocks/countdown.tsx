@@ -20,7 +20,7 @@ import {
   countdownTarget,
   siteTimeLabel,
 } from "@repo/contracts";
-import { useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useMemo, useState } from "react";
 import { useHydrated } from "../../../lib/ssr";
 import { useBlockRoot, useEditing } from "../kit/editable";
 import "./countdown.css";
@@ -56,45 +56,67 @@ function useNow(on: boolean, until: number) {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+/** The block's box holding one line: what to set, or that it's over. */
+function Note({
+  root,
+  align,
+  children,
+}: {
+  root: Ref<HTMLDivElement>;
+  align: CountdownProps["align"];
+  children: ReactNode;
+}) {
+  return (
+    <div ref={root} className="site-countdown" data-align={align}>
+      {children}
+    </div>
+  );
+}
+
 export const Countdown: UserComponent<Partial<CountdownProps>> = (given) => {
   const props = { ...countdownDefaults, ...given };
   const connect = useBlockRoot<HTMLDivElement>();
   const editing = useEditing();
   const hydrated = useHydrated();
-  const target = countdownTarget(props);
-  const now = useNow(hydrated && target !== null, target ?? 0);
+  const { at, zone } = props;
+  // Worked out once per time, not on every tick.
+  const target = useMemo(() => countdownTarget({ at, zone }), [at, zone]);
   const iso = target === null ? null : new Date(target).toISOString();
+  const label = useMemo(
+    () => (iso === null ? "" : siteTimeLabel(iso, zone)),
+    [iso, zone],
+  );
+  const now = useNow(hydrated && target !== null, target ?? 0);
   if (iso === null || target === null) {
     if (!editing) return null;
     return (
-      <div ref={connect} className="site-countdown" data-align={props.align}>
+      <Note root={connect} align={props.align}>
         <p className="site-countdown-empty t-sm">
           Pick the time it counts down to in its settings.
         </p>
-      </div>
+      </Note>
     );
   }
   // Until the browser has its clock, the server's dashes.
   const left = now === null ? null : countdownLeft(target, now);
-  const label = siteTimeLabel(iso, props.zone);
   if (left?.over) {
     if (props.ending === "text" && props.endedText.trim())
       return (
-        <div ref={connect} className="site-countdown" data-align={props.align}>
+        <Note root={connect} align={props.align}>
           <p className="site-countdown-ended t-h6" role="status">
             {props.endedText}
           </p>
-        </div>
+        </Note>
       );
     if (!editing) return null;
     return (
-      <div ref={connect} className="site-countdown" data-align={props.align}>
+      <Note root={connect} align={props.align}>
         <p className="site-countdown-empty t-sm">
           {props.ending === "overlay"
             ? "The time has passed, so visitors don't see this overlay."
             : "The time has passed, so visitors don't see the countdown."}
         </p>
-      </div>
+      </Note>
     );
   }
   const values = units.map(([key, name, short]) => ({

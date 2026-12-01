@@ -97,6 +97,7 @@ import {
   overlayReach,
   phoneQuery,
   visitorOptions,
+  whenCountdownEnds,
 } from "./facts";
 import { bannerRoomHeld, overlayRoomOn, releaseBannerRoom } from "./room";
 import {
@@ -872,17 +873,16 @@ export default function OverlayRuntime({
   // One whose countdown stops it (PRD 95) closes when the time comes, as
   // quietly as it came: that isn't the visitor saying no, so it isn't
   // counted as closed. A preview stays.
-  const endsAt =
-    opened && !opened.preview
-      ? overlayCountdownEnd(opened.overlay.content)
-      : null;
-  useEffect(() => {
-    if (endsAt === null) return;
-    const wait = endsAt - Date.now();
-    // Further off than a timer can wait (24 days): nobody stays that long.
-    if (wait > 2_147_483_647) return;
-    const timer = window.setTimeout(
-      () => {
+  const endsAt = useMemo(
+    () =>
+      opened && !opened.preview
+        ? overlayCountdownEnd(opened.overlay.content)
+        : null,
+    [opened],
+  );
+  useEffect(
+    () =>
+      whenCountdownEnds(endsAt, () => {
         const was = current.current;
         if (!was || leavingNow.current) return;
         leavingNow.current = true;
@@ -891,11 +891,9 @@ export default function OverlayRuntime({
           setClosing(true);
           later(finish, overlayExitSeconds(was.overlay.settings) * 1000);
         }
-      },
-      Math.max(0, wait),
-    );
-    return () => window.clearTimeout(timer);
-  }, [endsAt, finish, later]);
+      }),
+    [endsAt, finish, later],
+  );
 
   const convert = useCallback((action: "form" | "link") => {
     const was = current.current;

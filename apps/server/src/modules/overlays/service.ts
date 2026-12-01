@@ -979,17 +979,19 @@ export function createOverlays(
           .map((row) => row.published?.content),
       ).has(name);
       const ids = formIdsIn(page.content);
-      const unchosen = await unchosenDownloads(db, ids);
-      const found = ids.length
-        ? await db
-            .select({
-              id: schema.forms.id,
-              name: schema.forms.name,
-              status: schema.forms.status,
-            })
-            .from(schema.forms)
-            .where(inArray(schema.forms.id, ids))
-        : [];
+      const [unchosen, found] = await Promise.all([
+        unchosenDownloads(db, ids),
+        ids.length
+          ? db
+              .select({
+                id: schema.forms.id,
+                name: schema.forms.name,
+                status: schema.forms.status,
+              })
+              .from(schema.forms)
+              .where(inArray(schema.forms.id, ids))
+          : [],
+      ]);
       return {
         linked,
         missingTargets: missingTargets(overlayTargets(settings), slugs),

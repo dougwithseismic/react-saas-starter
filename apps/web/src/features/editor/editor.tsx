@@ -1322,6 +1322,21 @@ function EditorChrome({
     );
     tab.location.href = `${path}?${overlayPreviewParam}=${encodeURIComponent(page.id)}`;
   }
+  // A preview opens the draft over a page; an in-place overlay is part of
+  // the page, drawn there only once it's published.
+  const inPlace = overlaySettings?.kind === "inline";
+  const previewButton = (
+    <Button
+      variant="secondary"
+      {...(inPlace
+        ? { "aria-disabled": true, className: "cursor-not-allowed opacity-50" }
+        : { onClick: () => void previewOnPage() })}
+    >
+      <ExternalLink />
+      <span className="max-md:hidden">Preview on page</span>
+      <span className="md:hidden">Preview</span>
+    </Button>
+  );
   const backLabel =
     variant?.backLabel ?? (overlay ? "Back to overlays" : "Back to pages");
   const preview = !enabled;
@@ -1674,29 +1689,12 @@ function EditorChrome({
             {!variant &&
               overlay &&
               !language &&
-              (overlaySettings?.kind === "inline" ? (
-                // A preview opens the draft over a page; an in-place overlay
-                // is part of the page, drawn there only once it's published.
+              (inPlace ? (
                 <Tooltip content="In place overlays show inside their pages once published. The canvas shows this one on the page behind.">
-                  <Button
-                    variant="secondary"
-                    aria-disabled="true"
-                    className="cursor-not-allowed opacity-50"
-                  >
-                    <ExternalLink />
-                    <span className="max-md:hidden">Preview on page</span>
-                    <span className="md:hidden">Preview</span>
-                  </Button>
+                  {previewButton}
                 </Tooltip>
               ) : (
-                <Button
-                  variant="secondary"
-                  onClick={() => void previewOnPage()}
-                >
-                  <ExternalLink />
-                  <span className="max-md:hidden">Preview on page</span>
-                  <span className="md:hidden">Preview</span>
-                </Button>
+                previewButton
               ))}
             {!variant &&
               page.status === "published" &&

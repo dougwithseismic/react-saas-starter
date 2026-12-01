@@ -34,7 +34,7 @@ import { analytics } from "../../../lib/analytics";
 import { SiteContext, useSite } from "../kit/editable";
 import { upgradeContent } from "../primitives";
 import { type OverlayForm, OverlayFormContext } from "./context";
-import { overlayReach } from "./facts";
+import { overlayReach, whenCountdownEnds } from "./facts";
 import { writeSeen } from "./seen";
 import { type OverlayFrameProps, OverlayShell } from "./shell";
 import "./overlays.css";
@@ -52,14 +52,7 @@ export const InPlaceContext = createContext<readonly SiteOverlay[] | null>(
 function useCountdownEnded(content: SiteOverlay["content"]) {
   const end = useMemo(() => overlayCountdownEnd(content), [content]);
   const [ended, setEnded] = useState(false);
-  useEffect(() => {
-    if (end === null) return;
-    const wait = end - Date.now();
-    // Further off than a timer can wait (24 days): nobody stays that long.
-    if (wait > 2_147_483_647) return;
-    const timer = window.setTimeout(() => setEnded(true), Math.max(0, wait));
-    return () => window.clearTimeout(timer);
-  }, [end]);
+  useEffect(() => whenCountdownEnds(end, () => setEnded(true)), [end]);
   return ended;
 }
 

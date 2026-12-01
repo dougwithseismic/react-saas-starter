@@ -185,8 +185,6 @@ export function carriedOverlays(
       // one where its pages put it (PRD 95), never by itself.
       if (!settings || linksOff(settings) || !isPopupKind(settings.kind))
         continue;
-      // Its countdown has ended, set to stop it showing (PRD 95).
-      if (overlayCountdownEnded(row.published.content, Date.now())) continue;
       // Something on the page opens it by itself (its rule's page
       // conditions allow it here), or a click on a layer with its anchor.
       // Paused (PRD 88, part C), only a link to it does.
@@ -196,6 +194,9 @@ export function carriedOverlays(
       // A click on its anchor layer is a link to it.
       const anchored = here && settings.triggers.click !== null;
       if (!targeted && !anchored && !linked.has(name)) continue;
+      // Its countdown has ended, set to stop it showing (PRD 95). Checked
+      // last, as it walks the content.
+      if (overlayCountdownEnded(row.published.content, Date.now())) continue;
       const overlay = siteOverlay(row, priority, targeted);
       if (!overlay) continue;
       carried.set(name, overlay);

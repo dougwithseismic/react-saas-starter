@@ -51,6 +51,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
+import type { AudienceVisit, SendDownloadInput } from "../audience/service.js";
 import {
   createEmailSender,
   emailConfigured,
@@ -102,6 +103,24 @@ type Answer = {
     email: string | null;
   };
 };
+
+/** Where the answer came from, as the audience records a visit. */
+const visitOf = ({ form, submission: { context } }: Answer): AudienceVisit => ({
+  source: `form:${form.slug}`.slice(0, 60),
+  page: context.page ?? undefined,
+  referrer: context.referrer ?? undefined,
+  utm: {
+    source: context.utm?.source,
+    medium: context.utm?.medium,
+    campaign: context.utm?.campaign,
+    term: context.utm?.term,
+    content: context.utm?.content,
+  },
+});
+const downloadGone = (slug: string) =>
+  `No download is called “${slug}” any more`;
+const downloadEmailUnset =
+  "The download email isn't set up: add LOOPS_DOWNLOAD_TEMPLATE_ID";
 
 const sent: Outcome = { status: "sent", error: null };
 const skipped = (error: string): Outcome => ({ status: "skipped", error });
@@ -183,14 +202,9 @@ export type DestinationsOptions = {
   webhooks: Webhooks;
   audience?: {
     subscribe(input: SubscribeInput): Promise<SubscribeResult>;
-    sendDownload(input: {
-      slug: string;
-      email: string;
-      source: string;
-      page?: string;
-      referrer?: string;
-      utm?: SubscribeInput["utm"];
-    }): Promise<"sent" | "missing" | "unsent">;
+    sendDownload(
+      input: SendDownloadInput,
+    ): Promise<"sent" | "missing" | "unsent">;
   };
   alerts?: { channel(): Promise<string | null> };
   sendEmail?: (message: TransactionalEmail) => Promise<void>;
@@ -553,20 +567,10 @@ export function createDestinations(
         if (!submission.email)
           return skipped("The answer has no email address");
         if (!options.audience) return skipped("The newsletter isn't available");
-        const context = submission.context;
         await options.audience.subscribe({
+          ...visitOf(answer),
           email: submission.email,
-          source: `form:${form.slug}`.slice(0, 60),
           consent: field.label,
-          page: context.page ?? undefined,
-          referrer: context.referrer ?? undefined,
-          utm: {
-            source: context.utm?.source,
-            medium: context.utm?.medium,
-            campaign: context.utm?.campaign,
-            term: context.utm?.term,
-            content: context.utm?.content,
-          },
           // The form already passed its own bot checks.
           elapsedMs: 60_000,
         });
@@ -578,39 +582,24 @@ export function createDestinations(
         // the admin or adding them to the audience.
         if (test) {
           if (!(await downloadNamed(config.slug)))
-            return skipped(`No download is called “${config.slug}” any more`);
+            return skipped(downloadGone(config.slug));
           return emailConfigured(env, "download")
             ? sent
-            : skipped(
-                "The download email isn't set up: add LOOPS_DOWNLOAD_TEMPLATE_ID",
-              );
+            : skipped(downloadEmailUnset);
         }
         if (!submission.email)
           return skipped("The answer has no email address");
         if (!options.audience) return skipped("Downloads aren't available");
-        const context = submission.context;
         const result = await options.audience.sendDownload({
+          ...visitOf(answer),
           slug: config.slug,
           email: submission.email,
-          source: `form:${form.slug}`.slice(0, 60),
-          page: context.page ?? undefined,
-          referrer: context.referrer ?? undefined,
-          utm: {
-            source: context.utm?.source,
-            medium: context.utm?.medium,
-            campaign: context.utm?.campaign,
-            term: context.utm?.term,
-            content: context.utm?.content,
-          },
         });
-        if (result === "missing")
-          return skipped(`No download is called “${config.slug}” any more`);
+        if (result === "missing") return skipped(downloadGone(config.slug));
         if (result === "unsent")
           return emailConfigured(env, "download")
             ? failed("The download email didn't go")
-            : skipped(
-                "The download email isn't set up: add LOOPS_DOWNLOAD_TEMPLATE_ID",
-              );
+            : skipped(downloadEmailUnset);
         return sent;
       }
     }
