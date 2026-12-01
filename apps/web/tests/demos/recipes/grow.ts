@@ -83,7 +83,10 @@ export const growRecipes: Recipe[] = [
       const { page } = d;
       await d.open(
         "/glossary",
-        page.getByRole("heading", { level: 1, name: "Glossary" }),
+        page.getByRole("heading", {
+          level: 1,
+          name: "Every term we use, in plain English",
+        }),
       );
       d.caption("Every term the site uses, A to Z, in plain English.");
       await d.hold(1200);
