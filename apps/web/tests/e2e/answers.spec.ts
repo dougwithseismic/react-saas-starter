@@ -294,7 +294,11 @@ test("an admin writes an answer, watches the snippet, and publishes it", async (
   await expect(snippet).toContainText(answer.question);
   await expect(snippet).toContainText("Pick one published page");
 
-  await page.getByLabel("The full answer").fill("## First\n\nStart here.");
+  // The body is written as it will look (PRD 97) and stored as Markdown.
+  await page.getByRole("textbox", { name: "The full answer" }).click();
+  await page.keyboard.type("## First");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Start here.");
   // The preview is the public page.
   const preview = page.getByRole("region", { name: "Preview" });
   await expect(

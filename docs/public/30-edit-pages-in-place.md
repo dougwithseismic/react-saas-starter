@@ -42,9 +42,9 @@ The header's links can open a mega menu with an intro, items and a featured card
 
 ## Write long posts with the Article block
 
-For a guide, blog post or case study, insert an **Article** (Insert → Sections → Article). You write the body in Markdown: headings, lists, tables, quotes, links, images and code. The canvas shows it formatted as you type, and the panel counts words, minutes to read and sections.
+For a guide, blog post or case study, insert an **Article** (Insert → Sections → Article). You write the body in the Style panel as it will look, with headings, lists, tables, quotes, links, images and code, and it's kept as Markdown (see [Writing formatted text](/docs/writing-formatted-text)). The canvas shows it as you type, and the panel counts words, minutes to read and sections.
 
-- The article has a kicker, a title (the page's main heading), a lead and the Markdown body.
+- The article has a kicker, a title (the page's main heading), a lead and the body.
 - With two or more `##` or `###` headings, an "On this page" list sits beside the text on wide screens and folds above it on phones.
 - The reading time and the contents list can each be switched off.
 - The body can hold up to 60,000 characters.

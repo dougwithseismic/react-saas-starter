@@ -4,6 +4,7 @@
  * Ctrl elsewhere; keys held with ⌥ match by position, since ⌥ changes the
  * letter a Mac types.
  */
+import { isMac } from "../../lib/platform";
 
 export type ShortcutId =
   | "undo"
@@ -120,14 +121,8 @@ const byId = new Map(
 );
 export const shortcut = (id: ShortcutId) => byId.get(id) as Shortcut;
 
-/** A Mac, an iPhone or an iPad: ⌘ rather than Ctrl. */
-export function isMac() {
-  if (typeof navigator === "undefined") return true;
-  const platform =
-    (navigator as { userAgentData?: { platform?: string } }).userAgentData
-      ?.platform ?? navigator.platform;
-  return /mac|iphone|ipad|ipod/i.test(platform || navigator.userAgent);
-}
+/** For the shell and the menus, which already take it from here. */
+export { isMac };
 
 // Zoom out shows a minus sign, which reads as one beside "+".
 const macKeys: Record<string, string> = {

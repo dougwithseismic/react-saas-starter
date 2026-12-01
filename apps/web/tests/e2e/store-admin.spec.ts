@@ -478,6 +478,9 @@ test("the product editor: cover, options into variants, bulk set, activation and
   );
   await page.getByRole("button", { name: "Save" }).click();
   expect(sent.filter((each) => each.method === "PUT")).toEqual([]);
+  // Off the toast: on a phone it lands over Save, and a pointer resting on
+  // a toast keeps it open.
+  await page.mouse.move(0, 0);
   await page.getByLabel("Price", { exact: true }).fill("25");
   await expect(
     page.getByText("Add a price before making this product active."),
@@ -606,6 +609,38 @@ test("categories nest one level, reorder and take products", async ({
     slug: "bags-totes",
     parentId: null,
     status: "active",
+  });
+});
+
+test("in the category dialog the description's slash menu takes clicks, and Escape closes only it", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/categories");
+  await page.getByRole("button", { name: "New category" }).click();
+  const dialog = page.getByRole("dialog", { name: "New category" });
+  await dialog.getByLabel("Title", { exact: true }).fill("Bags");
+  const description = dialog.getByRole("textbox", {
+    name: "Description",
+    exact: true,
+  });
+  await description.click();
+  await page.keyboard.type("/");
+  const menu = page.getByRole("listbox", { name: "Add a block" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("/quo");
+  await menu.getByRole("option", { name: /Quote/ }).click();
+  await page.keyboard.type("Carry it all");
+  await dialog.getByRole("button", { name: "Add category" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.find((each) => each.path === "categories")?.body).toMatchObject({
+    title: "Bags",
+    description: "> Carry it all",
   });
 });
 

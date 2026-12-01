@@ -12,8 +12,8 @@ import {
   readingMinutes,
   resolvePlanTokens,
 } from "@repo/contracts";
-import type { MouseEvent } from "react";
-import { AnswerMarkdown } from "../../answers/markdown";
+import { type MouseEvent, useDeferredValue, useMemo } from "react";
+import { AnswerMarkdown, LiveMarkdown } from "../../answers/markdown";
 import { OnThisPage } from "../../answers/outline";
 import { useMarkdownTermLinks, useTermPlan } from "../../glossary/links";
 import "../../answers/answers.css";
@@ -44,9 +44,17 @@ function ArticleView({
 }: ArticleProps) {
   const editing = useEditing();
   const { id } = useNode();
+  // In the editor the text changes as the author types: the canvas renders
+  // it a section at a time (LiveMarkdown), in a render typing can interrupt.
+  const live = useDeferredValue(markdown);
+  const source = editing ? live : markdown;
   // Plan tokens ("{plan.team.price}") read from billing.ts, as in all site text.
-  const body = resolvePlanTokens(markdown.trim());
-  const outline = contents ? answerOutline(body) : [];
+  const body = useMemo(() => resolvePlanTokens(source.trim()), [source]);
+  const outline = useMemo(
+    () => (contents ? answerOutline(body) : []),
+    [contents, body],
+  );
+  const minutes = useMemo(() => readingMinutes("", body), [body]);
   const aside = outline.length > 1;
   // The glossary terms this article links, as the page's plan counted them
   // (PRD 96): the first mention on the page, within the page's cap.
@@ -56,12 +64,15 @@ function ArticleView({
     only: only ?? [],
   });
 
-  // In the editor a double-click on the body opens its Markdown box, and
-  // links stay put rather than leaving the editor.
-  const focusBox = () =>
-    requestAnimationFrame(() =>
-      document.getElementById(markdownFieldId(id, markdownPath))?.focus(),
-    );
+  // In the editor a double-click on the body puts the cursor in its text
+  // field in the panel (which loads on demand, so it may take a few frames),
+  // and links stay put rather than leaving the editor.
+  const focusBox = (tries = 30) =>
+    requestAnimationFrame(() => {
+      const field = document.getElementById(markdownFieldId(id, markdownPath));
+      if (field) field.focus();
+      else if (tries > 0) focusBox(tries - 1);
+    });
   const stayInEditor = (event: MouseEvent) => {
     if ((event.target as HTMLElement).closest("a")) event.preventDefault();
   };
@@ -77,9 +88,7 @@ function ArticleView({
                 {(editing || kicker) && readingTime && body && (
                   <span aria-hidden="true" className="mk-crumbs-dot" />
                 )}
-                {readingTime && body && (
-                  <span>{readingMinutes("", body)} min read</span>
-                )}
+                {readingTime && body && <span>{minutes} min read</span>}
               </p>
             )}
             <div className="mk-hero-title">
@@ -127,22 +136,26 @@ function ArticleView({
               )}
               {body ? (
                 // biome-ignore lint/a11y/noStaticElementInteractions: an editor-only shortcut; the panel's Markdown box is the keyboard route
-                <div onDoubleClick={editing ? focusBox : undefined}>
-                  <AnswerMarkdown body={body} termLinks={termLinks} />
+                <div onDoubleClick={editing ? () => focusBox() : undefined}>
+                  {editing ? (
+                    <LiveMarkdown body={body} termLinks={termLinks} />
+                  ) : (
+                    <AnswerMarkdown body={body} termLinks={termLinks} />
+                  )}
                 </div>
               ) : (
                 editing && (
                   <button
                     type="button"
-                    onDoubleClick={focusBox}
+                    onDoubleClick={() => focusBox()}
                     className="t-body w-full rounded-[8px] border border-dashed px-6 py-10 text-left"
                     style={{
                       borderColor: "var(--stroke)",
                       color: "var(--disable)",
                     }}
                   >
-                    Write the article in Markdown in the panel on the right; it
-                    shows here as you type. Double-click to start.
+                    Write the article in the panel on the right; it shows here
+                    as you type. Double-click to start.
                   </button>
                 )
               )}

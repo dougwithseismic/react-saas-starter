@@ -54,6 +54,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { categoryTree } from "../pick-field";
 import {
   adminCategoriesOptions,
@@ -512,15 +513,19 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                 label="Description"
                 htmlFor={ids.description}
                 optional
-                hint="Shown on the product's page. Markdown works: **bold**, lists, links."
+                hint="Shown on the product's page."
                 error={issue("description")}
               >
-                <Textarea
+                <MarkdownEditor
                   id={ids.description}
-                  rows={6}
+                  kind="product-description"
+                  label="Description"
+                  self={productPath(saved.slug)}
                   value={draft.description}
-                  maxLength={storeLimits.description}
-                  onChange={(event) => set("description", event.target.value)}
+                  limit={storeLimits.description}
+                  readOnly={readOnly}
+                  minHeight={160}
+                  onChange={(markdown) => set("description", markdown)}
                 />
               </Field>
               <GroupField label="Kind">

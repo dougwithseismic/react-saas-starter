@@ -5,9 +5,6 @@ import type {
   Root as MdRoot,
   Text as MdText,
 } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmFromMarkdown } from "mdast-util-gfm";
-import { gfm } from "micromark-extension-gfm";
 import { z } from "zod";
 import {
   answerCardSchema,
@@ -25,6 +22,7 @@ import {
 } from "./answers.js";
 import { isDocVideoLine } from "./doc-video.js";
 import { isTranslation, type LinkTerm, linkTermSchema } from "./link-term.js";
+import { markdownTree } from "./markdown.js";
 import { resolvePlanTokens } from "./plan-facts.js";
 import { absoluteUrl, breadcrumbs } from "./seo.js";
 
@@ -989,10 +987,7 @@ export const hasTermLinks = (segments: readonly TermSegment[]) =>
  * Article renderers parse with the same extensions.
  */
 export function parseMarkdown(markdown: string): MdRoot {
-  return fromMarkdown(markdown, {
-    extensions: [gfm()],
-    mdastExtensions: [gfmFromMarkdown()],
-  });
+  return markdownTree(markdown);
 }
 
 // Never linked: headings, links, images, code, raw HTML and definitions.

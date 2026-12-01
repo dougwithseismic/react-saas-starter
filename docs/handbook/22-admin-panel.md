@@ -516,6 +516,80 @@ deliveries, and retries a failed one (`POST /api/admin/alerts/deliveries/{id}/re
 event, add it to `alertEvents` in `packages/contracts/src/alerts.ts`, call `alerts.enqueue` with a
 stable key where it happens, and cover it in `apps/server/tests/integration/alerts.test.ts`.
 
+**Formatted text fields (PRD 97).** The admin's long Markdown fields are written as they will
+look: an answer's full answer and its translation, the Article block's body in the page editor's
+Style panel, a product's and a category's description, and a glossary term's explanation. They are TipTap 3 with
+`@tiptap/markdown`, and still read and write Markdown, so nothing stored, sent to agents or
+rendered changed. Screens use `MarkdownEditor` (`features/markdown/markdown-editor.tsx`), which
+passes the media library and the site's link search (pages, then published glossary terms by
+name or alias, then the site's search: `defaultLinkSources` in `features/markdown/links.ts`)
+into the generic `RichTextEditor`
+(`components/rich-text/`). That editor has no feature imports; it takes them as `providers`
+(`searchLinks`, `checkLink`, `ImagePicker`, `uploadImage`).
+
+- **Its own chunk.** `components/rich-text/index.tsx` holds only types and a placeholder of the
+  same height; `./editor` and TipTap load with `lazy()` the first time a field shows, so the public
+  site never downloads them, and nothing jumps when they arrive. If the chunk fails, it's asked
+  for twice more, 300 ms and 1.2 s apart, at its address with a fresh query (a browser keeps a
+  failed module and won't fetch it again). After that the field says "Couldn't load the editor"
+  with Retry, its value untouched; any other error goes on to the screen's own boundary.
+- **The dialect** is what `AnswerMarkdown` renders, in `packages/contracts/src/markdown.ts`:
+  `markdownTree` parses it, `markdownOutlines` gives each field its heading levels (`standard`
+  is `##` and `###`; `article` adds `####`), `dialectIssue` names the first thing outside it,
+  and `sameMarkdown` compares two strings' mdast after normalising, with the parser the server's
+  link guard uses. `markdownLinkProblem`, `tidyLinkInput` and `isMarkdownImageSrc` are the link
+  and image rules.
+- **Opening never edits.** `openMarkdown` (`components/rich-text/dialect.ts`) opens a field
+  visually only when it has nothing outside the dialect and parsing and writing it again gives the
+  same mdast. Otherwise it opens as Markdown with one line saying why ("It has a footnote.",
+  "The visual editor would change line 12, …"). `onChange` runs only after an edit, a beat after
+  each pause (`commitDelay`), on blur, on ⌘S and on unmount, so opening a field never marks it
+  changed, adds an undo step or saves a draft. The editor writes the house style (`**bold**`,
+  `*italic*`, `-` bullets, `1.` numbers, fenced code, unpadded tables) and drops empty
+  paragraphs, so a field resaved without an edit keeps its bytes. Two guards make sure of it:
+  only a transaction that changes the document marks the field changed (`setEditable` emits an
+  update that doesn't), and a document equal to the one it opened with gives back the opening
+  bytes, kept from the first render. `tests/rich-text-open.test.tsx` mounts uneven Markdown
+  (`_em_`, `*` bullets, a setext heading) under StrictMode, toggles read-only and unmounts, and
+  checks `onChange` never runs.
+- **Writing.** Markdown input rules, a slim toolbar (`toolbar.tsx`: text style, bold, italic,
+  link, lists, table, image and the Markdown switch, pinned at the right), a bubble toolbar over
+  a selection, and a slash menu (`slash.tsx`). In a narrow field the less-used tools fold into a
+  More menu by container query on the field's width (`.rich-text-fold[data-fold]` in
+  `rich-text.css`): task list, table and image first, then the other lists, then the style
+  button shrinks to its icon, then Italic, sooner on touch screens. The More menu lists the
+  folds hidden when it opens; arrow keys skip hidden buttons. Headings in the field scale with
+  its width (`cqi`), so the Style panel's `##` isn't the page's 32px. All their actions come from one list in `commands.ts`. Menus are appended to the
+  field's `.rich-text` root (`menuHost`), so they take the admin's colours, not the `.site`
+  surface's.
+- **Pasting** (`paste.ts`) tidies Google Docs, Notion, Word, Pages and web-page HTML into the
+  dialect before TipTap reads it: Google's bold spans and Word's list paragraphs become tags, and
+  every style, class and wrapper goes. Headings clamp to the field's levels. A paste that would go
+  over the limit pastes nothing and says by how much.
+- **Links** (`link.tsx`): ⌘K opens one box that searches `defaultLinkSources` (the site's pages,
+  the glossary's published terms, then site search) and the text's own `##` and `###` headings,
+  or takes an address as typed.
+  Results are one list, best match first (`rank.ts`: the whole title, then its start, then a
+  word's start, then anywhere); for the same match the site's places come before the headings.
+  Site search results are named by what they are: answers, topics, authors and the answers'
+  index. A field's `self` (the answer, page, product or category being edited) is never
+  offered, in any language. Saved links pass `markdownLinkProblem`: site paths, `#anchors`,
+  `https:`, `mailto:` and `tel:`. A site path is checked against the pages list
+  (`checkSiteLink`).
+- **Images** (`image.tsx`) come from `MediaPicker` with the asset's alt text, or upload in place
+  when pasted or dropped (`uploadMedia`, with progress and cancel), then ask for alt text.
+- **Markdown mode** is a monospace box. Going back to visual is refused, with the reason, when the
+  Markdown has something outside the dialect. Which mode a browser prefers is kept per field kind
+  (`markdownKinds` in the UI store), not per item. The cursor keeps its place across the switch
+  (`caret.ts`): a private-use marker goes in at the cursor, the text is read or written with it,
+  and where it comes out is the cursor on the other side. Where the marker would change the text
+  (between the two `*` of `**`, inside a link's address) it tries just before or after the marks,
+  then the start of that line's text, then the same share of the way through.
+- **Limits** count the serialised Markdown, as the server does. A count shows from 80%; at the
+  limit typing stops.
+- The writing area is a `.site` with `.answer-body`, so text uses the site's type styles, with the
+  site's colour tokens swapped for the admin's (`rich-text.css`).
+
 **Full-window screens.** The page editor (`/admin/pages/$pageId/edit`) and the variant editor
 (`/admin/experiments/$experimentId/variants/$variantId/edit`) sit outside the shell, each
 wrapped in `AdminGate`.
@@ -561,6 +635,11 @@ wrapped in `AdminGate`.
 - `apps/web/src/features/store/admin/`: Admin → Store (PRD 93): `products.tsx`, `product.tsx`,
   `categories.tsx`, `settings.tsx` and their parts; `apps/server/src/modules/store/routes.ts`
   for its routes.
+- `apps/web/src/components/rich-text/`: the formatted text editor (PRD 97): `index.tsx` (types,
+  the lazy `RichTextEditor`), `editor.tsx`, `dialect.ts` (schema, Markdown
+  writer, `openMarkdown`), `toolbar.tsx`, `commands.ts`, `slash.tsx`, `link.tsx`, `image.tsx`,
+  `paste.ts`, `rich-text.css`; `apps/web/src/features/markdown/` for `MarkdownEditor` and the
+  link sources; `packages/contracts/src/markdown.ts` for the dialect and the link rules.
 - `packages/ui`: the primitives and Framer chrome (`TopBar`, `SidePanel`, `PanelSection`, `PanelRow`, `Table`).
 
 ## Change it
@@ -592,6 +671,19 @@ wrapped in `AdminGate`.
 9. Add 401 and 403 checks for the new route to `apps/server/tests/integration/admin.test.ts`,
    and an e2e test with the API stubbed in `apps/web/tests/e2e/admin.spec.ts`. Admins in
    integration tests need `passkey_verified_at` set on their session before they write.
+
+### Give a field the formatted text editor
+
+1. Render `MarkdownEditor` from `features/markdown/markdown-editor.tsx` with `value`,
+   `onChange`, `limit` (the server's limit for the field), a `kind` (the name its Markdown mode
+   is remembered under, such as `"product-description"`), a `label` or an `id` a label points
+   at, `self` (the address of what's being edited, so the link box never offers it), and
+   `outline="article"` only if the field takes `####`.
+2. Keep the field's save path as it is. `onChange` gets Markdown, after edits only.
+3. To search more places from the link box, add a `LinkSource` to `defaultLinkSources` in
+   `features/markdown/links.ts`; every field then searches it, as the glossary's terms are.
+4. Add its Markdown to the round-trip corpus in `apps/web/tests/rich-text-dialect.test.ts` if it
+   ships content with the template.
 
 ### Record a new admin change
 
@@ -646,6 +738,9 @@ wrapped in `AdminGate`.
 - Better Auth owns authentication. Don't read cookies or sessions by hand.
 - Keep routes in `apps/server/src/modules`, DTOs in `packages/contracts`, schema and migrations
   in `packages/db`.
+- A formatted text field never rewrites what it can't show exactly: it opens as Markdown and
+  says why. Opening one never calls `onChange`. The generic editor in `components/rich-text`
+  has no feature imports; screens pass the media library and link search in.
 - Navigable state (search, page, selection, tabs) goes in the URL through `validateSearch`.
   Remote data goes through TanStack Query. Zustand holds UI preferences only.
 
@@ -686,6 +781,13 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   (Pages, Experiments, the editors and on-page editing) need `/api/admin/pages` stubbed. The
   overview needs `/api/admin/overview` and `/api/admin/experiments/dashboard`.
 - The suite fails on any console error or page error, so stub every call the page makes.
+- The formatted text editor: `apps/web/tests/rich-text-dialect.test.ts` (the dialect, the writer's
+  house style and the round trip over every template article and answer and every public doc,
+  with the few that open as Markdown listed with their reason), `rich-text-paste.test.ts` (the
+  Google Docs, Notion, Word and web-page fixtures in `tests/fixtures/paste/`),
+  `apps/server/tests/unit/markdown.test.ts` (`sameMarkdown`, `dialectIssue` and the link rules)
+  and `tests/e2e/rich-text.spec.ts` (shortcuts, slash menu, link box, images, pasting, Markdown
+  mode, the limit, no change on open, the phone toolbar, and no editor chunk on public pages).
 - `WEB_PORT=<port>` runs the e2e suite against a dev server on another port.
 - By hand: sign in as an admin, open `/admin`, search users, select one and check the URL holds
   `selected=<id>`. Change their role: the passkey prompt appears, and after it the change shows

@@ -10,11 +10,12 @@ import {
   DialogTitle,
   Kbd,
 } from "@repo/ui";
-import { Fragment, useEffect } from "react";
+import { Fragment, memo, useEffect } from "react";
 import { useUiStore } from "../../stores/ui-store";
 import { isMac, keyLabels, shortcutGroups } from "./shortcuts";
 
-export function ShortcutsSheet({
+/** Memoised: the editor around it re-renders with every edit. */
+export const ShortcutsSheet = memo(function ShortcutsSheet({
   open,
   onOpenChange,
 }: {
@@ -73,4 +74,4 @@ export function ShortcutsSheet({
       </DialogContent>
     </Dialog>
   );
-}
+});

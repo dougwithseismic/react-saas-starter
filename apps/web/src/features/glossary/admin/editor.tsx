@@ -73,7 +73,7 @@ import {
 } from "../../answers/admin/queries";
 import { answerOptions } from "../../answers/queries";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
-import { GlossaryLinkButton } from "../link-term";
+import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
 import { GlossaryTerms } from "../links";
 import { glossaryKey, glossaryLinksOptions } from "../queries";
 import { TermView } from "../term-view";
@@ -234,7 +234,6 @@ function Fields({
 }) {
   const outline = answerOutline(draft.body);
   const step = draft.nextStep;
-  const body = useRef<HTMLTextAreaElement>(null);
   const definition = useRef<HTMLTextAreaElement>(null);
   // A term just created opens at its definition: its name is written.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
@@ -297,34 +296,25 @@ function Fields({
           </div>
         </div>
       </PanelSection>
-      <PanelSection
-        title="Explanation"
-        action={
-          <GlossaryLinkButton
-            box={body}
-            value={draft.body}
-            current={term.id}
-            onChange={(text) => update({ body: text })}
-          />
-        }
-      >
+      <PanelSection title="Explanation">
         <Field
           className="pl-1.25"
           label="The full explanation"
-          hint={
-            outline.length > 0
-              ? `${outline.length} sections: ${outline.map((item) => item.text).join(" · ")}`
-              : "Markdown: ## for a section, - for a list, | for a table, [text](/pricing) for a link. A formula or a worked example helps."
-          }
+          htmlFor="term-body"
         >
-          <Textarea
-            ref={body}
-            rows={16}
+          <MarkdownEditor
+            id="term-body"
+            kind="glossary-explanation"
+            self={glossaryTermPath(term.slug)}
+            label="The full explanation"
             value={draft.body}
-            maxLength={glossaryLimits.body}
-            spellCheck
-            onChange={(event) => update({ body: event.target.value })}
-            className="min-h-72 font-mono text-[12px] leading-[1.6]"
+            limit={glossaryLimits.body}
+            minHeight={280}
+            onChange={(body) => update({ body })}
+            hint={outlineHint(
+              outline,
+              "Start a section with a heading. A formula or a worked example helps.",
+            )}
           />
         </Field>
       </PanelSection>

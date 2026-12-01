@@ -172,7 +172,8 @@ and GFM on the server (`agent-tools/links.ts`) and with `react-markdown` and `re
 
 ### Phones, speed and safety
 
-- On a 390px phone, the toolbar scrolls sideways and stays visible above the keyboard. The bubble
+- On a 390px phone, the toolbar fits without scrolling (the less-used tools fold into a More
+  menu) and stays visible above the keyboard. The bubble
   toolbar never covers the selected text. Every control is at least 40px to tap.
 - Typing stays smooth in a 60,000-character article: no input delay over 50 ms on a mid-range
   laptop. The Markdown is serialised after a pause, not on every keystroke.
@@ -242,3 +243,114 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
 ## Implementation Notes
 
 (Filled in as each part ships.)
+
+**Part A (built 2026-12-01)**
+
+- No migration, no server API change and no template change. New dependencies, added with
+  `pnpm add …@latest`: TipTap 3.35 (`@tiptap/core`, `react`, `pm`, `starter-kit`, `markdown`,
+  `extension-link`, `-image`, `-table`, `-list`, `-heading`, `-paragraph`, `-code-block`,
+  `extensions`, `suggestion`) and `@floating-ui/dom` in `apps/web`; `mdast-util-from-markdown`,
+  `mdast-util-gfm`, `micromark-extension-gfm` and `@types/mdast` in `packages/contracts`, the same
+  parser the server's link guard uses.
+- **Where it is.** The generic editor is `apps/web/src/components/rich-text/` (`index.tsx` holds
+  only types, the lazy `RichTextEditor` and a same-height placeholder; `editor.tsx`, `dialect.ts`,
+  `toolbar.tsx`, `commands.ts`, `slash.tsx`, `link.tsx`, `image.tsx`, `paste.ts`, `rich-text.css`).
+  It has no feature imports: instead of separate `pickImage` and `searchLinks` props it takes one
+  `providers` object (`searchLinks`, `checkLink`, `ImagePicker`, `uploadImage`). Screens use
+  `MarkdownEditor` in `apps/web/src/features/markdown/`, which plugs in `MediaPicker`,
+  `uploadMedia` and the link sources. Each field passes a `kind`, the name its Markdown mode is
+  remembered under (`markdownKinds` in the UI store).
+- **The dialect** is in `packages/contracts/src/markdown.ts`: `markdownTree`,
+  `markdownOutlines` (`standard` is `##`/`###`, `article` adds `####`), `dialectIssue`,
+  `sameMarkdown` (normalised mdast), `markdownDifference` (the first changed line, for the reason),
+  `markdownLinkCounts`, `markdownLinkProblem`, `tidyLinkInput` and `isMarkdownImageSrc`.
+- **Opening.** `openMarkdown` opens visually only when `dialectIssue` finds nothing and parsing and
+  writing gives the same mdast; otherwise Markdown mode with "It has a footnote." or "The visual
+  editor would change line 3, …". The writer drops empty paragraphs, which otherwise wrote extra
+  blank lines and marked an untouched field changed. `onChange` runs only after a document change,
+  250 ms after a pause, on blur, on ⌘S and on unmount. `sameMarkdown` ignores writing style
+  (`*` or `-` bullets, `_` or `*`, fence style, table padding, escapes) and whether a list has
+  blank lines between its items, so once a field is edited, a loose list is written tight.
+- **Round trip.** `apps/web/tests/rich-text-dialect.test.ts` runs the template's two Article
+  pages, the Article starter, the six template answers, the 20 template glossary terms and the
+  public docs (their `::video` lines taken out, as no field has them). All but one open visually
+  with `sameMarkdown` holding and a second save byte-stable; two docs
+  (`20-plans-and-billing`, `39-embeds-tabs-and-slideshows`) differ only in a blank line between
+  list items. `03-deploy-to-railway` opens as Markdown: its Railway badge is an image inside a
+  link, which the editor can't show.
+- **Answers.** The editor replaces the body's Textarea; the hint lists the sections as they're
+  written. The side preview stays, unlike the plan: it shows the whole page (question, short
+  answer, outline, sources, next step) at desktop or phone width, and an agent's revision, which
+  the body field alone can't. Translations: the original's body shows rendered, the editor takes
+  the language's tag for spellcheck, and a note counts links and images against the original.
+- **Article.** `MarkdownField` is the editor with `outline="article"` and `commitDelay={250}`.
+  Double-clicking the body on the canvas retries the focus for a few frames, since the field
+  loads on demand. ⌘K inside the field opens the link box and stops there, so the page editor's
+  quick actions don't open.
+- **Store.** Product and category descriptions use it; the "Markdown works" hints went.
+- **Glossary.** A term's explanation is `<MarkdownEditor kind="glossary-explanation" …/>`, and
+  published terms join the link box as `termLinks` in `features/markdown/links.ts` (name or
+  alias, from the editors' `/api/glossary-links` list), between pages and the site search. PRD
+  96's "Link to glossary term" button, which worked on a textarea, went: the link box does it.
+- **Links** search the pages list (drafts marked "Not published yet"), the glossary's terms and
+  the site search, all existing queries, then the text's own headings. A dotted word ("Node.js")
+  is searched and also offered as an address, last; Enter pressed mid-search waits for that
+  search's results. `checkSiteLink` checks site paths against the
+  pages list and leaves sections (answers, guides, the store) unchecked.
+- **The limit** is a ProseMirror `filterTransaction`: a cheap estimate (escapable characters
+  counted twice), then the exact serialised length from 85% of the limit. A paste that would go over pastes nothing and says by how much.
+- **Uploads** keep their progress outside the document, so progress isn't an edit or an undo
+  step. A fresh upload without alt text selects the image, and its menu focuses the alt field.
+- **Narrow fields.** Container queries on the field's own width fold the less-used tools into
+  a More menu (`.rich-text-fold[data-fold]`): task list, table and image under 450px, the other
+  lists under 380px, the style button to its icon under 305px and Italic under 230px, with
+  touch screens' 40px buttons folding sooner (590, 450, 355 and 285px). The breakpoints are the
+  measured widths each step needs plus about 10px. The menu lists whichever folds are hidden
+  when it opens, and the arrow keys skip hidden buttons. The 260px Style panel shows the style
+  icon, Bold, Italic, Link, More and Markdown with no scrolling; the sideways scroll with an
+  edge fade stays as a fallback under about 195px. The Markdown switch stays pinned at the
+  right, icon-only under 560px. Headings scale with the field (`cqi`): 32, 26 and 20px in a
+  wide field, 20, 17 and 16px in the Style panel. Quote and Code block are in the text style
+  menu. Menus are
+  appended to the field's root (`menuHost`), not inside the `.site` surface, whose tokens turned
+  pressed buttons white. Grid columns are `minmax(0, 1fr)`, so a wide table scrolls instead of
+  widening the panel.
+- `biome.json` skips `**/tests/fixtures/paste`: they are raw clipboard captures, and Word's
+  conditional comments don't parse. `docs/public/55-writing-formatted-text.md` is listed in the
+  feature catalogue test's `docsSellingNone`, as it explains fields of several features.
+- **Tests.** Unit: `rich-text-dialect.test.ts` (68, the corpus included), `rich-text-paste.test.ts`
+  (13: Google Docs, Notion, Word and web-page fixtures in `apps/web/tests/fixtures/paste/`),
+  `apps/server/tests/unit/markdown.test.ts` (8). E2E `rich-text.spec.ts` (13 on each of desktop
+  and mobile; the phone test runs on mobile only): no change on open, `## Pricing` and the
+  outline, the slash menu, ⌘K with "pric" and `javascript:`, a library image, a Google Docs paste,
+  a footnote, the limit, Markdown and back, the phone toolbar and no editor chunk on a public
+  page. `answers.spec.ts` and `article.spec.ts` type into the editor.
+- **Measured** in the dev build on a 58,500-character article: switching to visual about 240 ms,
+  serialising 6 ms, opening 153 ms.
+- **Typing in a long article.** A commit used to re-render the whole Article on the canvas, about
+  210 ms at 58,000 characters (dev build), so a key pressed during it waited up to 163 ms. The
+  canvas now renders the text with `LiveMarkdown` (`features/answers/markdown.tsx`): cut before each
+  `#` heading outside code, a memoised section at a time, from a deferred copy of the text, with
+  byte-identical markup (`tests/live-markdown.test.tsx` runs the template, answers and docs
+  through both). The outline, reading time, the field's summary and the shortcuts sheet no
+  longer re-render on every commit. Measured with `PerformanceObserver` event timing while typing
+  bursts into section 20 of a 58,066-character article, a commit landing mid-burst (Playwright
+  Chromium on an M-series Mac, CPU throttled through CDP): production build, worst input delay
+  3–9 ms at 1×, 7–11 ms at 2× and 21–25 ms at 3×, with no long task at 1× or 2×; dev build
+  25–27 ms at 1×. The PRD's target is 50 ms on a mid-range laptop, which 2–3× stands in for.
+- **Review fixes.** Links to schemes the site doesn't allow (`javascript:`, `data:` images) open
+  the field as Markdown with the reason (`refusedScheme` and `dialectIssue` in contracts), and
+  pasted ones are dropped. A heading ending in `#`, a delimiter row after a line break and an
+  image's alt are escaped so they read back the same. Column alignment applies to the whole
+  column. The first edit after a pause is passed on at once, so a screen's leave-the-page check
+  sees it, and a hidden page flushes. In a dialog (category descriptions), the slash menu mounts
+  in the field and Escape in it or in the alt box closes only that.
+- **Open items:**
+  - On a phone the page editor has no Style panel, so the Article field can be edited on wide
+    screens only, as before. That's the page editor on phones, PRD 77 part B, not this PRD.
+  - The server doesn't refuse `javascript:` links in saved Markdown; the editor opens such a field
+    as Markdown and the public renderer drops the link, as before PRD 97.
+  - The category dialog closes without asking when it has unsaved changes, as it did with the
+    textarea.
+  - On the canvas, an article that links glossary terms automatically renders whole on each
+    commit rather than a section at a time.

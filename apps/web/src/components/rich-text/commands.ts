@@ -1,0 +1,199 @@
+/*
+ * What the toolbar, the slash menu and the shortcuts can do to the text, in
+ * one list, so each names and labels an action the same way.
+ */
+import type { HeadingLevel } from "@repo/contracts";
+import type { Editor } from "@tiptap/core";
+import {
+  Code2,
+  Heading2,
+  Heading3,
+  Heading4,
+  ImageIcon,
+  List,
+  ListChecks,
+  ListOrdered,
+  type LucideIcon,
+  Minus,
+  Pilcrow,
+  Quote,
+  Table2,
+} from "lucide-react";
+import { isMac } from "../../lib/platform";
+
+/** A shortcut as it's written on this computer: ⌥⌘2 on a Mac, Ctrl+Alt+2 elsewhere. */
+export function keyLabel(keys: readonly string[], mac = isMac()) {
+  if (mac)
+    return keys
+      .map(
+        (key) =>
+          ({ mod: "⌘", shift: "⇧", alt: "⌥" })[key as "mod"] ??
+          key.toUpperCase(),
+      )
+      .join("");
+  return keys
+    .map(
+      (key) =>
+        ({ mod: "Ctrl", shift: "Shift", alt: "Alt" })[key as "mod"] ??
+        key.toUpperCase(),
+    )
+    .join("+");
+}
+
+/** Headings by level, named as a writer would. */
+const headingNames: Record<HeadingLevel, string> = {
+  2: "Heading",
+  3: "Subheading",
+  4: "Minor heading",
+};
+const headingIcons: Record<HeadingLevel, LucideIcon> = {
+  2: Heading2,
+  3: Heading3,
+  4: Heading4,
+};
+
+/** What a block action can ask of the editor around it. */
+export type ActionHost = {
+  /** Open the media library to add an image. */
+  pickImage: () => void;
+};
+
+export type BlockAction = {
+  id: string;
+  label: string;
+  /** Other words the slash menu matches. */
+  keywords: string;
+  icon: LucideIcon;
+  /** The Markdown it writes, shown as a hint. */
+  markdown: string;
+  keys?: readonly string[];
+  run: (editor: Editor, host: ActionHost) => void;
+  isActive?: (editor: Editor) => boolean;
+};
+
+/** Block actions in the order the menus show them, for a field's heading levels. */
+export function blockActions(levels: readonly HeadingLevel[]): BlockAction[] {
+  return [
+    {
+      id: "paragraph",
+      label: "Paragraph",
+      keywords: "text body normal plain",
+      icon: Pilcrow,
+      markdown: "",
+      keys: ["mod", "alt", "0"],
+      run: (editor) => editor.chain().focus().setParagraph().run(),
+      isActive: (editor) => editor.isActive("paragraph"),
+    },
+    ...levels.map(
+      (level): BlockAction => ({
+        id: `heading-${level}`,
+        label: headingNames[level],
+        keywords: `heading title section h${level} ${"#".repeat(level)}`,
+        icon: headingIcons[level],
+        markdown: "#".repeat(level),
+        keys: ["mod", "alt", String(level)],
+        run: (editor) => editor.chain().focus().setHeading({ level }).run(),
+        isActive: (editor) => editor.isActive("heading", { level }),
+      }),
+    ),
+    {
+      id: "bullet-list",
+      label: "Bulleted list",
+      keywords: "bullets unordered ul points",
+      icon: List,
+      markdown: "-",
+      keys: ["mod", "shift", "8"],
+      run: (editor) => editor.chain().focus().toggleBulletList().run(),
+      isActive: (editor) => editor.isActive("bulletList"),
+    },
+    {
+      id: "ordered-list",
+      label: "Numbered list",
+      keywords: "numbers ordered ol steps",
+      icon: ListOrdered,
+      markdown: "1.",
+      keys: ["mod", "shift", "7"],
+      run: (editor) => editor.chain().focus().toggleOrderedList().run(),
+      isActive: (editor) => editor.isActive("orderedList"),
+    },
+    {
+      id: "task-list",
+      label: "Task list",
+      keywords: "todo checklist checkbox tasks",
+      icon: ListChecks,
+      markdown: "[ ]",
+      keys: ["mod", "shift", "9"],
+      run: (editor) => editor.chain().focus().toggleTaskList().run(),
+      isActive: (editor) => editor.isActive("taskList"),
+    },
+    {
+      id: "quote",
+      label: "Quote",
+      keywords: "blockquote citation pull",
+      icon: Quote,
+      markdown: ">",
+      keys: ["mod", "shift", "b"],
+      run: (editor) => editor.chain().focus().toggleBlockquote().run(),
+      isActive: (editor) => editor.isActive("blockquote"),
+    },
+    {
+      id: "code-block",
+      label: "Code block",
+      keywords: "code snippet pre fence",
+      icon: Code2,
+      markdown: "```",
+      keys: ["mod", "alt", "c"],
+      run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
+      isActive: (editor) => editor.isActive("codeBlock"),
+    },
+    {
+      id: "table",
+      label: "Table",
+      keywords: "grid rows columns",
+      icon: Table2,
+      markdown: "|",
+      run: (editor) =>
+        editor
+          .chain()
+          .focus()
+          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+          .run(),
+      isActive: (editor) => editor.isActive("table"),
+    },
+    {
+      id: "image",
+      label: "Image",
+      keywords: "picture photo media library",
+      icon: ImageIcon,
+      markdown: "![]",
+      run: (_editor, host) => host.pickImage(),
+    },
+    {
+      id: "divider",
+      label: "Divider",
+      keywords: "rule line separator hr",
+      icon: Minus,
+      markdown: "---",
+      run: (editor) => editor.chain().focus().setHorizontalRule().run(),
+    },
+  ];
+}
+
+/**
+ * The text style a selection is in: code, a heading level, a quote or a
+ * paragraph, as the toolbar's style menu names it.
+ */
+export function textStyle(editor: Editor, levels: readonly HeadingLevel[]) {
+  if (editor.isActive("codeBlock")) return "code-block";
+  for (const level of levels)
+    if (editor.isActive("heading", { level })) return `heading-${level}`;
+  if (editor.isActive("blockquote")) return "quote";
+  return "paragraph";
+}
+
+/**
+ * Where menus over the text go: the field's frame, outside the writing area,
+ * whose site styles would otherwise restyle the admin's buttons.
+ */
+export const menuHost = (editor: Editor): HTMLElement =>
+  editor.view.dom.closest<HTMLElement>(".rich-text") ?? document.body;

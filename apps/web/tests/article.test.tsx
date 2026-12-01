@@ -44,7 +44,7 @@ describe("article server render", () => {
       /<h1[^>]*>Write a long post in the page editor<\/h1>/,
     );
     expect(result.html).toContain(
-      '<h2 id="write-in-markdown">Write in Markdown</h2>',
+      '<h2 id="write-it-as-it-will-look">Write it as it will look</h2>',
     );
     expect(result.html).toContain('aria-label="On this page"');
     expect(result.html).toContain('href="#publish"');

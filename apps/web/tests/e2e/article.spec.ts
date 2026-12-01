@@ -65,7 +65,7 @@ test("an article reads as formatted text with its contents beside it", async ({
   ).toBeVisible();
   await expect(page.getByText(/^\d+ min read$/)).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: "Write in Markdown" }),
+    page.getByRole("heading", { level: 2, name: "Write it as it will look" }),
   ).toBeVisible();
   await expect(page.getByRole("table")).toContainText("a pull quote");
   await expect(page.locator("blockquote")).toContainText("Write the answer");
@@ -101,7 +101,7 @@ test("HTML in an article's Markdown is never rendered", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("an admin types Markdown and the canvas shows it as they type", async ({
+test("an admin writes the article and the canvas shows it as they type", async ({
   page,
 }) => {
   test.skip(
@@ -164,17 +164,58 @@ test("an admin types Markdown and the canvas shows it as they type", async ({
     .getByRole("navigation", { name: "Layers" })
     .getByRole("button", { name: /^Article/ })
     .click();
-  const box = page.getByLabel("Markdown");
-  await expect(box).toHaveValue(/## Add the block/);
+  // The panel's field shows the Markdown formatted (PRD 97).
+  const box = page.getByRole("textbox", { name: "Article" });
+  await expect(
+    box.getByRole("heading", { level: 2, name: "Add the block" }),
+  ).toBeVisible();
   await expect(
     page.getByText(/^[\d,]+ words · \d+ min read · 4 sections$/),
   ).toBeVisible();
+  // Opening it, and clicking into it, changes nothing: no save, no undo step.
+  await box.click();
+  await page.waitForTimeout(600);
+  expect(saves).toEqual([]);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 
-  await box.evaluate((element: HTMLTextAreaElement) =>
-    element.setSelectionRange(element.value.length, element.value.length),
+  // The Style panel is narrow: the toolbar fits without scrolling, the
+  // less-used tools are under More, and headings are sized to the field.
+  const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+  expect(
+    await toolbar
+      .locator(".rich-text-tools")
+      .evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+  await expect(toolbar.getByRole("button", { name: "Italic" })).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: "Table", exact: true }),
+  ).toBeHidden();
+  await toolbar.getByRole("button", { name: "More formatting" }).click();
+  await expect(
+    page.getByRole("menu").getByRole("menuitem", { name: /^Numbered list/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  // Focus comes back to the text a task after the menu goes.
+  await expect(box).toBeFocused();
+  const heading = box.getByRole("heading", { level: 2 }).first();
+  expect(
+    await heading.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).fontSize),
+    ),
+  ).toBeLessThan(24);
+  expect(saves).toEqual([]);
+
+  // To the end of the text, out of its closing quote, and a new section.
+  await page.keyboard.press(
+    process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End",
   );
-  await box.pressSequentially("\n\n## Questions\n\nAsk us anything.");
-  const body = page.locator(".answer-body");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("## Questions");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Ask us anything.");
+  const body = page.locator(".page-editor-frame .answer-body");
   await expect(
     body.getByRole("heading", { level: 2, name: "Questions" }),
   ).toBeVisible();

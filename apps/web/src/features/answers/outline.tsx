@@ -3,7 +3,7 @@
  * one being read marked. Answers and the site's Article block share it.
  */
 import type { OutlineItem } from "@repo/contracts";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 
 /**
  * The section being read, for "On this page": the last heading that has
@@ -39,14 +39,27 @@ function useCurrentSection(ids: string) {
   return current;
 }
 
-export function OnThisPage({
-  items,
-  bare = false,
-}: {
+type Props = {
   items: OutlineItem[];
   /** Without its own heading (inside a fold that names it). */
   bare?: boolean;
-}) {
+};
+
+/** The same headings, in the same order: the page editor's canvas makes a new list each pause. */
+const sameItems = (a: Props, b: Props) =>
+  a.bare === b.bare &&
+  a.items.length === b.items.length &&
+  a.items.every(
+    (item, index) =>
+      item.id === b.items[index]?.id &&
+      item.text === b.items[index]?.text &&
+      item.depth === b.items[index]?.depth,
+  );
+
+export const OnThisPage = memo(function OnThisPage({
+  items,
+  bare = false,
+}: Props) {
   const current = useCurrentSection(items.map((item) => item.id).join(" "));
   return (
     <nav aria-label="On this page" className="answers-toc">
@@ -70,4 +83,4 @@ export function OnThisPage({
       </ul>
     </nav>
   );
-}
+}, sameItems);

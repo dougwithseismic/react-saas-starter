@@ -13,8 +13,9 @@ cart and checkout come in part B, and orders in part C.
 
 Admins can, in Admin → Store (`/admin/store`):
 
-- add products with a title, address, Markdown description, images from the media library (the
-  first is the cover), a price and a "compare at" price, tags, a kind (physical or digital), a
+- add products with a title, address, a description written as it will look and stored as
+  Markdown (the formatted text editor, PRD 97; see [Admin panel](admin-panel)), images from the
+  media library (the first is the cover), a price and a "compare at" price, tags, a kind (physical or digital), a
   status (draft, active or archived) and how the product looks in search and when shared;
 - give a product up to three options (Size, Colour, Material), each with values. Every
   combination is a variant with its own SKU, price, compare-at price, stock, weight, image and
@@ -22,7 +23,7 @@ Admins can, in Admin → Store (`/admin/store`):
   at once;
 - track stock, and keep selling when it runs out;
 - group products into categories, nested one level (Clothing → T-shirts) and put in order,
-  each with its own image, description, SEO, its products in order and how its page sorts them;
+  each with its own image, description (in the same editor), SEO, its products in order and how its page sorts them;
 - set the currency every price is in (GBP by default) and whether prices include tax
   (Store → Settings).
 

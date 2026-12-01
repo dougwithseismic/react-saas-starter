@@ -13,6 +13,7 @@ import {
   templateAnswers,
   templateContent,
 } from "@repo/contracts";
+import { expectControlsApart } from "./layout";
 
 // Translated answers (PRD 60). The API is stubbed: these runs prove the
 // translated page (its language, alternates and switcher), the 404 without
@@ -463,6 +464,10 @@ test("an admin translates an answer, sees what changed in the original and publi
   await expect(
     page.getByRole("button", { name: "Published", exact: true }),
   ).toBeDisabled();
+  // On a phone too, the bar keeps its status and every action apart.
+  const bar = page.locator("[data-slot=top-bar]");
+  await expect(bar.getByRole("button", { name: "Unpublish" })).toBeVisible();
+  await expectControlsApart(bar);
   expect(published).toEqual([
     { baseUpdatedAt: (translation as Translation | null)?.updatedAt },
   ]);

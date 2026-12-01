@@ -24,7 +24,7 @@ import {
   overlayHref,
   overlayNameFromHref,
   pageLimits,
-  readingMinutes,
+  pagePath,
   storeImages,
 } from "@repo/contracts";
 import {
@@ -43,6 +43,7 @@ import {
   Textarea,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { useParams } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
@@ -59,13 +60,15 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { CodeCount } from "../../../components/code-count";
-import { overlaysOptions } from "../../admin/queries";
+import { overlaysOptions, pageOptions } from "../../admin/queries";
 import { FormPlace } from "../../editor/form-place";
-import { GlossaryLinkButton, TermSelect } from "../../glossary/link-term";
+import { TermSelect } from "../../glossary/link-term";
+import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
 import { useUploads } from "../../media/use-uploads";
@@ -365,12 +368,13 @@ function BoundField({
 
 function markdownSummary(markdown: string) {
   const words = countWords(markdownText(markdown));
-  if (words === 0)
-    return "## for a section, ### under it, - for a list, > for a quote, [text](/pricing) for a link, ![alt](address) for an image. HTML isn't shown.";
+  if (words === 0) return undefined;
   const sections = answerOutline(markdown).length;
+  // readingMinutes, from the words already counted.
+  const minutes = Math.max(1, Math.round(words / 230));
   return [
     `${words.toLocaleString("en-GB")} words`,
-    `${readingMinutes("", markdown)} min read`,
+    `${minutes} min read`,
     sections > 0 && `${sections} ${sections === 1 ? "section" : "sections"}`,
   ]
     .filter(Boolean)
@@ -378,64 +382,40 @@ function markdownSummary(markdown: string) {
 }
 
 /**
- * Markdown typed here shows on the canvas as it's typed: the box keeps a
- * draft and commits it a beat after each pause (and on blur), so every pause
- * is one undo step and autosave sees each commit. While it has focus the box
- * keeps its draft, so the cursor never jumps; undo from elsewhere refreshes it.
+ * Text written as it will look (PRD 97), stored as Markdown, showing on the
+ * canvas as it's typed: the editor passes it on a beat after each pause (and
+ * on blur), so every pause is one undo step and autosave sees each commit.
+ * Opening it changes nothing; undo from elsewhere refreshes it.
  */
 function MarkdownField({ path, label }: { path: string; label: string }) {
   const { id: node } = useNode();
   const [value, setValue] = usePath<string>(path);
-  const [draft, setDraft] = useState(value ?? "");
-  const box = useRef<HTMLTextAreaElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const saved = useRef(value ?? "");
-  saved.current = value ?? "";
-  useEffect(() => {
-    if (document.activeElement !== box.current) setDraft(value ?? "");
-  }, [value]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const commit = (text: string) => {
-    clearTimeout(timer.current);
-    if (text !== saved.current) setValue(text, 0);
-  };
   const id = markdownFieldId(node, path);
+  const text = value ?? "";
+  const hint = useMemo(() => markdownSummary(text), [text]);
+  // The page being edited, which its own text never links to: the editor
+  // has it already, so this only reads its address.
+  const { pageId } = useParams({ strict: false }) as { pageId?: string };
+  const page = useQuery({
+    ...pageOptions(pageId ?? ""),
+    enabled: Boolean(pageId),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
   return (
-    <PanelSection
-      title={label}
-      action={
-        // The glossary (PRD 96): the selected words link to a term.
-        <GlossaryLinkButton
-          box={box}
-          value={draft}
-          onChange={(text) => {
-            setDraft(text);
-            commit(text);
-          }}
-        />
-      }
-    >
-      <FormField
-        className="pl-1.25"
-        label="Markdown"
-        htmlFor={id}
-        hint={markdownSummary(draft)}
-      >
-        <Textarea
-          ref={box}
+    <PanelSection title={label}>
+      <FormField className="pl-1.25" label="Text" htmlFor={id}>
+        <MarkdownEditor
           id={id}
-          rows={18}
-          value={draft}
-          maxLength={pageLimits.markdown}
-          spellCheck
-          onChange={(event) => {
-            const text = event.target.value;
-            setDraft(text);
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => commit(text), 250);
-          }}
-          onBlur={(event) => commit(event.target.value)}
-          className="min-h-80 font-mono text-[12px] leading-[1.6]"
+          kind="article"
+          outline="article"
+          self={page.data ? pagePath(page.data.slug) : undefined}
+          label={label}
+          value={text}
+          limit={pageLimits.markdown}
+          commitDelay={250}
+          minHeight={320}
+          onChange={(markdown) => setValue(markdown, 0)}
+          hint={hint}
         />
       </FormField>
     </PanelSection>

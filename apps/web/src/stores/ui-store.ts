@@ -36,6 +36,8 @@ type UiState = {
   editorScale: number;
   /** This browser has opened the editor's keyboard shortcuts once. */
   shortcutsSeen: boolean;
+  /** Kinds of text field this browser writes as Markdown (PRD 97). */
+  markdownKinds: string[];
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
@@ -49,6 +51,7 @@ type UiState = {
   setEditorZoom: (zoom: number | "fit") => void;
   setEditorScale: (scale: number) => void;
   seeShortcuts: () => void;
+  setMarkdownKind: (kind: string, markdown: boolean) => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -65,6 +68,17 @@ export const useUiStore = create<UiState>()(
       editorZoom: "fit",
       editorScale: 100,
       shortcutsSeen: false,
+      markdownKinds: [],
+      setMarkdownKind: (kind, markdown) =>
+        set((state) =>
+          state.markdownKinds.includes(kind) === markdown
+            ? state
+            : {
+                markdownKinds: markdown
+                  ? [...state.markdownKinds, kind]
+                  : state.markdownKinds.filter((known) => known !== kind),
+              },
+        ),
       setEditorZoom: (zoom) => set({ editorZoom: zoom }),
       setEditorScale: (scale) =>
         set((state) =>
@@ -114,6 +128,7 @@ export const useUiStore = create<UiState>()(
         tourResume: state.tourResume,
         adminFolded: state.adminFolded,
         shortcutsSeen: state.shortcutsSeen,
+        markdownKinds: state.markdownKinds,
       }),
     },
   ),

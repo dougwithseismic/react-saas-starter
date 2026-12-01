@@ -47,14 +47,14 @@ import {
   Smartphone,
   Trash2,
 } from "lucide-react";
-import { type MouseEvent, useCallback, useMemo, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { TermLinkSettings } from "../../glossary/admin/term-links";
-import { GlossaryLinkButton } from "../../glossary/link-term";
 import { GlossaryTerms } from "../../glossary/links";
+import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
 import { AnswerView } from "../answer-view";
 import { type AnswerDraft, filledSources, useAnswerDraft } from "./draft";
 import { AnswerStatus, SnippetPreview, TopicPicker, WordCount } from "./fields";
@@ -206,15 +206,17 @@ function Fields({
   update,
   authors,
   topics,
+  self,
 }: {
   draft: AnswerDraft;
   update: (patch: Partial<AnswerDraft>) => void;
   authors: AdminAuthor[];
   topics: AdminTopic[];
+  /** The answer's address on the site, which its body never links to. */
+  self: string;
 }) {
   const outline = answerOutline(draft.body);
   const step = draft.nextStep;
-  const body = useRef<HTMLTextAreaElement>(null);
   return (
     <div className="grid gap-0 px-2.5 pb-10">
       <PanelSection title="Question">
@@ -259,33 +261,25 @@ function Fields({
           </div>
         </div>
       </PanelSection>
-      <PanelSection
-        title="Body"
-        action={
-          <GlossaryLinkButton
-            box={body}
-            value={draft.body}
-            onChange={(text) => update({ body: text })}
-          />
-        }
-      >
+      <PanelSection title="Body">
         <Field
           className="pl-1.25"
           label="The full answer"
-          hint={
-            outline.length > 0
-              ? `${outline.length} sections: ${outline.map((item) => item.text).join(" · ")}`
-              : "Markdown: ## for a section, - for a list, | for a table, [text](/pricing) for a link."
-          }
+          htmlFor="answer-body"
         >
-          <Textarea
-            ref={body}
-            rows={18}
+          <MarkdownEditor
+            id="answer-body"
+            kind="answer-body"
+            self={self}
+            label="The full answer"
             value={draft.body}
-            maxLength={answerLimits.body}
-            spellCheck
-            onChange={(event) => update({ body: event.target.value })}
-            className="min-h-80 font-mono text-[12px] leading-[1.6]"
+            limit={answerLimits.body}
+            minHeight={320}
+            onChange={(body) => update({ body })}
+            hint={outlineHint(
+              outline,
+              "Start a section with a heading, so the answer has an outline.",
+            )}
           />
         </Field>
       </PanelSection>
@@ -502,6 +496,7 @@ function Editor({
     <TooltipProvider delayDuration={300}>
       <div className="flex h-dvh flex-col bg-background">
         <TopBar
+          stack
           start={
             <>
               <Tooltip content="Back to answers">
@@ -633,6 +628,7 @@ function Editor({
               update={update}
               authors={authors}
               topics={topics}
+              self={answerPath(answer.slug)}
             />
             <div className="px-2.5">
               <AnswerLanguages answer={answer} />

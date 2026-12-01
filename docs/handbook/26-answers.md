@@ -24,8 +24,13 @@ by Agent drafts and by Stale, and searches; the filter is in the address (`?stat
 `?show=agent|stale`). The editor is two panes: the fields on the left and, on the right, the
 public page as it will look, at desktop or phone width. A draft saves itself as you type; a
 published answer is live, so its edits wait for Update (or ⌘S) and the editor warns before you
-leave with changes unsaved. It counts the short answer's words against the 40 to 60 target and
-shows the answer as a search result. An answer can list its sources (name and web address);
+leave with changes unsaved. On a phone the top bar's actions (Unpublish, Update or Publish) take a
+row of their own under the title and status (`TopBar`'s `stack`), here and in the translation
+editor. It counts the short answer's words against the 40 to 60 target and
+shows the answer as a search result. The full answer is written as it will look, with a
+toolbar, a slash menu, Markdown shortcuts, links from a search of the site and images from the
+media library, and is stored as Markdown (PRD 97; see [Admin panel](admin-panel) for the editor).
+Its hint lists the `##` sections as you write them. An answer can list its sources (name and web address);
 the page shows them under the answer. Publish and Unpublish are one click. Authors and topics
 are managed on their own tabs, inline. Admin → Answers sits in the sidebar's SEO group, with
 the [Glossary](glossary).
@@ -33,7 +38,8 @@ the [Glossary](glossary).
 The first mention of each published glossary term in an answer links to the term's page, with
 a definition card on hover, tap and focus (PRD 96). The editor's **Glossary links** section
 turns that off for one answer and lists the terms someone chose "Don't link this term here" for
-in the preview; **Link to glossary term** above the body links words by hand.
+in the preview. To link words by hand, the body's link box (⌘K) lists published terms by name
+or alias, beside pages and answers.
 
 **Agents draft answers (PRD 59).** A connected agent, such as Claude Code, can research and
 write answers through four agent tools (see [Agent tools](agent-tools)): `list_answers` and
@@ -54,10 +60,13 @@ fields: one row per language, with its status (Not translated, Draft, Published,
 changes), an "Original changed" badge when the original's question, short answer or body was
 edited since the translation was made, and an Agent badge while an agent's draft is unreviewed.
 Translate starts a translation as a copy of the original and opens its editor
-(`/admin/answers/<id>/translations/<code>`): the original above each field, the preview on the
-right, autosave, Mark as up to date, Publish, Unpublish and Delete. A "Translate with an agent"
+(`/admin/answers/<id>/translations/<code>`): the original above each field (the body shown
+formatted), the preview on the right, autosave, Mark as up to date, Publish, Unpublish and Delete. A "Translate with an agent"
 section holds the prompt to copy and the `claude mcp add` command; it starts open while the
-translation is still an untouched copy. A published translation is live at
+translation is still an untouched copy. The translation's body uses the same formatted text
+editor as the original, with the language's tag for spellcheck, and a line under it says when
+its links or images differ in number from the original's ("The original has 3 links, this has
+2."), counted with `markdownLinkCounts` the way `linkChanges` holds agents to it. A published translation is live at
 `/<code>/answers/<slug>` once the original is published and the language is on. The original and
 its translations name each other with hreflang, the sitemap lists each copy, and the page's
 footer switcher offers the languages it's published in. Any other language is a 404.
@@ -247,6 +256,7 @@ topics and answers whose slugs already exist are left alone.
 | `packages/contracts/src/agent-drafts.ts`, `apps/server/src/modules/agent-tools/links.ts` | The draft tools' inputs; the link guard (`refusedLinks`) |
 | `apps/server/tests/unit/answers.test.ts`, `apps/server/tests/integration/answers.test.ts` | Contract helpers, structured data, the feed, the seed; routes against a database |
 | `apps/web/tests/answers.test.tsx`, `apps/web/tests/e2e/answers.spec.ts` | Head tags and Markdown; the library, an answer page and the editor in a browser |
+| `apps/web/tests/e2e/rich-text.spec.ts` | The body's formatted text editor in a browser (PRD 97): opening without a change, shortcuts, the slash menu, links, images, pasting, Markdown mode, the limit and phones |
 | `packages/contracts/src/answer-translations.ts`, `apps/server/src/modules/answers/translations.ts`, `translation-routes.ts`, `publish-base.ts` | Translation schemas and paths; the service and its admin routes; the shared `baseUpdatedAt` check |
 | `apps/web/src/features/answers/admin/translations.tsx`, `translation-editor.tsx` | The Languages panel; the translation editor |
 | `apps/server/tests/integration/answer-translations.test.ts`, `apps/web/tests/e2e/answer-translations.spec.ts` | Roles, conflicts, publishing, the public read, sitemap, outdated, agent tools and audit against a database; the translated page, the 404, a translated doc and the admin flow in a browser |
@@ -259,7 +269,8 @@ topics and answers whose slugs already exist are left alone.
 1. Admin → Answers → New answer. Type the question as a buyer would, ending in a question mark.
 2. Write the short answer first: the direct answer in 40 to 60 words. Check the search result
    preview reads well on its own.
-3. Write the full answer in Markdown with `##` sections; they become the outline.
+3. Write the full answer with headings (type `##` and a space, or pick Heading); they become the
+   outline. Choose Markdown on its toolbar to type Markdown instead.
 4. Pick the author and topics, then Publish.
 
 ### Change the default next step

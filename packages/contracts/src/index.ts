@@ -72,6 +72,7 @@ export * from "./glossary.js";
 export * from "./handbook.js";
 export * from "./languages.js";
 export * from "./layout.js";
+export * from "./markdown.js";
 export * from "./media.js";
 export * from "./money.js";
 export * from "./opportunities.js";

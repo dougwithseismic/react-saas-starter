@@ -1,6 +1,6 @@
 {
-  "commits": 116,
-  "point": 28,
+  "commits": 120,
+  "point": 29,
   "earlier": [
     "about",
     "alternatives",
@@ -215,7 +215,8 @@
       "0ce8869385c4e8c5",
       "1784556e253dc70f",
       "58924a84f45214ad",
-      "71e12fcb4e58a41d"
+      "71e12fcb4e58a41d",
+      "838be3aaad00efee"
     ],
     "guides/add-a-page-block": [
       "1287c47812681ac2",
@@ -240,11 +241,13 @@
     "guides/get-found": [
       "3421df1b6a242099",
       "8e5754bb9c707f6c",
+      "df422f594eefbea7",
       "e6f6e5e8633e5f74"
     ],
     "guides/write-an-article": [
       "3e23c99b19b78af3",
       "96ecddf9ab59177e",
+      "e71d8e178e4d1136",
       "efa079863bc3a1b7"
     ],
     "home": [
@@ -505,7 +508,8 @@
       "0ce8869385c4e8c5": 1,
       "1784556e253dc70f": 19,
       "58924a84f45214ad": 9,
-      "71e12fcb4e58a41d": 11
+      "71e12fcb4e58a41d": 11,
+      "838be3aaad00efee": 29
     },
     "guides/add-a-page-block": {
       "1287c47812681ac2": 23,
@@ -530,11 +534,13 @@
     "guides/get-found": {
       "3421df1b6a242099": 19,
       "8e5754bb9c707f6c": 23,
+      "df422f594eefbea7": 29,
       "e6f6e5e8633e5f74": 11
     },
     "guides/write-an-article": {
       "3e23c99b19b78af3": 19,
       "96ecddf9ab59177e": 23,
+      "e71d8e178e4d1136": 29,
       "efa079863bc3a1b7": 11
     },
     "home": {
