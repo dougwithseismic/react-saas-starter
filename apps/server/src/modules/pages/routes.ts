@@ -36,6 +36,7 @@ import type { Forms } from "../forms/service.js";
 import type { SiteInfo } from "../seo/sources.js";
 import type { PageAccess } from "./gate.js";
 import type { Pages, ScheduleCleared } from "./service.js";
+import { templatePoint } from "./template-patch.js";
 import type { PageTemplates } from "./templates.js";
 
 const pageParams = z.object({ pageId: z.string().min(1).max(200) });
@@ -193,6 +194,9 @@ export function pageRoutes(
           const installed = await pages.installTemplate(actor(c));
           // Both skip addresses in use, so after a failure here a retry is safe.
           await onTemplateInstall?.(actor(c));
+          // Which template the site now has, so the site patch can tell a
+          // page deleted here from one a later release adds (PRD 91).
+          c.set("auditDetails", { templatePoint });
           return c.json(installed, 200);
         },
       )

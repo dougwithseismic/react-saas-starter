@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { siteTemplate, starterPageContent } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { templatePoint } from "../../src/modules/pages/template-patch.js";
 
 test("admins manage users and pages; everyone else is refused", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -351,6 +352,17 @@ test("admins manage users and pages; everyone else is refused", {
       [...installed.created, ...installed.skipped].sort(),
       [...templateSlugs].sort(),
     );
+    // Which template the site has, for the site patch (PRD 91).
+    const [install] = await db
+      .select({ details: schema.auditLog.details })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "page.template_installed"),
+          eq(schema.auditLog.actorId, admin.id),
+        ),
+      );
+    assert.equal(install?.details.templatePoint, templatePoint);
     const again = await ok(
       await call("POST", "/api/admin/pages/template", admin.cookie),
     );

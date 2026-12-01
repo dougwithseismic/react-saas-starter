@@ -9,7 +9,14 @@
  *
  * - Missing from the site: added, published, as installTemplate adds it,
  *   unless the site took it off: its old address redirects to a page (it
- *   was renamed), or an earlier release's template had it (it was deleted).
+ *   was renamed), or the template the site has had it (it was deleted).
+ *   Which template a site has is the newest point in the template's
+ *   history it's known to have reached (see templateReach): a page that
+ *   came in after that point was never there, so it's added. When nothing
+ *   tells, any page an earlier release had counts as deleted. On a site
+ *   the template was never installed on, nothing was deleted, so every
+ *   page is added, with the template's answers library, as Admin → Pages →
+ *   Install site template does.
  * - Still exactly as some version of the template left it (its published
  *   copy matches a fingerprint in template-versions.json), with no
  *   unpublished changes, and never published by a person since it was
@@ -29,7 +36,8 @@
  * patch" actor, in the same transaction: page.published for adds and
  * replacements (so the publish notification hears of them), page.updated
  * for drafts. Each entry's details list the sections it put on the page,
- * which is how a later run knows what it offered.
+ * which is how a later run knows what it offered, and the template's point
+ * (`templatePoint`), which is how it knows how far the site has got.
  *
  * Run again, it finds nothing left to do. `pnpm --filter @repo/server
  * site:versions` refreshes the fingerprints from the repository's history;
@@ -45,12 +53,15 @@ import {
 } from "@repo/contracts";
 import {
   and,
+  count,
   type Database,
   eq,
   gt,
   inArray,
   isNotNull,
+  or,
   schema,
+  sql,
   type Transaction,
 } from "@repo/db";
 import templateVersions from "./template-versions.json" with { type: "json" };
@@ -64,6 +75,16 @@ type Node = {
   nodes?: string[];
   parent?: string | null;
 };
+
+/**
+ * Where this build's template is in the template's history: its pages'
+ * point in template-versions.json. Recorded in the audit details of an
+ * install and of the site patch's entries, as `templatePoint`.
+ */
+export const templatePoint: number = templateVersions.point;
+
+/** The point each fingerprint of each template page first appeared at, by slug. */
+export type TemplatePoints = Record<string, Record<string, number>>;
 
 /** The audit log's actor for what the site patch writes. */
 export const sitePatchActor = {
@@ -127,7 +148,12 @@ export type StoredPage = {
 export type TemplatePageRow = Snapshot & { slug: string; content: PageContent };
 
 export type PatchAction =
-  | { kind: "add"; slug: string }
+  | {
+      kind: "add";
+      slug: string;
+      /** An earlier release had it, but not the one this site has: it came in later. */
+      later?: true;
+    }
   | {
       kind: "replace";
       slug: string;
@@ -290,8 +316,18 @@ export function withNewSections(
 export type Gone = {
   /** Slugs whose old address redirects to a page: renamed. */
   redirected?: Iterable<string>;
-  /** Slugs an earlier release's template had: deleted. */
+  /** Slugs an earlier release's template had: deleted, if the site had them. */
   earlier?: Iterable<string>;
+  /** The point each slug first appeared at (template-versions.json `since`). */
+  since?: Record<string, number>;
+  /**
+   * The newest point this site's template is known to have reached
+   * (templateReach): a page that came in after it was never here. Null when
+   * nothing tells, and then every earlier slug counts as deleted.
+   */
+  reached?: number | null;
+  /** Slugs whose page the audit log shows a person deleted. */
+  deleted?: Iterable<string>;
 };
 
 /** What the patch would do to each template page. */
@@ -299,6 +335,7 @@ export function planSitePatch({
   template,
   stored,
   known,
+  installed,
   gone = {},
   skip = [],
   replace = [],
@@ -307,6 +344,11 @@ export function planSitePatch({
   stored: StoredPage[];
   /** Fingerprints of every version of each template page, by slug. */
   known: Record<string, string[]>;
+  /**
+   * Whether the template was ever installed here (templateReach). A site it
+   * never was on deleted nothing, so `gone.earlier` doesn't count.
+   */
+  installed: boolean;
   gone?: Gone;
   /** Slugs to leave alone whatever their state (--skip). */
   skip?: Iterable<string>;
@@ -319,7 +361,9 @@ export function planSitePatch({
 }): PatchAction[] {
   const bySlug = new Map(stored.map((page) => [page.slug, page]));
   const redirected = new Set(gone.redirected);
-  const earlier = new Set(gone.earlier);
+  const earlier = new Set(installed ? gone.earlier : []);
+  const deleted = new Set(installed ? gone.deleted : []);
+  const { since = {}, reached = null } = gone;
   const skipped = new Set(skip);
   const replacing = new Set(replace);
   return template.map((page): PatchAction => {
@@ -337,11 +381,21 @@ export function planSitePatch({
         return leave(
           "it's missing, and its address redirects to another page, so it was renamed",
         );
-      if (earlier.has(page.slug))
+      if (!earlier.has(page.slug)) return { kind: "add", slug: page.slug };
+      if (reached === null)
         return leave(
-          "it's missing, and an earlier release's template had it, so it was deleted",
+          "it's missing, and an earlier release's template had it, so it counts as deleted",
         );
-      return { kind: "add", slug: page.slug };
+      // Unknown means before anything on record: deleted, to be safe.
+      if ((since[page.slug] ?? 0) <= reached)
+        return leave(
+          "it's missing, and this site's template had it, so it was deleted",
+        );
+      if (deleted.has(page.slug))
+        return leave(
+          "it's missing, and the audit log shows its page was deleted",
+        );
+      return { kind: "add", slug: page.slug, later: true };
     }
     const draft = {
       title: row.title,
@@ -503,6 +557,121 @@ async function offeredBefore(db: Database | Transaction, ids: string[]) {
   return offered;
 }
 
+/**
+ * Whether the site template was ever installed here, which is what makes a
+ * template page that's missing a deleted one, and the newest point in its
+ * history the site is known to have reached, which tells a page it deleted
+ * from one a later release added.
+ *
+ * Installed, if any of these says so:
+ *
+ * - Admin → Pages → Install site template ran: `page.template_installed`
+ *   in the audit log, which keeps every entry for good;
+ * - the site patch wrote a page before: its own entries there;
+ * - a page at one of the template's addresses is, or first was, a copy of
+ *   the template's page there (its draft, published copy or first version
+ *   matches a fingerprint on record): installed some other way, by
+ *   site:reset or before the audit log began.
+ *
+ * Not "the site has none of the template's pages": an owner who installed
+ * the template and then deleted every page of it still has the install in
+ * the audit log, so those pages stay deleted. A page a person made at a
+ * template address (their own /pricing) isn't a copy, so it doesn't count.
+ *
+ * Reached: the highest of the points those audit entries record
+ * (`templatePoint`, from 2026-12-01) and the points at which the copies
+ * above first appeared in the template. A copy only says the site had at
+ * least that template, so this is a lower bound; null when nothing tells.
+ */
+export async function templateReach(
+  db: Database | Transaction,
+  {
+    slugs,
+    known,
+    points,
+  }: {
+    slugs: string[];
+    known: Record<string, string[]>;
+    points: TemplatePoints;
+  },
+): Promise<{ installed: boolean; reached: number | null }> {
+  const recorded = sql`${schema.auditLog.details}->>'templatePoint'`;
+  const [logged] = await db
+    .select({
+      entries: count(),
+      reached: sql<
+        number | null
+      >`max(case when ${recorded} ~ '^[0-9]+$' then (${recorded})::int end)`,
+    })
+    .from(schema.auditLog)
+    .where(
+      or(
+        eq(schema.auditLog.action, "page.template_installed"),
+        eq(schema.auditLog.actorId, sitePatchActor.actorId),
+      ),
+    );
+  let installed = Boolean(logged?.entries);
+  let reached = logged?.reached ?? null;
+  const look = (slug: string, page: Snapshot | null) => {
+    if (!page) return;
+    const print = pageFingerprint(page);
+    if (known[slug]?.includes(print)) installed = true;
+    const at = points[slug]?.[print];
+    if (at !== undefined) reached = Math.max(reached ?? at, at);
+  };
+  if (!slugs.length) return { installed, reached };
+  const rows = await db
+    .select({
+      id: schema.pages.id,
+      slug: schema.pages.slug,
+      title: schema.pages.title,
+      description: schema.pages.description,
+      content: schema.pages.content,
+      published: schema.pages.published,
+    })
+    .from(schema.pages)
+    .where(inArray(schema.pages.slug, slugs));
+  for (const row of rows) {
+    look(row.slug, row);
+    look(row.slug, row.published);
+  }
+  if (!rows.length) return { installed, reached };
+  const first = await db
+    .selectDistinctOn([schema.pageVersions.pageId], {
+      slug: schema.pageVersions.slug,
+      snapshot: schema.pageVersions.snapshot,
+    })
+    .from(schema.pageVersions)
+    .where(
+      inArray(
+        schema.pageVersions.pageId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .orderBy(schema.pageVersions.pageId, schema.pageVersions.number);
+  for (const version of first) look(version.slug, version.snapshot);
+  return { installed, reached };
+}
+
+/** The template slugs whose page a person deleted, by the audit log. */
+async function deletedSlugs(
+  db: Database | Transaction,
+  slugs: string[],
+): Promise<string[]> {
+  if (!slugs.length) return [];
+  const byPath = new Map(slugs.map((slug) => [pagePath(slug), slug]));
+  const rows = await db
+    .selectDistinct({ path: schema.auditLog.targetLabel })
+    .from(schema.auditLog)
+    .where(
+      and(
+        eq(schema.auditLog.action, "page.deleted"),
+        inArray(schema.auditLog.targetLabel, [...byPath.keys()]),
+      ),
+    );
+  return rows.flatMap((row) => (row.path && byPath.get(row.path)) || []);
+}
+
 /** The template slugs whose old address redirects to a page. */
 async function redirectedSlugs(
   db: Database | Transaction,
@@ -517,6 +686,18 @@ async function redirectedSlugs(
   return rows.flatMap((row) => byPath.get(row.from) ?? []);
 }
 
+/** What a run of the patch did, or would do. */
+export type SitePatch = {
+  /** Page by page. */
+  actions: PatchAction[];
+  /** Whether the template was installed here before this run (templateReach). */
+  installed: boolean;
+  /** The newest template point the site was known to have reached before it (templateReach). */
+  reached: number | null;
+  /** The answers it added from the template's library, by slug. */
+  answers: string[];
+};
+
 /**
  * Plans the patch against the database and, with `apply`, writes it in one
  * transaction. Returns what it did (or would do), page by page.
@@ -527,21 +708,38 @@ export async function runSitePatch(
     apply,
     known = templateVersions.versions as Record<string, string[]>,
     earlier = templateVersions.earlier,
+    since = templateVersions.since as Record<string, number>,
+    points = templateVersions.points as TemplatePoints,
+    point = templatePoint,
     template = templateRows(),
     skip = [],
     replace = [],
+    answers,
     at = new Date(),
   }: {
     apply: boolean;
     known?: Record<string, string[]>;
     /** Slugs an earlier release's template had. */
     earlier?: string[];
+    /** The point each slug first appeared at. */
+    since?: Record<string, number>;
+    /** The point each fingerprint first appeared at, by slug. */
+    points?: TemplatePoints;
+    /** This template's point, recorded in the audit entries. */
+    point?: number;
     template?: TemplatePageRow[];
     skip?: string[];
     replace?: string[];
+    /**
+     * Adds the template's answers library where its addresses are free,
+     * returning the slugs it added: run, in the transaction, when the patch
+     * adds pages to a site the template was never installed on, as the
+     * Install site template button does.
+     */
+    answers?: (tx: Transaction) => Promise<string[]>;
     at?: Date;
   },
-): Promise<PatchAction[]> {
+): Promise<SitePatch> {
   return db.transaction(async (tx) => {
     const rows = await tx
       .select({
@@ -566,14 +764,31 @@ export async function runSitePatch(
     const people = await publishedByPeople(tx, ids);
     const offered = await offeredBefore(tx, ids);
     const present = new Set(rows.map((row) => row.slug));
-    const redirected = await redirectedSlugs(
-      tx,
-      template.map((page) => page.slug).filter((slug) => !present.has(slug)),
-    );
+    const missing = template
+      .map((page) => page.slug)
+      .filter((slug) => !present.has(slug));
+    const redirected = await redirectedSlugs(tx, missing);
+    const deleted = await deletedSlugs(tx, missing);
+    // Every fingerprint on record, and the template's as it is now.
+    const prints: Record<string, string[]> = { ...known };
+    for (const page of template)
+      prints[page.slug] = [...(prints[page.slug] ?? []), pageFingerprint(page)];
+    const { installed, reached } = await templateReach(tx, {
+      slugs: [
+        ...new Set([
+          ...template.map((page) => page.slug),
+          ...earlier,
+          ...Object.keys(points),
+        ]),
+      ],
+      known: prints,
+      points,
+    });
     const actions = planSitePatch({
       template,
       known,
-      gone: { redirected, earlier },
+      installed,
+      gone: { redirected, earlier, since, reached, deleted },
       skip,
       replace,
       stored: rows.map((row) => ({
@@ -583,7 +798,7 @@ export async function runSitePatch(
         offered: offered.get(row.id) ?? [],
       })),
     });
-    if (!apply) return actions;
+    if (!apply) return { actions, installed, reached, answers: [] };
 
     const bySlug = new Map(template.map((page) => [page.slug, page]));
     const rowBySlug = new Map(rows.map((row) => [row.slug, row]));
@@ -604,7 +819,7 @@ export async function runSitePatch(
         targetType: "page",
         targetId: page.id,
         targetLabel: pagePath(page.slug),
-        details: { sitePatch: true, ...details },
+        details: { sitePatch: true, templatePoint: point, ...details },
       });
 
     const adds = actions
@@ -689,25 +904,62 @@ export async function runSitePatch(
       }
     }
     if (entries.length) await tx.insert(schema.auditLog).values(entries);
-    return actions;
+    // A site the template was never on gets its answers library too, which
+    // the header, footer and pricing page link to.
+    const added = !installed && answers && adds.length ? await answers(tx) : [];
+    return { actions, installed, reached, answers: added };
   });
 }
 
 /** The patch's report, a line a page, with a summary on top. */
 export function describeSitePatch(
   actions: PatchAction[],
-  { apply }: { apply: boolean },
+  {
+    apply,
+    installed = true,
+    reached = null,
+    answers = [],
+  }: {
+    apply: boolean;
+    installed?: boolean;
+    reached?: number | null;
+    answers?: string[];
+  },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
     actions.filter((action) => action.kind === kind).length;
   const lines = [
     `Site patch${apply ? "" : " (dry run)"}: ${count("add")} to add, ${count("replace")} to replace, ${count("draft")} with new sections in the draft, ${count("current")} up to date, ${count("leave")} left alone.`,
   ];
+  if (!installed && count("add"))
+    lines.push(
+      `The site template was never installed here, so none of its pages was deleted: each missing one is added, with the template's answers library, as Admin → Pages → Install site template does.${apply ? ` ${answers.length} answers added.` : ""}`,
+    );
+  if (actions.some((action) => action.kind === "add" && action.later))
+    lines.push(
+      `This site has the template up to point ${reached} of its history (this release is point ${templatePoint}), so a missing page that came in after that was never here: it's added, not taken for deleted.`,
+    );
+  if (
+    installed &&
+    reached === null &&
+    actions.some(
+      (action) =>
+        action.kind === "leave" && action.reason.includes("counts as deleted"),
+    )
+  )
+    lines.push(
+      "Nothing here says which release this site's template is from (no install or patch recorded it, and no page is still a copy of a template page), so a missing page an earlier release had counts as deleted. Add one with --replace <slug>.",
+    );
   const order: PatchAction["kind"][] = ["add", "replace", "draft", "leave"];
   for (const kind of order)
     for (const action of actions.filter((each) => each.kind === kind)) {
       const where = pagePath(action.slug);
-      if (action.kind === "add") lines.push(`  add      ${where}`);
+      if (action.kind === "add")
+        lines.push(
+          action.later
+            ? `  add      ${where}: new since this site's template`
+            : `  add      ${where}`,
+        );
       else if (action.kind === "replace")
         lines.push(
           action.forced

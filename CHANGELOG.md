@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-01
+
+### The site patch sets up a brand-new site, and catches up one that skipped releases · Fixed
+- On a new site with an empty database, the site patch added no pages: it took every page as
+  one you'd deleted, because an earlier release had it. It now sees that the template was never
+  installed there and adds every page, published, with the answers library, as Admin → Pages →
+  Install site template does. Its report says so.
+- Pages you deleted or renamed on a site where the template was installed stay deleted or
+  renamed, even if you deleted every one: the patch reads the install from the audit log and
+  the pages' history, not from which pages are there now.
+- A page you made yourself at one of the template's addresses is still yours: the patch never
+  replaces it.
+- On a site that skipped releases, the patch now adds the pages those releases added, instead of
+  taking them for pages you'd deleted. It works out which template the site has from the install
+  and patch records (which now note it) and from its pages, and says in its report which pages
+  are new since then. Pages you deleted stay deleted.
+
 ## 2026-11-30
 
 ### Show each overlay to the right visitors, at the right moment (PRD 88, part B) · New

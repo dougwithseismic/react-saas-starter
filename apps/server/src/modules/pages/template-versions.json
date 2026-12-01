@@ -1,5 +1,6 @@
 {
-  "commits": 107,
+  "commits": 108,
+  "point": 23,
   "earlier": [
     "about",
     "alternatives",
@@ -43,6 +44,49 @@
     "use-cases/pricing-page-tests",
     "use-cases/self-serve-onboarding"
   ],
+  "since": {
+    "about": 1,
+    "alternatives": 10,
+    "blog": 1,
+    "blog/affiliate-program-built-in": 1,
+    "blog/one-admin-panel": 1,
+    "blog/pages-without-a-deploy": 1,
+    "changelog": 4,
+    "compare/starter-vs-building-it-yourself": 10,
+    "contact": 1,
+    "customers/this-site": 10,
+    "features": 1,
+    "features/admin-panel": 1,
+    "features/affiliates": 1,
+    "features/authentication": 1,
+    "features/billing": 1,
+    "features/organisations": 1,
+    "features/page-editor": 1,
+    "guides": 1,
+    "guides/add-a-page-block": 1,
+    "guides/add-a-plan": 1,
+    "guides/deploy-to-railway": 1,
+    "guides/get-found": 11,
+    "guides/write-an-article": 11,
+    "home": 1,
+    "integrations": 13,
+    "integrations/mcp-clients": 13,
+    "integrations/railway": 13,
+    "integrations/slack": 13,
+    "integrations/stripe": 13,
+    "legal/privacy": 1,
+    "legal/terms": 1,
+    "not-found": 1,
+    "partners": 3,
+    "pricing": 1,
+    "site-footer": 1,
+    "site-header": 1,
+    "use-cases": 13,
+    "use-cases/affiliate-launch": 13,
+    "use-cases/agent-run-growth": 13,
+    "use-cases/pricing-page-tests": 13,
+    "use-cases/self-serve-onboarding": 13
+  },
   "versions": {
     "about": [
       "367fb7fe2af6c3dc",
@@ -309,5 +353,283 @@
       "21a10c7d377f356b",
       "81fcffc7cd3da77a"
     ]
+  },
+  "points": {
+    "about": {
+      "367fb7fe2af6c3dc": 2,
+      "3dea6f1734c8a0f6": 1,
+      "a5ee69db97b9129c": 16,
+      "b5f7f8d6da6429cc": 19,
+      "cc461f4bca778327": 23
+    },
+    "alternatives": {
+      "8aaea6c3799628f6": 10,
+      "afb22e552a5ee27a": 23,
+      "d33d84f37995ae4f": 19
+    },
+    "blog": {
+      "0ac8b4c73d27a4bf": 19,
+      "69c3860cf590eebe": 2,
+      "729588c57329bc10": 1,
+      "b14ab3996935298c": 23,
+      "cbad2e3263ec82bb": 9
+    },
+    "blog/affiliate-program-built-in": {
+      "4a8c0e8b17cd7d18": 23,
+      "a4dbd26458ce2743": 2,
+      "d070f1ac49852464": 1,
+      "e1e143fce4ed3f1b": 19
+    },
+    "blog/one-admin-panel": {
+      "1a6d339665b3bcdf": 2,
+      "32e997b57fc067f7": 19,
+      "3ebdaa40fc57764b": 1,
+      "99882e841853b9fe": 23
+    },
+    "blog/pages-without-a-deploy": {
+      "10effe4c7313b264": 23,
+      "9460142c1d092152": 2,
+      "c2a933ea06235e60": 1,
+      "cb47e6edee80b88b": 19
+    },
+    "changelog": {
+      "164dabfa67362e18": 19,
+      "9e2dfaa497596f3b": 4
+    },
+    "compare/starter-vs-building-it-yourself": {
+      "2a8d1ee5972c1256": 19,
+      "a23f6756aeb3a6ce": 23,
+      "ae5eba28eae1bf5a": 10
+    },
+    "contact": {
+      "1326b8b1cba47494": 23,
+      "19bfd2d4f5d3be60": 19,
+      "3b8a85b380666c7d": 1,
+      "452ed2b47accae64": 7,
+      "47f40a083b25275d": 2,
+      "5ae59e92c748f012": 16,
+      "e77556fa3ac1a3f2": 9,
+      "fc9273b65e2a4c5c": 15
+    },
+    "customers/this-site": {
+      "066c68afc5b3f973": 23,
+      "2fb307c846d80b5f": 11,
+      "5883ec80dc03c690": 20,
+      "5c8d3d5cef915573": 16,
+      "6f5ab83ce587575c": 10,
+      "78c959a454ebf018": 18,
+      "79818a6177785adb": 13,
+      "7e429e7f86e5cca9": 19
+    },
+    "features": {
+      "4c30cf2e7bebf6ea": 19,
+      "bbe4b6dae445cc28": 16,
+      "d27efbbe55e87086": 23,
+      "d92085377c03c1e9": 1,
+      "dbdf8a5064b66810": 2,
+      "e4854c1efb503e4c": 15
+    },
+    "features/admin-panel": {
+      "0f051aa6938314f7": 2,
+      "3b7ec3a0141d31da": 23,
+      "411f392a9bcbbd04": 19,
+      "acaaf460cbd0516e": 1
+    },
+    "features/affiliates": {
+      "1edfa93b61a26069": 19,
+      "500e6fb191d1f660": 2,
+      "5228f8393bb19dbb": 23,
+      "c261e8c084193507": 1
+    },
+    "features/authentication": {
+      "2c8778b4bd066f9c": 23,
+      "487190f8bff34fb2": 2,
+      "995cffe3098f0fdb": 19,
+      "b62d781ac59a4ea7": 1
+    },
+    "features/billing": {
+      "06c3aca36323b3f6": 16,
+      "0dd1da9fa34a0db4": 1,
+      "9820a57b3d379fce": 19,
+      "c6495e878cf4383b": 2,
+      "f5edbabdf439f131": 23
+    },
+    "features/organisations": {
+      "138b3d341d80bc80": 23,
+      "1e0c46364d9a0efc": 19,
+      "d4bb02906bceb841": 2,
+      "fff95c45c676eca9": 1
+    },
+    "features/page-editor": {
+      "0b644f4b4db307c0": 2,
+      "2e03b91ef9b1a7e2": 1,
+      "59806bc1e3066bea": 19,
+      "d20ef4ed2e261ca7": 23
+    },
+    "guides": {
+      "0407caa229dd7e1d": 2,
+      "0ce8869385c4e8c5": 1,
+      "1784556e253dc70f": 19,
+      "58924a84f45214ad": 9,
+      "71e12fcb4e58a41d": 11
+    },
+    "guides/add-a-page-block": {
+      "1287c47812681ac2": 23,
+      "21abf8e06643aa69": 19,
+      "22b037da78162a95": 2,
+      "5a232e83dcbaf382": 1
+    },
+    "guides/add-a-plan": {
+      "1754f0f26488e47d": 19,
+      "404fbfc690c3f69f": 2,
+      "8e5ee0518eb7d4ad": 23,
+      "9601ddc77c96998e": 16,
+      "c31d3bce5ef313d6": 1
+    },
+    "guides/deploy-to-railway": {
+      "98ef374f9592bdd9": 19,
+      "bea338e9579b6a42": 1,
+      "eaf5954ab13a8b3a": 2,
+      "f45f4859fc9d221d": 22,
+      "ffc00dc3e3e523e4": 23
+    },
+    "guides/get-found": {
+      "3421df1b6a242099": 19,
+      "8e5754bb9c707f6c": 23,
+      "e6f6e5e8633e5f74": 11
+    },
+    "guides/write-an-article": {
+      "3e23c99b19b78af3": 19,
+      "96ecddf9ab59177e": 23,
+      "efa079863bc3a1b7": 11
+    },
+    "home": {
+      "121f778c42d440e1": 7,
+      "1be32edbb212554e": 10,
+      "2a4ca50e0004661c": 2,
+      "2fb34d72c48adfc1": 1,
+      "409f0b8aaa3af776": 8,
+      "5376db4454f3a1e1": 4,
+      "67a8c09fed34ee82": 23,
+      "6c81d4ab0737ad4f": 21,
+      "6f42372c55233309": 16,
+      "70038c40856a0b88": 15,
+      "898dc27c4f38a863": 18,
+      "a56779af40e446bc": 20,
+      "a6250056cb30c6f6": 14,
+      "ab40df5298ff3c31": 9,
+      "dbc80d7d45dd8559": 3,
+      "e49978ec91242063": 13,
+      "eb10793607df792b": 11,
+      "fba5e2fa614e138d": 19
+    },
+    "integrations": {
+      "39c733aede960882": 13,
+      "40810fca86704405": 23,
+      "fe156fb732f627f0": 19
+    },
+    "integrations/mcp-clients": {
+      "093f4b6a75588b46": 19,
+      "0b98db37a8cd6ede": 13,
+      "aed46681b514dc70": 23
+    },
+    "integrations/railway": {
+      "46b82da47982c0d7": 19,
+      "6db8159511d18abb": 22,
+      "ad481aecd5ebd2fa": 13,
+      "da29c5f610a64cd3": 23
+    },
+    "integrations/slack": {
+      "0351f3977cecd5d0": 17,
+      "0b16228ee8ff40b3": 13,
+      "1eb77cff9040c043": 23,
+      "73f6058cd650902d": 19
+    },
+    "integrations/stripe": {
+      "64dd32f7d9f02d00": 23,
+      "766ca417c854bc40": 19,
+      "fad37d03f33887ec": 13
+    },
+    "legal/privacy": {
+      "1c5864239a9c02bb": 1,
+      "4b5c085fcd8e08c2": 19,
+      "74454d89a39f1274": 23,
+      "c7d433cd7366ce26": 2
+    },
+    "legal/terms": {
+      "432428265861b7f4": 2,
+      "4c67ae0fca8388ee": 23,
+      "5e15212a1e8739b4": 19,
+      "f2095337285d52f4": 1
+    },
+    "not-found": {
+      "2b9c8f1a8836f938": 19,
+      "c99cecce6b72e6d9": 1,
+      "ce3730f08df76f14": 2
+    },
+    "partners": {
+      "20b933f17d4b2145": 23,
+      "2867f64ca4a94659": 16,
+      "3030a4d3025730af": 15,
+      "51cd1f9ed82b82fc": 19,
+      "cb0ff4a58228c39a": 3
+    },
+    "pricing": {
+      "2c2c6d02657d1efc": 1,
+      "34eff8b75e3faede": 2,
+      "350bc689f10e1b10": 23,
+      "40845206740bc9e4": 8,
+      "493dbcc965c6c5e1": 16,
+      "5d5525dfeec85c07": 5,
+      "67991399ac798dc3": 15,
+      "d8f40c5a62338c7e": 19
+    },
+    "site-footer": {
+      "093da748d54e9049": 13,
+      "13c6eaa5448d7e8f": 19,
+      "2ce422c8c981e230": 4,
+      "72ceed4ae61b3ff0": 9,
+      "a03681e505236e2d": 1,
+      "b3e67a0710dce041": 10,
+      "d00541fec6ddac54": 8,
+      "ded115adc89dfca7": 12
+    },
+    "site-header": {
+      "416f6e29327105fd": 12,
+      "44174fdc67dfc111": 6,
+      "4b87ea2765d9d7db": 13,
+      "6bfe05fed6575982": 23,
+      "80209cf94639993d": 19,
+      "e318c6e2449fc45e": 4,
+      "e59b49d1c9f48efe": 8,
+      "fa5c170cf84fb380": 7,
+      "fdab4cb105b3d6d7": 1
+    },
+    "use-cases": {
+      "0a36b390ed4c873a": 23,
+      "4ceccd2dbf202395": 19,
+      "a6ad17900f30dec1": 13
+    },
+    "use-cases/affiliate-launch": {
+      "1a9bc6a4f0d2e631": 19,
+      "4afa7643b38dae87": 23,
+      "951adac0e272845a": 13
+    },
+    "use-cases/agent-run-growth": {
+      "19f8ad4bf8937cda": 23,
+      "c3249fada667f9a2": 19,
+      "c8b017ef6ba45c86": 13
+    },
+    "use-cases/pricing-page-tests": {
+      "0cd9872ead33b9b4": 13,
+      "43836fbc2b59964a": 23,
+      "8afe710489625165": 19
+    },
+    "use-cases/self-serve-onboarding": {
+      "0563b8558cfeaf17": 23,
+      "15cf64122d8e8620": 13,
+      "21a10c7d377f356b": 16,
+      "81fcffc7cd3da77a": 19
+    }
   }
 }

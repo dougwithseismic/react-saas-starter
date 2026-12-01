@@ -1,17 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import type { PageContent } from "@repo/contracts";
-import { pagePath } from "@repo/contracts";
-import { and, createDatabase, eq, inArray, schema } from "@repo/db";
+import { pagePath, templateAnswers } from "@repo/contracts";
+import {
+  and,
+  createDatabase,
+  type Database,
+  eq,
+  inArray,
+  schema,
+} from "@repo/db";
+import { migrateDatabase } from "@repo/db/migrate";
+import { createAnswers } from "../../src/modules/answers/service.js";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
 import {
+  describeSitePatch,
+  type PatchAction,
   pageFingerprint,
   runSitePatch,
   sitePatchActor,
   type TemplatePageRow,
+  templateReach,
   templateRows,
 } from "../../src/modules/pages/template-patch.js";
-import { recordVersion } from "../../src/modules/pages/versions.js";
+import templateVersions from "../../src/modules/pages/template-versions.json" with {
+  type: "json",
+};
+import {
+  recordFirstVersions,
+  recordVersion,
+} from "../../src/modules/pages/versions.js";
 
 type Node = {
   type: { resolvedName: string };
@@ -153,12 +172,22 @@ test("the site patch brings pages up to the template without overwriting anyone'
       updatedAt,
     });
 
-    const actions = await runSitePatch(db, { apply: true, ...options });
+    const patched = await runSitePatch(db, { apply: true, ...options });
+    // Copies of the template's pages are here, so it was installed.
+    assert.equal(patched.installed, true);
+    const { actions } = patched;
     const named = (list: typeof actions) =>
       list.map((action) => [
         action.kind,
         action.slug.split("-")[1],
-        action.kind === "leave" ? action.reason : "",
+        action.kind === "leave"
+          ? // Whether the shared database's audit log says how far its
+            // template has got depends on the tests before.
+            action.reason.replace(
+              /, and (this site's template had it, so it was deleted|an earlier release's template had it, so it counts as deleted)$/,
+              ", and its site had it",
+            )
+          : "",
       ]);
     assert.deepEqual(named(actions), [
       ["add", "new", ""],
@@ -171,11 +200,7 @@ test("the site patch brings pages up to the template without overwriting anyone'
         "renamed",
         "it's missing, and its address redirects to another page, so it was renamed",
       ],
-      [
-        "leave",
-        "deleted",
-        "it's missing, and an earlier release's template had it, so it was deleted",
-      ],
+      ["leave", "deleted", "it's missing, and its site had it"],
       ["leave", "skipped", "skipped with --skip"],
       ["leave", "tested", "a test is scheduled to start on it"],
     ]);
@@ -305,7 +330,10 @@ test("the site patch brings pages up to the template without overwriting anyone'
     );
 
     // Again: nothing to write.
-    const again = await runSitePatch(db, { apply: false, ...options });
+    const { actions: again } = await runSitePatch(db, {
+      apply: false,
+      ...options,
+    });
     assert.deepEqual(
       again.map((action) => action.kind),
       ["current", "current", ...names.slice(2).map(() => "leave")],
@@ -347,7 +375,7 @@ test("the site patch brings pages up to the template without overwriting anyone'
         updatedAt: later,
       })
       .where(eq(schema.pages.id, id("own")));
-    const third = await runSitePatch(db, {
+    const { actions: third } = await runSitePatch(db, {
       apply: true,
       ...options,
       at: later,
@@ -378,7 +406,7 @@ test("the site patch brings pages up to the template without overwriting anyone'
       .set({ content: draftCopy })
       .where(eq(schema.pages.id, id("own")));
     const latest = new Date(later.getTime() + day);
-    const forced = await runSitePatch(db, {
+    const { actions: forced } = await runSitePatch(db, {
       apply: true,
       ...options,
       replace: [slug("own")],
@@ -438,5 +466,366 @@ test("the site patch brings pages up to the template without overwriting anyone'
     );
     await db.delete(schema.user).where(eq(schema.user.id, person));
     await pool.end();
+  }
+});
+
+// A brand-new site: an empty database, migrated, the template never
+// installed. Its own databases, as the shared one's audit log has other
+// tests' installs in it, and audit entries can't be deleted. The second is
+// a copy of the first, migrated, for a site the Install site template button
+// installed and whose owner then deleted every page of it.
+/**
+ * New databases with the migrations run, the rest copied from the first
+ * before anything's in it, and a way to drop them all; or null where the
+ * test database's user can't create databases.
+ */
+async function emptyDatabases(names: string[]) {
+  const base = process.env.TEST_DATABASE_URL ?? "";
+  const urlOf = (name: string) => {
+    const url = new URL(base);
+    url.pathname = `/${name}`;
+    return url.toString();
+  };
+  const server = createDatabase(base);
+  try {
+    await server.pool.query(`CREATE DATABASE "${names[0]}"`);
+  } catch (error) {
+    await server.pool.end();
+    if ((error as { code?: string }).code === "42501") return null;
+    throw error;
+  }
+  const drop = async () => {
+    for (const name of names)
+      await server.pool.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await server.pool.end();
+  };
+  try {
+    await migrateDatabase(
+      urlOf(names[0] as string),
+      fileURLToPath(
+        new URL("../../../../packages/db/drizzle", import.meta.url),
+      ),
+    );
+    for (const name of names.slice(1))
+      await server.pool.query(
+        `CREATE DATABASE "${name}" TEMPLATE "${names[0]}"`,
+      );
+  } catch (error) {
+    await drop();
+    throw error;
+  }
+  return { urls: names.map(urlOf), drop };
+}
+
+test("on a new, empty database the site patch adds every page, and a site that deleted them keeps them deleted", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([
+    `site_patch_new_${suffix}`,
+    `site_patch_button_${suffix}`,
+  ]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const [newUrl, buttonUrl] = made.urls as [string, string];
+  const answers = async (tx: unknown) =>
+    (await createAnswers(tx as Database).installTemplate(null)).created;
+  const rows = templateRows();
+  const earlier = new Set(templateVersions.earlier);
+  const kinds = (actions: PatchAction[]) =>
+    [...new Set(actions.map((action) => action.kind))].sort();
+  try {
+    const fresh = createDatabase(newUrl);
+    try {
+      const { db } = fresh;
+      // A page a person made at one of the template's addresses: theirs,
+      // not a copy of the template's, so the template still wasn't here.
+      const own = rows.find((page) => page.slug === "pricing");
+      assert.ok(own);
+      const at = new Date();
+      await db.insert(schema.pages).values({
+        id: `own_pricing_${suffix}`,
+        slug: "pricing",
+        title: "Our prices",
+        description: own.description,
+        content: own.content,
+        published: {
+          title: "Our prices",
+          description: own.description,
+          content: own.content,
+        },
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      });
+
+      const dry = await runSitePatch(db, { apply: false, answers });
+      assert.equal(dry.installed, false);
+      for (const action of dry.actions)
+        if (action.slug !== "pricing")
+          assert.equal(action.kind, "add", action.slug);
+      assert.notEqual(
+        dry.actions.find((action) => action.slug === "pricing")?.kind,
+        "replace",
+      );
+      assert.deepEqual(dry.answers, []);
+
+      const applied = await runSitePatch(db, { apply: true, answers });
+      assert.equal(applied.installed, false);
+      assert.equal(
+        applied.actions.filter((action) => action.kind === "add").length,
+        rows.length - 1,
+      );
+      const pages = await db
+        .select({
+          slug: schema.pages.slug,
+          title: schema.pages.title,
+          published: schema.pages.published,
+        })
+        .from(schema.pages);
+      assert.equal(pages.length, rows.length);
+      for (const page of pages) assert.ok(page.published, page.slug);
+      // Their own page is still theirs.
+      assert.equal(
+        pages.find((page) => page.slug === "pricing")?.published?.title,
+        "Our prices",
+      );
+      // With the answers library the header, footer and pricing page link to.
+      assert.equal(applied.answers.length, templateAnswers.answers.length);
+      const published = await db
+        .select({ slug: schema.answers.slug })
+        .from(schema.answers)
+        .where(eq(schema.answers.status, "published"));
+      assert.equal(published.length, templateAnswers.answers.length);
+
+      // Again: the template is installed now, and nothing is left to add.
+      const again = await runSitePatch(db, { apply: false, answers });
+      assert.equal(again.installed, true);
+      assert.ok(!again.actions.some((action) => action.kind === "add"));
+
+      // The owner deletes every page: the patch's own audit entries say the
+      // template was here, so they were deleted and stay so.
+      await db.delete(schema.pages);
+      const emptied = await runSitePatch(db, { apply: false, answers });
+      assert.equal(emptied.installed, true);
+      for (const action of emptied.actions)
+        assert.equal(
+          action.kind,
+          earlier.has(action.slug) ? "leave" : "add",
+          action.slug,
+        );
+    } finally {
+      await fresh.pool.end();
+    }
+
+    // Installed with the button (its audit entry), then every page deleted.
+    const button = createDatabase(buttonUrl);
+    try {
+      const { db } = button;
+      assert.deepEqual(
+        await templateReach(db, {
+          slugs: rows.map((page) => page.slug),
+          known: templateVersions.versions,
+          points: templateVersions.points,
+        }),
+        { installed: false, reached: null },
+      );
+      await db.insert(schema.auditLog).values({
+        id: crypto.randomUUID(),
+        actorId: `admin_${suffix}`,
+        actorEmail: "admin@example.test",
+        action: "page.template_installed",
+      });
+      const patch = await runSitePatch(db, { apply: false, answers });
+      assert.equal(patch.installed, true);
+      // An install from before installs recorded their point, and no page
+      // left to tell: as before, an earlier release's page was deleted.
+      assert.equal(patch.reached, null);
+      assert.deepEqual(
+        kinds(patch.actions.filter((action) => earlier.has(action.slug))),
+        ["leave"],
+      );
+      assert.match(
+        describeSitePatch(patch.actions, { apply: false, ...patch }),
+        /Nothing here says which release/,
+      );
+    } finally {
+      await button.pool.end();
+    }
+  } finally {
+    await made.drop();
+  }
+});
+
+// A site installed from an older release that upgrades past a later one: a
+// page that came in after its install is new to it, not deleted, and a page
+// it had and deleted stays deleted. A made-up history of three points, so
+// it doesn't hang on the template's own: point 1 had home, pricing and
+// features; point 2 added about and changed home; point 3, this release,
+// added contact and changed home again. Every slug is released (as on main).
+test("a site installed from an older release gets the pages later releases added, and keeps its deletions", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_older_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const rows = templateRows();
+  const pick = (slug: string) => {
+    const found = rows.find((page) => page.slug === slug);
+    if (!found) throw new Error(`No template page ${slug}`);
+    return found;
+  };
+  const template = ["home", "pricing", "features", "about", "contact"].map(
+    pick,
+  );
+  const home1 = { ...pick("home"), title: "Home, as point 1 had it" };
+  const home2 = { ...pick("home"), title: "Home, as point 2 had it" };
+  const points = {
+    home: {
+      [pageFingerprint(home1)]: 1,
+      [pageFingerprint(home2)]: 2,
+      [pageFingerprint(pick("home"))]: 3,
+    },
+    pricing: { [pageFingerprint(pick("pricing"))]: 1 },
+    features: { [pageFingerprint(pick("features"))]: 1 },
+    about: { [pageFingerprint(pick("about"))]: 2 },
+    contact: { [pageFingerprint(pick("contact"))]: 3 },
+  };
+  const history = {
+    template,
+    known: Object.fromEntries(
+      Object.entries(points).map(([slug, at]) => [slug, Object.keys(at)]),
+    ),
+    earlier: Object.keys(points),
+    since: { home: 1, pricing: 1, features: 1, about: 2, contact: 3 },
+    points,
+    point: 3,
+  };
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    // Installed at point 1 with the button, before installs recorded a
+    // point: home as point 1 had it, pricing since edited by the owner
+    // (its first version is the template's), features since deleted.
+    const at = new Date("2026-06-01T10:00:00.000Z");
+    await db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      createdAt: at,
+      actorId: `admin_${suffix}`,
+      actorEmail: "admin@example.test",
+      action: "page.template_installed",
+    });
+    const snapshot = (page: TemplatePageRow) => ({
+      title: page.title,
+      description: page.description,
+      content: page.content,
+    });
+    const edited = { ...snapshot(pick("pricing")), title: "Our prices" };
+    await db.insert(schema.pages).values([
+      {
+        id: `home_${suffix}`,
+        slug: "home",
+        ...snapshot(home1),
+        published: snapshot(home1),
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      },
+      {
+        id: `pricing_${suffix}`,
+        slug: "pricing",
+        ...edited,
+        published: edited,
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ]);
+    await db.transaction((tx) =>
+      recordFirstVersions(
+        tx,
+        [
+          { id: `home_${suffix}`, slug: "home", published: snapshot(home1) },
+          {
+            id: `pricing_${suffix}`,
+            slug: "pricing",
+            published: snapshot(pick("pricing")),
+          },
+        ],
+        { actorId: null, at },
+      ),
+    );
+
+    const byKind = (actions: PatchAction[]) =>
+      Object.fromEntries(
+        actions.map((action) => [
+          action.slug,
+          action.kind === "leave"
+            ? `leave: ${action.reason}`
+            : action.kind === "add" && action.later
+              ? "add later"
+              : action.kind,
+        ]),
+      );
+    const dry = await runSitePatch(db, { apply: false, ...history });
+    assert.equal(dry.installed, true);
+    // Its pages' first versions say point 1.
+    assert.equal(dry.reached, 1);
+    const planned = byKind(dry.actions);
+    assert.equal(planned.home, "replace");
+    assert.ok(!["add", "replace"].includes(planned.pricing as string));
+    assert.equal(
+      planned.features,
+      "leave: it's missing, and this site's template had it, so it was deleted",
+    );
+    assert.equal(planned.about, "add later");
+    assert.equal(planned.contact, "add later");
+    const report = describeSitePatch(dry.actions, { apply: false, ...dry });
+    assert.match(report, /up to point 1 of its history/);
+    assert.match(report, /add {6}\/about: new since this site's template/);
+
+    // A page that was at /contact was deleted here (the owner's own, say):
+    // the audit log keeps it out, though the point alone would add it.
+    await db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      actorId: `admin_${suffix}`,
+      actorEmail: "admin@example.test",
+      action: "page.deleted",
+      targetType: "page",
+      targetId: `contact_${suffix}`,
+      targetLabel: "/contact",
+    });
+    const applied = await runSitePatch(db, { apply: true, ...history });
+    const done = byKind(applied.actions);
+    assert.equal(done.about, "add later");
+    assert.equal(
+      done.contact,
+      "leave: it's missing, and the audit log shows its page was deleted",
+    );
+    const entries = await db
+      .select({ details: schema.auditLog.details })
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.actorId, sitePatchActor.actorId));
+    assert.ok(entries.length >= 2);
+    for (const entry of entries) assert.equal(entry.details.templatePoint, 3);
+
+    // The owner deletes the page the patch added: the patch's entries say
+    // the site has point 3's template now, so it stays deleted.
+    await db.delete(schema.pages).where(eq(schema.pages.slug, "about"));
+    const again = await runSitePatch(db, { apply: false, ...history });
+    assert.equal(again.reached, 3);
+    assert.deepEqual(
+      again.actions
+        .filter((action) => action.kind === "add")
+        .map((action) => action.slug),
+      [],
+    );
+    assert.equal(
+      byKind(again.actions).about,
+      "leave: it's missing, and this site's template had it, so it was deleted",
+    );
+    assert.equal(byKind(again.actions).home, "current");
+  } finally {
+    await site.pool.end();
+    await made.drop();
   }
 });

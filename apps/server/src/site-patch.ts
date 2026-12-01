@@ -1,8 +1,10 @@
 // Brings the site's pages up to the site template (PRD 91; see
 // modules/pages/template-patch.ts): adds missing pages, replaces pages
 // nobody has changed, and adds the template's new sections to the draft of
-// pages that were edited. A dry run unless told `--apply`. Run inside the
-// server's container, where its database is:
+// pages that were edited. On a site the template was never installed on
+// (a new, empty database) it adds every page and the answers library, as
+// Admin → Pages → Install site template does. A dry run unless told
+// `--apply`. Run inside the server's container, where its database is:
 //
 //   node apps/server/dist/site-patch.mjs                  # what it would do
 //   node apps/server/dist/site-patch.mjs --apply          # do it
@@ -15,7 +17,8 @@
 // changes; the copy it replaces stays in the page's history to restore. Locally: pnpm --filter @repo/server site:patch [--apply]. It prints
 // the report; nothing it prints holds a password or key.
 import { siteTemplate, slugFromPath } from "@repo/contracts";
-import { createDatabase } from "@repo/db";
+import { createDatabase, type Database } from "@repo/db";
+import { createAnswers } from "./modules/answers/service.js";
 import {
   describeSitePatch,
   pageFingerprint,
@@ -70,8 +73,23 @@ if (stale.length)
   );
 const { db, pool } = createDatabase(url);
 try {
-  const actions = await runSitePatch(db, { apply, skip, replace });
-  console.log(describeSitePatch(actions, { apply }));
+  const patch = await runSitePatch(db, {
+    apply,
+    skip,
+    replace,
+    // Inside the patch's transaction, which has the database's queries.
+    answers: async (tx) =>
+      (await createAnswers(tx as unknown as Database).installTemplate(null))
+        .created,
+  });
+  console.log(
+    describeSitePatch(patch.actions, {
+      apply,
+      installed: patch.installed,
+      reached: patch.reached,
+      answers: patch.answers,
+    }),
+  );
 } catch (error) {
   console.error(
     `The site patch stopped, and nothing was written: ${error instanceof Error ? error.message : String(error)}`,

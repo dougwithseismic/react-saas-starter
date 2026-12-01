@@ -232,6 +232,27 @@ The user then chose the template's copy over their edits ("we can ditch my chang
     order. `--skip pricing --skip /features` left those two as well. Applied, it wrote 33 audit
     rows as "Site patch", and the rerun was 36 up to date and 5 left alone (home now has
     unpublished changes).
+  - **A new site (fixed 2026-12-01):** on an empty database the patch added nothing, since
+    `earlier` holds every slug a released template had (all 41) and a missing one read as deleted.
+    The `earlier` rule now applies only where the template was installed (`templateInstalled`): a
+    `page.template_installed` audit entry, any site-patch entry, or a page at a template address
+    whose draft, published copy or first version matches a fingerprint on record. "Has no template
+    pages" was not used: an owner who installed and then deleted every page has no pages but the
+    audit entry. Never installed, the patch adds every page and the template's answers library in
+    its transaction, as the Install button does. Tested on throwaway databases
+    (`tests/integration/site-patch.test.ts`).
+  - **A site that skipped releases (fixed 2026-12-01):** `earlier` is every slug any release had,
+    not the slugs this site was installed with, so on a site installed from an older release, a
+    page a later (but not the newest) release added read as deleted. `site:versions` now numbers
+    main's template states (`point`, 23 today) and records the point each slug (`since`) and each
+    fingerprint (`points`) first appeared at. Points, not raw commit counts: a squash merge or a
+    commit that doesn't touch the pages would shift a count. The install route and every
+    site-patch entry record `details.templatePoint`; for older installs the patch reads the point
+    from the fingerprints of the site's pages (draft, published, first version). A missing earlier
+    slug is deleted only if it came in at or before that point; later ones are added and reported
+    as new since the site's template, unless the audit log has a `page.deleted` entry at that
+    address. With no point, the old rule holds and the report says why. Every release since point
+    1 that added a page also changed other pages, so an old install's fingerprints place it.
 - **Decisions:**
   - Clip ids are deterministic, so pages never store a media id.
   - "Unpublished" means nothing is shown, rather than a placeholder.

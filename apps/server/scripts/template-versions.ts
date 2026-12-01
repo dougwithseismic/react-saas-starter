@@ -10,9 +10,19 @@
  *   pnpm --filter @repo/server site:versions
  *
  * It also lists `earlier`: every slug a released template had (the commits
- * on main, up to where this branch left it). A page missing from a site
- * with one of those slugs was deleted there, so the patch doesn't add it
- * back; only pages new since main are added.
+ * on main, up to where this branch left it).
+ *
+ * And where each page came in, for telling a page a site deleted from one
+ * a later release added: the released template's states are numbered in
+ * the order main had them (each change to its pages is the next point, so
+ * a commit that leaves the pages as they were isn't one, and a squash
+ * merge doesn't renumber anything). `point` is this template's: the last
+ * released one's, or the next if this branch changes the pages. `since`
+ * is the point each slug first appeared at, and `points` the point each
+ * fingerprint first did, by slug. The patch takes the newest point a site
+ * is known to have reached (recorded when the template is installed or
+ * patched, or read from its pages' fingerprints) and adds a missing page
+ * only if it came in after that.
  *
  * Each commit's package is unpacked under packages/contracts/.versions (so
  * its imports resolve to the installed dependencies) and removed after. A
@@ -28,68 +38,64 @@ type TemplateModule = {
   siteTemplate?: { slug: string; title: string; description: string }[];
   templateContent?: (page: unknown) => unknown;
 };
+/** A template's pages: each slug's fingerprint. */
+type State = Map<string, string>;
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const contracts = join(root, "packages", "contracts");
 const scratch = join(contracts, ".versions");
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const list = (...args: string[]) =>
+  git("rev-list", ...args, "--", "packages/contracts/src")
+    .split("\n")
+    .filter(Boolean);
 
-const commits = git(
-  "rev-list",
-  "--reverse",
-  "HEAD",
-  "--",
-  "packages/contracts/src",
-)
-  .split("\n")
-  .filter(Boolean);
+const commits = list("--reverse", "HEAD");
 
 // Released: reachable from where this branch left main (main itself on main).
-const released = (() => {
+const base = (() => {
   for (const ref of ["origin/main", "main"])
     try {
-      const base = git("merge-base", "HEAD", ref);
-      return new Set(
-        git("rev-list", base, "--", "packages/contracts/src")
-          .split("\n")
-          .filter(Boolean),
-      );
+      return git("merge-base", "HEAD", ref);
     } catch {
       // No such branch here: try the next.
     }
   throw new Error("No main branch to tell released pages from new ones.");
 })();
+const released = new Set(list(base));
+// The states main went through, in order: its own commits, not those of
+// branches merged into it.
+const mainline = list("--first-parent", "--reverse", base);
 
-const versions = new Map<string, Set<string>>();
-const earlier = new Set<string>();
-const note = (mod: TemplateModule, wasReleased = false) => {
-  if (!mod.siteTemplate || !mod.templateContent) return false;
-  for (const page of mod.siteTemplate) {
-    if (wasReleased) earlier.add(page.slug);
-    const print = pageFingerprint({
-      title: page.title,
-      description: page.description,
-      content: mod.templateContent(page),
-    });
-    const seen = versions.get(page.slug) ?? new Set<string>();
-    seen.add(print);
-    versions.set(page.slug, seen);
-  }
-  return true;
+const stateOf = (mod: TemplateModule): State | null => {
+  if (!mod.siteTemplate || !mod.templateContent) return null;
+  return new Map(
+    mod.siteTemplate.map((page) => [
+      page.slug,
+      pageFingerprint({
+        title: page.title,
+        description: page.description,
+        content: mod.templateContent?.(page),
+      }),
+    ]),
+  );
 };
+const signature = (state: State) =>
+  JSON.stringify([...state.entries()].sort(([a], [b]) => a.localeCompare(b)));
 
 const skipped: string[] = [];
-rmSync(scratch, { recursive: true, force: true });
-try {
-  for (const commit of commits) {
-    const has = git(
-      "ls-tree",
-      "--name-only",
-      commit,
-      "packages/contracts/src/site-template/",
-    );
-    if (!has) continue;
+const loaded = new Map<string, State | null>();
+async function load(commit: string): Promise<State | null> {
+  if (loaded.has(commit)) return loaded.get(commit) ?? null;
+  let state: State | null = null;
+  const has = git(
+    "ls-tree",
+    "--name-only",
+    commit,
+    "packages/contracts/src/site-template/",
+  );
+  if (has) {
     const dir = join(scratch, commit.slice(0, 12));
     mkdirSync(dir, { recursive: true });
     const archive = execFileSync(
@@ -101,19 +107,69 @@ try {
       input: archive,
     });
     try {
-      const mod = (await import(
-        pathToFileURL(join(dir, "src", "index.ts")).href
-      )) as TemplateModule;
-      if (!note(mod, released.has(commit)))
-        skipped.push(`${commit.slice(0, 12)} (no site template)`);
+      state = stateOf(
+        (await import(
+          pathToFileURL(join(dir, "src", "index.ts")).href
+        )) as TemplateModule,
+      );
+      if (!state) skipped.push(`${commit.slice(0, 12)} (no site template)`);
     } catch (error) {
       skipped.push(
         `${commit.slice(0, 12)} (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`,
       );
     }
   }
-  // And the template as it is now, so a patched site reads as up to date.
-  note((await import("@repo/contracts")) as TemplateModule);
+  loaded.set(commit, state);
+  return state;
+}
+
+const versions = new Map<string, Set<string>>();
+const earlier = new Set<string>();
+const since = new Map<string, number>();
+const points = new Map<string, Map<string, number>>();
+const note = (state: State, point?: number) => {
+  for (const [slug, print] of state) {
+    const seen = versions.get(slug) ?? new Set<string>();
+    seen.add(print);
+    versions.set(slug, seen);
+    if (point === undefined) continue;
+    if (!since.has(slug)) since.set(slug, point);
+    const at = points.get(slug) ?? new Map<string, number>();
+    if (!at.has(print)) at.set(print, point);
+    points.set(slug, at);
+  }
+};
+
+rmSync(scratch, { recursive: true, force: true });
+let point = 0;
+try {
+  // Main's states, numbered: each change to the pages is the next point.
+  let last = "";
+  for (const commit of mainline) {
+    const state = await load(commit);
+    if (!state) continue;
+    const now = signature(state);
+    if (now !== last) point++;
+    last = now;
+    note(state, point);
+  }
+  // The template as it is now, so a patched site reads as up to date: the
+  // last released point, or the next if this branch changes the pages.
+  const current = stateOf((await import("@repo/contracts")) as TemplateModule);
+  if (!current) throw new Error("The contracts package has no site template.");
+  if (signature(current) !== last) point++;
+  for (const commit of commits) {
+    const state = await load(commit);
+    if (!state) continue;
+    if (released.has(commit)) {
+      for (const slug of state.keys()) earlier.add(slug);
+      // A branch merged into main: its fingerprints, at no point of their own.
+      note(state);
+    }
+    // This branch's own commits come after everything released.
+    else note(state, point);
+  }
+  note(current, point);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
@@ -121,18 +177,26 @@ try {
 const out = fileURLToPath(
   new URL("../src/modules/pages/template-versions.json", import.meta.url),
 );
+const bySlug = <T>(map: Map<string, T>) =>
+  [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
 const sorted = Object.fromEntries(
-  [...versions.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([slug, prints]) => [slug, [...prints].sort()]),
+  bySlug(versions).map(([slug, prints]) => [slug, [...prints].sort()]),
 );
 writeFileSync(
   out,
   `${JSON.stringify(
     {
       commits: commits.length,
+      point,
       earlier: [...earlier].sort(),
+      since: Object.fromEntries(bySlug(since)),
       versions: sorted,
+      points: Object.fromEntries(
+        bySlug(points).map(([slug, at]) => [
+          slug,
+          Object.fromEntries(bySlug(at)),
+        ]),
+      ),
     },
     null,
     2,
@@ -145,6 +209,6 @@ execFileSync("pnpm", ["exec", "biome", "format", "--write", out], {
 });
 const total = Object.values(sorted).reduce((sum, list) => sum + list.length, 0);
 console.log(
-  `Wrote ${total} fingerprints of ${Object.keys(sorted).length} template pages from ${commits.length} commits; ${earlier.size} slugs were released before.`,
+  `Wrote ${total} fingerprints of ${Object.keys(sorted).length} template pages from ${commits.length} commits; ${earlier.size} slugs were released before. This template is point ${point}.`,
 );
 for (const line of skipped) console.log(`  skipped ${line}`);

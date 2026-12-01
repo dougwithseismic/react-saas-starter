@@ -8,6 +8,7 @@ import {
   planSitePatch,
   type StoredPage,
   type TemplatePageRow,
+  templatePoint,
   templateRows,
   withNewSections,
 } from "../../src/modules/pages/template-patch.js";
@@ -91,10 +92,9 @@ const plan = (
   template = rows,
 ) =>
   new Map(
-    planSitePatch({ template, stored, known }).map((action) => [
-      action.slug,
-      action,
-    ]),
+    planSitePatch({ template, stored, known, installed: true }).map(
+      (action) => [action.slug, action],
+    ),
   );
 
 test("every template page is valid, and the fingerprints on record are from the template's history", () => {
@@ -259,6 +259,7 @@ test("the report names each page and what happens to it", () => {
     template: [row("integrations/stripe"), row("partners"), row("pricing")],
     stored: [storedFrom(old), storedFrom(row("pricing"))],
     known: { "integrations/stripe": [pageFingerprint(old)] },
+    installed: true,
   });
   const dry = describeSitePatch(actions, { apply: false });
   assert.match(dry, /dry run/);
@@ -364,6 +365,7 @@ test("a missing page the site renamed, deleted or skipped isn't added back", () 
       template: rows,
       stored: [...stored, storedFrom(row("contact"))],
       known: {},
+      installed: true,
       gone: { redirected: ["partners"], earlier: ["pricing"] },
       skip: ["about", "contact"],
     }).map((action) => [action.slug, action]),
@@ -376,6 +378,61 @@ test("a missing page the site renamed, deleted or skipped isn't added back", () 
   // A page that's there is skipped too, whatever it'd have had.
   assert.equal(reason("contact"), "skipped with --skip");
   assert.equal(actions.get("home")?.kind, "current");
+});
+
+test("a site the template was never installed on gets every page, as it has deleted none", () => {
+  const earlier = templateVersions.earlier as string[];
+  const actions = planSitePatch({
+    template: rows,
+    stored: [],
+    known: templateVersions.versions as Record<string, string[]>,
+    installed: false,
+    gone: { earlier },
+  });
+  assert.equal(actions.length, rows.length);
+  for (const action of actions) assert.equal(action.kind, "add", action.slug);
+  const report = describeSitePatch(actions, {
+    apply: true,
+    installed: false,
+    answers: ["one", "two"],
+  });
+  assert.match(report, new RegExp(`${rows.length} to add`));
+  assert.match(report, /never installed here/);
+  assert.match(report, /2 answers added/);
+  // An installed site's report says nothing of it.
+  assert.doesNotMatch(
+    describeSitePatch(actions, { apply: true }),
+    /never installed/,
+  );
+});
+
+test("on a site the template was never on, a renamed or skipped page still stays out", () => {
+  // A person's own /pricing at a template address, never installed.
+  const own = storedFrom(row("pricing"), { title: "Our prices" });
+  own.published = {
+    title: "Our prices",
+    description: own.description,
+    content: own.content,
+  };
+  const actions = new Map(
+    planSitePatch({
+      template: rows,
+      stored: [own],
+      known: {},
+      installed: false,
+      gone: { redirected: ["partners"], earlier: ["about", "pricing"] },
+      skip: ["contact"],
+    }).map((action) => [action.slug, action]),
+  );
+  const reason = (slug: string) =>
+    (actions.get(slug) as Extract<PatchAction, { kind: "leave" }>).reason;
+  assert.match(reason("partners"), /redirects to another page/);
+  assert.equal(reason("contact"), "skipped with --skip");
+  // An earlier release had it, but the template never came: added.
+  assert.equal(actions.get("about")?.kind, "add");
+  // Their own page is theirs: never replaced, only offered new sections.
+  assert.notEqual(actions.get("pricing")?.kind, "replace");
+  assert.notEqual(actions.get("pricing")?.kind, "add");
 });
 
 test("a page named with --replace is made the template's again, over its edits", () => {
@@ -399,6 +456,7 @@ test("a page named with --replace is made the template's again, over its edits",
       template: [home, pricing, about, row("partners"), row("contact")],
       stored: [edited, busy, unpublished, storedFrom(row("contact"))],
       known: {},
+      installed: true,
       gone: { redirected: ["partners"] },
       replace: ["home", "pricing", "about", "partners", "contact"],
     }).map((action) => [action.slug, action]),
@@ -418,6 +476,135 @@ test("a page named with --replace is made the template's again, over its edits",
   assert.equal(actions.get("contact")?.kind, "current");
   const report = describeSitePatch([...actions.values()], { apply: false });
   assert.match(report, /replace\s+\/: named with --replace/);
+});
+
+test("each template page and fingerprint on record has the point it came in at", () => {
+  const since = templateVersions.since as Record<string, number>;
+  const points = templateVersions.points as Record<
+    string,
+    Record<string, number>
+  >;
+  const versions = templateVersions.versions as Record<string, string[]>;
+  assert.equal(templatePoint, templateVersions.point);
+  assert.ok(templatePoint > 10);
+  for (const [slug, at] of Object.entries(points)) {
+    const firsts = Object.values(at);
+    // A slug came in with its first fingerprint, and nothing after now.
+    assert.equal(since[slug], Math.min(...firsts), slug);
+    for (const [print, point] of Object.entries(at)) {
+      assert.ok(versions[slug]?.includes(print), `${slug} ${print}`);
+      assert.ok(point >= 1 && point <= templatePoint, `${slug} ${print}`);
+    }
+  }
+  // Every page of this template is on record at this point or before.
+  for (const page of rows)
+    assert.ok(
+      (points[page.slug]?.[pageFingerprint(page)] ?? Infinity) <= templatePoint,
+      page.slug,
+    );
+  // Released slugs came in at a released point.
+  for (const slug of templateVersions.earlier)
+    assert.ok((since[slug] ?? 0) <= templatePoint, slug);
+});
+
+test("a site installed from an older release gets the pages later releases added, and keeps the ones it deleted", () => {
+  // Point 1 had home, pricing and features; point 2 added about; point 3
+  // (this release) added contact. The site has point 1's template, and
+  // deleted features.
+  const template = ["home", "pricing", "features", "about", "contact"].map(row);
+  const actions = planSitePatch({
+    template,
+    stored: [storedFrom(row("home")), storedFrom(row("pricing"))],
+    known: {},
+    installed: true,
+    gone: {
+      earlier: ["home", "pricing", "features", "about", "contact"],
+      since: { home: 1, pricing: 1, features: 1, about: 2, contact: 3 },
+      reached: 1,
+    },
+  });
+  const by = new Map(actions.map((action) => [action.slug, action]));
+  assert.deepEqual(by.get("about"), {
+    kind: "add",
+    slug: "about",
+    later: true,
+  });
+  assert.deepEqual(by.get("contact"), {
+    kind: "add",
+    slug: "contact",
+    later: true,
+  });
+  assert.deepEqual(by.get("features"), {
+    kind: "leave",
+    slug: "features",
+    reason: "it's missing, and this site's template had it, so it was deleted",
+  });
+  const report = describeSitePatch(actions, { apply: false, reached: 1 });
+  assert.match(report, /2 to add/);
+  assert.match(
+    report,
+    new RegExp(
+      `up to point 1 of its history \\(this release is point ${templatePoint}\\)`,
+    ),
+  );
+  assert.match(report, /add {6}\/about: new since this site's template/);
+  // Once the site has point 2's template, about was there: deleted.
+  const later = planSitePatch({
+    template,
+    stored: [],
+    known: {},
+    installed: true,
+    gone: {
+      earlier: ["about", "contact"],
+      since: { about: 2, contact: 3 },
+      reached: 2,
+    },
+  });
+  assert.equal(later.find((action) => action.slug === "about")?.kind, "leave");
+  assert.equal(later.find((action) => action.slug === "contact")?.kind, "add");
+});
+
+test("a later page whose address the audit log shows deleted stays out, and with no point nothing earlier comes back", () => {
+  const template = [row("about"), row("contact")];
+  const gone = {
+    earlier: ["about", "contact"],
+    since: { about: 2, contact: 3 },
+  };
+  const deleted = planSitePatch({
+    template,
+    stored: [],
+    known: {},
+    installed: true,
+    gone: { ...gone, reached: 1, deleted: ["contact"] },
+  });
+  assert.equal(deleted[0]?.kind, "add");
+  assert.deepEqual(deleted[1], {
+    kind: "leave",
+    slug: "contact",
+    reason: "it's missing, and the audit log shows its page was deleted",
+  });
+  // Nothing tells which template the site has: as before, deleted.
+  const unknown = planSitePatch({
+    template,
+    stored: [],
+    known: {},
+    installed: true,
+    gone: { ...gone, reached: null },
+  });
+  for (const action of unknown) assert.equal(action.kind, "leave");
+  assert.match(
+    describeSitePatch(unknown, { apply: false, reached: null }),
+    /Nothing here says which release this site's template is from/,
+  );
+  // On a site the template never was on, neither counts.
+  const fresh = planSitePatch({
+    template,
+    stored: [],
+    known: {},
+    installed: false,
+    gone: { ...gone, reached: null, deleted: ["contact"] },
+  });
+  for (const action of fresh) assert.equal(action.kind, "add");
 });
 
 test("every released slug is on record, so a deleted page stays deleted", () => {
