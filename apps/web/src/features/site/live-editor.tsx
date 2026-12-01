@@ -17,6 +17,7 @@ import {
   type Page,
   pageSchema,
   type SiteCourse,
+  type SiteNewsletter,
   type SiteStore,
 } from "@repo/contracts";
 import {
@@ -133,6 +134,7 @@ export default function LiveSite({
             nav={nav}
             store={data.store}
             course={data.course}
+            newsletter={data.newsletter}
             onDone={() => onEditing(false)}
           />
         </EditorMedia>
@@ -181,6 +183,7 @@ function EditSession({
   nav,
   store,
   course,
+  newsletter,
   onDone,
 }: {
   /** The page as visitors see it, kept up while the drafts load. */
@@ -191,6 +194,8 @@ function EditSession({
   store?: SiteStore;
   /** On a course page or lesson (PRD 99), the course. */
   course?: SiteCourse;
+  /** On a newsletter address (PRD 100), the post or the archive. */
+  newsletter?: SiteNewsletter;
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -332,6 +337,7 @@ function EditSession({
                 nav={nav}
                 store={region.part ? undefined : store}
                 course={region.part ? undefined : course}
+                newsletter={region.part ? undefined : newsletter}
                 active={active === region.key}
                 onActivate={setActive}
                 onState={onState}
@@ -434,6 +440,7 @@ function EditableRegion({
   nav,
   store,
   course,
+  newsletter,
   ...rest
 }: {
   region: Region;
@@ -443,6 +450,8 @@ function EditableRegion({
   store?: SiteStore;
   /** On a course page or lesson (PRD 99), the course. */
   course?: SiteCourse;
+  /** On a newsletter address (PRD 100), the post or the archive. */
+  newsletter?: SiteNewsletter;
   active: boolean;
   onActivate: (key: RegionKey) => void;
   onState: (key: RegionKey, state: SaveState) => void;
@@ -452,7 +461,7 @@ function EditableRegion({
   const changes = useRef<Changes | null>(null);
   return (
     <SiteContext.Provider
-      value={{ nav, part: region.part, live: true, store, course }}
+      value={{ nav, part: region.part, live: true, store, course, newsletter }}
     >
       {/* Any edit may mention any term. */}
       <GlossaryTerms terms="all">

@@ -108,6 +108,8 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`, `S3_FORCE_PATH_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, the site runs but uploads are refused ("Media storage isn't set up"), and the server logs a warning. |
 | `S3_PUBLIC_URL` | Optional. The bucket's public address or a CDN in front of it; pages then load WebP sizes and videos from there instead of through the server. Not for a Railway Bucket, which is private. |
+| `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | The newsletter's sender (Resend, the default). The key (`re_...`) sends; the secret (`whsec_...`) is the signing secret of the Resend webhook at `https://<web domain>/api/newsletter/webhooks/resend`, sent for bounces, complaints and deliveries. Unset, the newsletter can't send in production, and Admin → Newsletter → Sending says so. |
+| `NEWSLETTER_PROVIDER`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_CONFIGURATION_SET`, `AWS_SES_SNS_TOPIC_ARN` | Optional. Amazon SES instead of Resend: `NEWSLETTER_PROVIDER=ses`, keys allowed `ses:SendEmail`, a configuration set whose event destination is the SNS topic, and the topic subscribed to `https://<web domain>/api/newsletter/webhooks/ses`. See the [newsletter page](../docs/handbook/41-newsletter.md). |
 
 ## web
 

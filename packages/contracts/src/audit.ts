@@ -252,6 +252,28 @@ export const auditActions = {
   "course.pages_added": "Added the course pages",
   "store.discount_created": "Added a discount code",
   "store.discount_updated": "Switched a discount code on or off",
+  // The newsletter (PRD 100, part A). Every send, schedule, cancel and
+  // suppression change is recorded.
+  "newsletter.post_created": "Started a newsletter post",
+  "newsletter.post_updated": "Edited a newsletter post",
+  "newsletter.post_deleted": "Deleted a newsletter post",
+  "newsletter.post_published": "Published a newsletter post",
+  "newsletter.post_scheduled": "Scheduled a newsletter post",
+  "newsletter.schedule_requested":
+    "An agent asked to schedule a newsletter post",
+  "newsletter.post_unscheduled": "Took a newsletter post off the schedule",
+  "newsletter.post_archived": "Archived a newsletter post",
+  "newsletter.send_started": "Started a newsletter send",
+  "newsletter.send_cancelled": "Cancelled a newsletter send",
+  "newsletter.send_resumed": "Resumed a newsletter send",
+  "newsletter.send_paused": "Paused newsletter sending",
+  "newsletter.test_sent": "Sent a test of a newsletter post",
+  "newsletter.settings_updated": "Changed the newsletter's sending settings",
+  "newsletter.dns_checked": "Checked the newsletter's sending domain",
+  "newsletter.sending_resumed": "Resumed newsletter sending",
+  "newsletter.suppression_added": "Suppressed an address",
+  "newsletter.suppression_removed": "Removed an address's suppression",
+  "newsletter.pages_added": "Added the newsletter's pages",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -302,6 +324,10 @@ export const auditTargetTypes = [
   "course",
   "lesson",
   "discount",
+  // The newsletter (PRD 100).
+  "newsletter_post",
+  "newsletter_send",
+  "suppression",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

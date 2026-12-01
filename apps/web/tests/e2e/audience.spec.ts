@@ -454,7 +454,8 @@ test("an admin reads the audience, filters subscribers and works through enquiri
   await expect(
     page.getByText("“One email when a new version ships.”"),
   ).toBeVisible();
-  await expect(page.getByText("newsletter")).toBeVisible();
+  // The tag, not the admin menu's Newsletter link.
+  await expect(page.getByText("newsletter", { exact: true })).toBeVisible();
 
   // Enquiries: mark one handled and the next one opens.
   await page.getByRole("button", { name: "Close details" }).click();

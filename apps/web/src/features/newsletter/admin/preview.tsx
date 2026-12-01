@@ -1,0 +1,239 @@
+/*
+ * The post editor's preview (PRD 100, part A): the email as subscribers get
+ * it, rendered by the same code the server sends with, with its free copy
+ * when there's a paywall break; and the post as its page shows it. Both
+ * follow the editor as it's typed, a moment behind.
+ */
+import {
+  type EmailCopy,
+  fillEmail,
+  fromAddress,
+  hasPaidPart,
+  type NewsletterSettings,
+  type PostInput,
+  paywallBreakLine,
+  postPath,
+  renderNewsletterEmail,
+  showsOnWeb,
+  subjectOf,
+} from "@repo/contracts";
+import { Alert, Button, Segmented, SegmentedItem } from "@repo/ui";
+import { ExternalLink, LockKeyhole } from "lucide-react";
+import { useMemo } from "react";
+import { siteOrigin } from "../../../lib/ssr";
+import { AnswerMarkdown } from "../../answers/markdown";
+import { useSettled } from "./shared";
+import "../../site/kit/site.css";
+import "../../answers/answers.css";
+
+/** What the preview reads from the editor's draft. */
+export type PreviewDraft = Pick<
+  PostInput,
+  | "title"
+  | "subtitle"
+  | "cover"
+  | "body"
+  | "paidBody"
+  | "access"
+  | "subject"
+  | "preheader"
+  | "slug"
+  | "delivery"
+>;
+
+const blankPixel = /<img src="" [^>]*>/g;
+
+/** The email's HTML, filled in as the test send fills it. */
+function emailHtml(
+  draft: PreviewDraft,
+  authors: string[],
+  copy: EmailCopy,
+  { siteName, postalAddress }: { siteName: string; postalAddress: string },
+) {
+  const origin = siteOrigin();
+  const paid = hasPaidPart(draft);
+  const webPath = showsOnWeb(draft.delivery) ? postPath(draft.slug) : null;
+  const rendered = renderNewsletterEmail(
+    {
+      title: draft.title,
+      subtitle: draft.subtitle,
+      cover: draft.cover?.src.trim() ? draft.cover : null,
+      body: draft.body,
+      paidBody: paid ? draft.paidBody : "",
+      access: paid ? draft.access : null,
+      preheader: draft.preheader,
+      authors,
+    },
+    paid ? copy : "full",
+    {
+      siteName,
+      origin,
+      webUrl: webPath ? `${origin}${webPath}` : null,
+      upgradeUrl: `${origin}${webPath ?? "/pricing"}`,
+      postalAddress,
+    },
+  );
+  const filled = fillEmail(rendered, {
+    link: (index) => rendered.links[index] ?? origin,
+    unsubscribe: `${origin}/email/unsubscribe`,
+    preferences: `${origin}/email/preferences`,
+    pixel: "",
+  });
+  // Links open in a new tab, out of the preview's sandbox.
+  return filled.html
+    .replace(blankPixel, "")
+    .replace("<head>", '<head><base target="_blank">');
+}
+
+/** The email in a sandboxed frame, under the inbox line it arrives with. */
+export function EmailPreview({
+  draft,
+  authors,
+  settings,
+  siteName,
+  copy,
+  onCopyChange,
+}: {
+  draft: PreviewDraft;
+  authors: string[];
+  settings: NewsletterSettings | undefined;
+  siteName: string;
+  copy: EmailCopy;
+  onCopyChange: (copy: EmailCopy) => void;
+}) {
+  const settled = useSettled(draft);
+  const paid = hasPaidPart(settled);
+  const postalAddress = settings?.postalAddress ?? "";
+  const html = useMemo(
+    () =>
+      emailHtml(settled, authors, paid ? copy : "full", {
+        siteName,
+        postalAddress,
+      }),
+    [settled, authors, paid, copy, siteName, postalAddress],
+  );
+  const from = settings?.domain
+    ? fromAddress(settings, siteName)
+    : `${settings?.fromName || siteName} (set your sending domain in Sending)`;
+  const preview =
+    settled.preheader.trim() ||
+    settled.subtitle.trim() ||
+    "The inbox shows the post's first words.";
+  return (
+    <div className="grid gap-3">
+      {paid && (
+        <Segmented
+          type="single"
+          aria-label="Which copy"
+          value={copy}
+          onValueChange={(value) => value && onCopyChange(value as EmailCopy)}
+        >
+          <SegmentedItem value="full">Paid subscribers</SegmentedItem>
+          <SegmentedItem value="free">Free subscribers</SegmentedItem>
+        </Segmented>
+      )}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md bg-(--fr-input) px-3 py-2.5">
+        <dt className="text-muted-foreground">From</dt>
+        <dd className="truncate text-foreground">{from}</dd>
+        <dt className="text-muted-foreground">Subject</dt>
+        <dd className="truncate font-[550] text-foreground">
+          {subjectOf(settled) || "Untitled"}
+        </dd>
+        <dt className="text-muted-foreground">Preview</dt>
+        <dd className="truncate text-foreground">{preview}</dd>
+      </dl>
+      <iframe
+        title={
+          paid && copy === "free"
+            ? "The email free subscribers get"
+            : "The email subscribers get"
+        }
+        srcDoc={html}
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
+        className="h-[640px] w-full rounded-md border border-(--fr-card-border) bg-white"
+      />
+      <p className="text-muted-foreground leading-[1.5]">
+        {paid && copy === "free"
+          ? "Free subscribers get everything above the break, then the call to upgrade. The words below it aren't in their email."
+          : "Links are swapped for tracked ones when it sends. Unsubscribe and Manage go to each subscriber's own page."}
+      </p>
+    </div>
+  );
+}
+
+/** The post as its page shows it, from the draft. */
+export function WebPreview({
+  draft,
+  authors,
+  published,
+}: {
+  draft: PreviewDraft;
+  authors: string[];
+  /** The saved post is live on the site. */
+  published: boolean;
+}) {
+  const settled = useSettled(draft);
+  const paid = hasPaidPart(settled);
+  const cover = settled.cover?.src.trim() ? settled.cover : null;
+  if (!showsOnWeb(settled.delivery))
+    return (
+      <Alert tone="neutral" title="This post goes by email only">
+        It has no page on the site and isn't in the archive. Change “Goes to” in
+        Settings to put it on the web too.
+      </Alert>
+    );
+  return (
+    <div className="grid gap-3">
+      {published && (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="justify-self-start"
+          asChild
+        >
+          <a href={postPath(settled.slug)} target="_blank" rel="noreferrer">
+            <ExternalLink />
+            Open the saved post on the site
+          </a>
+        </Button>
+      )}
+      <article className="rich-text-read site max-h-[720px] overflow-y-auto rounded-md border border-(--fr-card-border) bg-background px-5 py-5">
+        {cover && (
+          <img
+            src={cover.src}
+            alt={cover.alt}
+            className="mb-4 aspect-[2/1] w-full rounded-md object-cover"
+          />
+        )}
+        <h1 className="font-[650] text-[22px] text-foreground leading-tight">
+          {settled.title || "Untitled"}
+        </h1>
+        {settled.subtitle && (
+          <p className="mt-1.5 text-[15px] text-muted-foreground">
+            {settled.subtitle}
+          </p>
+        )}
+        {authors.length > 0 && (
+          <p className="mt-2 text-muted-foreground">By {authors.join(", ")}</p>
+        )}
+        <div className="mt-4">
+          <AnswerMarkdown body={settled.body} />
+        </div>
+        {paid && (
+          <>
+            <p className="my-5 flex items-center gap-2 text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+              <LockKeyhole className="size-3.5" aria-hidden />
+              {paywallBreakLine}
+            </p>
+            <AnswerMarkdown body={settled.paidBody} />
+          </>
+        )}
+      </article>
+      <p className="text-muted-foreground leading-[1.5]">
+        The page uses your newsletter post page's design; this shows its words.
+        {paid &&
+          " Readers without access see the paywall where the line is, and nothing below it."}
+      </p>
+    </div>
+  );
+}

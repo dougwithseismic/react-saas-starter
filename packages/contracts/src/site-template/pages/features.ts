@@ -77,6 +77,15 @@ const extras: Record<string, { icons: string[]; points: [string, string][] }> =
         ["sparkles", "A template that keeps your edits"],
       ],
     },
+    "features/newsletter": {
+      icons: ["globe", "send", "lock", "users", "chart"],
+      points: [
+        ["shield", "Held until your domain passes"],
+        ["mail", "Unsubscribe in one click"],
+        ["chart", "Numbers you can trust"],
+        ["bot", "Drafts from your agent"],
+      ],
+    },
   };
 const stepIcons = ["code", "terminal", "zap", "rocket"];
 
@@ -330,6 +339,38 @@ const details: Detail[] = [
         "Open a page in the editor",
         "Double-click text to change it",
         "Publish to update the live page",
+      ],
+    },
+  },
+  {
+    slug: "features/newsletter",
+    title: "Newsletter",
+    description:
+      "Posts published to your site and emailed to subscribers from your own domain, with paid posts, one-click unsubscribe and honest results.",
+    lead: "Write a post in the admin panel and publish it once: it goes up in your newsletter archive and out by email to your confirmed subscribers, from your own domain. Members read paid posts in full, and everyone else sees the start and a way to subscribe.",
+    included: {
+      paragraphs: [
+        "Nothing is sent until your sending domain's SPF, DKIM and DMARC records pass, and the admin panel says which record is missing and what to add. New domains warm up with a daily cap that rises over their first two weeks.",
+        "Every email carries a one-click unsubscribe and a link to manage preferences. Bounces and spam complaints from the provider suppress the address, and a run of complaints pauses sending until you look.",
+      ],
+      checks: [
+        "An archive, post pages and an RSS feed",
+        "Resend or Amazon SES, behind one adapter",
+        "Paid posts with a paywall break",
+        "Segments for free or paying readers",
+        "A pre-send check and a test send",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "Opens and clicks are counted per post, with opens from Apple Mail's privacy proxy and link scanners shown apart, so a number never looks better than it is.",
+        "Agents can draft and update posts and read results through the MCP tools, and a scheduled send waits for an admin to confirm it.",
+      ],
+      steps: [
+        "Set your sending domain and postal address",
+        "Add the DNS records it lists, then check them",
+        "Write a post and send a test to yourself",
+        "Publish it to the site and your subscribers",
       ],
     },
   },

@@ -13,6 +13,7 @@ import {
 } from "@repo/contracts";
 import type { ReactElement } from "react";
 import { SplitTest } from "../experiments/split-test";
+import { newsletterBlockNames } from "../newsletter/blocks";
 import { templateProps } from "../site/registry";
 import { storeBlockNames } from "../store/blocks";
 import { countdownSpec } from "./countdown-block";
@@ -235,11 +236,15 @@ export const insertGroups: [string, string[]][] = [
   [
     "Sections",
     siteInsertables.filter(
-      (name) => !(storeBlockNames as readonly string[]).includes(name),
+      (name) =>
+        !(storeBlockNames as readonly string[]).includes(name) &&
+        !(newsletterBlockNames as readonly string[]).includes(name),
     ),
   ],
   // The store's catalogue (PRD 93)
   ["Store", [...storeBlockNames]],
+  // The newsletter's post, archive and signup (PRD 100)
+  ["Newsletter", [...newsletterBlockNames]],
   ["Testing", ["SplitTest"]],
   ["Members", ["Locked", "PaywallWhy", "PaywallPlans", "PaywallSignIn"]],
 ];

@@ -41,6 +41,14 @@ Published pages are served as finished HTML with their head tags and structured 
 in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
 title and description set its `<title>`, meta description and share card.
 
+**The newsletter's pages (PRD 100).** `/newsletter` and `/newsletter/<slug>` are system
+pages, like the store's: Newsletter archive (`newsletter/archive`) and Newsletter post
+(`newsletter/post`), designed once in the editor with the newsletter's blocks (the post's
+header, body with its paywall break, and the archive's list with topic filters, search and
+signup). Admin → Newsletter adds them from the template, the pages list badges them System, and
+they can't be deleted. The paid part of a post is sealed on the server like a Locked block. See
+[Newsletter](newsletter).
+
 ## How it works
 
 **Storage.** One `pages` table (`packages/db/src/schema/pages.ts`, migration

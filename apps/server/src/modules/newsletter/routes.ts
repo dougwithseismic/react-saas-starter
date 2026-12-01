@@ -1,0 +1,912 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  adminPostListSchema,
+  adminPostSchema,
+  archiveQuerySchema,
+  archiveSchema,
+  audienceCountSchema,
+  dnsCheckSchema,
+  newsletterAddress,
+  newsletterPageSlugList,
+  newsletterPageSlugs,
+  newsletterPreferencesInputSchema,
+  newsletterPreferencesSchema,
+  newsletterSettingsSchema,
+  okSchema,
+  opensAdmin,
+  type PostAccess,
+  postCreateSchema,
+  postListQuerySchema,
+  postPath,
+  postResultsSchema,
+  postUpdateSchema,
+  presendCheckSchema,
+  publishInputSchema,
+  type SiteNewsletter,
+  type SitePaywall,
+  segmentSchema,
+  sendingOverviewSchema,
+  suppressionInputSchema,
+  suppressionListSchema,
+  testSendResultSchema,
+} from "@repo/contracts";
+import type { Context } from "hono";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import type { Environment } from "../../config/env.js";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { rateLimit } from "../../middleware/rate-limit.js";
+import type { Audience } from "../audience/service.js";
+import type { Auth } from "../auth/auth.js";
+import type { Pages } from "../pages/service.js";
+import type { Newsletter } from "./index.js";
+import {
+  resendEvents,
+  type SnsMessage,
+  sesEvents,
+  snsVerifier,
+  verifySvix,
+} from "./webhooks.js";
+
+const tags = ["Newsletter"];
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const postParams = z.object({ postId: z.string().min(1).max(200) });
+const blocked = errorResponse(
+  "The post can't go out yet, or sending is blocked: the message says what to fix",
+);
+
+async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
+  const session = await requestSession(c, auth);
+  return opensAdmin(session?.user.role);
+}
+
+/**
+ * The pages API's hook (PRD 100): what a newsletter address shows, or null
+ * when the address isn't one. The archive at /newsletter, or a post with
+ * the part below its break only for a reader who passes its lock (`lock`
+ * asks the paywalls). An admin sees a draft, marked as a preview and kept
+ * by no one.
+ */
+export function newsletterPages(
+  newsletter: Pick<Newsletter["posts"], "page" | "archiveOf">,
+  auth: Auth,
+  lock: (
+    c: Context<AppEnv>,
+    access: PostAccess,
+  ) => Promise<{
+    open: boolean;
+    signedIn: boolean;
+    paywall: SitePaywall | null;
+  }>,
+) {
+  return async (
+    path: string,
+    c: Context<AppEnv>,
+  ): Promise<{
+    slug: string;
+    path: string;
+    private: boolean;
+    newsletter: SiteNewsletter;
+    paywalled?: boolean;
+    signedIn?: boolean;
+    paywalls?: SitePaywall[];
+  } | null> => {
+    const at = newsletterAddress(path);
+    if (!at) return null;
+    if (at.kind === "archive")
+      return {
+        slug: newsletterPageSlugs.archive,
+        path: "/newsletter",
+        private: false,
+        newsletter: {
+          kind: "archive",
+          archive: await newsletter.archiveOf({ offset: 0 }),
+        },
+      };
+    const admin = c.req.header("cookie") ? await seesDrafts(c, auth) : false;
+    const shown = await newsletter.page(at.slug, {
+      admin,
+      lock: (access) => lock(c, access),
+    });
+    return {
+      slug: shown.slug,
+      path: postPath(at.slug),
+      private: shown.preview,
+      newsletter: shown.newsletter,
+      ...(shown.paywalled ? { paywalled: true } : {}),
+      ...(shown.signedIn !== undefined ? { signedIn: shown.signedIn } : {}),
+      ...(shown.paywalls ? { paywalls: shown.paywalls } : {}),
+    };
+  };
+}
+
+/**
+ * The server renderer's hook: an admin opening a post visitors can't see
+ * yet gets the shell, which loads the draft with their cookies.
+ */
+export function newsletterOpens(
+  newsletter: Pick<Newsletter["posts"], "hidden">,
+  auth: Auth,
+) {
+  return async (path: string, c: Context<AppEnv>) => {
+    const at = newsletterAddress(path);
+    if (at?.kind !== "post" || !c.req.header("cookie")) return false;
+    if (!(await newsletter.hidden(at.slug))) return false;
+    return seesDrafts(c, auth);
+  };
+}
+
+/** Admin → Newsletter, the archive's Load more, preferences and the provider's webhooks. */
+export function newsletterRoutes(
+  auth: Auth,
+  { posts, sending }: Newsletter,
+  {
+    pages,
+    audience,
+    env,
+    verifySns,
+  }: {
+    pages: Pick<Pages, "installTemplate">;
+    audience: Pick<Audience, "byUnsubscribeToken">;
+    env: Pick<Environment, "RESEND_WEBHOOK_SECRET" | "AWS_SES_SNS_TOPIC_ARN">;
+    /** SNS's signature check; tests pass one with their own certificate. */
+    verifySns?: (message: SnsMessage) => Promise<boolean>;
+  },
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/admin/newsletter", requireAdmin(auth));
+  app.use("/admin/newsletter/*", requireAdmin(auth));
+  // A test send emails real inboxes: a handful an hour.
+  app.use(
+    "/admin/newsletter/posts/:postId/test",
+    rateLimit({ limit: 10, windowMs: 60 * 60 * 1000 }),
+  );
+  app.use(
+    "/newsletter/preferences",
+    rateLimit({ limit: 30, windowMs: 10 * 60 * 1000 }),
+  );
+  const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
+    c.get("session").user.id;
+  const sns =
+    verifySns ??
+    (env.AWS_SES_SNS_TOPIC_ARN ? snsVerifier(env.AWS_SES_SNS_TOPIC_ARN) : null);
+  const subscriberOf = async (token: string) => {
+    const found = await audience.byUnsubscribeToken(token);
+    if (!found)
+      throw new HTTPException(404, {
+        message: "This link isn't valid. Use the newest email's link.",
+      });
+    return found;
+  };
+
+  // The provider's webhooks: signed raw bodies, not browser requests.
+  app.post("/newsletter/webhooks/resend", async (c) => {
+    const secret = env.RESEND_WEBHOOK_SECRET;
+    if (!secret)
+      throw new HTTPException(404, {
+        message: "Resend's webhook isn't set up",
+      });
+    const body = await c.req.text();
+    const genuine = verifySvix(
+      secret,
+      {
+        id: c.req.header("svix-id"),
+        timestamp: c.req.header("svix-timestamp"),
+        signature: c.req.header("svix-signature"),
+      },
+      body,
+    );
+    if (!genuine)
+      throw new HTTPException(401, { message: "The signature doesn't match" });
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      throw new HTTPException(400, { message: "The body isn't JSON" });
+    }
+    const applied = await sending.applyEvents(resendEvents(payload));
+    return c.json({ received: true, applied }, 200);
+  });
+  app.post("/newsletter/webhooks/ses", async (c) => {
+    if (!sns)
+      throw new HTTPException(404, { message: "SES's webhook isn't set up" });
+    let message: SnsMessage;
+    try {
+      message = JSON.parse(await c.req.text()) as SnsMessage;
+    } catch {
+      throw new HTTPException(400, { message: "The body isn't JSON" });
+    }
+    if (!(await sns(message)))
+      throw new HTTPException(401, { message: "The signature doesn't match" });
+    if (message.Type === "SubscriptionConfirmation" && message.SubscribeURL) {
+      // Only AWS's own address, from a message signed for our topic.
+      const url = new URL(message.SubscribeURL);
+      if (
+        url.protocol === "https:" &&
+        /^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$/.test(url.hostname)
+      )
+        await fetch(url, { signal: AbortSignal.timeout(5000) }).catch(
+          () => null,
+        );
+      return c.json({ received: true, applied: 0 }, 200);
+    }
+    if (message.Type !== "Notification")
+      return c.json({ received: true, applied: 0 }, 200);
+    const applied = await sending.applyEvents(sesEvents(message.Message));
+    return c.json({ received: true, applied }, 200);
+  });
+
+  return (
+    app
+      // --- Public ------------------------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/newsletter/archive",
+          tags,
+          request: { query: archiveQuerySchema },
+          responses: {
+            200: {
+              description:
+                "Published posts on the web, newest first, by search and topic, for the archive's Load more. Public.",
+              content: json(archiveSchema),
+            },
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "public, max-age=60");
+          return c.json(await posts.archiveOf(c.req.valid("query")), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/newsletter/preferences",
+          tags,
+          request: {
+            query: z.object({ token: z.string().trim().min(16).max(200) }),
+          },
+          responses: {
+            200: {
+              description:
+                "What a subscriber gets, from the token in an email's “Manage what you get” link. No sign-in: the link proves the address.",
+              content: json(newsletterPreferencesSchema),
+            },
+            404: errorResponse("The link isn't valid"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const found = await subscriberOf(c.req.valid("query").token);
+          const preferences = await posts.preferences(found.id);
+          if (!preferences)
+            throw new HTTPException(404, { message: "This link isn't valid." });
+          return c.json(preferences, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/newsletter/preferences",
+          tags,
+          request: {
+            body: {
+              required: true,
+              content: json(newsletterPreferencesInputSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "Saves the topics a subscriber wants (null: every topic), from their email's link.",
+              content: json(newsletterPreferencesSchema),
+            },
+            404: errorResponse("The link isn't valid"),
+          },
+        }),
+        async (c) => {
+          const input = c.req.valid("json");
+          const found = await subscriberOf(input.token);
+          await posts.savePreferences(found.id, input.topics);
+          const preferences = await posts.preferences(found.id);
+          if (!preferences)
+            throw new HTTPException(404, { message: "This link isn't valid." });
+          return c.json(preferences, 200);
+        },
+      )
+      // --- Admin: posts ------------------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/posts",
+          tags,
+          security: signedIn,
+          request: { query: postListQuerySchema },
+          responses: {
+            200: {
+              description:
+                "Posts, last edited first, by status or title, with each status's count, their sends and clicks, and the audience's size",
+              content: json(adminPostListSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json(await posts.list(c.req.valid("query")), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(postCreateSchema) },
+          },
+          responses: {
+            201: {
+              description: "A new draft post with its title and address",
+              content: json(adminPostSchema),
+            },
+            409: errorResponse("Another post uses that address"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await posts.create(actor(c), c.req.valid("json")), 201),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/posts/{postId}",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description: "A post, its settings and its send",
+              content: json(adminPostSchema),
+            },
+            404: errorResponse("No such post"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json(await posts.post(c.req.valid("param").postId), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/newsletter/posts/{postId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: { required: true, content: json(postUpdateSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Saved. A save from an older copy (`baseUpdatedAt`) is refused with CONFLICT; a published post keeps its address.",
+              content: json(adminPostSchema),
+            },
+            400: errorResponse("A field isn't valid"),
+            404: errorResponse("No such post"),
+            409: errorResponse(
+              "Someone else saved it, or the address is taken",
+            ),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await posts.update(
+              actor(c),
+              c.req.valid("param").postId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/newsletter/posts/{postId}",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: { description: "Deleted", content: json(okSchema) },
+            400: errorResponse("It was emailed, so it stays for its results"),
+            404: errorResponse("No such post"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const removed = await posts.remove(c.req.valid("param").postId);
+          c.set("auditDetails", { title: removed.title });
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts/{postId}/publish",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "Published now. On its first publish, a post that goes by email starts its send to every confirmed subscriber in its segment, once each. Refused while sending is blocked (the records, the provider, the postal address), with what to fix.",
+              content: json(adminPostSchema),
+            },
+            400: blocked,
+            404: errorResponse("No such post"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { post, send } = await posts.publish(
+            actor(c),
+            c.req.valid("param").postId,
+          );
+          if (send) {
+            const session = c.get("session");
+            await sending.sendStarted(send, await posts.row(post.id), {
+              actorId: session.user.id,
+              actorEmail: session.user.email,
+            });
+          }
+          c.set("auditDetails", { sendId: send?.id ?? null });
+          return c.json(post, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts/{postId}/schedule",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: {
+              required: true,
+              content: json(publishInputSchema.required()),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "Scheduled to publish (and send) at a time in the future; a time less than a minute away is refused. This is how an admin confirms an agent's request.",
+              content: json(adminPostSchema),
+            },
+            400: blocked,
+            404: errorResponse("No such post"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { at } = c.req.valid("json");
+          const { post } = await posts.publish(
+            actor(c),
+            c.req.valid("param").postId,
+            at,
+          );
+          c.set("auditDetails", { at });
+          return c.json(post, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts/{postId}/unschedule",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "Back to a draft: a scheduled post, or an agent's schedule request",
+              content: json(adminPostSchema),
+            },
+            400: errorResponse("It isn't scheduled"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await posts.unschedule(actor(c), c.req.valid("param").postId),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts/{postId}/archive",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description: "Off the site and the archive; its results stay",
+              content: json(adminPostSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await posts.archive(actor(c), c.req.valid("param").postId),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts/{postId}/send/cancel",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "Stops the post's send: emails not yet sent are skipped. It can't be sent again.",
+              content: json(adminPostSchema),
+            },
+            400: errorResponse("There's no send to cancel"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const send = await sending.cancelSend(c.req.valid("param").postId);
+          c.set("auditDetails", { sendId: send.id });
+          return c.json(await posts.post(c.req.valid("param").postId), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts/{postId}/send/resume",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description: "Resumes a paused send, once nothing blocks it",
+              content: json(adminPostSchema),
+            },
+            400: blocked,
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const send = await sending.resumeSend(c.req.valid("param").postId);
+          c.set("auditDetails", { sendId: send.id });
+          return c.json(await posts.post(c.req.valid("param").postId), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/posts/{postId}/audience",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            query: z.object({ segment: z.string().max(2000).optional() }),
+          },
+          responses: {
+            200: {
+              description:
+                "The exact recipients the send would have now: confirmed subscribers in the segment, less suppressed addresses, split into free and paid by the post's lock. `segment` (JSON) counts another segment.",
+              content: json(audienceCountSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const raw = c.req.valid("query").segment;
+          let segment: z.infer<typeof segmentSchema> | undefined;
+          if (raw) {
+            try {
+              segment = segmentSchema.parse(JSON.parse(raw));
+            } catch {
+              throw new HTTPException(400, {
+                message: "The segment isn't valid",
+              });
+            }
+          }
+          return c.json(
+            await posts.audience(c.req.valid("param").postId, segment),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/posts/{postId}/check",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "The pre-send check: alt text, links to this site that go nowhere, the size against Gmail's clipping, images against words, spam phrasing, the subject and the postal address",
+              content: json(presendCheckSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await sending.presend(c.req.valid("param").postId), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/posts/{postId}/test",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "Sends the post to you and the test list (the free copy too, when it has a paywall break). Allowed before the domain's records pass.",
+              content: json(testSendResultSchema),
+            },
+            400: blocked,
+            429: errorResponse("Too many test sends; try again later"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const result = await sending.testSend(
+            c.req.valid("param").postId,
+            c.get("session").user.email,
+          );
+          c.set("auditDetails", { sentTo: result.sentTo });
+          return c.json(result, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/posts/{postId}/results",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "What the send did: delivered, bounces, complaints, unsubscribes, opens (including Apple Mail privacy opens, with machine opens counted apart), clicks per link with scanners left out, and new subscribers it brought",
+              content: json(postResultsSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await sending.results(c.req.valid("param").postId), 200),
+      )
+      // --- Admin: sending ----------------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/sending",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "The provider, the sending settings, the domain's last record check and whether sending is blocked, the warm-up, health over 30 days and suppressions",
+              content: json(sendingOverviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json(await sending.overview(), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/newsletter/settings",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(newsletterSettingsSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Saved: who it's from, the sending domain (its records are checked again when it changes), the postal address, the test list and the warm-up",
+              content: json(sendingOverviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          await sending.saveSettings(actor(c), c.req.valid("json"));
+          return c.json(await sending.overview(), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/dns-check",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Looks up the sending domain's SPF, DKIM, DMARC and return path now, and keeps the result",
+              content: json(dnsCheckSchema.nullable()),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const check = await sending.checkDns();
+          c.set("auditDetails", { passes: check?.passes ?? false });
+          return c.json(check, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/resume",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description: "Resumes sending after a pause for complaints",
+              content: json(sendingOverviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          await sending.resumeSending();
+          return c.json(await sending.overview(), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/suppressions",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              page: z.coerce.number().int().min(1).max(10_000).default(1),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "Addresses never mailed: hard bounces, complaints, repeated soft bounces and admins' own",
+              content: json(suppressionListSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await sending.suppressions(c.req.valid("query").page), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/suppressions",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(suppressionInputSchema) },
+          },
+          responses: {
+            200: { description: "Suppressed", content: json(okSchema) },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { email, detail } = c.req.valid("json");
+          await sending.addSuppression(actor(c), email, detail);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/newsletter/suppressions/{email}",
+          tags,
+          security: signedIn,
+          request: { params: z.object({ email: z.string().min(3).max(320) }) },
+          responses: {
+            200: {
+              description: "No longer suppressed",
+              content: json(okSchema),
+            },
+            400: errorResponse("Bounces and complaints stay suppressed"),
+            404: errorResponse("That address isn't suppressed"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          await sending.removeSuppression(c.req.valid("param").email);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/pages",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Adds the Newsletter post and archive pages the site doesn't have, published, from the site template. Ones already there are left alone.",
+              content: json(z.object({ added: z.array(z.string()) })),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { created: added } = await pages.installTemplate(actor(c), {
+            only: newsletterPageSlugList,
+          });
+          c.set("auditDetails", { added });
+          return c.json({ added }, 200);
+        },
+      )
+  );
+}
+
+const pixel = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  "base64",
+);
+
+/**
+ * The branded redirect and the open pixel, on the site's own address
+ * (outside /api): /l/<token> counts a click and goes on to the link, tagged
+ * to the post; /l/o/<token>.gif counts an open.
+ */
+export function newsletterTrackingRoutes(sending: Newsletter["sending"]) {
+  const visitor = (c: Context<AppEnv>) => ({
+    agent: c.req.header("user-agent"),
+    ip: c.req.header(CLIENT_IP_HEADER),
+  });
+  return new Hono<AppEnv>()
+    .get("/l/o/:token", async (c) => {
+      await sending
+        .open(c.req.param("token"), visitor(c))
+        .catch(() => undefined);
+      return c.body(pixel, 200, {
+        "Content-Type": "image/gif",
+        "Cache-Control": "no-store, max-age=0",
+      });
+    })
+    .get("/l/:token", async (c) => {
+      const url = await sending.click(c.req.param("token"), visitor(c));
+      if (!url)
+        return c.text("This link isn't valid.", 404, {
+          "Cache-Control": "no-store",
+        });
+      c.header("Cache-Control", "no-store");
+      c.header("Referrer-Policy", "no-referrer-when-downgrade");
+      c.header("X-Robots-Tag", "noindex");
+      return c.redirect(url, 302);
+    });
+}

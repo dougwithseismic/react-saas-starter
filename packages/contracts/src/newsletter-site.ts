@@ -1,0 +1,215 @@
+import { z } from "zod";
+import { isMarkdownImageSrc } from "./markdown.js";
+import { accessRuleSchema } from "./paywalls.js";
+
+/*
+ * The newsletter's public side (PRD 100): its addresses, its two system
+ * pages and what they show. Kept free of answers.ts and pages.ts (which
+ * imports this file), so the two don't import each other.
+ */
+
+/** An author as a card shows them (the answers library's `/authors`). */
+const authorRefSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  role: z.string(),
+  photoUrl: z.string(),
+});
+const topicRefSchema = z.object({ slug: z.string(), name: z.string() });
+
+/* Addresses ------------------------------------------------------------- */
+
+export const newsletterPath = "/newsletter";
+export const newsletterFeedPath = "/newsletter/rss.xml";
+export const postPath = (slug: string) => `${newsletterPath}/${slug}`;
+
+/**
+ * The two system pages (designed in the editor like the store's): how
+ * every post looks, and the archive. Neither has an address of its own.
+ */
+export const newsletterPageSlugs = {
+  post: "newsletter/post",
+  archive: "newsletter/archive",
+} as const;
+export const newsletterPageSlugList = Object.values(newsletterPageSlugs);
+export function isNewsletterPageSlug(slug: string) {
+  return (newsletterPageSlugList as readonly string[]).includes(slug);
+}
+
+/** What a newsletter address shows, or null when it isn't one. */
+export function newsletterAddress(
+  path: string,
+): { kind: "archive" } | { kind: "post"; slug: string } | null {
+  const clean = path.replace(/\/+$/, "") || "/";
+  if (clean === newsletterPath) return { kind: "archive" };
+  const match = /^\/newsletter\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(clean);
+  return match?.[1] ? { kind: "post", slug: match[1] } : null;
+}
+
+export const postCoverSchema = z.strictObject({
+  src: z
+    .string()
+    .trim()
+    .min(1, "Choose an image")
+    .max(1000)
+    .refine(
+      isMarkdownImageSrc,
+      "Use an image from the library or an https address",
+    ),
+  alt: z.string().trim().max(300),
+});
+export type PostCover = z.infer<typeof postCoverSchema>;
+
+/* Public ---------------------------------------------------------------- */
+
+export const postCardSchema = z.object({
+  slug: z.string(),
+  title: z.string(),
+  subtitle: z.string(),
+  cover: postCoverSchema.nullable(),
+  authors: z.array(authorRefSchema),
+  topics: z.array(topicRefSchema),
+  publishedAt: z.string(),
+  /** It has a part only paid subscribers read. */
+  paid: z.boolean(),
+  readingMinutes: z.number().int(),
+});
+export type PostCard = z.infer<typeof postCardSchema>;
+
+export const archiveQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  topic: z.string().trim().max(100).optional(),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+export type ArchiveQuery = z.infer<typeof archiveQuerySchema>;
+
+export const archiveSchema = z.object({
+  posts: z.array(postCardSchema),
+  /** Topics with published posts, and how many each has. */
+  topics: z.array(topicRefSchema.extend({ count: z.number().int() })),
+  /** Posts matching, for Load more. */
+  matching: z.number().int(),
+});
+export type Archive = z.infer<typeof archiveSchema>;
+
+/**
+ * A post as a reader may see it. `paidBody` is null when there's no break
+ * or when the reader doesn't pass its lock: then `sealed` says what opens
+ * it, and the server never sent the words.
+ */
+export const publicPostSchema = postCardSchema.extend({
+  body: z.string(),
+  paidBody: z.string().nullable(),
+  sealed: z
+    .object({
+      rule: accessRuleSchema,
+      /** The paywall's id; empty for the fallback. */
+      paywall: z.string(),
+    })
+    .nullable(),
+  updatedAt: z.string(),
+  seoTitle: z.string(),
+  seoDescription: z.string(),
+});
+export type PublicPost = z.infer<typeof publicPostSchema>;
+
+/** What a newsletter system page shows, beside its page. */
+export const siteNewsletterSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("archive"), archive: archiveSchema }),
+  z.object({
+    kind: z.literal("post"),
+    post: publicPostSchema,
+    /** A draft or scheduled post an admin is looking at. */
+    preview: z.boolean(),
+  }),
+]);
+export type SiteNewsletter = z.infer<typeof siteNewsletterSchema>;
+
+/* Head and structured data ---------------------------------------------- */
+
+export function newsletterHead(site: SiteNewsletter) {
+  if (site.kind === "archive")
+    return {
+      title: "Newsletter",
+      description: "Every issue of the newsletter, newest first.",
+      image: undefined,
+    };
+  const { post } = site;
+  return {
+    title: post.seoTitle || post.title,
+    description: post.seoDescription || post.subtitle || post.title,
+    image: post.cover?.src || undefined,
+  };
+}
+
+const absolute = (origin: string, path: string) =>
+  /^https?:\/\//.test(path) ? path : `${origin.replace(/\/$/, "")}${path}`;
+
+/**
+ * An `Article` for a post (with its paid part marked as not free, Google's
+ * way for paywalled content), or a `Blog` listing the newest posts for the
+ * archive.
+ */
+export function newsletterStructuredData({
+  origin,
+  siteName,
+  site,
+}: {
+  origin: string;
+  siteName: string;
+  site: SiteNewsletter;
+}): Record<string, unknown>[] {
+  const publisher = {
+    "@type": "Organization",
+    name: siteName,
+    url: absolute(origin, "/"),
+  };
+  if (site.kind === "archive")
+    return [
+      {
+        "@context": "https://schema.org",
+        "@type": "Blog",
+        name: `${siteName} newsletter`,
+        url: absolute(origin, newsletterPath),
+        publisher,
+        blogPost: site.archive.posts.map((post) => ({
+          "@type": "BlogPosting",
+          headline: post.title,
+          url: absolute(origin, postPath(post.slug)),
+          datePublished: post.publishedAt,
+        })),
+      },
+    ];
+  const { post } = site;
+  const paid = post.paidBody !== null || post.sealed !== null;
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: post.title,
+      description: post.seoDescription || post.subtitle || undefined,
+      image: post.cover ? [absolute(origin, post.cover.src)] : undefined,
+      datePublished: post.publishedAt,
+      dateModified: post.updatedAt,
+      author: post.authors.length
+        ? post.authors.map((author) => ({
+            "@type": "Person",
+            name: author.name,
+            url: absolute(origin, `/authors/${author.slug}`),
+          }))
+        : publisher,
+      publisher,
+      mainEntityOfPage: absolute(origin, postPath(post.slug)),
+      ...(paid
+        ? {
+            isAccessibleForFree: false,
+            hasPart: {
+              "@type": "WebPageElement",
+              isAccessibleForFree: false,
+              cssSelector: ".nl-paid",
+            },
+          }
+        : {}),
+    },
+  ];
+}

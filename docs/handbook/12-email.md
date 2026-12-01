@@ -17,6 +17,12 @@ never added to a marketing audience.
 Email is optional. Without the Loops settings the app runs, but those emails can't be sent,
 and the sign-in page leaves out magic links.
 
+The [Newsletter](newsletter) (PRD 100) doesn't go through Loops. Its broadcasts have their own
+sender, Resend or Amazon SES behind an adapter in `apps/server/src/modules/newsletter/`, from
+a `news.` subdomain, so a broadcast's bounces and complaints never touch the reputation of
+sign-in and receipt mail. It sets `List-Unsubscribe` and `List-Unsubscribe-Post` to the
+audience's one-click endpoint, which Loops' transactional API can't.
+
 ## How it works
 
 `createEmailSender(env, transport = fetch)` in `apps/server/src/modules/auth/email.ts` returns
@@ -168,6 +174,8 @@ logs instead of sending while the id or `LOOPS_API_KEY` is unset. See
   `token`, `password` and `secret` fields, but the URL is just a string.
 - Never put provider responses in errors shown to users.
 - Keep `addToAudience: false`. Transactional mail must not enrol people in marketing.
+- Keep broadcasts off this sender. Marketing mail goes through the newsletter's, which carries
+  one-click unsubscribe and suppresses bounces and complaints.
 - Don't send mail from the browser. Only the server holds `LOOPS_API_KEY`.
 
 ## Check it

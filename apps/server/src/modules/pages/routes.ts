@@ -19,7 +19,9 @@ import {
   pageUnlockSchema,
   pageUpdateSchema,
   type SiteCourse,
+  type SiteNewsletter,
   type SitePage,
+  type SitePaywall,
   type SiteStore,
   sitePageSchema,
   templateInstallSchema,
@@ -87,6 +89,7 @@ export function pageRoutes(
     siteGate,
     store,
     course,
+    newsletter,
     viewer,
     terms,
   }: {
@@ -127,6 +130,21 @@ export function pageRoutes(
       course: SiteCourse;
       path: string;
       private: boolean;
+    } | null>;
+    // The newsletter's archive or a post's address (PRD 100): its system
+    // page and what it shows, with the post's paywall break sealed for
+    // this visitor. Null for any other address.
+    newsletter?: (
+      path: string,
+      c: Context<AppEnv>,
+    ) => Promise<{
+      slug: string;
+      newsletter: SiteNewsletter;
+      path: string;
+      private: boolean;
+      paywalled?: boolean;
+      signedIn?: boolean;
+      paywalls?: SitePaywall[];
     } | null>;
     // Who's looking, for members-only content (PRD 94). Without it, every
     // visitor is seen as signed out.
@@ -205,7 +223,12 @@ export function pageRoutes(
           const learn = shop
             ? null
             : ((await course?.(path, c, address?.slug ?? null)) ?? null);
-          const system = shop ?? (address ? null : learn);
+          // The newsletter's archive or a post (PRD 100), the same way.
+          const letter =
+            address || shop || learn
+              ? null
+              : ((await newsletter?.(path, c)) ?? null);
+          const system = shop ?? (address ? null : learn) ?? letter;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
           const at = system ? { slug: system.slug, language: null } : address;
@@ -216,7 +239,10 @@ export function pageRoutes(
           // A protected page's answer differs by visitor, so it's never
           // kept: not by the browser, not by anything between.
           let gated =
-            view.kind !== "live" || !!shop?.private || !!learn?.private;
+            view.kind !== "live" ||
+            !!shop?.private ||
+            !!learn?.private ||
+            !!letter?.private;
           const [shown, info] = await Promise.all([
             pages.site(at.slug, {
               language: at.language,
@@ -236,7 +262,30 @@ export function pageRoutes(
                   course: learn.course,
                   ...(address ? {} : { path: learn.path }),
                 }
-              : shown;
+              : letter
+                ? {
+                    ...shown,
+                    newsletter: letter.newsletter,
+                    path: letter.path,
+                    // A post's paid part, sealed: the page's own locks and
+                    // the post's break vary by visitor alike.
+                    ...(letter.paywalled
+                      ? {
+                          paywalled: true,
+                          signedIn: letter.signedIn ?? shown.signedIn,
+                          paywalls: [
+                            ...(shown.paywalls ?? []),
+                            ...(letter.paywalls ?? []).filter(
+                              (paywall) =>
+                                !shown.paywalls?.some(
+                                  (known) => known.id === paywall.id,
+                                ),
+                            ),
+                          ],
+                        }
+                      : {}),
+                  }
+                : shown;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
             // A translation links no terms yet: the terms are in the
@@ -258,7 +307,7 @@ export function pageRoutes(
                 ? "public, max-age=0, must-revalidate"
                 : "public, max-age=60",
           );
-          if (shop?.private || learn?.private)
+          if (shop?.private || learn?.private || letter?.private)
             c.header("X-Robots-Tag", "noindex");
           return c.json(
             {

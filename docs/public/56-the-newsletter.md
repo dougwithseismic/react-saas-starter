@@ -1,0 +1,65 @@
+---
+title: The newsletter
+summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust.
+section: Growth
+updated: 2026-12-01
+---
+
+The newsletter puts your posts on your own site and in your subscribers' inboxes, from your own domain, with your own Stripe plans deciding who reads the paid ones. You write a post once. Publishing puts it in your archive at `/newsletter` and sends it to everyone who confirmed their email.
+
+::video{demo="newsletter" title="Newsletter"}
+
+## What visitors see
+
+`/newsletter` lists your published posts, newest first, with topic filters, a search and the signup form. **Load more** brings the next twelve. Each post has its own page at `/newsletter/<post>`, with its cover, authors and topics, its own title and description for search results and a share card.
+
+A post with a paywall break shows everyone the part above the break. Readers whose plan passes the post's lock read the rest; everyone else sees a button to subscribe or upgrade where the paid part would be. The paid part never reaches a visitor's browser, the RSS feed, your sitemap, your `llms.txt` files or your site search.
+
+Your posts are in the RSS feed at `/newsletter/rss.xml`.
+
+## Set up sending
+
+Sending stays off until your domain is ready, and Admin → Newsletter says why at the top.
+
+1. Go to **Admin → Newsletter → Sending**.
+2. Fill in the from name and address, a reply-to address if you want replies somewhere else, and your **postal address**. The law in most countries asks for it, and every email carries it in the footer.
+3. Set the **sending domain**. Use a subdomain such as `news.yourdomain.com`, so the newsletter's reputation stays apart from your sign-in and receipt emails.
+4. Add the records the page lists to your domain's DNS: SPF, DKIM and DMARC, each with the exact name and value to paste.
+5. Choose **Check again** beside the records. Each shows pass or fail, and a failing one says what to add. Sending opens once all three pass.
+
+Whoever runs your server also connects the email provider: Resend by default, or Amazon SES. The newsletter section of the handbook lists the settings.
+
+A new domain starts with a **warm-up**: a daily cap that starts at 50 emails and rises over the first two weeks, so inbox providers learn to trust it. A larger list goes out over several days while it lasts. You can turn the warm-up off once your domain has a sending history.
+
+## Write and send a post
+
+1. Go to **Admin → Newsletter** and choose **New post**.
+2. Write the title, an optional subtitle and the post itself. Add a cover, authors and topics if you like.
+3. To make part of the post paid, insert the **paywall break** where the free part should end, and choose who reads past it: anyone signed in, any paid plan, some plans, or a feature.
+4. Choose where it goes (web and email, web only or email only) and who it's emailed to: everyone, free subscribers, paid subscribers, and the topics they chose. The exact number of recipients shows before you send.
+5. Set the email's subject and preview line.
+6. Choose **Publish and send**. The dialog shows exactly who gets it and runs the **pre-send check**: an empty post, images without alt text, an email too long for Gmail to show in full, a subject inboxes will cut, phrasing spam filters dislike, and links that look broken.
+7. Choose **Send a test** to get both copies yourself: the whole post, and the free copy that stops at the break.
+8. Publish now, or choose **Schedule** to pick a time. While it sends, the post's **Results** tab shows how far it's got, with **Cancel** and, for a paused send, **Resume send**.
+
+## Unsubscribes, bounces and complaints
+
+Every email has a one-click unsubscribe, both in the mail app's own button and in the footer, and a **Manage what you get** link that lets subscribers choose topics or leave, with no sign-in. An unsubscribe stops the next email, even one already on its way out.
+
+When an address bounces for good, or someone marks your email as spam, it goes on the suppression list and gets nothing more. A temporary bounce, such as a full mailbox, is tried again a few hours later, up to three times. If spam complaints for a send reach 0.3%, sending pauses until you look and choose **Resume sending** under **Sending**. The suppression list is there too, where **Suppress** adds an address by hand.
+
+## Results
+
+Each post's **Results** tab shows how many it went to, delivered, bounced, complaints, unsubscribes, and clicks per link.
+
+Opens are labelled "includes Apple Mail privacy opens", and opens that look automatic, such as Apple's privacy proxy or a company's link scanner, are counted apart. Clicks from scanners are left out. Judge a post by its clicks: opens are a rough guide at best.
+
+## Sell a paid newsletter
+
+A paid newsletter is a plan, like any other. Add a plan for it (a "Supporter" plan, say) in your billing settings, then set your paid posts' lock to that plan. Subscribers who buy it read paid posts on the site and get the whole post by email; everyone else gets the free copy with a button to upgrade.
+
+## Agents
+
+Your connected agent can draft posts and edit drafts, read a post's results and check sending health. It never sends: when it suggests a time, the post stays a draft until an admin confirms the schedule in the editor. Turn on `draft_post`, `update_post` and `schedule_post` in **Admin → Agents** first.
+
+Only admins can write and send; viewers can look.

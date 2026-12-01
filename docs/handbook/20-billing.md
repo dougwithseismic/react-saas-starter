@@ -250,6 +250,24 @@ admins of the active organisation a failed-payment banner on other pages.
    update the plan wording in `site-template/home.ts`. Run `pnpm check-types`: `plans` and
    `PlanPrices` are typed by plan id, so a missing entry fails there.
 
+### Add a paid newsletter plan ("Supporter")
+
+A paid newsletter subscription is a plan like any other; the [Newsletter](newsletter) reads it
+through post locks. To sell one called Supporter:
+
+1. Follow "Add a plan" above with the id `supporter`: add it to `planIds` and `paidPlanIds`,
+   and an entry in `plans` such as
+   `{ id: "supporter", name: "Supporter", description: "Every post, in full.", pricing: "flat", price: "$5 a month", trialDays: 0, entitlements: { seats: 1, projects: 1, features: [] } }`.
+2. Create its monthly price in Stripe, set `STRIPE_PRICE_SUPPORTER` and add it to
+   `planPrices`, the env files and `turbo.json` as that recipe says.
+3. Lock each paid post with `{ "plans": ["supporter"] }` (or `{ "paid": true }` to let every
+   paid plan read), and put the paywall break where the free part ends. The paywall's button
+   opens Checkout for the plan.
+4. Paid subscribers get the whole post by email and on the web; everyone else's copy stops at
+   the break. Send to the paid segment for a members-only issue.
+
+Stripe's webhook stays the only writer of the subscription, as for every plan.
+
 ### Make a plan per seat, or flat
 
 1. In `packages/contracts/src/billing.ts`, set the plan's `pricing` and its `price` label

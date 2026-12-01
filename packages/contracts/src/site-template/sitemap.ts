@@ -10,6 +10,7 @@ export const sitemap = {
     affiliates: "/features/affiliates",
     adminPanel: "/features/admin-panel",
     pageEditor: "/features/page-editor",
+    newsletter: "/features/newsletter",
   },
   pricing: "/pricing",
   guides: "/guides",

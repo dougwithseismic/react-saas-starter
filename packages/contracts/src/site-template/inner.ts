@@ -22,6 +22,10 @@ import {
 import { courseListPage, coursePage } from "./pages/courses.js";
 import { featurePages, featuresPage } from "./pages/features.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
+import {
+  newsletterArchivePage,
+  newsletterPostPage,
+} from "./pages/newsletter.js";
 import { partnersPage } from "./pages/partners.js";
 import { pricingPage } from "./pages/pricing.js";
 import { comingSoonPage, maintenancePage } from "./pages/site-status.js";
@@ -62,4 +66,7 @@ export const innerPages: TemplatePage[] = [
   // The courses' system pages (PRD 99, part A).
   coursePage,
   courseListPage,
+  // The newsletter's system pages (PRD 100, part A).
+  newsletterPostPage,
+  newsletterArchivePage,
 ];

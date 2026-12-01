@@ -1,5 +1,10 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { answersFeedPath, changelogFeedPath } from "@repo/contracts";
+import {
+  answersFeedPath,
+  changelogFeedPath,
+  newsletterAddress,
+  newsletterFeedPath,
+} from "@repo/contracts";
 import type { Database } from "@repo/db";
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -86,6 +91,12 @@ import { createHandbook } from "./modules/handbook/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
 import { storageFromEnv } from "./modules/media/storage.js";
+import {
+  createNewsletter,
+  type Newsletter,
+} from "./modules/newsletter/index.js";
+import { newsletterOpens } from "./modules/newsletter/routes.js";
+import { newsletterSources } from "./modules/newsletter/sources.js";
 import { commentPaths } from "./modules/pages/comment-routes.js";
 import {
   createPageComments,
@@ -190,6 +201,9 @@ export function createApp(
   // Coming soon and maintenance mode (PRD 92). The server's checks for a
   // launch time every minute; without one, the app makes its own.
   givenSiteStatus?: SiteStatusService,
+  // The newsletter (PRD 100). The server's sends from its ticker; without
+  // one, the app makes its own, which nothing ticks.
+  givenNewsletter?: Newsletter,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -382,6 +396,12 @@ export function createApp(
     givenPageSchedules ?? createPageSchedules(db, { pages, audit, logger });
   pageSchedules.onRun(clearSite);
   siteStatus.onChange(clearSite);
+  // The newsletter (PRD 100): an unsubscribe from any email stops the next
+  // send, and a scheduled post going live changes the site.
+  const newsletter =
+    givenNewsletter ?? createNewsletter(db, env, { logger, audience, audit });
+  audience.onUnsubscribed(newsletter.sending.unsubscribed);
+  newsletter.onPublished(clearSite);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
     // Comments and presence (PRD 83) change nothing visitors see.
@@ -393,6 +413,7 @@ export function createApp(
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);
+  app.use(newsletterFeedPath, gate.feed);
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -440,6 +461,7 @@ export function createApp(
   });
   const openStore = storeOpens(store, auth);
   const openCourse = courseOpens(courses, auth);
+  const openPost = newsletterOpens(newsletter.posts, auth);
   // Every public address, which an admin's redirect never shadows.
   const siteSources = [
     pagesSource(published),
@@ -449,6 +471,7 @@ export function createApp(
     docsSource(publicDocs),
     ...storeSources(store),
     ...courseSources(courses),
+    ...newsletterSources(newsletter.posts),
   ];
   // Redirects admins add (PRD 80), then renamed pages'; hits are saved
   // once a minute.
@@ -502,6 +525,7 @@ export function createApp(
       siteGate: gate,
       store,
       courses,
+      newsletter,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -563,6 +587,8 @@ export function createApp(
         if (await openStore(path, c)) return true;
         // A draft course, or a lesson of one, for an admin (PRD 99).
         if (await openCourse(path, c)) return true;
+        // A newsletter post not on the web yet, for an admin (PRD 100).
+        if (await openPost(path, c)) return true;
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a
         // query, and only a protected one reads its password's hash.
@@ -577,7 +603,11 @@ export function createApp(
       // shared render asked about a `<Locked>`.
       personal: async (path, c, { coded = false } = {}) => {
         if (!c.req.header("cookie")) return false;
-        if (!coded) {
+        // A newsletter post with a part below its break (PRD 100).
+        const post = newsletterAddress(path);
+        if (post?.kind === "post") {
+          if (!(await newsletter.posts.sealedAt(post.slug))) return false;
+        } else if (!coded) {
           const at = await pages.address(path);
           const listed =
             at && (await published()).find((page) => page.slug === at.slug);

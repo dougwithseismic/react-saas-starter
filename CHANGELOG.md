@@ -2,6 +2,38 @@
 
 ## 2026-12-01
 
+### A newsletter on your own domain: write, publish and send (PRD 100, part A) · New
+- Admin → Newsletter writes posts in the formatted text editor, with a cover, authors, topics,
+  the email's subject and preview line, and how the post looks in search. Publish now or
+  schedule it, to the web and email, the web only or email only.
+- Each post is a page at `/newsletter/<slug>`, server-rendered in your site's design, with an
+  archive at `/newsletter` (topic filters, search and the signup), an RSS feed, and entries in
+  the sitemap, site search and llms files.
+- A Newsletter signup block puts the same signup on any page you build: Insert → Newsletter.
+  Signups join your audience tagged `newsletter` and confirm by email.
+- Put a paywall break in a post and choose who reads below it, using the same rules as
+  members-only pages. Everyone else's web page and email stop at the break with an upgrade
+  button, and the paid part never reaches their browser, the feed or search. Selling a paid
+  newsletter is a plan: the billing docs show adding a "Supporter" plan.
+- Emails go to confirmed subscribers only, to everyone or just free, paid or a topic's readers,
+  and the exact count shows before you send. Sends go out in batches through Resend, or Amazon
+  SES, from a `news.` subdomain of your own, and each subscriber gets one copy even if a batch
+  is retried. A new domain warms up with daily caps that grow over two weeks.
+- Sending stays blocked until your domain's SPF, DKIM and DMARC records pass. Sending lists each
+  record with the exact value to add and a live check. A test send to yourself works before
+  then.
+- Every email has a plain-text part, one-click unsubscribe from the mail client's own button,
+  and a "Manage what you get" link to choose topics, with no sign-in. Bounces and spam
+  complaints suppress the address for good, and sending pauses if complaints reach 0.3%.
+- The pre-send check warns about images without alt text, broken links, an email Gmail would
+  clip, too many images for the words and phrasing spam filters dislike.
+- Each post's results show deliveries, bounces, complaints, unsubscribes and clicks per link,
+  counted through links on your own domain and tagged to the post in Analytics. Opens are
+  labelled as including Apple Mail privacy opens, with automatic ones counted apart.
+- Agents can draft and edit posts, ask for a send time and read results and sending health.
+  They never send: an admin confirms every schedule.
+- Try it: open Admin → Newsletter, write a post, then send a test to yourself.
+
 ### Set your site's colours, type and fonts once, with Google fonts served from your own site (PRD 77, part B) · New
 - The page editor has a Styles tab. Change a colour, such as Primary, and every button, heading
   and section that uses it changes on the canvas at once. Visitors see nothing until you press

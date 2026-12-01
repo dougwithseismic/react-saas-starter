@@ -80,6 +80,17 @@ import { healthRoutes } from "../modules/health/routes.js";
 import { mediaRoutes } from "../modules/media/routes.js";
 import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
+import {
+  createNewsletter,
+  type Newsletter,
+} from "../modules/newsletter/index.js";
+import {
+  newsletterPages,
+  newsletterRoutes,
+  newsletterTrackingRoutes,
+} from "../modules/newsletter/routes.js";
+import { newsletterFeedRoutes } from "../modules/newsletter/rss.js";
+import { newsletterSources } from "../modules/newsletter/sources.js";
 import { createOrganizationLogos } from "../modules/organizations/logo.js";
 import { organizationRoutes } from "../modules/organizations/routes.js";
 import { overlayRoutes } from "../modules/overlays/routes.js";
@@ -244,6 +255,7 @@ export function apiRoutes(
       subscribe: (input) => audience.subscribe(input),
     }),
     googleFonts = createGoogleFonts({ media }),
+    newsletter: givenNewsletter,
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -296,6 +308,8 @@ export function apiRoutes(
     courses?: Courses;
     // Google families copied into the library (PRD 77); tests stub Google.
     googleFonts?: GoogleFonts;
+    // The newsletter (PRD 100); the server's sends from its ticker.
+    newsletter?: Newsletter;
   } = {},
 ) {
   const gate =
@@ -306,6 +320,14 @@ export function apiRoutes(
       address: pages.address,
       secure: env.NODE_ENV === "production",
     });
+  // The newsletter (PRD 100).
+  const newsletter: Newsletter =
+    givenNewsletter ??
+    createNewsletter(db, env, {
+      logger: createLogger(env),
+      audience,
+      audit,
+    });
   // Every published address, read fresh for each agent draft (PRD 59).
   const addressSources = [
     pagesSource(publishedPages(pages, 0)),
@@ -314,10 +336,14 @@ export function apiRoutes(
     ...storeSources(store),
     glossarySource(glossary),
     ...courseSources(courses),
+    ...newsletterSources(newsletter.posts),
     ...seoSources,
   ];
-  const siteAddresses = async () =>
+  const siteAddresses = async (): Promise<Set<string>> =>
     new Set([...(await pathsOf(addressSources)), "/sign-up", "/sign-in"]);
+  // The pre-send check finds links that go nowhere against the same
+  // addresses an agent's draft is checked against.
+  newsletter.readsAddresses(siteAddresses);
   const siteRedirects =
     givenRedirects ??
     createSiteRedirects(db, {
@@ -460,6 +486,9 @@ export function apiRoutes(
         siteGate: gate,
         store: storePages(store, auth),
         course: coursePages(courses, auth),
+        newsletter: newsletterPages(newsletter.posts, auth, (c, access) =>
+          paywalls.lockCheck(c, access),
+        ),
         viewer: (c) => viewers.of(c),
         // The glossary terms the page, its tests' variants and its
         // audiences' content mention (PRD 96).
@@ -474,6 +503,15 @@ export function apiRoutes(
                   )
                 : []),
             ],
+            // A newsletter post's words (PRD 100): the part this visitor
+            // gets.
+            markdown:
+              shown.newsletter?.kind === "post"
+                ? [
+                    shown.newsletter.post.body,
+                    shown.newsletter.post.paidBody ?? "",
+                  ]
+                : [],
           }),
       }),
     )
@@ -488,6 +526,15 @@ export function apiRoutes(
         events,
       }),
     )
+    .route("/api", newsletterRoutes(auth, newsletter, { pages, audience, env }))
+    .route(
+      "/",
+      newsletterFeedRoutes(newsletter.posts, {
+        origin: env.APP_ORIGIN,
+        siteName: env.APP_NAME,
+      }),
+    )
+    .route("/", newsletterTrackingRoutes(newsletter.sending))
     .route("/api", paywallRoutes(auth, paywalls, pages))
     .route(
       "/api",
@@ -592,6 +639,7 @@ export function apiRoutes(
             overlays,
             paywalls,
             courses,
+            newsletter,
           },
           {
             logger: createLogger(env),

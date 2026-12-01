@@ -1,0 +1,702 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  type AdminAuthor,
+  type AdminPost,
+  type AdminPostList,
+  type AdminTopic,
+  type Archive,
+  type AudienceCount,
+  type DnsCheck,
+  dnsBlock,
+  type NewsletterPreferences,
+  newsletterPageSlugList,
+  newsletterPageSlugs,
+  type PageList,
+  type PresendCheck,
+  type PublicPost,
+  paywallBreakLine,
+  type SendingOverview,
+  type SiteNewsletter,
+  type SitePage,
+  siteTemplate,
+  templateContent,
+} from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// The newsletter (PRD 100, part A), against a stubbed API. A visitor on a
+// paid post reads the free part, meets the break line and the paywall
+// (the server sent none of the paid words) and signs up from the post. The
+// archive's search goes in the address and is fetched with it. The
+// preferences link: one that isn't valid says so; a good one saves topics
+// and leads to unsubscribing. An admin: the posts list says why sending is
+// blocked, a save sends the copy it was made from, and the send dialog,
+// still open while blocked, lists the pre-send check, sends a test and
+// holds the real send; publishing a copy someone changed since it opened
+// stops and shows the changes. What's sealed, the block and the queue are
+// tested against a database in apps/server.
+const now = "2026-12-01T10:00:00.000Z";
+
+/** Words only paid subscribers read: never on a sealed post's page. */
+const paidWords = "The renewal checklist we now use";
+
+const post: PublicPost = {
+  slug: "renewal-notes",
+  title: "Notes from our first renewal season",
+  subtitle: "What changed when annual customers came up for renewal.",
+  cover: null,
+  authors: [
+    { slug: "sam-ito", name: "Sam Ito", role: "Founder", photoUrl: "" },
+  ],
+  topics: [{ slug: "retention", name: "Retention" }],
+  publishedAt: "2026-11-20T09:00:00.000Z",
+  paid: true,
+  readingMinutes: 5,
+  body: "Renewal emails went out **thirty days** early this year.",
+  paidBody: null,
+  sealed: { rule: { paid: true }, paywall: "" },
+  updatedAt: now,
+  seoTitle: "",
+  seoDescription: "",
+};
+
+/** One of the newsletter's system pages, as the template makes it. */
+function systemPage(slug: string) {
+  const page = siteTemplate.find((entry) => entry.slug === slug);
+  if (!page) throw new Error(`No template page ${slug}`);
+  return {
+    slug: page.slug,
+    title: page.title,
+    description: page.description,
+    content: templateContent(page),
+    publishedAt: now,
+  };
+}
+
+const sitePage = (
+  slug: string,
+  path: string,
+  newsletter: SiteNewsletter,
+): SitePage => ({
+  page: systemPage(slug),
+  header: null,
+  footer: null,
+  path,
+  newsletter,
+});
+
+const card = (one: PublicPost) => ({
+  slug: one.slug,
+  title: one.title,
+  subtitle: one.subtitle,
+  cover: one.cover,
+  authors: one.authors,
+  topics: one.topics,
+  publishedAt: one.publishedAt,
+  paid: one.paid,
+  readingMinutes: one.readingMinutes,
+});
+const priceRise = {
+  slug: "price-rise",
+  title: "How we raised prices without a fuss",
+  subtitle: "",
+  cover: null,
+  authors: [],
+  topics: [{ slug: "pricing", name: "Pricing" }],
+  publishedAt: "2026-11-10T09:00:00.000Z",
+  paid: false,
+  readingMinutes: 3,
+};
+const topics = [
+  { slug: "retention", name: "Retention", count: 1 },
+  { slug: "pricing", name: "Pricing", count: 1 },
+];
+const archive: Archive = {
+  posts: [card(post), priceRise],
+  topics,
+  matching: 2,
+};
+const pricingArchive: Archive = { posts: [priceRise], topics, matching: 1 };
+
+const session = (role: "user" | "admin") => ({
+  session: {
+    id: "session_e2e",
+    userId: "user_e2e",
+    activeOrganizationId: null,
+    expiresAt: "2027-01-01T00:00:00.000Z",
+    createdAt: now,
+    updatedAt: now,
+  },
+  user: {
+    id: "user_e2e",
+    name: "Ada",
+    email: "ada@example.com",
+    emailVerified: true,
+    onboardedAt: "2026-01-01T00:00:00.000Z",
+    role,
+    createdAt: now,
+    updatedAt: now,
+  },
+});
+
+const errorsOf = new WeakMap<Page, string[]>();
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  errorsOf.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+});
+test.afterEach(async ({ page }) => {
+  expect(errorsOf.get(page) ?? []).toEqual([]);
+});
+
+const overflowsSideways = (page: Page) =>
+  page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+  );
+
+/** A signed-out visitor on the site, the pages API answering `site`. */
+async function visitor(page: Page, site: SitePage) {
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/site/consent", (route) =>
+    route.fulfill({ json: { mode: "off", regional: false, required: false } }),
+  );
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) => route.fulfill({ json: site }),
+  );
+}
+
+test("a visitor reads a paid post's free part, meets the paywall and signs up from it", async ({
+  page,
+}) => {
+  await visitor(
+    page,
+    sitePage(newsletterPageSlugs.post, `/newsletter/${post.slug}`, {
+      kind: "post",
+      post,
+      preview: false,
+    }),
+  );
+  const signups: Record<string, unknown>[] = [];
+  await page.route("**/api/audience/subscribe", (route) => {
+    signups.push(route.request().postDataJSON());
+    return route.fulfill({ json: { result: "sent" } });
+  });
+  await page.goto(`/newsletter/${post.slug}`);
+  await expect(
+    page.getByRole("heading", { name: post.title, level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText("thirty days")).toBeVisible();
+  await expect(page.getByText(paywallBreakLine)).toBeVisible();
+  await expect(page.getByText("Upgrade to keep reading")).toBeVisible();
+  // The server sent none of the paid part, so there's nothing to hide.
+  await expect(page.getByText(paidWords)).toHaveCount(0);
+  await expect(page.locator(".nl-paid")).toHaveCount(0);
+
+  // The signup under the post, tagged as the post's.
+  const signup = page.locator(".nl-post-signup");
+  await expect(
+    signup.getByRole("heading", { name: "Get the next issue by email" }),
+  ).toBeVisible();
+  await signup.getByLabel("Email address").fill("reader@example.com");
+  await signup.getByRole("button", { name: "Subscribe" }).click();
+  await expect
+    .poll(() => signups)
+    .toEqual([
+      expect.objectContaining({
+        email: "reader@example.com",
+        source: "newsletter-post",
+        consent: expect.stringContaining("Send me the newsletter by email"),
+        page: `/newsletter/${post.slug}`,
+      }),
+    ]);
+  await expect(signup.getByText("Check your inbox")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("the archive's search goes in the address and is fetched with it", async ({
+  page,
+}) => {
+  await visitor(
+    page,
+    sitePage(newsletterPageSlugs.archive, "/newsletter", {
+      kind: "archive",
+      archive,
+    }),
+  );
+  const asked: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/newsletter/archive",
+    (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      asked.push(query.toString());
+      return route.fulfill({
+        json: query.get("q") === "pricing" ? pricingArchive : archive,
+      });
+    },
+  );
+  await page.goto("/newsletter");
+  await expect(
+    page.getByRole("heading", { name: "The newsletter", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: post.title })).toHaveAttribute(
+    "href",
+    `/newsletter/${post.slug}`,
+  );
+  await expect(page.getByRole("link", { name: priceRise.title })).toBeVisible();
+  await expect(page.getByText("2 posts", { exact: true })).toBeVisible();
+
+  await page
+    .getByRole("searchbox", { name: "Search the newsletter" })
+    .fill("pricing");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page).toHaveURL(/\/newsletter\?q=pricing$/);
+  await expect.poll(() => asked).toContain("q=pricing");
+  await expect(page.getByText("1 post matches")).toBeVisible();
+  await expect(page.getByRole("link", { name: post.title })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: priceRise.title })).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a preferences link that isn't valid says so; a good one saves topics and unsubscribes", async ({
+  page,
+}) => {
+  const token = "pref_token_0123456789abcdef";
+  const preferences: NewsletterPreferences = {
+    email: "reader@example.com",
+    status: "confirmed",
+    topics: ["topic_retention"],
+    available: [
+      { id: "topic_retention", slug: "retention", name: "Retention" },
+      { id: "topic_pricing", slug: "pricing", name: "Pricing" },
+    ],
+  };
+  const saves: unknown[] = [];
+  const leaves: unknown[] = [];
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/newsletter/preferences",
+    (route) => {
+      const request = route.request();
+      if (request.method() === "PUT") {
+        const body = request.postDataJSON() as { topics: string[] | null };
+        saves.push(body);
+        return route.fulfill({
+          json: { ...preferences, topics: body.topics },
+        });
+      }
+      return new URL(request.url()).searchParams.get("token") === token
+        ? route.fulfill({ json: preferences })
+        : route.fulfill({
+            status: 404,
+            json: { message: "This link isn't valid." },
+          });
+    },
+  );
+  await page.route("**/api/audience/unsubscribe", (route) => {
+    leaves.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { email: preferences.email, status: "unsubscribed" },
+    });
+  });
+
+  // From an old email: the server doesn't know the token.
+  await page.goto("/email/preferences?token=old_token_0000000000000000");
+  await expect(
+    page.getByRole("heading", { name: "This link isn't valid" }),
+  ).toBeVisible();
+
+  await page.goto(`/email/preferences?token=${token}`);
+  await expect(
+    page.getByRole("heading", { name: "Choose what you get" }),
+  ).toBeVisible();
+  await expect(page.getByText(preferences.email)).toBeVisible();
+  await expect(
+    page.getByRole("radio", { name: /Only some topics/ }),
+  ).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Retention" })).toBeChecked();
+  await page.getByRole("checkbox", { name: "Pricing" }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(() => saves)
+    .toEqual([{ token, topics: ["topic_retention", "topic_pricing"] }]);
+  await expect(page.getByText("Saved: Retention, Pricing.")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // The same token unsubscribes, on arrival.
+  await page
+    .getByRole("link", { name: "Unsubscribe from every email" })
+    .click();
+  await expect(page).toHaveURL(/\/email\/unsubscribe\?token=/);
+  await expect(
+    page.getByRole("heading", { name: "You're unsubscribed" }),
+  ).toBeVisible();
+  expect(leaves).toEqual([{ token }]);
+  await expect(page.getByText(preferences.email)).toBeVisible();
+});
+
+// --- Admin → Newsletter ------------------------------------------------
+
+const adminPost: AdminPost = {
+  id: "post_renewal",
+  title: post.title,
+  slug: post.slug,
+  subtitle: post.subtitle,
+  cover: null,
+  body: post.body,
+  paidBody: paidWords,
+  access: { rule: { paid: true }, paywall: null },
+  authorIds: ["author_sam"],
+  topicIds: ["topic_retention"],
+  delivery: "both",
+  subject: "",
+  preheader: "",
+  seoTitle: "",
+  seoDescription: "",
+  segment: { audience: "all", topics: [] },
+  status: "draft",
+  scheduledAt: null,
+  publishedAt: null,
+  createdAt: now,
+  updatedAt: now,
+  agentDrafted: false,
+  scheduleRequest: null,
+  send: null,
+};
+const postList: AdminPostList = {
+  posts: [
+    {
+      id: adminPost.id,
+      slug: adminPost.slug,
+      title: adminPost.title,
+      status: "draft",
+      delivery: "both",
+      paid: true,
+      scheduledAt: null,
+      publishedAt: null,
+      updatedAt: now,
+      agentDrafted: false,
+      scheduleRequested: false,
+      send: null,
+      clicks: 0,
+      opens: 0,
+    },
+  ],
+  total: 1,
+  counts: { draft: 1, scheduled: 0, published: 0, archived: 0 },
+  audience: { confirmed: 1204, suppressed: 3 },
+};
+const authors: AdminAuthor[] = [
+  {
+    id: "author_sam",
+    userId: null,
+    slug: "sam-ito",
+    name: "Sam Ito",
+    role: "Founder",
+    photoUrl: "",
+    bio: "",
+    links: [],
+    answers: 0,
+    updatedAt: now,
+  },
+];
+const adminTopics: AdminTopic[] = [
+  {
+    id: "topic_retention",
+    slug: "retention",
+    name: "Retention",
+    description: "",
+    answers: 0,
+    published: 0,
+  },
+];
+const audience: AudienceCount = {
+  total: 1201,
+  free: 1100,
+  paid: 101,
+  excluded: 3,
+};
+// Warnings only: they don't stop a send, so the block is what holds it.
+const check: PresendCheck = {
+  issues: [
+    {
+      kind: "subject",
+      level: "warning",
+      message: "The subject is blank, so the title is used.",
+    },
+    {
+      kind: "spam",
+      level: "warning",
+      message: "“Act now” reads as spam to some filters.",
+    },
+  ],
+  bytes: 18_000,
+  links: 3,
+  images: 0,
+};
+// The domain's DKIM record is missing, so sends past the test list wait.
+const dns: DnsCheck = {
+  domain: "news.example.com",
+  checkedAt: now,
+  records: [
+    {
+      id: "spf",
+      label: "SPF",
+      type: "TXT",
+      name: "send.news.example.com",
+      value: "v=spf1 include:amazonses.com ~all",
+      found: ["v=spf1 include:amazonses.com ~all"],
+      status: "pass",
+      required: true,
+      note: "",
+    },
+    {
+      id: "dkim",
+      label: "DKIM",
+      type: "TXT",
+      name: "resend._domainkey.news.example.com",
+      value: "p=MIGfMA0GCSqGSIb3DQEB",
+      found: [],
+      status: "fail",
+      required: true,
+      note: "Not found.",
+    },
+    {
+      id: "dmarc",
+      label: "DMARC",
+      type: "TXT",
+      name: "_dmarc.news.example.com",
+      value: "v=DMARC1; p=none;",
+      found: ["v=DMARC1; p=none;"],
+      status: "pass",
+      required: true,
+      note: "",
+    },
+  ],
+  passes: false,
+};
+const blocked = dnsBlock(dns) ?? "";
+const sending: SendingOverview = {
+  provider: {
+    kind: "resend",
+    ready: true,
+    problem: null,
+    webhook: true,
+    webhookUrl: "https://example.com/api/newsletter/webhooks/resend",
+  },
+  settings: {
+    fromName: "",
+    fromLocal: "hello",
+    domain: "news.example.com",
+    replyTo: "",
+    postalAddress: "1 High Street, London",
+    testEmails: [],
+    warmup: true,
+    dkimTokens: [],
+  },
+  siteName: "Acme",
+  dns,
+  blocked,
+  warmup: { on: true, day: null, cap: 50, sentToday: 0 },
+  health: {
+    sent: 0,
+    delivered: 0,
+    bounced: 0,
+    complaints: 0,
+    complaintRate: 0,
+    paused: null,
+    warning: null,
+  },
+  suppressions: { hard_bounce: 0, soft_bounce: 0, complaint: 0, manual: 0 },
+};
+
+// The post and archive pages are there and published, so Admin doesn't
+// offer to add them.
+const pages: PageList = {
+  pages: newsletterPageSlugList.map((slug) => ({
+    id: `page_${slug.replace("/", "_")}`,
+    slug,
+    title: systemPage(slug).title,
+    status: "published",
+    hasUnpublishedChanges: false,
+    publishedAt: now,
+    updatedAt: now,
+    updatedBy: null,
+    draftedByAgent: false,
+    passwordProtected: false,
+    passwordFolder: null,
+    importedFrom: null,
+  })),
+  folderPasswords: [],
+};
+
+/** An admin, with the newsletter's admin API stubbed. */
+async function admin(page: Page) {
+  const saves: Record<string, unknown>[] = [];
+  const api = "/api/admin/newsletter";
+  await stubShell(page);
+  await page.route("**/api/admin/**", (route) =>
+    route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
+  );
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session("admin") }),
+  );
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: pages }),
+  );
+  // The paywall break's lock picks from these.
+  await page.route("**/api/admin/paywalls", (route) =>
+    route.fulfill({ json: { paywalls: [] } }),
+  );
+  await page.route("**/api/admin/authors", (route) =>
+    route.fulfill({ json: { authors } }),
+  );
+  await page.route("**/api/admin/topics", (route) =>
+    route.fulfill({ json: { topics: adminTopics } }),
+  );
+  await page.route(`**${api}/sending`, (route) =>
+    route.fulfill({ json: sending }),
+  );
+  await page.route(
+    (url) => url.pathname === `${api}/posts`,
+    (route) => route.fulfill({ json: postList }),
+  );
+  await page.route(`**${api}/posts/${adminPost.id}`, (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      saves.push(body);
+      const { baseUpdatedAt: _base, ...fields } = body;
+      return route.fulfill({
+        json: {
+          ...adminPost,
+          ...fields,
+          updatedAt: "2026-12-01T10:05:00.000Z",
+        },
+      });
+    }
+    return route.fulfill({ json: adminPost });
+  });
+  await page.route(`**${api}/posts/${adminPost.id}/audience*`, (route) =>
+    route.fulfill({ json: audience }),
+  );
+  await page.route(`**${api}/posts/${adminPost.id}/check`, (route) =>
+    route.fulfill({ json: check }),
+  );
+  return saves;
+}
+
+test("an admin sees why sending is blocked, and a save sends the copy it was made from", async ({
+  page,
+}) => {
+  expect(blocked).not.toBe("");
+  const saves = await admin(page);
+  await page.goto("/admin/newsletter");
+  await expect(
+    page.getByText("Emails can only go to your test list"),
+  ).toBeVisible();
+  await expect(page.getByText(blocked)).toBeVisible();
+  await expect(
+    page.getByText(/no newsletter post or archive page/),
+  ).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+  const row = page.getByRole("link", { name: adminPost.title });
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/admin/newsletter/${adminPost.id}$`),
+  );
+
+  // Only the subject changes; the save carries the copy it was edited from.
+  await page.getByRole("textbox", { name: "Subject" }).fill("Renewal notes");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toMatchObject({
+    baseUpdatedAt: adminPost.updatedAt,
+    subject: "Renewal notes",
+    title: adminPost.title,
+    body: adminPost.body,
+    paidBody: adminPost.paidBody,
+    access: adminPost.access,
+    segment: adminPost.segment,
+  });
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("while sending is blocked the send dialog lists the check, sends a test and holds the send", async ({
+  page,
+}) => {
+  await admin(page);
+  const tests: string[] = [];
+  await page.route(
+    `**/api/admin/newsletter/posts/${adminPost.id}/test`,
+    (route) => {
+      tests.push(route.request().method());
+      return route.fulfill({ json: { sentTo: ["ada@example.com"] } });
+    },
+  );
+  await page.goto(`/admin/newsletter/${adminPost.id}`);
+  // Blocked, the dialog still opens: it says why and sends a test.
+  await page.getByRole("button", { name: "Publish and send" }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish and send" });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("It can't send to subscribers yet"),
+  ).toBeVisible();
+  await expect(dialog.getByText(blocked)).toBeVisible();
+  await expect(dialog.getByText("1,201 people", { exact: true })).toBeVisible();
+  for (const issue of check.issues)
+    await expect(dialog.getByText(issue.message)).toBeVisible();
+  const go = dialog.getByRole("button", { name: /^Publish and send/ });
+  await expect(go).toBeDisabled();
+  await expect(go).toHaveText("Publish and send to 1,201 people");
+
+  await dialog.getByRole("button", { name: "Send a test" }).click();
+  await expect(dialog.getByText("Sent to ada@example.com.")).toBeVisible();
+  expect(tests).toEqual(["POST"]);
+  await expect(go).toBeDisabled();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("publishing a copy someone changed since it opened stops and shows the changes", async ({
+  page,
+}) => {
+  await admin(page);
+  await page.goto(`/admin/newsletter/${adminPost.id}`);
+  await expect(page.getByRole("textbox", { name: "Subtitle" })).toHaveValue(
+    adminPost.subtitle,
+  );
+  // An agent saves a new subtitle while the editor is open, with no edits.
+  const changed = {
+    ...adminPost,
+    subtitle: "Rewritten by an agent",
+    updatedAt: "2026-12-01T10:09:00.000Z",
+  };
+  await page.route(`**/api/admin/newsletter/posts/${adminPost.id}`, (route) =>
+    route.fulfill({ json: changed }),
+  );
+  await page.getByRole("button", { name: "Publish and send" }).click();
+  await expect(
+    page.getByText("This post was changed since you opened it"),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Subtitle" })).toHaveValue(
+    "Rewritten by an agent",
+  );
+  // Looked over, it goes on.
+  await page.getByRole("button", { name: "Publish and send" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Publish and send" }),
+  ).toBeVisible();
+});

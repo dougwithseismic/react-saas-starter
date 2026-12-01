@@ -1,0 +1,110 @@
+/*
+ * The newsletter's remote data in the admin panel (PRD 100, part A): the
+ * posts list, a post, its exact audience, the pre-send check and results,
+ * and the sending settings, health and suppressions. Every key sits under
+ * the admin key, so admin-wide invalidation refreshes them too.
+ */
+import {
+  adminPostListSchema,
+  adminPostSchema,
+  audienceCountSchema,
+  type PostStatus,
+  postResultsSchema,
+  presendCheckSchema,
+  type Segment,
+  sendingOverviewSchema,
+  suppressionListSchema,
+} from "@repo/contracts";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+import { queryClient } from "../../lib/query-client";
+import { adminKey } from "../admin/queries";
+import { queryString } from "../store/queries";
+
+export const newsletterKey = [...adminKey, "newsletter"] as const;
+
+export const newsletterApi = "/api/admin/newsletter";
+/** A post's admin address, for its actions: `${postApi(id)}/publish`. */
+export const postApi = (id: string) =>
+  `${newsletterApi}/posts/${encodeURIComponent(id)}`;
+
+export type AdminPostQuery = { q?: string; status?: PostStatus; page?: number };
+
+export const adminPostsOptions = (query: AdminPostQuery) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "posts", query],
+    queryFn: ({ signal }) =>
+      api(
+        `${newsletterApi}/posts${queryString(query)}`,
+        adminPostListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+export const adminPostOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "post", id],
+    queryFn: ({ signal }) => api(postApi(id), adminPostSchema, signal),
+  });
+
+/**
+ * The exact recipients a post's send would have now: its saved segment, or
+ * `segment` (the editor's unsaved one).
+ */
+export const postAudienceOptions = (id: string, segment?: Segment) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "audience", id, segment ?? null],
+    queryFn: ({ signal }) =>
+      api(
+        `${postApi(id)}/audience${queryString({
+          segment: segment ? JSON.stringify(segment) : undefined,
+        })}`,
+        audienceCountSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+/** The pre-send check of the saved post. */
+export const presendCheckOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "check", id],
+    queryFn: ({ signal }) =>
+      api(`${postApi(id)}/check`, presendCheckSchema, signal),
+    staleTime: 0,
+  });
+
+export const postResultsOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "results", id],
+    queryFn: ({ signal }) =>
+      api(`${postApi(id)}/results`, postResultsSchema, signal),
+  });
+
+/** The provider, settings, domain records, block, warm-up and health. */
+export const sendingOptions = queryOptions({
+  queryKey: [...newsletterKey, "sending"],
+  queryFn: ({ signal }) =>
+    api(`${newsletterApi}/sending`, sendingOverviewSchema, signal),
+});
+
+export const suppressionsOptions = (page: number) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "suppressions", page],
+    queryFn: ({ signal }) =>
+      api(
+        `${newsletterApi}/suppressions${queryString({ page: page > 1 ? page : undefined })}`,
+        suppressionListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+/** After a write: every newsletter list reads again, and the site's pages. */
+export function refreshNewsletter() {
+  void queryClient.invalidateQueries({ queryKey: newsletterKey });
+  void queryClient.invalidateQueries({ queryKey: ["site-page"] });
+  // The public archive, cached in this tab.
+  void queryClient.invalidateQueries({ queryKey: ["newsletter-site"] });
+}

@@ -1,0 +1,490 @@
+/*
+ * The newsletter's blocks (PRD 100, part A) in the template's language: a
+ * reading column for the post on white, Tanker titles over grey text, the
+ * blog's uppercase tabs as topic chips, whitesmoke cover wells on the 8px
+ * corners for the archive's cards, and the light newsletter card (the
+ * audience's) for the signup. Layouts step down at the page's breakpoints
+ * (810 and 480).
+ */
+@layer components {
+  .nl-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* --- Notes the editor shows ------------------------------------------ */
+  .nl-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px 8px;
+    margin: 0 0 24px;
+    border-radius: 2px;
+    padding: 8px 12px;
+    background: var(--paper);
+    color: var(--muted);
+  }
+  .nl-note[data-warn] {
+    background: #fffaeb;
+    color: #93370d;
+  }
+  .nl-note a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* --- Topic chips ------------------------------------------------------ */
+  .nl-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .site .nl-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 8px;
+    padding: 8px 14px;
+    background: var(--card);
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 18px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition:
+      background-color 0.3s,
+      color 0.3s;
+  }
+  .site .nl-chip[aria-current="true"] {
+    background: var(--primary);
+    color: var(--off-white);
+  }
+  .site .nl-chip:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .site .nl-chip:not([aria-current="true"]):hover {
+      background: var(--stroke);
+    }
+  }
+  .nl-chip-count {
+    font-family: var(--font-sans, inherit);
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
+  /* --- Byline ----------------------------------------------------------- */
+  .nl-byline {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .nl-avatars {
+    display: flex;
+    flex: none;
+  }
+  .nl-avatar {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    background: var(--pink);
+    color: var(--neutral);
+    font-size: 13px;
+    font-weight: 600;
+    object-fit: cover;
+  }
+  .nl-avatar + .nl-avatar {
+    margin-left: -12px;
+  }
+  .nl-avatar[data-initials]:nth-child(2) {
+    background: var(--sky);
+  }
+  .nl-avatar[data-initials]:nth-child(3) {
+    background: var(--leaf);
+  }
+  .nl-byline-text {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    color: var(--grey);
+  }
+  .nl-byline-names {
+    color: var(--ink);
+  }
+  .site .nl-byline-names a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 3px;
+  }
+  .site .nl-byline-names a:hover {
+    text-decoration: underline;
+    text-decoration-color: currentColor;
+  }
+
+  /* --- The post --------------------------------------------------------- */
+  .nl-post {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    width: 100%;
+    max-width: 760px;
+    margin-inline: auto;
+  }
+  .nl-post > .nl-note {
+    margin: 0;
+  }
+  .nl-preview {
+    margin: 0;
+    border: 1px dashed var(--primary);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    background: #fff7f2;
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .nl-head {
+    display: grid;
+    gap: 20px;
+  }
+  .nl-title {
+    margin: 0;
+    color: var(--ink-2);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .nl-subtitle {
+    margin: 0;
+    color: var(--dark-text);
+    text-wrap: pretty;
+  }
+  .nl-cover {
+    overflow: hidden;
+    margin: 0;
+    border-radius: var(--radius);
+    background: var(--card);
+    aspect-ratio: 16 / 9;
+  }
+  .nl-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .site .nl-body .answer-body {
+    font-size: 18px;
+    line-height: 30px;
+  }
+  /* Above the paywall's fade, which reaches 200px up: the body's last
+     lines fade, the break line and its call to action stay readable. */
+  .nl-break {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    text-align: center;
+  }
+  .nl-break-line {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    color: var(--grey);
+  }
+  .nl-break-line::before,
+  .nl-break-line::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed var(--stroke);
+  }
+  .nl-break-cta {
+    margin: 0;
+    color: var(--ink);
+  }
+  .nl-sealed {
+    min-width: 0;
+  }
+  .nl-post-signup {
+    max-width: 760px;
+    margin: 64px auto 0;
+  }
+
+  /* --- The archive ------------------------------------------------------ */
+  .nl-archive-head {
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+    max-width: 760px;
+    margin-bottom: 40px;
+  }
+  .nl-archive-head h1,
+  .nl-archive-head h2 {
+    margin: 0;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+  .nl-archive-intro {
+    margin: 0;
+    color: var(--dark-text);
+  }
+  .site .nl-rss {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 3px;
+  }
+  .site .nl-rss:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+  .nl-rss svg {
+    color: var(--primary);
+  }
+  .nl-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .nl-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 520px;
+    min-height: 48px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 4px 4px 4px 16px;
+    background: #fff;
+    color: var(--ink);
+  }
+  .nl-search:focus-within {
+    border-color: var(--ink);
+  }
+  .nl-search-icon {
+    flex: none;
+    color: var(--grey);
+  }
+  .site .nl-search input {
+    flex: 1;
+    font-size: 16px;
+  }
+  .site .nl-search input::placeholder {
+    color: var(--grey);
+  }
+  .site .nl-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .nl-search-clear {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    color: var(--grey);
+  }
+  .nl-search-clear:hover {
+    background: var(--card);
+    color: var(--ink);
+  }
+  .nl-search-go {
+    flex: none;
+    border-radius: 999px;
+    padding: 8px 18px;
+    background: var(--neutral);
+    color: var(--off-white);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .nl-search-clear:focus-visible,
+  .nl-search-go:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .nl-count {
+    margin: 0 0 24px;
+    color: var(--muted);
+  }
+  .nl-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 48px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nl-card {
+    position: relative;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .nl-card-cover {
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--card);
+    aspect-ratio: 3 / 2;
+  }
+  .nl-card-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.6s var(--ease-out-expo);
+  }
+  @media (hover: hover) {
+    .nl-card:hover .nl-card-cover img {
+      transform: scale(1.03);
+    }
+    .nl-card:hover .nl-card-link {
+      color: var(--primary-2);
+    }
+  }
+  .nl-card-text {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+  }
+  .nl-badge {
+    border-radius: 999px;
+    padding: 2px 10px;
+    background: var(--primary);
+    color: var(--off-white);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  .nl-card-title {
+    margin: 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .site .nl-card-link {
+    color: inherit;
+    transition: color 0.3s;
+  }
+  /* The title's link covers the card, so the cover opens the post too. */
+  .nl-card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+  }
+  .nl-card-link:focus-visible {
+    outline: none;
+  }
+  .nl-card-link:focus-visible::after {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+  }
+  .nl-card-subtitle {
+    margin: 0;
+    color: var(--dark-text);
+  }
+  .nl-card-meta {
+    margin: 0;
+    color: var(--grey);
+  }
+  .nl-empty {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    border-radius: var(--radius);
+    padding: 32px;
+    background: var(--card);
+    color: var(--muted);
+  }
+  .nl-clear {
+    color: var(--muted);
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .nl-more {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    margin-top: 48px;
+    color: var(--muted);
+  }
+  .nl-archive-signup {
+    margin-top: 80px;
+  }
+
+  /* --- The signup ------------------------------------------------------- */
+  .nl-signup-block {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+  .nl-signup-more {
+    margin-top: 16px;
+    text-align: center;
+  }
+  .site .nl-signup-more a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .nl-signup .mk-news-title {
+    margin-bottom: 12px;
+  }
+  .nl-signup-form {
+    max-width: 520px;
+    margin-top: 24px;
+  }
+
+  @container page (max-width: 809.98px) {
+    .nl-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 40px 16px;
+    }
+    .nl-post {
+      gap: 24px;
+    }
+    .nl-post-signup,
+    .nl-archive-signup {
+      margin-top: 48px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .nl-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+    .site .nl-body .answer-body {
+      font-size: 17px;
+      line-height: 28px;
+    }
+    .nl-empty {
+      padding: 24px;
+    }
+    .nl-search-go {
+      padding-inline: 14px;
+    }
+  }
+}

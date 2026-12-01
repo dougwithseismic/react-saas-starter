@@ -1,0 +1,97 @@
+/*
+ * The newsletter (PRD 100), put together: posts and what readers see
+ * (service.ts), and sending (sending.ts), sharing one block check.
+ */
+import type { Database } from "@repo/db";
+import type { Environment } from "../../config/env.js";
+import type { Logger } from "../../lib/logger.js";
+import type { Audience } from "../audience/service.js";
+import type { Audit } from "../audit/service.js";
+import type { DnsResolver } from "./dns.js";
+import { createSending, type ProviderInfo } from "./sending.js";
+import { createNewsletterPosts } from "./service.js";
+import { providerFromEnv } from "./transport.js";
+
+export type NewsletterOptions = {
+  logger: Pick<Logger, "info" | "warn">;
+  audience: Pick<Audience, "unsubscribeToken" | "unsubscribe">;
+  audit?: Pick<Audit, "record">;
+  /** The provider; without one, the environment's (tests pass a fake). */
+  provider?: ProviderInfo;
+  resolver?: DnsResolver;
+  now?: () => Date;
+};
+
+export function createNewsletter(
+  db: Database,
+  env: Pick<
+    Environment,
+    | "APP_ORIGIN"
+    | "APP_NAME"
+    | "BETTER_AUTH_SECRET"
+    | "NODE_ENV"
+    | "NEWSLETTER_PROVIDER"
+    | "RESEND_API_KEY"
+    | "RESEND_WEBHOOK_SECRET"
+    | "AWS_SES_REGION"
+    | "AWS_SES_ACCESS_KEY_ID"
+    | "AWS_SES_SECRET_ACCESS_KEY"
+    | "AWS_SES_CONFIGURATION_SET"
+    | "AWS_SES_SNS_TOPIC_ARN"
+  >,
+  options: NewsletterOptions,
+) {
+  const provider =
+    options.provider ??
+    providerFromEnv(env, (line) =>
+      options.logger.info(line, "Newsletter email (development log)"),
+    );
+  // Sending's block decides whether posts may go by email; posts are
+  // what sending reads. Each gets the other through this late binding.
+  let block: () => Promise<string | null> = async () => null;
+  // The site's addresses come from the routes, which are made after this.
+  let sitePaths: (() => Promise<Set<string>>) | undefined;
+  const posts = createNewsletterPosts(db, {
+    now: options.now,
+    sendBlock: () => block(),
+  });
+  const sending = createSending(db, {
+    origin: env.APP_ORIGIN,
+    siteName: env.APP_NAME,
+    secret: env.BETTER_AUTH_SECRET,
+    provider,
+    posts,
+    audience: options.audience,
+    audit: options.audit,
+    logger: options.logger,
+    resolver: options.resolver,
+    sesRegion: env.AWS_SES_REGION,
+    sitePaths: () =>
+      sitePaths ? sitePaths() : Promise.reject(new Error("No site addresses")),
+    now: options.now,
+  });
+  block = sending.block;
+  // A schedule that comes due changes the site as a click does: the
+  // renderer clears its pages when told.
+  const published: (() => void)[] = [];
+  return {
+    posts,
+    sending: {
+      ...sending,
+      async tick() {
+        const result = await sending.tick();
+        if (result.published) for (const listener of published) listener();
+        return result;
+      },
+    },
+    provider,
+    onPublished(listener: () => void) {
+      published.push(listener);
+    },
+    /** Where the pre-send check finds the site's addresses. */
+    readsAddresses(paths: () => Promise<Set<string>>) {
+      sitePaths = paths;
+    },
+  };
+}
+export type Newsletter = ReturnType<typeof createNewsletter>;
