@@ -181,6 +181,10 @@ type HeadInput = {
   alternates?: { hreflang: string; path: string }[];
 };
 
+/** The server's generated share card for a page path: `/og/home.png` for `/`. */
+export const shareCardPath = (path: string) =>
+  `/og${path === "/" ? "/home" : path}.png`;
+
 /** Title, description, canonical, Open Graph, Twitter and JSON-LD for a page. */
 export function headFor(input: HeadInput): Head {
   const url = absoluteUrl(input.origin, input.path);
@@ -192,7 +196,7 @@ export function headFor(input: HeadInput): Head {
     ? input.image.startsWith("/")
       ? `${input.origin.replace(/\/+$/, "")}${input.image}`
       : input.image
-    : absoluteUrl(input.origin, `/og${path === "/" ? "/home" : path}.png`);
+    : absoluteUrl(input.origin, shareCardPath(path));
   const meta: HeadMeta[] = [
     { title: input.title },
     { name: "description", content: input.description },

@@ -113,4 +113,76 @@ switch.
 
 ## Implementation Notes
 
-(Filled in as it ships.)
+Shipped in one part (2026-11-30).
+
+- **Data.** Migration `0066_site-status` (on top of PRD 88 part B's `0065`): `site_status` (one row,
+  `id = 'site'`; no row means live), `site_preview_links` (sha256 of the token, expiry, maker,
+  revoked) and `pages.keep_open`. The module is `apps/server/src/modules/site-status/` (service,
+  gate, routes); contracts in `packages/contracts/src/site-status.ts`.
+- **Who sees the real site.** The server decides (`siteGate`): legal pages (`isLegalSlug`) and Keep
+  open pages for everyone; signed-in admins (`roleSeesRealSite`: role `admin`) and holders of a
+  whole-site preview cookie see the real site; everyone else the mode page. This product has no
+  separate owner or editor role at the app level, so "owners, admins and editors" became admins.
+  Viewers are visitors: the public read-only demo is a viewer anyone can sign in as, so letting
+  viewers through would open a closed site to everyone. A viewer who needs the real site gets a
+  preview link. `?view=visitor` shows an admin what visitors see.
+- **Status codes and caching** as decided: maintenance 503 with `Retry-After` and `noindex`, coming
+  soon 200 with `noindex` everywhere but `/`, `no-store` on every site page answer while not live
+  (`private, no-store` for the real site). The renderer caches the mode page under `<mode>:<url>`,
+  and only when the render drew the mode the server decided (the web bundle reports `siteMode`;
+  `renderer.page(url, { mode })` compares), so a switch landing between the decision and the
+  render's own read of the status is sent once and never kept. Unknown addresses get the mode page
+  too, not a 404, so nothing reveals which pages exist. The sitemap and llms files are `no-store`
+  while not live. The live pages API stays at `public, max-age=60`: a page cached just before a
+  switch can show for up to a minute, and going live is seen at once because closed answers are
+  never cached.
+- **Share cards and feeds.** While closed, `/og/<path>.png` answers 404 (`no-store`) for every page
+  but the open ones, and the home card is drawn from the site's name and summary (`card(path, {
+  siteOnly })`), never the home page's words. The mode page's share image is its own, else the
+  site's, else the home card (`shareCardPath("/")`), so a shared link shows nothing of the closed
+  page. `/answers/rss.xml` and `/changelog/rss.xml` answer like a page (`gate.feed`): 503 with
+  `Retry-After` in maintenance, 404 in coming soon, `no-store`; admins and preview links get them
+  with `private, no-store`.
+- **Health checks.** Railway checks the web service at `/`, which answers 503 in maintenance, so
+  Caddy answers Railway's checker (`healthcheck.railway.app`) and `/healthz` with 200 itself and a
+  deploy goes through. `healthz` is a reserved path.
+- **Server rendering.** The 503 and `noindex` need the server to render pages (`WEB_TEMPLATE_URL`).
+  Without it Admin → Site status warns that search engines won't see the switch
+  (`rendering: false` on the admin status).
+- **Sitemap and llms files in coming soon** list a single `/` entry built from the home page's title
+  and description, without its words or languages, even when no home page is published.
+- **What stays open** is tested address by address against the live answer: the app, the API, auth
+  callbacks, the Stripe webhook, `/.well-known` files, robots.txt, the sitemap, Site settings files,
+  legal and Keep open pages. Public content APIs (answers, site search, overlays) stay open as part
+  of the API, so coming soon isn't a password; the docs page says to use page passwords for that.
+- **The app's own site routes** (docs, tools, answers) use `beforeLoad: closedGuard`, which returns
+  `{ siteClosed }` as route context; their loaders skip their data and `closedOr` renders the mode
+  page in place. Throwing from `beforeLoad` caused React errors on hydration, so nothing is thrown.
+- **Times** follow the site's time zone from PRD 88 part B (`site_settings.time_zone`): the picker
+  reads and writes on that clock (`zonedPickerValue`, `zonedPickerMoment`, which settles clock
+  changes), and every label (admin card, admin bar, countdown, back-by line, agent tools) says the
+  zone. The card adds "That's … where you are" when the browser's clock differs.
+- **Waitlist.** It uses the audience subscribe path (source `waitlist`, the block's consent line,
+  double opt-in) rather than a Forms form, so sign-ups reach the audience list exactly like the
+  footer signup, and there's no form to set up or break.
+- **Admin bar** links read **See what visitors see** and **Change status** (on the Site status page
+  the second is hidden); going live happens on the Site status page, with no confirmation, while
+  taking a live site off asks first. Instead of a chip in the live-editor toolbar (the live editor
+  doesn't open on a mode page), admins get a small pill on the public site saying what visitors
+  see, with the visitor view and the switch.
+- **Launch.** `launchDue` runs every minute from `index.ts` with a compare-and-swap on the mode and
+  the launch time, audited as `site.status_changed` with `scheduled: true` as the admin who set it.
+  Open mode pages check every minute (every 10 seconds once the launch time has passed) and reload
+  onto the site when it's back.
+- **Agents.** `get_site_status` (reads) and `set_site_status` (writes, off by default, destructive,
+  viewers refused), audited with `source: "agent"`.
+- **Templates and production.** The two pages are template pages (`site-status/coming-soon`,
+  `site-status/maintenance`) with no address, never deleted, listed in Admin → Pages with a Site
+  status badge. `site-status` is a reserved first segment, as `overlays` is for overlays, so a
+  site's own pages at `/coming-soon` or `/maintenance` are left alone. Production gets them
+  from the site patch after deploy (dry run, then `--apply`); `template-versions.json` was
+  regenerated. Until the patch runs, a closed site shows the template's copy.
+- **Catalogue.** Entry `site-status` with a clip recipe stub (`tests/demos/recipes.ts`); the clip is
+  recorded with PRD 89 part B.
+- **Tests.** `apps/server/tests/unit/site-status.test.ts`, `tests/integration/site-status.test.ts`
+  and `apps/web/tests/e2e/site-status.spec.ts`.

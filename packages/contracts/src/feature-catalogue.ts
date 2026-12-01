@@ -290,6 +290,23 @@ export const featureCatalogue: CatalogueFeature[] = [
     ],
     icon: "server",
   },
+  {
+    key: "site-status",
+    name: "Coming soon and maintenance mode",
+    pitch:
+      "Show visitors a coming soon page with a waitlist, or a maintenance page, while you work on the real site.",
+    group: "build",
+    docs: "coming-soon-and-maintenance-mode",
+    clip: "site-status",
+    pages: [],
+    points: [
+      "Both pages designed in the editor, like any other.",
+      "A launch time that takes the site live by itself, with a countdown.",
+      "You, and anyone with a preview link, still see the real site.",
+      "Search engines told to come back later, not that the site has gone.",
+    ],
+    icon: "hourglass",
+  },
   // ----------------------------------------------------------------- Grow
   {
     key: "ab-tests",

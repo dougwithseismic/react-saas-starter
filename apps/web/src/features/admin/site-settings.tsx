@@ -3,7 +3,8 @@
  * name and summary, how its links look when shared, what search engines are
  * told, and its time zone for overlay rules (PRD 88, part B)), the languages it's served in (PRD 54), custom code and redirects
  * (PRD 80), the cookie banner (PRD 80, part D), countries, headers and files,
- * and the old addresses of renamed pages beside the redirects.
+ * the old addresses of renamed pages beside the redirects, and the site's
+ * status: live, coming soon or maintenance (PRD 92).
  */
 import {
   type SiteSettings,
@@ -53,6 +54,7 @@ import { FilesCard } from "./site-files";
 import { HeadersCard } from "./site-headers";
 import { LanguagesCard } from "./site-languages";
 import { RedirectsCard, RenamedPagesCard } from "./site-redirects";
+import { SiteStatusCards } from "./site-status";
 
 const fields = [
   "name",
@@ -350,7 +352,7 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
 
       <SettingsCard
         title="Time zone"
-        description="Overlays that show only on some dates, days or hours follow the site's clock, wherever the visitor is."
+        description="Overlays that show only on some dates, days or hours, and the coming soon and maintenance pages' times, follow the site's clock, wherever the visitor is."
       >
         <Field
           label="The site's time zone"
@@ -518,6 +520,7 @@ const parts: Record<(typeof siteSettingsPages)[number]["to"], ReactNode> = {
   ),
   "/admin/site/headers": <HeadersCard />,
   "/admin/site/files": <FilesCard />,
+  "/admin/site/status": <SiteStatusCards />,
 };
 
 export default function AdminSiteSettingsPage() {

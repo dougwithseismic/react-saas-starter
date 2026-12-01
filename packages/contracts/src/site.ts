@@ -70,6 +70,9 @@ export const siteBlockNames = [
   "FeatureClip",
   "FeatureBand",
   "FeatureSections",
+  // Coming soon and maintenance mode (PRD 92)
+  "ComingSoon",
+  "Maintenance",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -153,6 +156,10 @@ export const reservedPaths = [
   "preview",
   // Overlays (PRD 79, part C): pages without an address, like the header.
   "overlays",
+  // The coming soon and maintenance pages (PRD 92), which have no address.
+  "site-status",
+  // The web service's health check, answered by Caddy (deploy/Caddyfile).
+  "healthz",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

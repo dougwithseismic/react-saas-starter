@@ -98,6 +98,12 @@ export const auditActions = {
   "site.languages_updated": "Changed the site's languages",
   // Country targeting (PRD 61).
   "site.country_updated": "Changed the country header",
+  // Coming soon and maintenance mode (PRD 92). A launch at its set time is
+  // recorded as site.status_changed, as the admin who set it.
+  "site.status_changed": "Changed the site's status",
+  "site.preview_link_created": "Made a whole-site preview link",
+  "site.preview_link_revoked": "Revoked a whole-site preview link",
+  "page.keep_open_changed": "Kept a page open, or stopped",
   "page.translation_created": "Started a translation",
   "page.translation_updated": "Edited a translation",
   "page.translation_published": "Published a translation",

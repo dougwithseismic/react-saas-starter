@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   formIdsIn,
+  homeSlug,
   importRedirectSchema,
   type MediaManifest,
   pageBulkResultSchema,
@@ -34,6 +35,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Forms } from "../forms/service.js";
 import type { SiteInfo } from "../seo/sources.js";
+import { modePageAnswer, type SiteGate } from "../site-status/gate.js";
 import type { PageAccess } from "./gate.js";
 import type { Pages, ScheduleCleared } from "./service.js";
 import { templatePoint } from "./template-patch.js";
@@ -76,6 +78,7 @@ export function pageRoutes(
     access,
     templates,
     forms,
+    siteGate,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
@@ -88,6 +91,9 @@ export function pageRoutes(
     templates: Pick<PageTemplates, "draft">;
     // Draft forms that publish with a page or overlay (PRD 88, part A).
     forms?: Pick<Forms, "publishWithin">;
+    // Coming soon and maintenance mode (PRD 92): what this visitor sees
+    // while the site isn't live.
+    siteGate?: Pick<SiteGate, "viewOf">;
   },
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -120,14 +126,45 @@ export function pageRoutes(
           },
         }),
         async (c) => {
-          const address = await pages.address(c.req.valid("query").path);
+          const { path } = c.req.valid("query");
+          const address = await pages.address(path);
+          // While the site isn't live (PRD 92), every answer differs by
+          // visitor and changes when it goes live, so none is kept. Most
+          // visitors get its coming soon or maintenance page instead, at
+          // an address no page has too.
+          const view = (await siteGate?.viewOf(c, address?.slug ?? null)) ?? {
+            kind: "live" as const,
+          };
+          if (view.kind === "closed") {
+            const info = await site.publicSite();
+            const page = await modePageAnswer(
+              (slug) => pages.site(slug),
+              view,
+              // The home page's address, even before there's a home page.
+              address ??
+                (path === "/" ? { slug: homeSlug, language: null } : null),
+              info?.shareImage,
+            );
+            const assets = media ? await media(page) : {};
+            c.header("Cache-Control", "private, no-store");
+            return c.json(
+              {
+                ...page,
+                ...(info ? { site: info } : {}),
+                ...(Object.keys(assets).length ? { media: assets } : {}),
+              },
+              200,
+            );
+          }
+          // No page can have this address (the coming soon and maintenance
+          // pages among them: no address reaches site-status/).
           if (!address)
             throw new HTTPException(404, {
               message: "That page doesn't exist",
             });
           // A protected page's answer differs by visitor, so it's never
           // kept: not by the browser, not by anything between.
-          let gated = false;
+          let gated = view.kind !== "live";
           const [page, info] = await Promise.all([
             pages.site(address.slug, {
               language: address.language,

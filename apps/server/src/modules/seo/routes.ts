@@ -1,4 +1,10 @@
-import { appPaths, backendPath, withQuery } from "@repo/contracts";
+import {
+  appPaths,
+  backendPath,
+  retryAfterSeconds,
+  type SiteMode,
+  withQuery,
+} from "@repo/contracts";
 import { type Context, Hono } from "hono";
 import type { AppEnv } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
@@ -10,6 +16,7 @@ import {
   llmsFullTxt,
   llmsTxt,
   robotsTxt,
+  type SeoEntry,
   type SeoSource,
   type SiteIdentity,
   sitemapXml,
@@ -18,6 +25,15 @@ import { cardPath, createShareCards, type ShareCards } from "./og.js";
 import type { Redirect } from "./redirects.js";
 import type { Renderer } from "./renderer.js";
 import type { ServedFile } from "./site-files.js";
+
+/** What a request at a page's address gets while the site isn't live (PRD 92). */
+type SiteStatusView =
+  | { kind: "live" }
+  | { kind: "open" | "real" }
+  | {
+      kind: "closed";
+      state: { mode: Exclude<SiteMode, "live">; backBy: Date | null };
+    };
 
 type Deps = {
   origin: string;
@@ -40,6 +56,14 @@ type Deps = {
    * cookies, so it renders them locked: they get the app shell instead.
    */
   opened?: (path: string, c: Context<AppEnv>) => Promise<boolean>;
+  /**
+   * Coming soon and maintenance mode (PRD 92): the site's status, and what
+   * this request gets at an address while it isn't live.
+   */
+  siteStatus?: {
+    mode: () => Promise<SiteMode>;
+    view: (path: string, c: Context<AppEnv>) => Promise<SiteStatusView>;
+  };
 };
 
 /**
@@ -94,28 +118,50 @@ const text = (type: string) => ({
 export function seoRoutes(deps: Deps) {
   const identity = deps.identity ?? (async () => defaultIdentity);
   const app = new Hono<AppEnv>();
+  // While the site is coming soon (PRD 92), crawlers hear of its home page
+  // only, where the coming soon page is, without the real page's words or
+  // other languages; in maintenance, the list stands and pages answer 503.
+  const entries = async (): Promise<SeoEntry[]> => {
+    const all = await listed(deps.sources);
+    if ((await deps.siteStatus?.mode()) !== "coming-soon") return all;
+    const home = all.find((entry) => entry.path === "/");
+    return [
+      {
+        path: "/",
+        title: home?.title ?? "Home",
+        description: home?.description ?? "",
+        lastmod: home?.lastmod ?? new Date().toISOString(),
+      },
+    ];
+  };
+  // The lists, kept for 5 minutes while the site is live; never while it
+  // isn't, so the one-entry coming soon list is gone the moment it launches.
+  const listHeaders = async (type: string) =>
+    ((await deps.siteStatus?.mode()) ?? "live") === "live"
+      ? text(type)
+      : { ...text(type), "Cache-Control": "no-store" };
   app.get("/robots.txt", async (c) =>
     c.body(robotsTxt(deps.origin, await identity()), 200, text("text/plain")),
   );
   app.get("/sitemap.xml", async (c) =>
     c.body(
-      sitemapXml(deps.origin, await listed(deps.sources)),
+      sitemapXml(deps.origin, await entries()),
       200,
-      text("application/xml"),
+      await listHeaders("application/xml"),
     ),
   );
   app.get("/llms.txt", async (c) =>
     c.body(
-      llmsTxt(deps.origin, await identity(), await listed(deps.sources)),
+      llmsTxt(deps.origin, await identity(), await entries()),
       200,
-      text("text/plain"),
+      await listHeaders("text/plain"),
     ),
   );
   app.get("/llms-full.txt", async (c) =>
     c.body(
-      llmsFullTxt(deps.origin, await identity(), await listed(deps.sources)),
+      llmsFullTxt(deps.origin, await identity(), await entries()),
       200,
-      text("text/plain"),
+      await listHeaders("text/plain"),
     ),
   );
   const cards =
@@ -129,18 +175,34 @@ export function seoRoutes(deps: Deps) {
   app.get("/og/*", async (c) => {
     const path = cardPath(c.req.path);
     if (!path) return c.body("Not found", 404, answered);
+    // While the site isn't live (PRD 92), a card shows nothing of a page
+    // this visitor can't open: the home card (what the coming soon and
+    // maintenance pages share) is the site's own, any other is missing
+    // whether its page exists or not, and none is kept anywhere. Legal and
+    // Keep open pages keep their cards.
+    const view = (await deps.siteStatus?.view(path, c)) ?? { kind: "live" };
+    const closed = view.kind === "closed";
+    const kept = view.kind === "live" || view.kind === "open";
+    const missing = () =>
+      c.body("Not found", 404, {
+        ...answered,
+        ...(kept ? {} : { "Cache-Control": "no-store" }),
+      });
+    if (closed && path !== "/") return missing();
     const failed = (error: unknown) => {
       deps.logger?.error({ err: error, path }, "Share card failed");
-      return c.body("Not found", 404, answered);
+      return missing();
     };
     try {
-      const { png, etag } = await cards.card(path);
+      const { png, etag } = await cards.card(path, { siteOnly: closed });
       const headers = {
         ...answered,
         "Content-Type": "image/png",
         ETag: etag,
         // Cards change when a page's words do; a day keeps shares fresh.
-        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+        "Cache-Control": kept
+          ? "public, max-age=86400, stale-while-revalidate=604800"
+          : "no-store",
       };
       if (c.req.header("If-None-Match") === etag) {
         png.catch(() => {});
@@ -215,7 +277,7 @@ export function seoRoutes(deps: Deps) {
     // are left to the app's router.
     if (path !== clean && !appPath.test(path)) return redirect(clean);
     if (!deps.renderer.enabled) return off();
-    const headers = {
+    const headers: Record<string, string> = {
       ...answered,
       "Content-Type": "text/html; charset=utf-8",
       // The HTML names hashed asset files that change on deploy.
@@ -224,6 +286,47 @@ export function seoRoutes(deps: Deps) {
     if (appPath.test(path)) {
       const shell = await deps.renderer.shell(true);
       return shell ? c.body(shell, 200, headers) : off();
+    }
+    // Coming soon or maintenance (PRD 92): nothing is kept anywhere, as the
+    // answer changes when the site goes live and differs by visitor.
+    const view = (await deps.siteStatus?.view(clean, c)) ?? { kind: "live" };
+    if (view.kind !== "live") {
+      headers["Cache-Control"] = "no-store";
+      // A service's well-known address that has no file isn't a page.
+      if (/^\/\.well-known(\/|$)/i.test(clean))
+        return c.body("Not found", 404, { ...answered, ...headers });
+      // An admin or a preview link's holder: the shell, which loads the
+      // real pages with their cookies.
+      if (view.kind === "real") {
+        const shell = await deps.renderer.shell(true);
+        if (shell)
+          return c.body(shell, 200, {
+            ...headers,
+            "Cache-Control": "private, no-store",
+          });
+      }
+      // Everyone else: the coming soon or maintenance page at this address,
+      // which the render gets from the pages API, as it reads without
+      // cookies. Maintenance answers 503 with when to come back; coming
+      // soon answers 200, and search engines may list only its home page.
+      if (view.kind === "closed") {
+        const url = pageUrl(c.req.url);
+        const page = await deps.renderer.page(url, {
+          key: `${view.state.mode}:${url}`,
+          mode: view.state.mode,
+        });
+        if (!page) return off();
+        const maintenance = view.state.mode === "maintenance";
+        return c.body(page.html, maintenance ? 503 : 200, {
+          ...headers,
+          ...(maintenance
+            ? { "Retry-After": String(retryAfterSeconds(view.state.backBy)) }
+            : {}),
+          ...(maintenance || clean !== "/"
+            ? { "X-Robots-Tag": "noindex" }
+            : {}),
+        });
+      }
     }
     // A protected page this visitor may see: the shell, which loads it with
     // their cookies, kept by no one.
@@ -236,8 +339,11 @@ export function seoRoutes(deps: Deps) {
         });
     }
     // With the query a page reads (a search, a calculator's inputs), so the
-    // first response matches what the browser hydrates.
-    const page = await deps.renderer.page(pageUrl(c.req.url));
+    // first response matches what the browser hydrates. Kept only when it
+    // drew the page, not a system page from a status changed meanwhile.
+    const page = await deps.renderer.page(pageUrl(c.req.url), {
+      mode: "live",
+    });
     if (!page) return off();
     return c.body(page.html, page.status as 200, headers);
   });

@@ -1,4 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { answersFeedPath, changelogFeedPath } from "@repo/contracts";
 import type { Database } from "@repo/db";
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -100,6 +101,11 @@ import {
   siteInfo,
   toolsSource,
 } from "./modules/seo/sources.js";
+import { siteGate } from "./modules/site-status/gate.js";
+import {
+  createSiteStatus,
+  type SiteStatusService,
+} from "./modules/site-status/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
 import { apiRoutes } from "./routes/index.js";
@@ -166,6 +172,9 @@ export function createApp(
   givenPageSchedules?: PageSchedulesService,
   // Comments in the page editor (PRD 83): mentions email admins.
   comments: PageComments = createPageComments(db, env, { logger }),
+  // Coming soon and maintenance mode (PRD 92). The server's checks for a
+  // launch time every minute; without one, the app makes its own.
+  givenSiteStatus?: SiteStatusService,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -278,6 +287,20 @@ export function createApp(
   });
   const redirects = publishedRedirects([pages, answers]);
   const site = siteInfo(published, siteSettings);
+  // Coming soon and maintenance mode (PRD 92): a change of status shows on
+  // the next request, rendered or not.
+  const siteStatus =
+    givenSiteStatus ??
+    createSiteStatus(db, {
+      audit,
+      timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
+    });
+  const gate = siteGate({
+    status: siteStatus,
+    auth,
+    address: pages.address,
+    secure: env.NODE_ENV === "production",
+  });
   const clearSite = () => {
     renderer.clear();
     published.clear();
@@ -286,6 +309,8 @@ export function createApp(
     siteFiles.clear();
     siteSearch.clear();
     pages.forgetFolderPasswords();
+    // A page renamed or kept open changes what stays open.
+    siteStatus.forget();
   };
   const clearRendered: MiddlewareHandler = async (c, next) => {
     await next();
@@ -295,12 +320,16 @@ export function createApp(
   const pageSchedules =
     givenPageSchedules ?? createPageSchedules(db, { pages, audit, logger });
   pageSchedules.onRun(clearSite);
+  siteStatus.onChange(clearSite);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
     // Comments and presence (PRD 83) change nothing visitors see.
     commentPaths.test(c.req.path) ? next() : clearRendered(c, next),
   );
   app.use("/api/mcp", clearRendered);
+  // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
+  app.use(answersFeedPath, gate.feed);
+  app.use(changelogFeedPath, gate.feed);
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -394,6 +423,8 @@ export function createApp(
       access,
       pageSchedules,
       media,
+      siteStatus,
+      siteGate: gate,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -441,6 +472,10 @@ export function createApp(
       files: siteFiles.serve,
       renderer,
       logger,
+      siteStatus: {
+        mode: () => siteStatus.current().then((state) => state.mode),
+        view: (path, c) => gate.viewAt(c, path),
+      },
       opened: async (path, c) => {
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a

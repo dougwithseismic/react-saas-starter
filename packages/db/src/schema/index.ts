@@ -15,5 +15,6 @@ export * from "./organizations.js";
 export * from "./page-comments.js";
 export * from "./page-rules.js";
 export * from "./pages.js";
+export * from "./site-status.js";
 export * from "./sso.js";
 export * from "./webhooks.js";

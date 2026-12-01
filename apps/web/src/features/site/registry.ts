@@ -22,6 +22,7 @@ import { SiteFooter, SiteNav } from "./blocks/global";
 import { homeBlocks } from "./blocks/home";
 import { pageBlocks } from "./blocks/pages";
 import { SiteSearch } from "./blocks/search";
+import { ComingSoon, Maintenance } from "./blocks/site-status";
 import {
   DemoSteps,
   SolutionCards,
@@ -62,6 +63,9 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   FeatureClip: FeatureClip as UserComponent<never>,
   FeatureBand: FeatureBand as UserComponent<never>,
   FeatureSections: FeatureSections as UserComponent<never>,
+  // Coming soon and maintenance mode (PRD 92)
+  ComingSoon: ComingSoon as UserComponent<never>,
+  Maintenance: Maintenance as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {

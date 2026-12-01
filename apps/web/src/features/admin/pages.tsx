@@ -1,5 +1,7 @@
 import {
+  comingSoonSlug,
   foldersOver,
+  isModePageSlug,
   isPreviewablePage,
   isReadOnly,
   type PageBulk,
@@ -57,6 +59,7 @@ import {
   Folder,
   FolderInput,
   FolderOpen,
+  Hourglass,
   LayoutTemplate,
   LockKeyhole,
   LockKeyholeOpen,
@@ -328,7 +331,9 @@ function PageInspector({
         <Fact label="Address">
           {sitePartSlugs.includes(page.slug)
             ? "Shared by every page"
-            : pagePath(page.slug)}
+            : isModePageSlug(page.slug)
+              ? `Every address, in ${page.slug === comingSoonSlug ? "coming soon" : "maintenance"} mode`
+              : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -380,18 +385,27 @@ function PageInspector({
                   Publish changes
                 </Button>
               )}
-              {!sitePartSlugs.includes(page.slug) && (
+              {isModePageSlug(page.slug) && (
                 <Button asChild variant="secondary">
-                  <a
-                    href={pagePath(page.slug)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <ExternalLink />
-                    View live
-                  </a>
+                  <Link to="/admin/site/status">
+                    <Hourglass />
+                    Site status
+                  </Link>
                 </Button>
               )}
+              {!sitePartSlugs.includes(page.slug) &&
+                !isModePageSlug(page.slug) && (
+                  <Button asChild variant="secondary">
+                    <a
+                      href={pagePath(page.slug)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink />
+                      View live
+                    </a>
+                  </Button>
+                )}
               <Button
                 variant="secondary"
                 disabled={publish.isPending}
@@ -432,17 +446,21 @@ function PageInspector({
               </Button>
             </>
           )}
-          <ConfirmAction
-            title={`Delete "${page.title}"?`}
-            description={() =>
-              `The page and its draft are removed. Visitors get a not found page.${deleteWarning([page.id], site)}`
-            }
-            confirmLabel="Delete page"
-            disabled={destroy.isPending}
-            onConfirm={() => destroy.mutate()}
-          >
-            Delete
-          </ConfirmAction>
+          {/* The coming soon and maintenance pages are edited, never
+              deleted (PRD 92). */}
+          {!isModePageSlug(page.slug) && (
+            <ConfirmAction
+              title={`Delete "${page.title}"?`}
+              description={() =>
+                `The page and its draft are removed. Visitors get a not found page.${deleteWarning([page.id], site)}`
+              }
+              confirmLabel="Delete page"
+              disabled={destroy.isPending}
+              onConfirm={() => destroy.mutate()}
+            >
+              Delete
+            </ConfirmAction>
+          )}
           <Feedback
             error={
               publish.error?.message ??
@@ -753,6 +771,8 @@ export default function AdminPagesPage() {
                       <TableCell>
                         {sitePartSlugs.includes(page.slug) ? (
                           <Badge variant="component">Shared</Badge>
+                        ) : isModePageSlug(page.slug) ? (
+                          <Badge variant="label">Site status</Badge>
                         ) : (
                           pagePath(page.slug)
                         )}

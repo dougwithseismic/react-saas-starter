@@ -14,6 +14,7 @@ import {
   Globe,
   Handshake,
   HistoryIcon,
+  Hourglass,
   ImageIcon,
   KeyRound,
   Languages,
@@ -109,6 +110,8 @@ export const featureIcons = {
   send: Send,
   pointer: MousePointerClick,
   calculator: Calculator,
+  // Coming soon and maintenance mode (PRD 92)
+  hourglass: Hourglass,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

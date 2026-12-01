@@ -18,6 +18,7 @@ import {
   sitePartSlugs,
 } from "./site.js";
 import { codeSchema, pageCodeSchema } from "./site-code.js";
+import { isModePageSlug, shownSiteStatusSchema } from "./site-status.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
 // the public renderer resolves only these names.
@@ -387,6 +388,9 @@ export const pageSummarySchema = z.object({
   // The deepest folder over the page with a password (PRD 80, part H). The
   // page asks for that folder's password, unless it has its own.
   passwordFolder: z.string().nullable().default(null),
+  // Shown as it is while the site is in coming soon or maintenance mode
+  // (PRD 92). Missing means no, so an older server's answer still reads.
+  keepOpen: z.boolean().optional(),
   // The old site's address an agent imported the page from (PRD 66), kept
   // so the editor can flag its images and a person can redirect it.
   importedFrom: z.string().nullable().default(null),
@@ -535,13 +539,15 @@ export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
 
 /**
  * Whether a page has an address of its own: not the header, footer,
- * not-found page or an overlay (PRD 79, part C).
+ * not-found page, an overlay (PRD 79, part C) or the coming soon and
+ * maintenance pages (PRD 92).
  */
 export function pageHasAddress(slug: string) {
   return (
     !sitePartSlugs.includes(slug) &&
     slug !== notFoundSlug &&
-    !isOverlaySlug(slug)
+    !isOverlaySlug(slug) &&
+    !isModePageSlug(slug)
   );
 }
 
@@ -781,6 +787,9 @@ export const sitePageSchema = z.object({
   overlays: z.array(siteOverlaySchema).optional(),
   // The site-wide overlay rules (quiet time, time zone), with overlays.
   overlayRules: overlaySiteRulesSchema.optional(),
+  // The site isn't live (PRD 92): `page` is its coming soon or maintenance
+  // page, shown at this address instead, with no header or footer.
+  siteStatus: shownSiteStatusSchema.optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

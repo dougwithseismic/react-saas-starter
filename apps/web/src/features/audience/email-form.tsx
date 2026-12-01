@@ -228,7 +228,7 @@ export function EmailForm({
           <input
             {...field}
             className={cx(
-              "t-body h-[52px] min-w-0 flex-1 rounded-[32px] border px-5 outline-none transition-[border-color,box-shadow]",
+              "t-body h-[52px] min-w-0 flex-1 rounded-[32px] border px-5 outline-none transition-[border-color,box-shadow] @max-[810px]/page:flex-none",
               dark
                 ? "bg-white/5 text-white placeholder:text-[#ffffff59] focus:border-(--lime)"
                 : "bg-white text-(--ink) placeholder:text-[color:rgba(77,96,100,0.6)] focus:border-(--ink-2)",

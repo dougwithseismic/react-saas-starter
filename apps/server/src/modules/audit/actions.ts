@@ -492,6 +492,30 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/country",
     action: "site.country_updated",
   },
+  // Coming soon and maintenance mode (PRD 92). The status's details say
+  // what it was and is; a preview link's token is never recorded. A launch
+  // at its set time is recorded as it runs.
+  {
+    method: "PUT",
+    path: "/api/admin/site/status",
+    action: "site.status_changed",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/site/preview-links",
+    action: "site.preview_link_created",
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/site/preview-links/{linkId}",
+    action: "site.preview_link_revoked",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/pages/{pageId}/keep-open",
+    action: "page.keep_open_changed",
+    target: { type: "page", param: "pageId" },
+  },
   {
     method: "POST",
     path: "/api/admin/pages/{pageId}/translations",

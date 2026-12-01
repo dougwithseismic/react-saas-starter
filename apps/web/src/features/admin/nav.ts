@@ -186,4 +186,5 @@ export const siteSettingsPages = [
   { to: "/admin/site/redirects", label: "Redirects", hash: "redirects" },
   { to: "/admin/site/headers", label: "Response headers", hash: "headers" },
   { to: "/admin/site/files", label: "Files", hash: "files" },
+  { to: "/admin/site/status", label: "Site status", hash: "status" },
 ] as const;

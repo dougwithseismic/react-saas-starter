@@ -50,7 +50,7 @@ Product
 - [Billing](billing): plans in `packages/contracts/src/billing.ts`, Stripe Checkout, the portal and the webhook.
 - [Affiliates](affiliates): applications, referral links, commissions from paid invoices and payouts.
 - [Admin panel](admin-panel): the `/admin` screens and the server-side admin check.
-- [Site editor](site-editor): site pages, blocks, the page editor and on-page editing.
+- [Site editor](site-editor): site pages, blocks, the page editor and on-page editing, and coming soon and maintenance mode.
 - [Experiments](experiments): split and bandit tests on site pages, goals and results.
 - [Search engines and assistants](seo-and-crawlers): server-rendered pages, head tags and JSON-LD, robots, sitemap and llms files.
 - [Free tools](free-tools): calculators at `/tools` whose inputs live in the URL, and the Book a call block.

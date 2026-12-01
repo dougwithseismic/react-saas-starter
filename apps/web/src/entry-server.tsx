@@ -40,6 +40,11 @@ export type RenderResult = {
   lang?: string;
   /** A site page's own head code (PRD 80); the server adds the site's. */
   pageHead?: string;
+  /**
+   * The system page drawn instead of the site (PRD 92), else "live", so
+   * the server keeps a render only when it shows what was asked for.
+   */
+  siteMode: "live" | "coming-soon" | "maintenance";
 };
 
 type RenderInput = {
@@ -120,6 +125,7 @@ export async function render(input: RenderInput): Promise<RenderResult> {
         (site?.experiments?.length ?? 0) > 0 || Boolean(site?.personalised),
       lang: language ? languageTag(language) : undefined,
       pageHead: site?.code?.pageHead,
+      siteMode: site?.siteStatus?.mode ?? "live",
     };
   });
 }

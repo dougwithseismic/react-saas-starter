@@ -223,6 +223,12 @@ export const recipes: Recipe[] = [
     "headers-and-files",
   ),
   stub(
+    "site-status",
+    "Coming soon and maintenance mode",
+    "Site status switched to coming soon with a launch time, then the coming soon page with its countdown and waitlist, as a visitor sees it.",
+    "coming-soon-and-maintenance-mode",
+  ),
+  stub(
     "personalisation",
     "Audiences and personalisation",
     "A finished test's By audience view, with the winning variant kept for phones in one click.",

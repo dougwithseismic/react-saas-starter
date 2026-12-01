@@ -775,3 +775,107 @@ test("the free tools join the sitemap and llms files", async () => {
     /<loc>https:\/\/example\.com\/tools\/saas-revenue-calculator<\/loc>/,
   );
 });
+
+test("a render that shows another status than decided is sent once and never kept (PRD 92)", async () => {
+  // The status changes between the decision and the render's own read.
+  let shows: string | undefined = "maintenance";
+  let calls = 0;
+  const pages = renderer(async () => {
+    calls += 1;
+    return result({ siteMode: shows });
+  });
+  await pages.page("/pricing", { mode: "live" });
+  await pages.page("/pricing", { mode: "live" });
+  assert.equal(calls, 2);
+  // Once it draws what was decided, it's kept as usual.
+  shows = "live";
+  await pages.page("/pricing", { mode: "live" });
+  await pages.page("/pricing", { mode: "live" });
+  assert.equal(calls, 3);
+  // A bundle that says nothing counts as live; no mode keeps anything.
+  shows = undefined;
+  await pages.page("/about", { mode: "live" });
+  await pages.page("/about", { mode: "live" });
+  assert.equal(calls, 4);
+  await pages.page("/other");
+  await pages.page("/other");
+  assert.equal(calls, 5);
+  // The system page under its own key, kept only when it drew that mode.
+  shows = "live";
+  await pages.page("/pricing", {
+    key: "coming-soon:/pricing",
+    mode: "coming-soon",
+  });
+  await pages.page("/pricing", {
+    key: "coming-soon:/pricing",
+    mode: "coming-soon",
+  });
+  assert.equal(calls, 7);
+});
+
+test("while the site isn't live, cards and lists show nothing of closed pages and nothing is kept (PRD 92)", async () => {
+  const drawn: Card[] = [];
+  let mode: "live" | "coming-soon" = "coming-soon";
+  const root = new Hono();
+  root.route(
+    "/",
+    seoRoutes({
+      origin,
+      sources: [{ name: "test", entries: async () => entries }],
+      renderer: createRenderer({
+        origin,
+        fetchApi: async () => new Response(),
+      }),
+      cards: cards(drawn),
+      siteStatus: {
+        mode: async () => mode,
+        view: async (path) =>
+          mode === "live"
+            ? { kind: "live" }
+            : path === "/legal/terms"
+              ? { kind: "open" }
+              : {
+                  kind: "closed",
+                  state: { mode: "coming-soon", backBy: null },
+                },
+      },
+    }),
+  );
+  // A page's card is missing whether the page exists or not, so probing
+  // tells nothing, and no answer is kept.
+  for (const path of ["/og/pricing.png", "/og/gone.png"]) {
+    const response = await root.request(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get("Cache-Control"), "no-store", path);
+  }
+  // The home card, which the coming soon page shares, is the site's own.
+  const home = await root.request("/og/home.png");
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get("Cache-Control"), "no-store");
+  assert.equal(await home.text(), "Acme");
+  assert.equal(drawn.at(-1)?.description, "Tools for teams.");
+  // A page that stays open keeps its card, kept as usual.
+  const open = await root.request("/og/legal/terms.png");
+  assert.equal(open.status, 200);
+  assert.match(open.headers.get("Cache-Control") ?? "", /^public/);
+  // The lists are never kept while it's closed, and kept again once live.
+  for (const path of ["/sitemap.xml", "/llms.txt", "/llms-full.txt"])
+    assert.equal(
+      (await root.request(path)).headers.get("Cache-Control"),
+      "no-store",
+      path,
+    );
+  assert.equal(
+    (await root.request("/robots.txt")).headers.get("Cache-Control"),
+    "public, max-age=300",
+  );
+  mode = "live";
+  assert.equal(
+    (await root.request("/sitemap.xml")).headers.get("Cache-Control"),
+    "public, max-age=300",
+  );
+  const live = await root.request("/og/pricing.png");
+  assert.equal(live.status, 200);
+  assert.equal(await live.text(), "Pricing & plans");
+  assert.match(live.headers.get("Cache-Control") ?? "", /^public/);
+});

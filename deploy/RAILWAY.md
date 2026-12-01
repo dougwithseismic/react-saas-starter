@@ -116,7 +116,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | Builder | Dockerfile, from `RAILWAY_DOCKERFILE_PATH` |
 | Pre-deploy command | None |
 | Start command | Empty. The image runs Caddy with `deploy/Caddyfile`. |
-| Healthcheck path | `/` (the SPA's `index.html`, so it does not depend on the API) |
+| Healthcheck path | `/`. Caddy answers Railway's checker (`Host: healthcheck.railway.app`) with 200 itself, so the check depends on neither the API nor the site's status: in maintenance mode every page answers 503. `/healthz` answers `ok` the same way for other checkers. |
 | Healthcheck timeout | 300 seconds, the default |
 | Restart policy | On failure, 10 retries |
 | Networking | Public. Generate a Railway domain with target port `8080`. |
@@ -230,9 +230,10 @@ The reliable route is to build a working project first and generate the template
 
 1. The `server` deploy log shows the pre-deploy step logging `Migrations up to date`, then `API started`.
 2. `https://<web domain>/health/ready` returns `{"status":"ready"}`.
-3. Sign up at `/sign-up`, sign out, sign in again and create an organisation from the organisation switcher.
-4. In the database, `select ip_address from session order by created_at desc limit 1;` returns your own public address. A private address means `X-Real-IP` did not arrive or a trust range is wrong.
-5. Redeploy `server`: the pre-deploy step runs again and applies nothing new. Restart it: no migration runs.
+3. `https://<web domain>/healthz` returns `ok`, even while the site is in maintenance mode.
+4. Sign up at `/sign-up`, sign out, sign in again and create an organisation from the organisation switcher.
+5. In the database, `select ip_address from session order by created_at desc limit 1;` returns your own public address. A private address means `X-Real-IP` did not arrive or a trust range is wrong.
+6. Redeploy `server`: the pre-deploy step runs again and applies nothing new. Restart it: no migration runs.
 
 ## Custom domain
 

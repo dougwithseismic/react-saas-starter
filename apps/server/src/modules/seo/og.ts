@@ -240,11 +240,15 @@ export function createShareCards(deps: {
     /**
      * The card for a page path, and its ETag. An address with no published
      * entry gets the site's own card, so a shared link never shows a broken
-     * image.
+     * image; so does any address with `siteOnly` (the home card while the
+     * site isn't live, PRD 92, which shows nothing of the real home page).
      */
-    async card(path: string): Promise<{ png: Promise<Buffer>; etag: string }> {
+    async card(
+      path: string,
+      { siteOnly = false }: { siteOnly?: boolean } = {},
+    ): Promise<{ png: Promise<Buffer>; etag: string }> {
       const [entries, identity] = await Promise.all([
-        deps.entries(),
+        siteOnly ? [] : deps.entries(),
         deps.identity(),
       ]);
       // A page behind a password shows nothing of itself (PRD 80).
