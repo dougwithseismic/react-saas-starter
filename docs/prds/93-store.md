@@ -142,6 +142,8 @@ CMS collections.
 
 ## Implementation Notes
 
+**In production (part A, 2026-12-01)**: merged as 154565c (PR #111) and deployed 12:24Z. Migration 0067_store is applied (68 migrations; tables store_products, store_variants, store_categories, store_product_categories, store_settings). The site patch added the two system pages (store/product, store/category) and replaced home and customers/this-site, which were untouched template copies; a second dry run reports 45 up to date. Production has no products yet, so /shop shows its empty state ("There's nothing in the shop yet"), and Admin → Store opens on its first-run guide for the demo viewer.
+
 ### Part A — Catalogue and pages (2026-12-01)
 
 - **Data.** Migration `0067_store`: `store_products` (options and media as JSON, `track_stock`,
