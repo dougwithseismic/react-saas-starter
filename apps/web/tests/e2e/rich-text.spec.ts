@@ -12,6 +12,7 @@ import {
   templateAnswers,
   templateContent,
 } from "@repo/contracts";
+import { expectControlsApart } from "./layout";
 import { stubShell } from "./shell";
 
 // The rich text editor (PRD 97): the answer editor's body, written as it will
@@ -518,6 +519,16 @@ test("the cursor keeps its place across the Markdown switch, both ways", async (
   expect(
     await source.evaluate((box: HTMLTextAreaElement) => box.selectionStart),
   ).toBe("Intro line.\n\n## Pricing".length);
+});
+
+test("a published answer's top bar keeps every control apart and on screen", async ({
+  page,
+}) => {
+  await openAnswer(page, "Intro.", "published");
+  const bar = page.locator("[data-slot=top-bar]");
+  await expect(bar.getByText("Published")).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Unpublish" })).toBeVisible();
+  await expectControlsApart(bar);
 });
 
 test("on a phone the toolbar fits without scrolling, the rest is under More, and every control has a name", async ({

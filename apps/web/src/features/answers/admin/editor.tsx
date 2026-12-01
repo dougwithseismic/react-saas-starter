@@ -497,6 +497,7 @@ function Editor({
     <TooltipProvider delayDuration={300}>
       <div className="flex h-dvh flex-col bg-background">
         <TopBar
+          stack
           start={
             <>
               <Tooltip content="Back to answers">

@@ -24,7 +24,9 @@ by Agent drafts and by Stale, and searches; the filter is in the address (`?stat
 `?show=agent|stale`). The editor is two panes: the fields on the left and, on the right, the
 public page as it will look, at desktop or phone width. A draft saves itself as you type; a
 published answer is live, so its edits wait for Update (or ⌘S) and the editor warns before you
-leave with changes unsaved. It counts the short answer's words against the 40 to 60 target and
+leave with changes unsaved. On a phone the top bar's actions (Unpublish, Update or Publish) take a
+row of their own under the title and status (`TopBar`'s `stack`), here and in the translation
+editor. It counts the short answer's words against the 40 to 60 target and
 shows the answer as a search result. The full answer is written as it will look, with a
 toolbar, a slash menu, Markdown shortcuts, links from a search of the site and images from the
 media library, and is stored as Markdown (PRD 97; see [Admin panel](admin-panel) for the editor).

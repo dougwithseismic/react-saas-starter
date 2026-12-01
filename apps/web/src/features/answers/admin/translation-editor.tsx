@@ -369,6 +369,7 @@ function TranslationEditor({
     <TooltipProvider delayDuration={300}>
       <div className="flex h-dvh flex-col bg-background">
         <TopBar
+          stack
           start={
             <>
               <Tooltip content="Back to the answer">
@@ -390,7 +391,7 @@ function TranslationEditor({
             </>
           }
           center={
-            <span className="flex items-center gap-1.5 max-sm:hidden">
+            <span className="flex items-center gap-1.5">
               <TranslationStatus
                 translation={{
                   status: current.status,
@@ -420,7 +421,6 @@ function TranslationEditor({
                   variant="secondary"
                   disabled={publish.isPending}
                   onClick={() => publish.mutate("unpublish")}
-                  className="max-sm:hidden"
                 >
                   Unpublish
                 </Button>

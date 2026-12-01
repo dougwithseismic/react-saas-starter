@@ -13,17 +13,22 @@ export function TopBar({
   start,
   center,
   end,
+  stack = false,
   ...props
 }: Omit<ComponentProps<"header">, "children"> & {
   start?: ReactNode;
   center?: ReactNode;
   end?: ReactNode;
+  /** On a phone, `end` takes a row of its own under `start` and `center`. */
+  stack?: boolean;
 }) {
   return (
     <header
       data-slot="top-bar"
       className={cn(
         "relative z-10 grid h-12.75 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2.5 border-border border-b bg-panel px-2.5",
+        stack &&
+          "max-sm:h-auto max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-y-1 max-sm:py-1.75",
         className,
       )}
       {...props}
@@ -32,7 +37,12 @@ export function TopBar({
       <div className="flex min-w-0 items-center justify-center gap-1.25">
         {center}
       </div>
-      <div className="flex min-w-0 items-center justify-end gap-1.25">
+      <div
+        className={cn(
+          "flex min-w-0 items-center justify-end gap-1.25",
+          stack && "max-sm:col-span-2",
+        )}
+      >
         {end}
       </div>
     </header>
