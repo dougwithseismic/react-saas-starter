@@ -243,7 +243,7 @@ a cut."
 | Store | 93B → 103A → 93C → 93D → 103B → 103C | `modules/store`, checkout, orders, a new `modules/feeds`, consent-gated pixel and Conversions API |
 | Creator | 99A → 100A → 101A → 99B → 100B → 101B → 102A → 102B → 102C → 102D → 99C (after 93D) → 100C | new `modules/courses`, `modules/newsletter`, `modules/members`, `modules/community`; the lesson page kind; the broadcast sender |
 | Polish | 77B → 78, 94B/C, 95B/C, 96B, 97B, 98B | as each PRD says |
-| Show | 104A → 104B (after 93B) → each new feature's clip → 89C last | the feature catalogue, `/features/<slug>`, the Features menu, home bands, `/demos`, clip recipes, the checkout preview |
+| Show | 104A → 106A → 104B (after 93B) → 106B (as features land) → each new feature's clip → 89C last | the feature catalogue, `/features/<slug>`, the Features menu, home bands, `/demos`, clip recipes, the checkout preview |
 
 - [~] PRD 104 (part A building since 2026-12-01, autopilot builder: branch `autopilot/104a-feature-pages`, ports 8300/8301, test DBs starter_gate_104a/starter_dev_104a, template points regenerated at merge) — Every feature shown:
   - Part A: `/features/<slug>` for every feature, a Features menu (desktop panel, phone
@@ -251,6 +251,21 @@ a cut."
     `/demos` for every live feature (PRD 89B and 91B), and the site patch.
   - Part B (after 93B): the checkout preview when Stripe isn't connected (a disabled card form,
     labelled, creating nothing), and the store clip through the basket and inline checkout.
+- [ ] PRD 106 — The site shows itself off: every feature running live on the marketing site:
+  - Part A (after 104A merges, as both share the template pages):
+    - Shop and Courses in the navigation;
+    - an announcement bar, a content upgrade, a "Was this helpful?" survey and a return-visit
+      nudge, with one interruption per visit at most;
+    - the contact form, the "What are you building?" qualifier and the newsletter signup;
+    - a real A/B test on the hero, and personalisation;
+    - a members-only guide behind the paywall;
+    - the store and the sample course on the home page;
+    - "Built with" marks, and a "What's built in?" switch that outlines every feature on the page;
+    - "Try it here" on feature pages;
+    - one-click sign-in to the read-only demo for admin-side features;
+    - the site patch.
+  - Part B: the basket and checkout preview (with 104B), the meter (94B), and the newsletter,
+    members' home, community and bundles as each ships.
 - [ ] PRD 103 — Product feeds and ad catalogues:
   - Part A:
     - a Meta feed with one row per variant (XML and CSV at an unguessable URL), every required
