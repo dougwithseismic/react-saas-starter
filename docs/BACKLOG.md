@@ -269,7 +269,7 @@ a cut."
     - the site patch.
   - Part B: the basket and checkout preview (with 104B), the meter (94B), and the newsletter,
     members' home, community and bundles as each ships.
-- [~] PRD 103 (part A building since 2026-12-02, side session: ports 8340/8341, test DBs starter_gate_103a/starter_dev_103a, migration regenerated at merge) — Product feeds and ad catalogues:
+- [~] PRD 103 (part A building since 2026-12-02, autopilot builder: ports 8360/8361, test DBs starter_gate_103a/starter_dev_103a, migration regenerated at merge) — Product feeds and ad catalogues:
   - Part A:
     - a Meta feed with one row per variant (XML and CSV at an unguessable URL), every required
       field, `item_group_id` and UTM-tagged links;
