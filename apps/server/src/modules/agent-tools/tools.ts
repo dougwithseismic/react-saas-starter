@@ -29,6 +29,7 @@ import {
   importNav,
   importPageInputSchema,
   isContentField,
+  isOverlaySlug,
   isTestableSection,
   mediaKinds,
   mediaLimits,
@@ -80,12 +81,14 @@ import type { Experiments } from "../experiments/service.js";
 import type { Forms } from "../forms/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Media } from "../media/service.js";
+import type { Overlays } from "../overlays/service.js";
 import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
 import { refusedLinks } from "./links.js";
+import { overlayTools } from "./overlay-tools.js";
 import {
   type AgentTool,
   AgentToolFailure,
@@ -127,6 +130,8 @@ export type AgentToolServices = {
   siteStatus?: Pick<SiteStatusService, "admin" | "set" | "record">;
   // The site's origin, so a full address on it counts as a site link.
   origin?: string;
+  // Overlays (PRD 88, part C): list, start from a starter, change settings.
+  overlays?: Overlays;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -471,9 +476,17 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         const slug = input.path
           ? slugFromPath(splitLanguage(input.path, site.languages).path)
           : null;
-        const page = all.find((entry) =>
-          input.pageId ? entry.id === input.pageId : entry.slug === slug,
-        );
+        // An overlay (PRD 88, part C) isn't in the page list: by its id.
+        const page =
+          all.find((entry) =>
+            input.pageId ? entry.id === input.pageId : entry.slug === slug,
+          ) ??
+          (input.pageId
+            ? await pages
+                .get(input.pageId)
+                .then((found) => (isOverlaySlug(found.slug) ? found : null))
+                .catch(() => null)
+            : null);
         if (!page)
           throw new AgentToolFailure(
             "NOT_FOUND",
@@ -1589,5 +1602,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         return { results: await handbook().search(input.q) };
       },
     }),
+    // Overlays (PRD 88, part C).
+    ...overlayTools({ overlays: services.overlays, pages }),
   ];
 }

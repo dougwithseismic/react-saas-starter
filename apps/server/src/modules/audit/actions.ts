@@ -414,6 +414,38 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/overlays/rules",
     action: "overlay.rules_updated",
   },
+  // Managing overlays (PRD 88, part C). Test it's split test is in the
+  // experiment's history too.
+  {
+    method: "POST",
+    path: "/api/admin/overlays/{pageId}/pause",
+    action: "overlay.paused",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/overlays/{pageId}/resume",
+    action: "overlay.resumed",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/overlays/{pageId}/duplicate",
+    action: "overlay.duplicated",
+    target: { type: "page", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/overlays/{pageId}/name",
+    action: "overlay.renamed",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/overlays/{pageId}/test",
+    action: "overlay.test_created",
+    target: { type: "page", param: "pageId" },
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

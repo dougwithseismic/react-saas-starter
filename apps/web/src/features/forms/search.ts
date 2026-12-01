@@ -24,8 +24,8 @@ export const submissionRanges = ["7", "30", "90"] as const;
 
 /**
  * A form's page keeps its tab, the Build tab's screen (PRD 87, part A), the
- * inbox's filter, search, page, date range and open submission, and the
- * results window in the URL.
+ * inbox's filter, search, page, date range, overlay and open submission,
+ * and the results window in the URL.
  */
 export const formSearch = z.object({
   tab: z.enum(formTabs).optional().catch(undefined),
@@ -39,6 +39,8 @@ export const formSearch = z.object({
     .union([z.literal(7), z.literal(30), z.literal(90)])
     .optional()
     .catch(undefined),
+  // Only the answers sent from inside this overlay, by its id (PRD 88, part C).
+  overlay: z.string().max(200).optional().catch(undefined),
 });
 export type FormSearch = z.infer<typeof formSearch>;
 

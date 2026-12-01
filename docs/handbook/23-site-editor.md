@@ -479,13 +479,12 @@ bar, opened by the orange menu button, where each menu folds open with its items
 992px the button moves into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
-**Overlays (PRD 79, part C; PRD 88, parts A and B).** A modal, slide-in (`drawer`), banner, full
+**Overlays (PRD 79, part C; PRD 88, parts A, B and C).** A modal, slide-in (`drawer`), banner, full
 screen or corner is a page under `overlays/` (`overlayFolder`, in `reservedPaths`), built in the
 same editor and published, unpublished and deleted through the page routes. Like the header it
 has no address (`pageHasAddress` is false, so `/overlays/<name>` is a 404 and it's left out of
 the sitemap, search and Admin → Pages); `pages.list` skips it and Admin → Overlays
-(`features/admin/overlays.tsx`) lists them with their kind, triggers, pages and status, plus
-copy-link, unpublish and delete. Its settings are the root layer's `overlay` prop
+(`features/admin/overlays.tsx`) lists them as cards (see *Managing them* below). Its settings are the root layer's `overlay` prop
 (`overlaySettingsSchema` in `packages/contracts/src/overlays.ts`), and the box's look is the
 root's own `background`, `color` and `style` (fill, radius, border, shadow, padding, max height),
 so both save with the draft, undo like any edit and go live on publish. Settings saved before
@@ -527,7 +526,10 @@ countries into the rule; the editor, the verdict and the server read it through 
   to wait after a close), `closes` (stops for good after that many closes) and `stopWhen`
   (`sent`, the default and the old rule; `acted`, its form sent or a link in it followed; or
   `never`); and `afterSubmit` (`success`, `close` after `closeAfter` seconds, or `redirect` to
-  `redirectTo`).
+  `redirectTo`);
+- `paused` and `pausedLinks` (`open` or `off`), set only by Pause and Resume (part C), and
+  `teaser` (`on`, `position`: a corner from `overlayTeaserPositions`), whose tab is the root's
+  linked canvas `teaser` (`overlayTeaserSlot`).
 
 `overlayBehaviour(settings, phone)` turns these into what a screen gets: its layout (a card, an
 edge, a bar, the full screen or a sheet), whether it's a dialog (modal, slide-in, full screen)
@@ -571,6 +573,64 @@ layers and, for one that asks for something, a form (`overlayStarterForm`): crea
 form as a draft named after the overlay (removed again if the page can't be made), and a
 starter's pages that the site doesn't have fall back to every page.
 
+*Managing them (PRD 88, part C).* Each card in Admin → Overlays has a thumbnail of its draft
+(`OverlayPreview` in `features/admin/overlay-preview.tsx`, loaded once the card comes near the
+screen), its status (`overlayStatusOf`: Live, Draft, Scheduled or Paused), the plain-words
+summaries (`overlayDesignSummary`, `overlayOpensSummary`, `overlayWhoSummary`; a paused one says
+whether its links still open it), and its last 7 days (`week`: shows and the rate, counted by
+`overlayWeeks` in `modules/overlays/results.ts`). Status chips, Kind, Goal (`overlayGoalOf`: a
+form asking for an email is `list`, other answers `ask`, a link out `convert`, else `announce`),
+the search and the sort (`overlaySorts`) are URL search (`overlayListSearch` in
+`features/admin/search.ts`, applied by `filterOverlays`); priority moves only on the whole list in
+priority order. The card's Results link, its Pause/Resume button and the menu
+(`features/admin/overlay-actions.tsx`) call:
+
+- `POST /api/admin/overlays/{pageId}/pause` (`{ links: "open" | "off" }`) and `/resume`: set
+  `paused` and `pausedLinks` on the draft and the live copy in one transaction
+  (`overlayWithPause`), without moving `updatedAt`, so nothing new waits to publish. Only a
+  published overlay pauses (409). Saving the page keeps the stored state (`keepOverlayPause` in
+  `pages.update`, and in the experiments service's `saveDraft` when a test's winner is applied),
+  so an editor opened before a pause, a restored version or a winner copied before it can't
+  undo it.
+  Audited as `overlay.paused` and `overlay.resumed`. The live site sees it with the page's next
+  answer (cached `public, max-age=60`), so within a minute;
+- `POST .../duplicate`: a new draft "<title> (copy)" with its own link name, the draft's layers
+  and settings, not paused, any split test unwrapped to its original, the same form
+  (`overlay.duplicated`);
+- `GET .../links` (`overlayLinkersSchema`: each page, part or overlay whose draft or live copy
+  links to it, and under `elsewhere` the page tests and audiences' content that do) and
+  `PUT .../name` (`overlayRenameInputSchema`): in one transaction, with the linking rows locked
+  (`for update`), the overlay's slug becomes `overlays/<name>` and every draft that linked to
+  `#overlay-<old>` (translations included) is rewritten as an edit by the admin (`updatedAt` and
+  `updatedBy` move, so each shows unpublished changes and an editor opened before it gets the
+  409 for a stale `baseUpdatedAt` rather than saving the old name back). The answer lists those
+  that are live, which keep the old link until published. Page tests' variants (`content` and
+  `base`, whatever the test's status) and audiences' content (`page_rules.content`) have no
+  publish step, so they're rewritten in the same transaction and listed as `relinked`
+  (`overlay.renamed`, 409 when the name is taken);
+- `POST .../test` (Test it): wraps the root's layers in one SplitTest
+  (`wrapChildrenInSplitTest` in `packages/contracts/src/section-tests.ts`; the teaser canvas stays
+  put) with a draft experiment of two arms whose goal is `overlay_converted` for this overlay
+  ("Acted on this overlay"), then opens the editor. Refused (409) with nothing made when it's
+  empty or has a split test already (`overlay.test_created`; the experiment's own history has
+  it too);
+- `GET .../results?days=7|30|90` and `.../results/export` (CSV, `overlayResultsCsv`): see the
+  results page below.
+
+Every write is admin only and audited; viewers see the cards, the results and a menu with Open
+in the editor, See results and Copy link only.
+
+*Results.* `/admin/overlays/<id>` (`features/admin/overlay-results.tsx`, window `?days=` 7, 30 or
+90, 30 by default) reads `overlayCounts` (`modules/overlays/results.ts`): `overlay_shown`,
+`overlay_closed` and `overlay_converted` for this overlay from `analytics_events`, from the start
+of the window's first UTC day (`windowDays`, as Admin → Analytics), so its numbers match
+Analytics for the same window. Tiles (shows, conversions, rate, closes) with sparklines, a chart
+by day, then shows, conversions and rate by trigger (`overlayTriggerLabels`), page (top 25),
+device and source (`overlaySourceOf`), how it was closed (`overlayCloseHowLabels`), and its
+form's answers (a link to the form's inbox filtered with `?overlay=<id>`). Events from before
+part C have no device or source and count as "Not recorded". The CSV holds the same rows, with
+cells that would run as a spreadsheet formula escaped.
+
 New overlay (`features/admin/overlay-new.tsx`, `/admin/overlays/new`) is a gallery of
 `overlayStarterList`, each card drawn by `OverlayShell` in `stage` mode over a sketched page in
 a 1080×675 screen scaled to the card, with the site's styles and a form sample
@@ -588,13 +648,23 @@ on, else home) and Play (`replayOverlayEntrance`) sit in the toolbar. The page b
 its own read-only `Editor`; the frame (the root, labelled Frame in Layers and outlined on the
 canvas) is selected from Layers or its edge. With the frame selected the Style panel has two
 tabs (`?panel=overlay|style`): Overlay (`OverlayTab` in `features/editor/overlay-panel.tsx`),
-whose parts (`overlaySections`: Design, Opens when, Who sees it, How often, After sending, the
-open one in `?section=`) each show a summary while folded and keep a refused value in the panel
+whose parts (`overlaySections`: Design, Opens when, Who sees it, How often, After sending,
+Teaser, the open one in `?section=`) each show a summary while folded and keep a refused value in the panel
 beside its reason, unsaved; and Style (`FrameStyleSections` in `layout-panel.tsx`). The top bar
 has the `#overlay-<name>` badge and "Preview on page", which opens the first published page its
 triggers run on (`overlayPreviewPath`) with `?overlay-preview=<id>` for this admin only, and a
 bar (`overlays/preview-bar.tsx`) that fires each trigger by hand and shows "Would it show?" for
-this browser on that page, as the live site decides it, with each reason.
+this browser on that page, as the live site decides it, with each reason. A paused overlay has a
+Paused badge beside its name; it's resumed from Admin → Overlays.
+
+*The teaser (PRD 88, part C).* Turning on "Show a teaser" in the Teaser part opens the Teaser
+screen (`?screen=teaser`, in `features/editor/search.ts`); with a teaser on, the canvas toolbar
+has an Overlay/Teaser switcher (`StageControls`). The same Frame stays mounted (Craft reads its
+data once): the screen only changes `SiteContext.teaser`, and the Page primitive then renders the
+root's linked canvas `<Element id="teaser">` instead of its children, made the first time with
+a dark pill reading "Open the offer". The stage draws it at its corner as a corner card with no
+backdrop, close button or entrance. It saves in the draft (`ROOT.linkedNodes.teaser`), so it
+translates, undoes and publishes with the overlay; the publish checks and Test it leave it alone.
 
 *Who sees it.* The part holds `RuleBuilder` (`features/editor/overlay-rules.tsx`): Show when
 (All match or Any match), the conditions as cards, each with its fields, "is not" and a
@@ -674,6 +744,30 @@ banner that isn't due takes no room, and the fixed header moves below one that i
 when another overlay opens first, or its verdict says no, the room goes (`releaseBannerRoom`),
 and it opens later, if it still may, making its own. A push banner with any other trigger keeps
 no room and moves the page down as it arrives; the Overlay tab says which.
+
+*Paused, teasers and languages (PRD 88, part C).* `carriedOverlays` marks a paused overlay not
+`targeted`, so no automatic trigger arms, and the runtime skips `settings.paused` too; a link or
+its anchor layer still opens it unless `pausedLinks` is `off`, when it isn't carried at all and
+`GET /api/site/overlays/{name}` answers 404. A paused overlay's room and teaser go with it. On a
+translated page, `pages.site` and `GET /api/site/overlays/{name}?language=` serve each overlay
+through `overlaysInLanguage` (`modules/overlays/site.ts`): one with a published translation in
+that language carries the translation's title and layers with the overlay's own live settings,
+so a translation never changes how it opens, who sees it or whether it's paused; the rest stay in
+the default language. The runtime asks for a linked overlay in the page's language
+(`publishedOptions(name, language)`, `["site", "overlay", name, language]`).
+
+A teaser shows once its overlay is closed without being acted on, for the rest of that visit
+(`noteTeaser`/`teaserDue` in `overlays/seen.ts`: the visit id it was closed in, kept with its
+other history in `site-overlay:<id>`), on pages it's targeted on and on the page it was closed
+on. Hiding it (`hideTeaser`) or acting on the overlay ends it for the visit. Only the highest
+priority one shows; none while an overlay or the cookie banner is open; not when paused or on a
+phone where it's hidden. `TeaserShell` (`overlays/teaser.tsx`) portals a full-screen
+`pointer-events: none` root (a `page` container, like an overlay's) with the tab in its corner:
+the drawn tab is inert and `aria-hidden`, under one `<button>` named by the tab's words
+(`overlayTeaserText`) or "Open <title>", with `aria-haspopup="dialog"` for a dialog, and a small
+Hide button. It never takes focus by itself; it enters with a short slide, a fade under reduced
+motion. Opening it shows the overlay with the trigger `teaser` (explicit, like a link: it takes
+focus, ignores quiet time and doesn't count towards it), and focus goes back to the tab after.
 
 *Opening one by name.* A click on a link to `#overlay-<name>`, `?overlay=<name>`
 (`overlayAddressParam`) or `#overlay-<name>` in the address (on arrival, typed in or gone back
@@ -755,11 +849,14 @@ stop for good for that visitor; a link always opens it. Its analytics events go 
 
 *Forms and analytics.* A form inside one (`OverlayFormContext`) posts `overlay: <id>`; the
 server keeps `context.overlay { id, title }` only for a published overlay, and it shows in the
-inbox list and detail, the CSV, Slack, email and webhook payloads (see [Forms](forms)).
+inbox list and detail, the CSV, Slack, email and webhook payloads, and the inbox filters by it
+with `?overlay=<id>` (see [Forms](forms)).
 `afterSubmit: close` closes it 1.5s after the thank-you. The runtime sends `overlay_shown`
-(with its trigger and the page's path), `overlay_closed` (how; `form` once its form was sent) and `overlay_converted` (form or link, once per
-showing); see [Analytics](analytics). To split-test an overlay, put a SplitTest inside it, or
-test a page section's button that opens it, and use "Acted on an overlay" or a form goal.
+(with its trigger, the page's path, and from part C the `device` and `source`), `overlay_closed`
+(how; `form` once its form was sent) and `overlay_converted` (form or link, once per showing,
+with the trigger, device and source); see [Analytics](analytics). To split-test an overlay, use
+Test it in Admin → Overlays (or put a SplitTest inside it yourself), or test a page section's
+button that opens it, and use "Acted on an overlay" or a form goal.
 
 **Validation.** Every save is checked by `pageContentSchema`:
 
@@ -1374,7 +1471,11 @@ language and deleted with its page, holding its own title, description, draft `c
 same full editor (`/admin/pages/{id}/edit?language=fr`), which saves and publishes the
 translation instead of the page; its address follows the page's slug. Translations are made and
 published from the page's inspector (Admin → Pages → Languages) or the editor's language menu in
-the top bar.
+the top bar. An overlay translates the same way (PRD 88, part C): its editor has the language
+menu too, and a translation is drawn on the stage with the original's settings and edits only its
+words and layers (the teaser's too, through the canvas's Overlay/Teaser switcher); the Overlay
+tab isn't offered, since settings belong to the overlay. A French page carries the French
+overlay (see *Paused, teasers and languages* above).
 
 **Opening at a block.** `?node=<Craft node id>` on `/admin/pages/{id}/edit` (with `?language=` or
 without) opens the editor at that block: once the canvas has drawn it, the editor selects it,

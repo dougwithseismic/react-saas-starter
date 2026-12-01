@@ -1,6 +1,6 @@
 ---
 title: Overlays
-summary: Design modals, slide-ins, banners, full-screen takeovers and corner cards right over your pages, open them from any button or by themselves for the visitors you choose, and collect sign-ups with a form inside.
+summary: Design modals, slide-ins, banners, full-screen takeovers and corner cards right over your pages, open them from any button or by themselves for the visitors you choose, collect sign-ups with a form inside, and see what each one does.
 section: Your site
 updated: 2026-11-30
 ---
@@ -26,9 +26,23 @@ The editor shows the overlay over a page of your site, dimmed by its backdrop, a
 Select **Frame** at the top of Layers, or the overlay's edge, to design the box itself:
 
 - **Style** sets its fill and text colour, corners, border, shadow and padding, and how tall it can get. Taller content scrolls inside it.
-- **Overlay** holds its settings, in five parts: **Design**, **Opens when**, **Who sees it**, **How often** and **After sending**. Each part says what it's set to while folded.
+- **Overlay** holds its settings, in six parts: **Design**, **Opens when**, **Who sees it**, **How often**, **After sending** and **Teaser**. Each part says what it's set to while folded.
 
 Under **Design**, choose the kind, where it sits, its width and what it becomes **On phones** (the same, a bottom sheet, the whole screen, or nothing). Then its **Backdrop** (colour, opacity and blur), its **Entrance** (slide, fade, scale, pop or none, how long it takes and how it eases) and how it closes. Every change saves as you go and can be undone.
+
+## Leave a teaser
+
+A teaser is a small tab that stays in a corner after a visitor closes the overlay without acting on it, so they can open it again when they're ready: "10% off today", say.
+
+Under **Teaser**, turn on **Show a teaser** and choose its **Corner**. The canvas switches to the **Teaser** screen, with a dark pill reading "Open the offer" to start from: change its words, colours and shape like any other layers. Switch between **Overlay** and **Teaser** in the toolbar below the canvas.
+
+On your site the teaser:
+
+- appears after a close without acting, and stays for the rest of that visit, on the pages the overlay opens on;
+- goes once they act on the overlay, or hide the teaser with its small close button;
+- is a button that says what it opens, and never takes the keyboard by itself; visitors who've asked for less motion see it fade in without moving;
+- steps aside while an overlay or your cookie banner is open, and only the highest priority one shows at a time;
+- goes when you pause the overlay.
 
 ## Forms in overlays
 
@@ -53,7 +67,7 @@ There are three more ways to open it:
 - **A click on a layer**: under **Opens when**, turn on **A click on a layer** and type an anchor id, then give any section, stack or button that anchor id in its Style panel. A section or stack becomes a button keyboards can reach too, opened with Enter or Space. Links and buttons inside it still do their own thing, so keep the section's own text as the invitation.
 - **From code**: your own scripts can call `window.site.overlays.open("newsletter-signup")`, or send a `site:open-overlay` event with `{ detail: { name: "newsletter-signup" } }`.
 
-These always open it, whoever the visitor is and however often they've seen it. When it closes, the keyboard goes back to what opened it. Opened from its address, that's the first link to it that visitors can see on the page; from code, whatever had the keyboard before.
+These always open it, whoever the visitor is and however often they've seen it, unless you've paused it and chosen **Nothing opens it**. When it closes, the keyboard goes back to what opened it. Opened from its address, that's the first link to it that visitors can see on the page; from code, whatever had the keyboard before.
 
 ## Make it open by itself
 
@@ -109,6 +123,23 @@ Closing it after sending its form counts as sending it, never as a close.
 
 This is counted in each visitor's own browser, without cookies, and nothing is sent anywhere. It only stops the overlay repeating itself, so it doesn't need cookie consent. Visitors who clear their browser's data, or use another browser, count as new.
 
+## Your overlays at a glance
+
+**Admin → Overlays** shows each overlay as a card: a picture of it, whether it's **Live**, a **Draft**, **Scheduled** or **Paused**, what it looks like, what opens it and who sees it in plain words, and its shows and how many visitors acted on it in the last 7 days.
+
+Above the cards, filter by status, by **Kind** and by **Goal** (growing your list, announcing, converting or asking), search by name, and sort by priority, last edited, most shown, best rate or name. The filters stay in the address, so a view can be bookmarked or shared.
+
+Each card has **Results**, a **Pause** or **Resume** button, and a menu with the rest.
+
+## Pause, duplicate and rename
+
+- **Pause** stops a live overlay opening by itself straight away, without publishing: no delays, scrolls or exit intent, and no teaser. Choose whether **Links still open it** or **Nothing opens it**. It stays published, and **Resume** brings it back as it was. Visitors' pages catch up within a minute.
+- **Duplicate** makes a draft copy, "(copy)" on the end of its name, with its own link.
+- **Change link name** changes its `#overlay-` link. It lists the pages that link to it first, and changes the link in their drafts for you, as an edit you can see before publishing. Pages that are already live keep the old link until you publish them, and it tells you which. A page test's versions and the content shown to an audience have no publish step, so their links change at once, and it lists those too.
+- **Test it** turns it into an A/B test: see **Measure and test** below.
+
+Pausing, resuming, duplicating, renaming and making a test are all in the audit log. People with view-only access see the cards and results, and can open the editor to look, but can't change anything.
+
 ## Priority and quiet time
 
 In **Admin → Overlays**, overlays are listed highest priority first. Drag one by its handle to move it, or focus the handle and press Alt with the up or down arrow. When several overlays would open by themselves at the same moment, the highest one opens first, and the next waits until it closes.
@@ -147,11 +178,23 @@ Under **Design**, choose how visitors close it: the **Close button** (an icon, o
 
 ## Measure and test
 
-Your analytics count each time an overlay shows (what opened it, and on which page), closes (and how) and gets acted on (its form sent or a link in it followed). In an A/B test, choose **Saw an overlay** or **Acted on an overlay** as the goal and pick the overlay. To test two versions of an overlay, put a split test inside it; to test whether it helps at all, test the section with the button that opens it.
+Your analytics count each time an overlay shows (what opened it, on which page, the device and where the visit came from), closes (and how) and gets acted on (its form sent or a link in it followed). Like the rest of your analytics, only visitors who've accepted analytics are counted.
+
+**Results** on a card opens the overlay's own page, over the last 7, 30 or 90 days:
+
+- its shows, conversions, conversion rate and closes, with a chart of each day;
+- shows, conversions and rate by what opened it, by page, by device and by where visitors came from;
+- how visitors closed it: the close button, Escape, a click outside, or a link inside it;
+- a link to its form's answers, in the form's inbox, showing only those sent from this overlay;
+- **Export CSV** to download the same numbers.
+
+The numbers match **Admin → Analytics** for the same window. Shows from before this page existed have no device or source, and appear as "Not recorded".
+
+To test two versions of an overlay, choose **Test it…** from its menu. Its layers become an A/B test with two versions, the one you have and a copy to change, and the goal **Acted on this overlay**. Change the copy, publish the overlay and start the test. You can also choose **Saw an overlay** or **Acted on an overlay** as the goal of any A/B test and pick the overlay. To test whether an overlay helps at all, test the section with the button that opens it.
 
 ## Good to know
 
 - One overlay shows at a time. A link in an overlay that opens another replaces it.
 - A link from another page, like `/pricing#overlay-newsletter` or `/pricing?overlay=newsletter`, opens the overlay on that page, whether or not the page has it.
-- Overlays aren't translated yet: visitors on a translated page see the overlay as you wrote it.
+- Overlays translate like pages: open one in the editor and add a language from the language menu at the top. A translation changes the words and pictures (the teaser's too), never when it opens or who sees it. Visitors on a French page get the French overlay, or the original where there's no French one yet.
 - A page shows up to 10 overlays.

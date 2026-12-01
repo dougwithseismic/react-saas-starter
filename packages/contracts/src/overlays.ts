@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toCsv } from "./audience.js";
 import { countryName, isCountryCode } from "./countries.js";
 import { transitionEasings } from "./layout.js";
 import {
@@ -87,6 +88,32 @@ export function overlayNamesIn(contents: unknown[]): Set<string> {
   };
   for (const content of contents) walk(content, 0);
   return names;
+}
+
+/**
+ * Content with every link that opens the overlay `from` opening `to`
+ * instead (Change the link name, PRD 88 part C), and whether any changed.
+ */
+export function overlayRelinked<T>(
+  content: T,
+  from: string,
+  to: string,
+): { content: T; changed: boolean } {
+  let changed = false;
+  const walk = (value: unknown, depth: number): unknown => {
+    if (depth > 12 || !value || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map((item) => walk(item, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (key === "href" && overlayNameFromHref(item) === from) {
+        out[key] = overlayHref(to);
+        changed = true;
+      } else out[key] = walk(item, depth + 1);
+    }
+    return out;
+  };
+  const next = walk(content, 0) as T;
+  return { content: changed ? next : content, changed };
 }
 
 /* Settings ------------------------------------------------------------ */
@@ -237,6 +264,30 @@ export const overlayLimits = {
   /** Overlays one page carries, at most. */
   perPage: 10,
 } as const;
+
+/** While an overlay is paused, whether a link to it still opens it (PRD 88, part C). */
+export const overlayPausedLinks = ["open", "off"] as const;
+export type OverlayPausedLinks = (typeof overlayPausedLinks)[number];
+
+/** The corner a teaser sits in (PRD 88, part C). */
+export const overlayTeaserPositions = [
+  "bottom-left",
+  "bottom-right",
+  "top-left",
+  "top-right",
+] as const;
+export type OverlayTeaserPosition = (typeof overlayTeaserPositions)[number];
+export const overlayTeaserPositionLabels: Record<
+  OverlayTeaserPosition,
+  string
+> = {
+  "bottom-left": "Bottom left",
+  "bottom-right": "Bottom right",
+  "top-left": "Top left",
+  "top-right": "Top right",
+};
+/** The root layer's linked canvas the teaser is designed on. */
+export const overlayTeaserSlot = "teaser";
 
 /** The phone screen the editor and the publish checks measure against. */
 export const overlayPhoneScreen = { width: 390, height: 844 } as const;
@@ -469,6 +520,22 @@ export const overlaySettingsSchema = z
       .max(overlayLimits.closeAfter.max, "Choose 1 to 60 seconds")
       .default(2),
     redirectTo: pagePathSchema.nullable().default(null),
+    // Paused (PRD 88, part C): what opens it by itself, and its teaser,
+    // stop on the live site at once, without a publish. Only Pause and
+    // Resume set it, on the draft and the live copy together; an editor's
+    // save keeps what's stored.
+    paused: z.boolean().default(false),
+    // While it's paused, whether a link to it still opens it.
+    pausedLinks: z.enum(overlayPausedLinks).default("open"),
+    // A teaser (PRD 88, part C): a small tab in a corner that stays after
+    // it's closed without being acted on, and opens it again. Designed on
+    // the root layer's `teaser` canvas, behind the editor's Teaser screen.
+    teaser: z
+      .object({
+        on: z.boolean().default(false),
+        position: z.enum(overlayTeaserPositions).default("bottom-left"),
+      })
+      .default({ on: false, position: "bottom-left" }),
   })
   .superRefine((settings, ctx) => {
     if (
@@ -880,6 +947,8 @@ export const overlayShowTriggers = [
   "form",
   "country",
   "preview",
+  // Its teaser, clicked (PRD 88, part C).
+  "teaser",
 ] as const;
 export type OverlayShowTrigger = (typeof overlayShowTriggers)[number];
 /**
@@ -891,7 +960,8 @@ export const isExplicitOverlayTrigger = (trigger: OverlayShowTrigger) =>
   trigger === "address" ||
   trigger === "api" ||
   trigger === "anchor" ||
-  trigger === "preview";
+  trigger === "preview" ||
+  trigger === "teaser";
 
 /** How far down the page a visitor has scrolled, in percent; 100 when it can't scroll. */
 export function scrolledPercent(
@@ -929,6 +999,21 @@ export function overlayTriggerSummary(settings: OverlaySettings) {
 
 /* Admin and the public site ------------------------------------------- */
 
+/**
+ * What an overlay is for: the gallery's starters by it, and Admin →
+ * Overlays' list by what one asks of visitors (PRD 88, part C).
+ */
+export const overlayGoals = ["list", "announce", "convert", "ask"] as const;
+export type OverlayGoal = (typeof overlayGoals)[number];
+export const overlayGoalLabels: Record<OverlayGoal, string> = {
+  list: "Grow your list",
+  announce: "Announce",
+  convert: "Convert",
+  ask: "Ask",
+};
+
+const tally = z.number().int().nonnegative();
+
 export const overlaySummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -937,10 +1022,425 @@ export const overlaySummarySchema = z.object({
   hasUnpublishedChanges: z.boolean(),
   publishedAt: z.string().nullable(),
   updatedAt: z.string(),
-  // The draft's settings; null when they're missing or broken.
+  // The draft's settings; null when they're missing or broken. Pause and
+  // Resume set `paused` on the draft and the live copy together.
   settings: overlaySettingsSchema.nullable(),
+  // When its draft is set to publish (PRD 81, part B), else null.
+  scheduledAt: z.string().nullable().default(null),
+  // What it asks of visitors (PRD 88, part C): an email, other answers,
+  // a click to a page, or nothing (it tells them something).
+  goal: z.enum(overlayGoals).default("announce"),
+  // Its last 7 days on the live site, counted as Admin → Analytics does.
+  week: z
+    .object({ shows: tally, conversions: tally })
+    .default({ shows: 0, conversions: 0 }),
 });
 export type OverlaySummary = z.infer<typeof overlaySummarySchema>;
+
+/** Live, Draft, Scheduled or Paused, as Admin → Overlays shows it. */
+export const overlayStatuses = [
+  "live",
+  "draft",
+  "scheduled",
+  "paused",
+] as const;
+export type OverlayStatus = (typeof overlayStatuses)[number];
+export const overlayStatusLabels: Record<OverlayStatus, string> = {
+  live: "Live",
+  draft: "Draft",
+  scheduled: "Scheduled",
+  paused: "Paused",
+};
+export function overlayStatusOf(
+  overlay: Pick<OverlaySummary, "status" | "settings" | "scheduledAt">,
+): OverlayStatus {
+  if (overlay.status === "published")
+    return overlay.settings?.paused ? "paused" : "live";
+  return overlay.scheduledAt ? "scheduled" : "draft";
+}
+
+/** Conversions per show, 0 with none shown. */
+export const overlayRate = (shows: number, conversions: number) =>
+  shows ? conversions / shows : 0;
+
+/** How Admin → Overlays sorts its cards; priority is the order set there. */
+export const overlaySorts = [
+  "priority",
+  "edited",
+  "shows",
+  "rate",
+  "name",
+] as const;
+export type OverlaySort = (typeof overlaySorts)[number];
+export const overlaySortLabels: Record<OverlaySort, string> = {
+  priority: "Priority",
+  edited: "Last edited",
+  shows: "Most shown",
+  rate: "Best rate",
+  name: "Name",
+};
+
+/** A card's filters and sort, as its address holds them. */
+export type OverlayListFilter = {
+  status?: OverlayStatus;
+  kind?: OverlayKind;
+  goal?: OverlayGoal;
+  q?: string;
+  sort?: OverlaySort;
+};
+/** The overlays a filter keeps, in its sort's order. */
+export function filterOverlays(
+  overlays: OverlaySummary[],
+  { status, kind, goal, q, sort = "priority" }: OverlayListFilter,
+) {
+  const term = q?.trim().toLowerCase() ?? "";
+  const kept = overlays.filter(
+    (overlay) =>
+      (!status || overlayStatusOf(overlay) === status) &&
+      (!kind || overlay.settings?.kind === kind) &&
+      (!goal || overlay.goal === goal) &&
+      (!term ||
+        overlay.title.toLowerCase().includes(term) ||
+        overlay.name.includes(term)),
+  );
+  const rate = (overlay: OverlaySummary) =>
+    overlayRate(overlay.week.shows, overlay.week.conversions);
+  const by: Record<
+    OverlaySort,
+    (a: OverlaySummary, b: OverlaySummary) => number
+  > = {
+    priority: () => 0,
+    edited: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+    shows: (a, b) => b.week.shows - a.week.shows,
+    rate: (a, b) => rate(b) - rate(a) || b.week.shows - a.week.shows,
+    name: (a, b) => a.title.localeCompare(b.title),
+  };
+  return [...kept].sort(by[sort]);
+}
+
+/**
+ * The goal an overlay's content shows: a form asking for an email grows
+ * the list, another form asks, a link to elsewhere converts, and nothing
+ * to act on announces. `emailForms` are the ids of forms with an email field.
+ */
+export function overlayGoalOf(
+  content: unknown,
+  emailForms: ReadonlySet<string>,
+): OverlayGoal {
+  let form: string | null = null;
+  let link = false;
+  for (const node of Object.values(
+    (content ?? {}) as Record<string, unknown>,
+  )) {
+    const each = node as {
+      type?: { resolvedName?: string };
+      props?: { formId?: unknown; href?: unknown };
+    } | null;
+    if (each?.type?.resolvedName === "Form") {
+      const id = each.props?.formId;
+      if (typeof id === "string" && id && (form === null || emailForms.has(id)))
+        form = id;
+    }
+    const href = each?.props?.href;
+    if (
+      typeof href === "string" &&
+      href &&
+      href !== overlayCloseHref &&
+      !overlayNameFromHref(href)
+    )
+      link = true;
+  }
+  if (form !== null) return emailForms.has(form) ? "list" : "ask";
+  return link ? "convert" : "announce";
+}
+
+/** The pages and parts that link to an overlay, for Change the link name. */
+/**
+ * A page test or an audience's content that links to an overlay (PRD 88,
+ * part C). Visitors see these with no publish step, so Change the link
+ * name rewrites them at once.
+ */
+export const overlayLinkedElsewhereSchema = z.object({
+  // The test's id, or the page's for an audience's content.
+  id: z.string(),
+  kind: z.enum(["test", "audience"]),
+  // "Hero test on Pricing", or "Pricing: Variant B for Phone".
+  title: z.string(),
+});
+export type OverlayLinkedElsewhere = z.infer<
+  typeof overlayLinkedElsewhereSchema
+>;
+export const overlayLinkersSchema = z.object({
+  elsewhere: z.array(overlayLinkedElsewhereSchema),
+  pages: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      // Its address, or null for the header, footer or another overlay.
+      path: z.string().nullable(),
+      // Where the link is: the draft, the live page, or both.
+      draft: z.boolean(),
+      live: z.boolean(),
+    }),
+  ),
+});
+export type OverlayLinkers = z.infer<typeof overlayLinkersSchema>;
+
+export const overlayRenameInputSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Choose a link name")
+    .max(60, "Keep the link name to 60 characters")
+    .regex(
+      nameRule,
+      "Use lowercase letters, numbers and single hyphens, like spring-sale",
+    ),
+});
+export type OverlayRenameInput = z.infer<typeof overlayRenameInputSchema>;
+export const overlayRenameResultSchema = z.object({
+  overlay: overlaySummarySchema,
+  // The drafts whose links now open it by its new name.
+  rewritten: z.array(z.object({ id: z.string(), title: z.string() })),
+  // Those of them that are live: their visitors' links still use the old
+  // name until they're published.
+  publish: z.array(z.object({ id: z.string(), title: z.string() })),
+  // Page tests and audiences' content, which use the new name at once.
+  relinked: z.array(overlayLinkedElsewhereSchema),
+});
+export type OverlayRenameResult = z.infer<typeof overlayRenameResultSchema>;
+
+export const overlayPauseInputSchema = z.strictObject({
+  // Whether a link to it still opens it while it's paused.
+  links: z.enum(overlayPausedLinks).default("open"),
+});
+export type OverlayPauseInput = z.input<typeof overlayPauseInputSchema>;
+
+/**
+ * Content with the paused state given, on its root's settings: Pause and
+ * Resume's patch, and what an editor's save is given back so a stale
+ * editor can't undo a pause. Content without settings comes back as it is.
+ */
+export function overlayWithPause<T>(
+  content: T,
+  pause: { paused: boolean; pausedLinks: OverlayPausedLinks },
+): T {
+  const tree = content as Record<string, { props?: Record<string, unknown> }>;
+  const root = tree?.ROOT;
+  const settings = root?.props?.overlay;
+  if (!root || !settings || typeof settings !== "object") return content;
+  return {
+    ...tree,
+    ROOT: {
+      ...root,
+      props: {
+        ...root.props,
+        overlay: {
+          ...(settings as Record<string, unknown>),
+          paused: pause.paused,
+          pausedLinks: pause.pausedLinks,
+        },
+      },
+    },
+  } as T;
+}
+
+/* Results (PRD 88, part C) ----------------------------------------------- */
+
+/** How a visitor closed it, as overlay_closed says. */
+export const overlayCloseHows = [
+  "button",
+  "escape",
+  "backdrop",
+  "link",
+  "form",
+] as const;
+export type OverlayCloseHow = (typeof overlayCloseHows)[number];
+export const overlayCloseHowLabels: Record<OverlayCloseHow, string> = {
+  button: "Close button",
+  escape: "Escape key",
+  backdrop: "A click outside",
+  link: "A link inside it, or another overlay",
+  form: "Sent its form",
+};
+export const overlayTriggerLabels: Record<OverlayShowTrigger, string> = {
+  click: "A link to it",
+  address: "Its address",
+  api: "The developer call",
+  anchor: "A click on its layer",
+  load: "The page opening",
+  exit: "Heading to leave",
+  delay: "A delay",
+  scroll: "Scrolling",
+  view: "A section in view",
+  idle: "Idling",
+  pages: "The visit's pages",
+  time: "Time on the site",
+  form: "A form sent",
+  country: "Country (before rules)",
+  preview: "Preview",
+  teaser: "Its teaser",
+};
+
+const split = z.object({
+  // The trigger, page, device or source; null when the event didn't say
+  // (shown before it was recorded).
+  key: z.string().nullable(),
+  shows: tally,
+  conversions: tally,
+});
+export const overlayResultsSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  name: z.string(),
+  days: z.number().int(),
+  totals: z.object({
+    shows: tally,
+    closes: tally,
+    conversions: tally,
+    rate: z.number(),
+  }),
+  daily: z.array(
+    z.object({
+      day: z.string(),
+      shows: tally,
+      closes: tally,
+      conversions: tally,
+    }),
+  ),
+  triggers: z.array(split),
+  pages: z.array(split),
+  devices: z.array(split),
+  sources: z.array(split),
+  closes: z.array(z.object({ how: z.string().nullable(), closes: tally })),
+  // The forms in its draft, for its answers.
+  forms: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+export type OverlayResults = z.infer<typeof overlayResultsSchema>;
+
+/**
+ * The results as CSV for the results page's export: a row a day and the
+ * total, then a row for each trigger, page, device, source and way it was
+ * closed. Blank where a count doesn't apply. Pages, sources, devices,
+ * triggers and ways of closing come from visitors' events, so `toCsv`
+ * defuses formulas (a leading =, +, -, @, tab or carriage return) and
+ * quotes line breaks.
+ */
+export function overlayResultsCsv(results: OverlayResults) {
+  const rate = (shows: number, conversions: number) =>
+    (overlayRate(shows, conversions) * 100).toFixed(1);
+  const key = (value: string | null) => value ?? "(unknown)";
+  const split = (name: string, rows: OverlayResults["triggers"]) =>
+    rows.map((row) => [
+      name,
+      key(row.key),
+      row.shows,
+      "",
+      row.conversions,
+      rate(row.shows, row.conversions),
+    ]);
+  const rows: (string | number)[][] = [
+    ["Split", "Value", "Shows", "Closes", "Conversions", "Conversion rate %"],
+    ...results.daily.map((day) => [
+      "Day",
+      day.day,
+      day.shows,
+      day.closes,
+      day.conversions,
+      rate(day.shows, day.conversions),
+    ]),
+    [
+      "Total",
+      `Last ${results.days} days`,
+      results.totals.shows,
+      results.totals.closes,
+      results.totals.conversions,
+      rate(results.totals.shows, results.totals.conversions),
+    ],
+    ...split("Trigger", results.triggers),
+    ...split("Page", results.pages),
+    ...split("Device", results.devices),
+    ...split("Source", results.sources),
+    ...results.closes.map((row) => [
+      "Closed by",
+      key(row.how),
+      "",
+      row.closes,
+      "",
+      "",
+    ]),
+  ];
+  return `${toCsv(rows)}\r\n`;
+}
+
+/** What Test it made: a draft split test of its content (PRD 88, part C). */
+export const overlayTestResultSchema = z.object({
+  experiment: z.object({ id: z.string(), name: z.string() }),
+});
+export type OverlayTestResult = z.infer<typeof overlayTestResultSchema>;
+
+/* Teasers (PRD 88, part C) ----------------------------------------------- */
+
+type TreeNode = {
+  type?: unknown;
+  props?: Record<string, unknown>;
+  nodes?: string[];
+  linkedNodes?: Record<string, string>;
+  parent?: string | null;
+};
+
+/**
+ * An overlay's teaser as content of its own: the root layer with the
+ * teaser canvas as its one child, for drawing in the teaser's tab. Null
+ * when the overlay has no teaser canvas.
+ */
+export function overlayTeaserContent<T extends Record<string, unknown>>(
+  content: T,
+): T | null {
+  const tree = content as unknown as Record<string, TreeNode>;
+  const root = tree.ROOT;
+  const id = root?.linkedNodes?.[overlayTeaserSlot];
+  if (!root || !id || !tree[id]) return null;
+  const out: Record<string, TreeNode> = {};
+  const walk = (each: string) => {
+    const node = tree[each];
+    if (!node || out[each]) return;
+    out[each] = node;
+    for (const child of node.nodes ?? []) walk(child);
+    for (const child of Object.values(node.linkedNodes ?? {})) walk(child);
+  };
+  walk(id);
+  out[id] = { ...(tree[id] as TreeNode), parent: "ROOT" };
+  out.ROOT = {
+    ...root,
+    // The tab is its own box: the frame's fill and styles stay with the
+    // overlay.
+    props: { ...root.props, background: "transparent", style: undefined },
+    nodes: [id],
+    linkedNodes: {},
+  };
+  return out as unknown as T;
+}
+
+/** The words on a teaser, for its button's name; empty with none. */
+export function overlayTeaserText(content: unknown) {
+  const teaser = overlayTeaserContent(
+    (content ?? {}) as Record<string, unknown>,
+  );
+  if (!teaser) return "";
+  return Object.values(teaser as Record<string, TreeNode>)
+    .flatMap((node) =>
+      [node.props?.text, node.props?.label].filter(
+        (value): value is string => typeof value === "string",
+      ),
+    )
+    .join(" ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+}
 export const overlayListSchema = z.object({
   overlays: z.array(overlaySummarySchema),
 });
@@ -1025,6 +1525,7 @@ export const overlaySections = [
   "who",
   "often",
   "after",
+  "teaser",
 ] as const;
 export type OverlaySection = (typeof overlaySections)[number];
 export const overlaySectionLabels: Record<OverlaySection, string> = {
@@ -1033,6 +1534,7 @@ export const overlaySectionLabels: Record<OverlaySection, string> = {
   who: "Who sees it",
   often: "How often",
   after: "After sending",
+  teaser: "Teaser",
 };
 
 export type OverlayProblem = {
@@ -1233,6 +1735,12 @@ export function overlayAfterSummary(settings: OverlaySettings) {
   if (settings.afterSubmit === "redirect")
     return `Goes to ${settings.redirectTo ?? "a page"}`;
   return "Shows the form's thank-you inside it";
+}
+
+/** "No teaser", "A tab at the bottom left after it's closed" (PRD 88, part C). */
+export function overlayTeaserSummary(settings: OverlaySettings) {
+  if (!settings.teaser.on) return "No teaser";
+  return `A tab at the ${overlayTeaserPositionLabels[settings.teaser.position].toLowerCase()} once it's closed without acting`;
 }
 
 /** The visitor's country, for overlays shown only in some (PRD 61). */

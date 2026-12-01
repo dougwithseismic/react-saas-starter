@@ -6,8 +6,9 @@ import { pageHistorySearch } from "../admin/search";
 // without it, the page itself. The page's history (PRD 81) opens over it.
 // `?node=<id>` opens it at that block, as the site audit's links do (PRD 82).
 // An overlay (PRD 88) keeps its right panel's tab (Style or Overlay), the
-// Overlay tab's open part, and the page drawn behind it (a page's id, or
-// "none" for a plain canvas).
+// Overlay tab's open part, the page drawn behind it (a page's id, or
+// "none" for a plain canvas) and, with `?screen=teaser`, its teaser's
+// screen (PRD 88, part C).
 export const pageEditorSearch = pageHistorySearch.extend({
   language: siteLanguageCodeSchema.optional().catch(undefined),
   // The comment thread open on the canvas (PRD 83).
@@ -16,5 +17,6 @@ export const pageEditorSearch = pageHistorySearch.extend({
   panel: z.enum(["style", "overlay"]).optional().catch(undefined),
   section: z.enum(overlaySections).optional().catch(undefined),
   behind: z.string().max(100).optional().catch(undefined),
+  screen: z.enum(["teaser"]).optional().catch(undefined),
 });
 export type PageEditorSearch = z.infer<typeof pageEditorSearch>;

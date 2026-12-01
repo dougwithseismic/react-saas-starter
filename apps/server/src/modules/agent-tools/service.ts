@@ -34,7 +34,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import type { Session } from "../../lib/context.js";
+import type { AuditAlso, Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import {
   type AgentCaller,
@@ -69,6 +69,8 @@ export type AgentToolsOptions = {
     input: unknown;
     source: AgentToolSource;
     headers: Headers;
+    // The call's other entries, from its handler's auditAlso.
+    also: AuditAlso[];
   }) => Promise<void>;
   // Told about each new proposal, to alert admins. Its failure never fails
   // the call.
@@ -306,9 +308,11 @@ export function createAgentTools(
     source: AgentToolSource,
   ): Promise<CallOutcome> {
     try {
+      const also: AuditAlso[] = [];
       const result = await tool.handler(input, {
         session: caller.session as never,
         headers: caller.headers,
+        auditAlso: (entry) => also.push(entry),
       });
       if (!tool.annotations.readOnlyHint && caller.session)
         await options
@@ -318,6 +322,7 @@ export function createAgentTools(
             input,
             source,
             headers: caller.headers,
+            also,
           })
           .catch(() => {});
       return { ok: true, result: result ?? null };

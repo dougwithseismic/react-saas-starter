@@ -20,6 +20,7 @@ import {
   type OverlaySection,
   type OverlaySettings,
   type OverlayStop,
+  type OverlayTeaserPosition,
   overlayAfterSummary,
   overlayCapLabels,
   overlayCaps,
@@ -46,6 +47,9 @@ import {
   overlayShowsOn,
   overlayStopLabels,
   overlayStops,
+  overlayTeaserPositionLabels,
+  overlayTeaserPositions,
+  overlayTeaserSummary,
   overlayUpgradeSettings,
   overlayWhoSummary,
   type Page,
@@ -288,6 +292,7 @@ function sectionOf(path: PropertyKey[]): OverlaySection {
     first === "redirectTo"
   )
     return "after";
+  if (first === "teaser") return "teaser";
   return "design";
 }
 
@@ -298,6 +303,7 @@ const summaries: Record<OverlaySection, (settings: OverlaySettings) => string> =
     who: overlayWhoSummary,
     often: overlayOftenSummary,
     after: overlayAfterSummary,
+    teaser: overlayTeaserSummary,
   };
 
 /** A part of the tab: its name and what it's set to, then its rows when open. */
@@ -990,6 +996,38 @@ export function OverlayTab({ page }: { page: Page }) {
             overlay.
           </Note>
         </Rows>
+      </Part>
+      <Part {...part("teaser")}>
+        <Rows readOnly={readOnly}>
+          <Toggle
+            label="Show a teaser"
+            checked={draft.teaser.on}
+            onChange={(on) => {
+              set("teaser", { ...draft.teaser, on });
+              // Its screen opens with it, to design the tab.
+              setSearch({ screen: on ? "teaser" : undefined });
+            }}
+          />
+          {draft.teaser.on && (
+            <Pick<OverlayTeaserPosition>
+              label="Corner"
+              value={draft.teaser.position}
+              options={overlayTeaserPositions.map((position) => [
+                position,
+                overlayTeaserPositionLabels[position],
+              ])}
+              onChange={(position) =>
+                set("teaser", { ...draft.teaser, position })
+              }
+            />
+          )}
+        </Rows>
+        <Note>
+          A small tab that stays in a corner once a visitor closes it without
+          acting, for the rest of their visit, and opens it again. Design it on
+          the Teaser screen, below the canvas. A visitor can hide it; it goes
+          once they act on the overlay, and while it's paused.
+        </Note>
       </Part>
     </div>
   );

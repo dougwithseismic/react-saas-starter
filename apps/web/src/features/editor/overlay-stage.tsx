@@ -12,6 +12,7 @@ import {
   homeSlug,
   type NavMode,
   type OverlaySettings,
+  type OverlayTeaserPosition,
   overlayBehaviour,
   overlayShowsOn,
   type PageContent,
@@ -184,10 +185,13 @@ export function OverlayStage({
   viewportId,
   behindId,
   play,
+  teaser = null,
   children,
 }: {
   title: string;
   settings: OverlaySettings;
+  /** The Teaser screen (PRD 88, part C): its tab, in this corner. */
+  teaser?: OverlayTeaserPosition | null;
   viewportId: ViewportId;
   /** The page drawn behind it; null for a plain canvas. */
   behindId: string | null;
@@ -210,12 +214,28 @@ export function OverlayStage({
     };
   });
   const phone = viewportId === "phone";
-  const { layout } = overlayBehaviour(settings, phone);
+  // The teaser sits in its corner as the site draws it: no backdrop, no
+  // frame, no entrance. The canvas stays the same, so nothing is lost.
+  const drawn = useMemo<OverlaySettings>(
+    () =>
+      teaser
+        ? {
+            ...settings,
+            kind: "corner",
+            position: teaser,
+            phone: "same",
+            closeButton: false,
+            entrance: { ...settings.entrance, type: "none" },
+          }
+        : settings,
+    [settings, teaser],
+  );
+  const { layout } = overlayBehaviour(drawn, phone);
   const screen = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   // A top banner that pushes the page down moves the page by its height.
   const pushes =
-    layout === "bar" && settings.position === "top" && settings.banner.push;
+    layout === "bar" && drawn.position === "top" && drawn.banner.push;
   const [offset, setOffset] = useState(0);
   useLayoutEffect(() => {
     const element = box.current;
@@ -267,10 +287,13 @@ export function OverlayStage({
       )}
       <OverlayShell
         stage
-        settings={settings}
+        teaser={Boolean(teaser)}
+        settings={drawn}
         title={title}
         phone={phone}
-        frame={frame}
+        frame={
+          teaser ? { color: frame.color, background: "transparent" } : frame
+        }
         boxRef={box}
       >
         {children}
@@ -279,7 +302,11 @@ export function OverlayStage({
   );
 }
 
-/** The canvas toolbar's controls for an overlay: the page behind it, and Play. */
+/**
+ * The canvas toolbar's controls for an overlay: the page behind it, Play,
+ * and with a teaser, which screen is on the canvas (the overlay or its
+ * teaser).
+ */
 export function StageControls({
   settings,
   onPlay,
@@ -287,7 +314,8 @@ export function StageControls({
   settings: OverlaySettings | null;
   onPlay: () => void;
 }) {
-  const [, setSearch] = useEditorSearch();
+  const [search, setSearch] = useEditorSearch();
+  const teaser = Boolean(settings?.teaser.on) && search.screen === "teaser";
   const { page, list } = useBehind(settings);
   const [open, setOpen] = useState(false);
   const options = behindOptions(list);
@@ -359,12 +387,43 @@ export function StageControls({
           variant="ghost"
           size="icon"
           aria-label="Play its entrance"
-          disabled={!settings || settings.entrance.type === "none"}
+          disabled={!settings || settings.entrance.type === "none" || teaser}
           onClick={onPlay}
         >
           <Play />
         </Button>
       </Tooltip>
+      {settings?.teaser.on && (
+        <fieldset
+          aria-label="Screen"
+          className="m-0 flex items-center gap-0.5 border-0 p-0"
+        >
+          {(
+            [
+              ["overlay", "Overlay"],
+              ["teaser", "Teaser"],
+            ] as const
+          ).map(([value, label]) => {
+            const on = (value === "teaser") === teaser;
+            return (
+              <Button
+                key={value}
+                variant="ghost"
+                className="px-2"
+                aria-pressed={on}
+                data-state={on ? "on" : undefined}
+                onClick={() =>
+                  setSearch({
+                    screen: value === "teaser" ? "teaser" : undefined,
+                  })
+                }
+              >
+                {label}
+              </Button>
+            );
+          })}
+        </fieldset>
+      )}
     </>
   );
 }

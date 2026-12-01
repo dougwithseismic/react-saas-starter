@@ -8,13 +8,14 @@
  * compiled to one class; its motion is a prop. Style panels are attached by
  * the editors (features/editor/panels.tsx), so visitors never download them.
  */
-import type { UserComponent } from "@craftjs/core";
+import { Element, type UserComponent } from "@craftjs/core";
 import {
   hasOverlay,
   isSafeUrl,
   type Motion,
   type NavMode,
   overlayAnchorRule,
+  overlayTeaserSlot,
   type PageContent,
   primitiveTags,
   type StyleMap,
@@ -122,7 +123,40 @@ export const Page: UserComponent<{
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
   const empty = useEmptyInEditor();
-  const { part, nav, screen, overlay } = useSite();
+  const { part, nav, screen, overlay, teaser } = useSite();
+  // The editor's Teaser screen (PRD 88, part C): the teaser canvas alone,
+  // made with a starting tab the first time. The site draws it on its own
+  // (overlayTeaserContent), never inside the overlay.
+  if (teaser)
+    return (
+      <div
+        ref={connect}
+        data-block="page"
+        data-editor={enabled || undefined}
+        className="site w-full"
+        style={{ color, background: "transparent" }}
+      >
+        <Element
+          id={overlayTeaserSlot}
+          is={Stack}
+          canvas
+          custom={{ displayName: "Teaser" }}
+          style={teaserStyle}
+        >
+          <Element
+            is={Text}
+            text="Open the offer"
+            style={{
+              desktop: {
+                fontSize: 14,
+                fontWeight: 550,
+                whiteSpace: "pre-wrap",
+              },
+            }}
+          />
+        </Element>
+      </div>
+    );
   return (
     <div
       ref={connect}
@@ -151,6 +185,22 @@ export const Page: UserComponent<{
       )}
     </div>
   );
+};
+/** A new teaser's tab: a dark pill, ringed so it shows on a dark page. */
+const teaserStyle: Styles = {
+  desktop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingTop: 10,
+    paddingBottom: 10,
+    paddingLeft: 16,
+    paddingRight: 16,
+    borderRadius: 999,
+    background: "#111111",
+    color: "#ffffff",
+    boxShadow: "0 0 0 1px #ffffff2e, 0 6px 20px #00000033",
+  },
 };
 Page.craft = {
   displayName: "Page",

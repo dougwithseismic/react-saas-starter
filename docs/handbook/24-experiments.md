@@ -651,7 +651,14 @@ code. The four older goal types are kept only for tests made before; don't add m
 
 Overlays (PRD 79, part C) need no test type of their own. "Saw an overlay" and "Acted on an
 overlay" are goals narrowed to one overlay (the builder's "Which overlay"). To test an overlay's
-content, put a SplitTest inside it: the page's answer counts tests in the overlays it carries, so
+content, use Test it on its card in Admin → Overlays (PRD 88, part C): `POST
+/api/admin/overlays/{pageId}/test` makes a draft block test (`kind: "block"`, a fixed split,
+Control and Variant B) whose goal is `overlay_converted` filtered to that overlay ("Acted on this
+overlay"), and wraps the overlay's layers in its SplitTest (`wrapChildrenInSplitTest`: Control
+keeps the layers, Variant B starts as a copy with fresh ids; the teaser canvas stays outside).
+It's refused with nothing made when the overlay is empty or already has a split test. Change
+Variant B, publish the overlay and start the test as usual. A SplitTest put inside it by hand
+works the same way: the page's answer counts tests in the overlays it carries, so
 visitors are assigned as on the page, when it loads, whether or not the overlay opens (like a
 section far down the page). Both arms count those visitors alike, so the comparison holds but
 needs more traffic; an overlay shown to few visitors is better tested with an "Acted on an

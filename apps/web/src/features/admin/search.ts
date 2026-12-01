@@ -1,4 +1,5 @@
 import {
+  analyticsWindowSchema,
   auditActionSchema,
   auditTargetTypeSchema,
   automationRecipeSchema,
@@ -13,6 +14,8 @@ import {
   monthSchema,
   overlayGoals,
   overlayKinds,
+  overlaySorts,
+  overlayStatuses,
   siteAuditGroupIds,
   variantKeySchema,
 } from "@repo/contracts";
@@ -100,6 +103,22 @@ export const overlayGallerySearch = z.object({
   kind: z.enum(overlayKinds).optional().catch(undefined),
 });
 export type OverlayGallerySearch = z.infer<typeof overlayGallerySearch>;
+
+// Admin → Overlays' cards (PRD 88, part C): filtered by status, kind and
+// goal, searched and sorted, all in the URL.
+export const overlayListSearch = z.object({
+  q: z.string().max(200).optional().catch(undefined),
+  status: z.enum(overlayStatuses).optional().catch(undefined),
+  kind: z.enum(overlayKinds).optional().catch(undefined),
+  goal: z.enum(overlayGoals).optional().catch(undefined),
+  sort: z.enum(overlaySorts).optional().catch(undefined),
+});
+export type OverlayListSearch = z.infer<typeof overlayListSearch>;
+
+// An overlay's results page: its window, 30 days by default.
+export const overlayResultsSearch = z.object({
+  days: analyticsWindowSchema.optional(),
+});
 
 // Admin → Audit filters by action, by what was changed and by who changed
 // it, so a user's inspector can link straight to their history.

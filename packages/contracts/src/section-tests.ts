@@ -218,6 +218,91 @@ export function wrapInSplitTest(
   return { tree: next, splitId };
 }
 
+/**
+ * Wraps everything inside a layer (an overlay's root, PRD 88 part C) in
+ * one split test: the first arm keeps the layers as they are and each
+ * other arm starts as a copy with fresh ids, to edit in the editor. Its
+ * linked canvases (an overlay's teaser) stay where they are. Throws when
+ * there's nothing to test or a test is there already.
+ */
+export function wrapChildrenInSplitTest(
+  tree: SerializedTree,
+  parentId: string,
+  experiment: { id: string; arms: { key: string; name: string }[] },
+  makeId: () => string = freshId,
+): { tree: SerializedTree; splitId: string } {
+  const parent = tree[parentId];
+  const children = parent?.nodes ?? [];
+  if (!parent || children.length === 0)
+    throw new Error("Add something to it before testing it");
+  const inside = children.flatMap((id) => subtree(tree, id));
+  if (
+    inside.some((id) => {
+      const type = tree[id]?.type;
+      const name = typeof type === "string" ? type : type?.resolvedName;
+      return name === "SplitTest";
+    })
+  )
+    throw new Error("It has a split test already");
+  const next: SerializedTree = { ...tree };
+  const splitId = makeId();
+  const linkedNodes: Record<string, string> = {};
+  experiment.arms.forEach((arm, index) => {
+    const armId = makeId();
+    linkedNodes[`arm-${arm.key}`] = armId;
+    let top = children;
+    if (index === 0) {
+      // The control keeps the layers themselves.
+      for (const id of children)
+        next[id] = { ...(tree[id] as SerializedNode), parent: armId };
+    } else {
+      const remap = new Map(inside.map((id) => [id, makeId()]));
+      for (const id of inside) {
+        const source = tree[id] as SerializedNode;
+        const copy: SerializedNode = structuredClone(source);
+        copy.parent = children.includes(id)
+          ? armId
+          : remap.get(source.parent ?? "");
+        copy.nodes = (source.nodes ?? []).map(
+          (child) => remap.get(child) ?? child,
+        );
+        copy.linkedNodes = Object.fromEntries(
+          Object.entries(source.linkedNodes ?? {}).map(([slot, child]) => [
+            slot,
+            remap.get(child) ?? child,
+          ]),
+        );
+        next[remap.get(id) as string] = copy;
+      }
+      top = children.map((id) => remap.get(id) as string);
+    }
+    next[armId] = {
+      type: { resolvedName: "SplitArm" },
+      isCanvas: true,
+      props: {},
+      displayName: "Arm",
+      custom: {},
+      hidden: false,
+      nodes: top,
+      linkedNodes: {},
+      parent: splitId,
+    };
+  });
+  next[splitId] = {
+    type: { resolvedName: "SplitTest" },
+    isCanvas: false,
+    props: { experimentId: experiment.id, arms: experiment.arms },
+    displayName: "Split test",
+    custom: {},
+    hidden: false,
+    nodes: [],
+    linkedNodes,
+    parent: parentId,
+  };
+  next[parentId] = { ...parent, nodes: [splitId] };
+  return { tree: next, splitId };
+}
+
 const fieldInput = z
   .object({
     key: z

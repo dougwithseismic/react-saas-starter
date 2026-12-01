@@ -283,6 +283,13 @@ export function apiRoutes(
   const pageEdits = createPageEdits(db, pages, {
     onPropose: (edit) => alertPageEdit(alerts, edit),
   });
+  // Overlays (PRD 79, 88), for the admin and agents alike.
+  const overlays = createOverlays(db, {
+    pages,
+    forms,
+    settings: siteSettings,
+    experiments,
+  });
   // What to test next (PRD 65): one service for the admin route and the
   // agent tool, so both return the same list.
   const opportunities = createOpportunities(db);
@@ -355,14 +362,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", scheduleRoutes(auth, pageSchedules))
-    .route(
-      "/api",
-      overlayRoutes(
-        auth,
-        createOverlays(db, { pages, forms, settings: siteSettings }),
-        { countryHeader },
-      ),
-    )
+    .route("/api", overlayRoutes(auth, overlays, { countryHeader }))
     .route("/api", translationRoutes(auth, translations))
     .route("/api", pageEditRoutes(auth, pageEdits))
     .route(
@@ -430,6 +430,7 @@ export function apiRoutes(
             siteAddresses,
             siteStatus,
             origin: env.APP_ORIGIN,
+            overlays,
           },
           {
             logger: createLogger(env),

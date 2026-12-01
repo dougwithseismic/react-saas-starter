@@ -530,3 +530,107 @@ Fixed after code review:
 - "The site that sent them" needed the exact host, so `google` didn't match `www.google.co.uk`.
   It now matches when the host contains the value.
 - The checker's Device choice was cramped; it's a select.
+
+**Part C (built on `autopilot/88c-overlay-results`)**
+
+No migration. Pause, its link choice and the teaser live in the overlay's settings (the root
+layer's `overlay` prop: `paused`, `pausedLinks`, `teaser { on, position }`); the teaser's
+layers are the root's linked canvas `teaser`.
+
+What was built:
+
+- Admin → Overlays shows cards: a thumbnail of the draft, Live, Draft, Scheduled or Paused, what
+  it is, when it opens and who sees it in words, and the last 7 days' shows and rate. Status
+  chips, kind, goal, search and sort are all in the URL (`?status=&kind=&goal=&q=&sort=`).
+- Pause and resume (`POST /api/admin/overlays/{id}/pause|resume`) set the draft and the live copy
+  in one transaction without counting as an edit. A paused overlay's automatic triggers and
+  teaser stop on the live site with no publish; the admin chooses whether its links still open
+  it. Audited as `overlay.paused` and `overlay.resumed`.
+- Duplicate (`/duplicate`) makes a draft copy, "(copy)" after its title, with a name and link
+  of its own, not paused. Audited as `overlay.duplicated`.
+- Change link name (`/name`) renames `#overlay-<name>` and rewrites the links in every page
+  draft that used the old one, then lists the pages whose live copy still has the old link and
+  need publishing. Audited as `overlay.renamed`.
+- Results (`/admin/overlays/<id>`, `GET /results?days=7|30|90`): shows, closes, conversions and
+  rate; each day; what opened it (including a link and its teaser); the top 25 pages; device;
+  where visitors came from; how it was closed; and its form's answers, linking to the form's
+  inbox filtered to the overlay (`?overlay=`). Export CSV (`/results/export`) has the same rows.
+  The counts are Admin → Analytics' counts (`overlayCounts`, from the start of the window's first
+  UTC day, consent-only events).
+- Test it (`/test`) makes a draft two-arm block test whose goal is "Acted on this overlay" and
+  opens the editor on it. Audited as `overlay.test_created`.
+- The teaser: Show a teaser and its corner on the Overlay tab; an Overlay/Teaser switcher under
+  the canvas (`?screen=teaser`) to design its tab. Live, an overlay closed without being acted on
+  leaves its tab in the corner for the rest of the visit. The tab is one button that opens it
+  again (named by its words, `aria-haspopup="dialog"` for a modal), with a Hide button that
+  always shows on touch screens. Focus goes back to the tab when the overlay closes. It goes once
+  they act, and while the overlay is paused. One tab at a time, the highest priority one.
+  Reduced motion: it fades in without moving.
+- Translations: a translated page carries the translated overlay (`overlaysInLanguage`, and
+  `GET /api/site/overlays/<name>?language=fr`), with the translation's title and layers and the
+  original's live settings.
+- Agent tools: `list_overlays` (read), `create_overlay` and `update_overlay_settings` (writes,
+  off until an admin turns them on).
+- `overlay_shown` and `overlay_converted` carry the device and the source (from the visit's
+  referrer and UTM tags), and
+  `overlay_converted` the trigger, so results can split by them.
+
+Decisions:
+
+- Pause patches both copies rather than adding a column, so nothing new is stored and a publish
+  can't undo it: the pages service keeps the stored pause when a stale editor saves
+  (`keepOverlayPause`). The site's overlay answer is cached for 60 seconds
+  (`public, max-age=60`), so a pause reaches visitors within a minute.
+- A teaser lasts a visit (the frequency facts stay in the browser, as in part B). A paused
+  overlay shows no teaser.
+- A translation has no settings of its own: triggers, rules and pause follow the original, so
+  pausing the original pauses every language. The Overlay tab isn't offered in translation mode.
+- Agents can't pause or resume: that changes the live site at once, so a person does it.
+- Viewers see the cards, results, CSV and the menu's read-only items (Open in the editor, See
+  results, Copy link to open it). Every write is refused on the server (403) and its control
+  isn't drawn.
+
+Finished before shipping (from the UX pass as an admin and as the demo viewer, on desktop and
+phone):
+
+- The card filters stacked into a column beside the status chips at tablet widths. They now sit
+  on one row that moves under the chips, a third of the width each on a phone.
+- After Change link name, the result (the new link and the pages to publish) vanished as the
+  list refreshed. The dialog now resets only when it opens.
+- The results window's "30 days" and "90 days" wrapped onto two lines, and the daily chart had
+  three lines with no legend. They stay on one line, and the chart has a legend.
+- On a phone the results header cut the overlay's name to "Re…". Its name and link now have the
+  first row, with the controls under them.
+- On the editor's Teaser screen the tab was squeezed to its padding, one word per line, over a
+  white box (the overlay's scroll area is a size container, which gives a shrink-to-fit box no
+  width; `.site` paints white). The tab now takes its own width on a transparent root, as on the
+  site, and a new tab has a faint ring so it shows on a dark page.
+- The pause route's description said the draft wasn't changed; both copies are.
+
+Fixed after code review:
+
+- Change link name rewrote linking drafts without moving `updatedAt`, so a published page whose
+  draft now differed didn't show unpublished changes, and an editor opened before the rename
+  could save the old link back without the stale-save 409. The rewrite is now an edit by the
+  admin (`updatedAt` and `updatedBy` on each page and translation), and the linking rows are
+  locked (`for update`) inside the rename's transaction, so a save at the same moment waits and
+  then meets the new `updatedAt`.
+- Change link name missed links that visitors see with no publish step: page tests' variants
+  (`experiment_variants.content` and `base`) and audiences' content (`page_rules.content`). It
+  rewrites them in the same transaction, lists them in the dialog before and after ("Tests and
+  audiences"), and records them in `overlay.renamed` (`relinked`, `relinkedItems`). Rewriting
+  is the less surprising choice: blocking would leave the admin to edit each variant by hand,
+  and a running test or audience left with the old name opens nothing, since the old name
+  stops answering the moment the overlay is renamed. Variants are rewritten whatever the test's
+  status, so applying a winner later can't bring the old name back, and `base` with `content`,
+  so the new name isn't shown as the variant's own edit.
+- The results CSV escaped formulas itself and missed a leading tab or carriage return, and
+  didn't quote a carriage return. It now uses the shared `toCsv` (audience), which does both;
+  unit tests cover `"ok\r=1+2"` and `"\t=HYPERLINK(...)"`.
+- Applying a page test's winner wrote the variant's tree as it was, so a winner copied before a
+  pause could unpause the draft. The experiments service's `saveDraft` keeps the stored pause
+  (`keepOverlayPause`), as an editor's save does.
+- `create_overlay` audited less than the route: an agent's draft form had no `form.created`
+  entry, and the overlay wasn't marked "Drafted by an agent". Tool handlers now get `auditAlso`
+  in their context (recorded by `auditAgentToolWrites` beside `agent_tool.called`), and the
+  tool passes `byAgent` through the overlays service to the page.

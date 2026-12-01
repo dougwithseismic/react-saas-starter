@@ -528,6 +528,7 @@ test("a top banner that waits for a delay keeps no room, and opens when it's up"
 test("its address, the developer call and its event open one by name, and analytics hears how", async ({
   page,
   context,
+  isMobile,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -603,17 +604,22 @@ test("its address, the developer call and its event open one by name, and analyt
   await settle(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // overlay_shown says what opened it and on which page; overlay_closed
-  // says how it closed.
+  // overlay_shown says what opened it, on which page, the device and where
+  // the visit came from (PRD 88, part C); overlay_closed says how it closed.
   const named = (name: string) =>
     seen.events.filter((event) => event.name === name);
   await expect
     .poll(() => named("overlay_closed").length, { timeout: 15_000 })
     .toBe(3);
+  const shownOn = {
+    path: "/offers",
+    device: isMobile ? "phone" : "desktop",
+    source: "direct",
+  };
   expect(named("overlay_shown").map((event) => event.properties)).toEqual([
-    { overlay: newsletter.id, trigger: "address", path: "/offers" },
-    { overlay: newsletter.id, trigger: "api", path: "/offers" },
-    { overlay: newsletter.id, trigger: "api", path: "/offers" },
+    { overlay: newsletter.id, trigger: "address", ...shownOn },
+    { overlay: newsletter.id, trigger: "api", ...shownOn },
+    { overlay: newsletter.id, trigger: "api", ...shownOn },
   ]);
   expect(named("overlay_closed").map((event) => event.properties.how)).toEqual([
     "escape",
@@ -967,6 +973,9 @@ async function adminSite(
     publishedAt: now,
     updatedAt: now,
     settings: overlaySettingsOf(from),
+    scheduledAt: null,
+    goal: "announce",
+    week: { shows: 0, conversions: 0 },
   });
   state.overlays = [
     summary(

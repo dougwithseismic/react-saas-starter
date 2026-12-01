@@ -317,12 +317,12 @@ export const analyticsEvents = {
   overlay_shown: {
     label: "Saw an overlay",
     description:
-      "A modal, drawer or banner opened, on the page it opened on. Sent with what opened it: a link, the page opening, exit, delay, scroll, a section in view, idle, the visit's pages, time on the site, a form sent, a click, the address or code.",
+      "A modal, drawer or banner opened, on the page it opened on. Sent with what opened it (a link, the page opening, exit, delay, scroll, a section in view, idle, the visit's pages, time on the site, a form sent, a click, its teaser, the address or code), the device and where the visit came from.",
     source: "client",
     category: "site",
     goal: true,
     goalFilter: "overlay",
-    properties: ["overlay", "trigger", "path"],
+    properties: ["overlay", "trigger", "path", "device", "source"],
   },
   overlay_closed: {
     label: "Closed an overlay",
@@ -336,12 +336,12 @@ export const analyticsEvents = {
   overlay_converted: {
     label: "Acted on an overlay",
     description:
-      "A visitor sent the form in an overlay or followed a link in it. Sent once per showing.",
+      "A visitor sent the form in an overlay or followed a link in it. Sent once per showing, with what opened it, the device and where the visit came from.",
     source: "client",
     category: "site",
     goal: true,
     goalFilter: "overlay",
-    properties: ["overlay", "action"],
+    properties: ["overlay", "action", "trigger", "device", "source"],
   },
 
   // Server: facts the server is sure of.

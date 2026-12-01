@@ -79,6 +79,11 @@ export const SiteContext = createContext<{
    */
   overlay?: boolean;
   /**
+   * The editor's Teaser screen (PRD 88, part C): the overlay's Page root
+   * draws its teaser canvas instead of its layers.
+   */
+  teaser?: boolean;
+  /**
    * A form to draw where a Form block has none chosen: the new-overlay
    * gallery shows each starter with the form it will make.
    */

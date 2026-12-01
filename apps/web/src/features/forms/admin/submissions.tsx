@@ -60,11 +60,13 @@ import {
   ShieldCheck,
   Star,
   Trash2,
+  X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
 import { EmptyRow, Inspector, Pager } from "../../admin/list";
+import { overlaysOptions } from "../../admin/queries";
 import { isTyping } from "../../editor/autosave";
 import { count } from "../../experiments/queries";
 import {
@@ -596,8 +598,15 @@ export function Submissions({ form }: { form: FormDetail }) {
     page: search.page ?? 1,
     pageSize: 50,
     from: sinceDay(search.range),
+    overlay: search.overlay,
   };
   const list = useQuery(submissionsOptions(form.id, query));
+  // Answers from one overlay (PRD 88, part C), named by its title.
+  const overlays = useQuery({ ...overlaysOptions, enabled: !!search.overlay });
+  const fromOverlay = search.overlay
+    ? (overlays.data?.overlays.find((item) => item.id === search.overlay)
+        ?.title ?? "one overlay")
+    : null;
   const bulk = useBulk(form.id);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -817,6 +826,19 @@ export function Submissions({ form }: { form: FormDetail }) {
                 ))}
               </Segmented>
               <span className="flex-1" />
+              {fromOverlay && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Show answers from everywhere, not only ${fromOverlay}`}
+                  onClick={() =>
+                    setSearch({ overlay: undefined, page: undefined })
+                  }
+                >
+                  From {fromOverlay}
+                  <X />
+                </Button>
+              )}
               <Select
                 value={search.range ?? "any"}
                 onValueChange={(value) =>

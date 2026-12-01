@@ -1,4 +1,5 @@
 import {
+  type AnalyticsWindow,
   type AutomationRecipe,
   adminOrganisationListSchema,
   adminOverviewSchema,
@@ -12,7 +13,9 @@ import {
   handbookListSchema,
   handbookPageSchema,
   handbookSearchSchema,
+  overlayLinkersSchema,
   overlayListSchema,
+  overlayResultsSchema,
   overlayRulesSchema,
   pageEditListSchema,
   pageListSchema,
@@ -40,7 +43,7 @@ import {
   webhookEndpointListSchema,
   weeklyReportSchema,
 } from "@repo/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { AuditSearch } from "./search";
 
@@ -266,6 +269,31 @@ export const overlaysOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/overlays", overlayListSchema, signal),
 });
+
+/** An overlay's results over a window (PRD 88, part C). */
+export const overlayResultsOptions = (id: string, days: AnalyticsWindow) =>
+  queryOptions({
+    queryKey: [...adminKey, "overlays", id, "results", days],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/overlays/${encodeURIComponent(id)}/results?days=${days}`,
+        overlayResultsSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+/** The pages and parts that link to an overlay, for Change the link name. */
+export const overlayLinksOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "overlays", id, "links"],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/overlays/${encodeURIComponent(id)}/links`,
+        overlayLinkersSchema,
+        signal,
+      ),
+  });
 
 /** Quiet time, priority and the time zone every overlay follows (PRD 88, part B). */
 export const overlayRulesOptions = queryOptions({

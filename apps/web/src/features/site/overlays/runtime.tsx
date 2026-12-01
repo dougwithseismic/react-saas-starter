@@ -23,6 +23,14 @@
  * its storage, never in a cookie: that's functional (it stops overlays
  * nagging), not tracking, so it needs no consent. The overlay's events go
  * through analytics, which the cookie banner does gate.
+ *
+ * Part C: a paused overlay's automatic triggers and teaser stop at once
+ * (the server carries its paused state without a publish); its link opens
+ * it, or not, as chosen when it was paused. One closed without being acted
+ * on leaves its teaser, if it has one, for the rest of the visit: a small
+ * tab in a corner that opens it again. One teaser at a time, the highest
+ * priority's, never while an overlay is open or the cookie banner asks.
+ * A translated page asks for a linked overlay in its language.
  */
 import {
   isExitIntent,
@@ -41,6 +49,9 @@ import {
   overlayNameFromHref,
   overlayOpensOnLoad,
   overlayServerNeeds,
+  overlaySourceOf,
+  overlayTeaserContent,
+  overlayTeaserText,
   overlayVerdict,
   type PageAlternate,
   type SiteOverlay,
@@ -80,18 +91,29 @@ import {
   OverlayFormContext,
 } from "./context";
 import {
+  browserDevice,
   browserFacts,
   isPhoneScreen,
   phoneQuery,
   visitorOptions,
 } from "./facts";
 import { bannerRoomHeld, overlayRoomOn, releaseBannerRoom } from "./room";
-import { due, noteActed, noteClosed, noteQuiet, writeSeen } from "./seen";
+import {
+  due,
+  hideTeaser,
+  noteActed,
+  noteClosed,
+  noteQuiet,
+  noteTeaser,
+  teaserDue,
+  writeSeen,
+} from "./seen";
 import {
   type OverlayFrameProps,
   OverlayShell,
   overlayExitSeconds,
 } from "./shell";
+import { TeaserShell } from "./teaser";
 import "../kit/site.css";
 import "./overlays.css";
 
@@ -414,20 +436,75 @@ function OverlayView({
   );
 }
 
+/** Its teaser: the tab's layers drawn in the corner, over one button. */
+function TeaserView({
+  overlay,
+  content,
+  hidden,
+  openRef,
+  onOpen,
+  onHide,
+  site,
+}: {
+  overlay: SiteOverlay;
+  content: SiteOverlay["content"];
+  hidden: boolean;
+  openRef: RefObject<HTMLButtonElement | null>;
+  onOpen: () => void;
+  onHide: () => void;
+  site: { nav: NavMode; languages?: PageAlternate[]; language?: string };
+}) {
+  const label = useMemo(
+    () => overlayTeaserText(overlay.content),
+    [overlay.content],
+  );
+  return createPortal(
+    <TeaserShell
+      position={overlay.settings.teaser.position}
+      hidden={hidden}
+      label={label}
+      title={overlay.title}
+      dialog={overlayBehaviour(overlay.settings, isPhoneScreen()).dialog}
+      openRef={openRef}
+      onOpen={onOpen}
+      onHide={onHide}
+    >
+      <SiteContext.Provider value={{ ...site, part: true, overlay: true }}>
+        <Content content={content} />
+      </SiteContext.Provider>
+    </TeaserShell>,
+    document.body,
+  );
+}
+
 /* The runtime ----------------------------------------------------------- */
 
-/** A published overlay by name, for a link to one the page doesn't carry. */
-const publishedOptions = (name: string) => ({
-  queryKey: ["site", "overlay", name],
+/**
+ * A published overlay by name, for a link to one the page doesn't carry:
+ * in the page's language, when it has a translation there.
+ */
+const publishedOptions = (name: string, language?: string) => ({
+  queryKey: ["site", "overlay", name, language ?? null],
   queryFn: ({ signal }: { signal: AbortSignal }) =>
     api(
-      `/api/site/overlays/${encodeURIComponent(name)}`,
+      `/api/site/overlays/${encodeURIComponent(name)}${
+        language ? `?language=${encodeURIComponent(language)}` : ""
+      }`,
       siteOverlaySchema,
       signal,
     ),
   staleTime: 60_000,
   retry: false,
 });
+
+/** The device and where the visit came from, sent with its results. */
+function reach() {
+  const visit = visitFacts();
+  return {
+    device: browserDevice(),
+    source: overlaySourceOf(visit.referrer, visit.utm),
+  };
+}
 
 /**
  * Whether a visitor can see and reach it: not in a closed menu, a copy for
@@ -491,6 +568,14 @@ export default function OverlayRuntime({
   const [closing, setClosing] = useState(false);
   // Overlays fetched by name for a link to one the page doesn't carry.
   const [fetched, setFetched] = useState<SiteOverlay[]>([]);
+  // The overlay closed on this page without being acted on (its teaser
+  // shows here even where its rule doesn't), and a count that redraws the
+  // teaser when what this browser has seen changes.
+  const [closedHere, setClosedHere] = useState<string | null>(null);
+  const [teaserTick, setTeaserTick] = useState(0);
+  const teaserButton = useRef<HTMLButtonElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts afresh
+  useEffect(() => setClosedHere(null), [path]);
   const panel = useRef<HTMLDivElement | null>(null);
   const current = useRef<Opened | null>(null);
   current.current = opened;
@@ -572,6 +657,7 @@ export default function OverlayRuntime({
         overlay: next.overlay.id,
         trigger: next.trigger,
         path: window.location.pathname,
+        ...reach(),
       });
     },
     [cancelTimers],
@@ -583,7 +669,7 @@ export default function OverlayRuntime({
       let overlay = named.current.get(name);
       if (!overlay) {
         overlay = await queryClient
-          .fetchQuery(publishedOptions(name))
+          .fetchQuery(publishedOptions(name, language))
           .catch(() => undefined);
         if (!overlay) return;
         const found = overlay;
@@ -599,7 +685,7 @@ export default function OverlayRuntime({
         preview: overlay.id === preview.data?.id,
       });
     },
-    [queryClient, show, preview.data?.id],
+    [queryClient, show, preview.data?.id, language],
   );
 
   /* Deciding: the verdict, with the server's facts when a rule needs them. */
@@ -727,8 +813,18 @@ export default function OverlayRuntime({
     setClosing(false);
     // Its room goes as it does, not before: the page moves up once.
     if (was) releaseBannerRoom(was.overlay.id);
-    if (inside && was?.opener?.isConnected)
-      was.opener.focus({ preventScroll: true });
+    if (inside && was?.opener?.isConnected) {
+      const opener = was.opener;
+      opener.focus({ preventScroll: true });
+      // A teaser is out of sight while its overlay is open: focus goes back
+      // once it's drawn again.
+      if (document.activeElement !== opener)
+        window.requestAnimationFrame(() =>
+          window.requestAnimationFrame(() => {
+            if (opener.isConnected) opener.focus({ preventScroll: true });
+          }),
+        );
+    }
     // Then any that waited.
     if (pending.current.size)
       window.setTimeout(() => void flushRef.current(), 400);
@@ -749,7 +845,18 @@ export default function OverlayRuntime({
           how: done ? "form" : how,
         });
         if (!done) noteClosed(was.overlay.id);
-      }
+        // Closed without acting: its teaser stays, for this visit.
+        if (!done && !converted.current && was.overlay.settings.teaser.on) {
+          noteTeaser(was.overlay.id);
+          setClosedHere(was.overlay.id);
+          setTeaserTick((tick) => tick + 1);
+        }
+      } else if (
+        !sent.current &&
+        !converted.current &&
+        was.overlay.settings.teaser.on
+      )
+        setClosedHere(was.overlay.id);
       if (prefersReducedMotion()) finish();
       else {
         setClosing(true);
@@ -761,10 +868,18 @@ export default function OverlayRuntime({
 
   const convert = useCallback((action: "form" | "link") => {
     const was = current.current;
-    if (!was || was.preview || converted.current) return;
+    if (!was || converted.current) return;
     converted.current = true;
+    // Acted on: its teaser goes.
+    setTeaserTick((tick) => tick + 1);
+    if (was.preview) return;
     noteActed(was.overlay.id);
-    analytics.track("overlay_converted", { overlay: was.overlay.id, action });
+    analytics.track("overlay_converted", {
+      overlay: was.overlay.id,
+      action,
+      trigger: was.trigger,
+      ...reach(),
+    });
   }, []);
 
   // Links: one to an overlay opens it (fetched when the page doesn't carry
@@ -774,8 +889,11 @@ export default function OverlayRuntime({
   // field). A layer that isn't a control becomes a button a keyboard
   // reaches, opened by Enter or Space, for focus to come back to.
   useEffect(() => {
+    // A click on its layer is a link: a paused one opens only if its links do.
     const anchored = overlays.filter(
-      (overlay) => overlay.settings.triggers.click !== null,
+      (overlay) =>
+        overlay.settings.triggers.click !== null &&
+        !(overlay.settings.paused && overlay.settings.pausedLinks === "off"),
     );
     const openFrom = (overlay: SiteOverlay, layer: HTMLElement) => {
       if (current.current?.overlay.id === overlay.id) return;
@@ -932,8 +1050,12 @@ export default function OverlayRuntime({
       return;
     }
     const disarms: (() => void)[] = [];
+    // Paused: nothing opens it by itself (its link still may).
     const armed = overlays.filter(
-      (overlay) => overlay.targeted && overlayHasAutoTrigger(overlay.settings),
+      (overlay) =>
+        overlay.targeted &&
+        !overlay.settings.paused &&
+        overlayHasAutoTrigger(overlay.settings),
     );
     for (const overlay of overlays) {
       const auto = armed.includes(overlay);
@@ -988,6 +1110,31 @@ export default function OverlayRuntime({
       toast.error(`Couldn't preview the overlay: ${preview.error.message}`);
   }, [preview.error]);
 
+  // The teaser: the highest priority one closed in this visit without being
+  // acted on (or, previewing, the draft just closed), not paused, and not
+  // on a phone it's hidden on.
+  const phone = usePhone();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: teaserTick redraws it when storage changes
+  const teaser = useMemo(() => {
+    if (previewId && !preview.data) return null;
+    const pool = preview.data ? [preview.data] : [...byName.values()];
+    const shown = pool.filter((overlay) => {
+      const { settings } = overlay;
+      if (!settings.teaser.on || settings.paused) return false;
+      if (phone && settings.phone === "hidden") return false;
+      if (preview.data) return closedHere === overlay.id;
+      if (!overlay.targeted && closedHere !== overlay.id) return false;
+      return teaserDue(overlay.id);
+    });
+    for (const overlay of shown.sort(
+      (a, b) => (a.priority ?? 999) - (b.priority ?? 999),
+    )) {
+      const content = overlayTeaserContent(overlay.content);
+      if (content) return { overlay, content };
+    }
+    return null;
+  }, [byName, preview.data, previewId, closedHere, phone, teaserTick]);
+
   const id = opened?.overlay.id;
   const isPreview = opened?.preview ?? false;
   const settings = opened?.overlay.settings;
@@ -1040,6 +1187,33 @@ export default function OverlayRuntime({
           form={form}
           onClose={close}
           site={{ nav, languages, language }}
+        />
+      )}
+      {teaser && (
+        <TeaserView
+          key={teaser.overlay.id}
+          overlay={teaser.overlay}
+          content={teaser.content}
+          hidden={Boolean(opened) || consent.showing}
+          openRef={teaserButton}
+          site={{ nav, languages, language }}
+          onOpen={() => {
+            const { overlay } = teaser;
+            const isDraft = overlay.id === preview.data?.id;
+            show({
+              overlay,
+              trigger: "teaser",
+              opener: teaserButton.current,
+              preview: isDraft,
+              ...(isDraft ? { at: Date.now() } : {}),
+            });
+          }}
+          onHide={() => {
+            if (teaser.overlay.id !== preview.data?.id)
+              hideTeaser(teaser.overlay.id);
+            setClosedHere(null);
+            setTeaserTick((tick) => tick + 1);
+          }}
         />
       )}
       {preview.data && (

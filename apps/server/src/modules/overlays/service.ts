@@ -3,19 +3,32 @@
  * under `overlays/`, so editing, publishing, unpublishing and deleting one
  * are the page routes; this lists them, makes new ones from the gallery's
  * starters, shows a draft on a page for "Preview on page", and gathers what
- * the publish checks need.
+ * the publish checks need. Part C adds managing them: pause and resume,
+ * duplicate, change the link name, results, and Test it.
  */
 import {
+  type AnalyticsWindow,
+  type ExperimentSegment,
+  experimentLimits,
   isOverlaySlug,
   type OverlayChecks,
   type OverlayCreate,
+  type OverlayGoal,
+  type OverlayLinkedElsewhere,
+  type OverlayLinkers,
+  type OverlayPausedLinks,
+  type OverlayRenameResult,
+  type OverlayResults,
   type OverlayRules,
   type OverlaySiteRulesInput,
   type OverlaySummary,
+  type OverlayTestResult,
   overlayCreateSchema,
+  overlayGoalOf,
   overlayName,
   overlayNamesIn,
   overlayPriorityOrder,
+  overlayRelinked,
   overlaySettingsOf,
   overlaySlugFor,
   overlayStarterContent,
@@ -25,23 +38,59 @@ import {
   overlayTargetCovers,
   overlayTargets,
   overlayTitleFor,
+  overlayWithPause,
   type PageContent,
+  pageContentSchema,
+  pageHasAddress,
+  pageLimits,
+  pagePath,
   resolvePlan,
+  type SerializedTree,
   type SiteOverlay,
   type SiteVisitor,
+  segmentValueLabel,
+  siteLanguage,
+  wrapChildrenInSplitTest,
 } from "@repo/contracts";
-import { asc, type Database, inArray, isNotNull, not, schema } from "@repo/db";
+import {
+  and,
+  asc,
+  type Database,
+  eq,
+  inArray,
+  isNotNull,
+  ne,
+  not,
+  or,
+  type SQLWrapper,
+  schema,
+  sql,
+} from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { organizationSubscriptions } from "../billing/queries.js";
+import { copyName, type Experiments } from "../experiments/service.js";
+import { withoutSplitTests } from "../experiments/tree.js";
 import type { Forms } from "../forms/service.js";
 import { draftState, type Pages } from "../pages/service.js";
 import type { SiteSettingsStore } from "../seo/settings.js";
-import { overlayByName, overlayPages, publishedOverlays } from "./site.js";
+import { overlayCounts, overlayWeeks } from "./results.js";
+import {
+  overlayByName,
+  overlayPages,
+  overlaysInLanguage,
+  publishedOverlays,
+} from "./site.js";
 
 const { pages } = schema;
 type Row = typeof pages.$inferSelect;
+type Extras = Pick<OverlaySummary, "scheduledAt" | "goal" | "week">;
+const noExtras: Extras = {
+  scheduledAt: null,
+  goal: "announce",
+  week: { shows: 0, conversions: 0 },
+};
 
-function summary(row: Row): OverlaySummary {
+function summary(row: Row, extras: Extras = noExtras): OverlaySummary {
   return {
     id: row.id,
     name: overlayName(row.slug),
@@ -50,7 +99,36 @@ function summary(row: Row): OverlaySummary {
     publishedAt: row.publishedAt?.toISOString() ?? null,
     updatedAt: row.updatedAt.toISOString(),
     settings: overlaySettingsOf(row.content),
+    ...extras,
   };
+}
+
+const notFound = () =>
+  new HTTPException(404, { message: "That overlay doesn't exist" });
+
+/** Of these forms, the ones that ask for an email (an overlay's goal). */
+async function emailForms(db: Database, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const rows = await db
+    .select({ id: schema.forms.id })
+    .from(schema.forms)
+    .where(
+      and(
+        inArray(schema.forms.id, ids),
+        sql`jsonb_path_exists(${schema.forms.draft}, '$.steps[*].fields[*] ? (@.type == "email")')`,
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
+}
+
+/** The goal of each of these overlays, by id. */
+async function goalsOf(db: Database, rows: Pick<Row, "id" | "content">[]) {
+  const email = await emailForms(db, [
+    ...new Set(rows.flatMap((row) => formIdsIn(row.content))),
+  ]);
+  return new Map<string, OverlayGoal>(
+    rows.map((row) => [row.id, overlayGoalOf(row.content, email)]),
+  );
 }
 
 /** The forms an overlay's Form blocks show, by id. */
@@ -81,6 +159,14 @@ export function missingTargets(targets: string[], slugs: string[]) {
   );
 }
 
+/** Content that may link to the overlay `name`: a cheap text match first. */
+function linksTo(name: string, ...columns: SQLWrapper[]) {
+  const pattern = `%"#overlay-${name}"%`;
+  return or(...columns.map((column) => sql`${column}::text like ${pattern}`));
+}
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
 type RulesStore = Pick<
   SiteSettingsStore,
   "current" | "saveOverlayRules" | "saveOverlayOrder"
@@ -92,15 +178,195 @@ export function createOverlays(
     pages: pageService,
     forms,
     settings,
+    experiments,
   }: {
-    pages: Pick<Pages, "create" | "get">;
+    pages: Pick<Pages, "create" | "get" | "update">;
     forms: Pick<Forms, "create" | "get" | "remove">;
     /** The site-wide rules and priority (PRD 88, part B). */
     settings?: RulesStore;
+    /** Test it (PRD 88, part C): a split test of an overlay's content. */
+    experiments?: Pick<Experiments, "create" | "remove">;
   },
 ) {
+  /** An overlay's row, refused when it isn't one. */
+  const overlayRow = async (id: string) => {
+    const [row] = await db
+      .select()
+      .from(pages)
+      .where(and(eq(pages.id, id), overlayPages));
+    if (!row) throw notFound();
+    return row;
+  };
+  /** Its list entry, with its schedule, goal and last 7 days. */
+  const summaryOf = async (row: Row): Promise<OverlaySummary> => {
+    const [schedule, weeks, goals] = await Promise.all([
+      db
+        .select({ runAt: schema.pageSchedules.runAt })
+        .from(schema.pageSchedules)
+        .where(
+          and(
+            eq(schema.pageSchedules.pageId, row.id),
+            eq(schema.pageSchedules.action, "publish"),
+          ),
+        ),
+      overlayWeeks(db),
+      goalsOf(db, [row]),
+    ]);
+    return summary(row, {
+      scheduledAt: schedule[0]?.runAt.toISOString() ?? null,
+      goal: goals.get(row.id) ?? "announce",
+      week: weeks.get(row.id) ?? noExtras.week,
+    });
+  };
+  /**
+   * Sets the paused state on the draft and the live copy together, in one
+   * transaction (PRD 88, part C). Neither counts as an edit: the draft's
+   * time stays, so nothing new waits to publish and an open editor goes
+   * on saving.
+   */
+  const setPause = async (
+    id: string,
+    pause: { paused: boolean; pausedLinks: OverlayPausedLinks },
+  ) => {
+    const row = await db.transaction(async (tx) => {
+      const [found] = await tx
+        .select()
+        .from(pages)
+        .where(and(eq(pages.id, id), overlayPages))
+        .for("update");
+      if (!found) throw notFound();
+      if (!overlaySettingsOf(found.content))
+        throw new HTTPException(400, {
+          message:
+            "This overlay has no settings. Open it in the editor to fix it.",
+        });
+      if (pause.paused && !found.published)
+        throw new HTTPException(409, {
+          message:
+            "Only a live overlay can pause. Publish it, or leave it as a draft.",
+        });
+      const [saved] = await tx
+        .update(pages)
+        .set({
+          content: overlayWithPause(found.content, pause),
+          published: found.published && {
+            ...found.published,
+            content: overlayWithPause(found.published.content, pause),
+          },
+        })
+        .where(eq(pages.id, id))
+        .returning();
+      return saved;
+    });
+    if (!row) throw notFound();
+    return summaryOf(row);
+  };
   const order = async () =>
     settings ? (await settings.current()).overlayRules.order : [];
+  /**
+   * The pages, parts and other overlays whose draft or live copy link to
+   * it. Inside a rename they're locked until it's done, so a save at the
+   * same moment waits for it and then meets its new updatedAt.
+   */
+  const linking = async (id: string, name: string, tx?: Tx) => {
+    const query = (tx ?? db)
+      .select({
+        id: pages.id,
+        slug: pages.slug,
+        title: pages.title,
+        content: pages.content,
+        published: pages.published,
+      })
+      .from(pages)
+      .where(
+        and(ne(pages.id, id), linksTo(name, pages.content, pages.published)),
+      )
+      .orderBy(asc(pages.title));
+    return (tx ? await query.for("update") : await query).filter((page) =>
+      overlayNamesIn([page.content, page.published?.content]).has(name),
+    );
+  };
+  /**
+   * What visitors see with no publish step that links to it: page tests'
+   * variants (whatever the test's status, so an applied winner can't bring
+   * the old name back) and the content audiences are shown (PRD 49).
+   * Locked inside a rename, as above.
+   */
+  const linkingElsewhere = async (id: string, name: string, tx?: Tx) => {
+    const { experiments, experimentVariants: variants, pageRules } = schema;
+    const variantQuery = (tx ?? db)
+      .select({
+        id: variants.id,
+        experimentId: experiments.id,
+        experiment: experiments.name,
+        page: pages.title,
+        content: variants.content,
+        base: variants.base,
+      })
+      .from(variants)
+      .innerJoin(experiments, eq(experiments.id, variants.experimentId))
+      .innerJoin(pages, eq(pages.id, experiments.pageId))
+      .where(
+        and(
+          ne(experiments.pageId, id),
+          linksTo(name, variants.content, variants.base),
+        ),
+      )
+      .orderBy(asc(pages.title), asc(experiments.name), asc(variants.position));
+    const ruleQuery = (tx ?? db)
+      .select({
+        id: pageRules.id,
+        pageId: pageRules.pageId,
+        page: pages.title,
+        segment: pageRules.segment,
+        value: pageRules.value,
+        label: pageRules.label,
+        content: pageRules.content,
+      })
+      .from(pageRules)
+      .innerJoin(pages, eq(pages.id, pageRules.pageId))
+      .where(and(ne(pageRules.pageId, id), linksTo(name, pageRules.content)))
+      .orderBy(asc(pages.title), asc(pageRules.segment), asc(pageRules.value));
+    const [variantRows, ruleRows] = tx
+      ? [
+          await variantQuery.for("update", { of: variants }),
+          await ruleQuery.for("update", { of: pageRules }),
+        ]
+      : await Promise.all([variantQuery, ruleQuery]);
+    const links = (...trees: unknown[]) => overlayNamesIn(trees).has(name);
+    return {
+      variants: variantRows.filter((row) => links(row.content, row.base)),
+      rules: ruleRows.filter((row) => links(row.content)),
+    };
+  };
+  /** Each test once, then each audience, as the rename dialog lists them. */
+  const elsewhereEntries = ({
+    variants,
+    rules,
+  }: Awaited<
+    ReturnType<typeof linkingElsewhere>
+  >): OverlayLinkedElsewhere[] => [
+    ...[
+      ...new Map(
+        variants.map((row) => [
+          row.experimentId,
+          {
+            id: row.experimentId,
+            kind: "test" as const,
+            title: `${row.experiment} on ${row.page}`,
+          },
+        ]),
+      ).values(),
+    ],
+    ...rules.map((row) => ({
+      id: row.pageId,
+      kind: "audience" as const,
+      title: `${row.page}: ${row.label} for ${segmentValueLabel(
+        row.segment as ExperimentSegment,
+        row.value,
+      )}`,
+    })),
+  ];
   const rulesOf = async (
     saved: Awaited<ReturnType<RulesStore["current"]>>,
   ): Promise<OverlayRules> => {
@@ -128,15 +394,324 @@ export function createOverlays(
      * order first, then the rest, oldest first.
      */
     async list(): Promise<OverlaySummary[]> {
-      const [rows, saved] = await Promise.all([
+      const [rows, saved, schedules, weeks] = await Promise.all([
         db
           .select()
           .from(pages)
           .where(overlayPages)
           .orderBy(asc(pages.createdAt), pages.id),
         order(),
+        // Scheduled to publish (PRD 81, part B), for the Scheduled status.
+        db
+          .select({
+            pageId: schema.pageSchedules.pageId,
+            runAt: schema.pageSchedules.runAt,
+          })
+          .from(schema.pageSchedules)
+          .where(eq(schema.pageSchedules.action, "publish")),
+        overlayWeeks(db),
       ]);
-      return overlayPriorityOrder(rows, saved).map(summary);
+      const goals = await goalsOf(db, rows);
+      const scheduled = new Map(
+        schedules.map((item) => [item.pageId, item.runAt.toISOString()]),
+      );
+      return overlayPriorityOrder(rows, saved).map((row) =>
+        summary(row, {
+          scheduledAt: scheduled.get(row.id) ?? null,
+          goal: goals.get(row.id) ?? "announce",
+          week: weeks.get(row.id) ?? noExtras.week,
+        }),
+      );
+    },
+
+    /** One overlay's list entry. */
+    async summary(id: string): Promise<OverlaySummary> {
+      return summaryOf(await overlayRow(id));
+    },
+
+    /**
+     * Pauses a live overlay (PRD 88, part C): what opens it by itself and
+     * its teaser stop on the live site at once, without a publish. Links
+     * to it still open it, unless `links` is "off".
+     */
+    pause: (id: string, links: OverlayPausedLinks = "open") =>
+      setPause(id, { paused: true, pausedLinks: links }),
+    /** Resumes it: its triggers run again as published. */
+    resume: (id: string) =>
+      setPause(id, { paused: false, pausedLinks: "open" }),
+
+    /**
+     * A copy of an overlay as a new draft (PRD 88, part C), under a name
+     * and link of its own, with its draft's layers and settings, not
+     * paused. A section under test keeps its original; its form is shared.
+     */
+    async duplicate(actorId: string, id: string): Promise<OverlaySummary> {
+      const source = await overlayRow(id);
+      const taken = await db
+        .select({ slug: pages.slug, title: pages.title })
+        .from(pages)
+        .where(overlayPages);
+      const title = overlayTitleFor(
+        copyName(source.title, pageLimits.title),
+        taken.map((row) => row.title),
+      );
+      const content = overlayWithPause(
+        withoutSplitTests(source.content as PageContent),
+        { paused: false, pausedLinks: "open" },
+      );
+      const page = await pageService.create(
+        actorId,
+        {
+          title,
+          slug: overlaySlugFor(title, new Set(taken.map((row) => row.slug))),
+        },
+        { description: source.description, content },
+      );
+      return this.summary(page.id);
+    },
+
+    /**
+     * The pages, parts and other overlays whose draft or live copy links
+     * to it, for Change the link name (PRD 88, part C).
+     */
+    async linkers(id: string): Promise<OverlayLinkers> {
+      const row = await overlayRow(id);
+      const name = overlayName(row.slug);
+      const [found, elsewhere] = await Promise.all([
+        linking(id, name),
+        linkingElsewhere(id, name),
+      ]);
+      return {
+        elsewhere: elsewhereEntries(elsewhere),
+        pages: found.map((page) => ({
+          id: page.id,
+          title: page.title,
+          path: pageHasAddress(page.slug) ? pagePath(page.slug) : null,
+          draft: overlayNamesIn([page.content]).has(name),
+          live: overlayNamesIn([page.published?.content]).has(name),
+        })),
+      };
+    },
+
+    /**
+     * A new link name (PRD 88, part C): the overlay answers to
+     * `#overlay-<name>` from now on, and every draft that linked to the
+     * old one (pages, parts, other overlays, their translations) links to
+     * the new one, as an edit by `actorId`: each shows unpublished changes,
+     * and an editor opened before it is refused rather than saving the old
+     * name back. Says which of those are live, so their visitors' links
+     * keep the old name until they're published. Page tests' variants and
+     * audiences' content have no publish step, so they follow at once.
+     */
+    async rename(
+      actorId: string,
+      id: string,
+      to: string,
+    ): Promise<OverlayRenameResult> {
+      const row = await overlayRow(id);
+      const from = overlayName(row.slug);
+      if (to === from)
+        throw new HTTPException(400, {
+          message: "That's its link name already",
+        });
+      const slug = `overlays/${to}`;
+      const result = await db
+        .transaction(async (tx) => {
+          const [clash] = await tx
+            .select({ id: pages.id })
+            .from(pages)
+            .where(eq(pages.slug, slug));
+          if (clash)
+            throw new HTTPException(409, {
+              message: "Another overlay has that link name. Choose another.",
+            });
+          await tx.update(pages).set({ slug }).where(eq(pages.id, id));
+          const at = new Date();
+          const edited = { updatedBy: actorId, updatedAt: at };
+          const rewritten: { id: string; title: string }[] = [];
+          const publish: { id: string; title: string }[] = [];
+          for (const page of await linking(id, from, tx)) {
+            const draft = overlayRelinked(page.content, from, to);
+            if (draft.changed) {
+              await tx
+                .update(pages)
+                .set({ content: draft.content, ...edited })
+                .where(eq(pages.id, page.id));
+              rewritten.push({ id: page.id, title: page.title });
+            }
+            if (overlayNamesIn([page.published?.content]).has(from))
+              publish.push({ id: page.id, title: page.title });
+          }
+          // Translations' drafts too (PRD 54).
+          const copies = await tx
+            .select({
+              pageId: schema.pageTranslations.pageId,
+              language: schema.pageTranslations.language,
+              content: schema.pageTranslations.content,
+              published: schema.pageTranslations.published,
+              title: pages.title,
+            })
+            .from(schema.pageTranslations)
+            .innerJoin(pages, eq(pages.id, schema.pageTranslations.pageId))
+            .where(
+              linksTo(
+                from,
+                schema.pageTranslations.content,
+                schema.pageTranslations.published,
+              ),
+            )
+            .for("update", { of: schema.pageTranslations });
+          for (const copy of copies) {
+            const label = `${copy.title} (${siteLanguage(copy.language)?.name ?? copy.language})`;
+            const draft = overlayRelinked(copy.content, from, to);
+            if (draft.changed) {
+              await tx
+                .update(schema.pageTranslations)
+                .set({ content: draft.content, ...edited })
+                .where(
+                  and(
+                    eq(schema.pageTranslations.pageId, copy.pageId),
+                    eq(schema.pageTranslations.language, copy.language),
+                  ),
+                );
+              rewritten.push({ id: copy.pageId, title: label });
+            }
+            if (overlayNamesIn([copy.published?.content]).has(from))
+              publish.push({ id: copy.pageId, title: label });
+          }
+          // Tests' variants and audiences' content: visitors see them with
+          // no publish step, so they follow now rather than keep a link
+          // that no longer opens anything.
+          const elsewhere = await linkingElsewhere(id, from, tx);
+          for (const variant of elsewhere.variants)
+            await tx
+              .update(schema.experimentVariants)
+              .set({
+                content: overlayRelinked(variant.content, from, to).content,
+                base: overlayRelinked(variant.base, from, to).content,
+                updatedAt: at,
+              })
+              .where(eq(schema.experimentVariants.id, variant.id));
+          for (const rule of elsewhere.rules)
+            await tx
+              .update(schema.pageRules)
+              .set({ content: overlayRelinked(rule.content, from, to).content })
+              .where(eq(schema.pageRules.id, rule.id));
+          return {
+            rewritten,
+            publish,
+            relinked: elsewhereEntries(elsewhere),
+          };
+        })
+        .catch((error: unknown) => {
+          // Taken by another rename at the same moment.
+          if ((error as { code?: string }).code === "23505")
+            throw new HTTPException(409, {
+              message: "Another overlay has that link name. Choose another.",
+            });
+          throw error;
+        });
+      return { overlay: await this.summary(id), ...result };
+    },
+
+    /**
+     * Its results over the last `days` (PRD 88, part C), counted as Admin
+     * → Analytics counts, with the forms in its draft for its answers.
+     */
+    async results(id: string, days: AnalyticsWindow): Promise<OverlayResults> {
+      const row = await overlayRow(id);
+      const ids = formIdsIn(row.content);
+      const [counts, forms] = await Promise.all([
+        overlayCounts(db, row.id, days),
+        ids.length
+          ? db
+              .select({ id: schema.forms.id, name: schema.forms.name })
+              .from(schema.forms)
+              .where(inArray(schema.forms.id, ids))
+          : [],
+      ]);
+      return {
+        id: row.id,
+        title: row.title,
+        name: overlayName(row.slug),
+        ...counts,
+        forms: ids.flatMap(
+          (formId) => forms.find((form) => form.id === formId) ?? [],
+        ),
+      };
+    },
+
+    /**
+     * Test it (PRD 88, part C): its content becomes a draft split test of
+     * two arms, the original and a copy to change, with the goal "Acted on
+     * this overlay". Nothing runs until it's published and started.
+     */
+    async test(actorId: string, id: string): Promise<OverlayTestResult> {
+      if (!experiments)
+        throw new HTTPException(503, { message: "Experiments are off" });
+      const row = await overlayRow(id);
+      const tree = row.content as SerializedTree;
+      const refuse = (error: unknown): never => {
+        throw new HTTPException(409, {
+          message:
+            error instanceof Error
+              ? `It can't be tested: ${error.message.charAt(0).toLowerCase()}${error.message.slice(1)}.`
+              : "It can't be tested",
+        });
+      };
+      // Checked before the test is made, so a refusal leaves nothing.
+      try {
+        wrapChildrenInSplitTest(tree, "ROOT", {
+          id: "check",
+          arms: [
+            { key: "a", name: "Control" },
+            { key: "b", name: "Variant B" },
+          ],
+        });
+      } catch (error) {
+        refuse(error);
+      }
+      const suffix = " overlay test";
+      const experiment = await experiments.create(actorId, {
+        name: `${row.title.slice(0, experimentLimits.name - suffix.length)}${suffix}`,
+        hypothesis:
+          "A new version of this overlay gets more of the visitors who see it to act on it.",
+        kind: "block",
+        pageId: row.id,
+        goal: {
+          type: "events",
+          match: "any",
+          events: [
+            {
+              name: "overlay_converted",
+              filter: { op: "equals", value: row.id },
+            },
+          ],
+        },
+        allocation: "split",
+        reward: "conversions",
+        context: null,
+        arms: ["Variant B"],
+      });
+      try {
+        const { tree: wrapped } = wrapChildrenInSplitTest(tree, "ROOT", {
+          id: experiment.id,
+          arms: experiment.variants.map(({ key, name }) => ({ key, name })),
+        });
+        const checked = pageContentSchema.safeParse(wrapped);
+        if (!checked.success)
+          throw new HTTPException(409, {
+            message:
+              checked.error.issues[0]?.message ??
+              "The test doesn't fit in the overlay",
+          });
+        await pageService.update(actorId, row.id, { content: checked.data });
+      } catch (error) {
+        // No test without its split test in the overlay.
+        await experiments.remove(experiment.id).catch(() => undefined);
+        throw error;
+      }
+      return { experiment: { id: experiment.id, name: experiment.name } };
     },
 
     /** The site-wide rules: quiet time, the time zone and the priority order. */
@@ -175,9 +750,16 @@ export function createOverlays(
      * A published overlay by name, for a link to it on a page that doesn't
      * carry it; null for none (or only a draft).
      */
-    async published(name: string): Promise<SiteOverlay | null> {
+    async published(
+      name: string,
+      language?: string,
+    ): Promise<SiteOverlay | null> {
       const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
-      return overlayByName(rows, name, saved);
+      // In the page's language when it's translated (PRD 88, part C).
+      const translated = siteLanguage(language ?? "")
+        ? await overlaysInLanguage(db, rows, language)
+        : rows;
+      return overlayByName(translated, name, saved);
     },
 
     /**
@@ -210,9 +792,12 @@ export function createOverlays(
       input: OverlayCreate,
       {
         madeForm,
+        byAgent,
       }: {
         /** Hears of the draft form made for it, once the overlay is made. */
         madeForm?: (form: { id: string; name: string }) => void;
+        /** An agent's draft (PRD 59), marked until a person edits or publishes it. */
+        byAgent?: boolean;
       } = {},
     ): Promise<OverlaySummary> {
       const { starter, title, formId } = overlayCreateSchema.parse(input);
@@ -273,7 +858,7 @@ export function createOverlays(
             title: name,
             slug: overlaySlugFor(name, new Set(taken.map((row) => row.slug))),
           },
-          { content },
+          { content, byAgent },
         )
         .catch(async (error: unknown) => {
           // No overlay, so no new form left behind without one.
@@ -281,16 +866,7 @@ export function createOverlays(
           throw error;
         });
       if (form?.made) madeForm?.({ id: form.id, name: form.name });
-      return {
-        id: page.id,
-        name: overlayName(page.slug),
-        title: page.title,
-        status: page.status,
-        hasUnpublishedChanges: page.hasUnpublishedChanges,
-        publishedAt: page.publishedAt,
-        updatedAt: page.updatedAt,
-        settings: overlaySettingsOf(page.content),
-      };
+      return this.summary(page.id);
     },
 
     /**

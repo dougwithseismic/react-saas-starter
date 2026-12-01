@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -27,7 +27,8 @@ reads or writes.
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
-`import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`) are off until an admin
+`import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
+`create_overlay`, `update_overlay_settings`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -141,6 +142,22 @@ draft form from a template or a full definition, or with `formId` and `updatedAt
 existing form's draft (409 `CONFLICT` when it changed since). It never publishes: the live form,
 if any, is unchanged until an admin publishes in Admin → Forms. In approval mode an admin sees the
 form an agent wants before it exists.
+
+The overlay tools (PRD 88, part C, `modules/agent-tools/overlay-tools.ts`) call the overlays
+service, so the editor's checks hold. `list_overlays` lists them in priority order with each
+one's id, name and link, status (Live, Draft, Scheduled or Paused), goal, plain-words summaries,
+last 7 days' shows, conversions and rate, and its `settings` and `updatedAt`. `create_overlay`
+(`{ starter, title?, formId? }`, as `POST /api/admin/overlays`) starts a draft from a gallery
+starter, marked "Drafted by an agent" as `draft_article`'s pages are; a draft form it makes for
+the starter is recorded as `form.created` beside the call's `agent_tool.called`, as the route
+records it (the handler's `auditAlso`). `update_overlay_settings` (`{ pageId, settings, baseUpdatedAt? }`) changes the draft's
+settings: a top-level setting sent replaces it, and inside an object (triggers, frequency, pages,
+audience, teaser, backdrop) only the keys sent change; unknown names are refused, the result is
+checked by `overlaySettingsSchema` and the content rules, and 409 `CONFLICT` comes back when the
+draft changed since `baseUpdatedAt`. `paused` and `pausedLinks` are refused: pausing changes the
+live site at once, so a person does it in Admin → Overlays. None of them publish. An overlay's
+words and layers go through the page tools by its id (`get_page_text`, `propose_page_edit`,
+`save_page_translation`), which now find overlays too.
 
 The content tools (PRD 59) let an agent research and write answers and articles; nothing they
 write is published. `list_answers` (`{ filter?: all|drafts|published|agent|stale, q?, limit? }`)

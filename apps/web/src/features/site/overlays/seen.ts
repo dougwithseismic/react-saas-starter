@@ -7,7 +7,9 @@
  * (room.tsx) reads it as the page opens. Quiet time (PRD 88, part B) keeps
  * when an overlay last opened by itself, in which visit, and which one.
  * "This visit" is lib/visit.ts's: every tab shares it, and it ends after
- * half an hour without a page view.
+ * half an hour without a page view. A teaser (PRD 88, part C) keeps the
+ * visit it was closed in without being acted on, and the visit a visitor
+ * hid its teaser in: it shows for the rest of that visit.
  */
 import type {
   OverlayHistory,
@@ -25,6 +27,10 @@ type Seen = {
   acted?: boolean;
   closes?: number;
   closedAt?: number;
+  /** The visit it was closed in without being acted on: its teaser shows. */
+  teaser?: string;
+  /** The visit its teaser was hidden in. */
+  teaserHidden?: string;
 };
 type Quiet = { at?: number; visit?: string; overlay?: string };
 
@@ -86,6 +92,34 @@ export function noteClosed(id: string) {
     closes: (typeof before.closes === "number" ? before.closes : 0) + 1,
     closedAt: Date.now(),
   });
+}
+
+/** It closed without being acted on: its teaser shows for this visit. */
+export function noteTeaser(id: string) {
+  const visit = visitId();
+  if (visit) store(id, { ...raw(id), teaser: visit });
+}
+
+/** A visitor hid its teaser: gone for this visit. */
+export function hideTeaser(id: string) {
+  const visit = visitId();
+  if (visit) store(id, { ...raw(id), teaserHidden: visit });
+}
+
+/**
+ * Whether its teaser shows: closed in this visit without being acted on,
+ * not hidden, and nothing sent or followed since.
+ */
+export function teaserDue(id: string) {
+  const seen = raw(id);
+  const visit = visitId();
+  return (
+    visit !== null &&
+    seen.teaser === visit &&
+    seen.teaserHidden !== visit &&
+    seen.acted !== true &&
+    seen.done !== true
+  );
 }
 
 /** A visitor acted on it: sent its form or followed a link in it. */

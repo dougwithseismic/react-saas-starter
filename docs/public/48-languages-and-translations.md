@@ -30,6 +30,8 @@ You can also start or switch to a translation from the editor's language menu in
 
 The header and footer are pages too. Translate them the same way; until you do, translated pages show the default ones. The home page's translation is served at `/fr`.
 
+Overlays translate the same way, from the language menu at the top of the overlay's editor. A translation changes its words and pictures, its teaser's included, while when it opens, who sees it and whether it's paused stay the original's. A French page carries the French overlay, and the original where it hasn't been translated yet.
+
 ## Translate with an agent
 
 A connected agent, such as Claude Code, can translate a page for you. The server doesn't call any AI model itself.

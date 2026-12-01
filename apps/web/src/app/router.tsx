@@ -38,6 +38,9 @@ const AdminSubscriptionsPage = lazy(
 const AdminPagesPage = lazy(() => import("../features/admin/pages"));
 const AdminOverlaysPage = lazy(() => import("../features/admin/overlays"));
 const NewOverlayPage = lazy(() => import("../features/admin/overlay-new"));
+const OverlayResultsPage = lazy(
+  () => import("../features/admin/overlay-results"),
+);
 const AdminExperimentsPage = lazy(
   () => import("../features/admin/experiments"),
 );
@@ -152,6 +155,8 @@ import {
   mediaSearch,
   newExperimentSearch,
   overlayGallerySearch,
+  overlayListSearch,
+  overlayResultsSearch,
   pagesSearch,
 } from "../features/admin/search";
 import { AdminGate, AdminShell } from "../features/admin/shell";
@@ -802,13 +807,20 @@ const adminOverlays = createRoute({
   getParentRoute: () => adminRoute,
   path: "overlays",
   component: AdminOverlaysPage,
-  validateSearch: (search) => adminListSearch.parse(search),
+  validateSearch: (search) => overlayListSearch.parse(search),
 });
 const adminNewOverlay = createRoute({
   getParentRoute: () => adminRoute,
   path: "overlays/new",
   component: NewOverlayPage,
   validateSearch: (search) => overlayGallerySearch.parse(search),
+});
+// An overlay's results (PRD 88, part C).
+const adminOverlayResults = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "overlays/$overlayId",
+  component: OverlayResultsPage,
+  validateSearch: (search) => overlayResultsSearch.parse(search),
 });
 const adminSite = createRoute({
   getParentRoute: () => adminRoute,
@@ -1162,6 +1174,7 @@ const routeTree = root.addChildren([
     adminPages,
     adminOverlays,
     adminNewOverlay,
+    adminOverlayResults,
     adminMedia,
     adminAnalytics,
     adminExperiments,

@@ -13,11 +13,22 @@ import {
   overlayNamesIn,
   overlayPriorityOrder,
   overlaySettingsOf,
+  overlaySettingsSchema,
   overlayShowsOn,
+  overlayWithPause,
   type PageContent,
   type SiteOverlay,
 } from "@repo/contracts";
-import { and, asc, type Database, isNotNull, like, schema } from "@repo/db";
+import {
+  and,
+  asc,
+  type Database,
+  eq,
+  inArray,
+  isNotNull,
+  like,
+  schema,
+} from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 
 const { pages } = schema;
@@ -33,6 +44,58 @@ export function publishedOverlays(db: Database) {
     .orderBy(asc(pages.createdAt), asc(pages.slug));
 }
 type OverlayRow = Awaited<ReturnType<typeof publishedOverlays>>[number];
+
+/**
+ * The published overlays in a language (PRD 88, part C): each one with a
+ * published translation into it carries the translation's title and
+ * layers, with the overlay's own live settings (how it opens, who sees
+ * it, paused), so a translation never changes those. The rest stay as
+ * they are.
+ */
+export async function overlaysInLanguage(
+  db: Database,
+  rows: OverlayRow[],
+  language: string | null | undefined,
+): Promise<OverlayRow[]> {
+  if (!language || !rows.length) return rows;
+  const copies = await db
+    .select({
+      pageId: schema.pageTranslations.pageId,
+      published: schema.pageTranslations.published,
+    })
+    .from(schema.pageTranslations)
+    .where(
+      and(
+        inArray(
+          schema.pageTranslations.pageId,
+          rows.map((row) => row.id),
+        ),
+        eq(schema.pageTranslations.language, language),
+        isNotNull(schema.pageTranslations.publishedAt),
+      ),
+    );
+  if (!copies.length) return rows;
+  return rows.map((row) => {
+    const copy = copies.find((item) => item.pageId === row.id)?.published;
+    const own = row.published?.content as PageContent | undefined;
+    const content = copy?.content as PageContent | undefined;
+    if (!row.published || !copy || !own?.ROOT || !content?.ROOT) return row;
+    return {
+      ...row,
+      published: {
+        ...row.published,
+        title: copy.title,
+        content: {
+          ...content,
+          ROOT: {
+            ...content.ROOT,
+            props: { ...content.ROOT.props, overlay: own.ROOT.props.overlay },
+          },
+        },
+      },
+    };
+  });
+}
 
 /** A published overlay as the site gets it. */
 function siteOverlay(
@@ -66,8 +129,14 @@ export function overlayByName(
   const sorted = overlayPriorityOrder(rows, order);
   const index = sorted.findIndex((row) => overlayName(row.slug) === name);
   const row = sorted[index];
-  return row ? siteOverlay(row, index, false) : null;
+  const overlay = row ? siteOverlay(row, index, false) : null;
+  // Paused with its links off (PRD 88, part C): nothing opens it.
+  return overlay && !linksOff(overlay.settings) ? overlay : null;
 }
+
+/** Paused, with links to it set not to open it either. */
+const linksOff = (settings: { paused: boolean; pausedLinks: string }) =>
+  settings.paused && settings.pausedLinks === "off";
 
 /**
  * Which of the published overlays the page with this slug carries, given
@@ -95,12 +164,16 @@ export function carriedOverlays(
       const name = overlayName(row.slug);
       if (!row.published || carried.has(name)) continue;
       const settings = overlaySettingsOf(row.published.content);
-      if (!settings) continue;
+      if (!settings || linksOff(settings)) continue;
       // Something on the page opens it by itself (its rule's page
       // conditions allow it here), or a click on a layer with its anchor.
-      const targeted =
+      // Paused (PRD 88, part C), only a link to it does.
+      const here =
         overlayHasPageTrigger(settings) && overlayShowsOn(settings, slug);
-      if (!targeted && !linked.has(name)) continue;
+      const targeted = here && !settings.paused;
+      // A click on its anchor layer is a link to it.
+      const anchored = here && settings.triggers.click !== null;
+      if (!targeted && !anchored && !linked.has(name)) continue;
       const overlay = siteOverlay(row, priority, targeted);
       if (!overlay) continue;
       carried.set(name, overlay);
@@ -123,4 +196,23 @@ export function assertOverlaySettings(slug: string, content: unknown) {
     throw new HTTPException(400, {
       message: "This overlay has no settings. Open it in the editor to fix it.",
     });
+}
+
+/**
+ * An overlay's content as an editor saves it, with the paused state that's
+ * stored (PRD 88, part C): only Pause and Resume change it, so an editor
+ * opened before either, or a version restored, can't undo one.
+ */
+export function keepOverlayPause<T>(
+  slug: string,
+  stored: unknown,
+  content: T,
+): T {
+  if (!isOverlaySlug(slug) || !stored) return content;
+  const settings = overlaySettingsSchema.safeParse(stored).data;
+  if (!settings) return content;
+  return overlayWithPause(content, {
+    paused: settings.paused,
+    pausedLinks: settings.pausedLinks,
+  });
 }
