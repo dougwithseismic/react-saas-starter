@@ -68,7 +68,10 @@ read opens it (its target is `answer:<id>`), in every language. The answer then 
 it shows, `meter` and `timeZone`, and the page draws the paywall in place of the explanation
 (`AnswerLock` in `features/answers/locked.tsx`, always in place, never over the page). A locked
 answer's reply varies by `Cookie`: `private, no-store` for a visitor with a session, a reader or
-an email cookie, or a meter; otherwise `public, max-age=0, must-revalidate`. Its JSON-LD adds
+an email cookie, or a meter; otherwise `public, max-age=0, must-revalidate`. Its server-rendered
+HTML reports `locks`, so it carries `Vary: Cookie` as a locked page's does (see
+[SEO and crawlers](seo-and-crawlers)), and hovering it in the library preloads the sealed copy
+without using a free read. Its JSON-LD adds
 `isAccessibleForFree: false` with the `.site-locked` part, and its explanation is left out of
 the library search, `llms-full.txt` and the site search until its early access lifts. Agents
 read a locked answer's text as staff do, and `set_answer_access` sets the lock (see

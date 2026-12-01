@@ -244,7 +244,8 @@ words:
   with a lock (`personal` in `app.ts`, given to the catch-all) gets a render made with their
   cookie, showing what they may see, `private, no-store`, never put in the render cache
   (`renderer.page(url, { cookie })` skips it). The render says whether the page has a lock
-  (`locks`: a site page with one, or a coded page whose loader asked `lock-check`), so a coded
+  (`locks`: a site page with one, a paywalled answer, or a coded page whose loader asked
+  `lock-check`), so a coded
   `<Locked>` gets the same treatment, and every answer for such a page carries
   `Vary: Cookie`. Personal renders are limited to 30 a minute for each visitor
   (`personalRenders`); past that they get the shared locked render, and the browser fetches

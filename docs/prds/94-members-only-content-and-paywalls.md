@@ -373,6 +373,28 @@ Decisions:
 - A deleted account's reader loses its user (`set null`); its `u:` reads age out with the prune
   within about two months.
 
+#### Review fixes (part B, 2026-12-01)
+
+A browser pass and a review of the diff found no leak of a sealed page's text. What changed:
+
+- **Preloads use no read.** Hovering a link to a metered page or answer preloads it through the
+  router; that preload asked the meter and used a read. Preloads now ask with `?preload=1`
+  (`meterPreloadParam`), which the meter ignores, and the client doesn't keep that uncounted
+  copy in its cache. The site header and footer that answers and tools borrow from a page are
+  fetched the same way, so opening an answer never uses a read on another page.
+- **Giving an address signed in** from a browser with signed-out reads links its reader and moves
+  the reads to the account, as signing in does.
+- **New readers per address**: IPv6 addresses count by their /64, so one home or phone can't
+  step through its addresses to mint readers past the limit.
+- **A locked answer's HTML** reports `locks`, so it varies by `Cookie` as a locked page's does.
+- **Preview links** showed an email-locked draft to a signed-out holder of the email cookie; they
+  show the locked state to them, as to anyone.
+- **Admin → Paywalls earnings**: the plain message's shows (no paywall id) and its subscriptions
+  (`default`) are one row, and a deleted paywall's row is named so, with no link.
+- **The paywall's look**: the "used up" note sits above the paywall's fade, the consent
+  checkbox is drawn in the paywall's colour (a dark scheme drew the empty box as ticked), and the
+  reset date doesn't wrap apart.
+
 Lifecycle moments app code may want to hook (for PRD 105's catalogue, not added here):
 `paywall.meterRead`, `paywall.meterExhausted`, `paywall.emailGiven`, `paywall.emailConfirmed`,
 `paywall.earlyAccessOpened`, `paywall.meterSettingsChanged` and `answer.accessChanged`.

@@ -613,8 +613,10 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   audience's. It answers `open` (the page refetches and says "You're in. Confirm your email from
   your inbox to keep it open.", or "You're in. Enjoy the rest." when `confirmed`) or `verify`
   (signed in with an unverified address: nothing is sent, and the paywall asks them to confirm
-  their address first). Signed in, the account's address is used and the form has no field.
-  `paywall_clicked` has the target `email`.
+  their address first). Signed in, the account's address is used and the form has no field, and
+  a browser that used free reads signed out has its reader linked and its reads moved to the
+  account, as signing in does. A preview link shows the locked state to a signed-out holder of
+  the email cookie, as to anyone. `paywall_clicked` has the target `email`.
 - **Free reads** (`meter: true` on a lock) let a visitor without access open N locked pages or
   answers a month (`site_settings.paywall_meter`, `{ reads }` from 0 to 30, default 3; 0 turns
   them off), counted on the server in `paywall_reads` (`subject`, `month` in the site's time
@@ -624,9 +626,14 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   reader and moves its reads to the account, so signing out or clearing the cookie counts on from
   the account. `readers.meter` returns null, and the lock stays shut, for bots and crawlers (an
   empty user agent included), admins, free reads off, or a signed-out browser past the mint limit
-  (30 new readers an hour per address). A page read already this month opens again for nothing;
-  a new one uses a read while any are left, under a per-subject advisory lock so two tabs can't
-  both take the last. `pages.site` asks only when the lock allows one and doesn't pass the
+  (30 new readers an hour per address, an IPv6 address counted by its /64: `mintSource`). A
+  link's preload (the router's `defaultPreload: "intent"`) asks with `?preload=1`
+  (`meterPreloadParam`), which `readers.meter` ignores, so hovering a link never uses a read: the
+  visit asks. The client drops such an uncounted copy from the cache once nothing shows it
+  (`preloadUncounted` in `features/paywalls/preload.ts`), and the site header and footer that
+  answers and tools borrow from a page (`ensureSiteChrome`) are always fetched that way. A page
+  read already this month opens again for nothing; a new one uses a read while any are left,
+  under a per-subject advisory lock so two tabs can't both take the last. `pages.site` asks only when the lock allows one and doesn't pass the
   visitor. An opened page is sealed as a member's would be (its Locked blocks still decided on
   their own rules), with a `metered` note node where its paywall would be ("2 of 3 free reads
   left this month." and the plans), and the answer carries `meter` (`limit`, `used`, `left`,

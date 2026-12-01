@@ -264,7 +264,8 @@
   plans. Reading the same page again that month is free; past the last, the page stays locked.
 - Reads are counted on your server, per account when someone is signed in, so signing out or
   clearing cookies doesn't reset them. Search engines and other bots never use them, and see the
-  locked page like anyone without access.
+  locked page like anyone without access. Hovering a link doesn't use one either: only opening
+  the page does.
 - Free with your email: a lock that opens for an email address. The visitor joins your email
   list with its usual consent line and confirmation, and the page opens at once, for good once
   they confirm. Signed in, it's their account's address, once it's verified.
