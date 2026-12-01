@@ -374,8 +374,12 @@ export default function RichTextEditorChunk({
       handleClick: (_view, pos): boolean => {
         const current = editorRef.current;
         if (!current?.isEditable || !linkRangeAt(current, pos)) return false;
-        // After the click has put the cursor in the link.
-        requestAnimationFrame(() => openLinkRef.current("view"));
+        // After the click has put the cursor in the link. A click on its
+        // first letter's left edge leaves the cursor before it, where the
+        // box would offer a new link instead of this one.
+        requestAnimationFrame(() => {
+          if (editorRef.current?.isActive("link")) openLinkRef.current("view");
+        });
         return false;
       },
     },

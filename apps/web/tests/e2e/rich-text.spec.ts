@@ -425,6 +425,22 @@ test("the link box finds glossary terms by other names, and searches a dotted wo
     .toBe("Our [MRR](/glossary/monthly-recurring-revenue) grew.");
 });
 
+test("clicking a link shows where it goes, but not a click just before it", async ({
+  page,
+}) => {
+  const { field } = await openAnswer(page, "See our [plans](/pricing) first.");
+  const link = field.getByRole("link", { name: "plans" });
+  // The left edge of its first letter puts the cursor before the link.
+  await link.click({ position: { x: 1, y: 4 } });
+  await page.waitForTimeout(100);
+  await expect(page.getByTestId("rich-text-link-input")).toHaveCount(0);
+  await expect(page.getByTestId("rich-text-link-href")).toHaveCount(0);
+  await link.click();
+  await expect(page.getByTestId("rich-text-link-href")).toContainText(
+    "/pricing",
+  );
+});
+
 test("aligning a table column aligns all of it", async ({ page, isMobile }) => {
   test.skip(isMobile, "The table menu is a submenu of More on a phone");
   const { state, field } = await openAnswer(
