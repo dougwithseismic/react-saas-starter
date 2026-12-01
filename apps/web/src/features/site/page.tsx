@@ -11,6 +11,7 @@ import {
   overlayPreviewParam,
   type PageContent,
   pagePath,
+  roleSeesRealSite,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -54,6 +55,9 @@ const LiveSite = lazy(() => import("./live-editor"));
 const OverlayRuntime = lazy(() => import("./overlays/runtime"));
 // The test preview bar (PRD 84) loads only for admins.
 const ExperimentPreviewBar = lazy(() => import("../experiments/preview-bar"));
+// The site's status for admins while it isn't live (PRD 92). Not for the
+// read-only demo, which sees what visitors see.
+const SiteStatusPill = lazy(() => import("../site-status/site-pill"));
 
 export function Content({ content }: { content: PageContent }) {
   return (
@@ -167,9 +171,11 @@ export default function SiteView(): ReactNode {
     hydrated &&
     (new URLSearchParams(search).has(overlayAddressParam) ||
       hash.startsWith("overlay-"));
+  // None on the coming soon or maintenance page (PRD 92).
   const overlaysOn =
     !editing &&
     !data?.locked &&
+    !data?.siteStatus &&
     (overlays.length > 0 || !!previewOverlay || wanted || addressed);
   // Each page view counts towards overlay rules' visit facts.
   useEffect(() => {
@@ -206,7 +212,13 @@ export default function SiteView(): ReactNode {
             </SiteContext.Provider>
           )}
           <SiteContext.Provider
-            value={{ nav, part: false, languages, language }}
+            value={{
+              nav,
+              part: false,
+              languages,
+              language,
+              siteStatus: data.siteStatus,
+            }}
           >
             <main id="main-content">
               {data.locked ? (
@@ -240,8 +252,15 @@ export default function SiteView(): ReactNode {
   // A variant preview shows the page as that variant's visitors see it;
   // the editing tools would edit the page itself, not the variant. A
   // translation is edited in the full editor, not in place.
+  // Nor the coming soon or maintenance page shown instead of the page
+  // (PRD 92): it's edited from Admin → Pages.
+  const showing = data.siteStatus?.mode ?? null;
   const tools =
-    admin && !previewFromSearch(search) && !translated && !data.locked;
+    admin &&
+    !previewFromSearch(search) &&
+    !translated &&
+    !data.locked &&
+    !showing;
   // The page keeps one place in the tree whoever is looking: the admin tools
   // render beside it, never around it. Wrapping it once the session, the
   // tools' code or the page list arrived moved it, so React drew the whole
@@ -282,7 +301,8 @@ export default function SiteView(): ReactNode {
         previewContents &&
         !editing &&
         !data.locked &&
-        !translated && (
+        !translated &&
+        !showing && (
           <Suspense fallback={null}>
             <ExperimentPreviewBar
               key={pathname}
@@ -295,6 +315,11 @@ export default function SiteView(): ReactNode {
             />
           </Suspense>
         )}
+      {hydrated && roleSeesRealSite(session.data?.user.role) && !editing && (
+        <Suspense fallback={null}>
+          <SiteStatusPill pathname={pathname} showing={showing} />
+        </Suspense>
+      )}
       {tools && (
         <Suspense fallback={null}>
           <LiveSite

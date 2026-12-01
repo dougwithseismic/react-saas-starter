@@ -56,7 +56,11 @@ import {
   siteAuditExcerpt,
   siteAuditLimits,
   siteLanguage,
+  siteModeCopy,
+  siteModePhrase,
   sitePartSlugs,
+  siteStatusInputSchema,
+  siteTimeLabel,
   slugFromPath,
   sourcesMarkdown,
   splitLanguage,
@@ -80,6 +84,7 @@ import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
 import type { PageRules } from "../personalisation/service.js";
+import type { SiteStatusService } from "../site-status/service.js";
 import { refusedLinks } from "./links.js";
 import {
   type AgentTool,
@@ -117,6 +122,9 @@ export type AgentToolServices = {
   // Every published address on the site (pages, answers, docs, tools), for
   // checking an agent draft's links.
   siteAddresses: () => Promise<ReadonlySet<string>>;
+  // Coming soon and maintenance mode (PRD 92): read by admins, switched
+  // by owners and admins (not the read-only demo).
+  siteStatus?: Pick<SiteStatusService, "admin" | "set" | "record">;
   // The site's origin, so a full address on it counts as a site link.
   origin?: string;
 };
@@ -172,6 +180,46 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
   const language = (code: string) => ({
     code,
     name: siteLanguage(code)?.name ?? code,
+  });
+  const siteStatus = () => {
+    if (!services.siteStatus)
+      throw new AgentToolFailure(
+        "TOOL_ERROR",
+        "The site's status isn't loaded on this server",
+        503,
+      );
+    return services.siteStatus;
+  };
+  const statusAnswer = (
+    state: Awaited<ReturnType<SiteStatusService["admin"]>>,
+  ) => ({
+    mode: state.mode,
+    name: siteModeCopy[state.mode].name,
+    launchAt: state.launchAt,
+    launchLabel: state.launchAt
+      ? siteTimeLabel(state.launchAt, state.timeZone)
+      : null,
+    backBy: state.backBy,
+    backByLabel: state.backBy
+      ? siteTimeLabel(state.backBy, state.timeZone)
+      : null,
+    timeZone: state.timeZone,
+    changedAt: state.changedAt,
+    changedBy: state.changedBy,
+    settings: "/admin/site/status",
+    editors: {
+      comingSoon: state.pages.comingSoon
+        ? `/admin/pages/${encodeURIComponent(state.pages.comingSoon)}/edit`
+        : null,
+      maintenance: state.pages.maintenance
+        ? `/admin/pages/${encodeURIComponent(state.pages.maintenance)}/edit`
+        : null,
+    },
+    open: state.open.map((page) => ({
+      title: page.title,
+      path: pagePath(page.slug),
+      legal: page.legal,
+    })),
   });
   const handbook = () => {
     if (!services.handbook)
@@ -1436,6 +1484,46 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
             : null,
           running: state.running !== null,
           failed: state.failed,
+        };
+      },
+    }),
+
+    // Coming soon and maintenance mode (PRD 92). Switching the status takes
+    // the whole site down or up, so an agent does it only when asked.
+    defineTool({
+      name: "get_site_status",
+      title: "Get the site's status",
+      description: `Returns the site's status: live (everyone sees the site), coming-soon (visitors see the coming soon page with a waitlist; launchAt, when set, takes the site live by itself) or maintenance (visitors see the maintenance page with a 503; backBy is when they're told it's back). Also who changed it and when, the editor paths of the two system pages, and the pages that stay open whatever the status (legal pages, and pages an admin kept open). Times are ISO, with a label in the site's time zone (Site settings).`,
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        const state = await siteStatus().admin();
+        return statusAnswer(state);
+      },
+    }),
+    defineTool({
+      name: "set_site_status",
+      title: "Set the site's status",
+      description: `Switches the whole site to live, coming-soon or maintenance. Only when an admin asks for it in so many words: coming-soon and maintenance hide the site from every visitor (signed-in admins still see it). launchAt (coming-soon only) takes the site live by itself at that time; backBy (maintenance only) is shown to visitors and sent as Retry-After. Times are ISO with an offset, in the future and within a year. Owners and admins only; recorded in the audit log.`,
+      audience: "admin",
+      input: siteStatusInputSchema,
+      annotations: { ...writes, destructiveHint: true, idempotentHint: true },
+      async handler(input, { session }) {
+        const service = siteStatus();
+        const change = await service.set(session.user.id, input);
+        await service.record(
+          { id: session.user.id, email: session.user.email },
+          change,
+          { source: "agent" },
+        );
+        const state = await service.admin();
+        return {
+          ...statusAnswer(state),
+          message:
+            change.to.mode === "live"
+              ? "The site is live. Everyone sees it."
+              : `The site is in ${siteModePhrase(change.to.mode)}. Visitors see the ${siteModeCopy[change.to.mode].name.toLowerCase()} page; signed-in admins still see the site.`,
         };
       },
     }),

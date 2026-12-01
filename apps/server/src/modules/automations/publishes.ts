@@ -2,15 +2,21 @@
  * The publish notification (PRD 82, part A). Publishing is never touched:
  * the audit log already records every publish (`page.published`, and
  * `page.bulk_changed` when several pages were published at once), so a tick
- * reads what's new since its cursor and sends it as one message.
+ * reads what's new since its cursor and sends it as one message. A change
+ * of the site's status (`site.status_changed`, PRD 92) is news too: the
+ * whole site went up or came down.
  */
 import {
   isOverlaySlug,
+  isSiteMode,
   notFoundSlug,
   type PublishedItem,
   type PublishedKind,
+  pageHasAddress,
   pagePath,
   publishedName,
+  siteModeAction,
+  siteModeCopy,
   siteParts,
 } from "@repo/contracts";
 import {
@@ -28,7 +34,13 @@ import { slackText } from "./report.js";
 
 /** Entries a tick reads at most; publishes are rare, so this is plenty. */
 const batch = 500;
-const publishActions = ["page.published", "page.bulk_changed"];
+const publishActions = [
+  "page.published",
+  "page.bulk_changed",
+  "site.status_changed",
+];
+/** The item a change of the site's status is, by its entry's time. */
+const statusItemId = "site-status";
 
 /**
  * Where a tick's read should stop: `until`, or the last entry of a full
@@ -61,11 +73,14 @@ function kindOf(slug: string): PublishedKind {
   return "page";
 }
 
-/** The live address, the home page for the header and footer, or the editor. */
+/**
+ * The live address, the home page for the header and footer, or the editor
+ * (a page without an address: the coming soon and maintenance pages).
+ */
 function linkFor(origin: string, pageId: string, slug: string) {
   const kind = kindOf(slug);
   const path =
-    kind === "page"
+    kind === "page" && pageHasAddress(slug)
       ? pagePath(slug)
       : kind === "header" || kind === "footer"
         ? "/"
@@ -113,13 +128,18 @@ export async function publishedBetween(
     .orderBy(asc(auditLog.createdAt))
     .limit(batch);
   const entries: Entry[] = [];
+  const statuses: (Entry & { mode: string })[] = [];
   for (const row of rows) {
     const base = {
       actorId: row.actorId,
       actorEmail: row.actorEmail,
       at: row.createdAt,
     };
-    if (row.action === "page.published" && row.targetId)
+    if (row.action === "site.status_changed") {
+      const mode = row.details.to;
+      if (typeof mode === "string" && isSiteMode(mode))
+        statuses.push({ ...base, pageId: statusItemId, label: null, mode });
+    } else if (row.action === "page.published" && row.targetId)
       entries.push({ ...base, pageId: row.targetId, label: row.targetLabel });
     else if (
       row.action === "page.bulk_changed" &&
@@ -150,19 +170,23 @@ export async function publishedBetween(
       for (const id of ids) entries.push({ ...base, pageId: id, label: null });
     }
   }
-  if (!entries.length) return [];
+  if (!entries.length && !statuses.length) return [];
   const ids = [...new Set(entries.map((entry) => entry.pageId))];
-  const actorIds = [...new Set(entries.map((entry) => entry.actorId))];
+  const actorIds = [
+    ...new Set([...entries, ...statuses].map((entry) => entry.actorId)),
+  ];
   const [pageRows, people] = await Promise.all([
-    db
-      .select({
-        id: pages.id,
-        slug: pages.slug,
-        title: pages.title,
-        publishedAt: pages.publishedAt,
-      })
-      .from(pages)
-      .where(inArray(pages.id, ids)),
+    ids.length
+      ? db
+          .select({
+            id: pages.id,
+            slug: pages.slug,
+            title: pages.title,
+            publishedAt: pages.publishedAt,
+          })
+          .from(pages)
+          .where(inArray(pages.id, ids))
+      : [],
     db
       .select({ id: user.id, name: user.name })
       .from(user)
@@ -195,6 +219,25 @@ export async function publishedBetween(
       times: (previous?.times ?? 0) + 1,
     });
   }
+  // Only the latest change of status is news: where the site is now.
+  const status = statuses.at(-1);
+  if (status) {
+    const mode = status.mode as keyof typeof siteModeCopy;
+    items.set(statusItemId, {
+      pageId: statusItemId,
+      slug: "",
+      title: siteModeCopy[mode].name,
+      kind: "site-status",
+      url: new URL("/admin/site/status", origin).toString(),
+      by: {
+        id: status.actorId,
+        email: status.actorEmail,
+        name: names.get(status.actorId) ?? null,
+      },
+      publishedAt: status.at.toISOString(),
+      times: 1,
+    });
+  }
   return [...items.values()];
 }
 
@@ -219,9 +262,21 @@ const times = (item: PublishedItem) =>
 export function publishTitle(items: PublishedItem[], test: boolean) {
   const [first] = items;
   const prefix = test ? "Test: " : "";
+  if (items.length === 1 && first?.kind === "site-status")
+    return `${prefix}${who(first)} ${siteModeAction(modeOf(first))}`;
   if (items.length === 1 && first)
     return `${prefix}${who(first)} published ${publishedName(first).replace(/^The /, "the ")}`;
-  return `${prefix}${items.length} pages published`;
+  return items.some((item) => item.kind === "site-status")
+    ? `${prefix}${items.length} changes published`
+    : `${prefix}${items.length} pages published`;
+}
+
+/** The status a site-status item names by its title. */
+function modeOf(item: PublishedItem) {
+  const found = Object.entries(siteModeCopy).find(
+    ([, copy]) => copy.name === item.title,
+  );
+  return found && isSiteMode(found[0]) ? found[0] : "live";
 }
 
 /** One line for the run log. */

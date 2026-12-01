@@ -38,6 +38,8 @@ import { prunePreviewLinks } from "./modules/pages/preview-links.js";
 import { createPageSchedules } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
 import { prunePageVersions } from "./modules/pages/versions.js";
+import { createSiteSettings } from "./modules/seo/settings.js";
+import { createSiteStatus } from "./modules/site-status/service.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
 
@@ -101,6 +103,13 @@ const pageSchedules = createPageSchedules(db, {
   audit: createAudit(db, { logger }),
   logger,
 });
+// Coming soon and maintenance mode (PRD 92); a launch time is checked for
+// below, every minute.
+const siteStatusSettings = createSiteSettings(db);
+const siteStatus = createSiteStatus(db, {
+  audit: createAudit(db, { logger }),
+  timeZone: () => siteStatusSettings.current().then((saved) => saved.timeZone),
+});
 const billing = createBilling(db, env, {
   analytics,
   logger,
@@ -134,6 +143,8 @@ const app = createApp(
   destinations,
   automations,
   pageSchedules,
+  undefined,
+  siteStatus,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -393,6 +404,17 @@ async function runPageSchedules() {
     logger.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
       "The page schedule check failed; the next run retries",
+    );
+  }
+  // A coming soon site's launch time (PRD 92). Taken live with a check on
+  // the time it read, so one replica does it.
+  try {
+    if (await siteStatus.launchDue())
+      logger.info("The site went live at its launch time");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "The launch time check failed; the next run retries",
     );
   }
 }

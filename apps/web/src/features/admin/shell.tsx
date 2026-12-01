@@ -40,6 +40,7 @@ import { Loading } from "../../components/query-state";
 import { useHydrated } from "../../lib/ssr";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
+import { SiteStatusBar } from "../site-status/admin-bar";
 import {
   type AdminSection,
   adminFoot,
@@ -421,6 +422,7 @@ export function AdminShell() {
           <TourLink />
         </p>
       )}
+      <SiteStatusBar />
       <div className="flex min-h-0 flex-1">
         <SidePanel className="pt-2.5 max-[809px]:hidden" aria-label="Admin">
           <AdminNav pathname={pathname} active={section} />

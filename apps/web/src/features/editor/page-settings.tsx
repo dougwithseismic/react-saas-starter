@@ -2,12 +2,16 @@
  * A page's own settings in the editor's right panel (PRD 80): its head code,
  * share image and whether search engines may list it, each saved to the
  * page's draft and live when the page is published; its password, which
- * takes effect at once; and saving it as a template (part H).
+ * takes effect at once; whether it stays open while the site is in coming
+ * soon or maintenance mode (PRD 92), also at once; and saving it as a
+ * template (part H).
  */
 import {
   imageAddressSchema,
+  isLegalSlug,
   type Page,
   type PageUpdate,
+  pageKeepOpenSchema,
   pagePasswordLimits,
   pagePasswordSchema,
   pagePath,
@@ -436,6 +440,68 @@ export function PageTemplate({
           onClose={() => setSaving(false)}
         />
       )}
+    </PanelSection>
+  );
+}
+
+/**
+ * Whether visitors can still open the page while the site is in coming
+ * soon or maintenance mode (PRD 92), like the legal pages: a pricing page
+ * to share before launch, or a status page during maintenance. It takes
+ * effect at once.
+ */
+export function PageKeepOpen({ page }: { page: Page }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(page.keepOpen ?? false);
+  useEffect(() => setOpen(page.keepOpen ?? false), [page.keepOpen]);
+  const legal = isLegalSlug(page.slug);
+  const save = useMutation({
+    mutationFn: (keepOpen: boolean) =>
+      post(
+        `/api/admin/pages/${encodeURIComponent(page.id)}/keep-open`,
+        pageKeepOpenSchema,
+        { keepOpen },
+        "PUT",
+      ),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(
+        pageOptions(page.id).queryKey,
+        (current) => current && { ...current, keepOpen: saved.keepOpen },
+      );
+      void queryClient.invalidateQueries({ queryKey: adminKey });
+    },
+    onError: () => setOpen(page.keepOpen ?? false),
+  });
+  return (
+    <PanelSection title="Site status">
+      <div className="grid gap-1.5 py-1.25 pl-2.5">
+        <span className="flex items-center justify-between gap-2">
+          <label htmlFor={id} className="text-label">
+            Keep open when the site isn't live
+          </label>
+          <Switch
+            id={id}
+            checked={legal || open}
+            disabled={legal || save.isPending}
+            onCheckedChange={(on) => {
+              setOpen(on);
+              save.mutate(on);
+            }}
+          />
+        </span>
+        <p className="text-(--fr-text-muted) leading-[1.5]">
+          {legal
+            ? "Legal pages always stay open."
+            : open
+              ? "Visitors can open this page in coming soon or maintenance mode."
+              : "In coming soon or maintenance mode, visitors see that page here instead."}{" "}
+          <Link to="/admin/site/status" className="underline">
+            Site status
+          </Link>
+        </p>
+        <Feedback error={save.error?.message} />
+      </div>
     </PanelSection>
   );
 }

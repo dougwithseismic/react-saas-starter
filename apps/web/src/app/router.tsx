@@ -87,34 +87,46 @@ const TwoFactorPage = lazy(() =>
 const OnboardingPage = lazy(() => import("../features/onboarding/page"));
 const DashboardPage = lazy(() => import("../features/dashboard/page"));
 const DesignSystemPage = lazy(() => import("../features/design-system/page"));
-const ToolsIndex = lazyRouteComponent(
-  () => import("../features/tools/index-page"),
+const ToolsIndex = closedOr(
+  lazyRouteComponent(() => import("../features/tools/index-page")),
+  SiteView,
 );
-const ToolView = lazyRouteComponent(() => import("../features/tools/page"));
+const ToolView = closedOr(
+  lazyRouteComponent(() => import("../features/tools/page")),
+  SiteView,
+);
 
 // Answers library (PRD 34)
 // Public pages render on the server, so they load with the route, not React.lazy.
-const AnswersLibraryPage = lazyRouteComponent(
-  () => import("../features/answers/library"),
+const AnswersLibraryPage = closedOr(
+  lazyRouteComponent(() => import("../features/answers/library")),
+  SiteView,
 );
-const AnswerPage = lazyRouteComponent(
-  () => import("../features/answers/answer"),
+const AnswerPage = closedOr(
+  lazyRouteComponent(() => import("../features/answers/answer")),
+  SiteView,
 );
 const AnswersNotFound = lazyRouteComponent(
   () => import("../features/answers/not-found"),
   "AnswersNotFound",
 );
-const AnswersTopicPage = lazyRouteComponent(
-  () => import("../features/answers/topic"),
+const AnswersTopicPage = closedOr(
+  lazyRouteComponent(() => import("../features/answers/topic")),
+  SiteView,
 );
-const AnswersAuthorPage = lazyRouteComponent(
-  () => import("../features/answers/author"),
+const AnswersAuthorPage = closedOr(
+  lazyRouteComponent(() => import("../features/answers/author")),
+  SiteView,
 );
 // Public docs (PRD 40), rendered on the server like the answers.
-const DocsIndexPage = lazyRouteComponent(
-  () => import("../features/docs/index-page"),
+const DocsIndexPage = closedOr(
+  lazyRouteComponent(() => import("../features/docs/index-page")),
+  SiteView,
 );
-const DocPage = lazyRouteComponent(() => import("../features/docs/doc-page"));
+const DocPage = closedOr(
+  lazyRouteComponent(() => import("../features/docs/doc-page")),
+  SiteView,
+);
 const DocsNotFound = lazyRouteComponent(
   () => import("../features/docs/not-found"),
   "DocsNotFound",
@@ -180,6 +192,11 @@ import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
 import { previewHead, previewOptions } from "../features/site/preview-query";
 import { loadSite } from "../features/site/queries";
+import {
+  closedGuard,
+  closedHead,
+  closedOr,
+} from "../features/site-status/closed";
 import { presentSearch } from "../features/tools/params";
 import { tools } from "../features/tools/registry";
 import {
@@ -442,21 +459,28 @@ const previewPage = createRoute({
   head: ({ loaderData }) => previewHead(loaderData),
 });
 // Free tools: public, inputs in the search params, nothing stored.
+// While the site isn't live (PRD 92), visitors see its coming soon or
+// maintenance page at these addresses too.
+const closedSite = { beforeLoad: closedGuard } as const;
 const toolsIndex = createRoute({
   getParentRoute: () => root,
   path: "/tools",
   component: ToolsIndex,
-  head: ({ loaderData }) => toolsIndexHead(loaderData),
-  loader: loadToolSite,
+  ...closedSite,
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? toolsIndexHead(loaderData),
+  loader: ({ context }) => (context.siteClosed ? undefined : loadToolSite()),
 });
 const toolRoutes = tools.map((tool) =>
   createRoute({
     getParentRoute: () => root,
     path: `/tools/${tool.slug}`,
     component: ToolView,
+    ...closedSite,
     validateSearch: (search) => presentSearch(tool.search, search),
-    head: ({ loaderData }) => toolHead(tool, loaderData),
-    loader: () => loadTool(tool),
+    head: ({ loaderData, match }) =>
+      closedHead(match.pathname) ?? toolHead(tool, loaderData),
+    loader: ({ context }) => (context.siteClosed ? undefined : loadTool(tool)),
     // Typing changes the search; the header and footer don't need reloading.
     staleTime: Number.POSITIVE_INFINITY,
   }),
@@ -469,21 +493,28 @@ const answersCommon = {
   getParentRoute: () => root,
   pendingMs: 60_000,
   notFoundComponent: AnswersNotFound,
+  ...closedSite,
 } as const;
 const answersLibrary = createRoute({
   ...answersCommon,
   path: "/answers",
   component: AnswersLibraryPage,
   validateSearch: (search) => answersSearch.parse(search),
-  loader: ({ location }) => loadLibrary(answersSearch.parse(location.search)),
-  head: ({ loaderData }) => libraryHead(loaderData),
+  loader: ({ context, location }) =>
+    context.siteClosed
+      ? undefined
+      : loadLibrary(answersSearch.parse(location.search)),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? libraryHead(loaderData),
 });
 const answerRoute = createRoute({
   ...answersCommon,
   path: "/answers/$slug",
   component: AnswerPage,
-  loader: ({ params }) => loadAnswer(params.slug),
-  head: ({ loaderData }) => answerHead(loaderData),
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadAnswer(params.slug),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? answerHead(loaderData),
 });
 // A published translation (PRD 60) under its language's prefix. Only a
 // language code matches, so any other address falls through to the site's
@@ -495,30 +526,38 @@ const translatedAnswer = createRoute({
   path: "/$lang/answers/$slug",
   params: { parse: (params) => knownLanguage(params) },
   component: AnswerPage,
-  loader: ({ params }) => loadAnswer(params.slug, params.lang),
-  head: ({ loaderData }) => answerHead(loaderData),
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadAnswer(params.slug, params.lang),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? answerHead(loaderData),
 });
 const answersTopic = createRoute({
   ...answersCommon,
   path: "/topics/$slug",
   component: AnswersTopicPage,
   validateSearch: (search) => answersSearch.parse(search),
-  loader: ({ params, location }) =>
-    loadTopic(params.slug, answersSearch.parse(location.search)),
-  head: ({ loaderData }) => topicHead(loaderData),
+  loader: ({ context, params, location }) =>
+    context.siteClosed
+      ? undefined
+      : loadTopic(params.slug, answersSearch.parse(location.search)),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? topicHead(loaderData),
 });
 const answersAuthor = createRoute({
   ...answersCommon,
   path: "/authors/$slug",
   component: AnswersAuthorPage,
-  loader: ({ params }) => loadAuthor(params.slug),
-  head: ({ loaderData }) => authorHead(loaderData),
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadAuthor(params.slug),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? authorHead(loaderData),
 });
 // Public docs (PRD 40): the index with its search, and a doc.
 const docsCommon = {
   getParentRoute: () => root,
   pendingMs: 60_000,
   notFoundComponent: DocsNotFound,
+  ...closedSite,
 } as const;
 const docsIndex = createRoute({
   ...docsCommon,
@@ -526,23 +565,29 @@ const docsIndex = createRoute({
   component: DocsIndexPage,
   validateSearch: (search) => publicDocsSearch.parse(search),
   loaderDeps: ({ search }) => ({ q: search.q }),
-  loader: ({ deps }) => loadDocs(deps),
-  head: ({ loaderData }) => docsHead(loaderData),
+  loader: ({ context, deps }) =>
+    context.siteClosed ? undefined : loadDocs(deps),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? docsHead(loaderData),
 });
 const docRoute = createRoute({
   ...docsCommon,
   path: "/docs/$slug",
   component: DocPage,
-  loader: ({ params }) => loadDoc(params.slug),
-  head: ({ loaderData }) => docHead(loaderData),
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadDoc(params.slug),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? docHead(loaderData),
 });
 const translatedDoc = createRoute({
   ...docsCommon,
   path: "/$lang/docs/$slug",
   params: { parse: (params) => knownLanguage(params) },
   component: DocPage,
-  loader: ({ params }) => loadDoc(params.slug, params.lang),
-  head: ({ loaderData }) => docHead(loaderData),
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadDoc(params.slug, params.lang),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? docHead(loaderData),
 });
 const authRoutes = (
   ["sign-in", "sign-up", "forgot-password", "reset-password"] as const
@@ -804,6 +849,12 @@ const adminSiteHeaders = createRoute({
 const adminSiteFiles = createRoute({
   getParentRoute: () => adminRoute,
   path: "site/files",
+  component: AdminSiteSettingsPage,
+});
+// Coming soon and maintenance mode (PRD 92).
+const adminSiteStatus = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/status",
   component: AdminSiteSettingsPage,
 });
 const adminAnalytics = createRoute({
@@ -1133,6 +1184,7 @@ const routeTree = root.addChildren([
     adminSiteRedirects,
     adminSiteHeaders,
     adminSiteFiles,
+    adminSiteStatus,
     adminAnswers,
     adminAudience,
     adminForms,

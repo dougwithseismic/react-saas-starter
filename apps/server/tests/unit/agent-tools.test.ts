@@ -132,6 +132,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_form_submissions",
     "draft_form",
     "get_site_audit",
+    "get_site_status",
+    "set_site_status",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -150,6 +152,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "save_page_translation",
     "set_experiment_status",
     "set_media_alt",
+    "set_site_status",
     "show_variant_to_audience",
   ]);
   // No tool calls a model from the server.

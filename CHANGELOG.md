@@ -2,6 +2,28 @@
 
 ## 2026-12-01
 
+### Put your site behind a coming soon or maintenance page, and keep seeing it yourself (PRD 92) · New
+- One switch in Site settings puts the whole site on Live, Coming soon or Maintenance, and it
+  shows on the next page anyone loads. Taking a live site off asks you to confirm first.
+- Visitors see a coming soon page with a waitlist, or a maintenance page saying when you'll be
+  back, at whatever address they typed. You design both in the page editor like any other page.
+- Set a launch time and the site goes live by itself, with a countdown on the page until then.
+  Visitors with the page open are moved onto the site within a minute.
+- Search engines are told the truth: maintenance asks them to come back at your back-by time,
+  so the site keeps its place in search, and coming soon lets them list only your home page.
+- You and other admins still see the real site, with a bar across the admin panel to remind you.
+  Add ?view=visitor to any address to see what visitors see. View-only team members and the
+  public demo see what visitors see.
+- Shared links, share images and feeds show nothing of the site until it's live, and your own
+  pages at /coming-soon or /maintenance stay as they are.
+- Send a client a preview link that shows them the real site for 7 days, and revoke it at any
+  time.
+- Your app, sign-in, payments, legal pages and any page you mark Keep open carry on as normal.
+- Waitlist sign-ups land in Audience tagged "waitlist", with their consent kept, and confirm by
+  email like any other sign-up.
+- Times follow your site's time zone. Agents can read the status and, when you ask, switch it.
+- Try it: Admin → Site settings → Site status
+
 ### The site patch sets up a brand-new site, and catches up one that skipped releases · Fixed
 - On a new site with an empty database, the site patch added no pages: it took every page as
   one you'd deleted, because an earlier release had it. It now sees that the template was never

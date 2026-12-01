@@ -52,6 +52,18 @@
 	@preview path /preview /preview/*
 	import preview_headers
 
+	# Health checks answer from here, whatever the server says: in
+	# maintenance mode (PRD 92) every page answers 503, and a deploy must
+	# still go through. Railway checks with this host; Compose and other
+	# hosts can check /healthz.
+	@health host healthcheck.railway.app
+	handle @health {
+		respond 200
+	}
+	handle /healthz {
+		respond "ok" 200
+	}
+
 	@mcp host {$MCP_HOST:mcp.invalid}
 	handle @mcp {
 		rewrite / /api/mcp

@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -27,7 +27,7 @@ reads or writes.
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
-`import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`) are off until an admin
+`import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -225,6 +225,18 @@ it still checks every definition's address, used or not. The translation editor'
 with an agent" section hands over the prompt and the connect command (see [Answers](answers)).
 Public docs have no tool: an agent translates a doc by adding `docs/public/<code>/NN-slug.md` in
 the repo (see [Search engines](seo-and-crawlers)).
+
+The site's status (PRD 92): `get_site_status` (no input, reads) returns the mode (`live`,
+`coming-soon` or `maintenance`), the launch or back-by time as ISO with a label in the site's time
+zone, who changed it and when, the editor paths of the coming soon and maintenance pages, and the
+pages that stay open. `set_site_status` (`{ mode, launchAt?, backBy? }`, `siteStatusInputSchema`)
+switches it through the same `set` the admin route uses, so the same checks apply (times in the
+future, within a year, only on their own mode), and records `site.status_changed` with `source:
+"agent"`. It's marked destructive, and its description tells the agent to switch only when an
+admin asks in so many words: an agent can put the site in maintenance before a migration and bring
+it back after. A deploy goes through while it's in maintenance: Caddy answers the web service's
+health check itself (`healthcheck.railway.app` and `/healthz`, see [Deployment](deployment)), so
+the 503 every page gives never fails it. Viewers can read the status but never switch it.
 
 ## How it works
 
@@ -557,4 +569,7 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   out, the slug clash left alone, the imported draft, and the redirect with its refusals and
   audit row (PRD 66). `pnpm --filter @repo/web exec playwright test tests/e2e/site-import.spec.ts`:
   the marker, the handoff, the redirect step and the editor's image list.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/site-status.test.ts`:
+  `get_site_status` and `set_site_status`'s roles, the switch and its audit row (PRD 92). With the
+  site in maintenance, `curl -s https://<web domain>/healthz` still answers `ok`.
 - `pnpm verify` from the repo root.

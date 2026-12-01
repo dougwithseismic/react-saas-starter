@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currencyDecimals } from "./money.js";
+import { isModePageSlug } from "./site-status.js";
 import { type VitalMetric, vitalMetrics, vitalThresholds } from "./vitals.js";
 
 /**
@@ -250,6 +251,8 @@ export const publishedKinds = [
   "footer",
   "not-found",
   "overlay",
+  // The site's status changed (PRD 92): `title` is the new status's name.
+  "site-status",
 ] as const;
 export type PublishedKind = (typeof publishedKinds)[number];
 
@@ -284,8 +287,13 @@ export function publishedName(
       return "The not-found page";
     case "overlay":
       return `Overlay “${item.title}”`;
+    case "site-status":
+      return `The site's status: ${item.title}`;
     default:
-      return `“${item.title}” (${item.slug === "home" ? "/" : `/${item.slug}`})`;
+      // The coming soon and maintenance pages have no address (PRD 92).
+      return isModePageSlug(item.slug)
+        ? `“${item.title}” (shown while the site isn't live)`
+        : `“${item.title}” (${item.slug === "home" ? "/" : `/${item.slug}`})`;
   }
 }
 

@@ -1,6 +1,7 @@
 // The inner pages of the site template: about, features and their details,
 // pricing, guides, the blog, comparisons, use cases and integrations,
-// contact, legal and the not-found page.
+// contact, legal, the not-found page, and the coming soon and maintenance
+// pages shown while the site isn't live (PRD 92).
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
 import { articleGuidePages } from "./pages/articles.js";
@@ -21,6 +22,7 @@ import { featurePages, featuresPage } from "./pages/features.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
 import { partnersPage } from "./pages/partners.js";
 import { pricingPage } from "./pages/pricing.js";
+import { comingSoonPage, maintenancePage } from "./pages/site-status.js";
 import {
   integrationsPage,
   solutionPages,
@@ -49,4 +51,6 @@ export const innerPages: TemplatePage[] = [
   termsPage,
   privacyPage,
   notFoundPage,
+  comingSoonPage,
+  maintenancePage,
 ];

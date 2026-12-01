@@ -13,6 +13,7 @@ import {
   overlayNameFromHref,
   type PageAlternate,
   resolvePlanTokens,
+  type ShownSiteStatus,
 } from "@repo/contracts";
 import { useRouter } from "@tanstack/react-router";
 import {
@@ -82,6 +83,11 @@ export const SiteContext = createContext<{
    * gallery shows each starter with the form it will make.
    */
   formSample?: FormDefinition;
+  /**
+   * The coming soon or maintenance page on screen instead of the site
+   * (PRD 92): its launch or back-by time, for the countdown.
+   */
+  siteStatus?: ShownSiteStatus;
 }>({
   nav: "light",
   part: false,

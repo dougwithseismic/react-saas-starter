@@ -41,7 +41,10 @@ Files that exist in `/srv` are served from there. Every other path goes to the s
 `X-Render-Request: 1`, which renders public pages and answers the shell for the app's paths. The
 server needs `WEB_TEMPLATE_URL` (the web service's address) to fetch the built `index.html`;
 without it, or when it answers `X-Render: off`, answers without `X-Render`, or is down, Caddy
-serves `/index.html` itself, the SPA fallback.
+serves `/index.html` itself, the SPA fallback. Health checks never reach the server: Railway's
+(`Host: healthcheck.railway.app`) gets 200 and `/healthz` gets `ok`, both from Caddy, so a deploy
+goes through while the site is in maintenance mode (PRD 92), whose pages answer 503. A 503 from
+the server passes through untouched: `handle_errors` steps in only when the server can't be reached.
 With `SITE_ADDRESS` set, Caddy obtains certificates for that host. Unset, it serves plain HTTP on
 `PORT`.
 
@@ -66,7 +69,9 @@ never runs inside the API process.
 The template creates `Postgres`, `server` and `web` on one private network. `server` has no
 public domain and runs `node apps/server/dist/migrate.mjs` as its pre-deploy command; its health
 check is `/health/ready`. `web` holds the public domain (target port `8080`) and its health check
-is `/`. Settings live in the template's service settings, not `railway.json`. The Dockerfile path
+is `/`, which Caddy answers with 200 itself for Railway's checker (`Host: healthcheck.railway.app`),
+so a deploy never waits on the server or the site's status (in maintenance mode, PRD 92, every page
+answers 503). Settings live in the template's service settings, not `railway.json`. The Dockerfile path
 is set with `RAILWAY_DOCKERFILE_PATH`. `deploy/RAILWAY.md` has every setting, watch path and
 variable.
 
@@ -162,6 +167,11 @@ is in the server image:
    notification), and a second run finds nothing left to do.
 4. Publish the drafts it named, after a look, from the editor.
 
+A release that adds template pages lists them as add, and `--apply` adds them published. The
+coming soon and maintenance pages (PRD 92) arrived this way: until the patch adds them, a site
+switched to coming soon or maintenance shows the template's copy of the page, and Admin → Pages
+has no page to edit for it.
+
 ### Change browser analytics settings
 
 1. Change `VITE_POSTHOG_PROJECT_KEY` or `VITE_POSTHOG_HOST` on `web` (Railway) or in
@@ -195,10 +205,11 @@ is in the server image:
 
 1. The `server` deploy log shows `Migrations up to date`, then `API started`.
 2. `curl https://<domain>/health/ready` returns `{"status":"ready"}`.
-3. Sign up at `/sign-up`, sign out, sign in, and create an organisation from the organisation switcher.
-4. In the database, `select ip_address from session order by created_at desc limit 1;` shows your
+3. `curl https://<domain>/healthz` returns `ok`, whatever the site's status.
+4. Sign up at `/sign-up`, sign out, sign in, and create an organisation from the organisation switcher.
+5. In the database, `select ip_address from session order by created_at desc limit 1;` shows your
    public address. A private address means a trust range is wrong.
-5. Without Stripe keys the server logs `Billing is switched off; set the Stripe keys to take
+6. Without Stripe keys the server logs `Billing is switched off; set the Stripe keys to take
    payments`, and the billing page says billing is off.
-6. With Stripe keys, subscribe with a test card and check the webhook endpoint's delivery log in
+7. With Stripe keys, subscribe with a test card and check the webhook endpoint's delivery log in
    Stripe shows 200s.

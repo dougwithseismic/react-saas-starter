@@ -12,6 +12,10 @@ The marketing site collects an audience without a third-party form tool:
 - **Email signups.** The footer signup and the `EmailSignup` block take an address and a
   consent line. The visitor confirms from an email before anything else is sent (double
   opt-in). Every audience email carries a one-click unsubscribe link that needs no sign-in.
+- **The waitlist.** While the site is coming soon (PRD 92, see [Site editor](site-editor)), the
+  coming soon page's waitlist signs people up through the same subscribe path, with source
+  `waitlist` and the page's consent line (the blocks' standard line when it's left empty; the
+  server refuses a signup without one, 400). Each joiner confirms from an email like any signup.
 - **Enquiries.** The contact page and the home page's contact section post to the server. Each
   enquiry is stored and emailed to the owner.
 - **Gated downloads.** The `GatedDownload` block emails a link to a file. Ticking its optional

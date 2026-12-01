@@ -8,6 +8,7 @@ import {
 import {
   defaultOverlaySettings,
   effectiveStyle,
+  isModePageSlug,
   isOverlaySlug,
   isPartSlug,
   isReadOnly,
@@ -152,6 +153,7 @@ import {
 import { EditCopyWithAgent, PageEditsReview } from "./page-edits";
 import {
   PageCode,
+  PageKeepOpen,
   PagePassword,
   PageSharing,
   PageTemplate,
@@ -626,6 +628,7 @@ function StylePanel({
         <>
           <PageSharing page={page} />
           <PagePassword page={page} />
+          <PageKeepOpen page={page} />
           <PageTemplate page={page} saveDraft={saveDraft} />
         </>
       )}
@@ -1278,7 +1281,10 @@ function EditorChrome({
                   variant="label"
                   className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
                 >
-                  {livePath}
+                  {/* The coming soon and maintenance pages (PRD 92) have no
+                      address: they show at every one while the site isn't
+                      live. */}
+                  {isModePageSlug(page.slug) ? "Every address" : livePath}
                 </Badge>
               </>
             )}
@@ -1344,7 +1350,8 @@ function EditorChrome({
             )}
             {!variant &&
               page.status === "published" &&
-              !isPartSlug(page.slug) && (
+              !isPartSlug(page.slug) &&
+              !isModePageSlug(page.slug) && (
                 <Button asChild variant="secondary">
                   <a href={livePath} target="_blank" rel="noreferrer">
                     View live

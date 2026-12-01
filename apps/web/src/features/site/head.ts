@@ -21,11 +21,14 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   if (!data) return routeHead({ meta: [], links: [] });
   const origin = siteOrigin();
   const { page, site } = data;
+  // The coming soon or maintenance page shown instead of the site (PRD 92)
+  // stays at the address asked for, and describes nothing that's there.
+  const stand = data.missing || !!data.siteStatus;
   // Every language the page is published in (PRD 54).
-  const alternates = data.missing ? [] : hreflangLinks(data.alternates ?? []);
+  const alternates = stand ? [] : hreflangLinks(data.alternates ?? []);
   const head = headFor({
     origin,
-    path: data.missing ? pathname : (data.path ?? pagePath(page.slug)),
+    path: stand ? pathname : (data.path ?? pagePath(page.slug)),
     locale: ogLocale(data.language),
     alternates,
     title: page.title,
@@ -36,7 +39,7 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
     // The page's own share image, else the site's, else a generated card.
     image: page.shareImage || site?.shareImage || undefined,
     googleVerification: site?.googleVerification || undefined,
-    structuredData: data.missing
+    structuredData: stand
       ? []
       : sitePageStructuredData({
           origin,

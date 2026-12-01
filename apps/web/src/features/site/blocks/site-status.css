@@ -1,0 +1,275 @@
+/*
+ * The coming soon and maintenance pages (PRD 92): one near-black screen,
+ * the site's name at the top, everything else centred, with a slow glow of
+ * the brand's orange (coming soon) or cyan (maintenance) rising from below.
+ * The countdown's cells are frosted squares on the template's 12px corners.
+ */
+@layer components {
+  .ss-screen {
+    position: relative;
+    display: grid;
+    min-height: 100svh;
+    grid-template-rows: auto 1fr auto;
+    overflow: hidden;
+    isolation: isolate;
+    background: var(--neutral);
+    color: var(--off-white);
+    --ss-glow: color-mix(in srgb, var(--primary) 42%, transparent);
+  }
+  .ss-screen[data-mode="maintenance"] {
+    --ss-glow: color-mix(in srgb, var(--cyan) 26%, transparent);
+  }
+  .ss-glow {
+    position: absolute;
+    inset: auto -20% -45% -20%;
+    z-index: -1;
+    height: 90%;
+    background: radial-gradient(
+      50% 50% at 50% 50%,
+      var(--ss-glow),
+      transparent 70%
+    );
+    filter: blur(20px);
+    animation: ss-breathe 9s var(--ease-in-out) infinite alternate;
+    pointer-events: none;
+  }
+  .ss-top {
+    padding-block: var(--nav-pad, 24px);
+  }
+  .ss-brand {
+    margin: 0;
+    color: var(--off-white);
+  }
+  .ss-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-block: 48px;
+    text-align: center;
+  }
+  .ss-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 28px;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    border-radius: 999px;
+    padding: 6px 14px;
+    color: var(--light-text);
+  }
+  .ss-kicker::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 60%, transparent);
+    animation: ss-pulse 2.4s var(--ease-out) infinite;
+  }
+  .ss-screen[data-mode="maintenance"] .ss-kicker::before {
+    background: var(--cyan);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--cyan) 60%, transparent);
+  }
+  .ss-title {
+    max-width: 1000px;
+    margin: 0 0 24px;
+    text-wrap: balance;
+    color: var(--off-white);
+  }
+  .ss-text {
+    max-width: 620px;
+    margin: 0;
+    text-wrap: pretty;
+    color: var(--light-text);
+  }
+  .ss-count {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    margin-top: 44px;
+  }
+  .ss-count-cells {
+    display: flex;
+    gap: 12px;
+  }
+  .ss-count-cell {
+    display: grid;
+    min-width: 96px;
+    justify-items: center;
+    gap: 6px;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: var(--radius-s);
+    padding: 18px 12px 14px;
+    background: rgb(255 255 255 / 0.05);
+    backdrop-filter: blur(10px);
+  }
+  .ss-count-value {
+    color: var(--off-white);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .ss-count-unit {
+    color: var(--light-text);
+  }
+  .ss-when,
+  .ss-count-now {
+    margin: 0;
+    color: var(--grey);
+  }
+  .ss-count-now {
+    margin-top: 44px;
+    color: var(--off-white);
+  }
+  .ss-when time {
+    color: var(--off-white);
+  }
+  .ss-form {
+    width: 100%;
+    max-width: 520px;
+    margin-top: 44px;
+  }
+  .ss-note {
+    margin-top: 14px;
+    color: var(--grey);
+  }
+  .ss-back {
+    margin: 36px 0 0;
+    color: var(--light-text);
+  }
+  .ss-back time {
+    color: var(--off-white);
+  }
+  .ss-actions {
+    margin-top: 36px;
+  }
+  .ss-actions:empty {
+    display: none;
+  }
+  .ss-hint {
+    max-width: 440px;
+    margin: 36px 0 0;
+    border: 1px dashed rgb(255 255 255 / 0.3);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    color: var(--light-text);
+  }
+  .ss-foot {
+    display: flex;
+    min-height: 40px;
+    justify-content: center;
+    padding-block: 24px 32px;
+  }
+  .ss-socials {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ss-social {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 50%;
+    color: var(--light-text);
+    transition:
+      color 0.2s var(--ease-tween),
+      border-color 0.2s var(--ease-tween);
+  }
+  .ss-social:hover,
+  .ss-social:focus-visible {
+    border-color: rgb(255 255 255 / 0.5);
+    color: var(--off-white);
+  }
+
+  /* Each line rises in turn on the first paint (not in the editor). */
+  .ss-body > * {
+    animation: ss-rise 0.9s var(--ease-out-expo) both;
+  }
+  .ss-body > :nth-child(2) {
+    animation-delay: 80ms;
+  }
+  .ss-body > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+  .ss-body > :nth-child(4) {
+    animation-delay: 240ms;
+  }
+  .ss-body > :nth-child(n + 5) {
+    animation-delay: 320ms;
+  }
+  .site[data-editor] .ss-body > *,
+  .site[data-editor] .ss-glow {
+    animation: none;
+  }
+
+  @container page (max-width: 767.98px) {
+    .ss-body {
+      padding-block: 32px;
+    }
+    .ss-kicker {
+      margin-bottom: 20px;
+    }
+    .ss-count,
+    .ss-count-now,
+    .ss-form {
+      margin-top: 32px;
+    }
+    .ss-count-cells {
+      gap: 8px;
+    }
+    .ss-count-cell {
+      min-width: 0;
+      flex: 1;
+      padding: 14px 8px 10px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .ss-count-cells {
+      width: 100%;
+    }
+    .ss-count-value {
+      font-size: 28px;
+    }
+    .ss-count-unit {
+      font-size: 12px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ss-body > *,
+    .ss-glow,
+    .ss-kicker::before {
+      animation: none;
+    }
+  }
+
+  @keyframes ss-rise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+  @keyframes ss-breathe {
+    from {
+      opacity: 0.75;
+      transform: translateY(4%) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1.04);
+    }
+  }
+  @keyframes ss-pulse {
+    70% {
+      box-shadow: 0 0 0 8px transparent;
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+  }
+}

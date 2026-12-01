@@ -1,6 +1,6 @@
 {
   "commits": 108,
-  "point": 23,
+  "point": 24,
   "earlier": [
     "about",
     "alternatives",
@@ -81,6 +81,8 @@
     "pricing": 1,
     "site-footer": 1,
     "site-header": 1,
+    "site-status/coming-soon": 24,
+    "site-status/maintenance": 24,
     "use-cases": 13,
     "use-cases/affiliate-launch": 13,
     "use-cases/agent-run-growth": 13,
@@ -145,6 +147,7 @@
       "066c68afc5b3f973",
       "2fb307c846d80b5f",
       "5883ec80dc03c690",
+      "59bc25b2c57e1d28",
       "5c8d3d5cef915573",
       "6f5ab83ce587575c",
       "78c959a454ebf018",
@@ -152,6 +155,7 @@
       "7e429e7f86e5cca9"
     ],
     "features": [
+      "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
       "bbe4b6dae445cc28",
       "d27efbbe55e87086",
@@ -251,6 +255,7 @@
       "dbc80d7d45dd8559",
       "e49978ec91242063",
       "eb10793607df792b",
+      "f5293c1c8b8301fd",
       "fba5e2fa614e138d"
     ],
     "integrations": [
@@ -302,6 +307,7 @@
     ],
     "pricing": [
       "2c2c6d02657d1efc",
+      "2e9cd4b6fc0ebe1b",
       "34eff8b75e3faede",
       "350bc689f10e1b10",
       "40845206740bc9e4",
@@ -331,6 +337,8 @@
       "fa5c170cf84fb380",
       "fdab4cb105b3d6d7"
     ],
+    "site-status/coming-soon": ["e97fee60dd015b68"],
+    "site-status/maintenance": ["380595904ad386de"],
     "use-cases": ["0a36b390ed4c873a", "4ceccd2dbf202395", "a6ad17900f30dec1"],
     "use-cases/affiliate-launch": [
       "1a9bc6a4f0d2e631",
@@ -415,6 +423,7 @@
       "066c68afc5b3f973": 23,
       "2fb307c846d80b5f": 11,
       "5883ec80dc03c690": 20,
+      "59bc25b2c57e1d28": 24,
       "5c8d3d5cef915573": 16,
       "6f5ab83ce587575c": 10,
       "78c959a454ebf018": 18,
@@ -422,6 +431,7 @@
       "7e429e7f86e5cca9": 19
     },
     "features": {
+      "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
       "bbe4b6dae445cc28": 16,
       "d27efbbe55e87086": 23,
@@ -521,6 +531,7 @@
       "dbc80d7d45dd8559": 3,
       "e49978ec91242063": 13,
       "eb10793607df792b": 11,
+      "f5293c1c8b8301fd": 24,
       "fba5e2fa614e138d": 19
     },
     "integrations": {
@@ -576,6 +587,7 @@
     },
     "pricing": {
       "2c2c6d02657d1efc": 1,
+      "2e9cd4b6fc0ebe1b": 24,
       "34eff8b75e3faede": 2,
       "350bc689f10e1b10": 23,
       "40845206740bc9e4": 8,
@@ -604,6 +616,12 @@
       "e59b49d1c9f48efe": 8,
       "fa5c170cf84fb380": 7,
       "fdab4cb105b3d6d7": 1
+    },
+    "site-status/coming-soon": {
+      "e97fee60dd015b68": 24
+    },
+    "site-status/maintenance": {
+      "380595904ad386de": 24
     },
     "use-cases": {
       "0a36b390ed4c873a": 23,

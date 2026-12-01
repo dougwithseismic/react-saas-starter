@@ -22,6 +22,7 @@ import {
   referrerHost,
 } from "../experiments/runtime";
 import { formIdsIn, publicFormOptions } from "../forms/api";
+import { visitorQuery } from "../site-status/queries";
 
 /** Whether a page's content has a block of this kind. */
 function hasBlock(content: unknown, block: string) {
@@ -53,8 +54,9 @@ export function withReadableOverlays(data: unknown) {
 const sitePage = z.preprocess(withReadableOverlays, sitePageSchema);
 
 async function fetchSite(path: string, signal?: AbortSignal) {
+  // An admin looking at the site as visitors do (PRD 92) asks for it so.
   const url = (address: string) =>
-    `/api/pages?path=${encodeURIComponent(address)}`;
+    `/api/pages?path=${encodeURIComponent(address)}${visitorQuery()}`;
   try {
     return {
       ...(await api(url(path), sitePage, signal)),

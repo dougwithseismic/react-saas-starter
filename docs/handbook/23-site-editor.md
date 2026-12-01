@@ -1,6 +1,6 @@
 ---
 title: Site editor and pages
-summary: How the marketing site's pages are stored, built from blocks in a Craft.js editor, edited in place, and published without a deploy.
+summary: How the marketing site's pages are stored, built from blocks in a Craft.js editor, edited in place, published without a deploy, and put behind a coming soon or maintenance page.
 area: Product
 order: 23
 ---
@@ -27,6 +27,9 @@ Admins can:
 - translate a page into the site's other languages and publish each one at `/<lang>/…`;
 - pin comments on a page in the editor, mention another admin to email them, and see who else
   has the page open, with a calm warning when someone else is editing it.
+- put the whole site behind a coming soon page with a waitlist and a countdown to a launch time,
+  or a maintenance page with a back-by time, while they and anyone with a preview link still see
+  the real site (Admin → Site settings → Site status).
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
 in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
@@ -1416,6 +1419,103 @@ hreflang, `og:locale`, sitemap and footer switcher as translated pages, and both
 there's no translation. Comparison, alternative and case-study pages are site pages, so they
 translate like any page here.
 
+**Coming soon and maintenance mode (PRD 92)** (`modules/site-status/`, tables `site_status` and
+`site_preview_links` plus `pages.keep_open`, migration `0066_site-status.sql`; contracts in
+`packages/contracts/src/site-status.ts`). One switch in Admin → Site settings → Site status puts
+the public site in `live`, `coming-soon` or `maintenance` (`siteModes`). No row means live.
+
+- **The status** (`service.ts`, `createSiteStatus`) is one row (`id = "site"`), read through a
+  2-second cache (`ttl`) so a page request costs nothing. `set` drops a launch time unless the mode
+  is coming soon and a back-by time unless it's maintenance, forgets the cache and calls the
+  `onChange` listeners (`app.ts` clears the rendered pages), so the next request on that server
+  gets the new answer; another server's within 2 seconds. `siteStatusInputSchema` checks the
+  times: in the future, within `siteStatusLimits.aheadDays`, and only on their own mode.
+- **The launch** (`launchDue`, every minute from `index.ts`): a coming soon site past its
+  `launchAt` goes live with a compare-and-swap on the mode and the time it read, so one server
+  does it however many check. It's audited as `site.status_changed` with `scheduled: true` and
+  `launchAt`, as the admin who set the time, or `siteLaunchActor` ("Scheduled launch") when
+  they're gone. Maintenance never ends by itself.
+- **Who sees what** (`gate.ts`, `siteGate`). `viewOf(c, slug)` answers `live`; `open` (a legal
+  page by its slug, `isLegalSlug`: `/legal/*`, `/privacy`, `/terms`, `/cookies` and their usual
+  longer names, or a page with `keepOpen`); `real` (a live whole-site preview cookie, or a Better
+  Auth session whose role is admin, `roleSeesRealSite`, unless the address has `?view=visitor`); or
+  `closed` with the state and the site's time zone (Site settings → General,
+  `site_settings.time_zone`, UTC when it can't be read). Viewers, such as the read-only demo that
+  anyone can sign in as, are visitors: they see the real site only with a preview link. A request
+  without a session cookie never looks the session up.
+- **The two system pages** `site-status/coming-soon` and `site-status/maintenance`
+  (`comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`) come from the template
+  (`site-template/pages/site-status.ts`), each one block filling the screen (`ComingSoon`,
+  `Maintenance` in `features/site/blocks/site-status.tsx` and `.css`). `site-status` is in
+  `reservedPaths`, like `overlays`, so no page can be made under it and a site's own pages at
+  `/coming-soon` or `/maintenance` stay theirs. The system pages have no address of their own
+  (`pageHasAddress`), never show in the sitemap, search or llms files, can't be deleted (400) and
+  get the "Site status" badge and "Every address, in … mode" in Admin → Pages. The site patch adds
+  them to a site installed before PRD 92 (see the deployment page).
+- **The pages API** while closed: `/api/pages?path=` answers every address, known or not, with
+  `modePageAnswer`: the published mode page (the template's copy when it's unpublished or gone,
+  never an error), with no header, footer, tests, audiences, overlays, alternates or path, and
+  `siteStatus` (`shownSiteStatusSchema`: mode, launch or back-by time, time zone) for the block.
+  Only coming soon's `/` in the default language is listable; everything else is `noindex`. The
+  address stays as typed (`head.ts` uses the path asked for and no hreflang). Its share image is
+  the mode page's own, else the site's (Site settings), else the home card (`shareCardPath("/")`),
+  so a shared link never shows the closed page's card. `page.tsx` runs no overlays and shows no
+  editing tools on it.
+- **Cards, feeds and lists** while closed (`modules/seo/routes.ts`, `gate.feed` in `app.ts`):
+  `/og/<path>.png` answers 404 for every page but the home card and the open pages, and the home
+  card is drawn from the site's name and summary (`card(path, { siteOnly: true })`), never the
+  home page's words; none is kept (`no-store`). `/answers/rss.xml` and `/changelog/rss.xml`
+  answer like a page: 503 with `Retry-After` in maintenance, 404 in coming soon, `no-store` and
+  `noindex`; admins and preview links get the feed with `private, no-store`. The sitemap and llms
+  files are `no-store` until the site is live, so no cache keeps a list from before the switch.
+  The live pages API keeps `public, max-age=60`, so a page cached just before a switch can show
+  for up to a minute.
+- **The renderer** (`renderer.ts`) keys a closed render by mode and address, and keeps it only
+  when the render drew the mode the server decided (`page(url, { mode })` against the bundle's
+  `siteMode`): a switch landing mid-render sends that render once and never caches it.
+- **Server rendering is needed** for the 503, `Retry-After` and `noindex` that search engines see.
+  Without `WEB_TEMPLATE_URL` the browser still shows the mode page, but crawlers get the app's
+  HTML shell. `GET /api/admin/site/status` says so (`rendering`), and Site status shows "Search
+  engines won't see the switch" (`NotRendering`).
+- **The app's other site routes** (docs, tools, answers) check `publicSiteStatusOptions`
+  (`GET /api/site/status`: `{ mode, closed }`, `no-store`) in `beforeLoad: closedGuard`
+  (`features/site-status/closed.tsx`), which loads the mode page and returns `{ siteClosed }` as
+  route context. Their loaders skip their own data when it's set, and `closedOr(Page, SiteView)`
+  renders the mode page in place. Nothing is thrown.
+- **The blocks.** `ComingSoon` has the site's name, kicker, heading, text, a waitlist
+  (`EmailForm` with `signup` from `blocks/audience.tsx`: the audience subscribe path, with
+  `source: "waitlist"` and the block's consent line), a countdown to the launch time (`role="timer"`, in the site's time zone) and social
+  links. `Maintenance` has the name, heading, text, the back-by time and a contact link. In the
+  editor the times come from Site status (`siteStatusOptions`); live, from the page. Both ask
+  `siteBackOptions` every minute (every 10 seconds once the launch time has passed, never in a
+  background tab) and reload when the site is back; a failed check never reloads.
+- **Keep open** (`PageKeepOpen` in `features/editor/page-settings.tsx`, `PUT
+  /api/admin/pages/{pageId}/keep-open`, `requireAdmin`, audited as `page.keep_open_changed`): a
+  page setting, not part of the draft, so it applies at once. The system pages and pages without
+  an address can't take it (400).
+- **Whole-site preview links** (`sitePreviewPath`: `/api/site/preview/<token>`): 32 random bytes,
+  only the sha256 stored, shown once, 7 days, at most 20 live (`siteStatusLimits`). Opening one
+  sets the `site_preview` cookie (HttpOnly, `SameSite=Lax`, `Secure` in production, expiring with
+  the link) and redirects to `/`; an unknown, revoked, expired or banned maker's link redirects
+  without one. Each request checks the cookie's link (kept for the 2-second `ttl`; revoking forgets it), so
+  revoking works at once. `prunePreviewLinks` deletes them 30 days after they close, with the page links.
+  Making and revoking are audited (`site.preview_link_created` with the id and expiry, never the
+  address; `site.preview_link_revoked`).
+- **Admin** (`features/admin/site-status.tsx`, `/admin/site/status`, in the Site settings group):
+  three cards (`siteModeCopy`), the launch or back-by time in the site's time zone (with "That's …
+  where you are" when the browser's differs), Save, a confirmation before a live site goes to
+  coming soon or maintenance (going live asks nothing), the open pages, the preview links and
+  links to edit the two pages. Viewers see it all with the controls disabled. When the server
+  doesn't render pages, a warning above the cards says search engines won't see the switch.
+  `SiteStatusBar`
+  (`features/site-status/admin-bar.tsx`, in `shell.tsx`) sits across every admin screen while the
+  site isn't live, with See what visitors see (`/?view=visitor`) and Change status. On the site,
+  `SiteStatusPill` (`site-pill.tsx`, lazy, admins only, not the read-only demo) says what visitors
+  see, or that this is the visitor view with the way back.
+- **Health checks** never reach the gate: Caddy answers Railway's checker
+  (`healthcheck.railway.app`) and `/healthz` itself (`deploy/Caddyfile`), so a deploy goes through
+  in maintenance. `healthz` is reserved for that reason.
+
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
@@ -1460,6 +1560,7 @@ translate like any page here.
 - `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=` and `?node=`).
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
 - Overlays (PRD 79, part C; PRD 88, part A): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayKinds`, `overlayPositions`, `overlayPhoneOptions`, `overlayBehaviour`, `overlayHasBackdrop`, `overlayHasOutside`, `overlaySections`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, `overlayTitleFor`, `overlayChecksSchema`, `overlayPublishProblems`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterList`, `overlayStarterContent`, `overlayStarterForm`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview, checks; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx`, `overlay-new.tsx` (the gallery), `publish-checks.tsx` (`usePublishChecks`, for pages too) and `phone-measure.tsx`; `features/editor/overlay-stage.tsx` (`OverlayStage`, `behindDefault`, `stageHeights`), `overlay-panel.tsx` (`OverlayTab`, `overlayPreviewPath`) and `form-place.tsx` (`FormPlace`, `newFormName`); `FrameStyleSections` in `layout-panel.tsx`; `features/forms/admin/fields-sheet.tsx` and `form-fields.tsx` (`useFormFields`); `forms.publishWithin` and the publish route's `{ forms }` in `modules/pages/routes.ts`; `features/site/kit/form-screen.ts` (`showFormScreen`, `useShownFormScreen`); `features/site/overlays/` (`shell.tsx` with `OverlayShell` and `replayOverlayEntrance`, `runtime.tsx`, `room.tsx` (`BannerRoom`), `seen.ts`, `preview-bar.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
+- Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
 
 ## Change it
 
@@ -1703,6 +1804,13 @@ handbook 32).
   reads it through its feature's query options, never a fetch of its own.
 - The changelog page has no copy of its own: add the entry to `CHANGELOG.md` in the same commit
   as the change.
+- While the site isn't live, the server decides who sees what (`siteGate`); the browser only
+  shows what the pages API answered. Never put the check in the browser alone, never send a
+  closed site's pages with a cache header other than `no-store`, and never add an address to
+  the always-open list without a test in `tests/integration/site-status.test.ts`. The mode pages
+  run no overlays, tests or audiences. A whole-site preview token is stored only as its sha256.
+  Only admins see the real site from their session; anything public that shows the site's
+  content (cards, feeds, lists) answers through the gate too.
 
 ## Check it
 
@@ -1960,5 +2068,21 @@ pnpm --filter @repo/server site:reset
 - `apps/web/tests/e2e/site-nav.spec.ts`: the template's header opens a mega menu on hover,
   switches menus, closes on Escape and opens from the keyboard on desktop; on phones the
   drawer folds a menu open.
+- Coming soon and maintenance mode (PRD 92): `apps/server/tests/unit/site-status.test.ts` (legal
+  and system slugs, Retry-After, the input's times, picking and reading times on the site's clock
+  across a clock change, the mode page answer and its template fallback, the publish alert's
+  sentence, the reserved slugs, who sees the real site, the mode page's share image) and
+  `tests/integration/site-status.test.ts` (needs `TEST_DATABASE_URL`: roles, 503 with
+  Retry-After and `no-store` at known and unknown addresses, every always-open address answering
+  as it does live, legal and Keep open pages, the admin's real site and `?view=visitor`, the
+  read-only demo and members as visitors, the preview link's hash, cookie and revoke, a page of
+  the site's own at `/coming-soon` left alone, the feeds, share cards and list headers, coming
+  soon's 200 at `/`, noindex elsewhere and the sitemap, the waitlist with and without consent,
+  the agent tools' roles, the launch with a shifted clock and its audit, and going live);
+  `tests/unit/seo.test.ts` (a render that drew another mode isn't kept; closed cards and list
+  headers). `apps/web/tests/e2e/site-status.spec.ts`: the confirmation and the admin bar, the
+  launch time in another time zone, Go live, a preview link made and revoked, the read-only demo
+  seeing coming soon, the warning when the server doesn't render, the coming soon countdown and
+  waitlist, and maintenance at pages, docs and tools with no overlay requests.
 - By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
   editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.

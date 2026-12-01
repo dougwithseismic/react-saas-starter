@@ -349,6 +349,45 @@ A language can't be added while an old address that redirects (a page's or an an
 and lists those in the site's current languages as entries of their own (so llms files and share
 cards get them too), each with the same alternates, which `sitemapXml` writes as `xhtml:link`.
 
+**Coming soon and maintenance mode (PRD 92).** While the site isn't live ([Site
+editor](site-editor) has the switch and who sees what), the catch-all asks `deps.siteStatus.view`
+after preview links, admin files, redirects and the trailing-slash rule, so those, the app paths,
+robots.txt and the API answer as they do live. For a site address it then sends:
+
+| Who | Answer |
+| --- | --- |
+| A legal page or one kept open | the page as usual, with `Cache-Control: no-store` |
+| A signed-in admin (not a viewer such as the read-only demo), or a whole-site preview cookie | the app shell (the browser loads the real pages with its cookies), `private, no-store` |
+| Anyone else, maintenance | the maintenance page rendered at the address asked for, **503**, `Retry-After` (seconds to the back-by time, else 3600, `retryAfterSeconds`), `X-Robots-Tag: noindex`, `no-store` |
+| Anyone else, coming soon | the coming soon page, 200, `no-store`; `X-Robots-Tag: noindex` everywhere but `/` |
+
+A `/.well-known/` address with no admin file answers 404 rather than a mode page. The render is
+cached under `<mode>:<url>` (the renderer's `key`), so a change of status on another server never
+serves the coming soon page in place of the real one, or the other way round. In coming soon,
+`/sitemap.xml`, `/llms.txt` and `/llms-full.txt` list `/` alone, with the home page's title and
+description and none of its words or languages; in maintenance they're unchanged, so a crawler
+that checks later finds everything. Both are `no-store` until the site is live, so a cache never
+holds a list from before the switch. Going live clears the rendered pages, and the next request
+gets the real page with its usual cache headers. A render is kept only when it drew the mode the
+server decided (`siteMode` from the web bundle against `page(url, { mode })`), so a switch landing
+mid-render is never cached. Caddy passes the 503 through as it is: its `handle_errors` only answers
+when the server can't be reached. Health checks never reach the server: Caddy answers
+`healthcheck.railway.app` and `/healthz` with 200 itself ([Deployment](deployment)), so a deploy
+goes through in maintenance.
+
+The other public answers that show the site go through the gate too:
+
+| Address | While closed, to anyone but admins and preview links |
+| --- | --- |
+| `/og/<path>.png` | 404 for every page but the open ones; `/og/home.png` is the site's own card (its name and summary from Site settings, `siteOnly`), never the home page's words; all `no-store` |
+| `/answers/rss.xml`, `/changelog/rss.xml` | maintenance 503 with `Retry-After`, coming soon 404; `no-store`, `noindex` (`gate.feed`). Admins and preview links get the feed, `private, no-store` |
+| the mode page's `shareImage` | the page's own, else the site's, else `/og/home.png` (`shareCardPath`) |
+
+The live pages API (`/api/pages`) keeps `public, max-age=60`, so a page cached just before a switch
+can still show for up to a minute. The 503, `Retry-After` and `noindex` need server rendering
+(`WEB_TEMPLATE_URL`): without it the browser still shows the mode page, crawlers get the app shell,
+and Admin → Site status warns that search engines won't see the switch.
+
 ## Public docs
 
 Buyers read how the product works at `/docs` without signing in. Each doc is a Markdown file in
@@ -546,6 +585,10 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
 - A signed-in screen goes in `appPaths` (shell, `noindex`, disallowed in robots). A public section
   that only needs its slug kept from site pages goes in `reservedPaths` alone, so it still renders
   and gets crawled.
+- While the site isn't live, every site page answer is `no-store` (real views `private,
+  no-store`), maintenance is 503 with `Retry-After`, and robots.txt is never changed by the
+  status. A new public address that shows the site's content (a card, a feed, a list) answers
+  through `siteGate` and is `no-store` while closed.
 
 ## Check it
 
@@ -575,6 +618,12 @@ pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts && cd ap
 cd apps/web && npx vitest run tests/public-docs.test.tsx && npx playwright test tests/e2e/public-docs.spec.ts
 ```
 
+Coming soon and maintenance mode (the integration test needs `TEST_DATABASE_URL`):
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/site-status.test.ts tests/integration/site-status.test.ts
+```
+
 In production, without JavaScript:
 
 ```bash
@@ -595,6 +644,16 @@ curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://starter.withsei
 
 ```bash
 curl -s https://starter.withseismic.com/fr/pricing | grep -oE '<html[^>]*>|<link[^>]*hreflang[^>]*>'
+```
+
+While the site is in maintenance, a page answers 503 with when to come back, robots.txt 200, a
+page's share card 404 and the health check `ok`:
+
+```bash
+curl -s -o /dev/null -D - https://starter.withseismic.com/pricing | grep -iE '^HTTP|retry-after|x-robots|cache-control'
+curl -s -o /dev/null -w '%{http_code}\n' https://starter.withseismic.com/robots.txt
+curl -s -o /dev/null -w '%{http_code}\n' https://starter.withseismic.com/og/pricing.png
+curl -s https://starter.withseismic.com/healthz
 ```
 
 Custom code between its markers, on any public page:

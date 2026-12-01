@@ -30,6 +30,11 @@ export type RenderResult = {
   lang?: string;
   /** The site page's own head code (PRD 80), as published. */
   pageHead?: string;
+  /**
+   * The system page drawn instead of the site (PRD 92), else "live"; a
+   * bundle older than PRD 92 says nothing, which counts as live.
+   */
+  siteMode?: string;
 };
 export type RenderFunction = (input: {
   url: string;
@@ -304,11 +309,23 @@ export function createRenderer(options: Options) {
       const value = await readTemplate();
       return value ? composeShell(value, noindex, await siteHtml()) : null;
     },
-    /** A public address as HTML, or null when there is no template. */
-    async page(url: string): Promise<RenderedPage | null> {
+    /**
+     * A public address as HTML, or null when there is no template. `key`
+     * keeps it apart from the page usually at that address (the coming
+     * soon page at / while the site isn't live, PRD 92), so another
+     * server's change of status never serves one in place of the other.
+     * `mode` is what the caller decided this visitor sees ("live", or the
+     * system page's mode): the render reads the status again, and if it
+     * changed in between, what it drew is sent once and never kept, so a
+     * maintenance page can't stay cached as the live page after reopening.
+     */
+    async page(
+      url: string,
+      { key = url, mode }: { key?: string; mode?: string } = {},
+    ): Promise<RenderedPage | null> {
       const value = await readTemplate();
       if (!value) return null;
-      const hit = cache.get(url);
+      const hit = cache.get(key);
       if (hit && now() - hit.at < pageTtl) return hit.page;
       const [render, site] = await Promise.all([renderer(), siteHtml()]);
       if (!render)
@@ -325,10 +342,11 @@ export function createRenderer(options: Options) {
         };
         // Only plain addresses are kept: a search or a calculator's inputs
         // would push the site's pages out.
-        if (!url.includes("?")) {
+        const asDecided = !mode || (result.siteMode ?? "live") === mode;
+        if (!url.includes("?") && asDecided) {
           if (cache.size >= maxPages)
             cache.delete(cache.keys().next().value as string);
-          cache.set(url, { page, at: now() });
+          cache.set(key, { page, at: now() });
         }
         return page;
       } catch (error) {

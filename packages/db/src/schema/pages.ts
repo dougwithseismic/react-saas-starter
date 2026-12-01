@@ -48,6 +48,9 @@ export const pages = pgTable("pages", {
   // The visitors' password (PRD 80, part C), hashed with Better Auth's
   // scrypt. Not a draft: setting or removing it takes effect at once.
   passwordHash: text("password_hash"),
+  // Shown as it is while the site is in coming soon or maintenance mode
+  // (PRD 92), like the legal pages. Not a draft: it takes effect at once.
+  keepOpen: boolean("keep_open").default(false).notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

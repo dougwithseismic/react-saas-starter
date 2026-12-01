@@ -130,6 +130,12 @@ import {
 } from "../modules/seo/sources.js";
 import { setupRoutes } from "../modules/setup/routes.js";
 import { createSetup } from "../modules/setup/service.js";
+import { type SiteGate, siteGate } from "../modules/site-status/gate.js";
+import { siteStatusRoutes } from "../modules/site-status/routes.js";
+import {
+  createSiteStatus,
+  type SiteStatusService,
+} from "../modules/site-status/service.js";
 import { ssoRoutes } from "../modules/sso/routes.js";
 import { createSso } from "../modules/sso/service.js";
 import { webhookRoutes } from "../modules/webhooks/routes.js";
@@ -183,6 +189,11 @@ export function apiRoutes(
     }),
     seoSources = [],
     pageSchedules = createPageSchedules(db, { pages, audit }),
+    siteStatus = createSiteStatus(db, {
+      audit,
+      timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
+    }),
+    siteGate: givenGate,
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -221,8 +232,20 @@ export function apiRoutes(
     // Scheduled publishing (PRD 81, part B); the server runs it every
     // minute and clears the rendered pages after.
     pageSchedules?: PageSchedulesService;
+    // Coming soon and maintenance mode (PRD 92); shared with the page
+    // renderer, which clears its pages when the status changes.
+    siteStatus?: SiteStatusService;
+    siteGate?: SiteGate;
   } = {},
 ) {
+  const gate =
+    givenGate ??
+    siteGate({
+      status: siteStatus,
+      auth,
+      address: pages.address,
+      secure: env.NODE_ENV === "production",
+    });
   // Every published address, read fresh for each agent draft (PRD 59).
   const addressSources = [
     pagesSource(publishedPages(pages, 0)),
@@ -313,6 +336,13 @@ export function apiRoutes(
         access,
         templates: pageTemplates,
         forms,
+        siteGate: gate,
+      }),
+    )
+    .route(
+      "/api",
+      siteStatusRoutes(auth, siteStatus, gate, {
+        rendering: Boolean(env.WEB_TEMPLATE_URL),
       }),
     )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
@@ -398,6 +428,7 @@ export function apiRoutes(
             forms,
             automations,
             siteAddresses,
+            siteStatus,
             origin: env.APP_ORIGIN,
           },
           {

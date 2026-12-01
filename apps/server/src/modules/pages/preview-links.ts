@@ -36,7 +36,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 
-const { pages, pagePreviewLinks, user } = schema;
+const { pages, pagePreviewLinks, sitePreviewLinks, user } = schema;
 const day = 24 * 60 * 60_000;
 
 /** The sha256 a token is stored as. */
@@ -267,5 +267,15 @@ export async function prunePreviewLinks(db: Database, at = new Date()) {
       ),
     )
     .returning({ id: pagePreviewLinks.id });
-  return gone.length;
+  // Whole-site preview links (PRD 92) are kept as long.
+  const site = await db
+    .delete(sitePreviewLinks)
+    .where(
+      lt(
+        sql`least(${sitePreviewLinks.revokedAt}, ${sitePreviewLinks.expiresAt})`,
+        before,
+      ),
+    )
+    .returning({ id: sitePreviewLinks.id });
+  return gone.length + site.length;
 }

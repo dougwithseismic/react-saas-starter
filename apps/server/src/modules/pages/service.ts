@@ -8,6 +8,7 @@ import {
   type ImportRedirect,
   importOldPath,
   inFolder,
+  isModePageSlug,
   localisedPath,
   type OverlaySiteRulesInput,
   type Page,
@@ -218,6 +219,7 @@ function summary(row: Row, folders: FolderPasswords): PageSummary {
     importedFrom: row.importedFrom,
     passwordProtected: row.passwordHash !== null,
     passwordFolder: passwordFolderOf(row.slug, folders),
+    keepOpen: row.keepOpen,
   };
 }
 
@@ -687,6 +689,17 @@ export function createPages(
   }
   async function remove(id: string) {
     await db.transaction(async (tx) => {
+      // The coming soon and maintenance pages (PRD 92) are what visitors
+      // see while the site isn't live: edited, never deleted.
+      const [found] = await tx
+        .select({ slug: pages.slug })
+        .from(pages)
+        .where(eq(pages.id, id));
+      if (found && isModePageSlug(found.slug))
+        throw new HTTPException(400, {
+          message:
+            "The coming soon and maintenance pages can't be deleted. Edit them instead.",
+        });
       const [row] = await tx
         .delete(pages)
         .where(eq(pages.id, id))

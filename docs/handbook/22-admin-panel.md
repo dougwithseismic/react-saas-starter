@@ -270,6 +270,12 @@ agent tools service's `onWrite` hook. A database trigger refuses any `UPDATE` or
 `audit_log`; trimming old rows means an operator disabling it in a migration. The labels for
 each action are `auditActions` in `packages/contracts/src/audit.ts`.
 
+The site's status (PRD 92) adds `site.status_changed` (details `from`, `to` and the launch or
+back-by time; a launch at its set time adds `scheduled: true` and is recorded as the admin who set
+it, and an agent's change adds `source: "agent"`), `site.preview_link_created` (the link's id and
+expiry, never its address), `site.preview_link_revoked` and `page.keep_open_changed`. The publish
+notification ([Automations](automations)) reports a change of status as news too.
+
 Admin → Audit (`features/admin/audit.tsx`) lists entries newest first. Search matches the
 admin's email, the target and the action; the action menu, target and admin filters live in the
 URL (`auditSearch`). The inspector shows the details and request, with links to everything done
@@ -361,10 +367,23 @@ page, Site settings and General on each of its pages).
 
 **Site settings pages.** Site settings is one page per part, listed in `siteSettingsPages` in
 `nav.ts`: General (`/admin/site`), Custom code, Cookie banner, Languages, Countries, Redirects
-(with renamed pages), Response headers and Files (`/admin/site/<part>`). The sidebar opens Site
+(with renamed pages), Response headers, Files and Site status (`/admin/site/<part>`). The sidebar opens Site
 settings into these while one is showing. One component (`site-settings.tsx`) draws them all
 from the path, and an old one-page link (`/admin/site#redirects`) replaces itself with the part's
 page.
+
+**Site status (PRD 92).** `/admin/site/status` (`features/admin/site-status.tsx`) has its own
+component: the Live, Coming soon and Maintenance cards, the launch or back-by time, the pages that
+stay open and the whole-site preview links ([Site editor](site-editor) has how they work). Taking a
+live site off asks for a confirmation; going live doesn't. Viewers see it with every control
+disabled; the server refuses their writes (`requireAdmin`). Only admins see the real site while
+it's closed; viewers, such as the read-only demo, see what visitors see. When the server doesn't
+render pages (no `WEB_TEMPLATE_URL`, `rendering: false`), a warning above the cards says search
+engines won't see the switch. While the site isn't live,
+`SiteStatusBar` (`features/site-status/admin-bar.tsx`) sits above every admin screen in
+`AdminShell`, saying what visitors see (with coming soon's launch time, in the site's time zone), See
+what visitors see and Change status (hidden on the Site status page itself). It reads
+`siteStatusOptions` without retrying and draws nothing if the status can't be read.
 
 **List pages.** Users, Organisations and Subscriptions share the parts in
 `features/admin/list.tsx`:

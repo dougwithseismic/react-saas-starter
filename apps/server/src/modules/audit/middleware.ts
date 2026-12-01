@@ -198,6 +198,15 @@ export function auditChanges(auth: Auth, audit: Audit) {
       };
     } else if (plan.action === "page.preview_link_revoked")
       details = { linkId: plan.params.linkId };
+    // A whole-site preview link's id and expiry, never its address (PRD 92).
+    else if (plan.action === "site.preview_link_created") {
+      const made = await readResponse();
+      details = {
+        linkId: pick(made, "id"),
+        expiresAt: pick(made, "expiresAt"),
+      };
+    } else if (plan.action === "site.preview_link_revoked")
+      details = { linkId: plan.params.linkId };
     else if (plan.action === "page.schedule_cancelled")
       details = { action: plan.params.action };
     // Which file went: its address is in the query, not a body.
