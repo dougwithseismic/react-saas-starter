@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep and the store's currency; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep and the store's currency; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove.
 area: Product
 order: 39
 ---
@@ -44,6 +44,16 @@ Visitors get:
 
 Draft and archived products, and draft categories, answer 404. An admin, or a viewer, who opens
 one at its address sees it with a "This product is a draft." note, never indexed.
+
+**Sample products (PRD 98, part A).** A store with nothing in it gets the site template's
+sample store: twelve products in five categories (Guides, Templates and tools, Merch, and
+Apparel and Desk under Merch), led by the Fit for Business guide with three editions, its cover
+and its ten chapters. Between them they show every state a shop has: a bundle with a "was"
+price, a sold-out combination (the tee in Bone, XXL), a sold-out product (the mug), low stock
+(the lined notebook) and a draft (The Hiring Handbook). Admin → Store and Categories
+badge each untouched sample "Sample", with a note at the top; an admin's **Remove sample
+products** deletes them after a confirmation, and a viewer sees the note without the button.
+A sample an admin has changed loses its badge and stays when the samples are removed.
 
 ## How it works
 
@@ -227,6 +237,11 @@ the browser loads the preview with their cookies.
 - **CategoryList**: the top level, the page's own (on a category page, the ones under it or
   beside it) or the ones under a picked category, as cards with images and counts, or chips.
 
+The toolbar's controls and the quantity field are styled in `store.css`, so the page sections'
+reset for form controls (`pages.css`) leaves `.st-tools` and `.st-qty` out, as it does the Form
+block's `.fm`; under that reset a lone class loses, and the sort menu and In stock checkbox
+stretched across the row.
+
 Panels pick products and categories with `StorePickField` (`features/store/pick-field.tsx`),
 the `store` field type in `kit/fields.tsx`. Fields can now show only while another prop has a
 value (`when`), so a grid's category picker shows only for that source.
@@ -256,6 +271,42 @@ answer while the site is closed, as the other public APIs do.
 also changes the home and `customers/this-site` pages, which count the site's blocks, so the
 patch updates those too where a site left them as the template made them.
 
+**Sample products** (`modules/store/samples.ts`, `createStoreSamples`). The catalogue is data in
+`site-template/store.ts` (`templateStore`), checked against `productInputSchema` and
+`categoryInputSchema`, with art in `apps/web/public/site/store/`. Every row has a fixed id
+starting `sample_` (`sample_product_…`, `sample_variant_…`, `sample_category_…`), and each
+product a `daysAgo`, so Newest has an order to show.
+
+- **Adding them.** `install` adds them in one transaction under an advisory lock, and writes one
+  `store.samples_added` audit entry. It refuses, saying why, when the store has any product or
+  category, or when the audit log holds a `store.samples_added` or `store.samples_removed`
+  entry. So the samples land once, on an empty store, and never come back after removal. Three
+  places call it:
+  - installing the site template (`onTemplateInstall` in `routes/index.ts`, as the admin who
+    installed it, after the template's own transaction);
+  - the site patch, whose `store` hook adds them inside the patch's transaction on a site with
+    the template (or getting it in the same run). Its dry run prints one line, "Store: adds 12 sample products in 5
+    categories. Admin → Store can remove them.", or why it adds none. `--skip store-samples`
+    leaves them out;
+  - `site:reset`.
+- **What counts as untouched.** `untouchedSamples` compares each row with the template, never
+  timestamps (store writes move other rows' `updatedAt`). A product is untouched while its
+  fields, variants (stock included) and categories match. A category is untouched while its
+  own fields match and everything in it, products and the categories under it, is an untouched
+  sample too. Opening and saving a sample without a change keeps it a sample.
+- **What admins see.** The lists mark untouched rows `sample: true`, and the overview has
+  `samples: { products, categories }`. The web app shows the badge and `SamplesNotice`
+  (`admin/shared.tsx`) from those.
+- **Removing them.** `DELETE /api/admin/store/samples` (`requireAdmin`, step-up) deletes the
+  untouched samples and nothing else, then answers `{ removed, kept }`. It locks categories,
+  then the sample products, in id order, as every store write does, so a save at the same time
+  either lands first (and the row counts as edited) or waits. A category that stays but loses a
+  product counts as saved. The audit entry `store.samples_removed` records `removed` and
+  `kept`.
+- **Their art for your own products.** The product and category image fields offer the
+  samples' art (`storeArt`) in the media picker, beside the library. The editor's image fields
+  list it with the template's other images.
+
 ## Where it lives
 
 - `packages/contracts/src/store.ts`: `storeLimits`, statuses, kinds, sorts, `storeCurrencies`,
@@ -269,6 +320,9 @@ patch updates those too where a site left them as the template made them.
   `storeHead` and `plainText`.
 - `packages/contracts/src/site-template/pages/store.ts`: the Product and Category pages, added
   to the template in `site-template/inner.ts`.
+- `packages/contracts/src/site-template/store.ts`: the sample store (`templateStore`,
+  `sampleIdPrefix`, `storeImages`, `storeArt`, `fitForBusinessChapters`). Its art is in
+  `apps/web/public/site/store/`.
 - `packages/contracts/src/site.ts` (`siteBlockNames`, `reservedPaths`), `pages.ts`
   (`pageHasAddress`, `sitePageSchema.store`), `site-search.ts` (`siteSearchKinds`) and
   `audit.ts` (the `store.*` actions and targets).
@@ -279,6 +333,9 @@ patch updates those too where a site left them as the template made them.
 - `apps/server/src/modules/store/routes.ts`: `storeRoutes` (admin and public), `storePages`
   (the pages API hook), `storeOpens` (the renderer's hook).
 - `apps/server/src/modules/store/sources.ts`: `storeSources`.
+- `apps/server/src/modules/store/samples.ts`: `createStoreSamples` (install, untouched,
+  remove, the patch's line) and `untouchedSamples`. The site patch's `store` hook is in
+  `site-patch.ts` and `modules/pages/template-patch.ts`; `scripts/site-reset.ts` adds them too.
 - `apps/server/src/app.ts` and `routes/index.ts`: wiring. `modules/pages/routes.ts`: the
   `store` hook. `pages/service.ts`: the delete guard, `address()` keeping pages made at store
   addresses first, and `installTemplate({ only })`. `media/service.ts`: the product's images in
@@ -289,7 +346,8 @@ patch updates those too where a site left them as the template made them.
   `?page=`), `product.tsx` (the editor; ⌘S saves, leaving with changes asks), `media.tsx`,
   `variants.tsx` (options, the variant table, setting several at once), `categories.tsx`,
   `settings.tsx`, `shared.tsx` (tabs, the missing-pages and shadowing-pages notes,
-  `MoneyInput`, `GroupField`, `TagInput` with renaming in place).
+  `SampleBadge`, `SamplesNotice`, `MoneyInput`, `GroupField`, `TagInput` with renaming in
+  place).
 - `apps/web/src/features/store/blocks/`: the four blocks, `purchase.tsx` (the part B seam),
   `summary.ts`, `shared.tsx`, `sample.ts` and `index.ts`.
 - `apps/web/src/features/store/queries.ts` (public and admin query options, `prefetchStore`,
@@ -348,6 +406,9 @@ patch updates those too where a site left them as the template made them.
 - Part A never calls Stripe, sends no events and has no orders.
 - The system pages keep their slugs (`store/product`, `store/category`); the template and the
   site patch own them. Regenerate `template-versions.json` with `site:versions`, never by hand.
+- Samples go only into a store with no products and no categories, and only once. Removing
+  them deletes only untouched rows with a `sample_` id, never anything an admin made or
+  changed, and is audited.
 
 ## Check it
 
@@ -358,6 +419,9 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 pnpm --filter @repo/web exec vitest run tests/ssr-store.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/store-admin.spec.ts tests/e2e/store-blocks.spec.ts tests/e2e/hydration.spec.ts tests/e2e/page-folders.spec.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/media.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/store-samples.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-samples.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/store-samples.spec.ts
 ```
 
 - `apps/server/tests/unit/store.test.ts`: a variant per combination in order; ids, SKUs, prices
@@ -413,3 +477,22 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
   the variant in the URL, sold-out and missing combinations, the gallery by keyboard and swipe,
   zoom and focus back, quantity, the related grid) and a category page (Load more, filters and
   sort in the URL, Clear filters), with no side scroll at 375px.
+- `apps/server/tests/unit/store-samples.test.ts`: the catalogue (twelve products in five
+  categories, each valid against the schemas); every image on disk, a WebP under 200 KB with
+  alt text; the states (Fit for Business first in Guides, a compare-at price, sold out, low
+  stock, a draft); copy with no ratings, reviews or sales counts; what counts as an edit (a
+  title, new stock) and what it takes with it (the categories holding it, a parent kept); the
+  patch's line.
+- `apps/server/tests/integration/store-samples.test.ts` (makes its own database): none added
+  to a store with a product or a category; the dry run's line, writing nothing; installing the
+  template adds them as the admin, Fit for Business first in Guides; again, or the site patch,
+  adds nothing; badged in Admin → Store; a sample saved unchanged stays one, a changed one is
+  the admin's with the categories holding it; removal 401 signed out and 403 for members and
+  viewers, then the counts removed and kept, one `store.samples_removed` entry with them, the
+  edited hardback kept in its categories without the badge; removing again removes nothing,
+  and an emptied store never gets them back.
+- `apps/web/tests/e2e/store-samples.spec.ts`: `/shop` with the samples (cards the same width,
+  no "Sample" for visitors), Fit for Business's editions with their prices, its chapters and no
+  quantity, the tee's sold-out Bone XXL; an admin's badges, the notice and Remove sample
+  products with Cancel and confirm; a viewer's note without the button; on desktop and at
+  375px, with no side scroll.

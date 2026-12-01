@@ -181,3 +181,20 @@ made on these products.
 ## Implementation Notes
 
 (Filled in as each part ships.)
+
+**Part A.**
+- Five categories, not four: Merch holds Apparel and Desk, so the category page's "the
+  categories beside it" has something to show.
+- "Untouched" is read from the rows, not timestamps: store writes move other rows' `updatedAt`
+  (a product saved into a category moves the category's), so a timestamp can't tell an edit
+  from a neighbour's save. A category counts as untouched only while everything in it is too.
+- The samples install once: an empty store with no `store.samples_added` or
+  `store.samples_removed` in the audit log. Template install adds them after its own
+  transaction, as the installing admin; the site patch adds them inside its transaction, and
+  `--skip store-samples` leaves them out.
+- The UX pass fixed three storefront bugs from PRD 93 part A that only show with a stocked
+  store: grid cards shrinking to their title's width, the page sections' control reset
+  stretching the sort menu and In stock checkbox (which widened `/shop` on a phone), and the
+  category chips widening the page instead of scrolling.
+- The public store doc doesn't exist yet (PRD 93 part A didn't write one); it's left for the
+  store's own docs pass.
