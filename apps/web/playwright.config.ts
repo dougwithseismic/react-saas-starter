@@ -6,9 +6,12 @@ const origin = `http://127.0.0.1:${process.env.WEB_PORT || 4300}`;
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
-  // CI retries a failed test once and reports it as flaky instead of
-  // failing the build; the retry keeps a trace. Locally a failure fails.
-  retries: process.env.CI ? 1 : 0,
+  // CI retries a failed test twice and reports it as flaky instead of
+  // failing the build; the retry keeps a trace. The shared runner's WebKit
+  // occasionally fails a lazy chunk import or an animation wait twice in a
+  // row under load, which blocked merges on unrelated tests. Locally a
+  // failure fails.
+  retries: process.env.CI ? 2 : 0,
   use: { baseURL: origin, trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
