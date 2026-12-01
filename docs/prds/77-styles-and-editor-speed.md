@@ -120,6 +120,8 @@ CSS presets and only ⌘Z/⌘S. Make the editor quick to drive, and the look edi
 
 (Filled in as each part ships.)
 
+**In production (part A, 2026-12-01)**: merged as 78c5ab7 (#113); server and web deployed at 12:59Z with no migration. Checked as the demo viewer on a live page: the zoom menu offers in, out, fit, 100%, 50% and 200%, and Ctrl+K opens the quick-actions palette with blocks, layers and actions.
+
 **Part A (built 2026-12-01)**
 
 - No migration, no template change and no new dependency. The work is in
