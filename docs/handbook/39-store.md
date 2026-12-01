@@ -743,6 +743,8 @@ nothing and `--remove` deletes them. Without the sample products there are no or
 - `apps/web/src/features/store/cart/`: the cart, checkout and order pages, the drawer, the
   header's cart button and the checkout preview (`preview.tsx`, `preview-label.tsx`; see
   Checkout above).
+- `apps/web/tests/demos/store-recipe.ts`: the store's demo clip (`storeRecipe`), from the shop
+  to checkout's preview; `scripts/demos-stage.ts` adds the sample products it shows.
 - `apps/web/src/features/store/admin/orders.tsx`, `order.tsx`, `features/store/order-queries.ts`,
   `features/account/orders.tsx` and `features/admin/store-report.tsx` (see Orders above).
 - `apps/web/src/features/store/blocks/`: the four blocks, `purchase.tsx` (Add to cart, Buy now),
