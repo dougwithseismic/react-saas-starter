@@ -592,6 +592,101 @@ export const auditRules: AuditRule[] = [
     action: "store.discount_updated",
     target: { type: "discount", param: "discountId" },
   },
+  // The newsletter (PRD 100, part A): every post change, send, schedule,
+  // cancel and suppression change. A send that starts on publish, or
+  // pauses, is recorded by the service as well (`newsletter.send_*`).
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts",
+    action: "newsletter.post_created",
+    target: { type: "newsletter_post", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/posts/{postId}",
+    action: "newsletter.post_updated",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/newsletter/posts/{postId}",
+    action: "newsletter.post_deleted",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/publish",
+    action: "newsletter.post_published",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/schedule",
+    action: "newsletter.post_scheduled",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/unschedule",
+    action: "newsletter.post_unscheduled",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/archive",
+    action: "newsletter.post_archived",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/send/cancel",
+    action: "newsletter.send_cancelled",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/send/resume",
+    action: "newsletter.send_resumed",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/posts/{postId}/test",
+    action: "newsletter.test_sent",
+    target: { type: "newsletter_post", param: "postId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/settings",
+    action: "newsletter.settings_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/dns-check",
+    action: "newsletter.dns_checked",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/resume",
+    action: "newsletter.sending_resumed",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/suppressions",
+    action: "newsletter.suppression_added",
+    target: { type: "suppression", body: "email" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/newsletter/suppressions/{email}",
+    action: "newsletter.suppression_removed",
+    target: { type: "suppression", param: "email" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/pages",
+    action: "newsletter.pages_added",
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

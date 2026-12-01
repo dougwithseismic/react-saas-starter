@@ -11,8 +11,12 @@ import {
   courseSiteStructuredData,
   headFor,
   hreflangLinks,
+  newsletterFeedPath,
+  newsletterHead,
+  newsletterStructuredData,
   ogLocale,
   pagePath,
+  siteDefaults,
   sitePageStructuredData,
   storeHead,
   storeStructuredData,
@@ -36,7 +40,16 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   // A course or the course list (PRD 99) likewise; a lesson is a page.
   const course =
     stand || data.course?.kind === "lesson" ? undefined : data.course;
-  const shown = store ? storeHead(store) : course ? courseHead(course) : null;
+  // So does a newsletter post or the archive (PRD 100), at its own address.
+  const newsletter = stand ? undefined : data.newsletter;
+  const shown = store
+    ? storeHead(store)
+    : course
+      ? courseHead(course)
+      : newsletter
+        ? newsletterHead(newsletter)
+        : null;
+  const post = newsletter?.kind === "post" ? newsletter : null;
   const head = headFor({
     origin,
     path: stand ? pathname : (data.path ?? pagePath(page.slug)),
@@ -44,12 +57,14 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
     alternates,
     title: shown?.title ?? page.title,
     description: shown?.description ?? page.description,
+    type: post ? "article" : undefined,
     // A page can ask search engines to leave it out (PRD 80).
     noindex:
       data.missing ||
       page.noindex ||
       !!store?.preview ||
-      !!data.course?.preview,
+      !!data.course?.preview ||
+      !!post?.preview,
     siteName: site?.name,
     // The page's own share image, else the site's, else a generated card.
     image: shown?.image || page.shareImage || site?.shareImage || undefined,
@@ -64,16 +79,22 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
               siteName: site?.name || "",
               site: course,
             })
-          : sitePageStructuredData({
-              origin,
-              slug: page.slug,
-              siteName: site?.name,
-              title: page.title,
-              description: page.description,
-              content: page.content,
-              media: data.media,
-              paywalled: data.paywalled,
-            }),
+          : newsletter
+            ? newsletterStructuredData({
+                origin,
+                siteName: site?.name || siteDefaults.name,
+                site: newsletter,
+              })
+            : sitePageStructuredData({
+                origin,
+                slug: page.slug,
+                siteName: site?.name,
+                title: page.title,
+                description: page.description,
+                content: page.content,
+                media: data.media,
+                paywalled: data.paywalled,
+              }),
   });
   // The changelog page points feed readers at its RSS (PRD 41).
   if (!data.missing && page.slug === "changelog")
@@ -82,6 +103,14 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       type: "application/rss+xml",
       title: "Changelog",
       href: absoluteUrl(origin, changelogFeedPath),
+    });
+  // The newsletter's pages point feed readers at its RSS (PRD 100).
+  if (newsletter)
+    head.links.push({
+      rel: "alternate",
+      type: "application/rss+xml",
+      title: "Newsletter",
+      href: absoluteUrl(origin, newsletterFeedPath),
     });
   return routeHead(head);
 }

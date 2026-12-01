@@ -1,5 +1,6 @@
 import {
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -43,6 +44,9 @@ export const subscribers = pgTable(
     updatedAt: at("updated_at").defaultNow().notNull(),
     confirmedAt: at("confirmed_at"),
     unsubscribedAt: at("unsubscribed_at"),
+    // The newsletter topics they chose (PRD 100), as topic ids. Null:
+    // every topic.
+    topicIds: jsonb("topic_ids").$type<string[] | null>(),
   },
   (t) => [
     index("subscribers_status_idx").on(t.status),

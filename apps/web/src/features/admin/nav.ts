@@ -19,6 +19,7 @@ import {
   ListChecks,
   type LucideIcon,
   MessageCircleQuestion,
+  Newspaper,
   PanelsTopLeft,
   ScrollText,
   ShoppingBag,
@@ -102,6 +103,13 @@ export const adminGroups = [
         count: null,
       },
       { to: "/admin/audience", label: "Audience", icon: Inbox, count: null },
+      // Newsletter (PRD 100).
+      {
+        to: "/admin/newsletter",
+        label: "Newsletter",
+        icon: Newspaper,
+        count: null,
+      },
       {
         to: "/admin/affiliates",
         label: "Affiliates",

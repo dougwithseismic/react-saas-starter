@@ -3,9 +3,12 @@ import {
   foldersOver,
   isGlossaryAddress,
   isModePageSlug,
+  isNewsletterPageSlug,
   isPreviewablePage,
   isReadOnly,
   isStorePageSlug,
+  newsletterPageSlugs,
+  newsletterPath,
   type PageBulk,
   type PageBulkAction,
   type PageBulkResult,
@@ -365,7 +368,11 @@ function PageInspector({
               ? `Every address, in ${page.slug === comingSoonSlug ? "coming soon" : "maintenance"} mode`
               : isStorePageSlug(page.slug)
                 ? storePageAddress(page.slug)
-                : pagePath(page.slug)}
+                : page.slug === newsletterPageSlugs.post
+                  ? `Every post, at ${newsletterPath}/…`
+                  : page.slug === newsletterPageSlugs.archive
+                    ? newsletterPath
+                    : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -432,11 +439,17 @@ function PageInspector({
                   </Link>
                 </Button>
               )}
+              {/* The newsletter's post page has no address of its own. */}
               {!sitePartSlugs.includes(page.slug) &&
-                !isModePageSlug(page.slug) && (
+                !isModePageSlug(page.slug) &&
+                page.slug !== newsletterPageSlugs.post && (
                   <Button asChild variant="secondary">
                     <a
-                      href={pagePath(page.slug)}
+                      href={
+                        page.slug === newsletterPageSlugs.archive
+                          ? newsletterPath
+                          : pagePath(page.slug)
+                      }
                       target="_blank"
                       rel="noreferrer"
                     >
@@ -485,9 +498,9 @@ function PageInspector({
               </Button>
             </>
           )}
-          {/* The coming soon and maintenance pages are edited, never
-              deleted (PRD 92). */}
-          {!isModePageSlug(page.slug) && (
+          {/* The coming soon and maintenance pages (PRD 92) and the
+              newsletter's (PRD 100) are edited, never deleted. */}
+          {!isModePageSlug(page.slug) && !isNewsletterPageSlug(page.slug) && (
             <ConfirmAction
               title={`Delete "${page.title}"?`}
               description={() =>
@@ -831,6 +844,8 @@ export default function AdminPagesPage() {
                           <Badge variant="label">Site status</Badge>
                         ) : isStorePageSlug(page.slug) ? (
                           <Badge variant="label">Store</Badge>
+                        ) : isNewsletterPageSlug(page.slug) ? (
+                          <Badge variant="label">Newsletter</Badge>
                         ) : (
                           pagePath(page.slug)
                         )}

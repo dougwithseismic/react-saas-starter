@@ -89,6 +89,10 @@ export const siteBlockNames = [
   "CourseFaq",
   "CourseOffer",
   "CourseList",
+  // The newsletter (PRD 100, part A)
+  "NewsletterPost",
+  "NewsletterArchive",
+  "NewsletterSignup",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -187,6 +191,10 @@ export const reservedPaths = [
   "store",
   // Courses (PRD 99): the list, each course, and its lessons' folder.
   "courses",
+  // The newsletter (PRD 100): the archive, each post and its system pages,
+  // and the branded click redirect (/l/<token>).
+  "newsletter",
+  "l",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

@@ -35,6 +35,7 @@ import { createExperiments } from "./modules/experiments/service.js";
 import { createDestinations } from "./modules/forms/destinations.js";
 import { createFormFiles, signFileLinks } from "./modules/forms/files.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
+import { createNewsletter } from "./modules/newsletter/index.js";
 import { prunePreviewLinks } from "./modules/pages/preview-links.js";
 import { createPageSchedules } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
@@ -112,6 +113,15 @@ const siteStatus = createSiteStatus(db, {
   audit: createAudit(db, { logger }),
   timeZone: () => siteStatusSettings.current().then((saved) => saved.timeZone),
 });
+// The newsletter (PRD 100): due schedules, the send queue and its
+// batches, ticked below.
+const newsletter = createNewsletter(db, env, {
+  logger,
+  audience,
+  audit: createAudit(db, { logger }),
+});
+if (env.NODE_ENV === "production" && newsletter.provider.problem)
+  logger.warn(newsletter.provider.problem);
 const billing = createBilling(db, env, {
   analytics,
   logger,
@@ -156,6 +166,7 @@ const app = createApp(
   pageSchedules,
   undefined,
   siteStatus,
+  newsletter,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -432,6 +443,29 @@ async function runPageSchedules() {
 void runPageSchedules();
 const pageScheduleRuns = setInterval(runPageSchedules, 60 * 1000);
 pageScheduleRuns.unref();
+// The newsletter's queue (PRD 100), every 20 seconds: scheduled posts that
+// are due, new sends, due batches (within the warm-up's daily cap) and
+// finished sends. Claims skip rows another replica holds, so two never
+// send the same email.
+let newsletterTicking = false;
+async function tickNewsletter() {
+  if (newsletterTicking) return;
+  newsletterTicking = true;
+  try {
+    const done = await newsletter.sending.tick();
+    if (done.published || done.started || done.sent || done.finished)
+      logger.info(done, "Newsletter queue ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "The newsletter queue failed; the next run retries",
+    );
+  } finally {
+    newsletterTicking = false;
+  }
+}
+const newsletterTicks = setInterval(tickNewsletter, 20 * 1000);
+newsletterTicks.unref();
 async function watchReadyTests() {
   try {
     await alertReadyTests(alerts, experiments);

@@ -1,0 +1,1125 @@
+/*
+ * The newsletter (PRD 100, part A): posts written in the rich text editor,
+ * published to /newsletter and sent to the audience's confirmed
+ * subscribers. Admins edit posts from Admin → Newsletter; visitors read
+ * published ones through the pages API (a post's address shows the
+ * newsletter's system page with it) and the RSS feed. Sending lives in
+ * sending.ts; this file is the posts, what readers see, and the settings.
+ */
+import {
+  type AdminPost,
+  type AdminPostList,
+  type AdminPostRow,
+  type Archive,
+  type ArchiveQuery,
+  type AudienceCount,
+  type DnsCheck,
+  dnsBlock,
+  dnsCheckSchema,
+  hasPaidPart,
+  type LockCheck,
+  type NewsletterPreferences,
+  type NewsletterSettings,
+  newsletterLimits,
+  newsletterPageSlugList,
+  newsletterPageSlugs,
+  newsletterSettingsSchema,
+  type PostAccess,
+  type PostCard,
+  type PostCover,
+  type PostDelivery,
+  type PostListQuery,
+  type PostStatus,
+  type PostUpdate,
+  type PublicPost,
+  postAccessSchema,
+  postCoverSchema,
+  type postCreateSchema,
+  postIssues,
+  postPath,
+  postStatuses,
+  readingMinutes,
+  type Segment,
+  type SendSummary,
+  type SiteNewsletter,
+  type SitePaywall,
+  scheduleLeadMs,
+  segmentSchema,
+  sendsEmail,
+  showsOnWeb,
+  slugFrom,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  count,
+  type Database,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  lte,
+  ne,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { z } from "zod";
+import { recipientsOf } from "./recipients.js";
+
+const {
+  newsletterPosts: posts,
+  newsletterPostAuthors: postAuthors,
+  newsletterPostTopics: postTopics,
+  newsletterSends: sends,
+  newsletterDeliveries: deliveries,
+  newsletterSuppressions: suppressions,
+  newsletterSettings: settingsTable,
+  authors,
+  topics,
+  subscribers,
+  pages,
+} = schema;
+// A search term matched anywhere in a column, with LIKE wildcards escaped.
+const contains = (term: string) =>
+  `%${term.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+
+export type PostRow = typeof posts.$inferSelect;
+export type SendRow = typeof sends.$inferSelect;
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Db = Database | Tx;
+
+export const settingsId = "newsletter";
+const iso = (value: Date | null) => value?.toISOString() ?? null;
+const notFound = () =>
+  new HTTPException(404, { message: "That post doesn't exist" });
+const pgCode = (error: unknown) =>
+  (error as { cause?: { code?: string; constraint?: string } })?.cause ??
+  (error as { code?: string; constraint?: string } | undefined);
+const slugTaken = (error: unknown) => {
+  const found = pgCode(error);
+  return (
+    found?.code === "23505" &&
+    found.constraint === "newsletter_posts_slug_unique"
+  );
+};
+const refused = (message: string, code = "INVALID") =>
+  new HTTPException(400, { message, cause: { code } });
+
+/** The post as it went out, which a send renders from. */
+export type SendContent = {
+  slug: string;
+  subject: string;
+  preheader: string;
+  title: string;
+  subtitle: string;
+  cover: PostCover | null;
+  body: string;
+  paidBody: string;
+  access: PostAccess | null;
+  authors: string[];
+  /** The post on the web; null for an email-only post. */
+  webPath: string | null;
+};
+
+/**
+ * A send's delivery counts, for a select over deliveries. "Sent" is every
+ * delivery the provider took, whatever came back; "delivered" counts a
+ * complaint too, since a complaint can only follow a delivery.
+ */
+export const deliveryCounts = {
+  sent: sql<number>`count(*) filter (where ${deliveries.status} in ('sent','delivered','bounced','complained'))::int`,
+  queued: sql<number>`count(*) filter (where ${deliveries.status} in ('queued','retry','sending'))::int`,
+  failed: sql<number>`count(*) filter (where ${deliveries.status} = 'failed')::int`,
+  delivered: sql<number>`count(*) filter (where ${deliveries.deliveredAt} is not null or ${deliveries.status} in ('delivered','complained'))::int`,
+  bounced: sql<number>`count(*) filter (where ${deliveries.status} = 'bounced')::int`,
+  complaints: sql<number>`count(*) filter (where ${deliveries.complainedAt} is not null)::int`,
+};
+
+/** The audit log's actor for a send nobody clicked: a schedule, a pause. */
+export const newsletterActor = {
+  actorId: "newsletter",
+  actorEmail: "Newsletter",
+} as const;
+
+export type NewsletterServiceDeps = {
+  now?: () => Date;
+  /** Why sending is refused now, or null: the provider, settings and DNS. */
+  sendBlock?: () => Promise<string | null>;
+};
+
+/** A read of the parts shared by the admin and public sides. */
+async function authorsOf(db: Db, ids: string[]) {
+  const byPost = new Map<
+    string,
+    { id: string; slug: string; name: string; role: string; photoUrl: string }[]
+  >();
+  if (!ids.length) return byPost;
+  const rows = await db
+    .select({
+      postId: postAuthors.postId,
+      id: authors.id,
+      slug: authors.slug,
+      name: authors.name,
+      role: authors.role,
+      photoUrl: authors.photoUrl,
+    })
+    .from(postAuthors)
+    .innerJoin(authors, eq(authors.id, postAuthors.authorId))
+    .where(inArray(postAuthors.postId, ids))
+    .orderBy(asc(postAuthors.position));
+  for (const { postId, ...author } of rows) {
+    const list = byPost.get(postId) ?? [];
+    list.push(author);
+    byPost.set(postId, list);
+  }
+  return byPost;
+}
+
+async function topicsOf(db: Db, ids: string[]) {
+  const byPost = new Map<
+    string,
+    { id: string; slug: string; name: string }[]
+  >();
+  if (!ids.length) return byPost;
+  const rows = await db
+    .select({
+      postId: postTopics.postId,
+      id: topics.id,
+      slug: topics.slug,
+      name: topics.name,
+    })
+    .from(postTopics)
+    .innerJoin(topics, eq(topics.id, postTopics.topicId))
+    .where(inArray(postTopics.postId, ids))
+    .orderBy(asc(postTopics.position));
+  for (const { postId, ...topic } of rows) {
+    const list = byPost.get(postId) ?? [];
+    list.push(topic);
+    byPost.set(postId, list);
+  }
+  return byPost;
+}
+
+const accessOf = (row: PostRow): PostAccess | null => {
+  const parsed = postAccessSchema.safeParse(row.access);
+  return parsed.success ? parsed.data : null;
+};
+const coverOf = (row: PostRow): PostCover | null => {
+  const parsed = postCoverSchema.safeParse(row.cover);
+  return parsed.success ? parsed.data : null;
+};
+const segmentOf = (value: unknown): Segment => {
+  const parsed = segmentSchema.safeParse(value);
+  return parsed.success ? parsed.data : { audience: "all", topics: [] };
+};
+
+/** Send summaries by send id. */
+export async function summariesOf(
+  db: Db,
+  rows: SendRow[],
+): Promise<Map<string, SendSummary>> {
+  const out = new Map<string, SendSummary>();
+  if (!rows.length) return out;
+  const counts = await db
+    .select({
+      sendId: deliveries.sendId,
+      sent: deliveryCounts.sent,
+      queued: deliveryCounts.queued,
+      failed: deliveryCounts.failed,
+    })
+    .from(deliveries)
+    .where(
+      inArray(
+        deliveries.sendId,
+        rows.map((row) => row.id),
+      ),
+    )
+    .groupBy(deliveries.sendId);
+  const byId = new Map(counts.map((row) => [row.sendId, row]));
+  for (const row of rows) {
+    const found = byId.get(row.id);
+    out.set(row.id, {
+      id: row.id,
+      status: row.status as SendSummary["status"],
+      recipients: row.recipients,
+      sent: found?.sent ?? 0,
+      queued: found?.queued ?? 0,
+      failed: found?.failed ?? 0,
+      createdAt: row.createdAt.toISOString(),
+      startedAt: iso(row.startedAt),
+      finishedAt: iso(row.finishedAt),
+      pausedReason: row.pausedReason,
+    });
+  }
+  return out;
+}
+
+/** Each post's broadcast: the one not cancelled, else the newest. */
+export async function broadcastsOf(db: Db, postIds: string[]) {
+  const byPost = new Map<string, SendRow>();
+  if (!postIds.length) return byPost;
+  const rows = await db
+    .select()
+    .from(sends)
+    .where(and(inArray(sends.postId, postIds), eq(sends.kind, "broadcast")))
+    .orderBy(asc(sends.createdAt));
+  for (const row of rows) {
+    const current = byPost.get(row.postId);
+    if (
+      !current ||
+      current.status === "cancelled" ||
+      row.status !== "cancelled"
+    )
+      byPost.set(row.postId, row);
+  }
+  return byPost;
+}
+
+/** The newsletter's saved settings, or the defaults. */
+export async function readSettings(db: Db) {
+  const [row] = await db
+    .select()
+    .from(settingsTable)
+    .where(eq(settingsTable.id, settingsId));
+  const parsed = newsletterSettingsSchema.safeParse(row?.settings ?? {});
+  const dns = dnsCheckSchema.safeParse(row?.dns);
+  return {
+    settings: parsed.success ? parsed.data : newsletterSettingsSchema.parse({}),
+    dns: dns.success ? dns.data : null,
+    warmupStartedAt: row?.warmupStartedAt ?? null,
+    paused:
+      row?.pausedAt && row.pausedReason
+        ? { at: row.pausedAt, reason: row.pausedReason }
+        : null,
+  };
+}
+
+export function createNewsletterPosts(
+  db: Database,
+  {
+    now = () => new Date(),
+    sendBlock = async () => null,
+  }: NewsletterServiceDeps,
+) {
+  async function row(id: string, tx: Db = db) {
+    const [found] = await tx.select().from(posts).where(eq(posts.id, id));
+    if (!found) throw notFound();
+    return found;
+  }
+
+  async function adminPost(found: PostRow, tx: Db = db): Promise<AdminPost> {
+    const [byAuthor, byTopic, broadcasts] = await Promise.all([
+      authorsOf(tx, [found.id]),
+      topicsOf(tx, [found.id]),
+      broadcastsOf(tx, [found.id]),
+    ]);
+    const broadcast = broadcasts.get(found.id);
+    const summary = broadcast
+      ? ((await summariesOf(tx, [broadcast])).get(broadcast.id) ?? null)
+      : null;
+    return {
+      id: found.id,
+      title: found.title,
+      slug: found.slug,
+      subtitle: found.subtitle,
+      cover: coverOf(found),
+      body: found.body,
+      paidBody: found.paidBody,
+      access: accessOf(found),
+      authorIds: (byAuthor.get(found.id) ?? []).map((author) => author.id),
+      topicIds: (byTopic.get(found.id) ?? []).map((topic) => topic.id),
+      delivery: found.delivery as PostDelivery,
+      subject: found.subject,
+      preheader: found.preheader,
+      seoTitle: found.seoTitle,
+      seoDescription: found.seoDescription,
+      segment: segmentOf(found.segment),
+      status: found.status as PostStatus,
+      scheduledAt: iso(found.scheduledAt),
+      publishedAt: iso(found.publishedAt),
+      createdAt: found.createdAt.toISOString(),
+      updatedAt: found.updatedAt.toISOString(),
+      agentDrafted: !!found.agentDraftedAt,
+      scheduleRequest: found.scheduleRequestedAt
+        ? { at: found.scheduleRequestedAt.toISOString() }
+        : null,
+      send: summary,
+    };
+  }
+
+  /** Replaces a post's authors or topics, in the order given. */
+  async function setLinks(
+    tx: Tx,
+    postId: string,
+    input: { authorIds?: string[]; topicIds?: string[] },
+  ) {
+    if (input.authorIds) {
+      const ids = [...new Set(input.authorIds)];
+      await tx.delete(postAuthors).where(eq(postAuthors.postId, postId));
+      if (ids.length) {
+        const known = await tx
+          .select({ id: authors.id })
+          .from(authors)
+          .where(inArray(authors.id, ids));
+        if (known.length !== ids.length)
+          throw refused(
+            "One of its authors was deleted. Reload and try again.",
+          );
+        await tx
+          .insert(postAuthors)
+          .values(
+            ids.map((authorId, position) => ({ postId, authorId, position })),
+          );
+      }
+    }
+    if (input.topicIds) {
+      const ids = [...new Set(input.topicIds)];
+      await tx.delete(postTopics).where(eq(postTopics.postId, postId));
+      if (ids.length) {
+        const known = await tx
+          .select({ id: topics.id })
+          .from(topics)
+          .where(inArray(topics.id, ids));
+        if (known.length !== ids.length)
+          throw refused("One of its topics was deleted. Reload and try again.");
+        await tx
+          .insert(postTopics)
+          .values(
+            ids.map((topicId, position) => ({ postId, topicId, position })),
+          );
+      }
+    }
+  }
+
+  /** The post's content as a send keeps it. */
+  async function contentOf(found: PostRow, tx: Db = db): Promise<SendContent> {
+    const names = (await authorsOf(tx, [found.id])).get(found.id) ?? [];
+    return {
+      slug: found.slug,
+      subject: found.subject.trim() || found.title,
+      preheader: found.preheader,
+      title: found.title,
+      subtitle: found.subtitle,
+      cover: coverOf(found),
+      body: found.body,
+      paidBody: hasPaidPart(found) ? found.paidBody : "",
+      access: hasPaidPart(found) ? accessOf(found) : null,
+      authors: names.map((author) => author.name),
+      webPath: showsOnWeb(found.delivery as PostDelivery)
+        ? postPath(found.slug)
+        : null,
+    };
+  }
+
+  /**
+   * Publishes a post now, in a transaction that holds its row. On its
+   * first publish, a post that goes by email gets its broadcast, queued (or
+   * paused with why, when sending is refused: a schedule that came due
+   * after the records broke). A post is emailed once, whatever happens.
+   */
+  async function publishNow(
+    tx: Tx,
+    found: PostRow,
+    actorId: string | null,
+    { blocked }: { blocked: string | null },
+  ) {
+    const at = now();
+    const first = !found.publishedAt;
+    await tx
+      .update(posts)
+      .set({
+        status: "published",
+        publishedAt: found.publishedAt ?? at,
+        scheduledAt: null,
+        scheduleRequestedAt: null,
+        updatedAt: at,
+        updatedBy: actorId ?? found.updatedBy,
+      })
+      .where(eq(posts.id, found.id));
+    if (!first || !sendsEmail(found.delivery as PostDelivery)) return null;
+    const [send] = await tx
+      .insert(sends)
+      .values({
+        id: crypto.randomUUID(),
+        postId: found.id,
+        kind: "broadcast",
+        status: blocked ? "paused" : "queued",
+        pausedReason: blocked,
+        segment: segmentOf(found.segment),
+        content: await contentOf(found, tx),
+        createdBy: actorId,
+        createdAt: at,
+      })
+      .onConflictDoNothing()
+      .returning();
+    return send ?? null;
+  }
+
+  return {
+    row,
+    adminPost,
+    contentOf,
+    publishNow,
+
+    /* Admin: posts ---------------------------------------------------- */
+
+    async list(query: PostListQuery): Promise<AdminPostList> {
+      const filters = [
+        query.status ? eq(posts.status, query.status) : undefined,
+        query.q
+          ? or(
+              ilike(posts.title, contains(query.q)),
+              ilike(posts.slug, contains(query.q)),
+            )
+          : undefined,
+      ].filter(Boolean);
+      const where = filters.length ? and(...filters) : undefined;
+      const [rows, [total], statusCounts, [audience], [suppressed]] =
+        await Promise.all([
+          db
+            .select()
+            .from(posts)
+            .where(where)
+            .orderBy(desc(posts.updatedAt))
+            .limit(newsletterLimits.pageSize)
+            .offset((query.page - 1) * newsletterLimits.pageSize),
+          db.select({ value: count() }).from(posts).where(where),
+          db
+            .select({ status: posts.status, value: count() })
+            .from(posts)
+            .groupBy(posts.status),
+          db
+            .select({ value: count() })
+            .from(subscribers)
+            .where(eq(subscribers.status, "confirmed")),
+          db.select({ value: count() }).from(suppressions),
+        ]);
+      const broadcasts = await broadcastsOf(
+        db,
+        rows.map((post) => post.id),
+      );
+      const sendRows = [...broadcasts.values()];
+      const [summaries, engagement] = await Promise.all([
+        summariesOf(db, sendRows),
+        sendRows.length
+          ? db
+              .select({
+                sendId: deliveries.sendId,
+                opens: sql<number>`count(*) filter (where ${deliveries.openedAt} is not null)::int`,
+                clicks: sql<number>`count(*) filter (where ${deliveries.clickedAt} is not null)::int`,
+              })
+              .from(deliveries)
+              .where(
+                inArray(
+                  deliveries.sendId,
+                  sendRows.map((send) => send.id),
+                ),
+              )
+              .groupBy(deliveries.sendId)
+          : Promise.resolve([]),
+      ]);
+      const engagementOf = new Map(engagement.map((row) => [row.sendId, row]));
+      const counts = Object.fromEntries(
+        postStatuses.map((status) => [status, 0]),
+      ) as Record<PostStatus, number>;
+      for (const row of statusCounts)
+        if (row.status in counts) counts[row.status as PostStatus] = row.value;
+      return {
+        posts: rows.map((post): AdminPostRow => {
+          const send = broadcasts.get(post.id);
+          return {
+            id: post.id,
+            slug: post.slug,
+            title: post.title,
+            status: post.status as PostStatus,
+            delivery: post.delivery as PostDelivery,
+            paid: hasPaidPart(post),
+            scheduledAt: iso(post.scheduledAt),
+            publishedAt: iso(post.publishedAt),
+            updatedAt: post.updatedAt.toISOString(),
+            agentDrafted: !!post.agentDraftedAt,
+            scheduleRequested: !!post.scheduleRequestedAt,
+            send: send ? (summaries.get(send.id) ?? null) : null,
+            opens: send ? (engagementOf.get(send.id)?.opens ?? 0) : 0,
+            clicks: send ? (engagementOf.get(send.id)?.clicks ?? 0) : 0,
+          };
+        }),
+        total: total?.value ?? 0,
+        counts,
+        audience: {
+          confirmed: audience?.value ?? 0,
+          suppressed: suppressed?.value ?? 0,
+        },
+      };
+    },
+
+    async post(id: string) {
+      return adminPost(await row(id));
+    },
+
+    /** A new draft with its title, and an address made from it when none is given. */
+    async create(
+      actorId: string,
+      input: z.infer<typeof postCreateSchema>,
+      { agent = false }: { agent?: boolean } = {},
+    ) {
+      const at = now();
+      const base = input.slug ?? (slugFrom(input.title) || "post");
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const slug =
+          attempt === 0 || input.slug
+            ? base
+            : `${base.slice(0, 90)}-${attempt + 1}`;
+        try {
+          const [created] = await db
+            .insert(posts)
+            .values({
+              id: crypto.randomUUID(),
+              slug,
+              title: input.title,
+              createdBy: actorId,
+              updatedBy: actorId,
+              createdAt: at,
+              updatedAt: at,
+              agentDraftedAt: agent ? at : null,
+            })
+            .returning();
+          return adminPost(created as PostRow);
+        } catch (error) {
+          if (!slugTaken(error)) throw error;
+          if (input.slug)
+            throw new HTTPException(409, {
+              message: "Another post uses that address",
+              cause: { code: "CONFLICT" },
+            });
+        }
+      }
+      throw new HTTPException(409, {
+        message: "Another post uses that address",
+        cause: { code: "CONFLICT" },
+      });
+    },
+
+    /**
+     * Saves the fields given. A save from an editor that loaded an older
+     * copy is refused with CONFLICT. A post that has gone out keeps its
+     * address, and its email can't change once it's sending.
+     */
+    async update(
+      actorId: string,
+      id: string,
+      input: PostUpdate,
+      { agent = false }: { agent?: boolean } = {},
+    ) {
+      return db.transaction(async (tx) => {
+        const [found] = await tx
+          .select()
+          .from(posts)
+          .where(eq(posts.id, id))
+          .for("update");
+        if (!found) throw notFound();
+        if (
+          input.baseUpdatedAt &&
+          new Date(input.baseUpdatedAt).getTime() !== found.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "Someone else saved this post. Reload to see their changes.",
+            cause: { code: "CONFLICT" },
+          });
+        if (agent && found.status !== "draft")
+          throw refused(
+            "Agents only edit drafts. Ask an admin to change a scheduled or published post.",
+          );
+        if (input.slug && input.slug !== found.slug && found.publishedAt)
+          throw refused(
+            "A published post keeps its address, so links to it keep working.",
+          );
+        const { baseUpdatedAt: _base, authorIds, topicIds, ...fields } = input;
+        const at = now();
+        try {
+          await tx
+            .update(posts)
+            .set({
+              ...fields,
+              updatedAt: at,
+              updatedBy: actorId,
+              // A person's edit makes it theirs; an agent's keeps the flag.
+              ...(agent ? {} : { agentDraftedAt: null }),
+            })
+            .where(eq(posts.id, id));
+        } catch (error) {
+          if (slugTaken(error))
+            throw new HTTPException(409, {
+              message: "Another post uses that address",
+              cause: { code: "CONFLICT" },
+            });
+          throw error;
+        }
+        await setLinks(tx, id, { authorIds, topicIds });
+        return adminPost(await row(id, tx), tx);
+      });
+    },
+
+    /** Deletes a draft, or a post that never went by email. */
+    async remove(id: string) {
+      const found = await row(id);
+      const [send] = await db
+        .select({ id: sends.id })
+        .from(sends)
+        .where(and(eq(sends.postId, id), eq(sends.kind, "broadcast")))
+        .limit(1);
+      if (send)
+        throw refused(
+          "This post was emailed, so it stays for its results. Archive it to take it off the site.",
+        );
+      await db.delete(posts).where(eq(posts.id, id));
+      return { id: found.id, title: found.title };
+    },
+
+    /**
+     * Publishes now, or schedules it for `at` (in the future, or refused).
+     * A post that goes by email is refused while sending is (the records,
+     * the provider, the postal address), with what to fix.
+     */
+    async publish(actorId: string, id: string, at?: string) {
+      return db.transaction(async (tx) => {
+        const [found] = await tx
+          .select()
+          .from(posts)
+          .where(eq(posts.id, id))
+          .for("update");
+        if (!found) throw notFound();
+        const issue = postIssues({
+          title: found.title,
+          body: found.body,
+          paidBody: found.paidBody,
+          access: accessOf(found),
+        });
+        if (issue) throw refused(issue);
+        const emails =
+          !found.publishedAt && sendsEmail(found.delivery as PostDelivery);
+        if (emails) {
+          const blocked = await sendBlock();
+          if (blocked) throw refused(blocked, "SENDING_BLOCKED");
+        }
+        if (at) {
+          // A schedule never sends now: a time that has passed (or a clock
+          // that's behind) asks for a new one.
+          if (new Date(at).getTime() <= now().getTime() + scheduleLeadMs / 2)
+            throw refused("Pick a time at least a minute from now.");
+          if (found.publishedAt)
+            throw refused("This post is already published.");
+          await tx
+            .update(posts)
+            .set({
+              status: "scheduled",
+              scheduledAt: new Date(at),
+              scheduleRequestedAt: null,
+              updatedAt: now(),
+              updatedBy: actorId,
+            })
+            .where(eq(posts.id, id));
+          return { post: await adminPost(await row(id, tx), tx), send: null };
+        }
+        const send = await publishNow(tx, found, actorId, { blocked: null });
+        return { post: await adminPost(await row(id, tx), tx), send };
+      });
+    },
+
+    /** Back to a draft: a scheduled post, or an agent's schedule request. */
+    async unschedule(actorId: string, id: string) {
+      const found = await row(id);
+      if (found.status !== "scheduled" && !found.scheduleRequestedAt)
+        throw refused("This post isn't scheduled.");
+      await db
+        .update(posts)
+        .set({
+          status: found.status === "scheduled" ? "draft" : found.status,
+          scheduledAt: null,
+          scheduleRequestedAt: null,
+          updatedAt: now(),
+          updatedBy: actorId,
+        })
+        .where(eq(posts.id, id));
+      return adminPost(await row(id));
+    },
+
+    /** Off the site and the archive; its results stay. */
+    async archive(actorId: string, id: string) {
+      const found = await row(id);
+      if (found.status === "archived") return adminPost(found);
+      if (found.status === "scheduled") throw refused("Unschedule it first.");
+      await db
+        .update(posts)
+        .set({ status: "archived", updatedAt: now(), updatedBy: actorId })
+        .where(eq(posts.id, id));
+      return adminPost(await row(id));
+    },
+
+    /** An agent asks for a time; nothing is scheduled until an admin confirms. */
+    async requestSchedule(actorId: string, id: string, at: string) {
+      const found = await row(id);
+      if (found.status !== "draft")
+        throw refused("Only a draft can be put forward for scheduling.");
+      const when = new Date(at);
+      if (when.getTime() <= now().getTime())
+        throw refused("Pick a time in the future.");
+      await db
+        .update(posts)
+        .set({
+          scheduleRequestedAt: when,
+          updatedAt: now(),
+          updatedBy: actorId,
+        })
+        .where(eq(posts.id, id));
+      return adminPost(await row(id));
+    },
+
+    /** Scheduled posts that are due, claimed so one replica publishes each. */
+    async publishDue(
+      onSend: (send: SendRow, post: PostRow) => Promise<unknown>,
+    ) {
+      let published = 0;
+      for (;;) {
+        const done = await db.transaction(async (tx) => {
+          const [due] = await tx
+            .select()
+            .from(posts)
+            .where(
+              and(eq(posts.status, "scheduled"), lte(posts.scheduledAt, now())),
+            )
+            .orderBy(asc(posts.scheduledAt))
+            .limit(1)
+            .for("update", { skipLocked: true });
+          if (!due) return null;
+          const blocked =
+            !due.publishedAt && sendsEmail(due.delivery as PostDelivery)
+              ? await sendBlock()
+              : null;
+          const send = await publishNow(tx, due, null, { blocked });
+          return { due, send };
+        });
+        if (!done) break;
+        published += 1;
+        if (done.send) await onSend(done.send, done.due);
+      }
+      return published;
+    },
+
+    /* Who gets it ------------------------------------------------------ */
+
+    /** The exact recipients a post's send would have now. */
+    async audience(id: string, segment?: Segment): Promise<AudienceCount> {
+      const found = await row(id);
+      const { recipients, excluded } = await recipientsOf(
+        db,
+        segment ?? segmentOf(found.segment),
+        hasPaidPart(found) ? (accessOf(found)?.rule ?? null) : null,
+      );
+      const paid = recipients.filter((recipient) => recipient.paid).length;
+      return {
+        total: recipients.length,
+        paid,
+        free: recipients.length - paid,
+        excluded,
+      };
+    },
+
+    /* What readers see ------------------------------------------------- */
+
+    /** Published posts on the web, newest first, for the archive. */
+    async archiveOf(query: ArchiveQuery): Promise<Archive> {
+      const live = and(
+        eq(posts.status, "published"),
+        ne(posts.delivery, "email"),
+      );
+      let topicId: string | null = null;
+      if (query.topic) {
+        const [topic] = await db
+          .select({ id: topics.id })
+          .from(topics)
+          .where(eq(topics.slug, query.topic));
+        if (!topic)
+          return { posts: [], topics: await topicCounts(), matching: 0 };
+        topicId = topic.id;
+      }
+      const where = and(
+        live,
+        query.q
+          ? or(
+              ilike(posts.title, contains(query.q)),
+              ilike(posts.subtitle, contains(query.q)),
+            )
+          : undefined,
+        topicId
+          ? inArray(
+              posts.id,
+              db
+                .select({ id: postTopics.postId })
+                .from(postTopics)
+                .where(eq(postTopics.topicId, topicId)),
+            )
+          : undefined,
+      );
+      const [rows, [matching], counts] = await Promise.all([
+        db
+          .select()
+          .from(posts)
+          .where(where)
+          .orderBy(desc(posts.publishedAt))
+          .limit(newsletterLimits.archivePage)
+          .offset(query.offset),
+        db.select({ value: count() }).from(posts).where(where),
+        topicCounts(),
+      ]);
+      return {
+        posts: await cards(rows),
+        topics: counts,
+        matching: matching?.value ?? 0,
+      };
+
+      async function topicCounts() {
+        const found = await db
+          .select({
+            slug: topics.slug,
+            name: topics.name,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(postTopics)
+          .innerJoin(topics, eq(topics.id, postTopics.topicId))
+          .innerJoin(posts, eq(posts.id, postTopics.postId))
+          .where(live)
+          .groupBy(topics.slug, topics.name)
+          .orderBy(desc(sql`count(*)`), asc(topics.name));
+        return found;
+      }
+    },
+
+    /**
+     * What a post's address shows: the post, with the part below its break
+     * only for a reader who passes the lock (`lock` asks for them). A draft,
+     * scheduled, archived or email-only post is a 404 unless an admin is
+     * looking (`preview`).
+     */
+    async page(
+      slug: string,
+      {
+        admin,
+        lock,
+      }: {
+        admin: boolean;
+        lock: (access: PostAccess) => Promise<LockCheck>;
+      },
+    ): Promise<{
+      slug: string;
+      newsletter: SiteNewsletter;
+      preview: boolean;
+      paywalled: boolean;
+      signedIn?: boolean;
+      paywalls?: SitePaywall[];
+    }> {
+      const [found] = await db.select().from(posts).where(eq(posts.slug, slug));
+      const visible =
+        found?.status === "published" &&
+        showsOnWeb(found.delivery as PostDelivery);
+      if (!found || (!visible && !admin)) throw notFound();
+      const [card] = await cards([found]);
+      const access = hasPaidPart(found) ? accessOf(found) : null;
+      const check = access ? await lock(access) : null;
+      const open = !check || check.open;
+      const post: PublicPost = {
+        ...(card as PostCard),
+        body: found.body,
+        paidBody: access ? (open ? found.paidBody : null) : null,
+        sealed:
+          access && !open
+            ? { rule: access.rule, paywall: check?.paywall?.id ?? "" }
+            : null,
+        updatedAt: found.updatedAt.toISOString(),
+        seoTitle: found.seoTitle,
+        seoDescription: found.seoDescription,
+      };
+      return {
+        slug: newsletterPageSlugs.post,
+        newsletter: { kind: "post", post, preview: !visible },
+        preview: !visible,
+        paywalled: !!access,
+        ...(check ? { signedIn: check.signedIn } : {}),
+        ...(check?.paywall ? { paywalls: [check.paywall] } : {}),
+      };
+    },
+
+    /** Whether a post's address is one visitors can't see yet (an admin's preview). */
+    async hidden(slug: string) {
+      const [found] = await db
+        .select({ status: posts.status, delivery: posts.delivery })
+        .from(posts)
+        .where(eq(posts.slug, slug));
+      return (
+        !!found &&
+        !(
+          found.status === "published" &&
+          showsOnWeb(found.delivery as PostDelivery)
+        )
+      );
+    },
+
+    /** Whether the post at this slug has a part only some readers get. */
+    async sealedAt(slug: string) {
+      const [found] = await db
+        .select({ access: posts.access, paidBody: posts.paidBody })
+        .from(posts)
+        .where(and(eq(posts.slug, slug), eq(posts.status, "published")));
+      return !!found && hasPaidPart(found);
+    },
+
+    /** Published web posts with their words (never a paid part), for feeds and search. */
+    async catalogue(limit?: number) {
+      const query = db
+        .select()
+        .from(posts)
+        .where(and(eq(posts.status, "published"), ne(posts.delivery, "email")))
+        .orderBy(desc(posts.publishedAt));
+      const rows = limit ? await query.limit(limit) : await query;
+      const [byAuthor, byTopic] = await Promise.all([
+        authorsOf(
+          db,
+          rows.map((post) => post.id),
+        ),
+        topicsOf(
+          db,
+          rows.map((post) => post.id),
+        ),
+      ]);
+      return rows.map((post) => ({
+        row: post,
+        authors: byAuthor.get(post.id) ?? [],
+        topics: byTopic.get(post.id) ?? [],
+      }));
+    },
+
+    /** The newsletter's system pages that are published. */
+    async livePages() {
+      const rows = await db
+        .select({ slug: pages.slug })
+        .from(pages)
+        .where(
+          and(
+            inArray(pages.slug, newsletterPageSlugList),
+            isNotNull(pages.publishedAt),
+          ),
+        );
+      return new Set(rows.map((page) => page.slug));
+    },
+
+    /* Preferences (no sign-in: the email's link proves the address) ---- */
+
+    async preferences(
+      subscriberId: string,
+    ): Promise<NewsletterPreferences | null> {
+      const [found] = await db
+        .select()
+        .from(subscribers)
+        .where(eq(subscribers.id, subscriberId));
+      if (!found) return null;
+      const available = await db
+        .select({ id: topics.id, slug: topics.slug, name: topics.name })
+        .from(topics)
+        .orderBy(asc(topics.name));
+      const known = new Set(available.map((topic) => topic.id));
+      return {
+        email: found.email,
+        status: found.status as NewsletterPreferences["status"],
+        topics: found.topicIds
+          ? found.topicIds.filter((id) => known.has(id))
+          : null,
+        available,
+      };
+    },
+
+    async savePreferences(subscriberId: string, chosen: string[] | null) {
+      let topicIds: string[] | null = null;
+      if (chosen?.length) {
+        const known = await db
+          .select({ id: topics.id })
+          .from(topics)
+          .where(inArray(topics.id, chosen));
+        topicIds = known.map((topic) => topic.id);
+      }
+      await db
+        .update(subscribers)
+        .set({ topicIds, updatedAt: now() })
+        .where(eq(subscribers.id, subscriberId));
+    },
+
+    /** Drafts an agent wrote that no person has touched, newest first. */
+    async agentDrafts() {
+      return db
+        .select({ id: posts.id, title: posts.title })
+        .from(posts)
+        .where(
+          and(
+            eq(posts.status, "draft"),
+            sql`${posts.agentDraftedAt} is not null`,
+          ),
+        )
+        .orderBy(desc(posts.updatedAt));
+    },
+  };
+
+  /** Archive cards, with authors, topics and reading time. */
+  async function cards(rows: PostRow[]): Promise<PostCard[]> {
+    const ids = rows.map((post) => post.id);
+    const [byAuthor, byTopic] = await Promise.all([
+      authorsOf(db, ids),
+      topicsOf(db, ids),
+    ]);
+    return rows.map((post) => ({
+      slug: post.slug,
+      title: post.title,
+      subtitle: post.subtitle,
+      cover: coverOf(post),
+      authors: (byAuthor.get(post.id) ?? []).map(
+        ({ id: _id, ...author }) => author,
+      ),
+      topics: (byTopic.get(post.id) ?? []).map(
+        ({ id: _id, ...topic }) => topic,
+      ),
+      publishedAt: (post.publishedAt ?? post.updatedAt).toISOString(),
+      paid: hasPaidPart(post),
+      readingMinutes: readingMinutes(
+        post.subtitle,
+        `${post.body}\n\n${hasPaidPart(post) ? post.paidBody : ""}`,
+      ),
+    }));
+  }
+}
+export type NewsletterPosts = ReturnType<typeof createNewsletterPosts>;
+
+/** Why a send past the test list is refused now, or null when it may go. */
+export function blockReason({
+  problem,
+  kind,
+  settings,
+  dns,
+}: {
+  problem: string | null;
+  kind: string | null;
+  settings: NewsletterSettings;
+  dns: DnsCheck | null;
+}) {
+  if (problem) return problem;
+  if (!settings.domain)
+    return "Choose a sending domain, like news.example.com, in Sending settings.";
+  if (!settings.postalAddress.trim())
+    return "Add your postal address in Sending settings: every newsletter must carry one.";
+  // The development log delivers nothing, so it needs no records.
+  if (kind === "log") return null;
+  if (dns && dns.domain !== settings.domain)
+    return "The sending domain changed: check its records again.";
+  return dnsBlock(dns);
+}

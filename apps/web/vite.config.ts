@@ -28,6 +28,11 @@ export default defineConfig(({ mode }) => {
         "/changelog/rss.xml": {
           target: env.API_URL || "http://localhost:4301",
         },
+        // The newsletter's feed, and its tracked links and open pixel.
+        "/newsletter/rss.xml": {
+          target: env.API_URL || "http://localhost:4301",
+        },
+        "/l/": { target: env.API_URL || "http://localhost:4301" },
       },
     },
     preview: { host: "127.0.0.1", port: 4300, strictPort: true },

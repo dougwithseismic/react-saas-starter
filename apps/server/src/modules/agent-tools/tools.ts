@@ -84,6 +84,7 @@ import type { Forms } from "../forms/service.js";
 import type { Glossary } from "../glossary/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Media } from "../media/service.js";
+import type { Newsletter } from "../newsletter/index.js";
 import type { Overlays } from "../overlays/service.js";
 import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
@@ -94,6 +95,7 @@ import type { SiteStatusService } from "../site-status/service.js";
 import { courseTools } from "./course-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { refusedLinks } from "./links.js";
+import { newsletterTools } from "./newsletter-tools.js";
 import { overlayTools } from "./overlay-tools.js";
 import { paywallTools } from "./paywall-tools.js";
 import {
@@ -145,6 +147,9 @@ export type AgentToolServices = {
   glossary?: Glossary;
   // Courses (PRD 99): read a course, start one, add a lesson.
   courses?: Courses;
+  // The newsletter (PRD 100): agents draft posts, ask for a send an admin
+  // confirms, and read results and sending health.
+  newsletter?: Pick<Newsletter, "posts" | "sending">;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1628,5 +1633,6 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...glossaryTools({ glossary: services.glossary, answers, checkLinks }),
     // Courses (PRD 99).
     ...courseTools({ courses: services.courses }),
+    ...newsletterTools({ newsletter: services.newsletter, checkLinks }),
   ];
 }

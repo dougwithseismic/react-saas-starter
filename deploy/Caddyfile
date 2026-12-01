@@ -77,7 +77,7 @@
 		import api
 	}
 
-	@backend path /api /api/* /r/* /media/* /docs/api /openapi.json /health /health/* /answers/rss.xml /changelog/rss.xml
+	@backend path /api /api/* /r/* /media/* /docs/api /openapi.json /health /health/* /answers/rss.xml /changelog/rss.xml /newsletter/rss.xml /l/*
 	handle @backend {
 		import api
 	}

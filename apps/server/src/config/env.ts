@@ -110,6 +110,61 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.enum(["true", "false"]).default("false"),
   ),
+  // The newsletter's sending provider (PRD 100): `resend` or `ses`. Unset,
+  // it's `log` outside production (emails are written to the server log,
+  // nothing is delivered) and off in production. Sending also waits for the
+  // sending domain's SPF, DKIM and DMARC records (Admin → Newsletter).
+  NEWSLETTER_PROVIDER: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["resend", "ses", "log"]).optional(),
+  ),
+  RESEND_API_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().startsWith("re_", "Use a Resend API key (re_...)").optional(),
+  ),
+  // The signing secret of the Resend webhook pointed at
+  // /api/newsletter/webhooks/resend, for bounces and complaints.
+  RESEND_WEBHOOK_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .startsWith("whsec_", "Use the webhook signing secret (whsec_...)")
+      .optional(),
+  ),
+  // Amazon SES (SESv2), when NEWSLETTER_PROVIDER is ses. Bounces and
+  // complaints come from the configuration set's SNS topic, subscribed to
+  // /api/newsletter/webhooks/ses.
+  AWS_SES_REGION: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, "Use an AWS region like eu-west-1")
+      .optional(),
+  ),
+  AWS_SES_ACCESS_KEY_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(16).optional(),
+  ),
+  AWS_SES_SECRET_ACCESS_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(16).optional(),
+  ),
+  AWS_SES_CONFIGURATION_SET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).max(64).optional(),
+  ),
+  // The SNS topic the configuration set publishes bounces and complaints
+  // to. Only this topic's messages (and subscription) are accepted.
+  AWS_SES_SNS_TOPIC_ARN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(
+        /^arn:aws[a-z-]*:sns:[a-z0-9-]+:\d{12}:[\w-]{1,256}$/,
+        "Use the topic's ARN",
+      )
+      .optional(),
+  ),
   // The product's name, shown in authenticator apps (2FA) and passkey prompts.
   APP_NAME: z.preprocess(
     (value) => (value === "" ? undefined : value),

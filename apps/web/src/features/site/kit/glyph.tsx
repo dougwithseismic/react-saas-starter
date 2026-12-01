@@ -27,6 +27,7 @@ import {
   Mail,
   MessageSquare,
   MousePointerClick,
+  Newspaper,
   PenTool,
   Rocket,
   Scale,
@@ -115,6 +116,8 @@ export const featureIcons = {
   hourglass: Hourglass,
   // The glossary (PRD 96)
   glossary: BookA,
+  // The newsletter (PRD 100)
+  newsletter: Newspaper,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

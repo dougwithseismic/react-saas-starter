@@ -48,7 +48,18 @@ function usePostOnce<T>(
   return mutation;
 }
 
-function Shell({ children }: { children: ReactNode }) {
+/**
+ * The email links' pages (here and the newsletter's preferences): one card
+ * on white under a way back to the site. `live` announces what the card
+ * says as it changes; a page with a form turns it off.
+ */
+export function Shell({
+  children,
+  live = true,
+}: {
+  children: ReactNode;
+  live?: boolean;
+}) {
   return (
     <div
       className="site @container/page flex min-h-dvh flex-col"
@@ -75,7 +86,7 @@ function Shell({ children }: { children: ReactNode }) {
         <div
           className="aud-in flex w-full max-w-[560px] flex-col items-start gap-5 rounded-(--radius) p-10 @max-[768px]/page:p-6 @max-[480px]/page:p-4"
           style={{ background: "var(--card)" }}
-          aria-live="polite"
+          aria-live={live ? "polite" : undefined}
         >
           {children}
         </div>
@@ -85,7 +96,7 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 /** A pastel icon tile (the reference's 40px, 4px corners). */
-function Mark({ icon, fill }: { icon: ReactNode; fill: string }) {
+export function Mark({ icon, fill }: { icon: ReactNode; fill: string }) {
   return (
     <span
       aria-hidden="true"
@@ -101,7 +112,7 @@ const Done = () => (
   <Mark icon={<Check size={18} strokeWidth={2.5} />} fill="var(--leaf)" />
 );
 
-function Title({ children }: { children: ReactNode }) {
+export function Title({ children }: { children: ReactNode }) {
   return (
     <h1 className="t-h4" style={{ color: "var(--neutral)" }}>
       {children}
@@ -109,7 +120,7 @@ function Title({ children }: { children: ReactNode }) {
   );
 }
 
-function Text({ children }: { children: ReactNode }) {
+export function Text({ children }: { children: ReactNode }) {
   return (
     <p className="t-body" style={{ color: "var(--dark-text)" }}>
       {children}
@@ -117,7 +128,7 @@ function Text({ children }: { children: ReactNode }) {
   );
 }
 
-function Address({ children }: { children: ReactNode }) {
+export function Address({ children }: { children: ReactNode }) {
   return (
     <strong
       className="aud-address font-medium"
@@ -128,7 +139,7 @@ function Address({ children }: { children: ReactNode }) {
   );
 }
 
-function Working({ children }: { children: ReactNode }) {
+export function Working({ children }: { children: ReactNode }) {
   return (
     <div
       className="flex items-center gap-3"

@@ -13,6 +13,7 @@ export * from "./experiments.js";
 export * from "./forms.js";
 export * from "./glossary.js";
 export * from "./media.js";
+export * from "./newsletter.js";
 export * from "./organizations.js";
 export * from "./page-comments.js";
 export * from "./page-rules.js";

@@ -49,6 +49,7 @@ import {
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
 import { GlossaryTerms } from "../glossary/links";
+import { breakOpened, newsletterBreakLock } from "../newsletter/blocks/data";
 import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
 import { useSiteCode } from "./code";
 import { ConsentBanner } from "./consent/banner";
@@ -251,16 +252,22 @@ export default function SiteView(): ReactNode {
       ),
     [shownContent, inPlace],
   );
+  // A newsletter post's paywall break (PRD 100) is one of the locks too.
+  const breakLock = useMemo(
+    () => newsletterBreakLock(data?.newsletter),
+    [data],
+  );
   const sealed = useMemo(
     () =>
       data && !data.locked
         ? [
             ...sealedLocks(data.header?.content),
             ...sealedLocks(shownContent),
+            ...(breakLock ? [breakLock] : []),
             ...sealedLocks(data.footer?.content),
           ]
         : [],
-    [data, shownContent],
+    [data, shownContent, breakLock],
   );
   const variantPaywalls = pageVariant?.paywalls;
   const audiencePaywalls = audience?.paywalls;
@@ -335,6 +342,7 @@ export default function SiteView(): ReactNode {
                     siteStatus: data.siteStatus,
                     store: data.store,
                     course: data.course,
+                    newsletter: data.newsletter,
                   }}
                 >
                   <main id="main-content">
@@ -414,7 +422,12 @@ export default function SiteView(): ReactNode {
             paywall={
               (sealed.find((lock) => lock.page) ?? sealed[0])?.paywall ?? null
             }
-            check={() => pageOpened(pathname, sealed)}
+            check={() =>
+              // The page's access check doesn't know a post's break.
+              breakLock
+                ? breakOpened(breakLock.rule)
+                : pageOpened(pathname, sealed)
+            }
             // What the page shows, as it is for them now: the page, and
             // the variant or audience content it shows instead.
             reopen={() =>

@@ -217,3 +217,64 @@ of the site is measured.
 ## Implementation Notes
 
 (Filled in as each part ships.)
+
+### Part A (2026-12-01)
+
+- **Resend's terms.** Checked before building: its Acceptable Use Policy allows newsletters
+  through the normal sending API to recipients who opted in, with a postal address, why the
+  reader gets it and a frictionless opt-out. It wants complaints under 0.08% and bounces under
+  4%. Resend stayed the default; SES sits behind the same adapter (`transport.ts`), SESv2
+  signed with SigV4 by `aws4fetch`. With no provider set, emails go to the server log outside
+  production and nothing sends in production.
+- **Where it lives.** `apps/server/src/modules/newsletter/` (posts, sending, recipients, DNS,
+  webhooks, RSS, sources, routes), contracts in `newsletter.ts`, `newsletter-email.ts` and
+  `newsletter-site.ts`, tables in `packages/db/src/schema/newsletter.ts` plus
+  `subscribers.topic_ids`. Handbook: `docs/handbook/41-newsletter.md`.
+- **Post body and paid part** are two Markdown fields, `body` and `paidBody`, rather than a
+  marker inside one field: the paid part can never be sent by a parser that misses a marker,
+  and the break is wherever one ends. A paid part without a lock is dropped, never shown.
+- **Sealing** reuses PRD 94: the page API's newsletter hook asks `paywalls.lockCheck`, marks the
+  response `paywalled`, and the renderer's `personal`/`Vary: Cookie` path keeps a member's HTML
+  from anyone else. Search, the feed, the sitemap and llms files read the free part only.
+- **Exactly once.** Publishing writes the send and every delivery in one transaction, with the
+  post frozen into the send. The tick claims deliveries with `FOR UPDATE SKIP LOCKED`, so a second
+  server never takes the same ones. A Resend batch carries an idempotency key (its batch id), so
+  a retried call sends nothing new; SES has none, so a batch interrupted mid-call isn't resent.
+- **The block** needs a provider, a domain, a postal address, SPF, DKIM and DMARC passing at the
+  last check, and no complaint pause. DMARC is found on the subdomain or the organisational
+  domain (public-suffix aware for `co.uk` and the like). The return path and click tracking are
+  checked but don't block.
+- **One-click unsubscribe** uses the audience's existing endpoint, now in `List-Unsubscribe` and
+  `List-Unsubscribe-Post`; the audience tells the newsletter (`onUnsubscribed`) so a send in
+  progress skips the address. Preferences are `/email/preferences?token=`, the same token.
+- **Segments**: all, free, paid (by the post's lock) and topics. Audience properties wait for
+  PRD 95B's answers.
+- **Honest numbers.** Clicks and opens within 10 seconds of sending, from scanner user agents,
+  or (opens) from Apple's 17.0.0.0/8 proxy are machine. Results show machine opens apart and
+  leave machine clicks out.
+- **Agents.** `schedule_post` stores a schedule request; nothing is scheduled until an admin
+  confirms it in the editor. Agents edit drafts only.
+- **Found in review.** A soft bounce's retry was never claimed once the send was marked sent;
+  the claim now takes due retries of sent sends too. A stale Resend batch sent again keeps the
+  same recipients under its idempotency key, so Resend doesn't refuse it as a changed payload.
+  A partial save reset unsent fields to their defaults (`.partial()` keeps defaults); the
+  update schema takes them off. The editor's preview used the site settings' name while
+  emails go out under `APP_NAME`; the sending overview now says which name is used.
+- **Shown on the site (PRD 104).** The catalogue's Newsletter entry (group grow, icon
+  `newsletter`), its page `/features/newsletter`, the public guide
+  `docs/public/56-the-newsletter.md` and the `newsletter` clip's recipe. The site template is
+  at point 31: `features/newsletter`, `newsletter/archive` and `newsletter/post`.
+- **A signup any page can hold** (for PRD 106's marketing pages): the `NewsletterSignup` block,
+  server-rendered like the others, sends to the audience's subscribe endpoint tagged
+  `newsletter` with the newsletter's consent line. On the read-only demo login the server refuses
+  the write (`readOnlyAccounts`), as it does for `EmailSignup` and `Form`, and the form shows why.
+- **Migration** `0073_newsletter` on this branch (after 77B's `0072_site-styles`).
+- **Deferred.** Moving the audience's existing marketing emails (confirmation stays
+  transactional) onto the newsletter's sender; revenue per post (part B, with Analytics'
+  attribution; clicks are already tagged with `utm_source=newsletter` and the post's slug);
+  segments on audience properties (95B); a paid member who is staff isn't counted in the paid
+  segment unless their own plan passes.
+- **Needs you.** `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` (or the `AWS_SES_*` set with
+  `NEWSLETTER_PROVIDER=ses`), the sending domain's DNS records as Admin → Newsletter → Sending
+  lists them, the Resend webhook at `/api/newsletter/webhooks/resend`, the postal address,
+  and recording the `newsletter` clip after deploy.

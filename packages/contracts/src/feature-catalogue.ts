@@ -375,6 +375,24 @@ export const featureCatalogue: CatalogueFeature[] = [
     icon: "mail",
   },
   {
+    key: "newsletter",
+    name: "Newsletter",
+    pitch:
+      "Write posts once: they're published to your site and emailed to subscribers from your own domain.",
+    group: "grow",
+    docs: "the-newsletter",
+    clip: "newsletter",
+    page: "/features/newsletter",
+    pages: ["features/newsletter"],
+    points: [
+      "An archive, post pages and an RSS feed that search engines can read.",
+      "Paid posts: free readers see the start, members read the rest.",
+      "One-click unsubscribe, and sending held until your domain's DNS checks pass.",
+      "Opens and clicks counted honestly, with machine opens shown apart.",
+    ],
+    icon: "newsletter",
+  },
+  {
     key: "seo",
     name: "Search engines and assistants",
     pitch:

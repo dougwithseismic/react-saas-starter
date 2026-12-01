@@ -93,7 +93,8 @@ const aboveWords = (visible: number) =>
       ? "The first section shows above the paywall."
       : `The first ${visible} sections show above the paywall.`;
 
-function RuleFields({
+/** Which plans, or which feature, for a rule that names them. */
+export function RuleFields({
   rule,
   onChange,
 }: {

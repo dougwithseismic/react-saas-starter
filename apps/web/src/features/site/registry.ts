@@ -14,6 +14,7 @@ import {
 import { AnswerCards } from "../answers/block";
 import { courseBlocks } from "../courses/blocks";
 import { GlossaryBlock, glossaryBlockDefaults } from "../glossary/block";
+import { newsletterBlocks } from "../newsletter/blocks";
 import { storeBlocks } from "../store/blocks";
 import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
@@ -75,6 +76,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   Glossary: GlossaryBlock as UserComponent<never>,
   // Courses (PRD 99, part A)
   ...courseBlocks,
+  // The newsletter's post and archive (PRD 100, part A)
+  ...newsletterBlocks,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
@@ -129,6 +132,13 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
       columns: 3,
       showCounts: true,
       showImages: true,
+    };
+  // The newsletter's signup (PRD 100) isn't on a template page.
+  if (name === "NewsletterSignup")
+    return {
+      heading: "Get the newsletter",
+      text: "One email when a new issue is out. Unsubscribe in one click, any time.",
+      archiveLink: true,
     };
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);

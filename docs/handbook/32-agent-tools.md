@@ -281,6 +281,21 @@ it back after. A deploy goes through while it's in maintenance: Caddy answers th
 health check itself (`healthcheck.railway.app` and `/healthz`, see [Deployment](deployment)), so
 the 503 every page gives never fails it. Viewers can read the status but never switch it.
 
+The newsletter tools (PRD 100, `newsletter-tools.ts`, admins only) let an agent write issues but
+never send one. `draft_post` writes a new draft (title, Markdown body, an optional `paidBody`
+below the paywall break with its `access` lock, topics, delivery, subject, preview line, SEO and
+segment); `update_post` edits a draft with the `updatedAt` it last saw (a stale one is a 409
+`CONFLICT`, and a scheduled, published or archived post is refused). Both run the same link
+guard as answers: a link must be a published page on this site or a URL in `sources`. A post an
+agent drafted is marked "Drafted by an agent" in Admin → Newsletter until a person edits it.
+`schedule_post` (`{ postId, at }`) only puts a time forward: the post stays a draft with a
+schedule request, audited as `newsletter.schedule_requested`, and an admin confirms it in the
+editor after the pre-send check and a test. `post_results` reads a send's results (opens counted
+with Apple Mail privacy opens and machine opens apart; its note says to compare posts by clicks),
+and `newsletter_health` reads the sender: provider, the domain's records and what to add, why
+sending is blocked, the warm-up's cap, the 30-day complaint rate and suppressions by reason. See
+[Newsletter](newsletter).
+
 ## How it works
 
 **The registry.** Tools are defined in code with `defineTool` (`registry.ts`): a snake_case

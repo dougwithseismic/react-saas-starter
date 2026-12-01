@@ -147,6 +147,11 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_course",
     "create_course",
     "add_lesson",
+    "draft_post",
+    "update_post",
+    "schedule_post",
+    "post_results",
+    "newsletter_health",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -162,17 +167,20 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_article",
     "draft_form",
     "draft_glossary_term",
+    "draft_post",
     "import_page",
     "propose_page_edit",
     "propose_section_test",
     "save_answer_translation",
     "save_page_translation",
+    "schedule_post",
     "set_experiment_status",
     "set_media_alt",
     "set_page_access",
     "set_site_status",
     "show_variant_to_audience",
     "update_overlay_settings",
+    "update_post",
   ]);
   // No tool calls a model from the server.
   assert.equal(names.includes("write_variants"), false);

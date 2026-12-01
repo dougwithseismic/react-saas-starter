@@ -4,6 +4,10 @@ import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
+import {
+  isNewsletterPageSlug,
+  siteNewsletterSchema,
+} from "./newsletter-site.js";
 import { overlaySiteRulesSchema } from "./overlay-rules.js";
 import {
   isOverlaySlug,
@@ -593,8 +597,8 @@ export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
  * Whether a page has an address of its own: not the header, footer,
  * not-found page, an overlay (PRD 79, part C), the coming soon and
  * maintenance pages (PRD 92), one of the store's system pages (PRD 93),
- * which show at every product's or category's address, or the courses'
- * (PRD 99).
+ * which show at every product's or category's address, the courses'
+ * (PRD 99) or the newsletter's (PRD 100).
  */
 export function pageHasAddress(slug: string) {
   return (
@@ -603,7 +607,8 @@ export function pageHasAddress(slug: string) {
     !isOverlaySlug(slug) &&
     !isModePageSlug(slug) &&
     !isStorePageSlug(slug) &&
-    !isCoursePageSlug(slug)
+    !isCoursePageSlug(slug) &&
+    !isNewsletterPageSlug(slug)
   );
 }
 
@@ -899,6 +904,8 @@ export const sitePageSchema = z.object({
   // On a course's page, the course list, or a lesson (PRD 99): the course,
   // its outline and the lesson. Nobody's own progress: that's asked apart.
   course: siteCourseSchema.optional(),
+  // On a newsletter page (PRD 100): the archive, or the post it shows.
+  newsletter: siteNewsletterSchema.optional(),
   // Members-only content (PRD 94): the page or a block on it is locked,
   // whoever's looking (for its structured data). Left out when not.
   paywalled: z.boolean().optional(),

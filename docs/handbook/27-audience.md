@@ -21,6 +21,12 @@ The marketing site collects an audience without a third-party form tool:
 - **Gated downloads.** The `GatedDownload` block emails a link to a file. Ticking its optional
   opt-in box also signs the address up, and opening the link confirms it. A form's **Email a
   download** step (PRD 95, see [Forms](forms)) sends the same email to whoever filled it in.
+- **The newsletter.** Confirmed subscribers are the [Newsletter](newsletter)'s list (PRD 100).
+  Each broadcast carries the subscriber's one-click unsubscribe in its headers and footer, and a
+  "Manage what you get" link to `/email/preferences`, where they pick topics (stored as
+  `topic_ids`; none chosen means every topic) or unsubscribe, with no sign-in. An unsubscribe
+  from any link tells the newsletter (`audience.onUnsubscribed`), so the address is left out of
+  sends still going; a spam complaint unsubscribes the subscriber here.
 
 Admin → Audience (`/admin/audience`) has three tabs, Subscribers, Enquiries and Downloads, with
 counts and 30-day sparklines, status and source filters, a side panel for each row, and CSV

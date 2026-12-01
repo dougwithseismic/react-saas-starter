@@ -403,11 +403,25 @@ export function createAudience(
   // Told about each stored enquiry (outbound webhooks, PRD 67); must not
   // throw.
   const enquiryListeners: Array<(enquiry: EnquiryReceived) => unknown> = [];
+  // Told about each unsubscribe, from any link (the newsletter's results,
+  // PRD 100); must not throw.
+  const unsubscribeListeners: Array<
+    (left: { id: string; email: string; at: Date }) => unknown
+  > = [];
 
   return {
     onEnquiry(listener: (enquiry: EnquiryReceived) => unknown) {
       enquiryListeners.push(listener);
     },
+    onUnsubscribed(
+      listener: (left: { id: string; email: string; at: Date }) => unknown,
+    ) {
+      unsubscribeListeners.push(listener);
+    },
+    /** A subscriber's unsubscribe token, for links in a newsletter email. */
+    unsubscribeToken: (id: string) => tokenFor("unsubscribe", id),
+    /** The subscriber an unsubscribe link belongs to, or null. */
+    byUnsubscribeToken: (token: string) => byToken("unsubscribe", token),
     /**
      * Stores a pending subscriber and emails the confirmation link. A
      * confirmed address changes nothing. A pending one isn't emailed again
@@ -491,6 +505,10 @@ export function createAudience(
         // Only addresses that once confirmed are in Loops; an upsert would
         // add one that never did.
         if (row.confirmedAt) await sync(row.email, false);
+        for (const listener of unsubscribeListeners)
+          await Promise.resolve(
+            listener({ id: row.id, email: row.email, at }),
+          ).catch(() => undefined);
       }
       return { email: row.email, status: "unsubscribed" };
     },

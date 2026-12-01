@@ -83,6 +83,15 @@ const AdminStoreSettingsPage = lazy(
 const AdminStoreDiscountsPage = lazy(
   () => import("../features/store/admin/discounts"),
 );
+const AdminNewsletterPage = lazy(
+  () => import("../features/newsletter/admin/posts"),
+);
+const AdminNewsletterPostPage = lazy(
+  () => import("../features/newsletter/admin/editor"),
+);
+const AdminNewsletterSendingPage = lazy(
+  () => import("../features/newsletter/admin/sending"),
+);
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -248,6 +257,12 @@ import {
   adminGlossarySearch,
   glossarySearch,
 } from "../features/glossary/search";
+import {
+  newsletterPostSearch,
+  newsletterPostsSearch,
+  newsletterPreferencesSearch,
+  newsletterSendingSearch,
+} from "../features/newsletter/search";
 import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
 import { forgetShown } from "../features/site/paywall/shown";
@@ -1147,6 +1162,25 @@ const adminCourse = createRoute({
   component: AdminCoursePage,
   validateSearch: (search) => adminCourseSearch.parse(search),
 });
+// Newsletter (PRD 100, part A): posts, sending, and a post in the editor.
+const adminNewsletter = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "newsletter",
+  component: AdminNewsletterPage,
+  validateSearch: (search) => newsletterPostsSearch.parse(search),
+});
+const adminNewsletterSending = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "newsletter/sending",
+  component: AdminNewsletterSendingPage,
+  validateSearch: (search) => newsletterSendingSearch.parse(search),
+});
+const adminNewsletterPost = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "newsletter/$postId",
+  component: AdminNewsletterPostPage,
+  validateSearch: (search) => newsletterPostSearch.parse(search),
+});
 // The landing pages of the audience's email links: never indexed.
 const landing = (page: "ConfirmPage" | "UnsubscribePage" | "DownloadPage") =>
   lazyRouteComponent(() => import("../features/audience/landing"), page);
@@ -1218,6 +1252,19 @@ const checkoutCompleteRoute = createRoute({
   head: ({ match }) =>
     closedHead(match.pathname) ??
     cartHead("Thank you", "Your order.", match.pathname),
+});
+// The "Manage what you get" link in every newsletter email (PRD 100).
+const emailPreferences = createRoute({
+  getParentRoute: () => root,
+  path: "/email/preferences",
+  validateSearch: (search) => newsletterPreferencesSearch.parse(search),
+  head: emailHead(
+    "Manage what you get",
+    "Choose the newsletter topics you get, or stop them.",
+  ),
+  component: lazyRouteComponent(
+    () => import("../features/newsletter/preferences"),
+  ),
 });
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
@@ -1361,6 +1408,7 @@ const routeTree = root.addChildren([
   cartRoute,
   checkoutRoute,
   checkoutCompleteRoute,
+  emailPreferences,
   legacyOrganisations,
   legacyOrganisation,
   protectedRoute.addChildren([
@@ -1420,6 +1468,9 @@ const routeTree = root.addChildren([
     adminStoreProduct,
     adminCourses,
     adminCourse,
+    adminNewsletter,
+    adminNewsletterSending,
+    adminNewsletterPost,
   ]),
   pageEditor,
   formEditor,

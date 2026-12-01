@@ -15,6 +15,7 @@ import {
   inFolder,
   isCoursePageSlug,
   isModePageSlug,
+  isNewsletterPageSlug,
   isOverlaySlug,
   isStorePageSlug,
   lessonAddress,
@@ -804,6 +805,12 @@ export function createPages(
         throw new HTTPException(400, {
           message:
             "The Course and Courses pages can't be deleted. Edit them instead.",
+        });
+      // The newsletter's pages show every post and the archive (PRD 100).
+      if (found && isNewsletterPageSlug(found.slug))
+        throw new HTTPException(400, {
+          message:
+            "The newsletter's Post and Archive pages can't be deleted. Edit them instead.",
         });
       const [row] = await tx
         .delete(pages)

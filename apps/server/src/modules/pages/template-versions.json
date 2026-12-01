@@ -1,6 +1,6 @@
 {
-  "commits": 119,
-  "point": 30,
+  "commits": 122,
+  "point": 31,
   "earlier": [
     "about",
     "alternatives",
@@ -68,6 +68,7 @@
     "features/affiliates": 1,
     "features/authentication": 1,
     "features/billing": 1,
+    "features/newsletter": 31,
     "features/organisations": 1,
     "features/page-editor": 1,
     "guides": 1,
@@ -84,6 +85,8 @@
     "integrations/stripe": 13,
     "legal/privacy": 1,
     "legal/terms": 1,
+    "newsletter/archive": 31,
+    "newsletter/post": 31,
     "not-found": 1,
     "partners": 3,
     "pricing": 1,
@@ -157,6 +160,7 @@
     "courses/list": ["a6011ad61681cafb"],
     "customers/this-site": [
       "066c68afc5b3f973",
+      "17dfa3edfa873682",
       "2fb307c846d80b5f",
       "5883ec80dc03c690",
       "59bc25b2c57e1d28",
@@ -173,6 +177,7 @@
       "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
+      "8e0ba04b0011d5a9",
       "9d2c7e180bc1d667",
       "bbe4b6dae445cc28",
       "d27efbbe55e87086",
@@ -205,6 +210,7 @@
       "c6495e878cf4383b",
       "f5edbabdf439f131"
     ],
+    "features/newsletter": ["b0f2e227441540ae"],
     "features/organisations": [
       "138b3d341d80bc80",
       "1e0c46364d9a0efc",
@@ -260,6 +266,7 @@
     "home": [
       "02d626290cc09bf1",
       "0c9daab5aa098a9f",
+      "0ff86ca6fe1e4c1a",
       "121f778c42d440e1",
       "1be32edbb212554e",
       "2a4ca50e0004661c",
@@ -322,6 +329,8 @@
       "5e15212a1e8739b4",
       "f2095337285d52f4"
     ],
+    "newsletter/archive": ["4a636960bc55bee6"],
+    "newsletter/post": ["9a92f39d1b38f6c0"],
     "not-found": ["2b9c8f1a8836f938", "c99cecce6b72e6d9", "ce3730f08df76f14"],
     "partners": [
       "20b933f17d4b2145",
@@ -341,6 +350,7 @@
       "5d5525dfeec85c07",
       "67991399ac798dc3",
       "6f46f2e8781850eb",
+      "992117c8d358dcad",
       "d8f40c5a62338c7e"
     ],
     "site-footer": [
@@ -458,6 +468,7 @@
     },
     "customers/this-site": {
       "066c68afc5b3f973": 23,
+      "17dfa3edfa873682": 31,
       "2fb307c846d80b5f": 11,
       "5883ec80dc03c690": 20,
       "59bc25b2c57e1d28": 24,
@@ -474,6 +485,7 @@
       "18f71cbcfbb6dc5e": 28,
       "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
+      "8e0ba04b0011d5a9": 31,
       "9d2c7e180bc1d667": 27,
       "bbe4b6dae445cc28": 16,
       "d27efbbe55e87086": 23,
@@ -505,6 +517,9 @@
       "9820a57b3d379fce": 19,
       "c6495e878cf4383b": 2,
       "f5edbabdf439f131": 23
+    },
+    "features/newsletter": {
+      "b0f2e227441540ae": 31
     },
     "features/organisations": {
       "138b3d341d80bc80": 23,
@@ -561,6 +576,7 @@
     "home": {
       "02d626290cc09bf1": 28,
       "0c9daab5aa098a9f": 26,
+      "0ff86ca6fe1e4c1a": 31,
       "121f778c42d440e1": 7,
       "1be32edbb212554e": 10,
       "2a4ca50e0004661c": 2,
@@ -623,6 +639,12 @@
       "5e15212a1e8739b4": 19,
       "f2095337285d52f4": 1
     },
+    "newsletter/archive": {
+      "4a636960bc55bee6": 31
+    },
+    "newsletter/post": {
+      "9a92f39d1b38f6c0": 31
+    },
     "not-found": {
       "2b9c8f1a8836f938": 19,
       "c99cecce6b72e6d9": 1,
@@ -646,6 +668,7 @@
       "5d5525dfeec85c07": 5,
       "67991399ac798dc3": 15,
       "6f46f2e8781850eb": 28,
+      "992117c8d358dcad": 31,
       "d8f40c5a62338c7e": 19
     },
     "site-footer": {
