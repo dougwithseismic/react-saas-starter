@@ -11,16 +11,17 @@ import {
   NodeViewWrapper,
   type ReactNodeViewProps,
   ReactNodeViewRenderer,
+  useEditorState,
 } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { AlertTriangle, ImageIcon, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { menuHost } from "./commands";
 import type { RichTextImage, RichTextProviders } from "./index";
 
 /* Uploads in progress, outside the document so progress isn't an edit. */
 
-type Upload = { progress: number; cancel: () => void };
+type Upload = { progress: number; cancel: () => void; editor: Editor };
 const uploads = new Map<string, Upload>();
 const listeners = new Set<() => void>();
 const emit = () => {
@@ -35,6 +36,21 @@ function useUpload(id: string | null) {
     id ? (uploads.get(id)?.progress ?? null) : null,
   );
 }
+
+/** Whether an image is still uploading into this editor's text. */
+export function useUploading(editor: Editor | null) {
+  return useSyncExternalStore(subscribe, () => {
+    for (const upload of uploads.values())
+      if (upload.editor === editor) return true;
+    return false;
+  });
+}
+
+/**
+ * Marks the swap from an upload's placeholder to its image: the limit lets
+ * it through (the image was counted when it went in), so it's never lost.
+ */
+export const uploadMeta = "richTextUpload";
 
 const imageStorage = (editor: Editor) =>
   ((editor.storage as unknown as Record<string, { askAlt?: boolean }>).image ??
@@ -54,7 +70,8 @@ function findUpload(editor: Editor, id: string) {
 /**
  * Uploads image files into the text at `pos` (the selection when left out),
  * each shown at once from the file and swapped for its library address when
- * done. `onError` hears why one failed.
+ * done. `onError` hears why one failed. Only the finished image is an undo
+ * step: undo takes it out, and never leaves a placeholder that can't save.
  */
 export function uploadImages(
   editor: Editor,
@@ -69,16 +86,26 @@ export function uploadImages(
   for (const file of images) {
     const id = crypto.randomUUID();
     const preview = URL.createObjectURL(file);
-    const controller = new AbortController();
-    uploads.set(id, { progress: 0, cancel: () => controller.abort() });
     editor
       .chain()
+      .command(({ tr }) => {
+        tr.setMeta("addToHistory", false);
+        return true;
+      })
       .insertContentAt(at, {
         type: "image",
         attrs: { src: preview, alt: "", upload: id },
       })
       .run();
+    // At the limit nothing went in, and the field has said so.
+    if (!findUpload(editor, id)) {
+      URL.revokeObjectURL(preview);
+      break;
+    }
     at = editor.state.selection.to;
+    const controller = new AbortController();
+    uploads.set(id, { progress: 0, cancel: () => controller.abort(), editor });
+    emit();
     upload(file, {
       signal: controller.signal,
       onProgress: (fraction) => {
@@ -90,15 +117,29 @@ export function uploadImages(
       },
     })
       .then((image) => {
+        if (editor.isDestroyed) return;
         const found = findUpload(editor, id);
-        if (!found || editor.isDestroyed) return;
-        const { tr } = editor.state;
-        tr.setNodeMarkup(found.pos, undefined, {
-          ...found.attrs,
-          src: image.src,
-          alt: image.alt,
-          upload: null,
-        });
+        const type = editor.schema.nodes.image;
+        if (!found || !type) return;
+        // The placeholder goes without an undo step, and the image comes in
+        // with one, so undo and redo only ever see the finished image.
+        editor.view.dispatch(
+          editor.state.tr
+            .delete(found.pos, found.pos + 1)
+            .setMeta("addToHistory", false)
+            .setMeta(uploadMeta, true),
+        );
+        const tr = editor.state.tr
+          .insert(
+            found.pos,
+            type.create({
+              ...found.attrs,
+              src: image.src,
+              alt: image.alt,
+              upload: null,
+            }),
+          )
+          .setMeta(uploadMeta, true);
         // Ask for alt text: select the image so its menu opens on the field.
         if (!image.alt)
           tr.setSelection(NodeSelection.create(tr.doc, found.pos));
@@ -106,10 +147,12 @@ export function uploadImages(
         if (!image.alt) imageStorage(editor).askAlt = true;
       })
       .catch((error: unknown) => {
-        const found = findUpload(editor, id);
-        if (found && !editor.isDestroyed)
+        const found = editor.isDestroyed ? null : findUpload(editor, id);
+        if (found)
           editor.view.dispatch(
-            editor.state.tr.delete(found.pos, found.pos + 1),
+            editor.state.tr
+              .delete(found.pos, found.pos + 1)
+              .setMeta("addToHistory", false),
           );
         if (!controller.signal.aborted)
           onError(
@@ -189,6 +232,25 @@ export function withImageView<T extends TiptapNode>(image: T) {
   });
 }
 
+// Kept the same between renders: the menu re-applies its options whenever
+// one of these changes, and the menu re-renders on every keystroke.
+const imageMenuOptions = {
+  placement: "bottom",
+  offset: 8,
+  flip: true,
+  shift: { padding: 8 },
+} as const;
+const showImageMenu = ({
+  editor,
+  state,
+}: {
+  editor: Editor;
+  state: Editor["state"];
+}) =>
+  editor.isEditable &&
+  state.selection instanceof NodeSelection &&
+  state.selection.node.type.name === "image";
+
 /** The selected image's menu: alt text, replace, remove. */
 export function ImageMenu({
   editor,
@@ -198,45 +260,50 @@ export function ImageMenu({
   onReplace: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const selection = editor.state.selection;
-  const node =
-    selection instanceof NodeSelection && selection.node.type.name === "image"
-      ? selection.node
-      : null;
-  const alt = String(node?.attrs.alt ?? "");
-  const uploading = Boolean(node?.attrs.upload);
+  // Read on every change: the editor doesn't re-render its children.
+  const node = useEditorState({
+    editor,
+    selector: ({ editor: current }) => {
+      const { selection } = current.state;
+      return selection instanceof NodeSelection &&
+        selection.node.type.name === "image"
+        ? {
+            pos: selection.from,
+            alt: String(selection.node.attrs.alt ?? ""),
+            uploading: Boolean(selection.node.attrs.upload),
+          }
+        : null;
+    },
+  });
+  const alt = node?.alt ?? "";
+  const uploading = node?.uploading ?? false;
   useEffect(() => {
     if (node && imageStorage(editor).askAlt) {
       imageStorage(editor).askAlt = false;
       requestAnimationFrame(() => input.current?.focus());
     }
   });
+  const appendTo = useCallback(() => menuHost(editor), [editor]);
   const setAlt = (value: string) => {
     const { selection: current } = editor.state;
     if (!(current instanceof NodeSelection)) return;
+    const tr = editor.state.tr.setNodeMarkup(current.from, undefined, {
+      ...current.node.attrs,
+      alt: value,
+    });
+    // Changing an image replaces it, which would drop the selection and
+    // close this menu: the image stays selected.
     editor.view.dispatch(
-      editor.state.tr.setNodeMarkup(current.from, undefined, {
-        ...current.node.attrs,
-        alt: value,
-      }),
+      tr.setSelection(NodeSelection.create(tr.doc, current.from)),
     );
   };
   return (
     <BubbleMenu
       editor={editor}
-      appendTo={() => menuHost(editor)}
+      appendTo={appendTo}
       pluginKey="richTextImageMenu"
-      shouldShow={({ state }) =>
-        editor.isEditable &&
-        state.selection instanceof NodeSelection &&
-        state.selection.node.type.name === "image"
-      }
-      options={{
-        placement: "bottom",
-        offset: 8,
-        flip: true,
-        shift: { padding: 8 },
-      }}
+      shouldShow={showImageMenu}
+      options={imageMenuOptions}
       className="rich-text-floating z-40 flex w-[min(340px,calc(100vw-16px))] items-center gap-1 rounded-xl bg-(--fr-menu) p-1.5 shadow-(--fr-modal-shadow)"
       role="toolbar"
       aria-label="Image"

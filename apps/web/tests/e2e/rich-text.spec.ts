@@ -390,6 +390,84 @@ test("an image from the library stores its address and alt text", async ({
     .toBe(`Before.\n\n![${photo.alt}](${photo.url})`);
 });
 
+test("an image's menu shows its own alt text, and typing adds to it", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(
+    page,
+    `Intro.\n\n![Grey sofa](${photo.url})`,
+  );
+  await field.getByRole("img", { name: "Grey sofa" }).click();
+  const alt = page
+    .getByRole("toolbar", { name: "Image" })
+    .getByRole("textbox", { name: "Alt text" });
+  await expect(alt).toHaveValue("Grey sofa");
+  await alt.press("End");
+  await alt.pressSequentially(" by a window");
+  await expect(alt).toHaveValue("Grey sofa by a window");
+  await expect
+    .poll(savedBody(state))
+    .toBe(`Intro.\n\n![Grey sofa by a window](${photo.url})`);
+});
+
+test("an uploaded image is one undo step, and Markdown waits for it", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "Before.");
+  let finish: () => void = () => undefined;
+  const arrived = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route("**/api/admin/media?*", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await arrived;
+    return route.fulfill({ json: { ...photo, alt: "" } });
+  });
+  await toEnd(page, field);
+  await page.keyboard.press("Enter");
+  await field.evaluate((element) => {
+    const data = new DataTransfer();
+    data.items.add(
+      new File([new Uint8Array([137, 80, 78, 71])], "chair.png", {
+        type: "image/png",
+      }),
+    );
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    element.dispatchEvent(event);
+  });
+  await expect(
+    field.getByRole("progressbar", { name: "Uploading the image" }),
+  ).toBeVisible();
+  // Mid-upload, the Markdown switch waits: the image has no address yet.
+  const mode = toolbar(page).getByRole("button", { name: "Markdown" });
+  await expect(mode).toHaveAttribute("aria-disabled", "true");
+  await mode.click();
+  await expect(mode).toHaveAttribute("aria-pressed", "false");
+
+  finish();
+  // Done, it asks for alt text.
+  const alt = page
+    .getByRole("toolbar", { name: "Image" })
+    .getByRole("textbox", { name: "Alt text" });
+  await expect(alt).toBeFocused();
+  await expect(mode).not.toHaveAttribute("aria-disabled");
+  await expect.poll(savedBody(state)).toBe(`Before.\n\n![](${photo.url})`);
+
+  // One undo takes the image out, as it shows; redo puts the uploaded one back.
+  await alt.press("Escape");
+  await page.keyboard.press(
+    process.platform === "darwin" ? "Meta+z" : "Control+z",
+  );
+  await expect(field.getByRole("img")).toHaveCount(0);
+  await expect.poll(savedBody(state)).toBe("Before.");
+  await page.keyboard.press(
+    process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z",
+  );
+  await expect(field.locator(`img[src="${photo.url}"]`)).toHaveCount(1);
+  await expect.poll(savedBody(state)).toBe(`Before.\n\n![](${photo.url})`);
+});
+
 test("a Google Docs paste keeps its structure as Markdown, with no styles", async ({
   page,
 }) => {

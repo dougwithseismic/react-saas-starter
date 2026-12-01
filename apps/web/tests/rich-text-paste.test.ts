@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { markdownOutlines } from "@repo/contracts";
 import { Editor } from "@tiptap/core";
+import { TextSelection } from "@tiptap/pm/state";
 import { afterEach, describe, expect, it } from "vitest";
 import { dialectFor } from "../src/components/rich-text/dialect";
 import {
   cleanPastedHtml,
   isStyledPlainText,
   looksLikeMarkdown,
+  pastedSlice,
 } from "../src/components/rich-text/paste";
 
 /*
@@ -139,5 +141,55 @@ describe("reading the clipboard", () => {
       ),
     ).toBe(true);
     expect(isStyledPlainText("<h2>Title</h2><p>Text</p>")).toBe(false);
+  });
+});
+
+describe("pasting Markdown", () => {
+  /** Pastes `markdown` at the end of `text` (or at `at` in it), as the editor does. */
+  function pasteMarkdown(text: string, markdown: string, at?: number) {
+    const dialect = dialectFor(markdownOutlines.article);
+    editor = new Editor({
+      extensions: dialect.extensions,
+      content: dialect.parse(text),
+    });
+    const { state } = editor;
+    let end = 0;
+    state.doc.descendants((node, pos) => {
+      if (node.isTextblock) end = pos + 1 + node.content.size;
+    });
+    const tr = state.tr.setSelection(
+      TextSelection.create(state.doc, at === undefined ? end : 1 + at),
+    );
+    const doc = editor.schema.nodeFromJSON(dialect.parse(markdown));
+    editor.view.dispatch(
+      tr.replaceSelection(pastedSlice(doc, tr.selection.$from)),
+    );
+    return dialect.serialize(editor.getJSON());
+  }
+
+  it("keeps a divider, heading or quote at either end whole", () => {
+    expect(pasteMarkdown("Hello", "---\n\n## Heading\n\ntext")).toBe(
+      "Hello\n\n---\n\n## Heading\n\ntext",
+    );
+    expect(pasteMarkdown("Hello", "## Intro\n\n---")).toBe(
+      "Hello\n\n## Intro\n\n---",
+    );
+    expect(pasteMarkdown("Hello", "> quote\n\nafter")).toBe(
+      "Hello\n\n> quote\n\nafter",
+    );
+  });
+
+  it("joins text at either end to the paragraph it lands in", () => {
+    expect(pasteMarkdown("Hello ", "plain **bold** words")).toBe(
+      "Hello plain **bold** words",
+    );
+    expect(pasteMarkdown("Hello world", "*nice* and\n\nmore ", 6)).toBe(
+      "Hello *nice* and\n\nmore world",
+    );
+  });
+
+  it("starts a list after a paragraph, and joins the list the cursor is in", () => {
+    expect(pasteMarkdown("Hello", "- a\n- b")).toBe("Hello\n\n- a\n- b");
+    expect(pasteMarkdown("- first\n- ", "- a\n- b")).toBe("- first\n- a\n- b");
   });
 });

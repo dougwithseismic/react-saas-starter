@@ -6,6 +6,11 @@
  * become tags first; then every style, class and wrapper goes.
  */
 import type { HeadingLevel } from "@repo/contracts";
+import {
+  type Node as ProseNode,
+  type ResolvedPos,
+  Slice,
+} from "@tiptap/pm/model";
 
 const dropped =
   "style, script, meta, link, title, xml, template, noscript, iframe, object, embed, svg, canvas, button, input:not([type=checkbox]), select, textarea, o\\:p";
@@ -291,4 +296,28 @@ export function isStyledPlainText(html: string) {
   return !/<(h[1-6]|p|ul|ol|li|table|blockquote|strong|b|em|i|a|img)\b/i.test(
     html.replace(/<(meta|style)[^>]*>/gi, ""),
   );
+}
+
+/**
+ * Pasted Markdown as a slice to put in at the cursor, `at`. Text at either end joins
+ * the paragraph it lands in, and a list joins the list the cursor is in;
+ * anything else there (a divider, heading, quote, table or code) stays whole.
+ */
+export function pastedSlice(doc: ProseNode, at: ResolvedPos): Slice {
+  let inList = false;
+  for (let depth = at.depth; depth > 0; depth--)
+    if (/^(listItem|taskItem)$/.test(at.node(depth).type.name)) inList = true;
+  const open = (side: "firstChild" | "lastChild") => {
+    let node = doc[side];
+    if (node?.type.name === "paragraph") return 1;
+    if (!inList || !node?.type.name.endsWith("List")) return 0;
+    // Down through the list and its item to the text.
+    let depth = 0;
+    while (node && !node.isTextblock) {
+      depth++;
+      node = node[side];
+    }
+    return node ? depth + 1 : 0;
+  };
+  return new Slice(doc.content, open("firstChild"), open("lastChild"));
 }

@@ -227,12 +227,15 @@ export function Toolbar({
   onImage,
   canImage,
   readOnly,
+  uploading = false,
 }: {
   editor: Editor | null;
   levels: readonly HeadingLevel[];
   /** Markdown mode is on. */
   markdown: boolean;
   onMarkdown: (on: boolean) => void;
+  /** An image is uploading: the Markdown switch waits for it. */
+  uploading?: boolean;
   onLink: () => void;
   onImage: () => void;
   canImage: boolean;
@@ -277,7 +280,13 @@ export function Toolbar({
       {!readOnly && <Divider />}
       {!readOnly && (
         <Tooltip
-          content={markdown ? "Show it formatted" : "Write the Markdown itself"}
+          content={
+            uploading
+              ? "Wait for the image to finish uploading"
+              : markdown
+                ? "Show it formatted"
+                : "Write the Markdown itself"
+          }
         >
           <Button
             type="button"
@@ -287,6 +296,7 @@ export function Toolbar({
             tabIndex={-1}
             aria-label="Markdown"
             aria-pressed={markdown}
+            aria-disabled={uploading || undefined}
             data-state={markdown ? "on" : "off"}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onMarkdown(!markdown)}

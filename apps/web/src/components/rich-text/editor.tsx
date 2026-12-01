@@ -10,7 +10,6 @@ import { cn, Textarea, TooltipProvider } from "@repo/ui";
 import { type Editor, Extension, type JSONContent } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
 import type { Node as ProseNode } from "@tiptap/pm/model";
-import { Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { AlertTriangle, FileCode2 } from "lucide-react";
@@ -27,10 +26,22 @@ import { useUiStore } from "../../stores/ui-store";
 import { docPosition, markdownOffset } from "./caret";
 import { blockActions } from "./commands";
 import { dialectFor, openMarkdown } from "./dialect";
-import { ImageMenu, placeImage, uploadImages, withImageView } from "./image";
+import {
+  ImageMenu,
+  placeImage,
+  uploadImages,
+  uploadMeta,
+  useUploading,
+  withImageView,
+} from "./image";
 import type { RichTextProps } from "./index";
 import { LinkPopover, type LinkState, linkRangeAt } from "./link";
-import { cleanPastedHtml, isStyledPlainText, looksLikeMarkdown } from "./paste";
+import {
+  cleanPastedHtml,
+  isStyledPlainText,
+  looksLikeMarkdown,
+  pastedSlice,
+} from "./paste";
 import { slashCommands } from "./slash";
 import { SelectionMenu, Toolbar } from "./toolbar";
 import "./rich-text.css";
@@ -221,7 +232,12 @@ export default function RichTextEditorChunk({
               key: new PluginKey("richTextLimit"),
               // At the limit, nothing more goes in; taking out always works.
               filterTransaction: (tr, state) => {
-                if (!tr.docChanged || tr.getMeta(resetMeta)) return true;
+                if (
+                  !tr.docChanged ||
+                  tr.getMeta(resetMeta) ||
+                  tr.getMeta(uploadMeta)
+                )
+                  return true;
                 const max = live.current.limit;
                 const after = estimate(tr.doc);
                 if (after < max * 0.85) return true;
@@ -316,7 +332,7 @@ export default function RichTextEditorChunk({
           const json = tidyPasted(dialect.parse(text), levels);
           const doc = view.state.schema.nodeFromJSON(json);
           const tr = view.state.tr
-            .replaceSelection(new Slice(doc.content, 1, 1))
+            .replaceSelection(pastedSlice(doc, view.state.selection.$from))
             .setMeta("uiEvent", "paste")
             .scrollIntoView();
           view.dispatch(tr);
@@ -453,8 +469,12 @@ export default function RichTextEditorChunk({
     [],
   );
 
+  const uploading = useUploading(editor);
+
   // Each way, the cursor keeps its place in the text (caret.ts).
   const toMarkdown = () => {
+    // An image still uploading has no address to write yet.
+    if (uploading) return;
     flush();
     const markdown = last.current;
     const current = editorRef.current;
@@ -524,6 +544,7 @@ export default function RichTextEditorChunk({
           levels={levels}
           markdown={mode === "markdown"}
           onMarkdown={(on) => (on ? toMarkdown() : toVisual())}
+          uploading={uploading}
           onLink={() => openLinkRef.current("edit")}
           onImage={() => pickImageRef.current()}
           canImage={Boolean(Picker)}
