@@ -191,7 +191,10 @@ A listener that throws rolls the whole event back. `combineHooks` joins several 
 commits if they fail. The experiments listener marks the subscribe goal and, for revenue bandits
 (PRD 53), copies the first paid invoice's `amountPaid − tax` and currency onto the members'
 test assignments; its `invoiceRefunded` listener takes refunds and lost chargebacks back out of
-that revenue (PRD 62). It never writes billing state. When Stripe sends an invoice's discounts as bare ids, the service fetches
+that revenue (PRD 62). It never writes billing state. The app's events (PRD 105, `appEvents.hooks`)
+raise `invoice.paid`, `payment.first`, `payment.failed` and, from `planChanged`,
+`subscription.started`, `.changed` and `.cancelled` into the hooks outbox, in a savepoint, and
+nudge the hooks worker after commit; see [Hooks and guards](hooks). When Stripe sends an invoice's discounts as bare ids, the service fetches
 the invoice once with discounts expanded (`BillingGateway.invoicePromotionCodes`) before opening
 the transaction; affiliate coupon codes use it (see the affiliates page).
 

@@ -674,7 +674,23 @@ export function eventProperties(
   name: string,
   properties: Record<string, unknown> | undefined,
 ): EventProperties {
-  const allowed = analyticsEventDefinition(name)?.properties ?? [];
+  return scalars(properties, analyticsEventDefinition(name)?.properties ?? []);
+}
+
+/**
+ * A hook's own event (PRD 105, `track` in a hook's context): any keys, the
+ * first 20, kept by the same rules.
+ */
+export function customEventProperties(
+  properties: Record<string, unknown> | undefined,
+): EventProperties {
+  return scalars(properties, Object.keys(properties ?? {}).slice(0, 20));
+}
+
+function scalars(
+  properties: Record<string, unknown> | undefined,
+  allowed: readonly string[],
+): EventProperties {
   const kept: EventProperties = {};
   if (!properties) return kept;
   for (const key of allowed) {

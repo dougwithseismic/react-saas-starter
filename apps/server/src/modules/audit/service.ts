@@ -279,6 +279,22 @@ export function createAudit(
           .where(eq(schema.storeDiscounts.id, id));
         return row ? { label: row.code, state: { active: row.active } } : null;
       }
+      case "hook_run": {
+        const [row] = await db
+          .select({
+            hook: schema.hookRuns.hook,
+            event: schema.hookRuns.eventName,
+            status: schema.hookRuns.status,
+          })
+          .from(schema.hookRuns)
+          .where(eq(schema.hookRuns.id, id));
+        return row
+          ? {
+              label: `${row.hook} on ${row.event}`,
+              state: { status: row.status },
+            }
+          : null;
+      }
       default:
         return null;
     }

@@ -77,6 +77,8 @@ import { createGlossary, type Glossary } from "../modules/glossary/service.js";
 import { glossaryLinkSources } from "../modules/glossary/sources.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
+import { hookRoutes } from "../modules/hooks/routes.js";
+import { type AppEvents, createAppEvents } from "../modules/hooks/service.js";
 import { mediaRoutes } from "../modules/media/routes.js";
 import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
@@ -256,6 +258,7 @@ export function apiRoutes(
     }),
     googleFonts = createGoogleFonts({ media }),
     newsletter: givenNewsletter,
+    appEvents = createAppEvents(db, { events }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -310,6 +313,8 @@ export function apiRoutes(
     googleFonts?: GoogleFonts;
     // The newsletter (PRD 100); the server's sends from its ticker.
     newsletter?: Newsletter;
+    // Hooks and guards from apps/server/src/app (PRD 105).
+    appEvents?: AppEvents;
   } = {},
 ) {
   const gate =
@@ -440,6 +445,7 @@ export function apiRoutes(
     .route("/api", alertRoutes(auth, alerts))
     .route("/api", automationRoutes(auth, automations))
     .route("/api", webhookRoutes(auth, webhooks))
+    .route("/api", hookRoutes(auth, appEvents))
     .route("/", mediaRoutes(auth, media))
     .route(
       "/api",
@@ -640,6 +646,7 @@ export function apiRoutes(
             paywalls,
             courses,
             newsletter,
+            appEvents,
           },
           {
             logger: createLogger(env),

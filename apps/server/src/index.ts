@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { createDatabase } from "@repo/db";
+import buyerApp from "./app/index.js";
 import { createApp } from "./app.js";
 import { readEnvironment } from "./config/env.js";
 import { withClientIp } from "./lib/client-ip.js";
@@ -22,6 +23,7 @@ import { createAudit } from "./modules/audit/service.js";
 import { createAuth } from "./modules/auth/auth.js";
 import {
   createEmailSender,
+  createTemplateEmail,
   emailConfigured,
   missingEmailSettings,
 } from "./modules/auth/email.js";
@@ -30,10 +32,12 @@ import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
+import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
 import { createDestinations } from "./modules/forms/destinations.js";
 import { createFormFiles, signFileLinks } from "./modules/forms/files.js";
+import { createAppEvents } from "./modules/hooks/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
 import { prunePreviewLinks } from "./modules/pages/preview-links.js";
@@ -102,7 +106,10 @@ const attribution = createAttribution(db, { logger });
 // Scheduled page publishes and unpublishes (PRD 81, part B), run below; the
 // app clears its rendered pages after each that changes something.
 const pageSchedules = createPageSchedules(db, {
-  pages: createPages(db),
+  // Publishing raises page.published (PRD 105) through appEvents, below.
+  pages: createPages(db, {
+    onPublished: (...args) => appEvents.pagePublished(...args),
+  }),
   audit: createAudit(db, { logger }),
   logger,
 });
@@ -122,6 +129,19 @@ const newsletter = createNewsletter(db, env, {
 });
 if (env.NODE_ENV === "production" && newsletter.provider.problem)
   logger.warn(newsletter.provider.problem);
+// The buyer's hooks and guards (PRD 105), from apps/server/src/app/. Events
+// reach the outbox from the listeners and auth; due runs go out below.
+const appEvents = createAppEvents(db, {
+  app: buyerApp,
+  logger,
+  events,
+  email: createTemplateEmail(env),
+  entitlements: (organizationId) => billing.entitlements(organizationId),
+  country: (headers) =>
+    visitorCountry(headers, () =>
+      siteStatusSettings.current().then((saved) => saved.countryHeader),
+    ),
+});
 const billing = createBilling(db, env, {
   analytics,
   logger,
@@ -132,6 +152,7 @@ const billing = createBilling(db, env, {
     alerts.hooks,
     webhooks.hooks,
     automations.hooks,
+    appEvents.hooks,
     auditBillingHooks(createAudit(db, { logger })),
     // The store's order writer (PRD 93): paid, expired and refunded orders.
     storeOrderHooks({
@@ -149,6 +170,7 @@ const app = createApp(
   createAuth(db, env, analytics, logger, [], {
     seats: billing.seats,
     onSignUp: (user) => void webhooks.userSignedUp(user),
+    appEvents,
   }),
   env,
   logger,
@@ -167,6 +189,7 @@ const app = createApp(
   undefined,
   siteStatus,
   newsletter,
+  appEvents,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -354,6 +377,24 @@ alertDelivery.unref();
 // hourly runs it once a day on one replica.
 const webhookDelivery = setInterval(() => webhooks.kick(), 30 * 1000);
 webhookDelivery.unref();
+// Hooks (PRD 105): events start their runs at once; this runs retries as
+// they fall due, and anything a restart interrupted. The
+// prune claims its day in job_runs, like the webhooks'.
+const hookRuns = setInterval(() => appEvents.kick(), 30 * 1000);
+hookRuns.unref();
+async function pruneHooks() {
+  try {
+    await appEvents.prune();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pruning the hook log failed; the next run retries",
+    );
+  }
+}
+void pruneHooks();
+const hookPruning = setInterval(pruneHooks, 60 * 60 * 1000);
+hookPruning.unref();
 // Form destinations: new answers go out at once; this sends retries as they
 // fall due, and anything a restart interrupted.
 const formDelivery = setInterval(() => void destinations.kick(), 60 * 1000);
@@ -506,6 +547,8 @@ async function shutdown() {
   clearInterval(seatSweeps);
   clearInterval(alertDelivery);
   clearInterval(webhookDelivery);
+  clearInterval(hookRuns);
+  clearInterval(hookPruning);
   clearInterval(formDelivery);
   clearInterval(automationTicks);
   clearInterval(webhookPruning);

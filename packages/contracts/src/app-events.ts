@@ -1,0 +1,661 @@
+import { z } from "zod";
+import { planIdSchema } from "./billing.js";
+import { enrolmentSources } from "./courses.js";
+
+/**
+ * The app's events (PRD 105): every lifecycle moment the starter raises,
+ * named once, each with its payload's schema, a line on when it's sent and a
+ * sample. Hooks registered in `apps/server/src/app/index.ts` run on them,
+ * and outbound webhooks (PRD 67) offer a subset of them with the same
+ * payload as their `data`. Payload fields are a contract with the buyer's
+ * code and other people's Zaps: add fields, never rename or remove them.
+ * See docs/handbook/41-hooks.md.
+ */
+
+const at = z.string().describe("An ISO 8601 time");
+const person = z.object({
+  id: z.string(),
+  email: z.string(),
+  name: z.string(),
+});
+const organization = z.object({ id: z.string(), name: z.string().nullable() });
+const planState = z.object({
+  plan: planIdSchema,
+  /** The seats Stripe confirms on a per-seat plan; null on a flat one. */
+  seats: z.number().int().nullable(),
+});
+const planChange = z.object({
+  organization,
+  from: planState,
+  to: planState,
+});
+const course = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+});
+
+/** One event's entry: its schema, and a sample that must parse with it. */
+function appEvent<S extends z.ZodType>(definition: {
+  label: string;
+  description: string;
+  /** When it's raised, in a line, for the docs and Admin → Developers. */
+  sentWhen: string;
+  schema: S;
+  sample: z.output<S>;
+}) {
+  return definition;
+}
+
+const sampleOrganization = { id: "org_8f2k1", name: "Acme" };
+const samplePerson = {
+  id: "usr_3j9x2",
+  email: "ada@example.com",
+  name: "Ada Lovelace",
+};
+const sampleCourse = {
+  id: "crs_launch",
+  slug: "launch-week",
+  title: "Launch week",
+};
+
+export const appEvents = {
+  "user.signed_up": appEvent({
+    label: "Someone signed up",
+    description: "A new account, with its name and email.",
+    sentWhen: "An account is created, by any sign-in method.",
+    schema: z.object({
+      user: z.object({
+        id: z.string(),
+        email: z.string(),
+        name: z.string(),
+        emailVerified: z.boolean(),
+        createdAt: at,
+      }),
+    }),
+    sample: {
+      user: {
+        ...samplePerson,
+        emailVerified: false,
+        createdAt: "2026-12-01T09:30:00.000Z",
+      },
+    },
+  }),
+  "user.email_verified": appEvent({
+    label: "Someone verified their email",
+    description: "An account's email address was confirmed by its link.",
+    sentWhen: "Someone opens the verification link in their email.",
+    schema: z.object({
+      user: person.extend({ verifiedAt: at }),
+    }),
+    sample: {
+      user: { ...samplePerson, verifiedAt: "2026-12-01T09:34:00.000Z" },
+    },
+  }),
+  "organization.created": appEvent({
+    label: "An organisation was created",
+    description: "A new organisation, with who created it.",
+    sentWhen: "Someone creates an organisation.",
+    schema: z.object({
+      organization: z.object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        createdAt: at,
+      }),
+      createdBy: person,
+    }),
+    sample: {
+      organization: {
+        id: sampleOrganization.id,
+        name: "Acme",
+        slug: "acme",
+        createdAt: "2026-12-01T09:36:00.000Z",
+      },
+      createdBy: samplePerson,
+    },
+  }),
+  "member.joined": appEvent({
+    label: "Someone joined an organisation",
+    description: "A person accepted an invitation, with their role.",
+    sentWhen: "Someone accepts an invitation to an organisation.",
+    schema: z.object({
+      organization,
+      member: z.object({ id: z.string(), role: z.string(), user: person }),
+      invitationId: z.string(),
+    }),
+    sample: {
+      organization: sampleOrganization,
+      member: {
+        id: "mem_4h2m8",
+        role: "member",
+        user: {
+          id: "usr_7q1z5",
+          email: "grace@example.com",
+          name: "Grace Hopper",
+        },
+      },
+      invitationId: "inv_9d3k2",
+    },
+  }),
+  "subscription.started": appEvent({
+    label: "A subscription started",
+    description: "An organisation moved from Free to a paid plan.",
+    sentWhen:
+      "Stripe confirms a subscription that puts an organisation on a paid plan.",
+    schema: planChange,
+    sample: {
+      organization: sampleOrganization,
+      from: { plan: "free", seats: null },
+      to: { plan: "pro", seats: null },
+    },
+  }),
+  "subscription.changed": appEvent({
+    label: "A subscription changed",
+    description: "An organisation changed paid plan, or its seats.",
+    sentWhen: "Stripe confirms a change of paid plan or of seats.",
+    schema: planChange,
+    sample: {
+      organization: sampleOrganization,
+      from: { plan: "pro", seats: null },
+      to: { plan: "team", seats: 5 },
+    },
+  }),
+  "subscription.cancelled": appEvent({
+    label: "A subscription ended",
+    description: "An organisation went back to Free.",
+    sentWhen:
+      "Stripe ends a subscription, or it lapses, and the organisation is on Free again.",
+    schema: planChange,
+    sample: {
+      organization: sampleOrganization,
+      from: { plan: "pro", seats: null },
+      to: { plan: "free", seats: null },
+    },
+  }),
+  "payment.first": appEvent({
+    label: "A customer paid for the first time",
+    description: "An organisation's first paid invoice, with the amount.",
+    sentWhen:
+      "An organisation's first paid invoice above zero, once per organisation.",
+    schema: z.object({
+      organization,
+      invoice: z.object({
+        id: z.string(),
+        /** In the currency's smallest unit, as Stripe sends it. */
+        amount: z.number().int(),
+        tax: z.number().int(),
+        currency: z.string(),
+        plan: z.string().nullable(),
+        paidAt: at,
+      }),
+    }),
+    sample: {
+      organization: sampleOrganization,
+      invoice: {
+        id: "in_1QxY2z",
+        amount: 4900,
+        tax: 0,
+        currency: "usd",
+        plan: "pro",
+        paidAt: "2026-12-01T10:00:00.000Z",
+      },
+    },
+  }),
+  "invoice.paid": appEvent({
+    label: "An invoice was paid",
+    description: "Every paid invoice, renewals and zero-amount ones included.",
+    sentWhen: "Stripe reports an invoice paid.",
+    schema: z.object({
+      organization,
+      invoice: z.object({
+        id: z.string(),
+        amount: z.number().int(),
+        tax: z.number().int(),
+        currency: z.string(),
+        plan: z.string().nullable(),
+        subscriptionId: z.string().nullable(),
+        /** Stripe's billing_reason: subscription_create, subscription_cycle… */
+        billingReason: z.string().nullable(),
+        paidAt: at,
+      }),
+    }),
+    sample: {
+      organization: sampleOrganization,
+      invoice: {
+        id: "in_1QxY2z",
+        amount: 4900,
+        tax: 0,
+        currency: "usd",
+        plan: "pro",
+        subscriptionId: "sub_1QxY2a",
+        billingReason: "subscription_cycle",
+        paidAt: "2026-12-01T10:00:00.000Z",
+      },
+    },
+  }),
+  "payment.failed": appEvent({
+    label: "A payment failed",
+    description: "Stripe couldn't take an invoice's payment; it retries.",
+    sentWhen: "Stripe reports a failed payment for an invoice.",
+    schema: z.object({
+      organization,
+      invoice: z.object({
+        id: z.string(),
+        amountDue: z.number().int(),
+        currency: z.string(),
+      }),
+    }),
+    sample: {
+      organization: sampleOrganization,
+      invoice: { id: "in_1QxY3b", amountDue: 4900, currency: "usd" },
+    },
+  }),
+  "form.submitted": appEvent({
+    label: "A form was sent",
+    description:
+      "Someone sent one of your forms, with every answer by its key. Spam never goes out.",
+    sentWhen:
+      "Someone sends one of your forms and it isn't spam, or you restore an answer the spam filter caught.",
+    schema: z.object({
+      form: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+      submission: z.object({
+        id: z.string(),
+        answers: z.record(z.string(), z.unknown()),
+        fields: z.array(
+          z.object({
+            key: z.string(),
+            label: z.string(),
+            type: z.string(),
+            value: z.string(),
+            files: z
+              .array(
+                z.object({
+                  id: z.string(),
+                  name: z.string(),
+                  url: z.string().nullable(),
+                }),
+              )
+              .optional(),
+          }),
+        ),
+        context: z.record(z.string(), z.unknown()),
+        createdAt: at,
+      }),
+      test: z.boolean(),
+    }),
+    sample: {
+      form: { id: "frm_contact", name: "Book a demo", slug: "book-a-demo" },
+      submission: {
+        id: "sub_5k2n9",
+        answers: { email: "ada@example.com", company: "Acme", seats: 12 },
+        fields: [
+          {
+            key: "email",
+            label: "Work email",
+            type: "email",
+            value: "ada@example.com",
+          },
+          { key: "company", label: "Company", type: "text", value: "Acme" },
+          { key: "seats", label: "Seats", type: "number", value: "12" },
+        ],
+        context: { page: "/pricing" },
+        createdAt: "2026-12-01T10:05:00.000Z",
+      },
+      test: false,
+    },
+  }),
+  "enquiry.received": appEvent({
+    label: "An enquiry came in",
+    description: "The contact form was sent, with the message.",
+    sentWhen: "The contact form sends an enquiry.",
+    schema: z.object({
+      enquiry: z.object({
+        id: z.string(),
+        name: z.string(),
+        email: z.string(),
+        company: z.string().nullable(),
+        website: z.string().nullable(),
+        topic: z.string().nullable(),
+        message: z.string(),
+        page: z.string().nullable(),
+        createdAt: at,
+      }),
+    }),
+    sample: {
+      enquiry: {
+        id: "enq_2m8x4",
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        company: "Acme",
+        website: "https://acme.example",
+        topic: "sales",
+        message: "Can we get a team plan for 40 people?",
+        page: "/contact",
+        createdAt: "2026-12-01T10:10:00.000Z",
+      },
+    },
+  }),
+  "affiliate.approved": appEvent({
+    label: "An affiliate was approved",
+    description: "An application was approved, with their referral code.",
+    sentWhen: "An admin approves an affiliate application.",
+    schema: z.object({
+      affiliate: z.object({
+        id: z.string(),
+        userId: z.string().nullable(),
+        name: z.string().nullable(),
+        email: z.string().nullable(),
+        code: z.string().nullable(),
+        groupId: z.string().nullable(),
+        approvedAt: at,
+      }),
+    }),
+    sample: {
+      affiliate: {
+        id: "aff_6t3p1",
+        userId: samplePerson.id,
+        name: samplePerson.name,
+        email: samplePerson.email,
+        code: "ADA",
+        groupId: null,
+        approvedAt: "2026-12-01T10:15:00.000Z",
+      },
+    },
+  }),
+  "experiment.finished": appEvent({
+    label: "A test finished",
+    description: "A test was completed, with the winner if one was picked.",
+    sentWhen:
+      "A test is completed, with or without a winner (a test paused at its end date isn't).",
+    schema: z.object({
+      experiment: z.object({
+        id: z.string(),
+        name: z.string(),
+        kind: z.string(),
+        page: z.object({ id: z.string(), slug: z.string(), title: z.string() }),
+        visitors: z.number().int(),
+        conversions: z.number().int(),
+        startedAt: at.nullable(),
+        endedAt: at.nullable(),
+        winner: z
+          .object({ id: z.string(), key: z.string(), name: z.string() })
+          .nullable(),
+      }),
+    }),
+    sample: {
+      experiment: {
+        id: "exp_hero",
+        name: "Hero headline",
+        kind: "page",
+        page: { id: "page_home", slug: "home", title: "Home" },
+        visitors: 2400,
+        conversions: 312,
+        startedAt: "2026-11-17T09:00:00.000Z",
+        endedAt: "2026-12-01T09:00:00.000Z",
+        winner: { id: "var_b", key: "b", name: "Shorter headline" },
+      },
+    },
+  }),
+  "page.published": appEvent({
+    label: "A page was published",
+    description: "A site page's draft went live, by hand or on schedule.",
+    sentWhen: "A page is published, by an admin, a schedule or an agent.",
+    schema: z.object({
+      page: z.object({
+        id: z.string(),
+        slug: z.string(),
+        title: z.string(),
+        publishedAt: at,
+      }),
+      /** Who published it: a user's id, or a schedule's actor. */
+      publishedBy: z.string(),
+    }),
+    sample: {
+      page: {
+        id: "page_pricing",
+        slug: "pricing",
+        title: "Pricing",
+        publishedAt: "2026-12-01T10:20:00.000Z",
+      },
+      publishedBy: samplePerson.id,
+    },
+  }),
+  "course.enrolled": appEvent({
+    label: "Someone enrolled in a course",
+    description: "A person opened a course they may take, for the first time.",
+    sentWhen: "Someone first opens a lesson of a course they may take.",
+    schema: z.object({
+      course,
+      user: person,
+      /** How the course opens for them. */
+      via: z.enum(enrolmentSources),
+    }),
+    sample: { course: sampleCourse, user: samplePerson, via: "free" },
+  }),
+  "lesson.completed": appEvent({
+    label: "Someone finished a lesson",
+    description: "A lesson was marked done for the first time.",
+    sentWhen: "Someone finishes a lesson for the first time.",
+    schema: z.object({
+      course,
+      lesson: z.object({ id: z.string() }),
+      user: person,
+    }),
+    sample: {
+      course: sampleCourse,
+      lesson: { id: "les_day-one" },
+      user: samplePerson,
+    },
+  }),
+  "course.completed": appEvent({
+    label: "Someone finished a course",
+    description: "Every lesson of a course was done, the first time.",
+    sentWhen:
+      "Someone finishes the last lesson of a course for the first time.",
+    schema: z.object({ course, user: person }),
+    sample: { course: sampleCourse, user: samplePerson },
+  }),
+};
+
+export type AppEventName = keyof typeof appEvents;
+export type AppEventPayload<N extends AppEventName> = z.output<
+  (typeof appEvents)[N]["schema"]
+>;
+export const appEventNames = Object.keys(appEvents) as [
+  AppEventName,
+  ...AppEventName[],
+];
+export const appEventNameSchema = z.enum(appEventNames);
+export const isAppEventName = (name: string): name is AppEventName =>
+  Object.hasOwn(appEvents, name);
+
+/** Checks a payload against its event's schema. */
+export function parseAppEventPayload<N extends AppEventName>(
+  name: N,
+  payload: unknown,
+) {
+  return appEvents[name].schema.safeParse(payload) as z.ZodSafeParseResult<
+    AppEventPayload<N>
+  >;
+}
+
+export const hookLimits = {
+  /** Scheduled tries before a run gives up: the same as outbound webhooks. */
+  attempts: 8,
+  /**
+   * The wait after each failed try: 1 min, 5 min, 30 min, 2 h, 5 h, 8 h,
+   * 10 h, about 26 hours in all, as outbound webhooks retry.
+   */
+  retryDelaysMs: [
+    60_000,
+    5 * 60_000,
+    30 * 60_000,
+    2 * 60 * 60_000,
+    5 * 60 * 60_000,
+    8 * 60 * 60_000,
+    10 * 60 * 60_000,
+  ],
+  defaultTimeoutMs: 30_000,
+  minTimeoutMs: 1_000,
+  maxTimeoutMs: 5 * 60_000,
+  guardTimeoutMs: 5_000,
+  /** Days an event and its runs stay in the outbox and the log. */
+  retentionDays: 30,
+  /** Retry now's limit per run. */
+  manualRetries: 20,
+  /** Runs the log lists at once. */
+  recentRuns: 50,
+  /** How far back a hook's failures are counted. */
+  failureWindowDays: 7,
+  errorChars: 1_000,
+  stackLines: 10,
+  guardMessage: 300,
+} as const;
+
+export const guardNames = ["beforeSignUp", "beforeOrganizationCreate"] as const;
+export type GuardName = (typeof guardNames)[number];
+export const guardInfo: Record<
+  GuardName,
+  {
+    label: string;
+    /** What it's given, for the docs and the admin. */
+    input: string;
+    /** What the person sees when the guard throws or takes too long. */
+    paused: string;
+  }
+> = {
+  beforeSignUp: {
+    label: "Before sign-up",
+    input: "email, name, ip, country",
+    paused: "Sign-up is paused, try again shortly",
+  },
+  beforeOrganizationCreate: {
+    label: "Before an organisation is created",
+    input: "name, userId",
+    paused: "Creating organisations is paused, try again shortly",
+  },
+};
+
+/* Admin → Developers --------------------------------------------------- */
+
+export const hookRunStatuses = ["pending", "succeeded", "failed"] as const;
+export type HookRunStatus = (typeof hookRunStatuses)[number];
+export const hookAttemptOutcomes = [
+  "succeeded",
+  "failed",
+  "timed_out",
+] as const;
+
+export const hookAttemptSchema = z.object({
+  id: z.string(),
+  attempt: z.number().int(),
+  /** Retry now, rather than the schedule. */
+  manual: z.boolean(),
+  outcome: z.enum(hookAttemptOutcomes),
+  durationMs: z.number().int(),
+  /** Admins only; null for viewers. */
+  error: z.string().nullable(),
+  stack: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type HookAttempt = z.infer<typeof hookAttemptSchema>;
+
+export const hookRunSchema = z.object({
+  id: z.string(),
+  eventId: z.string(),
+  event: appEventNameSchema,
+  hook: z.string(),
+  status: z.enum(hookRunStatuses),
+  /** Sent from Send a test event, or `pnpm hooks:fire`. */
+  test: z.boolean(),
+  /** A worker holds it right now. */
+  running: z.boolean(),
+  attemptCount: z.number().int(),
+  nextAttemptAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type HookRun = z.infer<typeof hookRunSchema>;
+
+export const hookRunDetailSchema = hookRunSchema.extend({
+  /** Admins only; null for viewers. */
+  payload: z.record(z.string(), z.unknown()).nullable(),
+  occurredAt: z.string(),
+  attempts: z.array(hookAttemptSchema),
+  /** Whether Retry now is open: not succeeded, not held, under the limit. */
+  canRetry: z.boolean(),
+});
+export type HookRunDetail = z.infer<typeof hookRunDetailSchema>;
+
+export const hookRunListSchema = z.object({ runs: z.array(hookRunSchema) });
+export type HookRunList = z.infer<typeof hookRunListSchema>;
+
+export const registeredHookSchema = z.object({
+  event: appEventNameSchema,
+  name: z.string(),
+  timeoutMs: z.number().int(),
+  lastRun: z
+    .object({
+      id: z.string(),
+      status: z.enum(hookRunStatuses),
+      at: z.string(),
+    })
+    .nullable(),
+  /** Runs that gave up in the last 7 days. */
+  failures: z.number().int(),
+});
+export type RegisteredHook = z.infer<typeof registeredHookSchema>;
+
+export const guardRunSchema = z.object({
+  id: z.string(),
+  guard: z.enum(guardNames),
+  outcome: z.enum(["refused", "failed"]),
+  /** What the person was shown. */
+  message: z.string(),
+  /** Admins only: the real error, and what the guard was given. */
+  error: z.string().nullable(),
+  input: z.record(z.string(), z.unknown()).nullable(),
+  durationMs: z.number().int(),
+  createdAt: z.string(),
+});
+export type GuardRun = z.infer<typeof guardRunSchema>;
+
+export const developersOverviewSchema = z.object({
+  events: z.array(
+    z.object({
+      name: appEventNameSchema,
+      label: z.string(),
+      sentWhen: z.string(),
+      webhook: z.boolean(),
+      hooks: z.array(registeredHookSchema),
+    }),
+  ),
+  guards: z.array(
+    z.object({
+      name: z.enum(guardNames),
+      label: z.string(),
+      input: z.string(),
+      registered: z.boolean(),
+      timeoutMs: z.number().int(),
+      refusals: z.number().int(),
+      failures: z.number().int(),
+      recent: z.array(guardRunSchema),
+    }),
+  ),
+});
+export type DevelopersOverview = z.infer<typeof developersOverviewSchema>;
+
+export const hookRunQuerySchema = z.object({
+  event: appEventNameSchema.optional(),
+  hook: z.string().max(200).optional(),
+  status: z.enum(hookRunStatuses).optional(),
+});
+export type HookRunQuery = z.infer<typeof hookRunQuerySchema>;
+
+export const hookTestInputSchema = z.object({ event: appEventNameSchema });
+export const hookTestResultSchema = z.object({
+  eventId: z.string(),
+  runs: z.array(hookRunSchema),
+});
+export type HookTestResult = z.infer<typeof hookTestResultSchema>;

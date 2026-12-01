@@ -177,4 +177,52 @@ Each PR ships:
 
 ## Implementation Notes
 
-(Filled in after shipping.)
+### Part A (2026-12-01)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/app-events.ts` (the catalogue of 18 events with schemas,
+  "sent when" and samples, `hookLimits`, `guardInfo`, the Developers DTOs). `webhooks.ts` now
+  builds `webhookEvents` from it (`webhookEventIds`), byte-identical to before; audit actions
+  `hook.retried` and `hook.test_sent` in `audit.ts`; `customEventProperties` in `analytics.ts`.
+- **Database**: migration `0071_hooks.sql` (`app_events`, `hook_runs`, `hook_attempts`,
+  `guard_runs`) and the custom `0072_hooks-payment-first-backfill.sql`, which copies the
+  `payment.first:<orgId>` markers from `webhook_events`. Keep 0072 after 0071 when regenerating.
+- **Server**: `apps/server/src/app/index.ts` (the buyer's file, examples off);
+  `modules/hooks/` (`define.ts`, `service.ts`, `run.ts`, `payloads.ts` shared with webhooks,
+  `testing.ts`, `routes.ts`); `hooks-fire.ts` (`pnpm hooks:fire`); the agent tools in
+  `modules/agent-tools/hook-tools.ts`. One-line hook-in points in `auth/auth.ts`,
+  `organizations/plugin.ts`, `app.ts`, `index.ts`, `pages/service.ts` (`onPublished`) and
+  `courses/service.ts` (`onMoment`); billing events through `appEvents.hooks` in
+  `combineHooks`.
+- **Web**: `apps/web/src/features/admin/developers.tsx` (Admin → Developers), nav, route and
+  queries.
+- **Docs**: handbook page 41, with notes in 00, 11, 20, 22 and 32; public docs page `hooks`;
+  the feature catalogue's `hooks` entry, `/features/hooks` and the clip recipe.
+
+Decisions made while building:
+
+- One `hook_runs` row per hook per event, and a `hook_attempts` row per attempt (the PRD said
+  "a hook_runs row per attempt"). The run holds the status and schedule; Admin → Developers
+  lists runs and opens each to its attempts.
+- A refused sign-up answers **400** with the guard's message, not 403. With email verification
+  required, Better Auth reports a 403 at sign-up as "user already exists", which would hide the
+  message. A refused organisation answers 403.
+- Hooks must have a name (a named function or `{ name, run }`): the run is recorded and retried
+  by it. `defineApp` refuses an unnamed or duplicate one, and the server bundle keeps function
+  names (`keepNames`).
+- `user.signed_up` is raised from Better Auth's `user.create.after`, which Better Auth queues
+  until its transaction commits. Billing's and pages' events are written inside their
+  transactions in a savepoint; the rest are raised straight after their change commits.
+- "Non-admin → 403" means anyone without an admin-panel role. Viewers can read Admin →
+  Developers and the agent tools, without payloads, errors, stacks or guard input, and can't
+  retry or send tests.
+- Retry now is a manual attempt that doesn't count toward the schedule; a success ends the run.
+  It's capped at 20 per run, like webhook redeliveries. A test event and a hook no longer in
+  code are tried once.
+- `ctx.track` writes first-party analytics events with up to 20 scalar properties. They're
+  stored, but the analytics dashboards don't list custom events yet.
+- The form example tags the sender with a Loops `userGroup` (`form:<slug>`).
+- `/admin/create-user` skips `beforeSignUp`: an admin adding someone isn't a sign-up.
+- The daily prune keeps only the `payment.first:` keyed events forever; keyed `form.submitted`
+  events go with the rest after 30 days.

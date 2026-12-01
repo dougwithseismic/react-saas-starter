@@ -929,6 +929,19 @@ export const auditRules: AuditRule[] = [
     action: "webhook.redelivered",
     target: { type: "webhook", param: "endpointId" },
   },
+  // Hooks (PRD 105).
+  {
+    method: "POST",
+    path: "/api/admin/developers/runs/{runId}/retry",
+    action: "hook.retried",
+    target: { type: "hook_run", param: "runId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/developers/test",
+    action: "hook.test_sent",
+    target: { type: "app_event", body: "event" },
+  },
   // Forms (PRD 73). Bulk changes to submissions name the form; deleting
   // submissions is one of the bulk actions.
   {

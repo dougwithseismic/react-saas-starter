@@ -15,6 +15,7 @@
     "check:site-styles": "pnpm --filter @repo/server check:site-styles",
     "prepare": "lefthook install",
     "db:generate": "pnpm --filter @repo/db db:generate",
+    "hooks:fire": "pnpm --filter @repo/server hooks:fire",
     "db:migrate": "pnpm --filter @repo/db db:migrate",
     "db:studio": "pnpm --filter @repo/db db:studio",
     "test:e2e": "pnpm --filter @repo/web test:e2e",

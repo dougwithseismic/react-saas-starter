@@ -10,9 +10,13 @@ import {
   auditListSchema,
   automationListSchema,
   automationRunListSchema,
+  developersOverviewSchema,
+  type HookRunQuery,
   handbookListSchema,
   handbookPageSchema,
   handbookSearchSchema,
+  hookRunDetailSchema,
+  hookRunListSchema,
   overlayLinkersSchema,
   overlayListSchema,
   overlayResultsSchema,
@@ -157,6 +161,46 @@ export const webhookDeliveriesOptions = (endpointId: string) =>
         webhookDeliveryListSchema,
         signal,
       ),
+  });
+
+/**
+ * Admin → Developers (PRD 105): the hooks in code by event, and the guards.
+ * Runs refresh while one is going, so a retry or test settles on screen.
+ */
+export const developersOptions = queryOptions({
+  queryKey: [...adminKey, "developers"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/developers/hooks", developersOverviewSchema, signal),
+});
+
+export const hookRunsOptions = (query: HookRunQuery) =>
+  queryOptions({
+    queryKey: [...adminKey, "developers", "runs", query],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query))
+        if (value) params.set(key, value);
+      return api(
+        `/api/admin/developers/runs${params.size ? `?${params}` : ""}`,
+        hookRunListSchema,
+        signal,
+      );
+    },
+    placeholderData: keepPreviousData,
+    refetchInterval: (state) =>
+      state.state.data?.runs.some((run) => run.running) ? 2000 : false,
+  });
+
+export const hookRunOptions = (runId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "developers", "run", runId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/developers/runs/${encodeURIComponent(runId)}`,
+        hookRunDetailSchema,
+        signal,
+      ),
+    refetchInterval: (state) => (state.state.data?.running ? 1000 : false),
   });
 
 /** Audiences shown a variant instead of a page (PRD 49). */

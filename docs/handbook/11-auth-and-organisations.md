@@ -98,6 +98,12 @@ password reset, email change and the organisation endpoints are Better Auth's ow
 - **Cookies** are secure in production (`useSecureCookies`). Sessions are not cached in a
   cookie, so a role change applies on the next request.
 - **Analytics.** Database hooks capture `account.*` and `session.*` events (see Analytics).
+- **The buyer's hooks and guards** (PRD 105, see [Hooks and guards](hooks)). `user.create.before`
+  runs the `beforeSignUp` guard from `apps/server/src/app/index.ts` for every sign-in method
+  except `/admin/create-user`; a no is a 400 with the guard's message and saves nothing (not
+  403, which Better Auth reports at sign-up as an existing account). `user.create.after`, which
+  Better Auth runs after its transaction commits, raises `user.signed_up`, and
+  `afterEmailVerification` raises `user.email_verified`.
 - **Active organisation.** A `session.create.before` hook sets a new session's
   `activeOrganizationId` to the user's earliest membership when it has none, so every sign-in
   method lands in an organisation without a `set-active` call.
@@ -115,6 +121,9 @@ user's affiliate row before the user row goes; if that fails, the account stays.
 
 - Hooks capture an `organization.*` analytics event for create, update, delete, member and
   invitation changes.
+- The buyer's `beforeOrganizationCreate` guard runs in `beforeCreateOrganization` (a no is a 403
+  with its message), and `afterCreateOrganization` and `afterAcceptInvitation` raise
+  `organization.created` and `member.joined` (see [Hooks and guards](hooks)).
 - Seats (PRD 63): while billing is on, a new invitation past the plan's seats is refused with
   403 `SEAT_LIMIT_REACHED` and an upgrade message (`beforeCreateInvitation`, rechecked in
   `afterCreateInvitation`, which cancels any sent at the same moment past the last free seat).

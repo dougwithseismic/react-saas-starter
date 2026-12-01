@@ -423,6 +423,52 @@ export const recipes: Recipe[] = [
     "A webhook added in Admin → Integrations and tested, then a Slack alert switched on.",
     "webhooks-and-alerts",
   ),
+  {
+    feature: "hooks",
+    title: "Hooks",
+    alt: "Admin → Developers before any hook is registered: the example to copy, the events a hook can run on, the guards and the empty run log.",
+    docs: "hooks",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      await d.open(
+        "/admin/developers",
+        page.getByRole("heading", { name: "Developers", exact: true }),
+      );
+      d.caption(
+        "Hooks run your own code when things happen: a sign-up, a payment, a form answer.",
+      );
+      await d.hold(1400);
+      await d.point(page.getByText('"user.signed_up": ['));
+      d.caption(
+        "Register a function for an event in one file. It runs after the change is saved, and is retried if it fails.",
+      );
+      await d.hold(1800);
+      await d.point(page.getByText("pnpm hooks:fire user.signed_up"));
+      d.caption("Fire an event at your local database to watch it run.");
+      await d.hold(1400);
+      await d.click(page.getByText(/^The \d+ events you can hook$/));
+      await d.point(
+        page.getByRole("list", { name: "Events" }).getByText("payment.first"),
+      );
+      d.poster();
+      d.caption(
+        "Every event you can hook, with when it's sent. The ones marked can go to a webhook too.",
+      );
+      await d.hold(1800);
+      await d.scrollTo(page.getByRole("list", { name: "Guards" }));
+      d.caption(
+        "Guards run before a sign-up or a new organisation, and can turn it away with your message.",
+      );
+      await d.point(page.getByRole("listitem", { name: "Before sign-up" }));
+      await d.hold(1800);
+      d.caption(
+        "Each run lands here, with every attempt, its error and Retry now.",
+      );
+      await d.point(page.getByText("No runs yet"));
+      await d.hold(1600);
+    },
+  },
   stub(
     "email",
     "Email",

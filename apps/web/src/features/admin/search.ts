@@ -1,5 +1,6 @@
 import {
   analyticsWindowSchema,
+  appEventNameSchema,
   auditActionSchema,
   auditTargetTypeSchema,
   automationRecipeSchema,
@@ -9,6 +10,7 @@ import {
   experimentSegmentSchema,
   experimentStatusSchema,
   experimentTemplateIdSchema,
+  hookRunStatuses,
   mediaKinds,
   mediaLimits,
   monthSchema,
@@ -189,6 +191,14 @@ export const automationsSearch = z.object({
 // Admin → Integrations (PRD 67): the endpoint whose deliveries are open.
 export const integrationsSearch = z.object({
   endpoint: z.string().max(200).optional().catch(undefined),
+});
+
+// Admin → Developers (PRD 105): the hook run that's open, and the runs'
+// filters.
+export const developersSearch = z.object({
+  run: z.string().max(200).optional().catch(undefined),
+  event: appEventNameSchema.optional().catch(undefined),
+  status: z.enum(hookRunStatuses).optional().catch(undefined),
 });
 
 // New experiment: a template and page to start from, so other pages can link

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appEvents } from "./app-events.js";
 
 /**
  * Outbound webhooks (PRD 67): an admin adds an address in Admin →
@@ -6,39 +7,26 @@ import { z } from "zod";
  * the events it wants, and each event is POSTed to it, signed with the
  * endpoint's secret. The payload shape is stable: see
  * docs/handbook/35-webhooks.md.
+ *
+ * The events offered are a subset of the app's events (PRD 105), in the
+ * order Admin → Integrations lists them; each delivery's `data` is the
+ * event's payload.
  */
-export const webhookEvents = {
-  "user.signed_up": {
-    label: "Someone signed up",
-    description: "A new account, with its name and email.",
-  },
-  "payment.first": {
-    label: "A customer paid for the first time",
-    description: "An organisation's first paid invoice, with the amount.",
-  },
-  "experiment.finished": {
-    label: "A test finished",
-    description: "A test was completed, with the winner if one was picked.",
-  },
-  "enquiry.received": {
-    label: "An enquiry came in",
-    description: "The contact form was sent, with the message.",
-  },
-  "affiliate.approved": {
-    label: "An affiliate was approved",
-    description: "An application was approved, with their referral code.",
-  },
-  "form.submitted": {
-    label: "A form was sent",
-    description:
-      "Someone sent one of your forms, with every answer by its key. Spam never goes out.",
-  },
-} as const;
-export type WebhookEvent = keyof typeof webhookEvents;
-export const webhookEventIds = Object.keys(webhookEvents) as [
-  WebhookEvent,
-  ...WebhookEvent[],
-];
+export const webhookEventIds = [
+  "user.signed_up",
+  "payment.first",
+  "experiment.finished",
+  "enquiry.received",
+  "affiliate.approved",
+  "form.submitted",
+] as const satisfies readonly (keyof typeof appEvents)[];
+export type WebhookEvent = (typeof webhookEventIds)[number];
+export const webhookEvents = Object.fromEntries(
+  webhookEventIds.map((id) => [
+    id,
+    { label: appEvents[id].label, description: appEvents[id].description },
+  ]),
+) as Record<WebhookEvent, { label: string; description: string }>;
 /** What the test button sends; endpoints can't subscribe to it. */
 export const webhookTestEvent = "webhook.test";
 export const webhookEventTypes = [...webhookEventIds, webhookTestEvent] as [

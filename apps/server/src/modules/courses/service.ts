@@ -126,6 +126,7 @@ export function createCourses(
     lessons,
     events,
     subscribe,
+    onMoment,
     now = () => new Date(),
   }: {
     pages: Pick<Pages, "create" | "remove" | "update" | "move">;
@@ -142,6 +143,15 @@ export function createCourses(
       elapsedMs?: number;
       nickname?: string;
     }) => Promise<{ result: "sent" | "already" }>;
+    /** The app's course events (PRD 105), as each is counted. */
+    onMoment?: (
+      moment:
+        | "course.enrolled"
+        | "course.lesson_completed"
+        | "course.completed",
+      userId: string,
+      properties: Record<string, string>,
+    ) => unknown;
     now?: () => Date;
   },
 ) {
@@ -430,6 +440,7 @@ export function createCourses(
         occurredAt: now(),
       },
     ]);
+    void onMoment?.(name, userId, properties);
   }
 
   /** Enrols someone once, when they first open a course they may take. */

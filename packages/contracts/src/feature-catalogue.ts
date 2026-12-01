@@ -673,6 +673,24 @@ export const featureCatalogue: CatalogueFeature[] = [
     icon: "bell",
   },
   {
+    key: "hooks",
+    name: "Hooks",
+    pitch:
+      "Run your own code when someone signs up, pays or sends a form, retried until it works.",
+    group: "run",
+    docs: "hooks",
+    clip: "hooks",
+    page: "/features/hooks",
+    pages: [],
+    points: [
+      "Typed functions for 18 events, registered in one file you own.",
+      "Run after the change is saved, with retries for about a day.",
+      "Guards that can turn away a sign-up or a new organisation.",
+      "Every run in the admin, with its error, payload and Retry now.",
+    ],
+    icon: "plug",
+  },
+  {
     key: "email",
     name: "Email",
     pitch:

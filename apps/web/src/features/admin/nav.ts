@@ -7,6 +7,7 @@ import {
   Building2,
   ChartLine,
   ClipboardList,
+  CodeXml,
   CreditCard,
   FileText,
   FlaskConical,
@@ -145,6 +146,13 @@ export const adminGroups = [
         to: "/admin/integrations",
         label: "Integrations",
         icon: Webhook,
+        count: null,
+      },
+      // Hooks and guards in code (PRD 105)
+      {
+        to: "/admin/developers",
+        label: "Developers",
+        icon: CodeXml,
         count: null,
       },
       // Admin alerts (PRD 48)

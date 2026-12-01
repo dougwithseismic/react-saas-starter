@@ -274,6 +274,10 @@ export const auditActions = {
   "newsletter.suppression_added": "Suppressed an address",
   "newsletter.suppression_removed": "Removed an address's suppression",
   "newsletter.pages_added": "Added the newsletter's pages",
+  // Hooks (PRD 105): the code is the buyer's, so only these two are admin
+  // writes.
+  "hook.retried": "Retried a hook run",
+  "hook.test_sent": "Sent a test event to hooks",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -329,6 +333,9 @@ export const auditTargetTypes = [
   "newsletter_send",
   "suppression",
   "request",
+  // Hooks (PRD 105): a run, and an event by its name.
+  "hook_run",
+  "app_event",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;
