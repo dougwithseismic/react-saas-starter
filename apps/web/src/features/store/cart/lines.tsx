@@ -1,0 +1,391 @@
+/*
+ * The cart's lines and totals, as the drawer and the cart page draw them:
+ * each item with its picture, options, price (and what it was, when it has
+ * changed), a quantity stepper and Remove; what's wrong with any of it
+ * (sold out, fewer left, no longer sold) with the one button that fixes it.
+ */
+import {
+  type Cart,
+  type CartLine,
+  cartLimits,
+  cartReady,
+  formatPrice,
+  productPath,
+} from "@repo/contracts";
+import { Minus, Plus } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { ApiError } from "../../../lib/auth-client";
+import { CartLink } from "./link";
+import { useCartActions } from "./queries";
+
+function issueText(line: CartLine) {
+  if (line.issue === "unavailable") return "No longer available";
+  if (line.issue === "sold_out") return "Sold out";
+  if (line.issue === "short") return `Only ${line.available} left`;
+  return null;
+}
+
+function Line({
+  line,
+  currency,
+  added,
+  onNavigate,
+}: {
+  line: CartLine;
+  currency: string;
+  added: boolean;
+  onNavigate?: () => void;
+}) {
+  const { setQuantity } = useCartActions();
+  const busy = setQuantity.isPending;
+  const issue = issueText(line);
+  const max = Math.min(
+    cartLimits.quantity,
+    line.available ?? cartLimits.quantity,
+  );
+  // What the server said back: fewer left than asked for, or a failure.
+  const [said, setSaid] = useState<string | null>(null);
+  const change = (quantity: number) => {
+    setSaid(null);
+    setQuantity.mutate(
+      { variantId: line.variantId, quantity },
+      {
+        onSuccess: (result) => setSaid(result.notice),
+        onError: () => setSaid("That didn't update. Try again."),
+      },
+    );
+  };
+  const name = line.variantTitle
+    ? `${line.title}, ${line.variantTitle}`
+    : line.title;
+  const title = line.slug ? (
+    <CartLink
+      href={productPath(line.slug)}
+      onClick={onNavigate}
+      className="ct-title"
+    >
+      {line.title}
+    </CartLink>
+  ) : (
+    <span className="ct-title">{line.title}</span>
+  );
+  return (
+    <li
+      className="ct-line"
+      data-added={added || undefined}
+      data-issue={line.issue ?? undefined}
+    >
+      <div className="ct-image">
+        {line.image ? (
+          <img src={line.image} alt="" loading="lazy" width={72} height={72} />
+        ) : null}
+      </div>
+      <div className="ct-body">
+        <div className="ct-head">
+          <div className="min-w-0">
+            {title}
+            {line.variantTitle && (
+              <p className="ct-variant">{line.variantTitle}</p>
+            )}
+          </div>
+          <p className="ct-total">
+            {line.issue === "unavailable" || line.issue === "sold_out"
+              ? null
+              : formatPrice(line.total, currency)}
+          </p>
+        </div>
+        <p className="ct-unit">
+          {formatPrice(line.unitPrice, currency)}
+          {line.quantity > 1 ? " each" : ""}
+          {line.wasPrice !== null && (
+            <span className="ct-was">
+              {" "}
+              (was <s>{formatPrice(line.wasPrice, currency)}</s>)
+            </span>
+          )}
+        </p>
+        {said && !issue && (
+          <p className="ct-issue" role="status">
+            {said}
+          </p>
+        )}
+        {issue && (
+          <p className="ct-issue" role="status">
+            {issue}
+            {line.issue === "short" ? `: you have ${line.quantity}` : ""}
+          </p>
+        )}
+        <div className="ct-actions">
+          {line.issue === "unavailable" || line.issue === "sold_out" ? (
+            <span />
+          ) : (
+            <div className="st-qty ct-qty">
+              <button
+                type="button"
+                aria-label={`One fewer ${name}`}
+                disabled={busy}
+                onClick={() => change(line.quantity - 1)}
+              >
+                <Minus size={14} aria-hidden="true" />
+              </button>
+              <output aria-live="polite" aria-label={`Quantity of ${name}`}>
+                {line.quantity}
+              </output>
+              <button
+                type="button"
+                aria-label={`One more ${name}`}
+                disabled={busy || line.quantity >= max}
+                onClick={() => change(line.quantity + 1)}
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="ct-remove"
+            disabled={busy}
+            onClick={() => change(0)}
+          >
+            Remove<span className="st-sr"> {name}</span>
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** The cart's items, newest at the bottom. */
+export function CartLines({
+  cart,
+  added = null,
+  onNavigate,
+}: {
+  cart: Cart;
+  /** The variant just added, highlighted. */
+  added?: string | null;
+  onNavigate?: () => void;
+}) {
+  return (
+    <ul className="ct-lines" aria-label="Items in your cart">
+      {cart.lines.map((line) => (
+        <Line
+          key={line.variantId}
+          line={line}
+          currency={cart.currency}
+          added={line.variantId === added}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** Lines that can't be bought as they are, and the button that sorts them. */
+export function CartProblems({ cart }: { cart: Cart }) {
+  const { fix } = useCartActions();
+  if (cartReady(cart) || !cart.lines.length) return null;
+  const gone = cart.lines.filter(
+    (line) => line.issue && line.issue !== "short",
+  ).length;
+  const short = cart.lines.filter((line) => line.issue === "short").length;
+  const parts = [
+    gone
+      ? `${gone === 1 ? "An item is" : `${gone} items are`} sold out or no longer sold`
+      : "",
+    short
+      ? `${short === 1 ? "an item has" : `${short} items have`} fewer left than you picked`
+      : "",
+  ].filter(Boolean);
+  const sentence = parts.join(", and ");
+  return (
+    <div className="ct-problem" role="alert">
+      <p>
+        {sentence.charAt(0).toUpperCase() + sentence.slice(1)}. Update your cart
+        to carry on.
+      </p>
+      <button
+        type="button"
+        className="site-btn ct-small"
+        data-variant="dark"
+        disabled={fix.isPending}
+        onClick={() => fix.mutate()}
+      >
+        {fix.isPending ? "Updating…" : "Update cart"}
+      </button>
+    </div>
+  );
+}
+
+/** A note for the seller, saved when the field loses focus. */
+export function CartNote({ cart }: { cart: Cart }) {
+  const id = useId();
+  const { note } = useCartActions();
+  const [open, setOpen] = useState(Boolean(cart.note));
+  const [text, setText] = useState(cart.note);
+  useEffect(() => setText(cart.note), [cart.note]);
+  if (!open)
+    return (
+      <button type="button" className="ct-link" onClick={() => setOpen(true)}>
+        Add a note for the seller
+      </button>
+    );
+  return (
+    <div className="ct-note">
+      <label htmlFor={id} className="st-label block">
+        Note for the seller
+      </label>
+      <textarea
+        id={id}
+        rows={2}
+        maxLength={cartLimits.note}
+        value={text}
+        placeholder="Gift wrap, delivery instructions…"
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => {
+          if (text.trim() !== cart.note) note.mutate(text);
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * The discount code field. The server checks the code against the store's
+ * own and says why it won't take one; checkout hands Stripe only that code.
+ * `onChange` runs after the code is applied or removed.
+ */
+export function CartDiscount({
+  cart,
+  onChange,
+}: {
+  cart: Cart;
+  onChange?: () => void;
+}) {
+  const id = useId();
+  const { applyCode, removeCode } = useCartActions();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const applied = cart.discount;
+  if (!cart.codes && !applied) return null;
+  if (applied)
+    return (
+      <div className="ct-discount">
+        <p className="ct-row">
+          <span>
+            Discount code <span className="ct-code">{applied.code}</span>
+          </span>
+          <button
+            type="button"
+            className="ct-link"
+            disabled={removeCode.isPending}
+            onClick={() =>
+              removeCode.mutate(undefined, { onSuccess: onChange })
+            }
+          >
+            Remove<span className="st-sr"> code {applied.code}</span>
+          </button>
+        </p>
+        {applied.issue && (
+          <p className="ct-issue" role="status">
+            {applied.issue}
+          </p>
+        )}
+      </div>
+    );
+  return (
+    <form
+      className="ct-discount"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const typed = code.trim();
+        if (!typed) return;
+        setError(null);
+        applyCode.mutate(typed, {
+          onSuccess: () => {
+            setCode("");
+            onChange?.();
+          },
+          onError: (caught) =>
+            setError(
+              caught instanceof ApiError
+                ? caught.message
+                : "That code didn't apply. Try again.",
+            ),
+        });
+      }}
+    >
+      <label htmlFor={id} className="st-label block">
+        Discount code
+      </label>
+      <div className="ct-code-row">
+        <input
+          id={id}
+          value={code}
+          maxLength={40}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(event) => {
+            setCode(event.target.value);
+            setError(null);
+          }}
+        />
+        <button
+          type="submit"
+          className="site-btn ct-small"
+          data-variant="dark"
+          disabled={!code.trim() || applyCode.isPending}
+        >
+          {applyCode.isPending ? "Applying…" : "Apply"}
+        </button>
+      </div>
+      {error && (
+        <p id={`${id}-error`} className="ct-issue" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** The discount a code takes off, and what's left, when one applies. */
+export function DiscountRows({ cart }: { cart: Cart }) {
+  const discount = cart.discount;
+  if (!discount || discount.issue || discount.amount <= 0) return null;
+  return (
+    <>
+      <p className="ct-row">
+        <span>Discount ({discount.code})</span>
+        <span>−{formatPrice(discount.amount, cart.currency)}</span>
+      </p>
+      <p className="ct-row" data-strong="">
+        <span>Estimated total</span>
+        <span>
+          {formatPrice(cart.subtotal - discount.amount, cart.currency)}
+        </span>
+      </p>
+    </>
+  );
+}
+
+/** The subtotal, and what checkout adds to it. */
+export function CartTotals({ cart }: { cart: Cart }) {
+  return (
+    <div className="ct-totals">
+      <p className="ct-row">
+        <span>Subtotal</span>
+        <span>{formatPrice(cart.subtotal, cart.currency)}</span>
+      </p>
+      <DiscountRows cart={cart} />
+      <p className="ct-fine">
+        {cart.pricesIncludeTax
+          ? "Tax included. "
+          : "Tax is added at checkout. "}
+        {cart.shipping ? "Shipping is worked out at checkout." : ""}
+      </p>
+    </div>
+  );
+}

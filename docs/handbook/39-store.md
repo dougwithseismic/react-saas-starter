@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep and the store's currency; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid.
 area: Product
 order: 39
 ---
@@ -8,8 +8,10 @@ order: 39
 ## What it does
 
 The store sells from the site itself, shaped like Shopify's. Part A of PRD 93 is the
-catalogue: what an admin sells and what a visitor browses. There is nothing to buy yet. The
-cart and checkout come in part B, and orders in part C.
+catalogue: what an admin sells and what a visitor browses. Part B is the cart and checkout:
+a visitor puts items in a cart and pays with Stripe's form inline on the site's own
+`/checkout` page. Orders in the admin, refunds from there and the outbound `order.paid` event
+come in part C.
 
 Admins can, in Admin → Store (`/admin/store`):
 
@@ -25,7 +27,13 @@ Admins can, in Admin → Store (`/admin/store`):
 - group products into categories, nested one level (Clothing → T-shirts) and put in order,
   each with its own image, description (in the same editor), SEO, its products in order and how its page sorts them;
 - set the currency every price is in (GBP by default) and whether prices include tax
-  (Store → Settings).
+  (Store → Settings);
+- set where the store ships and for how much: shipping zones (a name and its countries), each
+  with up to five flat rates and an optional "free over" amount; whether Stripe Tax works the
+  tax out; whether the cart takes discount codes; and whether it asks for a phone number
+  (Store → Settings → Checkout);
+- make discount codes (a percentage or an amount off, a smallest order, a number of uses, a
+  last day) and switch each on or off (Store → Discounts).
 
 A product can't be made active without a price and a cover image, and the editor and the
 server both say which is missing: "Add a price and a cover image before making this product
@@ -41,7 +49,22 @@ Visitors get:
   category's trail, title, description, the categories beside it, filters (option values,
   price, in stock) and a sort kept in the address, and Load more;
 - each of these pages server-rendered, with Product and BreadcrumbList structured data,
-  listed in the sitemap and llms files and found by site search.
+  listed in the sitemap and llms files and found by site search;
+- while checkout is on, Add to cart and Buy now under the quantity. Add to cart opens the cart
+  drawer on the item; Buy now goes straight to checkout. A cart button in the site's header
+  shows the count and opens the drawer;
+- the cart drawer and `/cart`: each item with its image, options, price and a quantity that
+  stops at what's left, Remove, a note for the seller, a discount code field, the subtotal
+  (and the discount and estimated total once a code applies) and Checkout. A code the store
+  won't take says why under the field: not valid, expired, used up, or "Spend £50.00 to use
+  this code". An item that sold out or went off sale holds checkout back until Update cart
+  takes it out, and a price that changed since it was added says so;
+- `/checkout`: where to ship first when the store has shipping zones (the visitor's own
+  country picked when the site knows it), then Stripe's form beside the order, with the code
+  field under the order (changing the code opens a fresh form). Stripe takes the address, the
+  shipping rate and the payment;
+- `/checkout/complete`: waits for Stripe's webhook, then thanks the buyer with the order's
+  number, items, totals and address. A confirmation email goes out with the same.
 
 Draft and archived products, and draft categories, answer 404. An admin, or a viewer, who opens
 one at its address sees it with a "This product is a draft." note, never indexed.
@@ -164,7 +187,12 @@ link, and the ones it keeps aren't rewritten. Locks are always taken categories 
 products, each in id order (category saves, reorders, deletes and product saves alike), so
 saves waiting on each other can't deadlock. The time a save writes is taken once its rows are
 locked, and is always after their last save (`savedAt`), so `updatedAt` never goes backwards
-and a copy from before it always looks stale. The categories page keeps the category being edited
+and a copy from before it always looks stale. Sales don't count as saves: stock moves under an
+open editor without making its copy stale. So each variant the editor sends carries
+`baseStock`, the stock it loaded. An unchanged figure writes nothing, and a changed one is
+applied as a change on top of what's there (`stock + (new - baseStock)`, kept between 0 and
+the limit), so a sale made while the editor was open is never written over. A save without
+`baseStock` (an API client) writes the figure as sent. The categories page keeps the category being edited
 in `?category=`, so the dialog can be linked to and survives a reload.
 
 **Public routes**, read by the blocks: `GET /api/store/products` (a page of product summaries
@@ -247,11 +275,13 @@ Panels pick products and categories with `StorePickField` (`features/store/pick-
 the `store` field type in `kit/fields.tsx`. Fields can now show only while another prop has a
 value (`when`), so a grid's category picker shows only for that source.
 
-**Buying mounts in one place.** `ProductPurchase` (`blocks/purchase.tsx`) renders nothing in
-part A. ProductDetails renders it once, under the quantity, with `PurchaseProps`: the product,
-the combination picked (null until every option has a value), the quantity, the currency,
-whether that combination can be bought now, and whether the editor is showing it. Part B
-replaces its body with Add to cart and Buy now.
+**Buying mounts in one place.** ProductDetails renders `ProductPurchase`
+(`blocks/purchase.tsx`) once, under the quantity, with `PurchaseProps`: the product, the
+combination picked (null until every option has a value), the quantity, the currency, whether
+that combination can be bought now, and whether the editor is showing it. It draws Add to cart
+and Buy now only while checkout is on: on a product's own page the server says so in
+`SiteStore.checkout`, so the first HTML has the buttons; anywhere else it asks `GET
+/api/store/checkout`. In the editor it shows both and does nothing. See Checkout below.
 
 **Sitemap, llms files and search** (`modules/store/sources.ts`, `storeSources`): one source for
 active products (title, description, last change, and the description, tags, option values and
@@ -312,6 +342,142 @@ product a `daysAgo`, so Newest has an order to show.
   samples' art (`storeArt`) in the media picker, beside the library. The editor's image fields
   list it with the template's other images.
 
+## Checkout
+
+Part B of PRD 93. Checkout is on when billing's Stripe keys are set (`STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`) and `STRIPE_PUBLISHABLE_KEY` too. Without them, product pages show no
+buttons, `/checkout` says the shop isn't taking payments, and Admin → Setup's "Store checkout"
+step says what to set. Use test-mode keys (`sk_test_`, `pk_test_`) until the store is ready.
+
+**Storage** (`packages/db/src/schema/store.ts`, migration `0071_store-checkout.sql`):
+
+- `store_carts` and `store_cart_items`: a cart per visitor (or per account), kept 30 days from
+  its last change (`cartLimits`), each item with the price the visitor last saw, and the
+  discount code applied (`discount_id`, cleared if the code is deleted).
+- `store_orders` and `store_order_items`: one order per checkout opened, numbered from #1001,
+  with a copy of each item's title, options, price and image, so an order keeps its history
+  when the product changes or goes. Its `status` is one of `orderStatuses`: pending,
+  processing (a bank debit settling), paid, partially refunded, refunded, expired or failed.
+  `amount_refunded` is everything that's come back; `amount_disputed` is the part of it lost
+  to chargebacks. `oversold` marks a paid order that took more stock than was left.
+- `store_payment_refunds`: what Stripe has said came back for a payment intent (refunded,
+  refunded in full, disputed), whatever the order's state. A refund that arrives before the
+  payment is kept here, and the payment applies it.
+- Deleting a product (by hand, or Admin → Store's "Remove sample products") takes its variants
+  and every cart item of them with it. Order items keep their copy, with the product and
+  variant set to null: the order, its completion page, its webhook events and its refunds all
+  work from the copy, and stock is only taken for variants that still exist.
+- `store_discounts`: the codes made in Discounts, each a bare Stripe coupon with no promotion
+  code. `stripe_promotion_code_id` is only set on a discount made while they were promotion
+  codes; its next save switches that code off at Stripe and clears it.
+- `store_settings` gains `shipping_zones`, `tax_mode`, `promotion_codes` and `collect_phone`.
+
+**The cart** (`modules/store/cart.ts`) lives on the server, found by the signed `store_cart`
+cookie (HttpOnly, 30 days, signed with the auth secret) and, once someone signs in, by their
+account: a visitor's cart joins the account's then, and the visitor's open checkouts move with
+it, so opening checkout again ends them. The browser only ever sends a variant and a
+quantity; every price, total and stock figure is worked out on the server from the catalogue.
+A quantity is capped at what's free to buy: the stock, less what other open checkouts hold. A
+change that asks for more than that adds what's left and answers a `notice` ("Only 2 left: your
+cart has all of them."). An item whose product went to draft, whose variant went off sale or
+that sold out stays in the cart flagged, and `cartReady` is false until `POST
+/api/store/cart/fix` (Update cart) takes them out. Public routes, no sign-in needed:
+
+- `GET /api/store/cart`; `POST /api/store/cart/items`; `PATCH` and `DELETE
+  /api/store/cart/items/{variantId}`; `PUT /api/store/cart/note`; `POST /api/store/cart/fix`;
+  `PUT` and `DELETE /api/store/cart/discount`.
+
+**Discount codes in the cart.** The shopper types a code into the cart (`PUT
+/api/store/cart/discount`, `{ code }`), and the server checks it against `store_discounts`
+only: upper-cased, active, in the store's currency, not past its last day, not used up
+(paid orders that carry it) and the subtotal at its smallest order. A refusal is a 400 that
+says why, and nothing is kept. The cart answers `codes` (whether codes are on) and
+`discount` (`code`, `amount` off, and an `issue` once a kept code stops applying, such as
+codes switched off or the subtotal dropping under its smallest order). An affiliate's or a
+plan's code isn't in `store_discounts`, so it's "That code isn't valid" here.
+
+**Starting checkout** (`modules/store/checkout.ts`, `POST /api/store/checkout`) prices the cart
+on the server, refuses one that isn't ready (409, "Something in your cart changed…"), and in
+one transaction makes a pending order that holds its stock for 31 minutes (Stripe's shortest
+session, and a minute). Inside that transaction it locks the cart, then the cart's variants
+(in id order), and only then reads the lines, their stock and what other checkouts hold, so
+the stock it checks is the stock it holds. Then it opens an embedded Checkout Session for
+that order (`createStripeStoreCheckout` in `billing/stripe.ts`): `ui_mode: "embedded_page"`,
+every item as `price_data` with its own name, options and image (`product_data`), the order's
+id in the metadata, the address restricted to the zone's
+countries with its rates as shipping options (a rate past its "free over" amount costs
+nothing), Stripe Tax when switched on, and a phone number when asked. It never sets
+`allow_promotion_codes`: the cart's code, checked again here, goes as its coupon (`discounts:
+[{ coupon }]`), and one that stopped applying is left out with a notice. Without
+Stripe's keys it answers 503 "This shop isn't taking payments online right now." and logs the
+missing settings' names on the server.
+
+Only the newest checkout of a cart holds stock or can be paid. Opening checkout again first
+ends the earlier sessions at Stripe and only then lets their holds go; if one was paid in the
+meantime it answers 409 ("You've just paid for this cart…") and keeps that hold. The hold's
+end is worked out after the cart's lock is taken, and the session is saved to the order only
+if the order still holds: if another tab opened checkout while Stripe was making this session,
+this one ends its session and answers 409 ("Checkout was opened again…"). If Stripe fails
+nothing is held and the order goes. A processing order (a bank debit settling) holds its stock
+from every cart, the buyer's own included, and its items leave the cart as soon as Stripe says
+the payment is on its way, so they can't be bought twice. `GET /api/store/checkout` answers
+what the page needs first: whether checkout is on, the publishable key, the countries the store
+ships to and the visitor's own country.
+
+**The order writer** (`modules/store/orders.ts`, `storeOrderHooks`) is the only code that
+changes an order after checkout, and only from Stripe's webhook. Billing's webhook hands it
+store sessions (payment mode, `metadata.storeOrderId`) and store charges (a charge with no
+invoice) through the `storeSession` and `storeRefunded` listeners (`billing/hooks.ts`), inside
+the webhook's transaction. So a replayed event changes nothing, and a failure rolls back for
+Stripe to send again. `checkout.session.completed` (or `async_payment_succeeded`) marks it
+paid with Stripe's totals, address, rate and codes, takes the stock (never below zero), takes
+what was bought out of the cart, and books revenue tests (`experiments.creditOrder`). If a
+variant had less stock left than the order took (an earlier session that couldn't be ended,
+say), it logs a warning and marks the order `oversold`. Any refund Stripe sent before the
+payment is applied then, so an order paid after a full refund ends refunded. After the
+commit it records `store.purchased` and emails the confirmation through Loops
+(`LOOPS_ORDER_TEMPLATE_ID`; without it the email is logged and skipped).
+`checkout.session.expired` and `async_payment_failed` let the hold go; a failed bank debit
+also puts its items back in the buyer's cart, if the cart's still there. `charge.refunded` and
+a lost dispute record the amount refunded in `store_payment_refunds` whatever the order's
+state, and on a paid order apply it (partially refunded, or refunded in full) and take the
+revenue back out of the tests. Stripe's refund total leaves chargebacks out, so the order
+keeps the disputed amount apart and adds the two, capped at the order's total. `GET /api/store/orders/session/{sessionId}` answers the
+completion page, by the session id only Stripe's return address carries.
+
+**Discounts** (`GET`, `POST /api/admin/store/discounts`, `PATCH
+/api/admin/store/discounts/{discountId}`, behind `requireAdmin`, audited as
+`store.discount_created` and `store.discount_updated`) make a bare Stripe coupon named with
+the code as typed (upper case), with the discount's limit as the coupon's `max_redemptions`.
+There's no promotion code, so nothing can be typed into a Stripe form for it: plan checkout
+keeps `allow_promotion_codes` for affiliate codes, and that only takes promotion codes. The
+server checks the smallest order and the last day. Switching a code off or on changes only
+our row. Codes only work while Discount codes is on in Settings; a taken code is a 409.
+
+**Events.** `store.added_to_cart`, `store.checkout_started` and `store.purchased` come from the
+server (`analytics.ts`, category "Store"), each a goal, counted for the visitor's own id, and
+not sent for a visitor who isn't tracked.
+
+**The web app** (`features/store/cart/`):
+
+- `queries.ts`: the cart's query and its mutations (`useCart`, `useCartActions`), the checkout
+  info. TanStack Query holds the cart; nothing about it is kept in the browser beyond a count
+  hint for the header button. `state.ts` holds only whether the drawer is open.
+- `host.tsx` mounts the drawer (`drawer.tsx`, loaded on first open) from the app's root;
+  `nav-button.tsx` is the header's cart button, rendered by the Navigation block.
+- `cart-page.tsx`, `checkout-page.tsx` and `complete-page.tsx` are the routes in `router.tsx`
+  (`routes.ts` has their head and loader). `/cart` and `/checkout` are in `appPaths` and
+  `reservedPaths`, so the server sends them the app shell, never indexed, and no page can be
+  made there. They draw inside the site's own header and footer (`frame.tsx`).
+- `checkout-page.tsx` loads Stripe.js (`@stripe/stripe-js`) and mounts the embedded form with
+  the session's client secret; `complete-page.tsx` polls the order until the webhook marks it,
+  and says so if that takes longer than a minute.
+- `lines.tsx` draws the items, totals, note and discount code field (`CartDiscount`,
+  `DiscountRows`) for the drawer, the cart page and checkout; `link.tsx` is a
+  plain link that works outside the editor, where the site's own links can't.
+- Keep the CSS (`cart.css`, `buttons.css`) out of anything `router.tsx` imports directly:
+  stylesheets in the entry's static graph land before Tailwind's and its base layer wins.
+
 ## Where it lives
 
 - `packages/contracts/src/store.ts`: `storeLimits`, statuses, kinds, sorts, `storeCurrencies`,
@@ -331,7 +497,12 @@ product a `daysAgo`, so Newest has an order to show.
 - `packages/contracts/src/site.ts` (`siteBlockNames`, `reservedPaths`), `pages.ts`
   (`pageHasAddress`, `sitePageSchema.store`), `site-search.ts` (`siteSearchKinds`) and
   `audit.ts` (the `store.*` actions and targets).
-- `packages/db/src/schema/store.ts` and `packages/db/drizzle/0067_store.sql`.
+- `packages/contracts/src/store-checkout.ts`: `cartLimits`, `cartPath`, `checkoutPath`, the
+  cart, checkout, order and discount schemas, `cartReady` and `orderStatuses`. The checkout
+  settings (shipping zones, `unshippableCountries`, `taxMode`) are in `store.ts` with the rest
+  of `storeSettingsSchema`.
+- `packages/db/src/schema/store.ts`, `packages/db/drizzle/0067_store.sql` and
+  `0070_store-checkout.sql`.
 - `apps/server/src/modules/store/service.ts`: `createStore` (settings, overview, adding the
   pages, products, variants, categories, the pages API's `page` and `hidden`, the public
   lists, `catalogue` and `livePages` for the sources).
@@ -341,6 +512,12 @@ product a `daysAgo`, so Newest has an order to show.
 - `apps/server/src/modules/store/samples.ts`: `createStoreSamples` (install, untouched,
   remove, the patch's line) and `untouchedSamples`. The site patch's `store` hook is in
   `site-patch.ts` and `modules/pages/template-patch.ts`; `scripts/site-reset.ts` adds them too.
+- `apps/server/src/modules/store/cart.ts`, `checkout.ts`, `orders.ts` and `checkout-routes.ts`
+  (the cart, checkout, order and discount routes and the `store_cart` cookie);
+  `billing/stripe.ts` (`createStripeStoreCheckout`), `billing/webhook.ts` and `billing/hooks.ts`
+  (handing store sessions and charges to the order writer); `experiments/service.ts`
+  (`creditOrder`, `refundOrder`); `setup/service.ts` (the "Store checkout" step);
+  `auth/email.ts` (the `order` template).
 - `apps/server/src/app.ts` and `routes/index.ts`: wiring. `modules/pages/routes.ts`: the
   `store` hook. `pages/service.ts`: the delete guard, `address()` keeping pages made at store
   addresses first, and `installTemplate({ only })`. `media/service.ts`: the product's images in
@@ -350,15 +527,18 @@ product a `daysAgo`, so Newest has an order to show.
 - `apps/web/src/features/store/admin/`: `products.tsx` (the list, `?q=`, `?status=`,
   `?page=`), `product.tsx` (the editor; ⌘S saves, leaving with changes asks), `media.tsx`,
   `variants.tsx` (options, the variant table, setting several at once), `categories.tsx`,
-  `settings.tsx`, `shared.tsx` (tabs, the missing-pages and shadowing-pages notes,
-  `SampleBadge`, `SamplesNotice`, `MoneyInput`, `GroupField`, `TagInput` with renaming in
-  place).
-- `apps/web/src/features/store/blocks/`: the four blocks, `purchase.tsx` (the part B seam),
+  `settings.tsx`, `checkout-settings.tsx` (shipping zones, tax, codes, phone), `discounts.tsx`,
+  `shared.tsx` (tabs, the missing-pages and shadowing-pages notes, `SampleBadge`,
+  `SamplesNotice`, `MoneyInput`, `GroupField`, `TagInput` with renaming in place).
+- `apps/web/src/features/store/cart/`: the cart, checkout and order pages, the drawer and the
+  header's cart button (see Checkout above).
+- `apps/web/src/features/store/blocks/`: the four blocks, `purchase.tsx` (Add to cart, Buy now),
   `summary.ts`, `shared.tsx`, `sample.ts` and `index.ts`.
 - `apps/web/src/features/store/queries.ts` (public and admin query options, `prefetchStore`,
   `gridQuery`), `search.ts`, `pick-field.tsx` and `store.css`.
 - `apps/web/src/app/router.tsx` (`/admin/store`, `/admin/store/categories`,
-  `/admin/store/settings`, `/admin/store/products/$productId`) and `features/admin/nav.ts`.
+  `/admin/store/discounts`, `/admin/store/settings`, `/admin/store/products/$productId`,
+  `/cart`, `/checkout`, `/checkout/complete`) and `features/admin/nav.ts`.
 - `apps/web/src/features/site/head.ts`, `registry.ts`, `queries.ts`, `page.tsx`,
   `live-editor.tsx`, `kit/editable.tsx`, `kit/fields.tsx`; `features/editor/blocks.tsx` (the
   Store group); `features/admin/pages.tsx` (the badge).
@@ -376,14 +556,22 @@ product a `daysAgo`, so Newest has an order to show.
    block that shows it.
 5. Cover it in `tests/integration/store.test.ts`.
 
-### Mount buying (part B)
+### Add a checkout setting
 
-1. Replace the body of `ProductPurchase` in `blocks/purchase.tsx`. It already gets the product,
-   the combination picked, the quantity, the currency, whether it can be bought and whether
-   the editor is showing it.
-2. Keep the server as the only judge of price and stock: send the variant's id and the
-   quantity, never a price.
-3. Render nothing that can't work: with no checkout set up, show no buttons.
+1. Add the column to `store_settings` and generate a migration (`pnpm db:generate`).
+2. Add it to `storeSettingsSchema` and `storeSettingsDefaults` in the contracts.
+3. Pass it to Stripe in `checkout.ts` (`start`) and `createStripeStoreCheckout`.
+4. Add it to `admin/checkout-settings.tsx` (its `Draft` and `draftOf`).
+5. Cover it in `tests/integration/store-checkout.test.ts` against the faked Stripe gateway.
+
+### Handle another Stripe event for orders
+
+1. Add the event to the store branch of `billing/webhook.ts` and hand it to the order writer
+   through a listener in `billing/hooks.ts`.
+2. Change the order in `orders.ts`, inside the webhook's transaction, and keep it idempotent: a
+   replay must change nothing.
+3. Add a fixture under `tests/fixtures/stripe/` and send it signed in the integration test.
+4. Add the event to the endpoint's list in [Billing](billing) and [New business](new-business).
 
 ### Add a block to the store
 
@@ -407,8 +595,18 @@ product a `daysAgo`, so Newest has an order to show.
   A preview is `private, no-store` and `noindex`.
 - Admin routes check the role on the server (`requireAdmin`); viewers read, writes need an
   admin with a passkey step-up, and every write is audited.
-- No dead buttons. Buying is part B, through `ProductPurchase` only.
-- Part A never calls Stripe, sends no events and has no orders.
+- No dead buttons. Buying mounts through `ProductPurchase` only, and only while checkout is on.
+- The server is the only judge of price and stock: the browser sends a variant and a quantity,
+  never a price.
+- A store discount is a bare coupon, never a promotion code, and the store's checkout takes
+  only the coupon of the code the server checked: never `allow_promotion_codes` on a store
+  session.
+- Stripe's webhook is the only writer of an order's payment state. Checkout makes it pending;
+  nothing else marks it paid, failed, expired or refunded.
+- Tests never call Stripe: the server tests use a faked gateway and signed fixtures, the
+  browser tests a fake Stripe.js.
+- The cart is found by its signed cookie or the account; never trust a cart id the browser
+  sends.
 - The system pages keep their slugs (`store/product`, `store/category`); the template and the
   site patch own them. Regenerate `template-versions.json` with `site:versions`, never by hand.
 - Samples go only into a store with no products and no categories, and only once. Removing
@@ -418,11 +616,12 @@ product a `daysAgo`, so Newest has an order to show.
 ## Check it
 
 ```sh
-pnpm --filter @repo/server exec tsx --test tests/unit/store.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/store.test.ts tests/unit/store-stripe.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/site-patch.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-store.test.tsx
-pnpm --filter @repo/web test:e2e tests/e2e/store-admin.spec.ts tests/e2e/store-blocks.spec.ts tests/e2e/hydration.spec.ts tests/e2e/page-folders.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-checkout.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/store-admin.spec.ts tests/e2e/store-blocks.spec.ts tests/e2e/store-checkout.spec.ts tests/e2e/hydration.spec.ts tests/e2e/page-folders.spec.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/media.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/store-samples.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-samples.test.ts
@@ -458,19 +657,52 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-samples.spec.ts
   a category refusing a product editor's and a subcategory's stale save with `CONFLICT` (and a
   save naming it without a copy with a plain 400), deleting a product refusing its category's
   stale save; deletes and their audit entries.
+- `apps/server/tests/integration/store-checkout.test.ts`: checkout off without Stripe's keys;
+  a visitor's cart (capped at what's left, a forged cookie a new cart, a draft refused, a price
+  rise shown); checkout holding stock from another visitor, Stripe failing holding nothing,
+  opening again letting the first hold go; the webhook (an expired session, a paid one taking
+  stock, emptying the cart and sending one email, a replay changing nothing); the completion
+  page; refunds; a bank debit processing (taking its items out of the cart) then failing; a
+  visitor's cart joining the account's with its open checkout, which the next one ends; a
+  digital item needing no country; revenue tests booked and taken back; a lost chargeback then
+  a refund of the rest adding up to the total; two checkouts of one cart (the first paid before
+  the second could end it is a 409 that keeps the hold, and one superseded while Stripe made its
+  session is a 409 that ends it); a product deleted with a cart and an open order that have it
+  (the cart drops it, the order is paid, shown and refunded from its copy); discount codes made,
+  refused when taken and switched off (a bare coupon with no promotion code, and an old
+  discount's promotion code switched off at Stripe on its next save); codes in the cart (an
+  affiliate code, a switched-off, an expired and a too-small one refused with why, one
+  applied with its amount and handed to the session as its coupon with each line's own name,
+  codes switched off leaving it out with a notice, one used up once paid); a refund before the payment ending refunded; an order paid for more than was left marked
+  oversold with a warning; checkout's variants locked when its lines are read; an admin's
+  stock change after a sale applied as a change, and an unchanged figure written over
+  nothing; a failed bank debit putting its items back; the 503 naming no settings; orders
+  keeping their items when products go.
+- `apps/server/tests/unit/store-stripe.test.ts`: against a fake Stripe client, a store
+  discount makes a coupon (with its cap) and no promotion code; an old promotion code is
+  switched off; store sessions name each line with its own name, options and image, never set
+  `allow_promotion_codes`, and send only the coupon they're given.
 - `apps/server/tests/integration/site-patch.test.ts`: a site at the previous point gets both
   store pages, published, and nothing else; a site that skipped them gets them as later pages.
 - `apps/web/tests/ssr-store.test.tsx`: the real render bundle on a product page (heading,
   prices, tax note, breadcrumbs, radio groups with sold-out and missing combinations, no buy
-  buttons, title, Product and BreadcrumbList data, canonical), a 404, a draft preview with
-  `noindex`, and a category page.
+  buttons while checkout is off and Add to cart and Buy now while it's on, title, Product and
+  BreadcrumbList data, canonical), a 404, a draft preview with `noindex`, and a category page.
 - `apps/web/tests/e2e/store-admin.spec.ts`: the products list's search and status in the URL,
   creating a product with a taken address, the editor (activation, images by keyboard, options
   and variants, setting several, stock, a bad amount, leaving with changes, the saved body),
   categories (reordering one level, a new one), renaming a value in place and taking one out,
   a stale product save and a stale category save with Reload, the category dialog from
-  `?category=`, the shadowing-pages note, settings, a viewer's read-only view and the missing
-  pages note, on desktop and at 375px.
+  `?category=`, the shadowing-pages note, settings, checkout settings (a zone with its rates,
+  Stripe Tax, codes), discount codes (a taken code, a new one, switching one off), a viewer's
+  read-only view and the missing pages note, on desktop and at 375px.
+- `apps/web/tests/e2e/store-checkout.spec.ts`: Add to cart opening the drawer with the header's
+  count and the quantity stopping at what's left; a sold-out combination; Buy now to checkout;
+  no buttons while checkout is off; the cart page's sold-out item and Update cart; a discount
+  code refused with why, then applied, shown at checkout and removed there (opening a fresh
+  form); an empty cart; checkout's country step, a payment that can't start, then Stripe's form (faked); a
+  checkout that fails to load and Try again; the order page waiting, then thanking the buyer;
+  on desktop and at 375px.
 - `apps/server/tests/integration/media.test.ts`: an image in a product's gallery, its share
   image, a variant's image or a category's image can't be deleted (409), and "Used on" links
   to the product's or category's editor.

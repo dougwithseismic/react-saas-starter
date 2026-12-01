@@ -155,7 +155,15 @@ const storedVariant = (row: VariantRow): ProductVariantInput => ({
 export type StoreDeps = {
   /** Library images' sizes and placeholders by id (PRD 75), for the lists. */
   manifestOf?: (ids: string[]) => Promise<MediaManifest>;
+  /** Whether checkout is on (part B), so product pages offer the cart. */
+  checkout?: () => boolean;
 };
+
+/** Checkout is on once billing has Stripe's keys and the publishable key. */
+export const checkoutOn = (
+  billing: { storeGateway: unknown },
+  env: { STRIPE_PUBLISHABLE_KEY?: string | undefined },
+) => Boolean(billing.storeGateway && env.STRIPE_PUBLISHABLE_KEY);
 
 export function createStore(db: Database, deps: StoreDeps = {}) {
   // The site template's sample products (PRD 98).
@@ -874,9 +882,22 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               updatedAt: at,
             };
             if (variant.id) {
+              // Sales take stock without touching the product, so an editor
+              // opened before one still saves: its stock change applies to
+              // what's there now, and an unchanged figure writes nothing.
+              const base = variant.baseStock;
+              const { stock: _typed, ...rest } = values;
+              const stock =
+                base === undefined
+                  ? { stock: variant.stock }
+                  : variant.stock === base
+                    ? {}
+                    : {
+                        stock: sql<number>`least(greatest(${variants.stock} + ${variant.stock - base}, 0), ${storeLimits.stock})`,
+                      };
               const updated = await tx
                 .update(variants)
-                .set(values)
+                .set({ ...rest, ...stock })
                 .where(
                   and(eq(variants.id, variant.id), eq(variants.productId, id)),
                 )
@@ -1340,6 +1361,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       const base = {
         currency: saved.currency,
         pricesIncludeTax: saved.pricesIncludeTax,
+        checkout: deps.checkout?.() ?? false,
       };
       if (at.kind === "product") {
         const [row] = await db

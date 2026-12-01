@@ -152,8 +152,15 @@ import {
 } from "../modules/site-status/service.js";
 import { ssoRoutes } from "../modules/sso/routes.js";
 import { createSso } from "../modules/sso/service.js";
+import { createCart } from "../modules/store/cart.js";
+import { createCheckout } from "../modules/store/checkout.js";
+import { checkoutRoutes } from "../modules/store/checkout-routes.js";
 import { storePages, storeRoutes } from "../modules/store/routes.js";
-import { createStore, type Store } from "../modules/store/service.js";
+import {
+  checkoutOn,
+  createStore,
+  type Store,
+} from "../modules/store/service.js";
 import { storeSources } from "../modules/store/sources.js";
 import { webhookRoutes } from "../modules/webhooks/routes.js";
 import { createWebhooks, type Webhooks } from "../modules/webhooks/service.js";
@@ -218,6 +225,7 @@ export function apiRoutes(
     siteGate: givenGate,
     store = createStore(db, {
       manifestOf: (ids) => media.manifestOf(ids),
+      checkout: () => checkoutOn(billing, env),
     }),
     courses = createCourses(db, {
       pages,
@@ -347,6 +355,21 @@ export function apiRoutes(
     courses: (user) => courses.grantsOf(user),
   });
   const paywalls = createPaywalls(db, { pages, viewers, billing });
+  // The store's cart and checkout (PRD 93, part B), on billing's Stripe.
+  const cart = createCart(db, {
+    settings: () => store.settings(),
+    checkout: () => checkoutOn(billing, env),
+  });
+  const checkout = createCheckout(db, {
+    cart,
+    settings: () => store.settings(),
+    gateway: billing.storeGateway,
+    publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+    appOrigin: env.APP_ORIGIN,
+    siteName: () =>
+      siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+    logger: createLogger(env),
+  });
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -441,6 +464,15 @@ export function apiRoutes(
     )
     .route("/api", storeRoutes(auth, store, pages))
     .route("/api", courseRoutes(auth, courses, pages, viewers))
+    .route(
+      "/api",
+      checkoutRoutes(auth, cart, checkout, {
+        secret: env.BETTER_AUTH_SECRET,
+        secure: env.NODE_ENV === "production",
+        countryHeader,
+        events,
+      }),
+    )
     .route("/api", paywallRoutes(auth, paywalls, pages))
     .route(
       "/api",

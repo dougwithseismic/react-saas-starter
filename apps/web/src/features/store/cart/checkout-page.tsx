@@ -1,0 +1,301 @@
+/*
+ * Checkout (/checkout, PRD 93 part B): where it ships, when the store has
+ * shipping zones, then Stripe's embedded form beside the order. The order is
+ * created pending when the form opens; only Stripe's webhook marks it paid.
+ */
+import {
+  type CheckoutSession,
+  cartChangedCode,
+  cartPath,
+  cartReady,
+  formatPrice,
+  shopPath,
+} from "@repo/contracts";
+import { loadStripe } from "@stripe/stripe-js";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { ApiError } from "../../../lib/auth-client";
+import { StoreFrame } from "./frame";
+import { CartDiscount, CartProblems, DiscountRows } from "./lines";
+import { CartLink } from "./link";
+import {
+  cartKey,
+  checkoutInfoOptions,
+  startCheckout,
+  useCart,
+  useCartActions,
+} from "./queries";
+
+function StripeForm({ session }: { session: CheckoutSession }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let destroy: (() => void) | null = null;
+    let gone = false;
+    setLoading(true);
+    setFailed(false);
+    loadStripe(session.publishableKey)
+      .then((stripe) => {
+        if (!stripe) throw new Error("Stripe.js didn't load");
+        return stripe.createEmbeddedCheckoutPage({
+          clientSecret: session.clientSecret,
+        });
+      })
+      .then((form) => {
+        if (gone) return form.destroy();
+        destroy = () => form.destroy();
+        if (host.current) form.mount(host.current);
+        setLoading(false);
+      })
+      .catch(() => !gone && setFailed(true));
+    return () => {
+      gone = true;
+      destroy?.();
+    };
+  }, [session.clientSecret, session.publishableKey]);
+  if (failed)
+    return (
+      <p className="ck-error" role="alert">
+        The payment form didn't load. Check your connection and reload the page.
+      </p>
+    );
+  return (
+    <div ref={host} className="ck-form" data-loading={loading || undefined} />
+  );
+}
+
+export default function CheckoutPage() {
+  const id = useId();
+  const client = useQueryClient();
+  const cart = useCart();
+  const info = useQuery(checkoutInfoOptions);
+  const { settle } = useCartActions();
+  const [country, setCountry] = useState("");
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [session, setSession] = useState<CheckoutSession | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const data = cart.data;
+  const details = info.data;
+  const needsCountry = Boolean(data?.shipping && details?.countries);
+  useEffect(() => {
+    if (details?.country && !country) setCountry(details.country);
+  }, [details?.country, country]);
+
+  const start = async (shipTo: string | null) => {
+    setStarting(true);
+    setError(null);
+    try {
+      const next = await startCheckout({
+        ...(shipTo ? { country: shipTo } : {}),
+        pageUrl: window.location.href,
+      });
+      settle(next.cart);
+      setSession(next);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === cartChangedCode) {
+        await client.invalidateQueries({ queryKey: cartKey });
+        setError(
+          "Your cart changed while you were away. Check it and carry on.",
+        );
+      } else
+        setError(
+          caught instanceof Error ? caught.message : "Payment couldn't start.",
+        );
+      setChosen(null);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  // A code applied or removed after the form opened: the open session has
+  // the old discount, so start a fresh one (the newest session wins).
+  const restart = () => {
+    if (!session) return;
+    const shipTo = session.country;
+    setSession(null);
+    void start(shipTo);
+  };
+
+  const ready = Boolean(data && details?.enabled && cartReady(data));
+  // With no country to ask for, the form opens on its own.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!ready || needsCountry || autoStarted.current) return;
+    autoStarted.current = true;
+    void start(null);
+  });
+
+  const body = () => {
+    if (cart.isPending || info.isPending)
+      return <div className="ck-form" data-loading="" aria-busy="true" />;
+    // A failed load isn't an empty cart or a shop that's closed: say so.
+    if (cart.isError || info.isError)
+      return (
+        <div className="ck-state" role="alert">
+          <p className="t-lg">Checkout didn't load.</p>
+          <p>Check your connection and try again. Your cart is safe.</p>
+          <button
+            type="button"
+            className="site-btn"
+            data-variant="dark"
+            onClick={() => {
+              if (cart.isError) void cart.refetch();
+              if (info.isError) void info.refetch();
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      );
+    if (!details?.enabled)
+      return (
+        <div className="ck-state">
+          <p className="t-lg">This shop isn't taking payments online yet.</p>
+          <CartLink href={shopPath} className="site-btn" data-variant="dark">
+            Back to the shop
+          </CartLink>
+        </div>
+      );
+    if (!data || data.lines.length === 0)
+      return (
+        <div className="ck-state">
+          <p className="t-lg">Your cart is empty.</p>
+          <CartLink href={shopPath} className="site-btn" data-variant="dark">
+            Shop now
+          </CartLink>
+        </div>
+      );
+    if (!cartReady(data)) return <CartProblems cart={data} />;
+    if (session) return <StripeForm session={session} />;
+    if (needsCountry && !chosen)
+      return (
+        <form
+          className="ck-card ck-step"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!country) return;
+            setChosen(country);
+            void start(country);
+          }}
+        >
+          <label htmlFor={`${id}-country`} className="st-label block">
+            Where should we send it?
+          </label>
+          <select
+            id={`${id}-country`}
+            className="ck-select"
+            value={country}
+            required
+            onChange={(event) => setCountry(event.target.value)}
+          >
+            <option value="" disabled>
+              Choose a country
+            </option>
+            {details.countries?.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="site-btn"
+            disabled={!country || starting}
+          >
+            {starting ? "Starting…" : "Continue to payment"}
+          </button>
+        </form>
+      );
+    return <div className="ck-form" data-loading="" aria-busy="true" />;
+  };
+
+  const shown = session?.cart ?? data;
+  return (
+    <StoreFrame>
+      <div className="ck-page">
+        <h1 className="ck-title">Checkout</h1>
+        {error && (
+          <div className="ck-error" role="alert">
+            <p>{error}</p>
+            {!chosen && !needsCountry && (
+              <button
+                type="button"
+                className="site-btn ct-small"
+                data-variant="dark"
+                onClick={() => void start(null)}
+              >
+                Try again
+              </button>
+            )}
+          </div>
+        )}
+        <div className="ck-grid">
+          <div>
+            {session?.notices.map((notice) => (
+              <p key={notice} className="ck-notice" role="status">
+                {notice}
+              </p>
+            ))}
+            {session?.country && needsCountry && (
+              <p className="ck-ship">
+                Shipping to{" "}
+                {
+                  details?.countries?.find((c) => c.code === session.country)
+                    ?.name
+                }
+                {session.rates.length > 0 &&
+                  `: from ${formatPrice(session.rates[0]?.amount ?? 0, session.cart.currency)}`}
+                .{" "}
+                <button
+                  type="button"
+                  className="ct-link"
+                  onClick={() => {
+                    setSession(null);
+                    setChosen(null);
+                  }}
+                >
+                  Change
+                </button>
+              </p>
+            )}
+            {body()}
+          </div>
+          {shown && shown.lines.length > 0 && (
+            <aside className="ck-aside ck-card" aria-label="Your order">
+              <details className="ck-summary" open>
+                <summary className="ck-summary-toggle">
+                  Your order · {formatPrice(shown.subtotal, shown.currency)}
+                </summary>
+                <ul className="ct-lines">
+                  {shown.lines.map((line) => (
+                    <li key={line.variantId} className="ct-row">
+                      <span>
+                        {line.title}
+                        {line.variantTitle ? `, ${line.variantTitle}` : ""} ×{" "}
+                        {line.quantity}
+                      </span>
+                      <span>{formatPrice(line.total, shown.currency)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="ct-row ck-subtotal">
+                  <span>Subtotal</span>
+                  <span>{formatPrice(shown.subtotal, shown.currency)}</span>
+                </p>
+                <DiscountRows cart={shown} />
+              </details>
+              {data && !starting && (
+                <CartDiscount cart={data} onChange={restart} />
+              )}
+              <CartLink href={cartPath} className="ct-link">
+                Edit cart
+              </CartLink>
+            </aside>
+          )}
+        </div>
+      </div>
+    </StoreFrame>
+  );
+}

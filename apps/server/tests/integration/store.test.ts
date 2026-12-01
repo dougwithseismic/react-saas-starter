@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   type SiteStore,
   storePageSlugs,
+  storeSettingsDefaults,
   storeStructuredData,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, like, schema } from "@repo/db";
@@ -222,7 +223,11 @@ test("the store's catalogue: admin, audit, variants and what visitors see", {
         pricesIncludeTax: false,
       }),
     );
-    assert.deepEqual(settings, { currency: "GBP", pricesIncludeTax: false });
+    assert.deepEqual(settings, {
+      ...storeSettingsDefaults,
+      currency: "GBP",
+      pricesIncludeTax: false,
+    });
     assert.equal((await audited(admin.id, "store.settings_updated")).length, 1);
     assert.equal(
       (

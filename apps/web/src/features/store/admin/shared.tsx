@@ -54,14 +54,22 @@ import { refreshStore, storeOverviewOptions } from "../queries";
 const tabs = [
   { to: "/admin/store", label: "Products" },
   { to: "/admin/store/categories", label: "Categories" },
+  { to: "/admin/store/discounts", label: "Discounts" },
   { to: "/admin/store/settings", label: "Settings" },
 ] as const;
 export type StoreTab = (typeof tabs)[number]["to"];
 
-/** Products, Categories and Settings, as links (each has its own address). */
+/**
+ * Products, Categories, Discounts and Settings, as links (each has its own
+ * address). On a phone they scroll sideways inside the toolbar rather than
+ * widening the page.
+ */
 export function StoreTabs({ current }: { current: StoreTab }) {
   return (
-    <nav aria-label="Store" className="flex items-center gap-0.5">
+    <nav
+      aria-label="Store"
+      className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&>a]:shrink-0"
+    >
       {tabs.map((tab) => (
         <Link
           key={tab.to}

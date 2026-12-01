@@ -1,0 +1,33 @@
+{
+  "id": "evt_store_expired",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1793521800,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": { "id": null, "idempotency_key": null },
+  "type": "checkout.session.expired",
+  "data": {
+    "object": {
+      "id": "cs_test_store",
+      "object": "checkout.session",
+      "mode": "payment",
+      "status": "expired",
+      "payment_status": "unpaid",
+      "ui_mode": "embedded_page",
+      "amount_subtotal": 5000,
+      "amount_total": 5000,
+      "currency": "gbp",
+      "customer": null,
+      "customer_details": null,
+      "invoice": null,
+      "subscription": null,
+      "payment_intent": null,
+      "metadata": { "storeOrderId": "order" },
+      "created": 1793519940,
+      "expires_at": 1793521800,
+      "livemode": false,
+      "url": null
+    }
+  }
+}

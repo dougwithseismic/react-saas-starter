@@ -13,6 +13,8 @@ import type {
   BillingHooks,
   BillingTransaction,
   InvoiceRefunded,
+  StoreChargeRefunded,
+  StoreSessionEvent,
 } from "./hooks.js";
 import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
 import { cancelInvitationsPastLimit } from "./seats.js";
@@ -83,7 +85,21 @@ export async function applyStripeEvent(
     };
     switch (event.type) {
       case "checkout.session.completed":
-        await checkoutCompleted(context, event.data.object);
+        if (!(await storeSession(context, "completed", event.data.object)))
+          await checkoutCompleted(context, event.data.object);
+        break;
+      case "checkout.session.async_payment_succeeded":
+        await storeSession(
+          context,
+          "async_payment_succeeded",
+          event.data.object,
+        );
+        break;
+      case "checkout.session.async_payment_failed":
+        await storeSession(context, "async_payment_failed", event.data.object);
+        break;
+      case "checkout.session.expired":
+        await storeSession(context, "expired", event.data.object);
         break;
       case "customer.subscription.created": {
         const synced = await syncSubscription(context, event.data.object);
@@ -172,6 +188,36 @@ async function organizationFor(
     "Stripe event for an unknown organisation was skipped",
   );
   return null;
+}
+
+// A store order's session (PRD 93), told apart from a subscription's by
+// its mode and the order named in its metadata. True when it was one.
+async function storeSession(
+  context: Context,
+  kind: StoreSessionEvent["kind"],
+  session: Stripe.Checkout.Session,
+) {
+  if (session.mode !== "payment" || !session.metadata?.storeOrderId)
+    return false;
+  for (const listener of context.hooks.storeSession ?? [])
+    await listener(
+      { eventId: context.event.id, kind, session, at: context.at },
+      context.tx,
+      context.hookContext,
+    );
+  return true;
+}
+
+async function storeRefunded(
+  context: Context,
+  refund: Omit<StoreChargeRefunded, "eventId" | "refundedAt">,
+) {
+  for (const listener of context.hooks.storeRefunded ?? [])
+    await listener(
+      { ...refund, eventId: context.event.id, refundedAt: context.at },
+      context.tx,
+      context.hookContext,
+    );
 }
 
 async function checkoutCompleted(
@@ -385,7 +431,20 @@ async function invoiceRefunded(
 // money paid out on its invoices still has to be taken back.
 async function chargeRefunded(context: Context, charge: Stripe.Charge) {
   const invoiceId = context.refundedInvoiceId;
-  if (!invoiceId) return; // Not an invoice payment.
+  if (!invoiceId) {
+    // Not an invoice payment: a store order's, if any.
+    const paymentIntentId = idOf(charge.payment_intent);
+    if (paymentIntentId)
+      await storeRefunded(context, {
+        paymentIntentId,
+        reason: "refund",
+        amount: charge.amount,
+        amountRefunded: charge.amount_refunded,
+        currency: charge.currency,
+        fullyRefunded: charge.refunded,
+      });
+    return;
+  }
   await invoiceRefunded(context, {
     invoiceId,
     organizationId: await knownOrganization(context, idOf(charge.customer)),
@@ -403,8 +462,20 @@ async function chargeRefunded(context: Context, charge: Stripe.Charge) {
 async function disputeClosed(context: Context, dispute: Stripe.Dispute) {
   if (dispute.status !== "lost") return;
   const invoiceId = context.refundedInvoiceId;
-  if (!invoiceId) return;
   const charge = typeof dispute.charge === "string" ? null : dispute.charge;
+  if (!invoiceId) {
+    const paymentIntentId = idOf(dispute.payment_intent);
+    if (paymentIntentId)
+      await storeRefunded(context, {
+        paymentIntentId,
+        reason: "chargeback",
+        amount: charge?.amount ?? dispute.amount,
+        amountRefunded: dispute.amount,
+        currency: dispute.currency,
+        fullyRefunded: false,
+      });
+    return;
+  }
   await invoiceRefunded(context, {
     invoiceId,
     organizationId: await knownOrganization(

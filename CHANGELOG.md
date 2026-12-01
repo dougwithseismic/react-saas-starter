@@ -2,6 +2,32 @@
 
 ## 2026-12-01
 
+### Sell from your store: a cart, and Stripe's checkout on your own site (PRD 93, part B) · New
+- Product pages get Add to cart and Buy now. Add to cart opens a cart drawer on the item, and
+  the header's cart button counts what's in it. Buy now goes straight to checkout.
+- The cart, in the drawer or at /cart, changes quantities up to what's left in stock, takes a
+  note for you, and shows the subtotal. If something sells out or goes off sale, it says so and
+  holds checkout back until the shopper updates the cart. A price that changed since they added
+  it says so too.
+- Checkout happens on /checkout with Stripe's own form, inline: no redirect. When you ship to
+  set places it asks the country first, and picks the shopper's own when it can. The stock is
+  held for them for half an hour while they pay.
+- An order is only paid when Stripe says so. Then the stock comes off, the cart empties, the
+  shopper sees their order number and totals and gets a confirmation email. Expired checkouts
+  hand their stock back, and refunds are recorded against the order.
+- In Admin → Store → Settings → Checkout, set shipping zones with flat rates and free shipping
+  over an amount, switch on Stripe Tax, discount codes and asking for a phone number. Admin →
+  Store → Discounts makes codes: a percentage or an amount off, with a smallest order, a number
+  of uses and a last day. Shoppers type a code in the cart, which says straight away if it's
+  unknown, expired, used up or needs a bigger order. Store codes only work in the store, and
+  plan and affiliate codes don't work there.
+- Adding to cart, starting checkout and buying are tracked as goals, and a paid order counts as
+  revenue in your experiments.
+- Checkout needs your Stripe keys, including the publishable key. Until they're set, product
+  pages show no buttons and Admin → Setup says what's missing. Start with test-mode keys.
+- Try it: with Stripe's test keys set, open a product, add it to the cart, check out with the
+  card 4242 4242 4242 4242 and watch the order page thank you.
+
 ### Over 40 ready-made overlays, from NPS to a content upgrade, with the score that matters (PRD 95, part A) · New
 - New overlay now opens a library of 49 starting points, grouped by what they're for: grow your
   list, ask your visitors, convert, announce and engage, plus a blank of each kind. Search them,
@@ -41,6 +67,7 @@
   or the space around the page.
 - Try it: Admin → Overlays → New overlay, search "NPS", choose Use this and publish both. Signed
   in, open any page: it asks after 20 seconds. Answer it, then open its Results for the score.
+
 
 ### Teach courses on your site: lessons made in the editor, free previews and plan access (PRD 99, part A) · New
 - Admin → Courses holds your courses. Each has an outline of modules and lessons: rename them in

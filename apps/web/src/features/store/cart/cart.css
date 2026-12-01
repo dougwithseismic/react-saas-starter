@@ -1,0 +1,567 @@
+/*
+ * The cart and checkout (PRD 93, part B) in the template's language: a
+ * white drawer from the right on a dimmed page (full screen on phones),
+ * 72px whitesmoke image wells, Tanker headings, Inter figures, pill
+ * steppers. The checkout page sets Stripe's form beside the order summary
+ * from 992px, and the summary folds above it on smaller screens.
+ */
+@layer components {
+  /* --- The drawer -------------------------------------------------------- */
+  .ct-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    justify-content: flex-end;
+    background: transparent;
+  }
+  .ct-shade {
+    position: absolute;
+    inset: 0;
+    background: rgb(17 17 17 / 0.45);
+    animation: ct-fade 0.25s var(--ease-out-quad) both;
+    cursor: default;
+  }
+  .ct-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(440px, 100vw);
+    height: 100dvh;
+    background: #fff;
+    color: var(--ink);
+    font-family: var(--font-body);
+    box-shadow: -24px 0 48px rgb(0 0 0 / 0.12);
+    animation: ct-slide 0.35s var(--ease-out-expo) both;
+    outline: none;
+  }
+  @media (max-width: 480px) {
+    .ct-panel {
+      width: 100vw;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ct-shade,
+    .ct-panel {
+      animation: none;
+    }
+  }
+  @keyframes ct-slide {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes ct-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .ct-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .ct-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .ct-count {
+    display: grid;
+    place-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--card);
+    font: 600 13px / 1 var(--font-body);
+    font-variant-numeric: tabular-nums;
+  }
+  .ct-close {
+    display: grid;
+    place-content: center;
+    width: 40px;
+    height: 40px;
+    margin-right: -8px;
+    border-radius: 999px;
+    color: var(--ink);
+  }
+  .ct-close:hover {
+    background: var(--card);
+  }
+  .ct-close:focus-visible,
+  .ct-link:focus-visible,
+  .ct-remove:focus-visible,
+  .ct-title:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .ct-added {
+    margin: 0;
+    padding: 10px 24px;
+    background: var(--pistachio);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .ct-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 24px 24px;
+  }
+  .ct-skeleton {
+    height: 88px;
+    margin-top: 16px;
+    border-radius: var(--radius);
+    background: linear-gradient(90deg, var(--card), #fafafa, var(--card));
+    background-size: 200% 100%;
+    animation: ct-shimmer 1.2s linear infinite;
+  }
+  @keyframes ct-shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  .ct-empty {
+    display: grid;
+    flex: 1;
+    align-content: center;
+    justify-items: center;
+    gap: 16px;
+    padding: 32px 24px;
+    color: var(--muted);
+    text-align: center;
+  }
+  .ct-empty p {
+    margin: 0;
+  }
+  .ct-foot {
+    display: grid;
+    gap: 12px;
+    padding: 20px 24px calc(20px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line-soft);
+    background: #fff;
+  }
+  .ct-checkout {
+    width: 100%;
+  }
+  .site-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .site-btn.ct-small {
+    padding: 4px 16px;
+    font-size: 15px;
+    line-height: 24px;
+  }
+
+  /* --- Lines ----------------------------------------------------------- */
+  .ct-lines {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ct-line {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .ct-image {
+    width: 72px;
+    height: 72px;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--card);
+    transition: box-shadow 0.4s var(--ease-out-quad);
+  }
+  .ck-card .ct-image {
+    background: #fff;
+  }
+  .ct-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ct-line[data-issue="unavailable"] .ct-image,
+  .ct-line[data-issue="sold_out"] .ct-image {
+    opacity: 0.5;
+  }
+  .ct-body {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ct-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .ct-title {
+    display: block;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  a.ct-title:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ct-variant,
+  .ct-unit {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .ct-was s {
+    color: var(--grey);
+  }
+  .ct-total {
+    margin: 0;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ct-issue {
+    width: max-content;
+    max-width: 100%;
+    margin: 2px 0 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--peach);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ct-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  .st-qty.ct-qty button {
+    width: 34px;
+    height: 34px;
+  }
+  .ct-qty output {
+    min-width: 28px;
+    color: var(--ink);
+    font-size: 14px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Holds its screen-reader text, which would stick out past a phone's edge. */
+  .ct-remove {
+    position: relative;
+  }
+  .ct-remove,
+  .ct-link {
+    padding: 4px 0;
+    color: var(--muted);
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ct-remove:hover,
+  .ct-link:hover {
+    color: var(--ink);
+  }
+  .ct-remove:disabled {
+    opacity: 0.5;
+  }
+  .ct-center {
+    justify-self: center;
+  }
+  .ct-problem {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    background: var(--apricot);
+    color: var(--ink);
+    font-size: 14px;
+  }
+  .ct-problem p {
+    margin: 0;
+  }
+  .ct-note {
+    margin-top: 16px;
+  }
+  .ct-scroll > .ct-link {
+    margin-top: 12px;
+  }
+  /* The discount code: a field and Apply, or the code applied and Remove. */
+  .ct-discount {
+    display: grid;
+    gap: 6px;
+  }
+  .ct-scroll > .ct-discount {
+    margin-top: 16px;
+  }
+  .ct-code-row {
+    display: flex;
+    gap: 8px;
+  }
+  .ct-code-row input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    text-transform: uppercase;
+  }
+  .ct-code-row input::placeholder {
+    text-transform: none;
+  }
+  .ct-code-row input[aria-invalid] {
+    border-color: var(--ink);
+  }
+  .ct-code {
+    margin-left: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--linen);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .ct-note textarea,
+  .ct-code-row input,
+  .ck-select {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--field);
+    color: var(--ink);
+    font: 15px / 1.45 var(--font-body);
+  }
+  .ct-note textarea {
+    padding: 10px 12px;
+    resize: vertical;
+  }
+  .ct-note textarea:focus-visible,
+  .ct-code-row input:focus-visible,
+  .ck-select:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  /* --- Totals ---------------------------------------------------------- */
+  .ct-totals {
+    display: grid;
+    gap: 4px;
+  }
+  .ct-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    color: var(--ink);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ct-row[data-strong] {
+    padding-top: 10px;
+    border-top: 1px solid var(--line-soft);
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .ct-row > span:first-child {
+    color: var(--muted);
+  }
+  .ct-row[data-strong] > span:first-child {
+    color: var(--ink);
+  }
+  .ct-discount .ct-row {
+    align-items: center;
+  }
+  .ct-fine {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  /* --- The cart and checkout pages --------------------------------------- */
+  .ck-page {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 40px 24px 96px;
+    color: var(--ink);
+    font-family: var(--font-body);
+  }
+  .ck-title {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    font-size: clamp(32px, 5vw, 48px);
+    font-weight: 400;
+    line-height: 1.05;
+    text-transform: uppercase;
+  }
+  .ck-lede {
+    margin: 0 0 32px;
+    color: var(--muted);
+  }
+  .ck-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+  }
+  @container page (min-width: 992px) {
+    .ck-grid {
+      grid-template-columns: minmax(0, 1fr) 400px;
+      gap: 48px;
+    }
+    .ck-aside {
+      position: sticky;
+      top: calc(var(--nav-space, 80px) + 16px);
+      order: 2;
+    }
+  }
+  .ck-card {
+    display: grid;
+    gap: 16px;
+    padding: 24px;
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .ck-card .ct-line {
+    border-color: var(--line-soft);
+  }
+  /* The line just added, ringed. */
+  .ct-line[data-added] .ct-image {
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  .ck-heading {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    text-transform: uppercase;
+  }
+  .ck-step {
+    display: grid;
+    gap: 16px;
+    max-width: 520px;
+  }
+  .ck-select {
+    height: 48px;
+    padding: 0 12px;
+  }
+  .ck-form {
+    min-height: 520px;
+    border-radius: var(--radius);
+  }
+  .ck-form[data-loading] {
+    background: linear-gradient(90deg, var(--card), #fafafa, var(--card));
+    background-size: 200% 100%;
+    animation: ct-shimmer 1.2s linear infinite;
+  }
+  .ck-ship {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    background: var(--card);
+    font-size: 15px;
+  }
+  .ck-notice {
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--lemon);
+    font-size: 14px;
+  }
+  .ck-error {
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--rose);
+    font-size: 14px;
+  }
+  .ck-summary-toggle {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  @container page (min-width: 992px) {
+    .ck-summary-toggle {
+      display: none;
+    }
+  }
+  .ck-state {
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+    max-width: 560px;
+  }
+  .ck-state p {
+    margin: 0;
+  }
+  .ck-spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--line);
+    border-top-color: var(--primary);
+    border-radius: 999px;
+    animation: ck-spin 0.8s linear infinite;
+  }
+  @keyframes ck-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .ck-address {
+    margin: 0;
+    font-style: normal;
+    line-height: 1.5;
+  }
+  .ck-address span {
+    display: block;
+  }
+  .ck-subtotal {
+    margin: 12px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line-soft);
+    font-weight: 600;
+  }
+  .ck-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}

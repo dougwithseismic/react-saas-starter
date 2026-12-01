@@ -3,8 +3,10 @@ import type {
   AdminCategory,
   AdminProduct,
   AdminProductRow,
+  Discount,
   StoreOverview,
 } from "@repo/contracts";
+import { storeSettingsDefaults } from "@repo/contracts";
 import { stubShell } from "./shell";
 
 // Admin → Store (PRD 93, part A): the products list with its search and
@@ -77,7 +79,7 @@ async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
 }
 
 const overview = (changes: Partial<StoreOverview> = {}): StoreOverview => ({
-  settings: { currency: "GBP", pricesIncludeTax: true },
+  settings: { ...storeSettingsDefaults, currency: "GBP" },
   pages: [
     { kind: "product", slug: "store/product", id: "page_p", published: true },
     { kind: "category", slug: "store/category", id: "page_c", published: true },
@@ -225,6 +227,17 @@ async function stubStore(
   let shown = settings;
   await page.route("**/api/admin/store", (route) =>
     route.fulfill({ json: shown }),
+  );
+  // Checkout is on: Stripe's keys are set.
+  await page.route("**/api/store/checkout", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        publishableKey: "pk_test_e2e",
+        countries: null,
+        country: null,
+      },
+    }),
   );
   await page.route("**/api/admin/store/settings", (route) => {
     const body = route.request().postDataJSON();
@@ -399,7 +412,7 @@ test("an admin finds products by search and status, and a draft says what it nee
   await expect(table).toContainText("£25.00–£27.00");
   await expect(table).toContainText("Needs a price and a cover image");
   expect(await noSideScroll(page)).toBe(true);
-  // The store's three tabs, the products' marked as the one shown.
+  // The store's tabs, the products' marked as the one shown.
   const tabs = page.getByRole("navigation", { name: "Store" });
   await expect(tabs.getByRole("link", { name: "Products" })).toHaveAttribute(
     "aria-current",
@@ -680,17 +693,26 @@ test("renaming an option's value keeps its variants; taking one out drops only i
   await expect(page.getByText("All changes saved.")).toBeVisible();
   const body = sent.find((each) => each.method === "PUT")?.body as {
     options: unknown;
-    variants: { id: string; options: string[]; sku: string; stock: number }[];
+    variants: {
+      id: string;
+      options: string[];
+      sku: string;
+      stock: number;
+      baseStock?: number;
+    }[];
   };
   expect(body.options).toEqual([{ name: "Size", values: ["Small"] }]);
+  // Each variant carries the stock it was loaded with, so the server can
+  // apply a change on top of sales made meanwhile.
   expect(
     body.variants.map((each) => [
       each.id,
       each.options.join("/"),
       each.sku,
       each.stock,
+      each.baseStock,
     ]),
-  ).toEqual([["var_s", "Small", "TOTE-S", 3]]);
+  ).toEqual([["var_s", "Small", "TOTE-S", 3, 3]]);
 });
 
 test("a product saved elsewhere since it was opened isn't overwritten: Reload brings it in", async ({
@@ -837,11 +859,147 @@ test("settings: the currency relabels prices, and a viewer reads everything with
   await page.getByRole("option", { name: /^EUR/ }).click();
   await expect(page.getByText(/£12\.50 becomes €12\.50/)).toBeVisible();
   await page.getByRole("switch", { name: /Prices include tax/ }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page
+    .locator("section", { has: page.getByRole("heading", { name: "Prices" }) })
+    .getByRole("button", { name: "Save" })
+    .click();
   await expect
     .poll(() => sent.find((each) => each.path === "settings")?.body)
-    .toEqual({ currency: "EUR", pricesIncludeTax: false });
+    .toEqual({
+      ...storeSettingsDefaults,
+      currency: "EUR",
+      pricesIncludeTax: false,
+    });
   await expect(page.getByRole("link", { name: "Design it" })).toHaveCount(2);
+});
+
+test("checkout settings: a shipping zone with its rates, Stripe Tax and discount codes", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/settings");
+  const checkout = page.locator("section", {
+    has: page.getByRole("heading", { name: "Checkout" }),
+  });
+  await expect(checkout.getByText(/No zones: checkout asks/)).toBeVisible();
+  const save = checkout.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await checkout.getByRole("button", { name: "Add shipping zone" }).click();
+  await checkout.getByRole("textbox", { name: "Zone" }).fill("United Kingdom");
+  await checkout.getByRole("combobox").click();
+  await page.getByPlaceholder("Search countries").fill("United Kingdom");
+  await page.getByRole("option", { name: /United Kingdom/ }).click();
+  await expect(
+    checkout.getByRole("list", { name: "United Kingdom countries" }),
+  ).toContainText("United Kingdom");
+  await checkout.getByLabel("Costs").fill("4.50");
+  await checkout.getByLabel(/Free over/).fill("50");
+  await checkout
+    .getByRole("switch", { name: /Work out tax with Stripe Tax/ })
+    .click();
+  await checkout.getByRole("switch", { name: /Discount codes/ }).click();
+  await save.click();
+  await expect
+    .poll(() => sent.find((each) => each.path === "settings")?.body)
+    .toEqual({
+      ...storeSettingsDefaults,
+      currency: "GBP",
+      shippingZones: [
+        {
+          name: "United Kingdom",
+          countries: ["GB"],
+          rates: [{ name: "Standard", amount: 450, freeOver: 5000 }],
+        },
+      ],
+      taxMode: "stripe",
+      promotionCodes: true,
+    });
+});
+
+test("discount codes: made in a dialog, a taken code says so, and each switches off", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await stubStore(page);
+  const made: unknown[] = [];
+  const launch: Discount = {
+    id: "disc_1",
+    code: "LAUNCH20",
+    kind: "percent",
+    value: 20,
+    currency: null,
+    minimum: null,
+    maxRedemptions: null,
+    expiresAt: null,
+    active: true,
+    used: 3,
+    createdAt: now,
+  };
+  let discounts = [launch];
+  await page.route("**/api/admin/store/discounts", (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const body = request.postDataJSON() as { code: string; value: number };
+      made.push(body);
+      if (body.code === "LAUNCH20")
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: { code: "CONFLICT", message: "That code is taken" },
+          },
+        });
+      const discount: Discount = {
+        ...launch,
+        ...body,
+        id: "disc_2",
+        kind: "amount",
+        currency: "GBP",
+        used: 0,
+      };
+      discounts = [discount, ...discounts];
+      return route.fulfill({ status: 201, json: discount });
+    }
+    return route.fulfill({
+      json: { discounts, promotionCodes: false, enabled: true },
+    });
+  });
+  await page.route("**/api/admin/store/discounts/*", (route) => {
+    const body = route.request().postDataJSON() as { active: boolean };
+    discounts = discounts.map((each) =>
+      each.id === "disc_1" ? { ...each, active: body.active } : each,
+    );
+    return route.fulfill({
+      json: discounts.find((each) => each.id === "disc_1"),
+    });
+  });
+  await page.goto("/admin/store/discounts");
+  await expect(page.getByText("The cart doesn't take codes")).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "LAUNCH20", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "New code" }).click();
+  const dialog = page.getByRole("dialog", { name: "New discount code" });
+  await dialog.getByLabel("Code").fill("launch20");
+  await dialog.getByRole("button", { name: "Make code" }).click();
+  await expect(dialog.getByText("That code is taken")).toBeVisible();
+  await dialog.getByLabel("Code").fill("friends 5");
+  await dialog.getByRole("radio", { name: "An amount" }).click();
+  await dialog.getByLabel("Amount").fill("5");
+  await dialog.getByRole("button", { name: "Make code" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("cell", { name: "FRIENDS5", exact: true }),
+  ).toBeVisible();
+  expect(made.at(-1)).toMatchObject({
+    code: "FRIENDS5",
+    kind: "amount",
+    value: 500,
+  });
+  await page.getByRole("switch", { name: "LAUNCH20 is on" }).click();
+  await expect(
+    page.getByRole("switch", { name: "LAUNCH20 is on" }),
+  ).not.toBeChecked();
 });
 
 test("a viewer sees the store read-only", async ({ page, isMobile }) => {

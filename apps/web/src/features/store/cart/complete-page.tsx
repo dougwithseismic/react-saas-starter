@@ -1,0 +1,187 @@
+/*
+ * After Stripe's form (/checkout/complete?session=…): waits for the webhook
+ * to mark the order paid (a second or two, polled), then thanks the buyer
+ * with the order's number, items, totals and address.
+ */
+import {
+  addressLines,
+  formatPrice,
+  orderPaid,
+  shopPath,
+} from "@repo/contracts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { StoreFrame } from "./frame";
+import { CartLink } from "./link";
+import { cartKey, orderOptions } from "./queries";
+
+const pollFor = 60_000;
+
+export default function CompletePage() {
+  const client = useQueryClient();
+  const sessionId = useRouterState({
+    select: (s) => {
+      const value = (s.location.search as { session?: unknown }).session;
+      return typeof value === "string" ? value : "";
+    },
+  });
+  const opened = useRef(Date.now());
+  // Past a minute the page stops asking; it says so instead of spinning on.
+  const [late, setLate] = useState(false);
+  const [round, setRound] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Check again restarts the wait
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), pollFor);
+    return () => window.clearTimeout(timer);
+  }, [round]);
+  const order = useQuery({
+    ...orderOptions(sessionId),
+    enabled: Boolean(sessionId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      const waiting =
+        !status || status === "pending" || status === "processing";
+      return waiting && Date.now() - opened.current < pollFor ? 1500 : false;
+    },
+  });
+  const data = order.data;
+  const paid = data ? orderPaid(data.status) : false;
+  useEffect(() => {
+    if (paid) void client.invalidateQueries({ queryKey: cartKey });
+  }, [paid, client]);
+
+  const body = () => {
+    if (!sessionId || order.isError)
+      return (
+        <div className="ck-state">
+          <p className="t-lg">We couldn't find that order.</p>
+          <CartLink href={shopPath} className="site-btn" data-variant="dark">
+            Back to the shop
+          </CartLink>
+        </div>
+      );
+    if (late && (!data || data.status === "pending"))
+      return (
+        <div className="ck-state" role="status">
+          <p className="t-lg">This is taking longer than usual.</p>
+          <p>
+            If your payment went through, we'll email your receipt. You can
+            check again or close this page.
+          </p>
+          <button
+            type="button"
+            className="site-btn"
+            data-variant="dark"
+            onClick={() => {
+              setLate(false);
+              opened.current = Date.now();
+              setRound((count) => count + 1);
+              void order.refetch();
+            }}
+          >
+            Check again
+          </button>
+        </div>
+      );
+    if (!data || data.status === "pending")
+      return (
+        <div className="ck-state" role="status">
+          <span className="ck-spinner" aria-hidden="true" />
+          <p className="t-lg">Confirming your payment…</p>
+        </div>
+      );
+    if (data.status === "processing")
+      return (
+        <div className="ck-state" role="status">
+          <p className="t-lg">Your payment is processing.</p>
+          <p>We'll email you as soon as it clears. You can close this page.</p>
+        </div>
+      );
+    if (data.status === "failed" || data.status === "expired")
+      return (
+        <div className="ck-state" role="alert">
+          <p className="t-lg">
+            {data.status === "failed"
+              ? "Your payment didn't go through."
+              : "This checkout expired."}
+          </p>
+          <p>You haven't been charged. Your cart is still here.</p>
+          <CartLink href="/checkout" className="site-btn" data-variant="dark">
+            Try again
+          </CartLink>
+        </div>
+      );
+    return (
+      <div className="ck-card">
+        <p className="t-lg" role="status">
+          Thank you. Order #{data.number} is confirmed.
+        </p>
+        {data.email && (
+          <p className="ct-fine">A receipt is on its way to {data.email}.</p>
+        )}
+        <ul className="ct-lines" aria-label="Items">
+          {data.items.map((item) => (
+            <li key={`${item.title}-${item.variantTitle}`} className="ct-row">
+              <span>
+                {item.title}
+                {item.variantTitle ? `, ${item.variantTitle}` : ""} ×{" "}
+                {item.quantity}
+              </span>
+              <span>{formatPrice(item.total, data.currency)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="ct-totals">
+          <p className="ct-row">
+            <span>Subtotal</span>
+            <span>{formatPrice(data.subtotal, data.currency)}</span>
+          </p>
+          {data.discount > 0 && (
+            <p className="ct-row">
+              <span>Discount</span>
+              <span>−{formatPrice(data.discount, data.currency)}</span>
+            </p>
+          )}
+          {data.shippingRate && (
+            <p className="ct-row">
+              <span>Shipping ({data.shippingRate})</span>
+              <span>{formatPrice(data.shipping, data.currency)}</span>
+            </p>
+          )}
+          {data.tax > 0 && (
+            <p className="ct-row">
+              <span>{data.pricesIncludeTax ? "Tax included" : "Tax"}</span>
+              <span>{formatPrice(data.tax, data.currency)}</span>
+            </p>
+          )}
+          <p className="ct-row">
+            <strong>Total</strong>
+            <strong>{formatPrice(data.total, data.currency)}</strong>
+          </p>
+        </div>
+        {data.shippingAddress && (
+          <address className="ck-address" aria-label="Sent to">
+            {addressLines(data.shippingAddress).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </address>
+        )}
+        <div className="ck-actions">
+          <CartLink href={shopPath} className="site-btn" data-variant="dark">
+            Keep shopping
+          </CartLink>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <StoreFrame>
+      <div className="ck-page">
+        <h1 className="ck-title">Your order</h1>
+        {body()}
+      </div>
+    </StoreFrame>
+  );
+}

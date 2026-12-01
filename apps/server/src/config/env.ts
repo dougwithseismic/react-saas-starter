@@ -91,6 +91,12 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // The store's order confirmation (PRD 93), showing `subject`, `body`,
+  // `html`, `url` and `name`. Unset, confirmations are logged and skipped.
+  LOOPS_ORDER_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // Where contact form enquiries are emailed. Unset, every admin gets them.
   CONTACT_EMAIL: z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -171,6 +177,15 @@ export const environmentSchema = z.object({
     z
       .string()
       .startsWith("whsec_", "Use the webhook signing secret (whsec_...)")
+      .optional(),
+  ),
+  // The store's checkout (PRD 93) mounts Stripe's embedded form in the
+  // browser with this key; checkout stays off without it and the two above.
+  STRIPE_PUBLISHABLE_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^pk_(test|live)_/, "Use a Stripe publishable key (pk_...)")
       .optional(),
   ),
   STRIPE_PRICE_PRO: priceIds,

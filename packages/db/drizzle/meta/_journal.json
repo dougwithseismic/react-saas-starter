@@ -498,6 +498,13 @@
       "when": 1796152674049,
       "tag": "0070_courses",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796158571059,
+      "tag": "0071_store-checkout",
+      "breakpoints": true
     }
   ]
 }

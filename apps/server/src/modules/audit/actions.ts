@@ -576,6 +576,19 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/course-pages",
     action: "course.pages_added",
   },
+  // Checkout (PRD 93, part B): discount codes.
+  {
+    method: "POST",
+    path: "/api/admin/store/discounts",
+    action: "store.discount_created",
+    target: { type: "discount", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/store/discounts/{discountId}",
+    action: "store.discount_updated",
+    target: { type: "discount", param: "discountId" },
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 import { useChangelogNews } from "../../changelog/queries";
+import { NavCartButton } from "../../store/cart/nav-button";
 import {
   EImage,
   ELink,
@@ -536,6 +537,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
               </ul>
               <div className="flex items-center justify-end gap-3.5">
                 {search && <NavSearchButton />}
+                <NavCartButton />
                 <span className="@max-[992px]/page:hidden">
                   <ELink path="cta" variant="accent" />
                 </span>

@@ -32,7 +32,9 @@ import {
   type BillingGateway,
   createStripeClient,
   createStripeGateway,
+  createStripeStoreCheckout,
   promotionCodesOf,
+  type StoreCheckoutGateway,
 } from "./stripe.js";
 import { applyStripeEvent } from "./webhook.js";
 
@@ -41,6 +43,8 @@ export type BillingOptions = {
   logger?: Pick<Logger, "warn" | "error">;
   // Replaces the Stripe API calls, for tests.
   gateway?: BillingGateway;
+  // Replaces the store checkout's Stripe calls (PRD 93), for tests.
+  storeGateway?: StoreCheckoutGateway;
   hooks?: BillingHooks;
 };
 export type Billing = ReturnType<typeof createBilling>;
@@ -80,6 +84,10 @@ export function createBilling(
       : null;
   const gateway = stripe
     ? (options.gateway ?? createStripeGateway(stripe))
+    : null;
+  // The store's checkout (PRD 93) runs on the same keys and webhook.
+  const storeGateway = stripe
+    ? (options.storeGateway ?? createStripeStoreCheckout(stripe))
     : null;
   // Seats follow members on a per-seat plan (PRD 63). Without keys changes
   // are recorded and nothing is sent.
@@ -228,6 +236,8 @@ export function createBilling(
   return {
     enabled,
     seats,
+    // The store checkout's Stripe calls (PRD 93); null while billing is off.
+    storeGateway,
     // The plan rules for an organisation, for gating features in other modules.
     async entitlements(organizationId: string) {
       const { current } = await organizationSubscriptions(db, organizationId);

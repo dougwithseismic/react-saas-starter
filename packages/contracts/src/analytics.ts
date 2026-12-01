@@ -40,6 +40,7 @@ export const analyticsCategories = {
   audience: "Audience",
   form: "Forms",
   course: "Courses",
+  store: "Store",
 } as const;
 export type AnalyticsCategory = keyof typeof analyticsCategories;
 
@@ -426,6 +427,34 @@ export const analyticsEvents = {
     category: "course",
     goal: true,
     properties: ["course"],
+  },
+  // The store (PRD 93, part B), from the server: what the browser can't fake.
+  "store.added_to_cart": {
+    label: "Added to cart",
+    description:
+      "A visitor put an item in their cart, with the product, the variant, how many and what they cost.",
+    source: "server",
+    category: "store",
+    goal: true,
+    properties: ["product", "variant", "quantity", "amount", "currency"],
+  },
+  "store.checkout_started": {
+    label: "Started checkout",
+    description:
+      "A visitor opened checkout and Stripe's form was made for their cart, with its subtotal and how many items.",
+    source: "server",
+    category: "store",
+    goal: true,
+    properties: ["order", "amount", "currency", "items"],
+  },
+  "store.purchased": {
+    label: "Bought from the store",
+    description:
+      "Stripe's webhook said a store order was paid, with its total (tax and shipping in) and how many items. Counted for the visitor who checked out.",
+    source: "server",
+    category: "store",
+    goal: true,
+    properties: ["order", "amount", "currency", "items"],
   },
   "form.submitted": {
     label: "Submitted a form",

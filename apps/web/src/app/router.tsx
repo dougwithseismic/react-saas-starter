@@ -80,6 +80,9 @@ const AdminStoreCategoriesPage = lazy(
 const AdminStoreSettingsPage = lazy(
   () => import("../features/store/admin/settings"),
 );
+const AdminStoreDiscountsPage = lazy(
+  () => import("../features/store/admin/discounts"),
+);
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -159,6 +162,19 @@ const GlossaryTermPage = closedOr(
 const GlossaryNotFound = lazyRouteComponent(
   () => import("../features/glossary/not-found"),
   "GlossaryNotFound",
+);
+// The store's cart and checkout (PRD 93, part B), drawn in the browser.
+const CartPage = closedOr(
+  lazyRouteComponent(() => import("../features/store/cart/cart-page")),
+  SiteView,
+);
+const CheckoutPage = closedOr(
+  lazyRouteComponent(() => import("../features/store/cart/checkout-page")),
+  SiteView,
+);
+const CheckoutCompletePage = closedOr(
+  lazyRouteComponent(() => import("../features/store/cart/complete-page")),
+  SiteView,
 );
 const AdminGlossaryPage = lazy(() => import("../features/glossary/admin/list"));
 const GlossaryEditor = lazy(() => import("../features/glossary/admin/editor"));
@@ -246,6 +262,12 @@ import {
   closedHead,
   closedOr,
 } from "../features/site-status/closed";
+import { CartHost } from "../features/store/cart/host";
+import {
+  cartHead,
+  checkoutCompleteSearch,
+  loadCartChrome,
+} from "../features/store/cart/routes";
 import {
   storeCategoriesSearch,
   storeProductsSearch,
@@ -371,6 +393,7 @@ function Root() {
       <StepUpDialog />
       <AgentTools />
       <TourHost />
+      <CartHost />
     </>
   );
 }
@@ -1101,6 +1124,11 @@ const adminStoreSettings = createRoute({
   path: "store/settings",
   component: AdminStoreSettingsPage,
 });
+const adminStoreDiscounts = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/discounts",
+  component: AdminStoreDiscountsPage,
+});
 const adminStoreProduct = createRoute({
   getParentRoute: () => adminRoute,
   path: "store/products/$productId",
@@ -1157,6 +1185,39 @@ const emailDownload = createRoute({
   validateSearch: (search) => emailLinkSearch.parse(search),
   head: emailHead("Your download", "Open the download you asked for."),
   component: landing("DownloadPage"),
+});
+// The store's cart and checkout (PRD 93, part B): a visitor's own, so the
+// server sends the shell and nothing here is indexed.
+const cartRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/cart",
+  component: CartPage,
+  ...closedSite,
+  loader: ({ context }) => (context.siteClosed ? undefined : loadCartChrome()),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Your cart", "What's in your cart.", match.pathname),
+});
+const checkoutRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/checkout",
+  component: CheckoutPage,
+  ...closedSite,
+  loader: ({ context }) => (context.siteClosed ? undefined : loadCartChrome()),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Checkout", "Pay for your order.", match.pathname),
+});
+const checkoutCompleteRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/checkout/complete",
+  component: CheckoutCompletePage,
+  ...closedSite,
+  validateSearch: (search) => checkoutCompleteSearch.parse(search),
+  loader: ({ context }) => (context.siteClosed ? undefined : loadCartChrome()),
+  head: ({ match }) =>
+    closedHead(match.pathname) ??
+    cartHead("Thank you", "Your order.", match.pathname),
 });
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
@@ -1297,6 +1358,9 @@ const routeTree = root.addChildren([
   emailConfirm,
   emailUnsubscribe,
   emailDownload,
+  cartRoute,
+  checkoutRoute,
+  checkoutCompleteRoute,
   legacyOrganisations,
   legacyOrganisation,
   protectedRoute.addChildren([
@@ -1352,6 +1416,7 @@ const routeTree = root.addChildren([
     adminStore,
     adminStoreCategories,
     adminStoreSettings,
+    adminStoreDiscounts,
     adminStoreProduct,
     adminCourses,
     adminCourse,

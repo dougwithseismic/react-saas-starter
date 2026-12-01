@@ -12,7 +12,7 @@ import {
 // The store's blocks as visitors use them (PRD 93, part A): the Product
 // page's details (gallery and option pickers by keyboard, each
 // combination's price, stock and image, sold out and not offered greyed
-// out, nothing to buy until part B), the grid of more from its category
+// out, nothing to buy while checkout is off), the grid of more from its category
 // with Sale and Sold out badges, and a category page's grid with filters,
 // sort and Load more. Nothing scrolls sideways on a 375px phone. The API is
 // stubbed; what the server sends is tested against a database in
@@ -222,7 +222,7 @@ const noSideScroll = (page: BrowserPage) =>
     () => document.documentElement.scrollWidth <= window.innerWidth,
   );
 
-test("a product's page: gallery and options by keyboard, each combination's price and stock, nothing to buy yet", async ({
+test("a product's page: gallery and options by keyboard, each combination's price and stock, nothing to buy while checkout is off", async ({
   page,
 }) => {
   const asked = await visit(page);

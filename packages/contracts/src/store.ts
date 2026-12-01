@@ -5,6 +5,7 @@
  * currency's smallest unit (pence for GBP), shown with Intl.NumberFormat.
  */
 import { z } from "zod";
+import { countryCodes, isCountryCode } from "./countries.js";
 import { mediaManifestSchema } from "./media.js";
 import { currencyDecimals } from "./money.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
@@ -362,6 +363,12 @@ export const productVariantInputSchema = z.object({
   price: moneySchema.nullable().default(null),
   compareAtPrice: moneySchema.nullable().default(null),
   stock: z.number().int().min(0).max(storeLimits.stock).default(0),
+  /**
+   * The stock the editor loaded, for a variant that has an id. Sales may
+   * have taken some since: the server applies the change from this (or
+   * leaves the stock alone when it's unchanged), never the number itself.
+   */
+  baseStock: z.number().int().min(0).max(storeLimits.stock).optional(),
   weight: z
     .number()
     .int()
@@ -821,15 +828,83 @@ export const categoryOrderSchema = z.object({
 
 // --- Settings --------------------------------------------------------------
 
-export const storeSettingsSchema = z.object({
-  currency: z.enum(storeCurrencies),
-  /** Whether prices already include tax (said at checkout, part B). */
-  pricesIncludeTax: z.boolean(),
+/** Countries Stripe Checkout can't ship to (its `allowed_countries` refuses them). */
+// biome-ignore format: a table of codes reads better in rows
+export const unshippableCountries = new Set([
+  "AS", "CC", "CU", "CX", "FM", "HM", "IR", "KP", "MH", "MP", "NF", "PW",
+  "SY", "UM", "VI",
+]);
+/** Every country Stripe Checkout can ship to. */
+export const shippableCountries = countryCodes.filter(
+  (code) => !unshippableCountries.has(code),
+);
+const shippingCountrySchema = z
+  .string()
+  .refine(isCountryCode, "Use two-letter country codes")
+  .refine((code) => !unshippableCountries.has(code), {
+    message: "Stripe can't ship to one of those countries",
+  });
+/** A flat rate in a shipping zone: free once the subtotal reaches `freeOver`. */
+export const shippingRateSchema = z.object({
+  name: z.string().trim().min(1, "Name the rate").max(60),
+  amount: moneySchema,
+  freeOver: moneySchema.nullable().default(null),
 });
-export type StoreSettings = z.infer<typeof storeSettingsSchema>;
+export type ShippingRate = z.infer<typeof shippingRateSchema>;
+/**
+ * A group of countries that share shipping rates ("UK", "Europe"). Checkout
+ * asks where to ship first and offers that zone's rates.
+ */
+export const shippingZoneSchema = z.object({
+  name: z.string().trim().min(1, "Name the zone").max(60),
+  countries: z
+    .array(shippingCountrySchema)
+    .min(1, "Add at least one country")
+    .max(250),
+  // Stripe Checkout shows five shipping options at most.
+  rates: z.array(shippingRateSchema).min(1, "Add a rate").max(5),
+});
+export type ShippingZone = z.infer<typeof shippingZoneSchema>;
+export const storeTaxModes = ["off", "stripe"] as const;
+export type StoreTaxMode = (typeof storeTaxModes)[number];
+
+export const storeSettingsSchema = z
+  .object({
+    currency: z.enum(storeCurrencies),
+    /** Whether prices already include tax (said at checkout). */
+    pricesIncludeTax: z.boolean(),
+    /** Checkout (part B): flat rates by country group; none ships free anywhere. */
+    shippingZones: z.array(shippingZoneSchema).max(20).default([]),
+    /** off, or stripe: Stripe Tax works tax out at checkout. */
+    taxMode: z.enum(storeTaxModes).default("off"),
+    /** Whether checkout takes discount codes (Admin → Store → Discounts). */
+    promotionCodes: z.boolean().default(false),
+    collectPhone: z.boolean().default(false),
+  })
+  .superRefine((value, context) => {
+    // By position, not name: two zones may share a name.
+    const seen = new Map<string, { index: number; name: string }>();
+    for (const [index, zone] of value.shippingZones.entries())
+      for (const code of zone.countries) {
+        const other = seen.get(code);
+        if (other && other.index !== index)
+          context.addIssue({
+            code: "custom",
+            path: ["shippingZones", index, "countries"],
+            message: `A country can be in one zone only: ${code} is in ${other.name || `zone ${other.index + 1}`} too`,
+          });
+        else seen.set(code, { index, name: zone.name });
+      }
+  });
+export type StoreSettings = z.output<typeof storeSettingsSchema>;
+export type StoreSettingsInput = z.input<typeof storeSettingsSchema>;
 export const storeSettingsDefaults: StoreSettings = {
   currency: defaultStoreCurrency,
   pricesIncludeTax: true,
+  shippingZones: [],
+  taxMode: "off",
+  promotionCodes: false,
+  collectPhone: false,
 };
 
 /** Admin → Store's overview: the settings, counts, and the system pages. */
@@ -1111,6 +1186,8 @@ export const siteStoreSchema = z.object({
   kind: z.enum(["product", "category"]),
   currency: z.string(),
   pricesIncludeTax: z.boolean(),
+  /** Whether checkout is on (part B): Stripe's keys are set. */
+  checkout: z.boolean().optional(),
   product: publicProductSchema.optional(),
   category: publicCategorySchema.nullable().optional(),
   preview: z.boolean().optional(),
