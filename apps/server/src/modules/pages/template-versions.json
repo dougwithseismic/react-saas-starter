@@ -1,6 +1,6 @@
 {
-  "commits": 120,
-  "point": 29,
+  "commits": 121,
+  "point": 30,
   "earlier": [
     "about",
     "alternatives",
@@ -58,8 +58,8 @@
     "changelog": 4,
     "compare/starter-vs-building-it-yourself": 10,
     "contact": 1,
-    "courses/course": 29,
-    "courses/list": 29,
+    "courses/course": 30,
+    "courses/list": 30,
     "customers/this-site": 10,
     "features": 1,
     "features/admin-panel": 1,
@@ -449,10 +449,10 @@
       "fc9273b65e2a4c5c": 15
     },
     "courses/course": {
-      "be1f94445f8370d1": 29
+      "be1f94445f8370d1": 30
     },
     "courses/list": {
-      "a6011ad61681cafb": 29
+      "a6011ad61681cafb": 30
     },
     "customers/this-site": {
       "066c68afc5b3f973": 23,
@@ -460,7 +460,7 @@
       "5883ec80dc03c690": 20,
       "59bc25b2c57e1d28": 24,
       "5c8d3d5cef915573": 16,
-      "5ece4aa0dfb0d376": 29,
+      "5ece4aa0dfb0d376": 30,
       "6f5ab83ce587575c": 10,
       "78c959a454ebf018": 18,
       "79818a6177785adb": 13,
@@ -571,7 +571,7 @@
       "6f42372c55233309": 16,
       "70038c40856a0b88": 15,
       "898dc27c4f38a863": 18,
-      "8f972054b0279a23": 29,
+      "8f972054b0279a23": 30,
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
       "ab40df5298ff3c31": 9,
