@@ -6,6 +6,7 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { templatePoint } from "../../src/modules/pages/template-patch.js";
+import { sampleStoreCleanup } from "./sample-store.js";
 
 test("admins manage users and pages; everyone else is refused", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -26,6 +27,8 @@ test("admins manage users and pages; everyone else is refused", {
   const users: string[] = [];
   const pageIds: string[] = [];
   const installedSlugs: string[] = [];
+  // The template adds the sample store to an empty one (PRD 98).
+  const removeSamples = await sampleStoreCleanup(db);
   const organisationIds: string[] = [];
 
   async function call(
@@ -426,6 +429,7 @@ test("admins manage users and pages; everyone else is refused", {
         .where(inArray(schema.organization.id, organisationIds));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await removeSamples();
     await pool.end();
   }
 });

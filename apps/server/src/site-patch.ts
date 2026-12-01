@@ -10,6 +10,7 @@
 //   node apps/server/dist/site-patch.mjs --apply          # do it
 //   node apps/server/dist/site-patch.mjs --skip pricing   # leave a page be
 //   node apps/server/dist/site-patch.mjs --skip glossary  # no glossary terms
+//   node apps/server/dist/site-patch.mjs --skip store-samples  # no sample products
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
 // `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
@@ -25,11 +26,13 @@ import {
   describeSitePatch,
   pageFingerprint,
   runSitePatch,
+  sitePatchActor,
   templateRows,
 } from "./modules/pages/template-patch.js";
 import templateVersions from "./modules/pages/template-versions.json" with {
   type: "json",
 };
+import { createStoreSamples } from "./modules/store/samples.js";
 
 const usage =
   "Usage: node apps/server/dist/site-patch.mjs [--apply] [--skip <slug>]... [--replace <slug>]...";
@@ -51,9 +54,13 @@ for (let index = 0; index < args.length; index++) {
     else lists[flag].push(slugFromPath(value));
   } else problems.push(`Unknown argument ${arg}`);
 }
-// `--skip glossary` leaves the template's glossary out (PRD 96).
+// `--skip glossary` leaves the template's glossary out (PRD 96), and
+// `--skip store-samples` the store's sample products (PRD 98).
 const skipGlossary = lists.skip.includes("glossary");
-const skip = lists.skip.filter((slug) => slug !== "glossary");
+const skipSamples = lists.skip.includes("store-samples");
+const skip = lists.skip.filter(
+  (slug) => slug !== "glossary" && slug !== "store-samples",
+);
 const { replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));
 for (const slug of [...skip, ...replace])
@@ -100,6 +107,16 @@ try {
               },
             )
           ).created,
+    // The template's sample products, on a store with nothing in it yet.
+    store: skipSamples
+      ? undefined
+      : async (tx, write) => {
+          const samples = createStoreSamples(tx as unknown as Database);
+          return samples.describe(
+            await samples.install(sitePatchActor, { apply: write }),
+            write,
+          );
+        },
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -109,6 +126,9 @@ try {
       answers: patch.answers,
       glossary: patch.glossary,
       hidden: patch.hidden,
+      store: skipSamples
+        ? "Store: sample products left out, as --skip store-samples asks."
+        : patch.store,
     }),
   );
 } catch (error) {

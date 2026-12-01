@@ -38,6 +38,7 @@ import {
   type StoreOverview,
   type StoreSettings,
   type StoreSort,
+  sampleIdPrefix,
   shopPath,
   storeAddress,
   storeLimits,
@@ -64,6 +65,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { createStoreSamples } from "./samples.js";
 
 const {
   storeProducts: products,
@@ -156,6 +158,14 @@ export type StoreDeps = {
 };
 
 export function createStore(db: Database, deps: StoreDeps = {}) {
+  // The site template's sample products (PRD 98).
+  const samples = createStoreSamples(db);
+  /** The untouched samples, read only when a list shows a sample id. */
+  const samplesAmong = (ids: string[]) =>
+    ids.some((id) => id.startsWith(sampleIdPrefix))
+      ? samples.untouched()
+      : Promise.resolve(null);
+
   async function settings(): Promise<StoreSettings> {
     const [row] = await db
       .select()
@@ -566,8 +576,13 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         db.select({ value: count() }).from(categories),
         shadowingPages(),
       ]);
+      const untouched = await samples.untouched();
       return {
         settings: saved,
+        samples: {
+          products: untouched.products.size,
+          categories: untouched.categories.size,
+        },
         shadowingPages: shadowing.map((page) => ({
           ...page,
           path: pagePath(page.slug),
@@ -645,7 +660,10 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           .where(matching)
           .groupBy(products.status),
       ]);
-      const byProduct = await variantsOf(rows.map((row) => row.id));
+      const [byProduct, untouched] = await Promise.all([
+        variantsOf(rows.map((row) => row.id)),
+        samplesAmong(rows.map((row) => row.id)),
+      ]);
       const tally = (status: string) =>
         totals.find((row) => row.status === status)?.value ?? 0;
       const all = totals.reduce((sum, row) => sum + row.value, 0);
@@ -668,6 +686,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               : null,
             issues: activationIssues({ ...row, variants: list }),
             updatedAt: row.updatedAt.toISOString(),
+            ...(untouched?.products.has(row.id) ? { sample: true } : {}),
           };
         }),
         total: query.status ? tally(query.status) : all,
@@ -997,6 +1016,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           .from(links)
           .orderBy(asc(links.position)),
       ]);
+      const untouched = await samplesAmong(rows.map((row) => row.id));
       return rows.map((row) => ({
         id: row.id,
         title: row.title,
@@ -1013,8 +1033,17 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           .filter((link) => link.categoryId === row.id)
           .map((link) => link.productId),
         updatedAt: row.updatedAt.toISOString(),
+        ...(untouched?.categories.has(row.id) ? { sample: true } : {}),
       }));
     },
+
+    /**
+     * Remove sample products (PRD 98): deletes the template's samples
+     * nobody has edited and keeps the rest (see samples.ts).
+     */
+    removeSamples: () => samples.remove(),
+    /** Adds the samples to an empty store, once (PRD 98). */
+    installSamples: (userId: string) => samples.installFor(userId),
 
     /**
      * Saves a category, new (id null) or not. Nesting is checked with the

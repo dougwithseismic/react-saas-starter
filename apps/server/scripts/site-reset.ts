@@ -2,8 +2,9 @@
  * Puts the site template's pages back as they ship: every template address is
  * replaced (draft and published) with the template's content. Pages at other
  * addresses are left alone. The template's answers library (authors, topics and
- * answers) and glossary are added where their addresses and names are free. For development; edits to
- * template pages are lost.
+ * answers) and glossary are added where their addresses and names are free,
+ * and its sample products to a store with nothing in it. For development;
+ * edits to template pages are lost.
  *
  *   pnpm --filter @repo/server site:reset
  */
@@ -15,6 +16,8 @@ import {
 import { createDatabase, type Database, inArray, schema } from "@repo/db";
 import { createAnswers } from "../src/modules/answers/service.js";
 import { createGlossary } from "../src/modules/glossary/service.js";
+import { sitePatchActor } from "../src/modules/pages/template-patch.js";
+import { createStoreSamples } from "../src/modules/store/samples.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("Set DATABASE_URL");
@@ -55,7 +58,9 @@ await db.transaction(async (tx) => {
   await createAnswers(within).installTemplate(null);
   await createGlossary(within).installTemplate(null);
 });
+const samples = createStoreSamples(db);
 console.log(
   `Installed ${rows.length} template pages: ${rows.map((row) => row.slug).join(", ")}`,
 );
+console.log(samples.describe(await samples.install(sitePatchActor), true));
 await pool.end();

@@ -5,6 +5,7 @@ import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { sampleStoreCleanup } from "./sample-store.js";
 
 test("answers are written by admins and read by everyone once published", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -27,6 +28,8 @@ test("answers are written by admins and read by everyone once published", {
   const authorIds: string[] = [];
   const topicIds: string[] = [];
   const pageSlugs: string[] = [];
+  // The template adds the sample store to an empty one (PRD 98).
+  const removeSamples = await sampleStoreCleanup(db);
   // What the template's install added, so the suite leaves what was there.
   const seed = templateAnswers;
   const seededBefore = {
@@ -471,6 +474,7 @@ test("answers are written by admins and read by everyone once published", {
         .where(inArray(schema.topics.slug, newTopics));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await removeSamples();
     await pool.end();
   }
 });
