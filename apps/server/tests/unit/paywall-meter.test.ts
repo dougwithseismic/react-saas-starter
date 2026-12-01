@@ -23,6 +23,7 @@ import {
   withMeterNote,
 } from "@repo/contracts";
 import { isBot } from "../../src/modules/experiments/visitor.js";
+import { mintSource } from "../../src/modules/paywalls/readers.js";
 
 /*
  * Free reads, "Free with your email" and early access (PRD 94, part B):
@@ -308,4 +309,18 @@ test("Free with your email reads a page of the site and a real address", () => {
     paywallEmailInputSchema.safeParse({ ...base, email: "nope" }).success,
     false,
   );
+});
+
+test("new readers are counted by an IPv4 address, or an IPv6 address's /64", () => {
+  assert.equal(mintSource("203.0.113.7"), "203.0.113.7");
+  assert.equal(mintSource("::ffff:203.0.113.7"), "::ffff:203.0.113.7");
+  assert.equal(
+    mintSource("2001:db8:85a3:8d3:1319:8a2e:370:7348"),
+    "2001:db8:85a3:8d3::/64",
+  );
+  assert.equal(mintSource("2001:db8:85a3:8d3::1"), "2001:db8:85a3:8d3::/64");
+  assert.equal(mintSource("2001:0DB8:0:0001::abcd"), "2001:db8:0:1::/64");
+  assert.equal(mintSource("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(mintSource("::1"), "0:0:0:0::/64");
+  assert.equal(mintSource("unknown"), "unknown");
 });

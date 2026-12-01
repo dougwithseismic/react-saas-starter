@@ -15,6 +15,7 @@
  * Addresses join the audience through its own double opt-in.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import {
   audienceLimits,
   defaultMeterSettings,
@@ -76,6 +77,32 @@ export type Reader = Pick<Session["user"], "id" | "email" | "emailVerified">;
 
 /** A page's target is its id; an answer's is `answer:<id>`. */
 export const answerTarget = (id: string) => `answer:${id}`;
+
+/**
+ * Where new readers are counted from: an IPv4 address as it is, an IPv6
+ * one by its /64, the block one home or phone is usually given, so
+ * stepping through its addresses doesn't start more.
+ */
+export function mintSource(address: string) {
+  if (isIP(address) !== 6 || address.includes(".")) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const front = head ? head.split(":") : [];
+  const back = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? front
+      : [
+          ...front,
+          ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill(
+            "0",
+          ),
+          ...back,
+        ];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => Number.parseInt(group || "0", 16).toString(16))
+    .join(":")}::/64`;
+}
 
 export function createReaders(
   db: Database,
@@ -145,7 +172,7 @@ export function createReaders(
   async function mint(c: Context<AppEnv>, userId: string | null) {
     if (!userId) {
       const address = c.req.header(CLIENT_IP_HEADER) ?? "unknown";
-      if (!mints.take(address).ok) return null;
+      if (!mints.take(mintSource(address)).ok) return null;
     }
     const id = crypto.randomUUID();
     await db.insert(paywallReaders).values({ id, userId, createdAt: now() });
