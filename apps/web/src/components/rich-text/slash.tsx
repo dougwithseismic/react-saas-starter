@@ -174,6 +174,8 @@ export function slashCommands(
                 // In the field rather than on the body, which takes no
                 // clicks while a dialog is open.
                 const element = list.element as HTMLElement;
+                // Above the toolbar, which stays at the top as text scrolls.
+                element.style.zIndex = "3";
                 menuHost(props.editor).append(element);
                 unmount = props.mount(element);
                 // Escape closes the menu, not a dialog round the field,
