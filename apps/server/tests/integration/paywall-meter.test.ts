@@ -656,6 +656,28 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       (await visit(emailPath, both(session, giver))).html,
       new RegExp(`Secret email ${suffix}`),
     );
+    // A preview link shows the locked state, whoever holds it.
+    const previewLink = await ok(
+      await call(
+        "POST",
+        `/api/admin/pages/${emailed.id}/preview-links`,
+        admin.cookie,
+        {},
+      ),
+      201,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(
+        await ok(
+          await call(
+            "GET",
+            `/api/preview/${previewLink.token}`,
+            both(session, giver),
+          ),
+        ),
+      ),
+      /Secret email/,
+    );
     // Without the session's cookie it waits for the confirmation.
     assert.doesNotMatch((await shown(emailPath, giver)).json, /Secret email/);
     assert.doesNotMatch((await visit(emailPath, giver)).html, /Secret email/);

@@ -268,7 +268,8 @@ export function createViewers(
   ): Promise<AccessViewer> {
     const session = await requestSession(c, auth);
     if (!session)
-      return (await subscriber?.(c, null))
+      // A preview link shows the locked state, email session or not.
+      return !preview && (await subscriber?.(c, null))
         ? { ...everyoneViewer, subscriber: true }
         : everyoneViewer;
     const role = session.user.role;
