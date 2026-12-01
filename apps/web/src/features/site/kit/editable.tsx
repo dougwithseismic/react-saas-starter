@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { TermSegments, useTermPlan } from "../../glossary/links";
 import { ButtonArrow } from "./glyph";
 import { useMediaImage } from "./media";
 import {
@@ -219,11 +220,34 @@ export function EText({
   const [value, setValue] = useBlockProp<string>(path);
   const raw = bound ?? (typeof value === "string" ? value : "");
   const text = resolvePlanTokens(raw);
-  const { selected } = useNode((node) => ({ selected: node.events.selected }));
+  const { id, selected } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLElement | null>(null);
   const heading =
     headingProp ?? (typeof Tag === "string" && /^h[1-6]$/.test(Tag));
+  // Glossary terms this text links (PRD 96): the page's plan decides, so
+  // the first mention on the page links and its cap holds across blocks.
+  const termPlan = useTermPlan();
+  const planned =
+    path === "text" && bound === undefined
+      ? termPlan?.plan.text.get(id)
+      : undefined;
+  const segments =
+    planned &&
+    planned
+      .map((segment) => (typeof segment === "string" ? segment : segment.text))
+      .join("") === text
+      ? planned
+      : undefined;
+  const linked = segments ? (
+    <TermSegments
+      segments={segments}
+      editor={termPlan?.editor}
+      onSkip={termPlan?.onSkip}
+    />
+  ) : null;
 
   useEffect(() => {
     if (!selected) setEditing(false);
@@ -285,7 +309,7 @@ export function EText({
       );
     return (
       <Tag ref={rootRef} className={className} style={style} {...attributes}>
-        {text}
+        {linked ?? text}
       </Tag>
     );
   }
@@ -336,7 +360,7 @@ export function EText({
         event.currentTarget.blur();
       }}
     >
-      {editing ? raw : text}
+      {editing ? raw : (linked ?? text)}
     </Tag>
   );
 }

@@ -2,7 +2,7 @@
  * Puts the site template's pages back as they ship: every template address is
  * replaced (draft and published) with the template's content. Pages at other
  * addresses are left alone. The template's answers library (authors, topics and
- * answers) is added where its addresses are free. For development; edits to
+ * answers) and glossary are added where their addresses and names are free. For development; edits to
  * template pages are lost.
  *
  *   pnpm --filter @repo/server site:reset
@@ -12,8 +12,9 @@ import {
   siteTemplate,
   templateContent,
 } from "@repo/contracts";
-import { createDatabase, inArray, schema } from "@repo/db";
+import { createDatabase, type Database, inArray, schema } from "@repo/db";
 import { createAnswers } from "../src/modules/answers/service.js";
+import { createGlossary } from "../src/modules/glossary/service.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("Set DATABASE_URL");
@@ -40,6 +41,8 @@ const rows = siteTemplate.map((page) => {
 });
 
 const { db, pool } = createDatabase(url);
+// In one transaction: a failure, or a glossary name taken meanwhile,
+// leaves the site as it was.
 await db.transaction(async (tx) => {
   await tx.delete(schema.pages).where(
     inArray(
@@ -48,8 +51,10 @@ await db.transaction(async (tx) => {
     ),
   );
   await tx.insert(schema.pages).values(rows);
+  const within = tx as unknown as Database;
+  await createAnswers(within).installTemplate(null);
+  await createGlossary(within).installTemplate(null);
 });
-await createAnswers(db).installTemplate(null);
 console.log(
   `Installed ${rows.length} template pages: ${rows.map((row) => row.slug).join(", ")}`,
 );

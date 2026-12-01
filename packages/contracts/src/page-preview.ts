@@ -5,6 +5,7 @@
  * admin who set it.
  */
 import { z } from "zod";
+import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
 import { isPartSlug } from "./overlays.js";
 import { publicPageSchema, sitePaywallSchema } from "./pages.js";
@@ -105,6 +106,8 @@ export const pagePreviewSchema = z.object({
   // Members-only content (PRD 94), as a site page carries it.
   paywalled: z.boolean().optional(),
   paywalls: z.array(sitePaywallSchema).optional(),
+  // The glossary terms the draft mentions or links (PRD 96).
+  terms: z.array(linkTermSchema).optional(),
 });
 export type PagePreview = z.infer<typeof pagePreviewSchema>;
 

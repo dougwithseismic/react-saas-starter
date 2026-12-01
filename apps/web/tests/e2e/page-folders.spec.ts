@@ -569,6 +569,39 @@ test("a /shop folder made before the store can ask for a password and be renamed
   ).toEqual(["page_shop old-shop", "page_shop_sale old-shop/sale"]);
 });
 
+test("a page made at /glossary before the glossary says so, and no folder can move there (PRD 96)", async ({
+  page,
+}) => {
+  const sent = await stubPages(page, [
+    summary("home", { title: "Home" }),
+    summary("glossary/old", { title: "Old glossary" }),
+    summary("blog/launch", { title: "Launch" }),
+  ]);
+  await page.goto("/admin/pages");
+  await page
+    .getByRole("table")
+    .getByText("Old glossary", { exact: true })
+    .click();
+  await expect(page.getByRole("note")).toHaveText(
+    "The glossary now answers at this address; rename or delete this page.",
+  );
+  // Other pages have no such note.
+  await page.getByRole("table").getByText("Launch", { exact: true }).click();
+  await expect(page.getByRole("note")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "/blog/ actions" }).click();
+  await page.getByRole("menuitem", { name: "Rename folder" }).click();
+  const rename = page.getByRole("dialog");
+  await rename.getByLabel("Folder").fill("glossary");
+  await rename.getByRole("button", { name: "Rename" }).click();
+  await expect(
+    rename.getByText(
+      "The glossary answers at /glossary and every address under it. Pick another address.",
+    ),
+  ).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
 test("a page saved as a template starts new pages, and templates are renamed and deleted (PRD 80, part H)", async ({
   page,
 }) => {

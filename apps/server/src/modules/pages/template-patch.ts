@@ -45,6 +45,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  glossaryPath,
   type PageContent,
   pageContentSchema,
   pagePath,
@@ -58,6 +59,8 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
+  like,
   or,
   schema,
   sql,
@@ -703,6 +706,13 @@ export type SitePatch = {
   reached: number | null;
   /** The answers it added from the template's library, by slug. */
   answers: string[];
+  /** The glossary terms it added (or, in a dry run, would add), by slug. */
+  glossary?: string[];
+  /**
+   * Published pages at /glossary or under it, which the glossary's own
+   * pages answer in front of (PRD 96), by slug.
+   */
+  hidden?: string[];
 };
 
 /**
@@ -722,6 +732,7 @@ export async function runSitePatch(
     skip = [],
     replace = [],
     answers,
+    glossary,
     at = new Date(),
   }: {
     apply: boolean;
@@ -744,6 +755,13 @@ export async function runSitePatch(
      * Install site template button does.
      */
     answers?: (tx: Transaction) => Promise<string[]>;
+    /**
+     * Adds the template's glossary terms (PRD 96) whose addresses and names
+     * are free and that nobody deleted or renamed away, after the answers
+     * they link to; with `apply` false, lists them. Returns the slugs. Like
+     * the answers, only on a site the template is on or is being added to.
+     */
+    glossary?: (tx: Transaction, apply: boolean) => Promise<string[]>;
     at?: Date;
   },
 ): Promise<SitePatch> {
@@ -805,7 +823,37 @@ export async function runSitePatch(
         offered: offered.get(row.id) ?? [],
       })),
     });
-    if (!apply) return { actions, installed, reached, answers: [] };
+    // The glossary goes where the template is, or is about to be.
+    const withGlossary =
+      glossary && (installed || actions.some((action) => action.kind === "add"))
+        ? glossary
+        : undefined;
+    // Pages the glossary's own address hides (PRD 96).
+    const hidden = (
+      await tx
+        .select({ slug: schema.pages.slug })
+        .from(schema.pages)
+        .where(
+          and(
+            isNotNull(schema.pages.publishedAt),
+            or(
+              eq(schema.pages.slug, glossaryPath.slice(1)),
+              like(schema.pages.slug, `${glossaryPath.slice(1)}/%`),
+            ),
+          ),
+        )
+    )
+      .map((row) => row.slug)
+      .sort();
+    if (!apply)
+      return {
+        actions,
+        installed,
+        reached,
+        answers: [],
+        hidden,
+        ...(withGlossary ? { glossary: await withGlossary(tx, false) } : {}),
+      };
 
     const bySlug = new Map(template.map((page) => [page.slug, page]));
     const rowBySlug = new Map(rows.map((row) => [row.slug, row]));
@@ -914,7 +962,15 @@ export async function runSitePatch(
     // A site the template was never on gets its answers library too, which
     // the header, footer and pricing page link to.
     const added = !installed && answers && adds.length ? await answers(tx) : [];
-    return { actions, installed, reached, answers: added };
+    const terms = withGlossary ? await withGlossary(tx, true) : undefined;
+    return {
+      actions,
+      installed,
+      reached,
+      answers: added,
+      hidden,
+      ...(terms ? { glossary: terms } : {}),
+    };
   });
 }
 
@@ -926,11 +982,15 @@ export function describeSitePatch(
     installed = true,
     reached = null,
     answers = [],
+    glossary = [],
+    hidden = [],
   }: {
     apply: boolean;
     installed?: boolean;
     reached?: number | null;
     answers?: string[];
+    glossary?: string[];
+    hidden?: string[];
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -978,6 +1038,18 @@ export function describeSitePatch(
       else if (action.kind === "leave")
         lines.push(`  leave    ${where}: ${action.reason}`);
     }
+  // The glossary (PRD 96): terms whose names and addresses are free.
+  if (glossary.length)
+    lines.push(
+      `Glossary: ${glossary.length} ${glossary.length === 1 ? "term" : "terms"} ${apply ? "added" : "to add"} (${glossary.join(", ")}). Terms whose names or addresses are in use, or that someone deleted, are left alone.`,
+    );
+  // Pages the glossary's address now answers in front of.
+  if (hidden.length) {
+    lines.push(
+      `The glossary answers at ${glossaryPath} and every address under it, so ${hidden.length === 1 ? "this published page no longer shows" : `these ${hidden.length} published pages no longer show`}. Rename or delete ${hidden.length === 1 ? "it" : "them"} in Admin → Pages:`,
+    );
+    for (const slug of hidden) lines.push(`  hidden   ${pagePath(slug)}`);
+  }
   lines.push(
     apply
       ? "Done. Pages with new sections in the draft wait for a person to publish them."

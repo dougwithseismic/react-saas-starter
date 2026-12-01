@@ -12,6 +12,7 @@ import {
   siteTemplate,
 } from "@repo/contracts";
 import { AnswerCards } from "../answers/block";
+import { GlossaryBlock, glossaryBlockDefaults } from "../glossary/block";
 import { storeBlocks } from "../store/blocks";
 import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
@@ -69,6 +70,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   Maintenance: Maintenance as UserComponent<never>,
   // The store's catalogue (PRD 93, part A)
   ...storeBlocks,
+  // The glossary (PRD 96)
+  Glossary: GlossaryBlock as UserComponent<never>,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
@@ -92,6 +95,7 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
       title: "Tell us what you need",
       text: "A few questions, and we'll come back to you within a working day.",
     };
+  if (name === "Glossary") return structuredClone(glossaryBlockDefaults);
   if (name === "SiteSearch")
     return {
       tone: "light",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
+import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
 import { overlaySiteRulesSchema } from "./overlay-rules.js";
 import {
@@ -378,11 +379,18 @@ const slugText = z
   );
 /** A new or renamed page's address: never one the app has reserved. */
 export const pageSlugSchema = tidySlug.pipe(
-  slugText.refine(
-    (value) =>
-      !(reservedPaths as readonly string[]).includes(value.split("/")[0] ?? ""),
-    "The app already uses that address",
-  ),
+  slugText.superRefine((value, ctx) => {
+    const first = value.split("/")[0] ?? "";
+    if (!(reservedPaths as readonly string[]).includes(first)) return;
+    ctx.addIssue({
+      code: "custom",
+      // The glossary (PRD 96) is a part of the site a visitor knows by name.
+      message:
+        first === "glossary"
+          ? "The glossary answers at /glossary and every address under it. Pick another address."
+          : "The app already uses that address",
+    });
+  }),
 );
 /**
  * An address shaped like a page's, reserved or not: a page made before its
@@ -891,6 +899,10 @@ export const sitePageSchema = z.object({
   // The paywalls its sealed locks show, in the page's language, for a
   // visitor who doesn't pass them. Left out when there are none.
   paywalls: z.array(sitePaywallSchema).optional(),
+  // The glossary terms the page's text mentions or links (PRD 96), its
+  // tests' variants and audiences' content included, for its term links
+  // and their cards. None on a translation.
+  terms: z.array(linkTermSchema).optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

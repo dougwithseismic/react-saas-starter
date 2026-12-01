@@ -15,6 +15,7 @@ import {
 import type { MouseEvent } from "react";
 import { AnswerMarkdown } from "../../answers/markdown";
 import { OnThisPage } from "../../answers/outline";
+import { useMarkdownTermLinks, useTermPlan } from "../../glossary/links";
 import "../../answers/answers.css";
 import { EText, markdownFieldId, useEditing } from "../kit/editable";
 import { defineBlock } from "../kit/ui";
@@ -47,6 +48,13 @@ function ArticleView({
   const body = resolvePlanTokens(markdown.trim());
   const outline = contents ? answerOutline(body) : [];
   const aside = outline.length > 1;
+  // The glossary terms this article links, as the page's plan counted them
+  // (PRD 96): the first mention on the page, within the page's cap.
+  const only = useTermPlan()?.plan.markdown.get(id) ?? null;
+  const termLinks = useMarkdownTermLinks({
+    auto: Boolean(only?.length),
+    only: only ?? [],
+  });
 
   // In the editor a double-click on the body opens its Markdown box, and
   // links stay put rather than leaving the editor.
@@ -120,7 +128,7 @@ function ArticleView({
               {body ? (
                 // biome-ignore lint/a11y/noStaticElementInteractions: an editor-only shortcut; the panel's Markdown box is the keyboard route
                 <div onDoubleClick={editing ? focusBox : undefined}>
-                  <AnswerMarkdown body={body} />
+                  <AnswerMarkdown body={body} termLinks={termLinks} />
                 </div>
               ) : (
                 editing && (

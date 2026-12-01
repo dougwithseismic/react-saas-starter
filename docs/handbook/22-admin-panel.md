@@ -386,15 +386,16 @@ Drizzle renders unqualified columns in single-table selects.
 **The shell.** `AdminShell` draws a Framer-style top bar, a left panel of sections, and the
 current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
-Overlays, Media, Forms, Answers, Experiments), Growth (Analytics, Audience, Affiliates), Customers (Users,
-Organisations, Subscriptions) and Settings (Site settings, Integrations, Alerts, Automations,
+Overlays, Media, Forms, Experiments), SEO (Answers, Glossary), Growth (Analytics, Audience,
+Affiliates), Customers (Users, Organisations, Subscriptions) and Settings (Site settings, Integrations, Alerts, Automations,
 Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
 Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
 heading folds it away; the folded labels are a UI preference in the Zustand `ui-store`
 (`adminFolded`), and a folded group still shows the section you're in and Agents' waiting
 count on its heading. ⌥ plus the section's position in `adminSections` (the groups flattened:
-⌥1 Overview, ⌥2 Setup, ⌥3 Pages, and so on) switches to the first nine. The mode menu at the
+⌥1 Overview, ⌥2 Setup, ⌥3 Pages, and so on to ⌥7 Experiments, ⌥8 Answers and ⌥9 Glossary)
+switches to the first nine. The mode menu at the
 top left lists the same groups, opens Site settings into its pages and sets the theme. The left
 panel hides below 810px, where the mode menu is the way round. Sidebar rows link through
 `RowLink` (`useLinkProps`), which sets `aria-current` from the sidebar's own idea of the current
@@ -584,7 +585,9 @@ wrapped in `AdminGate`.
    a `createRoute({ getParentRoute: () => adminRoute, path: "<name>", component, validateSearch: (search) => adminListSearch.parse(search) })`,
    and add it to `adminRoute.addChildren([...])`.
 7. Add an entry to the right group in `adminGroups` in `apps/web/src/features/admin/nav.ts`. Set
-   `count` to a key of `AdminOverview`, or `null`. The ⌥ shortcuts follow the flattened order.
+   `count` to a key of `AdminOverview`, or `null`. The ⌥ shortcuts follow the flattened order,
+   so a section added before Glossary moves the later ones off ⌥1 to ⌥9; update the groups in
+   `apps/web/tests/e2e/admin.spec.ts` when you add a group.
 8. If the page adds writes, give each an audit rule (below).
 9. Add 401 and 403 checks for the new route to `apps/server/tests/integration/admin.test.ts`,
    and an e2e test with the API stubbed in `apps/web/tests/e2e/admin.spec.ts`. Admins in

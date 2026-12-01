@@ -1,0 +1,218 @@
+/*
+ * The glossary's pages (PRD 96) on the site template's tokens, in the
+ * answers pages' language (answers.css): the A–Z bar as the blog's tags in
+ * small, letters in Tanker over rows on dashed rules, and the A–Z pager.
+ * Scoped to .site so the editor's preview looks the same.
+ */
+@layer components {
+  /* A–Z: one even row on a wide screen, two on a narrower one, and one
+     scrolling row on a phone. */
+  .site .glossary-letters {
+    margin-bottom: 40px;
+  }
+  .site .glossary-letters ul {
+    display: grid;
+    grid-template-columns: repeat(27, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .site .glossary-letter-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    border-radius: var(--radius);
+    background: var(--card);
+    font-family: var(--font-display);
+    font-size: 18px;
+    line-height: 1;
+    color: var(--neutral);
+    transition:
+      background-color 0.3s var(--ease-out-quad),
+      color 0.3s var(--ease-out-quad);
+  }
+  .site a.glossary-letter-link:hover {
+    background: var(--primary);
+    color: var(--off-white);
+  }
+  .site a.glossary-letter-link:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .site .glossary-letter-link[aria-disabled="true"] {
+    background: transparent;
+    color: var(--stroke);
+    cursor: default;
+  }
+
+  /* A letter's terms. The header floats over the page, so a jump to a
+     letter leaves its height. */
+  .site .glossary-group {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 0 24px;
+    scroll-margin-top: calc(var(--nav-space, 98px) + 24px);
+  }
+  .site .glossary-group + .glossary-group {
+    margin-top: 48px;
+  }
+  .site .glossary-letter {
+    padding-top: 22px;
+    font-family: var(--font-display);
+    font-size: 56px;
+    line-height: 1;
+    color: var(--primary);
+  }
+  .site .glossary-rows {
+    display: flex;
+    flex-direction: column;
+  }
+  .site .glossary-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px 32px;
+    padding: 24px 0;
+    border-top: 1px dashed var(--stroke);
+    color: var(--neutral);
+  }
+  .site .glossary-rows > li:last-child .glossary-row {
+    border-bottom: 1px dashed var(--stroke);
+  }
+  .site .glossary-row-name {
+    transition: color 0.3s var(--ease-out-quad);
+  }
+  .site .glossary-row:hover .glossary-row-name {
+    color: var(--primary);
+  }
+  .site .glossary-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--dark-text);
+  }
+  .site .glossary-row-aka {
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 20px;
+    letter-spacing: 0.02em;
+    color: var(--grey);
+  }
+  .site .glossary-row mark {
+    border-radius: 2px;
+    background: var(--peach);
+    color: inherit;
+  }
+
+  /* A term's page. */
+  .site .glossary-aka {
+    margin-top: 12px;
+    color: var(--light-text);
+  }
+  .site .glossary-aka strong {
+    font-weight: 550;
+    color: var(--off-white);
+  }
+  .site .glossary .answers-byline {
+    margin-top: 24px;
+  }
+  .site .glossary-pager {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 60px;
+  }
+  .site .glossary-pager-link {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 20px 24px;
+    color: var(--neutral);
+    transition: background-color 0.3s var(--ease-out-quad);
+  }
+  .site .glossary-pager-link:hover {
+    background: var(--peach);
+  }
+  .site .glossary-pager-link[data-next] {
+    align-items: flex-end;
+    text-align: right;
+  }
+  .site .glossary-pager-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--grey);
+  }
+
+  /* The Glossary block's A–Z list: two columns of names. */
+  .site .glossary-block-list {
+    columns: 2;
+    column-gap: 40px;
+  }
+  .site .glossary-block-list li {
+    break-inside: avoid;
+    padding: 10px 0;
+    border-top: 1px dashed var(--stroke);
+  }
+  .site .glossary-block-list a,
+  .site .glossary-block-list span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--neutral);
+  }
+  .site .glossary-block-list a:hover .t-h6 {
+    color: var(--primary);
+  }
+
+  @container page (max-width: 1099.98px) {
+    .site .glossary-letters ul {
+      grid-template-columns: repeat(14, minmax(0, 1fr));
+      gap: 6px;
+    }
+  }
+
+  @container page (max-width: 767.98px) {
+    .site .glossary-letters {
+      margin-inline: calc(var(--site-gutter, 16px) * -1);
+      margin-bottom: 28px;
+    }
+    .site .glossary-letters ul {
+      display: flex;
+      overflow-x: auto;
+      padding-inline: var(--site-gutter, 16px);
+      scroll-snap-type: x proximity;
+      scrollbar-width: none;
+    }
+    .site .glossary-letters li {
+      flex: none;
+      scroll-snap-align: start;
+    }
+    .site .glossary-letter-link {
+      min-width: 40px;
+    }
+    .site .glossary-group {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .site .glossary-letter {
+      padding-top: 0;
+      padding-bottom: 12px;
+      font-size: 40px;
+    }
+    .site .glossary-row {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 20px 0;
+    }
+    .site .glossary-pager {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .site .glossary-pager-link[data-next] {
+      align-items: flex-start;
+      text-align: left;
+    }
+    .site .glossary-block-list {
+      columns: 1;
+    }
+  }
+}

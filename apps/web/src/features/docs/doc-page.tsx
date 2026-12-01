@@ -19,6 +19,7 @@ import { AnswerMarkdown } from "../answers/markdown";
 import { OnThisPage } from "../answers/outline";
 import { AnswersFrame } from "../answers/site-frame";
 import { BOTTOM, Breadcrumbs, TOP } from "../answers/ui";
+import { useMarkdownTermLinks } from "../glossary/links";
 import { cx, WRAP } from "../site/blocks/pages/shared";
 import { MediaContext } from "../site/kit/media";
 import { docVideoMarkdown } from "./doc-video";
@@ -36,10 +37,12 @@ export default function DocPage() {
   const params = useParams({ strict: false });
   const slug = params.slug ?? "";
   const language = params.lang ?? null;
-  const { doc, sections, previous, next, alternates, media } = useSuspenseQuery(
-    docOptions(slug, language),
-  ).data;
+  const { doc, sections, previous, next, alternates, media, terms } =
+    useSuspenseQuery(docOptions(slug, language)).data;
   const videos = useMemo(() => ({ entries: media ?? {} }), [media]);
+  // Glossary terms the doc mentions link to their definitions (PRD 96):
+  // the server sends the ones it mentions, none with a translation.
+  const termLinks = useMarkdownTermLinks({ terms: terms ?? null });
   const outline = answerOutline(doc.markdown);
   // A translation's search would search the default language's docs.
   const search = !language;
@@ -127,7 +130,11 @@ export default function DocPage() {
               )}
             >
               <MediaContext.Provider value={videos}>
-                <AnswerMarkdown body={doc.markdown} extend={docVideoMarkdown} />
+                <AnswerMarkdown
+                  body={doc.markdown}
+                  extend={docVideoMarkdown}
+                  termLinks={termLinks}
+                />
               </MediaContext.Provider>
             </div>
             {(previous || next) && (

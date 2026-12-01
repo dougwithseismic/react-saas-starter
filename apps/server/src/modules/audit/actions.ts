@@ -1105,6 +1105,50 @@ export const auditRules: AuditRule[] = [
     action: "answer.translation_deleted",
     target: { type: "answer", param: "answerId" },
   },
+  // The glossary (PRD 96). A slug change on a published term is recorded
+  // as glossary.renamed too, by the route.
+  {
+    method: "POST",
+    path: "/api/admin/glossary",
+    action: "glossary.created",
+    target: { type: "glossary_term", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/glossary/{termId}",
+    action: "glossary.updated",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/glossary/{termId}/publish",
+    action: "glossary.published",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/glossary/{termId}/unpublish",
+    action: "glossary.unpublished",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/glossary/{termId}",
+    action: "glossary.deleted",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/glossary/{termId}/revision/publish",
+    action: "glossary.revision_published",
+    target: { type: "glossary_term", param: "termId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/glossary/{termId}/revision",
+    action: "glossary.revision_discarded",
+    target: { type: "glossary_term", param: "termId" },
+  },
   {
     method: "POST",
     path: "/api/admin/authors",

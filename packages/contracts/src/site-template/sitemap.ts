@@ -30,6 +30,7 @@ export const sitemap = {
   changelog: "/changelog",
   tools: "/tools",
   answers: "/answers",
+  glossary: "/glossary",
   docs: "/docs",
   compare: {
     diy: "/compare/starter-vs-building-it-yourself",

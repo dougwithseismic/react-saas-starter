@@ -1630,8 +1630,14 @@ template pages change, and commit it; the patch warns when it's behind. A dry ru
 ```bash
 pnpm --filter @repo/server site:patch                 # what it would do, page by page
 pnpm --filter @repo/server site:patch --skip pricing  # the same, leaving /pricing out
+pnpm --filter @repo/server site:patch --skip glossary # no template glossary terms
 pnpm --filter @repo/server site:patch --apply         # do it, in one transaction
 ```
+
+On a site the template is on, or is being added to, the patch also adds the template's glossary
+terms whose names and addresses are free (see [Glossary](glossary)); `--skip glossary` leaves
+them out. It lists any published page at `glossary` or under it as hidden, since the glossary
+answers at those addresses.
 
 In production it runs in the server's container: see [Deployment](deployment).
 

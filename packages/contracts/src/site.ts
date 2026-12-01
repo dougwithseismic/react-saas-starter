@@ -78,6 +78,8 @@ export const siteBlockNames = [
   "ProductGrid",
   "ProductDetails",
   "CategoryList",
+  // The glossary (PRD 96)
+  "Glossary",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -163,6 +165,8 @@ export const reservedPaths = [
   "overlays",
   // The coming soon and maintenance pages (PRD 92), which have no address.
   "site-status",
+  // The glossary (PRD 96)
+  "glossary",
   // The web service's health check, answered by Caddy (deploy/Caddyfile).
   "healthz",
   // The store (PRD 93): products, categories, and its system pages.

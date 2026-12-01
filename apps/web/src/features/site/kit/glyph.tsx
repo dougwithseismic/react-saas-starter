@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bell,
+  BookA,
   BookOpen,
   Bot,
   Building2,
@@ -112,6 +113,8 @@ export const featureIcons = {
   calculator: Calculator,
   // Coming soon and maintenance mode (PRD 92)
   hourglass: Hourglass,
+  // The glossary (PRD 96)
+  glossary: BookA,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

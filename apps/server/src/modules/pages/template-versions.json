@@ -1,6 +1,6 @@
 {
-  "commits": 113,
-  "point": 27,
+  "commits": 115,
+  "point": 28,
   "earlier": [
     "about",
     "alternatives",
@@ -159,9 +159,11 @@
       "78c959a454ebf018",
       "79818a6177785adb",
       "7e429e7f86e5cca9",
+      "7f371eabcf06287f",
       "a9a153f4aa8935f7"
     ],
     "features": [
+      "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
       "9d2c7e180bc1d667",
@@ -246,6 +248,7 @@
       "efa079863bc3a1b7"
     ],
     "home": [
+      "02d626290cc09bf1",
       "0c9daab5aa098a9f",
       "121f778c42d440e1",
       "1be32edbb212554e",
@@ -326,6 +329,7 @@
       "493dbcc965c6c5e1",
       "5d5525dfeec85c07",
       "67991399ac798dc3",
+      "6f46f2e8781850eb",
       "d8f40c5a62338c7e"
     ],
     "site-footer": [
@@ -336,7 +340,8 @@
       "a03681e505236e2d",
       "b3e67a0710dce041",
       "d00541fec6ddac54",
-      "ded115adc89dfca7"
+      "ded115adc89dfca7",
+      "fc3246d83373da87"
     ],
     "site-header": [
       "416f6e29327105fd",
@@ -346,6 +351,7 @@
       "80209cf94639993d",
       "e318c6e2449fc45e",
       "e59b49d1c9f48efe",
+      "f69fbdfda39f278d",
       "fa5c170cf84fb380",
       "fdab4cb105b3d6d7"
     ],
@@ -443,9 +449,11 @@
       "78c959a454ebf018": 18,
       "79818a6177785adb": 13,
       "7e429e7f86e5cca9": 19,
+      "7f371eabcf06287f": 28,
       "a9a153f4aa8935f7": 26
     },
     "features": {
+      "18f71cbcfbb6dc5e": 28,
       "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
       "9d2c7e180bc1d667": 27,
@@ -530,6 +538,7 @@
       "efa079863bc3a1b7": 11
     },
     "home": {
+      "02d626290cc09bf1": 28,
       "0c9daab5aa098a9f": 26,
       "121f778c42d440e1": 7,
       "1be32edbb212554e": 10,
@@ -614,6 +623,7 @@
       "493dbcc965c6c5e1": 16,
       "5d5525dfeec85c07": 5,
       "67991399ac798dc3": 15,
+      "6f46f2e8781850eb": 28,
       "d8f40c5a62338c7e": 19
     },
     "site-footer": {
@@ -624,7 +634,8 @@
       "a03681e505236e2d": 1,
       "b3e67a0710dce041": 10,
       "d00541fec6ddac54": 8,
-      "ded115adc89dfca7": 12
+      "ded115adc89dfca7": 12,
+      "fc3246d83373da87": 28
     },
     "site-header": {
       "416f6e29327105fd": 12,
@@ -634,6 +645,7 @@
       "80209cf94639993d": 19,
       "e318c6e2449fc45e": 4,
       "e59b49d1c9f48efe": 8,
+      "f69fbdfda39f278d": 28,
       "fa5c170cf84fb380": 7,
       "fdab4cb105b3d6d7": 1
     },

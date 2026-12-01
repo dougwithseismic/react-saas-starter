@@ -130,6 +130,45 @@ export const recipes: Recipe[] = [
       await d.hold(2200);
     },
   },
+  {
+    feature: "glossary",
+    title: "Glossary",
+    alt: "The glossary searched by an abbreviation, a term opened with its short definition first, and a term link's definition card in its explanation.",
+    docs: "the-glossary",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      await d.open(
+        "/glossary",
+        page.getByRole("heading", { level: 1, name: "Glossary" }),
+      );
+      d.caption("Every term the site uses, A to Z, in plain English.");
+      await d.hold(1200);
+      await d.point(page.getByRole("navigation", { name: "Terms by letter" }));
+      await d.hold(700);
+      d.caption("Search as you type: abbreviations find their term.");
+      await d.type(page.getByRole("searchbox"), "mrr");
+      await d.hold(1100);
+      await d.click(
+        page.getByRole("link", { name: /^Monthly recurring revenue/ }),
+      );
+      await d.waitFor(
+        page.getByRole("heading", {
+          level: 1,
+          name: "Monthly recurring revenue",
+        }),
+      );
+      d.caption("The short definition first, then how to work it out.");
+      await d.hold(1400);
+      d.caption("Other terms it mentions link to theirs, with a card to read.");
+      const link = page.locator("a.term-link").first();
+      await d.scrollTo(link);
+      await d.point(link);
+      await d.waitFor(page.getByRole("tooltip"));
+      d.poster();
+      await d.hold(2000);
+    },
+  },
   // Stubs (PRD 91): every feature on the site has a clip slot, recorded
   // once its recipe is written. Each line says what the clip should show.
   stub(

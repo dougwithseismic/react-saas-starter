@@ -27,7 +27,13 @@ published answer is live, so its edits wait for Update (or ⌘S) and the editor 
 leave with changes unsaved. It counts the short answer's words against the 40 to 60 target and
 shows the answer as a search result. An answer can list its sources (name and web address);
 the page shows them under the answer. Publish and Unpublish are one click. Authors and topics
-are managed on their own tabs, inline.
+are managed on their own tabs, inline. Admin → Answers sits in the sidebar's SEO group, with
+the [Glossary](glossary).
+
+The first mention of each published glossary term in an answer links to the term's page, with
+a definition card on hover, tap and focus (PRD 96). The editor's **Glossary links** section
+turns that off for one answer and lists the terms someone chose "Don't link this term here" for
+in the preview; **Link to glossary term** above the body links words by hand.
 
 **Agents draft answers (PRD 59).** A connected agent, such as Claude Code, can research and
 write answers through four agent tools (see [Agent tools](agent-tools)): `list_answers` and
@@ -73,7 +79,7 @@ handbook. Installing the template adds them.
 | --- | --- |
 | `authors` | Slug, name, role, photo, bio, up to six links, and an optional `user_id` |
 | `topics` | Slug, name, description |
-| `answers` | Slug, question, short answer, Markdown body, `status` (`draft` or `published`), author, an optional next step (label, address, text), `published_at`; from migration `0031_agent-drafts.sql`, `sources` (a JSON list of `{ title, url }`), `agent_drafted_at` and `agent_revision` |
+| `answers` | Slug, question, short answer, Markdown body, `status` (`draft` or `published`), author, an optional next step (label, address, text), `published_at`; from migration `0031_agent-drafts.sql`, `sources` (a JSON list of `{ title, url }`), `agent_drafted_at` and `agent_revision`; from migration `0069_glossary.sql`, `term_links` (on by default) and `term_link_skips` (term ids not linked here) |
 | `answer_topics` | Which topics an answer is filed under, in order |
 
 Deleting an author leaves their answers without a byline. Deleting a topic removes it from
@@ -187,6 +193,11 @@ remark-gfm (`markdown.tsx`): tables, lists and code render, raw HTML is dropped,
 becomes `##` (the question is the only `h1`), and links off the site open in a new tab.
 `rehypeAnswerHeadings` gives `##` and `###` headings the same ids as `answerOutline` in
 contracts, so the outline links land on them. The outline highlights the section being read.
+Given `termLinks` (`useMarkdownTermLinks`), a remark plugin links glossary terms with the
+shared linker (`linkTermsInMarkdown`), outside headings, links and code, and every link to
+`/glossary/<slug>` draws as a term link with its card; an answer's response carries the `terms`
+it mentions (none for a translation), so the server's HTML has the links (see
+[Glossary](glossary)).
 
 **Server rendering and head tags.** The public routes render on the server like site pages
 (see [Search engines](seo-and-crawlers)): their components load with `lazyRouteComponent`, their

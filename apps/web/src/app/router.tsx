@@ -144,6 +144,21 @@ const DocsNotFound = lazyRouteComponent(
   () => import("../features/docs/not-found"),
   "DocsNotFound",
 );
+// The glossary (PRD 96), rendered on the server like the answers.
+const GlossaryIndexPage = closedOr(
+  lazyRouteComponent(() => import("../features/glossary/index-page")),
+  SiteView,
+);
+const GlossaryTermPage = closedOr(
+  lazyRouteComponent(() => import("../features/glossary/term-page")),
+  SiteView,
+);
+const GlossaryNotFound = lazyRouteComponent(
+  () => import("../features/glossary/not-found"),
+  "GlossaryNotFound",
+);
+const AdminGlossaryPage = lazy(() => import("../features/glossary/admin/list"));
+const GlossaryEditor = lazy(() => import("../features/glossary/admin/editor"));
 const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
 const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
 const AnswerTranslationEditor = lazy(
@@ -203,6 +218,16 @@ import { billingSearch } from "../features/billing/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { formSearch, newFormSearch } from "../features/forms/search";
+import {
+  glossaryIndexHead,
+  glossaryTermHead,
+  loadGlossary,
+  loadGlossaryTerm,
+} from "../features/glossary/routes";
+import {
+  adminGlossarySearch,
+  glossarySearch,
+} from "../features/glossary/search";
 import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
 import { forgetShown } from "../features/site/paywall/shown";
@@ -585,6 +610,35 @@ const answersAuthor = createRoute({
     context.siteClosed ? undefined : loadAuthor(params.slug),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? authorHead(loaderData),
+});
+// The glossary (PRD 96): the A–Z index, whose search filters the loaded
+// terms as you type, and a term.
+const glossaryCommon = {
+  getParentRoute: () => root,
+  pendingMs: 60_000,
+  notFoundComponent: GlossaryNotFound,
+  ...closedSite,
+} as const;
+const glossaryIndex = createRoute({
+  ...glossaryCommon,
+  path: "/glossary",
+  component: GlossaryIndexPage,
+  validateSearch: (search) => glossarySearch.parse(search),
+  loader: ({ context, location }) =>
+    context.siteClosed
+      ? undefined
+      : loadGlossary(glossarySearch.parse(location.search)),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? glossaryIndexHead(loaderData),
+});
+const glossaryTerm = createRoute({
+  ...glossaryCommon,
+  path: "/glossary/$slug",
+  component: GlossaryTermPage,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadGlossaryTerm(params.slug),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? glossaryTermHead(loaderData),
 });
 // Public docs (PRD 40): the index with its search, and a doc.
 const docsCommon = {
@@ -983,6 +1037,13 @@ const adminAnswers = createRoute({
   component: AdminAnswersPage,
   validateSearch: (search) => adminAnswersSearch.parse(search),
 });
+// The glossary (PRD 96)
+const adminGlossary = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "glossary",
+  component: AdminGlossaryPage,
+  validateSearch: (search) => adminGlossarySearch.parse(search),
+});
 const adminAudience = createRoute({
   getParentRoute: () => adminRoute,
   path: "audience",
@@ -1143,6 +1204,19 @@ const answerEditor = createRoute({
     await requireSession(location);
   },
 });
+// The glossary (PRD 96): the term editor fills the window too.
+const glossaryEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/glossary/$termId/edit",
+  component: () => (
+    <AdminGate>
+      <GlossaryEditor />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // An answer's translation (PRD 60), full window beside its original.
 const answerTranslationEditor = createRoute({
   getParentRoute: () => root,
@@ -1198,6 +1272,8 @@ const routeTree = root.addChildren([
   translatedAnswer,
   answersTopic,
   answersAuthor,
+  glossaryIndex,
+  glossaryTerm,
   docsIndex,
   docRoute,
   translatedDoc,
@@ -1252,6 +1328,7 @@ const routeTree = root.addChildren([
     adminSiteFiles,
     adminSiteStatus,
     adminAnswers,
+    adminGlossary,
     adminAudience,
     adminForms,
     adminNewForm,
@@ -1266,6 +1343,7 @@ const routeTree = root.addChildren([
   compareVariants,
   answerEditor,
   answerTranslationEditor,
+  glossaryEditor,
 ]);
 /**
  * One router per browser tab, or per request when the server renders a page

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { headingId } from "./handbook.js";
 import { languageTag } from "./languages.js";
+import { linkTermSchema } from "./link-term.js";
 import { isSafeUrl, pageAlternateSchema } from "./pages.js";
 import { absoluteUrl, breadcrumbs } from "./seo.js";
 
@@ -227,6 +228,10 @@ export const answerPageSchema = z.object({
     // Its own, or the site default: never a dead end.
     nextStep: nextStepSchema,
     sources: z.array(answerSourceSchema).default([]),
+    // The glossary (PRD 96): whether its explanation links terms, and the
+    // terms it doesn't ("Don't link this term here").
+    termLinks: z.boolean().default(true),
+    termLinkSkips: z.array(z.string()).default([]),
   }),
   related: z.array(answerCardSchema),
   // Translated answers (PRD 60): the language the page is in, its address
@@ -235,6 +240,9 @@ export const answerPageSchema = z.object({
   language: z.string().optional(),
   path: z.string().optional(),
   alternates: z.array(pageAlternateSchema).optional(),
+  // The glossary terms its explanation mentions or links (PRD 96), for its
+  // term links and their cards. None on a translation.
+  terms: z.array(linkTermSchema).optional(),
 });
 export type AnswerPage = z.infer<typeof answerPageSchema>;
 
@@ -382,6 +390,9 @@ export const adminAnswerSchema = z.object({
   // An agent's revision of the live answer, waiting for a person.
   revision: answerRevisionSchema.nullable().default(null),
   staleDays: z.number().int().nullable().default(null),
+  // The glossary (PRD 96): term links in its explanation.
+  termLinks: z.boolean().default(true),
+  termLinkSkips: z.array(z.string()).default([]),
 });
 export type AdminAnswer = z.infer<typeof adminAnswerSchema>;
 
@@ -415,6 +426,15 @@ export const answerUpdateSchema = z
       ),
     nextStep: nextStepSchema.nullable(),
     sources: answerSourcesSchema,
+    // The glossary (PRD 96): off stops its explanation linking terms.
+    termLinks: z.boolean(),
+    termLinkSkips: z
+      .array(z.string().max(200))
+      .max(200)
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "A term is listed twice",
+      ),
   })
   .partial()
   .extend({

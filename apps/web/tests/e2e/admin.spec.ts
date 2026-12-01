@@ -96,7 +96,7 @@ test("the admin sidebar groups its sections, folds a group away and opens site s
   await page.goto("/admin/site/redirects");
 
   const nav = page.getByRole("navigation", { name: "Admin sections" });
-  for (const group of ["Site", "Growth", "Customers", "Settings"])
+  for (const group of ["Site", "SEO", "Growth", "Customers", "Settings"])
     await expect(nav.getByRole("button", { name: group })).toHaveAttribute(
       "aria-expanded",
       "true",

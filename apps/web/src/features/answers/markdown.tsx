@@ -3,13 +3,22 @@
  * on the public page and in the editor's live preview. ## and ### headings
  * get the anchors `answerOutline` lists under "On this page"; links inside
  * the site go through the router. A page can add its own syntax (the docs'
- * ::video lines) with `extend`.
+ * ::video lines) with `extend`. With `termLinks` (PRD 96), the first
+ * mention of each glossary term links to it with its definition card,
+ * outside headings, links and code; links written to a term get it too.
+ * The linker walks the same Markdown tree the server's does (contracts'
+ * linkTermsInMarkdown), so the page and its terms agree.
  */
-import { headingId } from "@repo/contracts";
+import { headingId, linkTermsInMarkdown, termLinkState } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
 import { memo, type ReactNode, useMemo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import {
+  MarkdownTermContext,
+  MarkdownTermLink,
+  type MarkdownTermLinks,
+} from "../glossary/links";
 
 type HastNode = {
   type: string;
@@ -50,8 +59,16 @@ const components: Components = {
   h1: heading("h2"),
   h2: heading("h2"),
   h3: heading("h3"),
-  a: ({ href = "", children }) =>
-    href.startsWith("/") && !href.startsWith("//") ? (
+  a: ({ href = "", children, ...props }) =>
+    href.startsWith("/glossary/") ? (
+      <MarkdownTermLink
+        href={href}
+        auto={"data-term" in props}
+        fallback={<Link to={href}>{children}</Link>}
+      >
+        {children}
+      </MarkdownTermLink>
+    ) : href.startsWith("/") && !href.startsWith("//") ? (
       <Link to={href}>{children}</Link>
     ) : href.startsWith("#") ? (
       <a href={href}>{children}</a>
@@ -74,8 +91,30 @@ const components: Components = {
   ),
 };
 
-const remarkPlugins = [remarkGfm];
+type Plugins = NonNullable<Options["remarkPlugins"]>;
+const remarkPlugins: Plugins = [remarkGfm];
 const rehypePlugins = [rehypeAnswerHeadings];
+
+type MarkdownTree = Parameters<typeof linkTermsInMarkdown>[0];
+
+/**
+ * Links the first mention of each term in the Markdown tree as parsed,
+ * before a page's own syntax (the docs' ::video lines) changes it.
+ */
+function remarkTermLinks(options: MarkdownTermLinks) {
+  return (tree: MarkdownTree, file: { value?: unknown }) => {
+    linkTermsInMarkdown(
+      tree,
+      options.matcher,
+      termLinkState({
+        skip: options.skip,
+        current: options.current,
+        only: options.only,
+      }),
+      String(file.value ?? ""),
+    );
+  };
+}
 
 /** More remark plugins and components; keep it a module constant. */
 export type MarkdownExtension = {
@@ -87,14 +126,22 @@ export type MarkdownExtension = {
 export const AnswerMarkdown = memo(function AnswerMarkdown({
   body,
   extend,
+  termLinks,
 }: {
   body: string;
   extend?: MarkdownExtension;
+  /** Glossary term links (useMarkdownTermLinks); keep it stable. */
+  termLinks?: MarkdownTermLinks;
 }) {
-  const plugins = useMemo(
-    () =>
-      extend ? [...remarkPlugins, ...extend.remarkPlugins] : remarkPlugins,
-    [extend],
+  const plugins = useMemo<Plugins>(
+    () => [
+      ...remarkPlugins,
+      ...(termLinks?.auto
+        ? ([[remarkTermLinks, termLinks]] satisfies Plugins)
+        : []),
+      ...(extend?.remarkPlugins ?? []),
+    ],
+    [extend, termLinks],
   );
   const parts = useMemo(
     () => (extend ? { ...components, ...extend.components } : components),
@@ -102,14 +149,16 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({
   );
   return (
     <div className="answer-body">
-      <ReactMarkdown
-        remarkPlugins={plugins}
-        rehypePlugins={rehypePlugins}
-        components={parts}
-        skipHtml
-      >
-        {body}
-      </ReactMarkdown>
+      <MarkdownTermContext.Provider value={termLinks ?? null}>
+        <ReactMarkdown
+          remarkPlugins={plugins}
+          rehypePlugins={rehypePlugins}
+          components={parts}
+          skipHtml
+        >
+          {body}
+        </ReactMarkdown>
+      </MarkdownTermContext.Provider>
     </div>
   );
 });

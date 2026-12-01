@@ -9,6 +9,7 @@
 //   node apps/server/dist/site-patch.mjs                  # what it would do
 //   node apps/server/dist/site-patch.mjs --apply          # do it
 //   node apps/server/dist/site-patch.mjs --skip pricing   # leave a page be
+//   node apps/server/dist/site-patch.mjs --skip glossary  # no glossary terms
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
 // `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
@@ -19,6 +20,7 @@
 import { siteTemplate, slugFromPath } from "@repo/contracts";
 import { createDatabase, type Database } from "@repo/db";
 import { createAnswers } from "./modules/answers/service.js";
+import { createGlossary } from "./modules/glossary/service.js";
 import {
   describeSitePatch,
   pageFingerprint,
@@ -49,7 +51,10 @@ for (let index = 0; index < args.length; index++) {
     else lists[flag].push(slugFromPath(value));
   } else problems.push(`Unknown argument ${arg}`);
 }
-const { skip, replace } = lists;
+// `--skip glossary` leaves the template's glossary out (PRD 96).
+const skipGlossary = lists.skip.includes("glossary");
+const skip = lists.skip.filter((slug) => slug !== "glossary");
+const { replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));
 for (const slug of [...skip, ...replace])
   if (!slugs.has(slug)) problems.push(`No template page has the slug ${slug}`);
@@ -81,6 +86,20 @@ try {
     answers: async (tx) =>
       (await createAnswers(tx as unknown as Database).installTemplate(null))
         .created,
+    // The template's glossary (PRD 96), unless left out.
+    glossary: skipGlossary
+      ? undefined
+      : async (tx, write) =>
+          (
+            await createGlossary(tx as unknown as Database).installTemplate(
+              null,
+              {
+                patch: true,
+                apply: write,
+                point: templateVersions.point,
+              },
+            )
+          ).created,
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -88,6 +107,8 @@ try {
       installed: patch.installed,
       reached: patch.reached,
       answers: patch.answers,
+      glossary: patch.glossary,
+      hidden: patch.hidden,
     }),
   );
 } catch (error) {

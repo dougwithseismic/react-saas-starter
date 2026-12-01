@@ -1,6 +1,7 @@
 import {
   comingSoonSlug,
   foldersOver,
+  isGlossaryAddress,
   isModePageSlug,
   isPreviewablePage,
   isReadOnly,
@@ -347,6 +348,16 @@ function PageInspector({
   return (
     <Inspector title={page.title} onClose={onClose}>
       <PanelSection title="Page">
+        {addressed && isGlossaryAddress(page.slug) && (
+          // Made before the glossary (PRD 96) took the address.
+          <p
+            role="note"
+            className="mb-1 ml-2.5 rounded-(--fr-radius) bg-(--fr-input) p-3 text-foreground leading-[1.6]"
+          >
+            The glossary now answers at this address; rename or delete this
+            page.
+          </p>
+        )}
         <Fact label="Address">
           {sitePartSlugs.includes(page.slug)
             ? "Shared by every page"

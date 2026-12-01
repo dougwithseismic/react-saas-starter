@@ -365,6 +365,27 @@ export const analyticsEvents = {
     goalFilter: "path",
     properties: ["paywall", "target", "plan", "path", "device", "source"],
   },
+  // The glossary (PRD 96), by the term's slug.
+  glossary_link_clicked: {
+    label: "Followed a term link",
+    description:
+      "A visitor followed a link to a glossary term from a mention on another page, or its definition card's Read more.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    // from: link (the mention itself) or card (its Read more).
+    properties: ["term", "from"],
+  },
+  glossary_searched: {
+    label: "Searched the glossary",
+    description:
+      "A visitor searched the glossary's index. Sent once they stop typing, with the search and how many terms it found.",
+    source: "client",
+    category: "site",
+    goal: false,
+    properties: ["q", "results"],
+  },
 
   // Server: facts the server is sure of.
   paywall_converted: {

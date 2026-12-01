@@ -79,6 +79,7 @@ import type { Billing } from "../billing/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { Forms } from "../forms/service.js";
+import type { Glossary } from "../glossary/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { Media } from "../media/service.js";
 import type { Overlays } from "../overlays/service.js";
@@ -88,6 +89,7 @@ import type { PageTranslations } from "../pages/translations.js";
 import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
+import { glossaryTools } from "./glossary-tools.js";
 import { refusedLinks } from "./links.js";
 import { overlayTools } from "./overlay-tools.js";
 import { paywallTools } from "./paywall-tools.js";
@@ -136,6 +138,8 @@ export type AgentToolServices = {
   overlays?: Overlays;
   // Members-only content (PRD 94): list paywalls and locks, set access.
   paywalls?: Paywalls;
+  // The glossary (PRD 96): agents read, draft and find missing terms.
+  glossary?: Glossary;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1610,5 +1614,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...overlayTools({ overlays: services.overlays, pages }),
     // Members-only content (PRD 94).
     ...paywallTools({ paywalls: services.paywalls }),
+    // The glossary (PRD 96).
+    ...glossaryTools({ glossary: services.glossary, answers, checkLinks }),
   ];
 }

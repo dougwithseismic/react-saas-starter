@@ -64,6 +64,10 @@ import {
 import { createFormFiles, signFileLinks } from "../modules/forms/files.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
+import { glossaryRoutes } from "../modules/glossary/routes.js";
+import { glossarySource } from "../modules/glossary/seo.js";
+import { createGlossary, type Glossary } from "../modules/glossary/service.js";
+import { glossaryLinkSources } from "../modules/glossary/sources.js";
 import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { mediaRoutes } from "../modules/media/routes.js";
@@ -161,7 +165,12 @@ export function apiRoutes(
     audit = createAudit(db),
     site = siteInfo(publishedPages(pages), siteSettings),
     answers = createAnswers(db, { languages: () => siteSettings.current() }),
-    redirects = publishedRedirects([pages, answers]),
+    glossary = createGlossary(db, {
+      sources: glossaryLinkSources({
+        pages: publishedPages(pages, 0),
+      }),
+    }),
+    redirects = publishedRedirects([pages, answers, glossary]),
     audience = createAudience(db, env, { logger: createLogger(env) }),
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
@@ -212,6 +221,8 @@ export function apiRoutes(
     site?: SiteInfo;
     redirects?: (path: string) => Promise<string | null>;
     answers?: Answers;
+    // The glossary (PRD 96).
+    glossary?: Glossary;
     audience?: Audience;
     attribution?: Attribution;
     alerts?: Alerts;
@@ -263,6 +274,7 @@ export function apiRoutes(
     toolsSource(),
     answersSource(answers),
     ...storeSources(store),
+    glossarySource(glossary),
     ...seoSources,
   ];
   const siteAddresses = async () =>
@@ -361,8 +373,17 @@ export function apiRoutes(
     .route(
       "/api",
       pageRoutes(auth, pages, site, follow, {
-        // The template's answers library installs with its pages.
-        onTemplateInstall: (actorId) => answers.installTemplate(actorId),
+        // The template's answers library and glossary install with its
+        // pages, the glossary after the answers it links to, in one
+        // transaction: a failure leaves neither half there.
+        onTemplateInstall: async (actorId) => {
+          await db.transaction(async (tx) => {
+            const within = tx as unknown as Database;
+            await createAnswers(within).installTemplate(actorId);
+            await createGlossary(within).installTemplate(actorId);
+          });
+          glossary.forget();
+        },
         media: (site) => media.siteManifest(site),
         access,
         templates: pageTemplates,
@@ -370,6 +391,20 @@ export function apiRoutes(
         siteGate: gate,
         store: storePages(store, auth),
         viewer: (c) => viewers.of(c),
+        // The glossary terms the page, its tests' variants and its
+        // audiences' content mention (PRD 96).
+        terms: async (shown) =>
+          glossary.termsFor({
+            pages: [
+              shown.page.content,
+              ...(shown.experiments?.length || shown.personalised
+                ? await pages.alternateContents(
+                    shown.page.slug,
+                    shown.experiments ?? [],
+                  )
+                : []),
+            ],
+          }),
       }),
     )
     .route("/api", storeRoutes(auth, store, pages))
@@ -388,6 +423,7 @@ export function apiRoutes(
       previewRoutes(auth, createPreviewLinks(db), {
         media: (site) => media.siteManifest(site),
         seal: (c, preview) => paywalls.sealPreview(c, preview),
+        terms: (content) => glossary.termsFor({ pages: [content] }),
       }),
     )
     .route("/api", scheduleRoutes(auth, pageSchedules))
@@ -396,12 +432,22 @@ export function apiRoutes(
     .route("/api", pageEditRoutes(auth, pageEdits))
     .route(
       "/api",
-      siteSettingsRoutes(auth, siteSettings, site, pages, [pages, answers]),
+      siteSettingsRoutes(auth, siteSettings, site, pages, [
+        pages,
+        answers,
+        glossary,
+      ]),
     )
     .route("/api", redirectRoutes(auth, siteRedirects))
     .route("/api", siteFilesRoutes(auth, siteSettings, siteFiles))
     .route("/api", siteSearchRoutes(siteSearch))
-    .route("/api", answerRoutes(auth, answers))
+    .route(
+      "/api",
+      answerRoutes(auth, answers, {
+        terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
+      }),
+    )
+    .route("/api", glossaryRoutes(auth, glossary))
     .route(
       "/",
       answersFeedRoutes(answers, {
@@ -455,6 +501,7 @@ export function apiRoutes(
             pageRules,
             handbook,
             answers,
+            glossary,
             media,
             forms,
             automations,

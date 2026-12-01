@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -90,6 +91,13 @@ export const answers = pgTable(
       baseUpdatedAt: string;
       draftedAt: string;
     }>(),
+    // Glossary term links in the explanation (PRD 96): off for this answer,
+    // and the terms it doesn't link ("Don't link this term here").
+    termLinks: boolean("term_links").default(true).notNull(),
+    termLinkSkips: jsonb("term_link_skips")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at").defaultNow().notNull(),
   },

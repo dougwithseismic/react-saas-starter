@@ -157,6 +157,8 @@ is in the server image:
    site template does, and says so.
 2. To keep any other page out, add `--skip <slug>` (or its address, like `--skip /pricing`), as
    often as needed. A slug that isn't a template page stops it before it reads anything.
+   `--skip glossary` leaves out the template's glossary terms. Pages it lists as hidden sit at
+   `/glossary` or under it, where the glossary answers now: rename or delete them.
    To make an edited page the template's again, dropping the edits and any unpublished
    changes, add `--replace <slug>` (as often as needed). The copy it replaces stays in the
    page's history to restore; a page with a test or schedule on it, or no published copy, is

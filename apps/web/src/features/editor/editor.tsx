@@ -114,6 +114,7 @@ import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { sessionOptions } from "../auth/queries";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { formsQueryKey } from "../forms/api";
+import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
 import { PageAccess } from "../paywalls/access";
 import { SiteContext, useSite } from "../site/kit/editable";
@@ -2112,23 +2113,31 @@ export function EditorShell({
           }}
         >
           <EditorMedia>
-            <Editor
-              resolver={resolver}
-              onRender={RenderNode}
-              // ⇧-click adds to the selection (PRD 77, part A).
-              handlers={editorHandlers}
-              indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
-              onNodesChange={(query) =>
-                changes.current?.(() => query.serialize())
-              }
-            >
-              <EditorChrome
-                page={page}
-                changes={changes}
-                variant={variant}
-                translation={translation}
-              />
-            </Editor>
+            {/* Any edit may mention any term; a translation links none
+                until PRD 96 part B. */}
+            <GlossaryTerms terms={translation ? null : "all"}>
+              <Editor
+                resolver={resolver}
+                onRender={RenderNode}
+                // ⇧-click adds to the selection (PRD 77, part A).
+                handlers={editorHandlers}
+                indicator={{
+                  success: "#0099ff",
+                  error: "#f24a58",
+                  thickness: 2,
+                }}
+                onNodesChange={(query) =>
+                  changes.current?.(() => query.serialize())
+                }
+              >
+                <EditorChrome
+                  page={page}
+                  changes={changes}
+                  variant={variant}
+                  translation={translation}
+                />
+              </Editor>
+            </GlossaryTerms>
           </EditorMedia>
         </SiteContext.Provider>
       </main>

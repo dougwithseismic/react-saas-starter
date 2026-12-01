@@ -31,6 +31,9 @@ export type AnswerDraft = {
   topicIds: string[];
   nextStep: NextStep | null;
   sources: AnswerSource[];
+  // The glossary (PRD 96): term links in the explanation, and the terms not.
+  termLinks: boolean;
+  termLinkSkips: string[];
 };
 
 export const draftOf = (answer: AdminAnswer): AnswerDraft => ({
@@ -42,6 +45,8 @@ export const draftOf = (answer: AdminAnswer): AnswerDraft => ({
   topicIds: answer.topicIds,
   nextStep: answer.nextStep,
   sources: answer.sources,
+  termLinks: answer.termLinks,
+  termLinkSkips: answer.termLinkSkips,
 });
 
 const same = (a: unknown, b: unknown) =>

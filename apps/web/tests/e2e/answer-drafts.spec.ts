@@ -280,6 +280,8 @@ test("an agent's revision of a live answer waits in the editor until a person pu
     topicIds: [],
     nextStep: null,
     sources: [],
+    termLinks: true,
+    termLinkSkips: [],
     publishedAt: old,
     createdAt: old,
     updatedAt: old,

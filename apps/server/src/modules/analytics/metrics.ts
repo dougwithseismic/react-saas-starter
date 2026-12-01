@@ -306,13 +306,20 @@ export type Metrics = ReturnType<typeof createMetrics>;
 
 // The app's own addresses: signed-in screens and auth steps, not content.
 // The tools, the answers library and its authors and topics are content,
-// and so are the store's products and categories (PRD 93).
+// and so are the store's products and categories (PRD 93) and the
+// glossary (PRD 96).
 const appSegments = new Set<string>(
   reservedPaths.filter(
     (segment) =>
-      !["tools", "answers", "authors", "topics", "products", "shop"].includes(
-        segment,
-      ),
+      ![
+        "tools",
+        "answers",
+        "authors",
+        "topics",
+        "products",
+        "shop",
+        "glossary",
+      ].includes(segment),
   ),
 );
 /** Whether a path is one of the app's own screens rather than content. */

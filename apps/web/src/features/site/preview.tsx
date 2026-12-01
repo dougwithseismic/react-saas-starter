@@ -20,6 +20,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { PageLoading } from "../../components/query-state";
 import { ApiError } from "../../lib/auth-client";
 import { ExperimentContext } from "../experiments/split-test";
+import { GlossaryTerms } from "../glossary/links";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { Content } from "./page";
@@ -176,32 +177,39 @@ export default function PreviewView({
       <PagePaywallsContext.Provider value={paywalls}>
         {/* Split tests show their first variant; no one is assigned. */}
         <ExperimentContext.Provider value={noTests}>
-          <div onSubmitCapture={holdSubmit} className="contents">
-            {data.header && (
-              <SiteContext.Provider value={{ nav, part: true, preview: true }}>
-                <Content
-                  key={`header-${data.header.publishedAt}`}
-                  content={data.header.content}
-                />
+          {/* The terms the draft mentions (PRD 96). */}
+          <GlossaryTerms terms={data.terms}>
+            <div onSubmitCapture={holdSubmit} className="contents">
+              {data.header && (
+                <SiteContext.Provider
+                  value={{ nav, part: true, preview: true }}
+                >
+                  <Content
+                    key={`header-${data.header.publishedAt}`}
+                    content={data.header.content}
+                  />
+                </SiteContext.Provider>
+              )}
+              <SiteContext.Provider value={{ nav, part: false, preview: true }}>
+                <main id="main-content">
+                  <Content
+                    key={`${data.page.slug}-${data.page.publishedAt}`}
+                    content={withoutSitePartBlocks(data.page.content)}
+                  />
+                </main>
               </SiteContext.Provider>
-            )}
-            <SiteContext.Provider value={{ nav, part: false, preview: true }}>
-              <main id="main-content">
-                <Content
-                  key={`${data.page.slug}-${data.page.publishedAt}`}
-                  content={withoutSitePartBlocks(data.page.content)}
-                />
-              </main>
-            </SiteContext.Provider>
-            {data.footer && (
-              <SiteContext.Provider value={{ nav, part: true, preview: true }}>
-                <Content
-                  key={`footer-${data.footer.publishedAt}`}
-                  content={data.footer.content}
-                />
-              </SiteContext.Provider>
-            )}
-          </div>
+              {data.footer && (
+                <SiteContext.Provider
+                  value={{ nav, part: true, preview: true }}
+                >
+                  <Content
+                    key={`footer-${data.footer.publishedAt}`}
+                    content={data.footer.content}
+                  />
+                </SiteContext.Provider>
+              )}
+            </div>
+          </GlossaryTerms>
         </ExperimentContext.Provider>
       </PagePaywallsContext.Provider>
       <PreviewMark expiresAt={data.expiresAt} />

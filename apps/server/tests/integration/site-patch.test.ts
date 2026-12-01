@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import type { PageContent } from "@repo/contracts";
-import { pagePath, storePageSlugs, templateAnswers } from "@repo/contracts";
+import {
+  pagePath,
+  storePageSlugs,
+  templateAnswers,
+  templateGlossary,
+  termKey,
+} from "@repo/contracts";
 import {
   and,
   createDatabase,
@@ -14,6 +20,7 @@ import {
 import { migrateDatabase } from "@repo/db/migrate";
 import { createAnswers } from "../../src/modules/answers/service.js";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
+import { createGlossary } from "../../src/modules/glossary/service.js";
 import {
   describeSitePatch,
   type PatchAction,
@@ -562,6 +569,14 @@ test("on a new, empty database the site patch adds every page, and a site that d
   const [newUrl, buttonUrl] = made.urls as [string, string];
   const answers = async (tx: unknown) =>
     (await createAnswers(tx as Database).installTemplate(null)).created;
+  // The template's glossary (PRD 96), as the site patch adds it.
+  const glossary = async (tx: unknown, apply: boolean) =>
+    (
+      await createGlossary(tx as Database).installTemplate(null, {
+        patch: true,
+        apply,
+      })
+    ).created;
   const rows = templateRows();
   const earlier = new Set(templateVersions.earlier);
   const kinds = (actions: PatchAction[]) =>
@@ -591,8 +606,21 @@ test("on a new, empty database the site patch adds every page, and a site that d
         updatedAt: at,
       });
 
-      const dry = await runSitePatch(db, { apply: false, answers });
+      // A site the template isn't on and won't be (every page skipped)
+      // gets no glossary either.
+      const skipped = await runSitePatch(db, {
+        apply: false,
+        answers,
+        glossary,
+        skip: rows.map((page) => page.slug),
+      });
+      assert.equal(skipped.installed, false);
+      assert.ok(!skipped.actions.some((action) => action.kind === "add"));
+      assert.equal(skipped.glossary, undefined);
+
+      const dry = await runSitePatch(db, { apply: false, answers, glossary });
       assert.equal(dry.installed, false);
+      assert.equal(dry.glossary?.length, templateGlossary.terms.length);
       for (const action of dry.actions)
         if (action.slug !== "pricing")
           assert.equal(action.kind, "add", action.slug);
@@ -602,7 +630,11 @@ test("on a new, empty database the site patch adds every page, and a site that d
       );
       assert.deepEqual(dry.answers, []);
 
-      const applied = await runSitePatch(db, { apply: true, answers });
+      const applied = await runSitePatch(db, {
+        apply: true,
+        answers,
+        glossary,
+      });
       assert.equal(applied.installed, false);
       assert.equal(
         applied.actions.filter((action) => action.kind === "add").length,
@@ -629,11 +661,54 @@ test("on a new, empty database the site patch adds every page, and a site that d
         .from(schema.answers)
         .where(eq(schema.answers.status, "published"));
       assert.equal(published.length, templateAnswers.answers.length);
+      // And the glossary the Resources menu and footer link to, published.
+      assert.equal(applied.glossary?.length, templateGlossary.terms.length);
+      const terms = await db
+        .select({ slug: schema.glossaryTerms.slug })
+        .from(schema.glossaryTerms)
+        .where(eq(schema.glossaryTerms.status, "published"));
+      assert.equal(terms.length, templateGlossary.terms.length);
 
       // Again: the template is installed now, and nothing is left to add.
-      const again = await runSitePatch(db, { apply: false, answers });
+      const again = await runSitePatch(db, {
+        apply: false,
+        answers,
+        glossary,
+      });
       assert.equal(again.installed, true);
       assert.ok(!again.actions.some((action) => action.kind === "add"));
+      assert.deepEqual(again.glossary, []);
+
+      // A term the owner deleted stays deleted, and one they edited keeps
+      // their words: the patch only adds.
+      const [first, second] = templateGlossary.terms;
+      assert.ok(first && second);
+      await db
+        .update(schema.glossaryTerms)
+        .set({ shortDefinition: "Their own words." })
+        .where(eq(schema.glossaryTerms.slug, second.slug));
+      await db
+        .delete(schema.glossaryTerms)
+        .where(eq(schema.glossaryTerms.slug, first.slug));
+      await db.insert(schema.auditLog).values({
+        id: crypto.randomUUID(),
+        actorId: `admin_${suffix}`,
+        actorEmail: "admin@example.test",
+        action: "glossary.deleted",
+        targetType: "glossary_term",
+        targetLabel: `/glossary/${first.slug}`,
+      });
+      const after = await runSitePatch(db, {
+        apply: true,
+        answers,
+        glossary,
+      });
+      assert.deepEqual(after.glossary, []);
+      const kept = await db
+        .select({ shortDefinition: schema.glossaryTerms.shortDefinition })
+        .from(schema.glossaryTerms)
+        .where(eq(schema.glossaryTerms.slug, second.slug));
+      assert.equal(kept[0]?.shortDefinition, "Their own words.");
 
       // The owner deletes every page: the patch's own audit entries say the
       // template was here, so they were deleted and stay so.
@@ -680,6 +755,75 @@ test("on a new, empty database the site patch adds every page, and a site that d
       assert.match(
         describeSitePatch(patch.actions, { apply: false, ...patch }),
         /Nothing here says which release/,
+      );
+
+      // Published pages at /glossary or under it are hidden by the
+      // glossary's own pages, and the patch names them; a draft there
+      // isn't shown anyway.
+      const at = new Date();
+      const content = rows[0]?.content as PageContent;
+      await db.insert(schema.pages).values(
+        ["glossary", "glossary/old", "glossary/draft"].map((slug) => ({
+          id: `glossary_page_${slug.replace("/", "_")}_${suffix}`,
+          slug,
+          title: `Our ${slug}`,
+          content,
+          ...(slug.endsWith("draft")
+            ? {}
+            : {
+                published: { title: `Our ${slug}`, description: "", content },
+                publishedAt: at,
+              }),
+          createdAt: at,
+          updatedAt: at,
+        })),
+      );
+      const reported = await runSitePatch(db, { apply: false, answers });
+      assert.deepEqual(reported.hidden, ["glossary", "glossary/old"]);
+      const told = describeSitePatch(reported.actions, {
+        apply: false,
+        ...reported,
+      });
+      assert.match(
+        told,
+        /The glossary answers at \/glossary and every address under it/,
+      );
+      assert.match(told, /hidden {3}\/glossary\/old/);
+
+      // The glossary goes in whole or not at all: a name someone takes
+      // while it's being written leaves every term out.
+      const [first] = templateGlossary.terms;
+      assert.ok(first);
+      const ownId = `own_term_${suffix}`;
+      await db.insert(schema.glossaryTerms).values({
+        id: ownId,
+        slug: `their-term-${suffix}`,
+        name: `Their term ${suffix}`,
+      });
+      const racing = new Proxy(db, {
+        get(target, key, receiver) {
+          if (key !== "transaction") return Reflect.get(target, key, receiver);
+          return async (...args: Parameters<Database["transaction"]>) => {
+            await target
+              .insert(schema.glossaryNames)
+              .values({ key: termKey(first.name), termId: ownId });
+            return target.transaction(...args);
+          };
+        },
+      });
+      await assert.rejects(
+        createGlossary(racing).installTemplate(null),
+        (error: { status?: number; message?: string }) =>
+          error.status === 409 &&
+          /took one of these names/.test(error.message ?? ""),
+      );
+      assert.deepEqual(
+        (
+          await db
+            .select({ id: schema.glossaryTerms.id })
+            .from(schema.glossaryTerms)
+        ).map((row) => row.id),
+        [ownId],
       );
     } finally {
       await button.pool.end();
