@@ -181,9 +181,10 @@ export function SamplesNotice() {
           )
         }
       >
-        The site template added {summary}, marked Sample, so you can see how the
-        shop looks. Edit one and it’s yours: it keeps its place when you remove
-        the rest.
+        {summary} from the site template{" "}
+        {samples.products + samples.categories === 1 ? "is" : "are"} marked
+        Sample, to show how the shop looks. Edit one and it’s yours: removing
+        the samples keeps it.
       </Alert>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>

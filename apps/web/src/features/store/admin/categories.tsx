@@ -724,10 +724,12 @@ export default function AdminStoreCategoriesPage() {
                           className={`flex min-w-0 items-center gap-2.5 ${category.parentId ? "pl-6" : ""}`}
                         >
                           <Cover src={category.image || null} />
-                          <span className="truncate font-[550] text-foreground">
-                            {category.title}
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="truncate font-[550] text-foreground">
+                              {category.title}
+                            </span>
+                            {category.sample && <SampleBadge />}
                           </span>
-                          {category.sample && <SampleBadge />}
                         </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground max-md:hidden">

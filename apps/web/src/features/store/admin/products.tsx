@@ -396,7 +396,7 @@ export default function AdminStoreProductsPage() {
                         <span className="flex min-w-0 items-center gap-2.5">
                           <Cover src={row.cover} />
                           <span className="grid min-w-0">
-                            <span className="flex min-w-0 items-center gap-2">
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                               <Link
                                 to="/admin/store/products/$productId"
                                 params={{ productId: row.id }}
