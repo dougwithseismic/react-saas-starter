@@ -187,7 +187,8 @@ made on these products.
   categories beside it" has something to show.
 - "Untouched" is read from the rows, not timestamps: store writes move other rows' `updatedAt`
   (a product saved into a category moves the category's), so a timestamp can't tell an edit
-  from a neighbour's save. A category counts as untouched only while everything in it is too.
+  from a neighbour's save. A category counts as untouched only while it holds the template's
+  products in the template's order and everything in it is untouched too.
 - The samples install once: an empty store with no `store.samples_added` or
   `store.samples_removed` in the audit log. Template install adds them after its own
   transaction, as the installing admin; the site patch adds them inside its transaction, and

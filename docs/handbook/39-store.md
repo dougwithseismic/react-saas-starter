@@ -291,9 +291,13 @@ product a `daysAgo`, so Newest has an order to show.
   - `site:reset`.
 - **What counts as untouched.** `untouchedSamples` compares each row with the template, never
   timestamps (store writes move other rows' `updatedAt`). A product is untouched while its
-  fields, variants (stock included) and categories match. A category is untouched while its
-  own fields match and everything in it, products and the categories under it, is an untouched
-  sample too. Opening and saving a sample without a change keeps it a sample.
+  fields and variants (stock included) match, and it's in the template's categories, less any
+  deleted since. A category is untouched while its own fields match, it holds the template's
+  products in the template's order (less any deleted since), and everything in it, products
+  and the categories under it, is an untouched sample too. So taking a product out of a
+  category, adding one or reordering them makes the category the admin's. Deleting a sample, or
+  a parent category, isn't an edit of what held it. Opening and saving a sample without a
+  change keeps it a sample.
 - **What admins see.** The lists mark untouched rows `sample: true`, and the overview has
   `samples: { products, categories }`. The web app shows the badge and `SamplesNotice`
   (`admin/shared.tsx`) from those.
@@ -481,8 +485,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-samples.spec.ts
   categories, each valid against the schemas); every image on disk, a WebP under 200 KB with
   alt text; the states (Fit for Business first in Guides, a compare-at price, sold out, low
   stock, a draft); copy with no ratings, reviews or sales counts; what counts as an edit (a
-  title, new stock) and what it takes with it (the categories holding it, a parent kept); the
-  patch's line.
+  title, new stock, a product taken out of a category or put in another, a category's order)
+  and what it takes with it (the categories holding it, a parent kept), and what doesn't (a
+  sample or a parent deleted); the patch's line.
 - `apps/server/tests/integration/store-samples.test.ts` (makes its own database): none added
   to a store with a product or a category; the dry run's line, writing nothing; installing the
   template adds them as the admin, Fit for Business first in Guides; again, or the site patch,

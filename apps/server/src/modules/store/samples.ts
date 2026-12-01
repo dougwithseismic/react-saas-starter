@@ -7,11 +7,13 @@
  * Remove sample products deletes exactly those. "Edited" is read from the
  * row itself, not from timestamps: a product is untouched while its fields,
  * variants (stock included) and categories match the template's, and a
- * category while its own fields match and everything in it (products and
- * the categories under it) is an untouched sample too. Timestamps can't
- * tell, because store writes move other rows' updatedAt (a product saved
- * into a category moves the category's). Opening and saving a sample without
- * changing it leaves it a sample; changing anything makes it the admin's.
+ * category while its own fields match, it holds the template's products in
+ * the template's order, and everything in it (products and the categories
+ * under it) is an untouched sample too. Deleting a sample isn't an edit of
+ * what held it. Timestamps can't tell, because store writes move other
+ * rows' updatedAt (a product saved into a category moves the category's).
+ * Opening and saving a sample without changing it leaves it a sample;
+ * changing anything makes it the admin's.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -43,7 +45,7 @@ const {
 type ProductRow = typeof products.$inferSelect;
 type VariantRow = typeof variants.$inferSelect;
 type CategoryRow = typeof categories.$inferSelect;
-type LinkRow = { productId: string; categoryId: string };
+type LinkRow = { productId: string; categoryId: string; position: number };
 
 export type SampleCounts = { products: number; categories: number };
 export type SampleCatalogue = {
@@ -209,16 +211,23 @@ export function untouchedSamples(
       productShape(expected.product, expected.variants)
     )
       continue;
-    // In the template's categories, or fewer of them (one deleted since);
-    // put anywhere else, it's the admin's.
+    // In the template's categories, less any deleted since; taken out of
+    // one that's still there, or put in another, it's the admin's.
+    const expectedCategories = sample.input.categoryIds.filter((id) =>
+      rows.categories.some((each) => each.id === id),
+    );
     const inCategories = rows.links
       .filter((link) => link.productId === row.id)
       .map((link) => link.categoryId);
-    if (inCategories.some((id) => !sample.input.categoryIds.includes(id)))
+    if (
+      inCategories.length !== expectedCategories.length ||
+      inCategories.some((id) => !expectedCategories.includes(id))
+    )
       continue;
     untouchedProducts.add(row.id);
   }
-  // A category's own fields, and that every product in it is an untouched
+  // A category's own fields, and that it holds the template's products in
+  // the template's order (less any deleted since), each an untouched
   // sample; then that every category under it passes too.
   const own = new Set<string>();
   for (const sample of catalogue.categories) {
@@ -232,11 +241,16 @@ export function untouchedSamples(
     const parentOk =
       row.parentId === expected.parentId || (parentGone && !row.parentId);
     if (!parentOk || categoryShape(row) !== categoryShape(expected)) continue;
+    const holds = rows.links
+      .filter((link) => link.categoryId === row.id)
+      .sort((a, b) => a.position - b.position)
+      .map((link) => link.productId);
+    const expectedProducts = sample.input.productIds.filter((id) =>
+      rows.products.some((each) => each.id === id),
+    );
     if (
-      rows.links.some(
-        (link) =>
-          link.categoryId === row.id && !untouchedProducts.has(link.productId),
-      )
+      holds.join() !== expectedProducts.join() ||
+      holds.some((id) => !untouchedProducts.has(id))
     )
       continue;
     own.add(row.id);
@@ -273,7 +287,11 @@ export function createStoreSamples(
       .orderBy(asc(variants.productId), asc(variants.position));
     const categoryRows = await within.select().from(categories);
     const linkRows = await within
-      .select({ productId: links.productId, categoryId: links.categoryId })
+      .select({
+        productId: links.productId,
+        categoryId: links.categoryId,
+        position: links.position,
+      })
       .from(links)
       .where(
         or(

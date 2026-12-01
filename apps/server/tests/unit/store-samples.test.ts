@@ -202,9 +202,10 @@ function installedRows() {
     updatedAt: at,
   }));
   const links = categories.flatMap((category) =>
-    category.input.productIds.map((productId) => ({
+    category.input.productIds.map((productId, position) => ({
       productId,
       categoryId: category.id,
+      position,
     })),
   );
   return {
@@ -246,7 +247,8 @@ test("untouched samples: what an edit is, and what it takes with it", () => {
   assert.ok(!found.categories.has("sample_category_merch"));
   assert.ok(found.categories.has("sample_category_apparel"));
 
-  // Taken out of a category is still a sample; put in another, it's not.
+  // Taken out of a category that's still there, the product and the
+  // category are both the admin's; so is one put in another category.
   rows = installedRows();
   rows.links = rows.links.filter(
     (link) =>
@@ -256,13 +258,39 @@ test("untouched samples: what an edit is, and what it takes with it", () => {
       ),
   );
   found = untouchedSamples(rows);
-  assert.ok(found.products.has("sample_product_fit_for_business_hardback"));
+  assert.ok(!found.products.has("sample_product_fit_for_business_hardback"));
+  assert.ok(!found.categories.has("sample_category_desk"));
+  rows = installedRows();
   rows.links.push({
     productId: "sample_product_ship_it_mug",
     categoryId: "sample_category_guides",
+    position: 99,
   });
   found = untouchedSamples(rows);
   assert.ok(!found.products.has("sample_product_ship_it_mug"));
+  assert.ok(!found.categories.has("sample_category_guides"));
+
+  // Its products put in another order, a category is the admin's; the
+  // products stay samples.
+  rows = installedRows();
+  const guides = rows.links.filter(
+    (link) => link.categoryId === "sample_category_guides",
+  );
+  assert.ok(guides.length > 1);
+  for (const link of guides) link.position = guides.length - link.position;
+  found = untouchedSamples(rows);
+  assert.ok(!found.categories.has("sample_category_guides"));
+  assert.equal(found.products.size, 12);
+
+  // A sample product deleted leaves its categories samples.
+  rows = installedRows();
+  const gone = "sample_product_pricing_playbook";
+  rows.products = rows.products.filter((p) => p.id !== gone);
+  rows.variants = rows.variants.filter((v) => v.productId !== gone);
+  rows.links = rows.links.filter((link) => link.productId !== gone);
+  found = untouchedSamples(rows);
+  assert.ok(found.categories.has("sample_category_guides"));
+  assert.equal(found.categories.size, 5);
 
   // An admin's own product in a sample category makes it theirs, not the
   // samples in it.
@@ -270,6 +298,7 @@ test("untouched samples: what an edit is, and what it takes with it", () => {
   rows.links.push({
     productId: "prod_mine",
     categoryId: "sample_category_desk",
+    position: 99,
   });
   found = untouchedSamples(rows);
   assert.ok(!found.categories.has("sample_category_desk"));

@@ -138,7 +138,9 @@ function removedMessage(result: StoreSamplesRemoved) {
   const kept = result.kept.products + result.kept.categories;
   const removed = sampleSummary(result.removed);
   return `${removed ? `Removed ${removed}` : "Nothing to remove"}${
-    kept ? `. Kept ${counted(kept, "sample", "samples")} you’d edited.` : ""
+    kept
+      ? `. Kept ${counted(kept, "sample", "samples")} with your changes in them.`
+      : ""
   }`;
 }
 
