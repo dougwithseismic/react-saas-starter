@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  anyPageSlugSchema,
   deviceClass,
   experimentActionSchema,
   experimentApplyRequestSchema,
@@ -23,7 +24,6 @@ import {
   opensAdmin,
   type PageContent,
   pageExperimentListSchema,
-  pageSlugSchema,
   type SitePaywall,
 } from "@repo/contracts";
 import type { Context } from "hono";
@@ -236,7 +236,9 @@ export function experimentRoutes(
         tags,
         security: signedIn,
         request: {
-          query: z.object({ slug: pageSlugSchema }),
+          // Any page's address, reserved or not: the store's and the
+          // courses' pages (PRDs 93, 99) live under reserved ones.
+          query: z.object({ slug: anyPageSlugSchema }),
         },
         responses: {
           200: {
