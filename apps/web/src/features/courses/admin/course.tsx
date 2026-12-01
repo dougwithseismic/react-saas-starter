@@ -78,7 +78,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
@@ -346,19 +353,55 @@ function Outline({
 }) {
   const navigate = useNavigate();
   const [modules, setModules] = useState(course.modules);
-  useEffect(() => setModules(course.modules), [course.modules]);
+  // The outline's own writes go one after another, each sent with the copy
+  // the last one left, so two quick moves aren't taken for someone else's
+  // change. While any is on its way, what's shown is the newest move.
+  const base = useRef(course.updatedAt);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(0);
+  useEffect(() => {
+    base.current = course.updatedAt;
+    if (pending.current === 0) setModules(course.modules);
+  }, [course.updatedAt, course.modules]);
+  const inTurn = <T,>(
+    write: () => Promise<T>,
+    savedOf: (result: T) => AdminCourse,
+  ): Promise<T> => {
+    pending.current += 1;
+    const run = queue.current
+      .catch(() => undefined)
+      .then(write)
+      .then((result) => {
+        base.current = savedOf(result).updatedAt;
+        return result;
+      })
+      .finally(() => {
+        pending.current -= 1;
+      });
+    queue.current = run;
+    return run;
+  };
+  const same = (saved: AdminCourse) => saved;
+  // After a failed write: the outline as the last good save left it.
+  const lastSaved = () =>
+    queryClient.getQueryData(adminCourseOptions(course.id).queryKey)?.modules ??
+    course.modules;
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<Place | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (next: AdminModule[]) =>
-      adminCourses.outline(course.id, {
-        modules: outlineOf(next),
-        baseUpdatedAt: course.updatedAt,
-      }),
+      inTurn(
+        () =>
+          adminCourses.outline(course.id, {
+            modules: outlineOf(next),
+            baseUpdatedAt: base.current,
+          }),
+        same,
+      ),
     onSuccess: keep,
     onError: (error) => {
-      setModules(course.modules);
+      setModules(lastSaved());
       toast.error(
         error instanceof ApiError && error.status === 409
           ? "Someone changed this course. Reload to see their changes."
@@ -377,16 +420,17 @@ function Outline({
     }: {
       lessonId: string;
       input: Parameters<typeof adminCourses.updateLesson>[2];
-    }) => adminCourses.updateLesson(course.id, lessonId, input),
+    }) =>
+      inTurn(() => adminCourses.updateLesson(course.id, lessonId, input), same),
     onSuccess: keep,
     onError: (error) => {
-      setModules(course.modules);
+      setModules(lastSaved());
       toast.error(failed(error));
     },
   });
   const removeLesson = useMutation({
     mutationFn: (lessonId: string) =>
-      adminCourses.removeLesson(course.id, lessonId),
+      inTurn(() => adminCourses.removeLesson(course.id, lessonId), same),
     onSuccess: (saved) => {
       keep(saved);
       toast.success("Lesson deleted, with its page");
@@ -395,7 +439,10 @@ function Outline({
   });
   const addLesson = useMutation({
     mutationFn: ({ moduleId, title }: { moduleId: string; title: string }) =>
-      adminCourses.addLesson(course.id, { moduleId, title }),
+      inTurn(
+        () => adminCourses.addLesson(course.id, { moduleId, title }),
+        (added) => added.course,
+      ),
     onSuccess: ({ lesson, course: saved }) => {
       keep(saved);
       setAdding(null);

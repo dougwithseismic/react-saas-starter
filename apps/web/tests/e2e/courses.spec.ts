@@ -387,6 +387,34 @@ test("an admin finds a course, reads its outline and changes only its access", a
     page.getByRole("switch", { name: "Lesson 1 is a free preview" }),
   ).toBeChecked();
 
+  // Two moves in a row, the first still on its way: the second waits and
+  // is sent with the copy the first left, not taken for someone's change.
+  const outlines: { baseUpdatedAt?: string; modules: unknown[] }[] = [];
+  let saved = 0;
+  await page.route(
+    `**/api/admin/courses/${course.id}/outline`,
+    async (route) => {
+      const body = route.request().postDataJSON() as (typeof outlines)[number];
+      outlines.push(body);
+      saved += 1;
+      if (saved === 1) await new Promise((done) => setTimeout(done, 400));
+      return route.fulfill({
+        json: { ...adminCourse, updatedAt: `2026-12-01T10:0${saved}:00.000Z` },
+      });
+    },
+  );
+  // Into module 2, then below its lesson: still the first lesson both times.
+  for (let twice = 0; twice < 2; twice += 1) {
+    await page.getByRole("button", { name: "Lesson 1 actions" }).click();
+    await page.getByRole("menuitem", { name: "Move down" }).click();
+  }
+  await expect.poll(() => outlines.length).toBe(2);
+  expect(outlines.map((body) => body.baseUpdatedAt)).toEqual([
+    now,
+    "2026-12-01T10:01:00.000Z",
+  ]);
+  await expect(page.getByText("Someone changed this course")).toHaveCount(0);
+
   await page.getByRole("tab", { name: "Access" }).click();
   await expect(page).toHaveURL(/tab=access/);
   await page.getByRole("checkbox", { name: /Free with an account/ }).check();
