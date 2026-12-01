@@ -470,6 +470,13 @@
       "when": 1796079078949,
       "tag": "0066_site-status",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796110682258,
+      "tag": "0067_store",
+      "breakpoints": true
     }
   ]
 }

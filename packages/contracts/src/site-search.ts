@@ -24,6 +24,9 @@ export const siteSearchKinds: Record<string, string> = {
   answers: "Answer",
   docs: "Guide",
   tools: "Tool",
+  // The store (PRD 93).
+  products: "Product",
+  categories: "Category",
 };
 
 export const siteSearchQuerySchema = z.object({

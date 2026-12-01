@@ -19,6 +19,7 @@ import {
   MessageCircleQuestion,
   PanelsTopLeft,
   ScrollText,
+  ShoppingBag,
   Users,
   Webhook,
   Workflow,
@@ -57,6 +58,8 @@ export const adminGroups = [
       // Media library (PRD 75)
       { to: "/admin/media", label: "Media", icon: Images, count: null },
       { to: "/admin/forms", label: "Forms", icon: ClipboardList, count: null },
+      // Store (PRD 93)
+      { to: "/admin/store", label: "Store", icon: ShoppingBag, count: null },
       // Answers library (PRD 34)
       {
         to: "/admin/answers",

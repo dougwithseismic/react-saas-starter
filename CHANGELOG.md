@@ -2,6 +2,41 @@
 
 ## 2026-12-01
 
+### Sell from your own site: products, categories and a page for each (PRD 93) · New
+- Add products in Admin → Store with images, a price and a "was" price, a description, tags and
+  how they look in search and when shared.
+- Give a product options like Size and Colour, and every combination gets its own price, SKU,
+  stock and image. Set a price or stock on several combinations at once. Click a value to
+  rename it, and its combinations keep their SKUs, prices and stock.
+- Type prices the way you write them: 12,50, 1.250,50 and 1 250 work, and an amount that could
+  mean two things, like 1,250, asks you to check it. Prices show the symbol your customers know:
+  $12.50, ¥1,250, 12.50 kr.
+- When someone else saves or deletes a product or category you have open, your save stops
+  instead of overwriting theirs, and Reload brings in their changes.
+- A product can't go on sale until it has a price and a cover image, and the editor tells you
+  which one is missing.
+- Group products into categories, one level deep, in the order you want, with their products in
+  order too.
+- Every product gets its own page at /products/… and every category at /shop/…, with /shop
+  showing everything. You design both pages once in the page editor, and every product and
+  category uses them.
+- Shoppers pick options from buttons that show each combination's price, image and stock, and
+  combinations that are sold out or not offered are greyed out. The gallery works by keyboard
+  and swipe, and opens full screen.
+- Category pages filter by option, price and stock and sort by price, newest or name. A
+  filtered list keeps its address, so you can share it.
+- New blocks put a product card, a product grid, the product details or a list of categories
+  on any page.
+- Product and category pages appear in your sitemap and site search, and search engines get
+  each product's price and stock. Drafts stay hidden from visitors; you can still open one at
+  its address to check it.
+- A page you made at /shop or /products/… before the store keeps its address, and Admin → Store
+  lists those pages so you can move them (rename the /shop folder and the store takes over). An image a product or category shows can't be deleted
+  from the media library, which says where it's used.
+- Choose the currency (pounds by default) and whether prices include tax. There's nothing to
+  buy yet: the cart and checkout come next.
+- Try it: Admin → Store, then open /shop
+
 ### Messages no longer cover the selection bar on phones · Fixed
 - Ticking pages and publishing, moving or deleting them shows its confirmation above the
   "Selected pages" bar instead of on top of its buttons, so the next action is still one tap away.

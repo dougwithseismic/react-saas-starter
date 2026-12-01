@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import type { PageContent } from "@repo/contracts";
-import { pagePath, templateAnswers } from "@repo/contracts";
+import { pagePath, storePageSlugs, templateAnswers } from "@repo/contracts";
 import {
   and,
   createDatabase,
@@ -859,6 +859,102 @@ test("a site installed from an older release gets the pages later releases added
     assert.equal(byKind(again.actions).home, "current");
   } finally {
     await site.pool.end();
+    await made.drop();
+  }
+});
+
+// The store's two system pages (PRD 93, part A), which this release adds:
+// a site whose template is from the release before gets both, published,
+// though it deleted the pages it had; and once a later release lists them
+// as an earlier release's, a site from before still gets them as new.
+test("the site patch adds the store's Product and Category pages to a site from the release before", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([
+    `site_patch_store_${suffix}`,
+    `site_patch_store_next_${suffix}`,
+  ]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const storeSlugs = Object.values(storePageSlugs) as string[];
+  const previous = templateVersions.point - 1;
+  const installedAt = async (db: Database) =>
+    db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      actorId: `admin_${suffix}`,
+      actorEmail: "admin@example.test",
+      action: "page.template_installed",
+      details: { templatePoint: previous },
+    });
+  const store = (actions: PatchAction[]) =>
+    actions
+      .filter((action) => storeSlugs.includes(action.slug))
+      .map((action) => ({
+        slug: action.slug,
+        kind: action.kind,
+        later: action.kind === "add" ? Boolean(action.later) : false,
+      }));
+  try {
+    const site = createDatabase(made.urls[0] as string);
+    try {
+      const { db } = site;
+      await installedAt(db);
+      const dry = await runSitePatch(db, { apply: false });
+      assert.equal(dry.reached, previous);
+      assert.deepEqual(store(dry.actions), [
+        { slug: storePageSlugs.product, kind: "add", later: false },
+        { slug: storePageSlugs.category, kind: "add", later: false },
+      ]);
+      // Every other page was the site's and it deleted them.
+      for (const action of dry.actions)
+        if (!storeSlugs.includes(action.slug))
+          assert.equal(action.kind, "leave", action.slug);
+
+      await runSitePatch(db, { apply: true });
+      const pages = await db
+        .select({
+          slug: schema.pages.slug,
+          published: schema.pages.published,
+          publishedAt: schema.pages.publishedAt,
+        })
+        .from(schema.pages);
+      assert.deepEqual(
+        pages.map((page) => page.slug).sort(),
+        [...storeSlugs].sort(),
+      );
+      for (const page of pages) {
+        assert.ok(page.published, `${page.slug} is published`);
+        assert.ok(page.publishedAt);
+      }
+      const again = await runSitePatch(db, { apply: false });
+      assert.equal(again.reached, templateVersions.point);
+      assert.deepEqual(
+        store(again.actions).map((action) => action.kind),
+        ["current", "current"],
+      );
+    } finally {
+      await site.pool.end();
+    }
+
+    // The next release: both are an earlier release's pages, first at
+    // this point. A site from the release before still gets them.
+    const next = createDatabase(made.urls[1] as string);
+    try {
+      const { db } = next;
+      await installedAt(db);
+      const history = {
+        earlier: [...templateVersions.earlier, ...storeSlugs],
+        point: templateVersions.point + 1,
+      };
+      const dry = await runSitePatch(db, { apply: false, ...history });
+      assert.deepEqual(store(dry.actions), [
+        { slug: storePageSlugs.product, kind: "add", later: true },
+        { slug: storePageSlugs.category, kind: "add", later: true },
+      ]);
+    } finally {
+      await next.pool.end();
+    }
+  } finally {
     await made.drop();
   }
 });

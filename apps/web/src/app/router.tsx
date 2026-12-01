@@ -67,6 +67,16 @@ const AdminAudiencePage = lazy(() => import("../features/audience/admin"));
 const AdminFormsPage = lazy(() => import("../features/forms/admin/list"));
 const NewFormPage = lazy(() => import("../features/forms/admin/new"));
 const FormPage = lazy(() => import("../features/forms/admin/form"));
+const AdminStorePage = lazy(() => import("../features/store/admin/products"));
+const AdminStoreProductPage = lazy(
+  () => import("../features/store/admin/product"),
+);
+const AdminStoreCategoriesPage = lazy(
+  () => import("../features/store/admin/categories"),
+);
+const AdminStoreSettingsPage = lazy(
+  () => import("../features/store/admin/settings"),
+);
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -202,6 +212,10 @@ import {
   closedHead,
   closedOr,
 } from "../features/site-status/closed";
+import {
+  storeCategoriesSearch,
+  storeProductsSearch,
+} from "../features/store/search";
 import { presentSearch } from "../features/tools/params";
 import { tools } from "../features/tools/registry";
 import {
@@ -988,6 +1002,30 @@ const formEditor = createRoute({
     await requireSession(location);
   },
 });
+// Store (PRD 93, part A): products, categories and settings, each at its
+// own address; a product opens inside the admin shell.
+const adminStore = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store",
+  component: AdminStorePage,
+  validateSearch: (search) => storeProductsSearch.parse(search),
+});
+const adminStoreCategories = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/categories",
+  component: AdminStoreCategoriesPage,
+  validateSearch: (search) => storeCategoriesSearch.parse(search),
+});
+const adminStoreSettings = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/settings",
+  component: AdminStoreSettingsPage,
+});
+const adminStoreProduct = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/products/$productId",
+  component: AdminStoreProductPage,
+});
 // The landing pages of the audience's email links: never indexed.
 const landing = (page: "ConfirmPage" | "UnsubscribePage" | "DownloadPage") =>
   lazyRouteComponent(() => import("../features/audience/landing"), page);
@@ -1202,6 +1240,10 @@ const routeTree = root.addChildren([
     adminAudience,
     adminForms,
     adminNewForm,
+    adminStore,
+    adminStoreCategories,
+    adminStoreSettings,
+    adminStoreProduct,
   ]),
   pageEditor,
   formEditor,

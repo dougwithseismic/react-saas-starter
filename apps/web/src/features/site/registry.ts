@@ -12,6 +12,7 @@ import {
   siteTemplate,
 } from "@repo/contracts";
 import { AnswerCards } from "../answers/block";
+import { storeBlocks } from "../store/blocks";
 import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
@@ -66,6 +67,8 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   // Coming soon and maintenance mode (PRD 92)
   ComingSoon: ComingSoon as UserComponent<never>,
   Maintenance: Maintenance as UserComponent<never>,
+  // The store's catalogue (PRD 93, part A)
+  ...storeBlocks,
 };
 
 function find(specs: BlockSpec[], name: string): BlockSpec | undefined {
@@ -96,6 +99,29 @@ export function templateProps(name: SiteBlockName): Record<string, unknown> {
       title: "What are you looking for?",
       text: "Search every page, answer and guide on the site.",
       placeholder: "Search the site",
+    };
+  // The store's blocks (PRD 93) start as they'd sit on an ordinary page:
+  // the template only shows them on the store's own pages.
+  if (name === "ProductGrid")
+    return {
+      heading: "Featured products",
+      source: "all",
+      columns: 4,
+      columnsTablet: 3,
+      columnsMobile: 2,
+      limit: 8,
+      filters: false,
+      loadMore: false,
+    };
+  if (name === "ProductCard") return { ratio: "portrait", width: "narrow" };
+  if (name === "CategoryList")
+    return {
+      heading: "Shop by category",
+      parent: "top",
+      layout: "cards",
+      columns: 3,
+      showCounts: true,
+      showImages: true,
     };
   for (const page of siteTemplate) {
     const spec = find(page.sections, name);

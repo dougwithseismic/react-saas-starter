@@ -142,4 +142,98 @@ CMS collections.
 
 ## Implementation Notes
 
-_To be filled in as each part ships._
+### Part A — Catalogue and pages (2026-12-01)
+
+- **Data.** Migration `0067_store`: `store_products` (options and media as JSON, `track_stock`,
+  `sell_when_out`), `store_variants` (one row per combination, in order), `store_categories`
+  (`parent_id`, one level, `position`), `store_product_categories` (a category's products in
+  order) and `store_settings` (one row; no row means GBP, prices including tax). The module is
+  `apps/server/src/modules/store/` (service, routes, sources). Contracts are in
+  `packages/contracts/src/store.ts`, and the handbook page is `docs/handbook/39-store.md`.
+- **Variants.** The server saves through `mergeVariants`, against the stored options and
+  variants it reads inside the save's locked transaction: a combination sent keeps what was sent
+  (with its stored variant's id when sent without one), and one not sent carries over from the
+  stored variants with its id, SKU, prices and stock, so changing the options without sending
+  every variant loses nothing. In the editor, clicking a value renames it in place and its
+  combinations keep their ids, SKUs and stock; only taking a value out drops its combinations.
+  At most three options of 30 values and 100 combinations, counted before any is built, so 8
+  options of 30 values are a fast 400. A variant's price and compare-at price fall back to the
+  product's. Stock tracking is switched on or off per product, and counted per variant; "keep
+  selling when out" is per product, as decided.
+- **Activation.** `activationIssues` needs a price for every combination offered, a cover image
+  and at least one combination offered. The server refuses with one sentence naming them all
+  ("Add a price and a cover image before making this product active."), the editor shows the same
+  sentence before saving, and the list says "Needs …" against products that couldn't go on sale.
+- **Money** is integer minor units everywhere, shown through `formatPrice`
+  (`Intl.NumberFormat` in the currency's own decimals with its narrow symbol, "$12.50" not
+  "US$12.50", and "12.50 kr" where the symbol goes after; always in `storeLocale`, en-GB, so the
+  server render and a browser in any language draw the same text and hydrate) and typed through
+  `parseMoney`. One dot or comma is the decimal mark ("12,50"), except before exactly three
+  digits ("1,250", "1.250"), which could be either and is refused in every currency with both
+  readings ("Could be 1250 or 1.25: check it"); with both marks the last is the decimal mark;
+  any kind of minus or brackets is refused. Changing the currency relabels amounts and converts
+  nothing, and Settings says so.
+- **Saving.** Product and category saves send `baseUpdatedAt` and answer 409 `CONFLICT`
+  ("Someone else saved this product. Reload to see their changes.") when the row changed since;
+  the editor and the category dialog offer Reload. A product joining or leaving a category counts
+  as saving both; deleting a category counts as saving its products and subcategories, and
+  deleting a product as saving its categories, so an editor still holding the deleted one
+  reloads. Nesting is checked inside the transaction with the rows locked, a category save
+  writes only the links that changed, and `category-order` takes one level's whole order or
+  answers 400. Locks go categories first, then products, in id order, everywhere, and the time
+  written is taken once they're held, so `updatedAt` only moves forward.
+- **Pages.** The system pages are `store/product` and `store/category`, from the template at
+  point 26 (`since` 26 for both). `store`, `products` and `shop` are reserved for new pages and
+  moves, the system pages have no address of their own and can't be deleted. A page made at a
+  store address before the store keeps it and shows there instead; Admin → Store lists such
+  pages with links to their settings, and the store leaves their addresses out of the sitemap
+  and search. Its folder can be renamed out of the way (leaving no redirect) or have its
+  password changed, and a copy of it lands at the top level. `/api/pages?path=` asks the store when no
+  page has the address: an active product or category comes back with the system page plus
+  `store` and `path`, cached `public, max-age=60`. Otherwise it answers 404. Without the published
+  system page, store addresses are 404 and leave the sitemap. Admin → Store's "Add it" adds missing
+  system pages; the site patch does the same on deploy.
+- **Previews.** An admin or viewer opening a draft or archived product, or a draft category, at
+  its address gets it with `preview: true`, `private, no-store`, `X-Robots-Tag: noindex`, a
+  `noindex` robots tag and a "This product is a draft." note. The server renderer's `opened` hook
+  sends them the app shell so the browser loads it with their cookies. The signed preview links
+  from PRD 81 aren't extended to products or categories: admins preview at the address instead.
+- **Structured data.** `storeStructuredData` replaces the page's own: a Product (images,
+  category, one `Offer` or an `AggregateOffer` with low and high price and an offer per
+  combination on sale, with SKU and availability) and a BreadcrumbList (Home, Shop, parent
+  category, category, product). The head takes its title, description and share image from the
+  product or category (`storeHead`).
+- **Sitemap and search.** `storeSources` lists active products, active categories and `/shop` in
+  the sitemap, llms files and share cards, and gives site search each product's description,
+  tags, option values and SKUs (kinds "Product" and "Category"). Redirects can't shadow them, and
+  analytics counts them as site pages.
+- **Coming soon and maintenance (PRD 92).** Store addresses go through 92's site-status gate like
+  every site address. In coming soon the sitemap lists only `/`; in maintenance it keeps the
+  store. The public store list routes stay open while the site is closed, like the other public
+  APIs.
+- **Languages.** The store has one language: `/fr/products/…` answers 404.
+- **Blocks.** ProductDetails (keyboard gallery with swipe and the Image layer's full-screen zoom,
+  radio-group pickers that grey out sold-out and missing combinations, the variant in
+  `?variant=`, a stock note at 5 or fewer, quantity, description), ProductGrid (current, all,
+  category, tags or picked; columns per breakpoint; sort, option, price and stock filters in the
+  address; Load more; a category intro), ProductCard (cover with the second image on hover, Sale
+  and Sold out badges) and CategoryList (cards or chips). In the editor, Product details shows the
+  newest active product, or a sample with every state. Panels pick products and categories through
+  a new `store` field type, and fields can show only while another prop has a value (`when`).
+- **The part B seam.** `ProductPurchase` in `apps/web/src/features/store/blocks/purchase.tsx`
+  renders nothing. ProductDetails renders it once, under the quantity, with `PurchaseProps`:
+  `product`, `variant` (null until every option has a value), `quantity`, `currency`,
+  `available` and `editing`. Part B replaces its body with Add to cart and Buy now.
+- **Left for later parts.** The Product card's quick add, and the Cart and Cart button blocks,
+  need the cart (part B). The "best selling" sort needs orders (part C), so the sorts are
+  Featured (the category's own order), Newest, price both ways and Name. Admin → Store has
+  Products, Categories and Settings; Orders and Discounts come with their parts. No analytics
+  events, agent tools, demo store or feature catalogue entry (part C), and no Stripe calls.
+- **Template.** Adding four blocks changes the home and `customers/this-site` fingerprints
+  (they show the number of site blocks), so the site patch updates them too where a site left
+  them as the template made them.
+- **Media.** A product's images, share image and variant images, and a category's image, count
+  as uses: deleting one answers 409, and Used on links to the product or category editor.
+- **Experiments, overlays and personalisation** reach store pages through the same `pages.site`
+  call as any page, so a test on the Product page runs on every product's page. No test in part A
+  covers this specifically.

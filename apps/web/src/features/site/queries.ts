@@ -23,6 +23,7 @@ import {
 } from "../experiments/runtime";
 import { formIdsIn, publicFormOptions } from "../forms/api";
 import { visitorQuery } from "../site-status/queries";
+import { prefetchStore } from "../store/queries";
 
 /** Whether a page's content has a block of this kind. */
 function hasBlock(content: unknown, block: string) {
@@ -152,9 +153,11 @@ export async function loadSite(
         void queryClient.prefetchQuery(publicFormOptions(id));
   // The page's forms render with it; a missing one leaves its block empty.
   // So does the changelog's feed, so crawlers and link previews read what
-  // has shipped; if it fails, the browser asks again.
+  // has shipped; if it fails, the browser asks again. And the products and
+  // categories the store's blocks show (PRD 93).
   const content = data?.page?.content;
   await Promise.all([
+    ...prefetchStore(content, data?.store, search),
     ...formIdsIn(content).map((id) =>
       queryClient.ensureQueryData(publicFormOptions(id)).catch(() => undefined),
     ),

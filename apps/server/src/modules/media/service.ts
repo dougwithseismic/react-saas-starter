@@ -8,6 +8,7 @@ import {
   agentProposalLimits,
   answerPath,
   authorPath,
+  categoryPath,
   demoClipIdsIn,
   formIdsIn,
   isOverlaySlug,
@@ -37,6 +38,7 @@ import {
   mediaVideoLinks,
   pagePath,
   parseVtt,
+  productPath,
   type SitePage,
   siteParts,
 } from "@repo/contracts";
@@ -505,6 +507,9 @@ export function createMedia(db: Database, options: MediaOptions) {
       forms,
       authors,
       agentToolProposals,
+      storeProducts,
+      storeVariants,
+      storeCategories,
     } = schema;
     const proposalsSince = new Date(
       now().getTime() - agentProposalLimits.days * 24 * 60 * 60 * 1000,
@@ -546,6 +551,9 @@ export function createMedia(db: Database, options: MediaOptions) {
       proposalRows,
       videoRows,
       docRows,
+      productRows,
+      variantRows,
+      categoryRows,
     ] = await Promise.all([
       db
         .select({
@@ -732,6 +740,45 @@ export function createMedia(db: Database, options: MediaOptions) {
         );
         return [] as DocVideoUse[];
       }),
+      // Store products (PRD 93): their images, share image and the image
+      // each variant shows.
+      db
+        .select({
+          id: storeProducts.id,
+          slug: storeProducts.slug,
+          title: storeProducts.title,
+          media: storeProducts.media,
+          shareImage: storeProducts.shareImage,
+          description: storeProducts.description,
+        })
+        .from(storeProducts)
+        .where(
+          or(
+            has(storeProducts.media),
+            has(storeProducts.shareImage),
+            has(storeProducts.description),
+            sql`exists (select 1 from ${storeVariants} where ${storeVariants.productId} = ${storeProducts.id} and ${has(storeVariants.image)})`,
+          ),
+        ),
+      db
+        .select({
+          productId: storeVariants.productId,
+          image: storeVariants.image,
+        })
+        .from(storeVariants)
+        .where(has(storeVariants.image)),
+      db
+        .select({
+          id: storeCategories.id,
+          slug: storeCategories.slug,
+          title: storeCategories.title,
+          image: storeCategories.image,
+          description: storeCategories.description,
+        })
+        .from(storeCategories)
+        .where(
+          or(has(storeCategories.image), has(storeCategories.description)),
+        ),
     ]);
     for (const row of own)
       add([row.content, row.published, row.shareImage], page(row));
@@ -824,6 +871,32 @@ export function createMedia(db: Database, options: MediaOptions) {
             edit: `/admin/media?selected=${row.id}`,
           });
       }
+    for (const row of productRows)
+      add(
+        [
+          row.media,
+          row.shareImage,
+          row.description,
+          variantRows
+            .filter((variant) => variant.productId === row.id)
+            .map((variant) => variant.image),
+        ],
+        {
+          type: "product",
+          id: row.id,
+          title: `${row.title} (product)`,
+          path: productPath(row.slug),
+          edit: `/admin/store/products/${encodeURIComponent(row.id)}`,
+        },
+      );
+    for (const row of categoryRows)
+      add([row.image, row.description], {
+        type: "category",
+        id: row.id,
+        title: `${row.title} (category)`,
+        path: categoryPath(row.slug),
+        edit: `/admin/store/categories?category=${encodeURIComponent(row.id)}`,
+      });
     for (const doc of docRows)
       for (const id of doc.ids)
         addId(id, {
@@ -1354,8 +1427,9 @@ export function createMedia(db: Database, options: MediaOptions) {
               .where(eq(pages.slug, site.page.slug))
           : [],
       ]);
-      // Overlays' images too (PRD 79, part C), and the screens and the
-      // blocks between the fields of the forms it shows (PRD 87).
+      // Overlays' images too (PRD 79, part C), the screens and the blocks
+      // between the fields of the forms it shows (PRD 87), and the product
+      // or category a store page shows (PRD 93).
       const shown = [
         site.page,
         site.header,
@@ -1363,6 +1437,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         site.overlays,
         variants,
         rules,
+        site.store,
       ];
       const formIds = [...formIdsIn(shown)].slice(0, 20);
       const screens = formIds.length

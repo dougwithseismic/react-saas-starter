@@ -446,6 +446,59 @@ export const auditRules: AuditRule[] = [
     action: "overlay.test_created",
     target: { type: "page", param: "pageId" },
   },
+  // The store (PRD 93, part A): products, categories, the settings, and
+  // adding the system pages (details.added lists the slugs it added).
+  {
+    method: "POST",
+    path: "/api/admin/store/products",
+    action: "store.product_created",
+    target: { type: "product", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/products/{productId}",
+    action: "store.product_updated",
+    target: { type: "product", param: "productId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/store/products/{productId}",
+    action: "store.product_deleted",
+    target: { type: "product", param: "productId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/categories",
+    action: "store.category_created",
+    target: { type: "category", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/categories/{categoryId}",
+    action: "store.category_updated",
+    target: { type: "category", param: "categoryId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/store/categories/{categoryId}",
+    action: "store.category_deleted",
+    target: { type: "category", param: "categoryId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/category-order",
+    action: "store.categories_reordered",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/settings",
+    action: "store.settings_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/pages",
+    action: "store.pages_added",
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

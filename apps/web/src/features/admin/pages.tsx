@@ -4,6 +4,7 @@ import {
   isModePageSlug,
   isPreviewablePage,
   isReadOnly,
+  isStorePageSlug,
   type PageBulk,
   type PageBulkAction,
   type PageBulkResult,
@@ -19,6 +20,7 @@ import {
   pageSchema,
   pageSummarySchema,
   sitePartSlugs,
+  storePageAddress,
   templateInstallSchema,
 } from "@repo/contracts";
 import {
@@ -333,7 +335,9 @@ function PageInspector({
             ? "Shared by every page"
             : isModePageSlug(page.slug)
               ? `Every address, in ${page.slug === comingSoonSlug ? "coming soon" : "maintenance"} mode`
-              : pagePath(page.slug)}
+              : isStorePageSlug(page.slug)
+                ? storePageAddress(page.slug)
+                : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -773,6 +777,8 @@ export default function AdminPagesPage() {
                           <Badge variant="component">Shared</Badge>
                         ) : isModePageSlug(page.slug) ? (
                           <Badge variant="label">Site status</Badge>
+                        ) : isStorePageSlug(page.slug) ? (
+                          <Badge variant="label">Store</Badge>
                         ) : (
                           pagePath(page.slug)
                         )}

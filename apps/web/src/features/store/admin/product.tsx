@@ -1,0 +1,925 @@
+/*
+ * Admin → Store → a product (PRD 93, part A): its title and address,
+ * images, prices, options and the variants they make, stock, status,
+ * categories and how it looks in search and when shared. Everything saves
+ * at once; leaving with unsaved changes asks first, and ⌘S saves.
+ */
+import {
+  type AdminProduct,
+  activationIssues,
+  activationMessage,
+  adminProductSchema,
+  normaliseVariants,
+  type ProductInput,
+  type ProductMedia,
+  type ProductStatus,
+  plainText,
+  productInputSchema,
+  type productKinds,
+  productPath,
+  productStatusLabels,
+  storeLimits,
+} from "@repo/contracts";
+import {
+  Alert,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  CheckboxField,
+  Field,
+  Input,
+  PrefixedInput,
+  RadioCards,
+  Segmented,
+  SegmentedItem,
+  SettingsCard,
+  Switch,
+  Textarea,
+  toast,
+} from "@repo/ui";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  Link,
+  useBlocker,
+  useNavigate,
+  useParams,
+} from "@tanstack/react-router";
+import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Loading, QueryError } from "../../../components/query-state";
+import { post, remove } from "../../../lib/api";
+import { ApiError } from "../../../lib/auth-client";
+import { queryClient } from "../../../lib/query-client";
+import { categoryTree } from "../pick-field";
+import {
+  adminCategoriesOptions,
+  adminProductOptions,
+  refreshStore,
+} from "../queries";
+import { MediaEditor } from "./media";
+import { ProductStatusBadge } from "./products";
+import {
+  finalSlug,
+  GroupField,
+  ImageField,
+  MoneyInput,
+  TagInput,
+  typedSlug,
+  useCurrency,
+  useReadOnly,
+  useValidity,
+} from "./shared";
+import {
+  type OptionDraft,
+  type OptionRename,
+  OptionsEditor,
+  optionKey,
+  StockInput,
+  type VariantDraft,
+  VariantsTable,
+} from "./variants";
+
+type Draft = {
+  title: string;
+  slug: string;
+  description: string;
+  status: ProductStatus;
+  kind: (typeof productKinds)[number];
+  media: ProductMedia[];
+  price: number | null;
+  compareAtPrice: number | null;
+  seoTitle: string;
+  seoDescription: string;
+  shareImage: string;
+  tags: string[];
+  options: OptionDraft[];
+  variants: VariantDraft[];
+  trackStock: boolean;
+  sellWhenOut: boolean;
+  categoryIds: string[];
+};
+
+/** Options with values make combinations; one still being typed doesn't yet. */
+const keyed = (options: OptionDraft[]) =>
+  options
+    .filter((option) => option.values.length > 0)
+    .map((option) => ({ name: option.key, values: option.values }));
+
+function fromProduct(product: AdminProduct): Draft {
+  const options = product.options.map((option) => ({
+    key: optionKey(),
+    name: option.name,
+    values: option.values,
+  }));
+  return {
+    title: product.title,
+    slug: product.slug,
+    description: product.description,
+    status: product.status,
+    kind: product.kind,
+    media: product.media,
+    price: product.price,
+    compareAtPrice: product.compareAtPrice,
+    seoTitle: product.seoTitle,
+    seoDescription: product.seoDescription,
+    shareImage: product.shareImage,
+    tags: product.tags,
+    options,
+    variants: normaliseVariants(keyed(options), product.variants),
+    trackStock: product.trackStock,
+    sellWhenOut: product.sellWhenOut,
+    categoryIds: product.categoryIds,
+  };
+}
+
+/**
+ * What a draft saves as. `categories` is every category there is, once
+ * loaded: one deleted since the product was opened drops out, so it never
+ * holds back a save or marks the form as changed.
+ */
+function toInput(draft: Draft, categories?: { id: string }[]): ProductInput {
+  return {
+    ...draft,
+    categoryIds: categories
+      ? draft.categoryIds.filter((id) =>
+          categories.some((category) => category.id === id),
+        )
+      : draft.categoryIds,
+    title: draft.title.trim(),
+    slug: finalSlug(draft.slug),
+    options: draft.options.map(({ name, values }) => ({
+      name: name.trim(),
+      values,
+    })),
+    variants: draft.variants.map((variant) => ({
+      ...variant,
+      sku: variant.sku.trim(),
+    })),
+  };
+}
+
+const counter = (text: string, max: number) => `${text.length} / ${max}`;
+const staleMessage =
+  "Someone else saved this product. Reload to see their changes.";
+
+function ProductForm({ saved: initial }: { saved: AdminProduct }) {
+  const navigate = useNavigate();
+  const readOnly = useReadOnly();
+  const currency = useCurrency();
+  const ids = {
+    title: useId(),
+    slug: useId(),
+    description: useId(),
+    price: useId(),
+    compare: useId(),
+    sku: useId(),
+    stock: useId(),
+    tags: useId(),
+    track: useId(),
+    sellOut: useId(),
+    seoTitle: useId(),
+    seoDescription: useId(),
+  };
+  const [saved, setSaved] = useState(initial);
+  const [draft, setDraft] = useState(() => fromProduct(initial));
+  const categories = useQuery(adminCategoriesOptions);
+  const [attempted, setAttempted] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [slugTaken, setSlugTaken] = useState<string | null>(null);
+  // Someone else saved it since it was loaded: the save was refused.
+  const [stale, setStale] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [invalid, validity] = useValidity();
+
+  const all = categories.data?.categories;
+  const input = useMemo(() => toInput(draft, all), [draft, all]);
+  const savedInput = useMemo(
+    () => toInput(fromProduct(saved), all),
+    [saved, all],
+  );
+  const dirty = JSON.stringify(input) !== JSON.stringify(savedInput);
+  const parsed = productInputSchema.safeParse(input);
+  const issues = parsed.success ? [] : parsed.error.issues;
+  const issue = (...path: (string | number)[]) =>
+    attempted
+      ? (issues.find(
+          (each) =>
+            each.path.length >= path.length &&
+            path.every((part, index) => each.path[index] === part),
+        )?.message ?? null)
+      : null;
+  const missing = activationIssues(draft);
+  const blockedActive = draft.status === "active" && missing.length > 0;
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setServerError(null);
+  };
+  /**
+   * New options remake the variants: one per combination, each keeping
+   * what's known about it. A value renamed in place (`renamed`) renames it
+   * in its combinations first, so they keep their ids, SKUs and stock;
+   * only taking a value away drops its combinations.
+   */
+  const setOptions = (options: OptionDraft[], renamed?: OptionRename) =>
+    setDraft((current) => {
+      const before = keyed(current.options);
+      const at = renamed
+        ? before.findIndex((option) => option.name === renamed.key)
+        : -1;
+      const variants =
+        renamed && at >= 0
+          ? current.variants.map((variant) =>
+              variant.options[at] === renamed.from
+                ? {
+                    ...variant,
+                    options: variant.options.map((value, index) =>
+                      index === at ? renamed.to : value,
+                    ),
+                  }
+                : variant,
+            )
+          : current.variants;
+      const previous =
+        renamed && at >= 0
+          ? before.map((option, index) =>
+              index === at
+                ? {
+                    ...option,
+                    values: option.values.map((value) =>
+                      value === renamed.from ? renamed.to : value,
+                    ),
+                  }
+                : option,
+            )
+          : before;
+      return {
+        ...current,
+        options,
+        variants: normaliseVariants(keyed(options), variants, previous),
+      };
+    });
+  const setMedia = (change: (media: ProductMedia[]) => ProductMedia[]) =>
+    setDraft((current) => {
+      const media = change(current.media);
+      const kept = new Set(media.map((item) => item.src));
+      return {
+        ...current,
+        media,
+        // A combination's image goes with the image.
+        variants: current.variants.map((variant) =>
+          variant.image && !kept.has(variant.image)
+            ? { ...variant, image: null }
+            : variant,
+        ),
+      };
+    });
+
+  const save = useMutation({
+    mutationFn: (body: ProductInput) =>
+      post(
+        `/api/admin/store/products/${encodeURIComponent(saved.id)}`,
+        adminProductSchema,
+        body,
+        "PUT",
+      ),
+    onSuccess: (product) => {
+      queryClient.setQueryData(
+        adminProductOptions(product.id).queryKey,
+        product,
+      );
+      refreshStore();
+      setSaved(product);
+      setDraft(fromProduct(product));
+      setAttempted(false);
+      setServerError(null);
+      setSlugTaken(null);
+      toast.success(
+        product.status === "active" && saved.status !== "active"
+          ? "Saved. It's on sale now."
+          : "Saved",
+      );
+    },
+    onError: (error) => {
+      // A category may have gone (its save is refused until the list
+      // drops it): fetch them again.
+      void queryClient.invalidateQueries({
+        queryKey: adminCategoriesOptions.queryKey,
+      });
+      if (error instanceof ApiError && error.code === "CONFLICT") {
+        setStale(true);
+        toast.error(staleMessage);
+        return;
+      }
+      if (error instanceof ApiError && error.status === 409)
+        setSlugTaken(error.message);
+      else setServerError(error.message);
+      toast.error(error.message);
+    },
+  });
+  // Their copy replaces this one, edits and all; nothing is left unsaved,
+  // so leaving afterwards doesn't ask.
+  const reload = useMutation({
+    mutationFn: () =>
+      queryClient.fetchQuery({
+        ...adminProductOptions(saved.id),
+        staleTime: 0,
+      }),
+    onSuccess: (product) => {
+      setSaved(product);
+      setDraft(fromProduct(product));
+      setStale(false);
+      setAttempted(false);
+      setServerError(null);
+      setSlugTaken(null);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const submit = () => {
+    if (readOnly || save.isPending) return;
+    setAttempted(true);
+    if (!parsed.success || invalid.size || blockedActive) {
+      toast.error(
+        blockedActive
+          ? activationMessage(missing)
+          : "Check the marked fields before saving.",
+      );
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>("[data-product-form] [aria-invalid=true]")
+          ?.focus(),
+      );
+      return;
+    }
+    // The copy it was edited from: a save made from an older one is refused.
+    save.mutate({ ...input, baseUpdatedAt: saved.updatedAt });
+  };
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        submitRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Leaving with unsaved changes asks first; deleting leaves without asking.
+  const leaving = useRef(false);
+  const guard = useRef(dirty);
+  guard.current = dirty && !readOnly;
+  const blocker = useBlocker({
+    shouldBlockFn: () => guard.current && !leaving.current,
+    enableBeforeUnload: () => guard.current && !leaving.current,
+    withResolver: true,
+  });
+
+  const destroy = useMutation({
+    mutationFn: () =>
+      remove(`/api/admin/store/products/${encodeURIComponent(saved.id)}`),
+    onSuccess: () => {
+      leaving.current = true;
+      refreshStore();
+      toast.success(`Deleted “${saved.title}”`);
+      void navigate({ to: "/admin/store" });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const single = draft.options.every((option) => option.values.length === 0);
+  const only = single ? draft.variants[0] : undefined;
+  const setOnly = (change: Partial<VariantDraft>) =>
+    setDraft((current) => ({
+      ...current,
+      variants: current.variants.map((variant, index) =>
+        index === 0 ? { ...variant, ...change } : variant,
+      ),
+    }));
+  const tree = categoryTree(categories.data?.categories ?? []);
+  const moneyError = (name: string) => invalid.get(name) ?? null;
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
+        <Button asChild variant="ghost" size="icon" aria-label="All products">
+          <Link to="/admin/store">
+            <ArrowLeft />
+          </Link>
+        </Button>
+        <h1 className="truncate font-[550] text-[12px] text-foreground">
+          {saved.title}
+        </h1>
+        <ProductStatusBadge status={saved.status} />
+        <span className="flex-1" />
+        <Button asChild variant="ghost" size="sm">
+          <a href={productPath(saved.slug)} target="_blank" rel="noreferrer">
+            <ExternalLink />
+            <span className="max-sm:hidden">
+              {saved.status === "active" ? "View" : "Preview"}
+            </span>
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </Button>
+        {!readOnly && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Delete product"
+            onClick={() => setDeleting(true)}
+          >
+            <Trash2 />
+          </Button>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <form
+          data-product-form
+          noValidate
+          className="mx-auto grid w-full max-w-215 gap-7.5 px-5 pt-8 pb-10"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <fieldset disabled={readOnly} className="contents">
+            <legend className="sr-only">{saved.title}</legend>
+            {stale && (
+              <Alert
+                tone="danger"
+                title="Not saved"
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={reload.isPending}
+                    onClick={() => reload.mutate()}
+                  >
+                    Reload
+                  </Button>
+                }
+              >
+                {staleMessage} Reloading replaces your unsaved changes.
+              </Alert>
+            )}
+            {serverError && (
+              <Alert tone="danger" title="Not saved">
+                {serverError}
+              </Alert>
+            )}
+            <SettingsCard title="Product">
+              <Field label="Title" htmlFor={ids.title} error={issue("title")}>
+                <Input
+                  id={ids.title}
+                  value={draft.title}
+                  maxLength={storeLimits.title}
+                  aria-invalid={!!issue("title") || undefined}
+                  onChange={(event) => set("title", event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Address"
+                htmlFor={ids.slug}
+                hint={
+                  saved.status === "active"
+                    ? "Changing it breaks links to the old address."
+                    : undefined
+                }
+                error={slugTaken ?? issue("slug")}
+              >
+                <PrefixedInput
+                  id={ids.slug}
+                  prefix="/products/"
+                  value={draft.slug}
+                  maxLength={storeLimits.slug}
+                  spellCheck={false}
+                  aria-invalid={!!(slugTaken || issue("slug")) || undefined}
+                  onChange={(event) => {
+                    set("slug", typedSlug(event.target.value));
+                    setSlugTaken(null);
+                  }}
+                  onBlur={() => set("slug", finalSlug(draft.slug))}
+                />
+              </Field>
+              <Field
+                label="Description"
+                htmlFor={ids.description}
+                optional
+                hint="Shown on the product's page. Markdown works: **bold**, lists, links."
+                error={issue("description")}
+              >
+                <Textarea
+                  id={ids.description}
+                  rows={6}
+                  value={draft.description}
+                  maxLength={storeLimits.description}
+                  onChange={(event) => set("description", event.target.value)}
+                />
+              </Field>
+              <GroupField label="Kind">
+                <Segmented
+                  type="single"
+                  aria-label="Kind"
+                  className="max-w-70"
+                  value={draft.kind}
+                  disabled={readOnly}
+                  onValueChange={(value) =>
+                    value && set("kind", value as Draft["kind"])
+                  }
+                >
+                  <SegmentedItem value="physical">Physical</SegmentedItem>
+                  <SegmentedItem value="digital">Digital</SegmentedItem>
+                </Segmented>
+              </GroupField>
+            </SettingsCard>
+
+            <SettingsCard
+              title="Status"
+              description="Only active products have a page and show in grids, search and the sitemap. Admins can preview a draft at its address."
+            >
+              <RadioCards
+                columns={3}
+                aria-label="Status"
+                value={draft.status}
+                disabled={readOnly}
+                onValueChange={(value) => set("status", value as ProductStatus)}
+                options={[
+                  {
+                    value: "draft",
+                    label: productStatusLabels.draft,
+                    description: "Hidden while you work on it.",
+                  },
+                  {
+                    value: "active",
+                    label: productStatusLabels.active,
+                    description: "On sale on the site.",
+                  },
+                  {
+                    value: "archived",
+                    label: productStatusLabels.archived,
+                    description: "Off the site, kept for later.",
+                  },
+                ]}
+              />
+              {missing.length > 0 && draft.status === "active" && (
+                <p role="alert" className="text-[12px] text-destructive">
+                  {activationMessage(missing)}
+                </p>
+              )}
+              {missing.length > 0 && draft.status !== "active" && (
+                <p className="text-muted-foreground">
+                  {activationMessage(missing)}
+                </p>
+              )}
+            </SettingsCard>
+
+            <SettingsCard
+              title="Images"
+              description="The first is the cover. Hovering a product card shows the second."
+            >
+              <MediaEditor
+                media={draft.media}
+                onChange={setMedia}
+                disabled={readOnly}
+                error={issue("media")}
+              />
+            </SettingsCard>
+
+            <SettingsCard
+              title="Price"
+              description={
+                single
+                  ? undefined
+                  : "Every variant sells at this price unless it has its own."
+              }
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label="Price"
+                  htmlFor={ids.price}
+                  error={moneyError("price") ?? issue("price")}
+                >
+                  <MoneyInput
+                    id={ids.price}
+                    currency={currency}
+                    value={draft.price}
+                    onChange={(price) => set("price", price)}
+                    onValidity={validity("price")}
+                  />
+                </Field>
+                <Field
+                  label="Compare-at price"
+                  htmlFor={ids.compare}
+                  optional
+                  hint="Shown struck through when it's above the price, with a Sale badge."
+                  error={moneyError("compare") ?? issue("compareAtPrice")}
+                >
+                  <MoneyInput
+                    id={ids.compare}
+                    currency={currency}
+                    value={draft.compareAtPrice}
+                    onChange={(value) => set("compareAtPrice", value)}
+                    onValidity={validity("compare")}
+                  />
+                </Field>
+              </div>
+            </SettingsCard>
+
+            <SettingsCard title="Options">
+              <OptionsEditor
+                options={draft.options}
+                onChange={setOptions}
+                disabled={readOnly}
+                issue={(index, field) =>
+                  issue("options", index, field) ??
+                  (field === "name" && index === 0 ? issue("options") : null)
+                }
+              />
+              {!single && (
+                <VariantsTable
+                  variants={draft.variants}
+                  onChange={(variants) => set("variants", variants)}
+                  media={draft.media}
+                  currency={currency}
+                  productPrice={draft.price}
+                  trackStock={draft.trackStock}
+                  disabled={readOnly}
+                  validity={validity}
+                  invalid={invalid}
+                />
+              )}
+            </SettingsCard>
+
+            <SettingsCard title="Inventory">
+              <div className="flex items-start justify-between gap-3">
+                <label htmlFor={ids.track} className="grid gap-0.5">
+                  <span className="text-foreground">Track stock</span>
+                  <span className="text-muted-foreground">
+                    Count units per variant and show “Only 3 left” or “Sold
+                    out”.
+                  </span>
+                </label>
+                <Switch
+                  id={ids.track}
+                  checked={draft.trackStock}
+                  onCheckedChange={(value) => set("trackStock", value)}
+                />
+              </div>
+              {draft.trackStock && (
+                <div className="flex items-start justify-between gap-3">
+                  <label htmlFor={ids.sellOut} className="grid gap-0.5">
+                    <span className="text-foreground">
+                      Keep selling when out of stock
+                    </span>
+                    <span className="text-muted-foreground">
+                      For made-to-order products: visitors are told it's out of
+                      stock but can still order.
+                    </span>
+                  </label>
+                  <Switch
+                    id={ids.sellOut}
+                    checked={draft.sellWhenOut}
+                    onCheckedChange={(value) => set("sellWhenOut", value)}
+                  />
+                </div>
+              )}
+              {only && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="SKU" htmlFor={ids.sku} optional>
+                    <Input
+                      id={ids.sku}
+                      value={only.sku}
+                      maxLength={storeLimits.sku}
+                      spellCheck={false}
+                      onChange={(event) => setOnly({ sku: event.target.value })}
+                    />
+                  </Field>
+                  {draft.trackStock && (
+                    <Field label="In stock" htmlFor={ids.stock}>
+                      <StockInput
+                        id={ids.stock}
+                        value={only.stock}
+                        onChange={(stock) => setOnly({ stock })}
+                      />
+                    </Field>
+                  )}
+                </div>
+              )}
+              {!only && draft.trackStock && (
+                <p className="text-muted-foreground">
+                  Set each variant's stock in the table under Options.
+                </p>
+              )}
+            </SettingsCard>
+
+            <SettingsCard
+              title="Organise"
+              description="Categories give it a place in the shop at /shop/…; tags let a Product grid show it."
+            >
+              <GroupField label="Categories">
+                {categories.isPending ? (
+                  <Loading />
+                ) : tree.length === 0 ? (
+                  <p className="text-muted-foreground">
+                    No categories yet.{" "}
+                    <Link to="/admin/store/categories" className="font-[550]">
+                      Add one
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <div className="grid max-h-60 gap-2 overflow-y-auto">
+                    {tree.map((category) => (
+                      <CheckboxField
+                        key={category.id}
+                        className={category.parentId ? "pl-6" : undefined}
+                        label={category.title}
+                        description={
+                          category.status === "draft" ? "Draft" : undefined
+                        }
+                        checked={draft.categoryIds.includes(category.id)}
+                        disabled={readOnly}
+                        onCheckedChange={(value) =>
+                          set(
+                            "categoryIds",
+                            value === true
+                              ? [...draft.categoryIds, category.id]
+                              : draft.categoryIds.filter(
+                                  (id) => id !== category.id,
+                                ),
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </GroupField>
+              <Field
+                label="Tags"
+                htmlFor={ids.tags}
+                optional
+                hint="Press Enter or type a comma after each."
+                error={issue("tags")}
+              >
+                <TagInput
+                  id={ids.tags}
+                  label="tag"
+                  values={draft.tags}
+                  max={storeLimits.tags}
+                  maxLength={storeLimits.tag}
+                  disabled={readOnly}
+                  placeholder="new, gift, summer"
+                  onChange={(tags) => set("tags", tags)}
+                />
+              </Field>
+            </SettingsCard>
+
+            <SettingsCard
+              title="Search and sharing"
+              description="How the page shows in search results and when shared. Blank uses the title, the description and the cover."
+            >
+              <Field
+                label="Title in search"
+                htmlFor={ids.seoTitle}
+                optional
+                hint={counter(draft.seoTitle, storeLimits.seoTitle)}
+                error={issue("seoTitle")}
+              >
+                <Input
+                  id={ids.seoTitle}
+                  value={draft.seoTitle}
+                  maxLength={storeLimits.seoTitle}
+                  placeholder={draft.title}
+                  onChange={(event) => set("seoTitle", event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Description in search"
+                htmlFor={ids.seoDescription}
+                optional
+                hint={counter(draft.seoDescription, storeLimits.seoDescription)}
+                error={issue("seoDescription")}
+              >
+                <Textarea
+                  id={ids.seoDescription}
+                  rows={3}
+                  value={draft.seoDescription}
+                  maxLength={storeLimits.seoDescription}
+                  placeholder={plainText(draft.description).slice(0, 160)}
+                  onChange={(event) =>
+                    set("seoDescription", event.target.value)
+                  }
+                />
+              </Field>
+              <ImageField
+                label="Share image"
+                hint="1200 × 630 works everywhere. Blank uses the cover."
+                value={draft.shareImage}
+                disabled={readOnly}
+                onChange={(value) => set("shareImage", value)}
+              />
+            </SettingsCard>
+          </fieldset>
+
+          {!readOnly && (
+            <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--fr-card-border) bg-card px-3.25 py-2.5 shadow-card">
+              <span className="text-muted-foreground" aria-live="polite">
+                {dirty ? "You have unsaved changes." : "All changes saved."}
+              </span>
+              <span className="flex gap-2">
+                {dirty && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setDraft(fromProduct(saved));
+                      setAttempted(false);
+                      setServerError(null);
+                      setSlugTaken(null);
+                    }}
+                  >
+                    Discard
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  loading={save.isPending}
+                  disabled={!dirty}
+                  aria-keyshortcuts="Meta+S"
+                >
+                  Save
+                </Button>
+              </span>
+            </div>
+          )}
+        </form>
+      </div>
+
+      <AlertDialog
+        open={blocker.status === "blocked"}
+        onOpenChange={(open) => !open && blocker.reset?.()}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Your changes to “{saved.title}” haven't been saved and will be lost.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2.5">
+            <AlertDialogCancel onClick={() => blocker.reset?.()}>
+              Keep editing
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => blocker.proceed?.()}>
+              Leave
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleting} onOpenChange={setDeleting}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete “{saved.title}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Its page at {productPath(saved.slug)} stops working and it leaves
+            every category and grid. To take it off the site but keep it,
+            archive it instead. This can't be undone.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2.5">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => destroy.mutate()}>
+              Delete product
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+export default function AdminStoreProductPage() {
+  const { productId } = useParams({ from: "/admin/store/products/$productId" });
+  const product = useQuery({
+    ...adminProductOptions(productId),
+    // The form holds its own copy; a refetch mustn't reset unsaved edits.
+    refetchOnWindowFocus: false,
+  });
+  if (product.isError)
+    return (
+      <div className="p-5">
+        <QueryError error={product.error} retry={() => product.refetch()} />
+      </div>
+    );
+  if (!product.data)
+    return (
+      <div className="p-5">
+        <Loading />
+      </div>
+    );
+  return <ProductForm key={product.data.id} saved={product.data} />;
+}

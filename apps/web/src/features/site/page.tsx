@@ -218,6 +218,7 @@ export default function SiteView(): ReactNode {
               languages,
               language,
               siteStatus: data.siteStatus,
+              store: data.store,
             }}
           >
             <main id="main-content">

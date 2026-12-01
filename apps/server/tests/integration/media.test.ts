@@ -657,8 +657,8 @@ test("media library: upload, serve, use, replace and delete, admins only", {
     assert.equal((await errorOf(toPdf)).code, "MEDIA_KIND_MISMATCH");
 
     // Everywhere else an address can sit also keeps a file from deletion:
-    // downloads, forms, authors, answers' translations, and an agent's
-    // edit or call waiting for approval.
+    // downloads, forms, authors, answers' translations, an agent's edit
+    // or call waiting for approval, and the store's products and categories.
     const link = `https://example.test${pdf.url}`;
     const otherPage = `page-media-other-${suffix}`;
     const answerId = `answer-media-${suffix}`;
@@ -680,6 +680,7 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       undo: () => Promise<unknown>;
       named: RegExp;
       type: string;
+      edit?: string;
     }[] = [
       {
         what: "a download's address",
@@ -789,6 +790,58 @@ test("media library: upload, serve, use, replace and delete, admins only", {
         named: /An agent's pages_update call waiting for approval/,
         type: "proposal",
       },
+      // The store (PRD 93): a product's images, its share image, the image
+      // a variant shows, and a category's image.
+      ...(
+        [
+          ["a product's images", { media: [{ src: pdf.url, alt: "" }] }],
+          ["a product's share image", { shareImage: link }],
+          ["a variant's image", {}],
+        ] satisfies [
+          string,
+          Partial<typeof schema.storeProducts.$inferInsert>,
+        ][]
+      ).map(([what, values]) => ({
+        what,
+        add: async () => {
+          await db.insert(schema.storeProducts).values({
+            id: `product-${suffix}`,
+            slug: `media-tee-${suffix}`,
+            title: "Linen tee",
+            ...values,
+          });
+          if (what === "a variant's image")
+            await db.insert(schema.storeVariants).values({
+              id: `variant-${suffix}`,
+              productId: `product-${suffix}`,
+              image: pdf.url,
+            });
+        },
+        undo: () =>
+          db
+            .delete(schema.storeProducts)
+            .where(eq(schema.storeProducts.id, `product-${suffix}`)),
+        named: /Linen tee \(product\)/,
+        type: "product",
+        edit: `/admin/store/products/product-${suffix}`,
+      })),
+      {
+        what: "a category's image",
+        add: () =>
+          db.insert(schema.storeCategories).values({
+            id: `category-${suffix}`,
+            slug: `media-tops-${suffix}`,
+            title: "Tops",
+            image: pdf.url,
+          }),
+        undo: () =>
+          db
+            .delete(schema.storeCategories)
+            .where(eq(schema.storeCategories.id, `category-${suffix}`)),
+        named: /Tops \(category\)/,
+        type: "category",
+        edit: `/admin/store/categories?category=category-${suffix}`,
+      },
     ];
     try {
       for (const reference of references) {
@@ -808,6 +861,8 @@ test("media library: upload, serve, use, replace and delete, admins only", {
           [reference.type],
           reference.what,
         );
+        if (reference.edit)
+          assert.equal(detail.usedOn[0]?.edit, reference.edit, reference.what);
         await reference.undo();
       }
       // Decided edits and calls don't count.

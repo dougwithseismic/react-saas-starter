@@ -17,4 +17,5 @@ export * from "./page-rules.js";
 export * from "./pages.js";
 export * from "./site-status.js";
 export * from "./sso.js";
+export * from "./store.js";
 export * from "./webhooks.js";
