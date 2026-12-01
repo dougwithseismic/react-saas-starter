@@ -732,19 +732,52 @@ export function createCourses(
       checkBase(before, baseUpdatedAt);
       if (rest.teachers) await checkTeachers(rest.teachers);
       const slug = rest.slug && rest.slug !== before.slug ? rest.slug : null;
-      if (slug) {
-        if ((await takenCourseSlugs()).has(slug))
-          throw new HTTPException(409, {
-            message: `${coursePath(slug)} is another course's address.`,
-          });
-        // The lessons move with it; each published one's old address
-        // redirects to its new one.
-        const lessonPages = await db
-          .select({ id: pages.id, slug: pages.slug })
-          .from(courseLessons)
-          .innerJoin(pages, eq(pages.id, courseLessons.pageId))
-          .where(eq(courseLessons.courseId, id));
-        if (lessonPages.length)
+      const taken = () =>
+        new HTTPException(409, {
+          message: `${coursePath(slug ?? "")} is another course's address.`,
+        });
+      if (slug && (await takenCourseSlugs()).has(slug)) throw taken();
+      // The course first: its row claims the new address, and a save made
+      // since it was read wins before any lesson moves.
+      const at = now();
+      let saved: CourseRow | undefined;
+      try {
+        [saved] = await db
+          .update(courses)
+          .set({
+            ...rest,
+            ...(access ? { access } : {}),
+            ...(status ? { status } : {}),
+            ...(status === "published" && !before.publishedAt
+              ? { publishedAt: at }
+              : {}),
+            updatedBy: actorId,
+            updatedAt: at,
+          })
+          .where(
+            and(
+              eq(courses.id, id),
+              // Saved since it was read: the other change wins.
+              eq(courses.updatedAt, before.updatedAt),
+            ),
+          )
+          .returning();
+      } catch (error) {
+        if ((error as { code?: string }).code === "23505") throw taken();
+        throw error;
+      }
+      if (!saved) throw conflict();
+      lessons.forget();
+      if (!slug) return adminCourse(saved);
+      // The lessons move with it; each published one's old address
+      // redirects to its new one.
+      const lessonPages = await db
+        .select({ id: pages.id, slug: pages.slug })
+        .from(courseLessons)
+        .innerJoin(pages, eq(pages.id, courseLessons.pageId))
+        .where(eq(courseLessons.courseId, id));
+      if (lessonPages.length)
+        try {
           await pageService.move(
             actorId,
             {
@@ -758,51 +791,48 @@ export function createCourses(
             },
             { lessons: true },
           );
-      }
-      const at = now();
-      const [saved] = await db
-        .update(courses)
-        .set({
-          ...rest,
-          ...(access ? { access } : {}),
-          ...(status ? { status } : {}),
-          ...(status === "published" && !before.publishedAt
-            ? { publishedAt: at }
-            : {}),
-          updatedBy: actorId,
-          updatedAt: at,
-        })
-        .where(
-          and(
-            eq(courses.id, id),
-            // Saved since it was read: the other change wins.
-            eq(courses.updatedAt, before.updatedAt),
-          ),
-        )
-        .returning();
-      if (!saved) throw conflict();
-      lessons.forget();
+        } catch (error) {
+          // The lessons stayed where they were, so the course does too:
+          // the save is undone, unless someone has saved since.
+          const { id: _id, ...was } = before;
+          await db
+            .update(courses)
+            .set(was)
+            .where(and(eq(courses.id, id), eq(courses.updatedAt, at)));
+          lessons.forget();
+          throw error;
+        }
       return adminCourse(saved);
     },
 
     async remove(id: string) {
       const row = await rowById(id);
-      const lessonPages = await db
-        .select({ id: courseLessons.pageId })
-        .from(courseLessons)
-        .where(eq(courseLessons.courseId, row.id));
-      await db.transaction(async (tx) => {
-        await tx.delete(courses).where(eq(courses.id, row.id));
-        if (lessonPages.length)
-          await tx.delete(pages).where(
+      const removed = await db.transaction(async (tx) => {
+        // The course's row is held first, so a lesson being added waits and
+        // then fails (taking its page with it) rather than staying behind
+        // as a loose page; then its lesson pages go, then the course.
+        await tx
+          .select({ id: courses.id })
+          .from(courses)
+          .where(eq(courses.id, row.id))
+          .for("update");
+        const gone = await tx
+          .delete(pages)
+          .where(
             inArray(
               pages.id,
-              lessonPages.map((page) => page.id),
+              tx
+                .select({ id: courseLessons.pageId })
+                .from(courseLessons)
+                .where(eq(courseLessons.courseId, row.id)),
             ),
-          );
+          )
+          .returning({ id: pages.id });
+        await tx.delete(courses).where(eq(courses.id, row.id));
+        return gone.length;
       });
       lessons.forget();
-      return { title: row.title, lessons: lessonPages.length };
+      return { title: row.title, lessons: removed };
     },
 
     async setOutline(actorId: string, id: string, outline: CourseOutline) {
@@ -1269,6 +1299,20 @@ export function createCourses(
           );
           return { ...progress, completedAt: at.toISOString() };
         }
+      }
+      // A lesson unticked after the end: the course isn't finished again
+      // until it's done once more.
+      if (progress.completedAt && progress.completed.length < total) {
+        await db
+          .update(courseEnrolments)
+          .set({ completedAt: null })
+          .where(
+            and(
+              eq(courseEnrolments.courseId, found.course.id),
+              eq(courseEnrolments.userId, user.id),
+            ),
+          );
+        return { ...progress, completedAt: null };
       }
       return progress;
     },
