@@ -186,3 +186,21 @@ Shipped in one part (2026-11-30).
   recorded with PRD 89 part B.
 - **Tests.** `apps/server/tests/unit/site-status.test.ts`, `tests/integration/site-status.test.ts`
   and `apps/web/tests/e2e/site-status.spec.ts`.
+
+### In production (2026-12-01)
+
+- Merged as fa64ec4 (PR #104), after PR #103 changed how the site patch dates template pages; its
+  two system pages are `since` template point 24. Server and web deployed at 07:38Z.
+- The site patch dry run listed the two system pages to add and `/features` and
+  `/customers/this-site` to replace (the feature list changed). It left `/` and `/pricing` alone
+  as "published by a person", though both were the template's own copy, put there by
+  `--replace` on 2026-11-30: the rule looked at any version a person had ever published, not the
+  one that's live. Applied with `--replace home --replace pricing` (both pristine older template
+  copies, so nothing was lost); a rerun finds 43 up to date. The rule is being fixed to look at
+  the live copy's version only.
+- Verified: `/api/site/status` answers `{"mode":"live","closed":false}`, `/pricing` 200 with no
+  `X-Robots-Tag`, `/healthz` ok, `/health/ready` ready, `/site-status/coming-soon` and
+  `/site-status/maintenance` 404 publicly while live and stay out of the sitemap, Admin → Site
+  settings → Site status says "Your site is live", Admin → Pages lists Coming soon and Back soon.
+  Maintenance and coming soon weren't switched on in production: that takes the site down, so it's
+  the owner's call.
