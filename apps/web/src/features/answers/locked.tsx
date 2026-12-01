@@ -45,12 +45,17 @@ export function AnswerLock({
     client.refetchQueries({
       queryKey: answerOptions(page.answer.slug, language).queryKey,
     });
-  // Sealed without asking the meter: once more, so a free read left opens it.
+  // Sealed without asking the meter: once more, so a free read left opens
+  // it. After the commit, so React's dev remount doesn't cancel the fetch.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per answer
   useEffect(() => {
     if (!hydrated || asked.current || !sealed?.meter || page.meter) return;
-    asked.current = true;
-    void reopen().catch(() => undefined);
+    const timer = setTimeout(() => {
+      if (asked.current) return;
+      asked.current = true;
+      void reopen().catch(() => undefined);
+    });
+    return () => clearTimeout(timer);
   }, [hydrated]);
   // "Free with your email" opened it.
   useEffect(() => {

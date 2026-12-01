@@ -285,12 +285,18 @@ export function PaywallReturn({
 
   // A copy sealed without counting free reads: fetched again once, so the
   // server counts one for this browser (setting its reader) if any are
-  // left. A page read already this month opens for nothing.
+  // left. A page read already this month opens for nothing. After the
+  // commit, so a remount straight after (React's dev checks) doesn't
+  // cancel the fetch it started.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per page
   useEffect(() => {
     if (!uncounted || returned || resume.success || asked.current) return;
-    asked.current = true;
-    void reopen().catch(() => undefined);
+    const timer = setTimeout(() => {
+      if (asked.current) return;
+      asked.current = true;
+      void reopen().catch(() => undefined);
+    });
+    return () => clearTimeout(timer);
   }, [uncounted]);
 
   // "Free with your email" opened the page (part B).

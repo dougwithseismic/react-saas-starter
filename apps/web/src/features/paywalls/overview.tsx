@@ -151,7 +151,7 @@ function FreeReads({ data }: { data: PaywallOverview }) {
           <Tile
             label="Free reads this month"
             value={count(meter.used)}
-            hint={`Since 1 ${meter.month.slice(5) === "01" ? "January" : monthName(meter.month)}`}
+            hint={`Since 1 ${monthName(meter.month)}`}
           />
           <Tile
             label="Readers"

@@ -246,7 +246,11 @@ export function FallbackPaywall({ lock }: { lock: LockInfo }) {
           frame={{}}
         >
           <div className="site site-paywall-fallback">
-            <h2 className="t-h4">Keep reading with a membership</h2>
+            <h2 className="t-h4">
+              {"email" in lock.rule
+                ? "Keep reading free with your email"
+                : "Keep reading with a membership"}
+            </h2>
             <FallbackBlocks />
           </div>
         </OverlayShell>
