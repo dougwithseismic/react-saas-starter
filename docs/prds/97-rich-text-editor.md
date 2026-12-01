@@ -340,7 +340,6 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   - the answer being edited is offered as a link target, and topics show as "Answer" (the site
     search's kind);
   - the text's own headings rank first in link results, above pages;
-  - after Markdown → visual the cursor goes to the start;
   - on a phone the page editor has no Style panel, so the Article field is reachable on wide
     screens only (as before);
   - the template guide `guides/write-an-article` still teaches typing Markdown.

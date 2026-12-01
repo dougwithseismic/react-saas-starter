@@ -487,6 +487,39 @@ test("an edit in Markdown shows formatted back in the visual editor", async ({
     .toBe("Intro.\n\n## Added\n\n- one\n- two");
 });
 
+test("the cursor keeps its place across the Markdown switch, both ways", async ({
+  page,
+}) => {
+  const body = "Intro line.\n\n## Pricing\n\nPlans start at **£20** a month.";
+  const { state, field } = await openAnswer(page, body);
+  const mode = toolbar(page).getByRole("button", { name: "Markdown" });
+  await mode.click();
+  const source = page.getByTestId("rich-text-source");
+  await expect(source).toHaveValue(body);
+  // In Markdown, before "a month": back in the visual editor, typing lands
+  // there, not at the start.
+  const at = body.indexOf("a month");
+  await source.evaluate(
+    (box: HTMLTextAreaElement, at) => box.setSelectionRange(at, at),
+    at,
+  );
+  await mode.click();
+  await expect(field.getByRole("heading", { name: "Pricing" })).toBeVisible();
+  await page.keyboard.type("only ");
+  await expect
+    .poll(savedBody(state))
+    .toBe("Intro line.\n\n## Pricing\n\nPlans start at **£20** only a month.");
+  // And from the visual editor, at the end of the heading, the Markdown
+  // opens with its cursor after "## Pricing".
+  await field.getByRole("heading", { name: "Pricing" }).click();
+  await page.keyboard.press("End");
+  await mode.click();
+  await expect(source).toBeFocused();
+  expect(
+    await source.evaluate((box: HTMLTextAreaElement) => box.selectionStart),
+  ).toBe("Intro line.\n\n## Pricing".length);
+});
+
 test("on a phone the toolbar fits without scrolling, the rest is under More, and every control has a name", async ({
   page,
   isMobile,

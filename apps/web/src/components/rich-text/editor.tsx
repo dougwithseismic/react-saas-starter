@@ -11,7 +11,7 @@ import { type Editor, Extension, type JSONContent } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
 import type { Node as ProseNode } from "@tiptap/pm/model";
 import { Slice } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { Plugin, PluginKey, Selection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { AlertTriangle, FileCode2 } from "lucide-react";
 import {
@@ -24,6 +24,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useUiStore } from "../../stores/ui-store";
+import { docPosition, markdownOffset } from "./caret";
 import { blockActions } from "./commands";
 import { dialectFor, openMarkdown } from "./dialect";
 import { ImageMenu, placeImage, uploadImages, withImageView } from "./image";
@@ -384,19 +385,30 @@ export default function RichTextEditorChunk({
     );
   }
 
-  /** Puts Markdown in the visual editor without an edit or an undo step. */
-  const showDoc = useCallback((json: JSONContent, markdown: string) => {
-    const current = editorRef.current;
-    if (!current) return;
-    const doc = current.schema.nodeFromJSON(json);
-    const tr = current.state.tr
-      .replaceWith(0, current.state.doc.content.size, doc.content)
-      .setMeta("addToHistory", false)
-      .setMeta(resetMeta, true);
-    tr.setSelection(TextSelection.atStart(tr.doc));
-    current.view.dispatch(tr);
-    base.current = { doc: current.state.doc, markdown };
-  }, []);
+  /**
+   * Puts Markdown in the visual editor without an edit or an undo step, the
+   * cursor at `at` (a place in the new document), or as near where it was.
+   */
+  const showDoc = useCallback(
+    (json: JSONContent, markdown: string, at?: (doc: ProseNode) => number) => {
+      const current = editorRef.current;
+      if (!current) return;
+      const doc = current.schema.nodeFromJSON(json);
+      const tr = current.state.tr
+        .replaceWith(0, current.state.doc.content.size, doc.content)
+        .setMeta("addToHistory", false)
+        .setMeta(resetMeta, true);
+      const place = at ? at(tr.doc) : current.state.selection.from;
+      tr.setSelection(
+        Selection.near(
+          tr.doc.resolve(Math.max(0, Math.min(place, tr.doc.content.size))),
+        ),
+      );
+      current.view.dispatch(tr);
+      base.current = { doc: current.state.doc, markdown };
+    },
+    [],
+  );
 
   // Someone else changed the text (undo on the page, a revision, an agent):
   // show theirs.
@@ -447,26 +459,43 @@ export default function RichTextEditorChunk({
     [],
   );
 
+  // Each way, the cursor keeps its place in the text (caret.ts).
   const toMarkdown = () => {
     flush();
-    setSource(last.current);
+    const markdown = last.current;
+    const current = editorRef.current;
+    const offset = current
+      ? markdownOffset(dialect, current.state, markdown)
+      : 0;
+    setSource(markdown);
     setMode("markdown");
     setReason(null);
     setMarkdownKind(kind, true);
-    requestAnimationFrame(() => textarea.current?.focus());
+    requestAnimationFrame(() => {
+      const box = textarea.current;
+      if (!box) return;
+      box.setSelectionRange(offset, offset);
+      box.focus();
+    });
   };
   const toVisual = () => {
     flush();
-    const next = openMarkdown(sourceRef.current, dialect);
+    const markdown = sourceRef.current;
+    const next = openMarkdown(markdown, dialect);
     if (next.mode === "markdown") {
       setReason(`It can't be shown formatted yet. ${next.reason}`);
       return;
     }
-    showDoc(next.doc, sourceRef.current);
+    const offset = textarea.current?.selectionStart ?? 0;
+    showDoc(next.doc, markdown, (doc) =>
+      docPosition(dialect, markdown, offset, doc),
+    );
     setMode("visual");
     setReason(null);
     setMarkdownKind(kind, false);
-    requestAnimationFrame(() => editorRef.current?.commands.focus());
+    requestAnimationFrame(() =>
+      editorRef.current?.commands.focus(null, { scrollIntoView: true }),
+    );
   };
 
   openLinkRef.current = (linkMode) => {

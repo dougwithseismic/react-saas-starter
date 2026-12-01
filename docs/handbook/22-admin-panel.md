@@ -569,7 +569,11 @@ passes the media library and the site's link search into the generic `RichTextEd
   when pasted or dropped (`uploadMedia`, with progress and cancel), then ask for alt text.
 - **Markdown mode** is a monospace box. Going back to visual is refused, with the reason, when the
   Markdown has something outside the dialect. Which mode a browser prefers is kept per field kind
-  (`markdownKinds` in the UI store), not per item.
+  (`markdownKinds` in the UI store), not per item. The cursor keeps its place across the switch
+  (`caret.ts`): a private-use marker goes in at the cursor, the text is read or written with it,
+  and where it comes out is the cursor on the other side. Where the marker would change the text
+  (between the two `*` of `**`, inside a link's address) it tries just before or after the marks,
+  then the start of that line's text, then the same share of the way through.
 - **Limits** count the serialised Markdown, as the server does. A count shows from 80%; at the
   limit typing stops.
 - The writing area is a `.site` with `.answer-body`, so text uses the site's type styles, with the
