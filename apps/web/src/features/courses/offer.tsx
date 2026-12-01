@@ -64,6 +64,10 @@ export function startLink(course: PublicCourse, progress?: CourseProgress) {
   const lessons = courseLessons(course);
   const first = lessons[0];
   if (!first) return null;
+  // Finished: from the start (resume always names a lesson, the first
+  // when every one is done).
+  if (progress?.completedAt)
+    return { href: first.path, label: "Watch again", detail: null };
   if (progress?.resume) {
     const seconds = progress.resume.seconds;
     const at = lessons.findIndex((one) => one.id === progress.resume?.lessonId);
@@ -75,8 +79,6 @@ export function startLink(course: PublicCourse, progress?: CourseProgress) {
       }`,
     };
   }
-  if (progress?.completedAt)
-    return { href: first.path, label: "Watch again", detail: null };
   const next = progress ? nextLesson(course, progress.completed) : first;
   return {
     href: (next ?? first).path,
