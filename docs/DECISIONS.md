@@ -65,6 +65,12 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   - It goes on the site once PRDs 99A, 100A, 101A and 102A are live.
   - The brand list, "Everything you'd stitch together from Framer, Substack, Kajabi and Skool.",
     goes only on the comparison pages, once shipped.
+- Code first (user, 2026-12-01): "We're aiming for the all-in-one starter for anyone that wants to
+  launch a business of some type (but also remember its code first, too, so we should also include
+  things like hooks for our own code that gets registered and run like onSignUp". The buyer's own
+  code lives in `apps/server/src/app/` and plugs in through one typed `defineApp` entry: hooks on
+  every lifecycle event, guards, and later jobs, routes, editor blocks and agent tools (PRD 105).
+  Starter modules raise events into one catalogue; they never import the buyer's code directly.
 - The store (PRD 93, user ask 2026-11-30) is a typed module in code, in Shopify's shape (products, variants, categories, cart, orders), not a CMS. Checkout is Stripe Embedded Checkout on the site's own `/checkout`; Stripe's webhook is the only writer of order payment state, as with subscriptions.
 
 ## Architecture and conventions

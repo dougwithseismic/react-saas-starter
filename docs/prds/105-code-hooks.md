@@ -1,0 +1,180 @@
+# PRD 105: Your code, wired in — hooks, guards, jobs and routes registered in code
+
+## Goal
+
+The user, 2026-12-01: "We're aiming for the all-in-one starter for anyone that wants to launch a
+business of some type (but also remember its code first, too, so we should also include things like
+hooks for our own code that gets registered and run like onSignUp".
+
+The starter already raises events: sign-ups, first payments, form answers, enquiries, approved
+affiliates and finished tests. Today they only reach outbound webhooks (PRD 67) and automations
+(PRD 82), so a developer who wants their own code to run has to fork a module and wire into it by
+hand. Every upstream update then conflicts.
+
+This PRD gives the buyer's developers one place to plug in. They write typed functions in their
+own folder and register them once. The starter then:
+- runs them when things happen;
+- retries them when they fail;
+- shows every run in the admin.
+
+It's the code-first answer to the no-code platforms' "integrations" pages, and none of them can
+match it. It's also how a business that doesn't fit a template (a clinic, an agency, a SaaS, a shop
+with a warehouse) bends the starter to its shape without editing the starter itself.
+
+## Locked decisions
+
+### One event catalogue
+
+- `packages/contracts/src/app-events.ts` names every lifecycle event once, with a zod payload
+  schema, a one-line "sent when" and a sample payload.
+  - Outbound webhooks keep their wire format: `webhookEvents` becomes the subset of this catalogue
+    that webhooks offer, with no change to what endpoints receive.
+  - Part A's events cover what the app raises today, plus the account and money moments:
+    - `user.signed_up`, `user.email_verified`;
+    - `organization.created`, `member.joined`;
+    - `subscription.started`, `subscription.changed`, `subscription.cancelled`;
+    - `payment.first`, `invoice.paid`, `payment.failed`;
+    - `form.submitted`, `enquiry.received`;
+    - `affiliate.approved`;
+    - `experiment.finished`;
+    - `page.published`;
+    - `course.enrolled`, `lesson.completed`, `course.completed`.
+  - Store events (`order.paid`, `order.refunded`) join when PRD 93 part B is live.
+  - Each later PRD adds its own events to the catalogue in its PR.
+- Billing events are raised only from Stripe's webhook handling, never from a client call
+  (AGENTS.md: the webhook is the only writer of subscription state).
+
+### The buyer's code lives in its own folder
+
+- `apps/server/src/app/` belongs to the buyer. The starter's modules never import from it except
+  through one entry, `apps/server/src/app/index.ts`, which exports `defineApp({ hooks, guards })`
+  (part A), and later `jobs` and `routes` (part B).
+- Upstream starter updates never touch `apps/server/src/app/` beyond the example file, so a buyer
+  can pull updates without conflicts there.
+- The template ships `apps/server/src/app/index.ts` with real, small examples, each switched off
+  by default with a comment that says how to switch it on:
+  - a welcome email on sign-up;
+  - a Slack message on the first payment;
+  - tagging a subscriber when a form is sent;
+  - a guard that allows sign-ups only from listed domains.
+- Registration is explicit and typed: `hooks: { "user.signed_up": [welcome, crm] }`.
+  - The event name autocompletes from the catalogue.
+  - The payload type comes from its schema.
+  - There's no folder scanning or magic file names.
+
+### After hooks run durably, after the change is saved
+
+- Raising an event writes one row to an `app_events` outbox. It does so in the same transaction
+  as the change where the module has one, and straight after the commit otherwise. A hook never
+  runs for a change that rolled back.
+- A worker in the server process claims due rows with `FOR UPDATE SKIP LOCKED`, so a second
+  server instance never runs the same hook twice at once. It runs each registered hook with:
+  - a timeout, 30 s by default and settable per hook;
+  - at-least-once delivery. The hook gets `event.id` as an idempotency key and `attempt` in its
+    context, and the docs say to make hooks idempotent.
+  - retries with backoff for about a day, the same schedule as outbound webhooks;
+  - a `hook_runs` row per attempt: status, duration, error message, and a trimmed stack.
+- A failing or slow hook never breaks sign-up, checkout or anything the visitor is doing. The
+  event is saved, and the hook runs and retries on its own.
+- Hooks get a small typed context:
+  - `db` (Drizzle);
+  - `logger` (child logger tagged with the hook and event);
+  - `email.send(template, to, data)` through the existing Loops adapter;
+  - `track(event, props)` into first-party analytics;
+  - `entitlements(orgId)`;
+  - `event` (`id`, `name`, `occurredAt`, `attempt`).
+- An event with no hooks registered still lands in the outbox (cheap, and useful for part B's
+  replay). The outbox keeps 30 days.
+
+### Guards run inline and can say no
+
+- Part A ships two guards:
+  - `beforeSignUp({ email, name, ip, country })`;
+  - `beforeOrganizationCreate({ name, userId })`.
+- A guard returns `{ allow: true }` or `{ allow: false, message }`. The message is shown to the
+  person as it is.
+- `beforeSignUp` runs inside Better Auth's own `user.create.before` database hook (Better Auth
+  owns authentication; this never reimplements sign-up).
+- Guards have a 5 s timeout. A guard that throws or times out refuses, with a plain "Sign-up is
+  paused, try again shortly". The real error goes to the log and to Admin → Developers. The docs
+  say so: a guard is a gate, and a broken gate stays shut.
+
+### Admins see it all
+
+- **Admin → Developers → Hooks** lists every hook registered in code, grouped by event:
+  - its name, timeout, and last run;
+  - its failures in the last 7 days.
+- A run opens to:
+  - the payload;
+  - each attempt with its duration and error;
+  - a **Retry now** button for a failed run.
+- **Send a test event** fires an event's sample payload at its hooks and marks the run as a test.
+- Admin routes check the user's `role` on the server. Payloads are shown to admins only, with
+  email addresses kept; no secrets are ever in a payload.
+
+### Developers can run it locally
+
+- `pnpm hooks:fire <event> [--payload file.json]` raises an event against the local database. It
+  runs the hooks in the foreground and prints each result.
+- A typed test helper, `fireAppEvent(name, payload)`, lets the buyer's own tests run their hooks
+  without a server.
+- Agent tools (read-only), so a coding agent can debug a hook:
+  - `list_app_events`;
+  - `list_hooks`;
+  - `hook_runs`.
+
+### Shipped like every new PRD (PRD 104)
+
+Each PR ships:
+- a feature catalogue entry;
+- a `/features/<slug>` page;
+- a docs page ("Hooks: run your code when things happen");
+- a clip recipe.
+
+## Acceptance criteria (part A)
+
+- WHEN a developer adds `hooks: { "user.signed_up": [fn] }` to `apps/server/src/app/index.ts` and
+  a person signs up, the system SHALL run `fn` once with the typed payload, after the account is
+  saved, and log the run in Admin → Developers → Hooks.
+- WHEN a hook throws, the system SHALL keep the sign-up, retry the hook with backoff for about a
+  day, record each attempt with its error, and offer Retry now.
+- WHEN two server instances run, the system SHALL run each hook for each event at most once at a
+  time.
+- WHEN `beforeSignUp` returns `{ allow: false, message }`, the system SHALL refuse the sign-up
+  with that message and create no user.
+- WHEN a guard throws or takes longer than 5 s, the system SHALL refuse the action with a plain
+  message, and log the error.
+- WHEN a change that raises an event rolls back, the system SHALL run no hook for it.
+- WHEN an admin presses Send a test event, the system SHALL run that event's hooks with the sample
+  payload and mark the run as a test.
+- WHEN a non-admin calls a Developers route, the system SHALL answer 403.
+- WHEN no hooks are registered, the system SHALL behave exactly as before: same responses, and
+  webhooks unchanged.
+
+## Parts
+
+- **Part A: hooks and guards.**
+  - The event catalogue, the outbox and the worker.
+  - `defineApp` with hooks and guards, and the example file.
+  - Admin → Developers → Hooks.
+  - `hooks:fire`, the test helper and the read-only agent tools.
+  - Docs, the feature page and the clip recipe.
+- **Part B: jobs and routes.**
+  - `jobs: { name: { cron, run } }` scheduled jobs. They run once across instances, with a lock
+    and a run log, and have Run now in the admin.
+  - `routes` adds the buyer's own API routes under `/api/app/*`, with:
+    - `requireUser`, `requireAdmin` and `requireEntitlement` helpers;
+    - zod-typed input;
+    - a place in the OpenAPI document.
+  - Outbound webhooks and automations read the same outbox, so there's one delivery log.
+  - Replaying an event from the outbox.
+- **Part C: blocks and tools in code.**
+  - Page-editor blocks registered in code: a React component plus a zod props schema appears in
+    the insert menu, with a generated props panel, and renders on the server like the built-in
+    blocks.
+  - Agent tools registered in code, served over MCP and WebMCP with the same auth as the
+    built-in tools.
+
+## Implementation Notes
+
+(Filled in after shipping.)

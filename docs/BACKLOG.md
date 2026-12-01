@@ -319,6 +319,16 @@ a cut."
     comparison pages.
   - (User call 2026-12-01; recorded in `docs/DECISIONS.md`.)
 
+### Wave: code first (planned 2026-12-01, user's brief)
+
+The user, 2026-12-01: "We're aiming for the all-in-one starter for anyone that wants to launch a
+business of some type (but also remember its code first, too, so we should also include things like
+hooks for our own code that gets registered and run like onSignUp". Runs beside the creator wave;
+PRD 105 part A touches auth's sign-up hook, billing's listeners and a new `apps/server/src/app/`
+folder, so it stays out of the editor, store and newsletter lanes.
+
+- [~] PRD 105 (part A building since 2026-12-01, side session: ports 8320/8321, test DBs starter_gate_105a/starter_dev_105a, migration regenerated at merge) — Your code, wired in: one typed event catalogue, `defineApp({ hooks, guards })` in the buyer's own `apps/server/src/app/` folder, after hooks run durably from an outbox with retries and a run log, `beforeSignUp` and `beforeOrganizationCreate` guards, Admin → Developers → Hooks with Retry now and Send a test event, `pnpm hooks:fire`, a test helper and read-only agent tools (part A); scheduled jobs, the buyer's own API routes, one delivery log for webhooks and automations, replay (part B); editor blocks and agent tools registered in code (part C). Spec in `docs/prds/105-code-hooks.md`.
+
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
 
 The Team plan sells an audit log customers can't see; the no-flicker claim has no real-user
