@@ -5,12 +5,15 @@
  * app already has; nothing here is a new request on the server.
  */
 import {
+  answersPath,
   type PageSummary,
   pagePath,
   reservedPaths,
+  siteLanguages,
   sitePartSlugs,
   siteSearchKinds,
   slugFromPath,
+  splitLanguage,
 } from "@repo/contracts";
 import type { LinkSuggestion } from "../../components/rich-text";
 import { queryClient } from "../../lib/query-client";
@@ -62,16 +65,40 @@ export const pageLinks: LinkSource = async (query) => {
   }));
 };
 
+/**
+ * What a search result is, as a word. The answers' source also lists its
+ * topics, authors and the answers' own index, each under its own name.
+ */
+function resultKind(kind: string, path: string) {
+  const under = withoutLanguage(path);
+  if (kind === "answers") {
+    if (under.startsWith("/topics/")) return "Topic";
+    if (under.startsWith("/authors/")) return "Author";
+    if (under === answersPath) return "All answers";
+  }
+  return siteSearchKinds[kind] ?? "Page";
+}
+
 /** The site's search: answers, guides, tools, products and categories too. */
 export const siteLinks: LinkSource = async (query) => {
   const { results } = await queryClient.fetchQuery(siteSearchOptions(query));
   return results.map((result) => ({
     href: result.path,
     title: result.title.map((segment) => segment.text).join(""),
-    kind: siteSearchKinds[result.kind] ?? "Page",
+    kind: resultKind(result.kind, result.path),
     detail: result.path,
   }));
 };
+
+const languageCodes = siteLanguages.map((language) => language.code);
+
+/** A site path without its language prefix: `/fr/answers/a` is `/answers/a`. */
+const withoutLanguage = (path: string) =>
+  path.startsWith("/") ? splitLanguage(path, languageCodes).path : path;
+
+/** A path as the link box compares it: no trailing slash, no query or anchor. */
+const bare = (href: string) =>
+  href.replace(/[?#].*$/, "").replace(/\/+$/, "") || "/";
 
 /** The sources every Markdown field searches, in order. */
 export const defaultLinkSources: readonly LinkSource[] = [pageLinks, siteLinks];
@@ -79,9 +106,15 @@ export const defaultLinkSources: readonly LinkSource[] = [pageLinks, siteLinks];
 /**
  * Searches each source at once and lists what they find, the first source's
  * first, once per address, up to the link box's length. A source that fails
- * is left out rather than failing the rest.
+ * is left out rather than failing the rest. `self` is the address of what's
+ * being edited (an answer, a page, a product), which is never offered, in
+ * any language.
  */
-export function searchLinkSources(sources: readonly LinkSource[]): LinkSource {
+export function searchLinkSources(
+  sources: readonly LinkSource[],
+  self?: string,
+): LinkSource {
+  const own = self ? bare(withoutLanguage(self)) : null;
   return async (query, signal) => {
     const lists = await Promise.all(
       sources.map((source) => source(query, signal).catch(() => [])),
@@ -90,9 +123,10 @@ export function searchLinkSources(sources: readonly LinkSource[]): LinkSource {
     const out: LinkSuggestion[] = [];
     for (const list of lists)
       for (const item of list) {
-        const key = item.href.replace(/\/+$/, "") || "/";
+        const key = bare(item.href);
         if (seen.has(key)) continue;
         seen.add(key);
+        if (own && bare(withoutLanguage(item.href)) === own) continue;
         out.push(item);
       }
     return out.slice(0, shown);

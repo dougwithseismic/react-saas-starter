@@ -24,6 +24,7 @@ import {
   overlayHref,
   overlayNameFromHref,
   pageLimits,
+  pagePath,
   readingMinutes,
   storeImages,
 } from "@repo/contracts";
@@ -43,6 +44,7 @@ import {
   Textarea,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { useParams } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
@@ -63,7 +65,7 @@ import {
   useState,
 } from "react";
 import { CodeCount } from "../../../components/code-count";
-import { overlaysOptions } from "../../admin/queries";
+import { overlaysOptions, pageOptions } from "../../admin/queries";
 import { FormPlace } from "../../editor/form-place";
 import { TermSelect } from "../../glossary/link-term";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
@@ -388,6 +390,14 @@ function MarkdownField({ path, label }: { path: string; label: string }) {
   const [value, setValue] = usePath<string>(path);
   const id = markdownFieldId(node, path);
   const text = value ?? "";
+  // The page being edited, which its own text never links to: the editor
+  // has it already, so this only reads its address.
+  const { pageId } = useParams({ strict: false }) as { pageId?: string };
+  const page = useQuery({
+    ...pageOptions(pageId ?? ""),
+    enabled: Boolean(pageId),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
   return (
     <PanelSection title={label}>
       <FormField className="pl-1.25" label="Text" htmlFor={id}>
@@ -395,6 +405,7 @@ function MarkdownField({ path, label }: { path: string; label: string }) {
           id={id}
           kind="article"
           outline="article"
+          self={page.data ? pagePath(page.data.slug) : undefined}
           label={label}
           value={text}
           limit={pageLimits.markdown}

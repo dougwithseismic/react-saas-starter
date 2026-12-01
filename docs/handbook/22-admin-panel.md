@@ -554,8 +554,13 @@ passes the media library and the site's link search into the generic `RichTextEd
   over the limit pastes nothing and says by how much.
 - **Links** (`link.tsx`): ⌘K opens one box that searches the `linkSources` (the site's pages,
   then site search) and the text's own `##` and `###` headings, or takes an address as typed.
-  Saved links pass `markdownLinkProblem`: site paths, `#anchors`, `https:`, `mailto:` and `tel:`.
-  A site path is checked against the pages list (`checkSiteLink`).
+  Results are one list, best match first (`rank.ts`: the whole title, then its start, then a
+  word's start, then anywhere); for the same match the site's places come before the headings.
+  Site search results are named by what they are: answers, topics, authors and the answers'
+  index. A field's `self` (the answer, page, product or category being edited) is never
+  offered, in any language. Saved links pass `markdownLinkProblem`: site paths, `#anchors`,
+  `https:`, `mailto:` and `tel:`. A site path is checked against the pages list
+  (`checkSiteLink`).
 - **Images** (`image.tsx`) come from `MediaPicker` with the asset's alt text, or upload in place
   when pasted or dropped (`uploadMedia`, with progress and cancel), then ask for alt text.
 - **Markdown mode** is a monospace box. Going back to visual is refused, with the reason, when the
@@ -653,7 +658,8 @@ wrapped in `AdminGate`.
 1. Render `MarkdownEditor` from `features/markdown/markdown-editor.tsx` with `value`,
    `onChange`, `limit` (the server's limit for the field), a `kind` (the name its Markdown mode
    is remembered under, such as `"product-description"`), a `label` or an `id` a label points
-   at, and `outline="article"` only if the field takes `####`.
+   at, `self` (the address of what's being edited, so the link box never offers it), and
+   `outline="article"` only if the field takes `####`.
 2. Keep the field's save path as it is. `onChange` gets Markdown, after edits only.
 3. To search more places from the link box, pass `linkSources`. When the glossary (PRD 96)
    lands, its terms join every field with one line: add its `LinkSource` to

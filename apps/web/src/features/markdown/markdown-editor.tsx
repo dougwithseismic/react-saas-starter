@@ -45,17 +45,23 @@ export type MarkdownEditorProps = Omit<RichTextProps, "providers"> & {
    * unless given; the glossary adds its terms here.
    */
   linkSources?: readonly LinkSource[];
+  /**
+   * The address of what's being edited (`/answers/how-much`, `/pricing`):
+   * the link box never offers it, in any language.
+   */
+  self?: string;
 };
 
 /** A Markdown field: written as it will look, stored as Markdown. */
 export function MarkdownEditor({
   linkSources = defaultLinkSources,
+  self,
   ...props
 }: MarkdownEditorProps) {
   const queryClient = useQueryClient();
   const providers = useMemo<RichTextProviders>(
     () => ({
-      searchLinks: searchLinkSources(linkSources),
+      searchLinks: searchLinkSources(linkSources, self),
       checkLink: (href) => checkSiteLink(href),
       ImagePicker,
       uploadImage: async (file, { onProgress, signal }) => {
@@ -64,7 +70,7 @@ export function MarkdownEditor({
         return { src: asset.url, alt: asset.alt };
       },
     }),
-    [linkSources, queryClient],
+    [linkSources, self, queryClient],
   );
   return <RichTextEditor {...props} providers={providers} />;
 }

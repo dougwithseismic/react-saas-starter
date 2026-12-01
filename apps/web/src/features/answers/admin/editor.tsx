@@ -206,11 +206,14 @@ function Fields({
   update,
   authors,
   topics,
+  self,
 }: {
   draft: AnswerDraft;
   update: (patch: Partial<AnswerDraft>) => void;
   authors: AdminAuthor[];
   topics: AdminTopic[];
+  /** The answer's address on the site, which its body never links to. */
+  self: string;
 }) {
   const outline = answerOutline(draft.body);
   const step = draft.nextStep;
@@ -267,6 +270,7 @@ function Fields({
           <MarkdownEditor
             id="answer-body"
             kind="answer-body"
+            self={self}
             label="The full answer"
             value={draft.body}
             limit={answerLimits.body}
@@ -624,6 +628,7 @@ function Editor({
               update={update}
               authors={authors}
               topics={topics}
+              self={answerPath(answer.slug)}
             />
             <div className="px-2.5">
               <AnswerLanguages answer={answer} />

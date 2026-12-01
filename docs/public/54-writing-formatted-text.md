@@ -57,7 +57,7 @@ Paste from Google Docs, Notion, Word, Pages or a web page, and the headings, bol
 
 ## Links
 
-Press ⌘K, or choose **Link**, and start typing. The box searches your site's pages, answers, guides, tools, products and categories, and the headings in the text you're writing. Choose one to link to it, or type an address: a page like `/pricing`, a web address, an email address or a phone number.
+Press ⌘K, or choose **Link**, and start typing. The box searches your site's pages, answers, topics, guides, tools, products and categories, and the headings in the text you're writing, and lists the best match first. It never offers the page or answer you're editing. Choose one to link to it, or type an address: a page like `/pricing`, a web address, an email address or a phone number.
 
 Links can go to a page on your site, a heading on the same page (`#pricing`), an `https://` address, an email (`mailto:`) or a phone number (`tel:`). Anything else, such as a `javascript:` link, is refused with a message saying why.
 

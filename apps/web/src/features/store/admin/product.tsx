@@ -520,6 +520,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   id={ids.description}
                   kind="product-description"
                   label="Description"
+                  self={productPath(saved.slug)}
                   value={draft.description}
                   limit={storeLimits.description}
                   readOnly={readOnly}

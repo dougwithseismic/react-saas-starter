@@ -188,7 +188,19 @@ async function openAnswer(
                 snippet: [],
               },
             ]
-          : [],
+          : /refund/i.test(q)
+            ? [
+                // The answer being edited, in English and in French.
+                ["/answers/how-do-refunds-work", "How do refunds work?"],
+                ["/fr/answers/how-do-refunds-work", "Comment rembourser ?"],
+                ["/topics/refunds", "Refunds"],
+              ].map(([path, title]) => ({
+                path,
+                kind: "answers",
+                title: [{ text: title }],
+                snippet: [],
+              }))
+            : [],
       },
     });
   });
@@ -325,6 +337,31 @@ test("⌘K links the selection to a page found by name, and refuses javascript:"
   await expect(field.getByRole("link", { name: "plans" })).toBeVisible();
   await expect.poll(savedBody(state)).toBe("See our [plans](/pricing) first.");
   expect(JSON.stringify(state.saves)).not.toContain("javascript");
+});
+
+test("the link box lists the best match first, names topics and never offers the answer itself", async ({
+  page,
+}) => {
+  const { field } = await openAnswer(
+    page,
+    "## Pricing\n\nSee our plans first.",
+  );
+  await field.getByText("plans").dblclick();
+  await page.keyboard.press("ControlOrMeta+k");
+  const input = page.getByTestId("rich-text-link-input");
+  const places = page.getByRole("listbox", { name: "Places to link to" });
+  await input.fill("pric");
+  // The page and the heading match as well; the page comes first.
+  await expect(places.getByRole("option")).toHaveText([
+    /^Pricing\/pricingPage/,
+    /^PricingOn this page · #pricingHeading/,
+    /^How is pricing set\?.*Answer/,
+  ]);
+  await input.fill("refund");
+  await expect(places.getByRole("option")).toHaveText([
+    /^Refunds\/topics\/refundsTopic/,
+  ]);
+  await page.keyboard.press("Escape");
 });
 
 test("an image from the library stores its address and alt text", async ({

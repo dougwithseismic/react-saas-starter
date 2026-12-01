@@ -553,6 +553,7 @@ function TranslationEditor({
                         <MarkdownEditor
                           id="translation-body"
                           kind="answer-body"
+                          self={answerPath(answer.slug)}
                           label={`${fieldLabels.body} in ${known?.name ?? language}`}
                           lang={known?.tag ?? language}
                           value={draft.body}

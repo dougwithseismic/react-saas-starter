@@ -486,6 +486,7 @@ function CategoryDialog({
                 id={ids.description}
                 kind="category-description"
                 label="Description"
+                self={category ? categoryPath(category.slug) : undefined}
                 value={draft.description}
                 limit={storeLimits.description}
                 readOnly={readOnly}

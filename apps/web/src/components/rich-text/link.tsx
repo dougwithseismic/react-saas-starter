@@ -1,6 +1,6 @@
 /*
  * The link box (⌘K): one field that searches the site and this text's own
- * headings, or takes an address as typed. Addresses are checked before they
+ * headings, best match first, or takes an address as typed. Addresses are checked before they
  * are saved: site paths, #anchors, https:, mailto: and tel: only. An
  * existing link shows where it goes, with edit, open and remove, and a
  * warning when its page isn't published.
@@ -38,6 +38,7 @@ import {
   useState,
 } from "react";
 import type { LinkSuggestion, RichTextProviders } from "./index";
+import { matchQuality, rankLinks } from "./rank";
 
 export type LinkState = { mode: "view" | "edit"; key: number } | null;
 
@@ -226,7 +227,7 @@ function LinkView({
   );
 }
 
-type Option = LinkSuggestion & { id: string; group: string };
+type Option = LinkSuggestion & { id: string };
 
 /** The search-or-address box. */
 function LinkSearch({
@@ -280,42 +281,37 @@ function LinkSearch({
     };
   }, [trimmed, address, search]);
 
+  // A typed address first; then the site's places and this text's headings,
+  // best match first (`rankLinks`).
   const options = useMemo(() => {
-    const out: Option[] = [];
-    if (address && !problem)
-      out.push({
-        id: "address",
-        group: "Address",
-        href: address,
-        title: address,
-        kind: "Link",
-      });
-    const words = trimmed.toLowerCase();
+    if (address)
+      return problem
+        ? []
+        : [{ id: "address", href: address, title: address, kind: "Link" }];
+    const words = trimmed.toLowerCase().replace(/^#/, "");
     const headings = answerOutline(markdown())
-      .filter(
-        (item) =>
-          !address &&
-          (!words || item.text.toLowerCase().includes(words.replace(/^#/, ""))),
-      )
+      .filter((item) => !words || matchQuality(item.text, words) < 4)
       .slice(0, 5)
       .map(
         (item): Option => ({
           id: `#${item.id}`,
-          group: "On this page",
           href: `#${item.id}`,
           title: item.text,
           kind: "Heading",
+          detail: `On this page · #${item.id}`,
         }),
       );
-    if (!address && words) out.push(...headings);
-    const seen = new Set(out.map((option) => option.href));
+    const seen = new Set<string>();
+    const places: Option[] = [];
     for (const result of found)
       if (!seen.has(result.href)) {
         seen.add(result.href);
-        out.push({ ...result, id: result.href, group: "On the site" });
+        places.push({ ...result, id: result.href });
       }
-    if (!words) out.push(...headings);
-    return out;
+    return rankLinks(trimmed, [
+      { tier: 0, items: places },
+      { tier: 1, items: headings },
+    ]);
   }, [address, problem, trimmed, found, markdown]);
 
   useEffect(() => {
@@ -361,7 +357,6 @@ function LinkSearch({
   };
 
   const message = refused ?? (address ? problem : null);
-  let group = "";
   return (
     <div className="grid">
       <div className="flex items-center gap-2 border-(--fr-menu-separator) border-b px-3">
@@ -406,54 +401,44 @@ function LinkSearch({
         aria-label="Places to link to"
         className="max-h-[min(300px,40vh)] overflow-y-auto overscroll-contain p-1.5 empty:hidden"
       >
-        {options.map((option, index) => {
-          const heading = option.group !== group ? option.group : null;
-          group = option.group;
-          return (
-            <div key={option.id}>
-              {heading && (
-                <div className="px-2.5 pt-2 pb-1 text-(--fr-text-muted) text-[11px]">
-                  {heading}
-                </div>
-              )}
-              <div
-                id={`${listId}-${index}`}
-                role="option"
-                tabIndex={-1}
-                aria-selected={index === active}
-                data-selected={index === active}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseMove={() => setActive(index)}
-                onClick={() => apply(option)}
-                onKeyDown={() => undefined}
+        {options.map((option, index) => (
+          <div
+            key={option.id}
+            id={`${listId}-${index}`}
+            role="option"
+            tabIndex={-1}
+            aria-selected={index === active}
+            data-selected={index === active}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseMove={() => setActive(index)}
+            onClick={() => apply(option)}
+            onKeyDown={() => undefined}
+            className="flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-[selected=true]:bg-accent pointer-coarse:min-h-11"
+          >
+            {option.kind === "Heading" ? (
+              <Hash className="size-3.5 shrink-0 text-(--fr-text-muted)" />
+            ) : (
+              <Link2 className="size-3.5 shrink-0 text-(--fr-text-muted)" />
+            )}
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate text-foreground">{option.title}</span>
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                {option.detail ?? option.href}
+              </span>
+            </span>
+            {/* The kind stays put, so the row doesn't shift as it's chosen. */}
+            <span className="flex shrink-0 items-center gap-1.5 text-(--fr-text-muted) text-[11px]">
+              {option.kind}
+              <CornerDownLeft
                 className={cn(
-                  "flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-[selected=true]:bg-accent pointer-coarse:min-h-11",
+                  "size-3",
+                  index === active ? "opacity-100" : "opacity-0",
                 )}
-              >
-                {option.kind === "Heading" ? (
-                  <Hash className="size-3.5 shrink-0 text-(--fr-text-muted)" />
-                ) : (
-                  <Link2 className="size-3.5 shrink-0 text-(--fr-text-muted)" />
-                )}
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate text-foreground">
-                    {option.title}
-                  </span>
-                  <span className="truncate text-(--fr-text-muted) text-[11px]">
-                    {option.detail ?? option.href}
-                  </span>
-                </span>
-                <span className="shrink-0 text-(--fr-text-muted) text-[11px]">
-                  {index === active ? (
-                    <CornerDownLeft className="size-3" aria-hidden />
-                  ) : (
-                    option.kind
-                  )}
-                </span>
-              </div>
-            </div>
-          );
-        })}
+                aria-hidden
+              />
+            </span>
+          </div>
+        ))}
       </div>
       {!options.length && !message && (
         <p className="px-3 py-2.5 text-(--fr-text-muted) text-[11px] leading-[1.5]">
