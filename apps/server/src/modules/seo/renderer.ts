@@ -35,6 +35,12 @@ export type RenderResult = {
    * bundle older than PRD 92 says nothing, which counts as live.
    */
   siteMode?: string;
+  /**
+   * What it drew depends on who's looking (PRD 94): the page locks
+   * something, or a coded page asked about a `<Locked>`. A signed-in
+   * visitor gets their own render.
+   */
+  locks?: boolean;
 };
 export type RenderFunction = (input: {
   url: string;
@@ -43,7 +49,18 @@ export type RenderFunction = (input: {
 }) => Promise<RenderResult>;
 
 type Template = { html: string; css: string[] };
-export type RenderedPage = { status: number; html: string };
+export type RenderedPage = {
+  status: number;
+  html: string;
+  /** What it drew depends on who's looking (PRD 94). */
+  locks?: boolean;
+};
+/**
+ * A request the render makes to the API. Only `cookie` carries who's
+ * asking: a cookie in `headers` is dropped. `clientIp` is the visitor's
+ * address, so the API's per-address limits count their render as theirs.
+ */
+export type ApiInit = RequestInit & { cookie?: string; clientIp?: string };
 
 type Options = {
   origin: string;
@@ -51,8 +68,12 @@ type Options = {
   templateUrl?: string;
   /** The render bundle's path, or a render function (tests). */
   entry?: string | RenderFunction;
-  /** Serves `/api/...` in-process for the render. */
-  fetchApi: (path: string) => Promise<Response>;
+  /**
+   * Serves `/api/...` in-process for the render, with the request's
+   * method, body and headers; with a visitor's cookie for a page rendered
+   * for them alone (PRD 94).
+   */
+  fetchApi: (path: string, init?: ApiInit) => Promise<Response>;
   logger?: Pick<Logger, "error" | "warn">;
   load?: typeof fetch;
   now?: () => number;
@@ -321,11 +342,24 @@ export function createRenderer(options: Options) {
      */
     async page(
       url: string,
-      { key = url, mode }: { key?: string; mode?: string } = {},
+      {
+        key = url,
+        mode,
+        cookie,
+        clientIp,
+      }: {
+        key?: string;
+        mode?: string;
+        // A members-only page for a signed-in visitor (PRD 94): rendered
+        // with their cookie, so it shows what they may see, and never kept.
+        cookie?: string;
+        // The visitor's address, for the API's per-address limits.
+        clientIp?: string;
+      } = {},
     ): Promise<RenderedPage | null> {
       const value = await readTemplate();
       if (!value) return null;
-      const hit = cache.get(key);
+      const hit = cookie ? undefined : cache.get(key);
       if (hit && now() - hit.at < pageTtl) return hit.page;
       const [render, site] = await Promise.all([renderer(), siteHtml()]);
       if (!render)
@@ -334,16 +368,18 @@ export function createRenderer(options: Options) {
         const result = await render({
           url,
           origin: options.origin,
-          fetch: (path) => options.fetchApi(path),
+          fetch: (path, init) =>
+            options.fetchApi(path, { ...init, cookie, clientIp }),
         });
-        const page = {
+        const page: RenderedPage = {
           status: result.status,
           html: composePage(value, result, site),
+          ...(result.locks ? { locks: true } : {}),
         };
         // Only plain addresses are kept: a search or a calculator's inputs
         // would push the site's pages out.
         const asDecided = !mode || (result.siteMode ?? "live") === mode;
-        if (!url.includes("?") && asDecided) {
+        if (!url.includes("?") && asDecided && !cookie) {
           if (cache.size >= maxPages)
             cache.delete(cache.keys().next().value as string);
           cache.set(key, { page, at: now() });

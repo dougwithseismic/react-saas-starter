@@ -7,13 +7,16 @@ import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import { type Environment, environmentSchema } from "./config/env.js";
+import { CLIENT_IP_HEADER } from "./lib/client-ip.js";
 import type { AppEnv } from "./lib/context.js";
 import { createLogger, type Logger } from "./lib/logger.js";
+import { requestSession } from "./lib/request-session.js";
 import {
   impersonationGuard,
   requirePasskeyStepUp,
 } from "./middleware/admin-security.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import { fixedWindow } from "./middleware/rate-limit.js";
 import { readOnlyAccounts } from "./middleware/read-only.js";
 import { requestLog } from "./middleware/request-log.js";
 import {
@@ -278,11 +281,28 @@ export function createApp(
         consent: saved.consent,
       })),
     // Signed out on purpose: a rendered page never holds anyone's data.
-    fetchApi: (path) =>
-      Promise.resolve(
-        app.request(path, { headers: { Accept: "application/json" } }),
-      ),
+    // A members-only page for a signed-in visitor (PRD 94) is rendered
+    // with their cookie, and never kept. The render's own method, body and
+    // headers go through (a coded page's lock check is a POST), never a
+    // cookie of its own; the visitor's address goes with it, so the API's
+    // per-address limits count their render as theirs.
+    fetchApi: (path, { cookie, clientIp, ...init } = {}) => {
+      const headers = new Headers(init.headers);
+      headers.delete("cookie");
+      headers.delete(CLIENT_IP_HEADER);
+      headers.set("Accept", "application/json");
+      if (cookie) headers.set("cookie", cookie);
+      if (clientIp) headers.set(CLIENT_IP_HEADER, clientIp);
+      return Promise.resolve(
+        app.request(path, { method: init.method, body: init.body, headers }),
+      );
+    },
   });
+  // A personal render (PRD 94) runs the page's API calls with the visitor's
+  // cookie and is never kept, so each signed-in visitor gets a few a
+  // minute; past that they're sent the shared, locked render, and the
+  // browser asks for their own after it loads.
+  const personalRenders = fixedWindow({ limit: 30, windowMs: 60_000 });
   const pages = createPages(db, { languages: () => siteSettings.current() });
   const published = publishedPages(pages);
   const answers = createAnswers(db, {
@@ -312,6 +332,7 @@ export function createApp(
     siteFiles.clear();
     siteSearch.clear();
     pages.forgetFolderPasswords();
+    pages.folderAccess.forget();
     // A page renamed or kept open changes what stays open.
     siteStatus.forget();
   };
@@ -330,6 +351,8 @@ export function createApp(
     commentPaths.test(c.req.path) ? next() : clearRendered(c, next),
   );
   app.use("/api/mcp", clearRendered);
+  // An agent locking a page (PRD 94) changes what visitors see at once.
+  app.use("/api/agent/tools/set_page_access", clearRendered);
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);
@@ -497,6 +520,20 @@ export function createApp(
           at && (await published()).find((page) => page.slug === at.slug);
         const gate = listed?.asksForPassword && (await pages.gate(listed.slug));
         return gate ? access.allows(c, gate) : false;
+      },
+      // A members-only page (PRD 94) for a signed-in visitor: rendered with
+      // what they may see, for them alone. `coded` is a coded page whose
+      // shared render asked about a `<Locked>`.
+      personal: async (path, c, { coded = false } = {}) => {
+        if (!c.req.header("cookie")) return false;
+        if (!coded) {
+          const at = await pages.address(path);
+          const listed =
+            at && (await published()).find((page) => page.slug === at.slug);
+          if (!listed?.locked) return false;
+        }
+        const session = await requestSession(c, auth);
+        return session !== null && personalRenders.take(session.user.id).ok;
       },
     }),
   );

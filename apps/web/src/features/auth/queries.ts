@@ -61,3 +61,17 @@ export function safeRedirect(target: string | null | undefined) {
     ? target
     : "/dashboard";
 }
+
+/**
+ * Where a new account goes after a social, magic-link or SSO sign-up:
+ * onboarding, with the `redirect` it came with when that's safe, so a
+ * paywall's sign-up still comes back to its page (and its checkout).
+ */
+export function newUserCallback(
+  origin: string,
+  redirect: string | null | undefined,
+) {
+  return redirect && safeRedirect(redirect) === redirect
+    ? `${origin}/onboarding?redirect=${encodeURIComponent(redirect)}`
+    : `${origin}/onboarding`;
+}

@@ -211,6 +211,16 @@ test("viewers see the admin panel but can't change anything", {
       assert.notEqual(answer?.code, "READ_ONLY", path);
     }
 
+    // A coded page's lock check only reads (PRD 94): a viewer asks it like
+    // any visitor, and gets their own answer.
+    const lock = await status(
+      await call("POST", "/api/site/lock-check", viewer.cookie, {
+        rule: { signedIn: true },
+      }),
+      200,
+    );
+    assert.equal(lock.open, true);
+
     // Agent tools list the admin read tools, and no tool that writes.
     const { tools } = await status(
       await call("GET", "/api/agent/tools", viewer.cookie),

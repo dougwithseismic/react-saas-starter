@@ -2,7 +2,7 @@ import { z } from "zod";
 import { eventGoalShape, type GoalStep } from "./analytics.js";
 import { countryCodes, countryName } from "./countries.js";
 import { experimentTemplateInputSchema } from "./experiment-templates.js";
-import { pageContentSchema } from "./pages.js";
+import { pageContentSchema, sitePaywallSchema } from "./pages.js";
 
 // A/B and multi-armed tests on site pages (PRD 22).
 
@@ -526,6 +526,8 @@ export const experimentAssignmentSchema = z.object({
   key: variantKeySchema,
   // A page variant's tree; null for the control and for block experiments.
   content: pageContentSchema.nullable(),
+  // The paywalls its sealed locks show (PRD 94), left out when none.
+  paywalls: z.array(sitePaywallSchema).optional(),
   // Click and visit goals the browser reports; null for server-side goals
   // and for previews.
   goal: experimentGoalSchema.nullable(),

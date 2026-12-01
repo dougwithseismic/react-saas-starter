@@ -1,12 +1,14 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type MediaManifest,
+  type PagePreview,
   pagePreviewLinkCreatedSchema,
   pagePreviewLinkCreateSchema,
   pagePreviewLinkListSchema,
   pagePreviewSchema,
   type SitePage,
 } from "@repo/contracts";
+import type { Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -47,9 +49,13 @@ export function previewRoutes(
   links: PreviewLinks,
   {
     media,
+    seal,
   }: {
     // The library assets the draft shows (PRD 75), for srcset and alt text.
     media?: (site: SitePage) => Promise<MediaManifest>;
+    // Members-only content (PRD 94): the draft as a visitor without access
+    // sees it, unless an admin picks a Viewing as.
+    seal?: (c: Context<AppEnv>, preview: PagePreview) => Promise<PagePreview>;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -87,7 +93,8 @@ export function previewRoutes(
         },
       }),
       async (c) => {
-        const preview = await links.open(c.req.valid("param").token);
+        const opened = await links.open(c.req.valid("param").token);
+        const preview = seal ? await seal(c, opened) : opened;
         const assets = media
           ? await media({
               page: preview.page,

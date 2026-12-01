@@ -141,6 +141,11 @@ test("the layout refuses what a form can't hold", () => {
     nodes.test = node("SplitTest", {}, "step-s1");
     nodes["step-s1"]?.nodes.push("test");
   }, /can't hold a SplitTest block/);
+  // Nor a Locked block (PRD 94): a form goes to every visitor as it is.
+  refuse((nodes) => {
+    nodes.lock = node("Locked", { rule: { paid: true } }, "step-s1");
+    nodes["step-s1"]?.nodes.push("lock");
+  }, /can't hold a Locked block/);
   // Nor a site section: several hold a form of their own.
   for (const name of [
     "EmailSignup",

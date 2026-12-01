@@ -8,6 +8,7 @@ import {
   type PaidPlanId,
   paidPlanIdSchema,
   paidPlanIds,
+  paywallReturnParam,
   plans,
   resolvePlan,
   seatCheckoutMessage,
@@ -21,7 +22,11 @@ import type { Logger } from "../../lib/logger.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { missingBillingSettings, planPrices } from "./config.js";
 import type { BillingHooks } from "./hooks.js";
-import { organizationSubscriptions, type SubscriptionRow } from "./queries.js";
+import {
+  hadSubscription,
+  organizationSubscriptions,
+  type SubscriptionRow,
+} from "./queries.js";
 import { createSeats } from "./seats.js";
 import {
   type BillingGateway,
@@ -83,6 +88,10 @@ export function createBilling(
   // organisation first when it isn't.
   const billingUrl = (organizationId: string) =>
     `${env.APP_ORIGIN}/organisation/billing?organisationId=${encodeURIComponent(organizationId)}`;
+
+  // A site page, back from a paywall's checkout (PRD 94).
+  const backTo = (path: string, outcome: string) =>
+    `${env.APP_ORIGIN}${path}${path.includes("?") ? "&" : "?"}${paywallReturnParam}=${outcome}`;
 
   const switchedOff = () =>
     new HTTPException(503, {
@@ -261,6 +270,10 @@ export function createBilling(
       plan: PaidPlanId,
       // The visitor's site language (PRD 54), for Checkout's own language.
       language?: string,
+      // A paywall's checkout (PRD 94): the page to come back to, with
+      // ?paywall=done or ?paywall=cancelled, and what it carries for the
+      // webhook's attribution.
+      from?: { path: string; metadata: Record<string, string> },
     ) {
       const stripeGateway = live();
       const member = await manager(organizationId, user.id);
@@ -269,10 +282,7 @@ export function createBilling(
         throw new HTTPException(400, {
           message: "That plan is not available",
         });
-      const { rows, open } = await organizationSubscriptions(
-        db,
-        organizationId,
-      );
+      const { open } = await organizationSubscriptions(db, organizationId);
       if (open)
         throw new HTTPException(409, {
           message:
@@ -287,6 +297,11 @@ export function createBilling(
         throw new HTTPException(409, {
           message: seatCheckoutMessage(plan, quantity),
         });
+      // A trial once: not for an organisation that has had a subscription,
+      // nor for a buyer whose other workspace has.
+      const trialDays = (await hadSubscription(db, organizationId, user.id))
+        ? 0
+        : plans[plan].trialDays;
       let customer = await customerId(organizationId);
       refuseSample(customer);
       if (!customer) {
@@ -311,10 +326,15 @@ export function createBilling(
           userId: user.id,
           plan,
           quantity,
-          trialDays: rows.length === 0 ? plans[plan].trialDays : 0,
-          successUrl: `${billingUrl(organizationId)}&checkout=success`,
-          cancelUrl: `${billingUrl(organizationId)}&checkout=cancelled`,
+          trialDays,
+          successUrl: from
+            ? backTo(from.path, "done")
+            : `${billingUrl(organizationId)}&checkout=success`,
+          cancelUrl: from
+            ? backTo(from.path, "cancelled")
+            : `${billingUrl(organizationId)}&checkout=cancelled`,
           locale: stripeLocale(language),
+          ...(from ? { metadata: from.metadata } : {}),
         }),
       );
       analytics.capture("billing.checkout_started", user.id, {

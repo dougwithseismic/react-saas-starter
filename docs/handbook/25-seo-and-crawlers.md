@@ -213,7 +213,8 @@ as in the browser. During a render:
   a style map) in `AsyncLocalStorage`. The exported `queryClient` resolves to the request's own
   client, so no data crosses requests.
 - `api()` sends `/api/...` through the in-process fetch (`app.request`) with no cookies, so a
-  rendered page never holds anyone's data.
+  rendered page never holds anyone's data. The one exception is a members-only page for a
+  signed-in visitor (below): that render carries their cookie and is never kept.
 - `useStyleClass` records each primitive's `lp-<hash>` rules, which the page inlines in the head.
 - Experiments aren't assigned. The page renders the control and marks `#root` with
   `data-ssr-hold`, and an inline style hides `main` until the browser has drawn the visitor's arm.
@@ -229,6 +230,38 @@ as in the browser. During a render:
 
 `render` returns the status (404 when the route or the site page is missing), the HTML, the head,
 the styles and the dehydrated query cache.
+
+**Members-only pages (PRD 94, part A).** What a visitor doesn't pass is cut out on the server
+(`sealTrees` in `modules/paywalls/site.ts`) before any answer carries the page: `/api/pages`
+(the page, its header and footer, a test's variant, an audience's content and its
+translations), preview links, site search, `llms-full.txt` and the HTML render. A sealed Locked
+block arrives with no children and the paywall it shows; a locked page keeps its first `visible`
+sections. So crawlers and assistants read the open part and the paywall, never the members'
+words:
+
+- The HTML for anyone signed out is the locked page everyone shares, rendered without cookies
+  and cached like any page (`public, max-age=0, must-revalidate`). A signed-in visitor on a page
+  with a lock (`personal` in `app.ts`, given to the catch-all) gets a render made with their
+  cookie, showing what they may see, `private, no-store`, never put in the render cache
+  (`renderer.page(url, { cookie })` skips it). The render says whether the page has a lock
+  (`locks`: a site page with one, or a coded page whose loader asked `lock-check`), so a coded
+  `<Locked>` gets the same treatment, and every answer for such a page carries
+  `Vary: Cookie`. Personal renders are limited to 30 a minute for each visitor
+  (`personalRenders`); past that they get the shared locked render, and the browser fetches
+  their own copy once it sees that.
+- `/api/pages` for a page with a lock answers `private, no-store` when signed in and
+  `public, max-age=0, must-revalidate` when signed out, with `Vary: Cookie`, so a locked copy
+  isn't kept past a sign-in; other pages keep `public, max-age=60`.
+- Such a page's JSON-LD adds a `WebPage` with `isAccessibleForFree: false` and a `hasPart`
+  `WebPageElement` whose `cssSelector` is `.site-locked` (`lockedPartClass`), the place every
+  sealed lock draws its paywall: Google's markup for paywalled content, so showing crawlers less
+  than members isn't read as cloaking.
+- Locked pages stay in the sitemap and `llms.txt` with their title and description; search and
+  `llms-full.txt` only have the open part's words. Access changes are immediate, so an admin
+  change clears the rendered pages, search and the published list as a publish does: this
+  server's own caches only (`clearSite` in `app.ts`). Another instance catches up when its
+  caches expire (60 seconds for a render, 10 for folder access), and a CDN on its next
+  revalidation.
 
 **The server** (`apps/server/src/modules/seo`):
 
@@ -587,7 +620,11 @@ Edit `welcomedBots` in `packages/contracts/src/seo.ts` (the comment line) or `ro
 ## Rules
 
 - Never forward cookies or a session into a render. Public pages are the same for everyone and
-  are cached.
+  are cached. The only exception is the members-only render for a signed-in visitor, which is
+  `private, no-store` and never cached; keep it that way.
+- Locked content is cut out with `sealTrees` before anything reads it. A new answer, feed or
+  file that carries page content seals it as everyone (`everyoneViewer`) unless it's for one
+  signed-in visitor and `private, no-store`.
 - Code that runs during a render must not touch `window`, `document` or `localStorage` at import
   or during render. Guard browser-only work with `isBrowser` from `lib/ssr.ts` or put it in an
   effect.
@@ -653,6 +690,14 @@ Coming soon and maintenance mode (the integration test needs `TEST_DATABASE_URL`
 
 ```bash
 pnpm --filter @repo/server exec tsx --test tests/unit/site-status.test.ts tests/integration/site-status.test.ts
+```
+
+Members-only pages: the server's sealing, caching, search and llms files, and the HTML for
+signed-out and signed-in visitors (the integration test needs `TEST_DATABASE_URL`):
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/paywalls.test.ts tests/integration/paywalls.test.ts
+cd apps/web && npx vitest run tests/ssr-paywalls.test.tsx && npx playwright test tests/e2e/hydration.spec.ts
 ```
 
 In production, without JavaScript:

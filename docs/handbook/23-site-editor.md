@@ -446,6 +446,136 @@ is a snapshot: later edits to the page don't change it.
   (`page.template_updated`, `page.template_deleted`). There are no agent tools for templates or
   folder passwords: agents have no page create, move or password tools to match.
 
+**Members-only content (PRD 94, part A).** A page, a folder or a section can be for members only;
+everyone else meets a paywall that sells the plans that open it. The server cuts out what a
+visitor doesn't pass before anything leaves it, so locked content never reaches their browser,
+search, assistants or the share card.
+
+- The rule (`accessRuleSchema` in `packages/contracts/src/paywalls.ts`) is one of
+  `{ signedIn: true }` (free with an account), `{ paid: true }` (any paid plan), `{ plans }` or
+  `{ feature }` (the plans whose entitlements include it, now or later). `passes(rule, viewer)`
+  decides. Admins (`role` admin, `viewers.of` in `modules/paywalls/access.ts`) pass every lock
+  on the live site. A read-only `viewer` (a demo login) is treated like anyone else there: it gets
+  what its plans open. **A viewer can still read every page's draft in the admin, locked parts
+  included**, so a viewer login is not for anyone who shouldn't read members' content. Anyone
+  else passes on the plans of every organisation they belong to (`plansOf` in `modules/paywalls/access.ts`: each
+  organisation's subscription when it's active, trialing or past due, else Free). Subscription
+  state is only read: the Stripe webhook stays its only writer. A rule this build can't read
+  locks to paid members.
+- A page's own setting is its `access` column (`pageAccessSchema`): `rule` (null is Everyone,
+  which keeps a page open inside a locked folder), `paywall` (an id, null for the site's
+  default) and `visible` (how many of the page's first top-level sections show above the
+  paywall, 0 to 20, default 1). A page with no setting (`access` null) follows the deepest folder
+  over it that sets one: a row in `page_folder_access`, which covers pages added later too. Folder
+  access is kept, moved, renamed and dropped like folder passwords (`createFolderAccess`,
+  `renameFolderAccess`, `dropEmptyFolderAccess`; `lockOf` and `effectiveAccess` pick the one that
+  applies). A folder's own page (`/guides` for `/guides/`) counts as in it, so the folder's
+  access stays while that page does. Duplicating a page copies its access; a copy of a page that
+  followed its folder, landing outside it, takes the folder's setting as its own. The header,
+  footer, overlays and the not-found page can't be locked (400).
+- Access takes effect at once, not on publish, like a password. Page settings has "Access"
+  (`PageAccess` in `features/paywalls/access.tsx`), a folder's menu in Admin → Pages has "Make it
+  members-only", and both open `AccessDialog`: Everyone (or "Same as /folder/"), Signed in, Any
+  paid plan, These plans or This feature, the paywall, and "Shown above it". The routes are
+  `PUT /api/admin/pages/{pageId}/access` and `PUT /api/admin/page-folders/access`, both
+  `requireAdmin` and audited as `page.access_changed` with the setting before and after (the
+  folder's with its `scope`). Admin → Pages badges a locked page or folder "Members".
+- The Locked block (`Locked` in `features/site/paywall/locked.tsx`, settings in
+  `features/editor/locked-block.tsx`) is a plain Craft canvas node with `rule`, `paywall` (null
+  for the default) and `otherwise` (`paywall` or `hide`). It's in the Insert tab's Members group
+  on pages, and it copies, pastes and undoes like any block. On the canvas it's badged with its
+  rule, and in Layers with a lock (an eye struck through when it hides), whose label is the rule
+  (`badges` on the component, the `LayerNamer` hook in `features/editor/icons.ts`). An overlay
+  (a paywall included), its translations and a form's screens refuse it (400, and the Insert tab
+  doesn't offer it there); one that got in another way is sealed as everyone sees it. For a
+  visitor who passes, it's a plain wrapper.
+- Sealing (`lockContent` in `contracts/paywalls.ts`, `sealTrees` and `paywallsFor` in
+  `modules/paywalls/site.ts`). `pages.site` asks who's looking (`viewers.of`) only when the page,
+  its header or footer has a lock. Sealing keeps only the nodes reachable from `ROOT`, so a
+  stray node left in the content can't carry locked text out. A Locked block the visitor doesn't pass loses its children and
+  gets `sealed: true`; one set to hide is removed. A page lock keeps the first `visible` ROOT
+  sections and appends a sealed Locked node with the id `locked-page` (`lockedPageNode`) and
+  `page: true`. Each sealed node's `paywall` is pointed at the published paywall it shows (its
+  own, else `site_settings.default_paywall`, else the first published one), and the answer
+  carries those paywalls as `paywalls`, plus `paywalled: true` whenever anything on the page is
+  locked. The same sealing runs on every other answer that carries the page's content: a split
+  test's variant (`sealVariant`), an audience's content (personalisation), a preview link
+  (`sealPreview`, the locked state unless an admin adds `viewing=`), translations, site search,
+  the sitemap readers and the llms files (all as everyone: `publishedPages` seals as
+  `everyoneViewer` and marks `locked`, for the header, footer and translations too). A
+  variant's or audience's answer carries the paywalls its own sealed locks show, and the page
+  merges them with its own.
+- Caching: `GET /api/pages` for a page with a lock is `private, no-store` to anyone signed in and
+  `public, max-age=0, must-revalidate` signed out (the locked copy everyone signed out shares),
+  and varies by `Cookie`. The HTML route renders a locked page for a signed-in visitor with their
+  cookie (`personal` in `app.ts`, the renderer's `cookie`), never kept and `private, no-store`;
+  signed out, the shared locked render is kept as usual, and every answer for a locked page varies
+  by `Cookie`. The render reports `locks` (a site page with a lock, or any page whose loader asked
+  `lock-check`), so a coded page with a `<Locked>` is rendered for the visitor too; the
+  renderer's fetch passes the method, body and content type for that. A signed-in visitor gets 30
+  personal renders a minute (`personalRenders`); past that they're served the shared locked
+  render, and the browser, seeing it was rendered signed out, fetches their own copy once. An
+  access change clears only this server's caches (`clearSite` in `app.ts`: the 60-second render
+  cache, the 10-second folder access, the published list and site search); another instance
+  catches up when those expire, and a CDN's copy of the HTML on its next revalidation, as after a
+  publish. The head says
+  `isAccessibleForFree: false` with a `hasPart` for `.site-locked` (`headFor`, `paywalled`), as
+  Google asks of paywalled pages.
+- On the site, `page.tsx` hands the page's paywalls to sealed nodes (`PagePaywallsContext`), and a
+  sealed node draws its paywall (`PaywallView` in `features/site/paywall/view.tsx`), or
+  `FallbackPaywall` when none is published. The paywall's own blocks (`PaywallPlans`,
+  `PaywallSignIn`, `PaywallWhy` in `paywall/blocks.tsx`) read the lock from `LockContext`;
+  `{page title}` and `{plan}` in its words are filled in (`withPaywallWords`). "In place" is a
+  region in the page's flow with the text above fading into it; "Over the page" is an
+  `aria-modal` dialog that holds focus and locks scroll (a bottom sheet on phones), over the
+  visible sections faded behind it, with "Back to {site name}" as its way out (none on the home
+  page). A page draws one dialog: the page's own lock's, else the first lock whose paywall shows
+  over the page, header first (`dialog` in `PagePaywallsContext`). Every other lock shows only
+  its place, "Members only." and why. Both draw in the server's HTML, so plan links work before
+  the code loads. `paywall_shown` is sent once per paywall per page view, when it comes into view
+  (`firstShowing` in `paywall/shown.ts`).
+- Subscribing. Signed out (or while the session is still loading), a plan's button is a link to
+  `/sign-up?redirect=<page>?paywall-plan=<plan>`; sign-up (email, social, magic link and SSO,
+  through `newUserCallbackURL`) and onboarding keep the redirect, onboarding is only "Name your
+  workspace" on the way to a paywall's checkout (its last button says "Back to where you were"),
+  and back on the page `PaywallReturn` (`paywall/return.tsx`) starts that plan's checkout.
+  Signed in, the button calls `POST /api/site/paywall-checkout` (`paywalls.checkout`). The payer
+  (`payer` in `modules/paywalls/service.ts`, also `GET /api/site/paywall-payer`) is an
+  organisation the visitor owns or administers without an open subscription, their active one
+  first. With none, it answers 409 `NO_WORKSPACE` (the Plans block sends them to name one) or
+  `ALREADY_SUBSCRIBED` (it points at that workspace's billing). With several workspaces the
+  block says "Billed to {name}". A trial is once per buyer (see [Billing](billing)). Checkout
+  comes back to `<page>?paywall=done` (or `cancelled`, which tidies the address and stays put).
+  Back from Stripe, the page says "Subscription started. Opening the page…" and asks
+  `GET /api/site/page-access?path=` every 1.2 seconds, stopping if the reader leaves. That
+  answers `open` (nothing at the address is locked for them, the page in its language, header
+  and footer included) and `closed`, the locks still shut, sealed or hidden. The page opens when
+  none of the locks it holds is still closed; a variant's or audience's lock isn't in `closed`
+  (the check can't know which one they saw), so for those the page asks `POST
+  /api/site/lock-check` with the lock's rule. Then it refetches itself and says "You're in"
+  (after 20 seconds it says access can take a minute, with Refresh; neither mentions payment,
+  since a trial takes none). When they choose a plan or Sign in, `rememberPlace` keeps their
+  scroll position and where that paywall starts in session storage (`paywall-place`, for an
+  hour). Once the page opens they land at the start of what was locked, 120px of the text above
+  in view, if they'd scrolled into the paywall (the members' part is usually shorter than the
+  paywall, so the old offset can be past the end), else where they were; back from a cancelled
+  checkout, exactly where they were. A signed-in visitor holding a locked copy (signed in in
+  another tab) asks once and opens it.
+- Viewing as (`features/editor/viewing-as.tsx`) is in the canvas toolbar when the page has a
+  lock: Has access, Everyone, Signed in (Free), Pro or Team. Locked blocks show their blocks or
+  their paywall's draft, and a locked page shows its first sections with the paywall under them.
+  It's kept for the editor session and changes nothing. On the live site an admin adds
+  `?viewing=everyone|signedIn|pro|team` (or `view=visitor`); anyone else's is ignored.
+- A coded page (`site-code`) uses `<Locked rule={…}>` from `features/site/paywall/code.tsx`,
+  with `loadLock` in its route's loader (`POST /api/site/lock-check`). Its children ship in the
+  route's bundle, so it's for upsells, not secrets (the public docs say so). The paywall's
+  `{page title}` defaults to the route's title. Several `<Locked>`s share one over-the-page
+  dialog, claimed after hydration (`paywall/claims.ts`), so the server's HTML draws each in place
+  and the two agree.
+- Paywalls themselves are overlays of the kind `paywall` (see Overlays below and
+  [Admin panel](admin-panel)): four starters in the gallery, Design only in the Overlay tab, and
+  no triggers, audience, frequency, link or pause.
+
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
 `title` (the page's `h1`), `lead`, `markdown` and two switches, `contents` and `readingTime` (both
@@ -1813,6 +1943,7 @@ The site patch adds both pages to a site installed before PRD 93 (template point
 - `apps/web/src/features/admin/page-translations.tsx` (the inspector's Languages section), `site-languages.tsx` (the Languages card), `features/editor/translate.tsx` (Translate with an agent), `features/editor/translation-save.ts` (`useTranslationSave`) and `features/editor/search.ts` (the editor's `?language=` and `?node=`).
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
 - Overlays (PRD 79, part C; PRD 88, part A): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayKinds`, `overlayPositions`, `overlayPhoneOptions`, `overlayBehaviour`, `overlayHasBackdrop`, `overlayHasOutside`, `overlaySections`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, `overlayTitleFor`, `overlayChecksSchema`, `overlayPublishProblems`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterList`, `overlayStarterContent`, `overlayStarterForm`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview, checks; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx`, `overlay-new.tsx` (the gallery), `publish-checks.tsx` (`usePublishChecks`, for pages too) and `phone-measure.tsx`; `features/editor/overlay-stage.tsx` (`OverlayStage`, `behindDefault`, `stageHeights`), `overlay-panel.tsx` (`OverlayTab`, `overlayPreviewPath`) and `form-place.tsx` (`FormPlace`, `newFormName`); `FrameStyleSections` in `layout-panel.tsx`; `features/forms/admin/fields-sheet.tsx` and `form-fields.tsx` (`useFormFields`); `forms.publishWithin` and the publish route's `{ forms }` in `modules/pages/routes.ts`; `features/site/kit/form-screen.ts` (`showFormScreen`, `useShownFormScreen`); `features/site/overlays/` (`shell.tsx` with `OverlayShell` and `replayOverlayEntrance`, `runtime.tsx`, `room.tsx` (`BannerRoom`), `seen.ts`, `preview-bar.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
+- Members-only content (PRD 94, part A): `packages/contracts/src/paywalls.ts` (`accessRuleSchema`, `accessRuleKinds`, `passes`, `plansFor`, `ruleSentence`, `whyLockedText`, `viewingAsValues`, `viewerFor`, `pageAccessSchema`, `effectiveAccess`, `lockContent`, `lockedPageNode`, `paywallWords`, the checkout, check, results and list DTOs) and the paywall starters in `overlay-starters.ts`; `sitePaywallSchema`, `paywalled` and `paywalls` in `pages.ts`; `pages.access`, `page_folder_access` and `site_settings.default_paywall` in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/paywalls/` (`access.ts`: `createFolderAccess`, `plansOf`, `createViewers`; `site.ts`: `lockOf`, `sealTrees`, `paywallsFor`; `service.ts`: `createPaywalls` with `seal`, `sealVariant`, `sealPreview`, `accessCheck`, `lockCheck`, `checkout`, `locked`, `setPageAccess`, `setFolderAccess`, `setDefault`; `results.ts`; `attribution.ts`; `routes.ts`); `apps/web/src/features/site/paywall/` (`locked.tsx`, `view.tsx`, `blocks.tsx`, `context.ts`, `actions.ts`, `return.tsx`, `code.tsx`, `paywall.css`); `apps/web/src/features/editor/locked-block.tsx`, `viewing-as.tsx` and `paywall-panel.tsx`; `apps/web/src/features/paywalls/` (`access.tsx`, `queries.ts`, `results.tsx`).
 - Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
 - The store's pages (PRD 93): `storePageSlugs`, `isStorePageSlug`, `storePageAddress` and `SiteStore` in `packages/contracts/src/store.ts`; `site-template/pages/store.ts`; the `store` hook in `modules/pages/routes.ts` and the delete guard in `pages/service.ts`; `apps/web/src/features/store/blocks/` and `pick-field.tsx`; `store` in `features/site/kit/editable.tsx`, `page.tsx` and `live-editor.tsx`; the `store` field and `when` in `kit/fields.tsx`; the Store group in `features/editor/blocks.tsx`; the badge in `features/admin/pages.tsx`.
 
@@ -1990,6 +2121,30 @@ handbook 32).
    If the page moves between the card's last check and a click, the server refuses with 409, the
    card reloads the edit and the canvas stays as it was.
 
+### Lock a page, a folder or a section to members
+
+1. A page: open it in the editor with nothing selected, then Page settings → Access → "Make it
+   members-only". A folder: its menu in Admin → Pages → "Make it members-only". A section: Insert
+   → Members → Locked, then drag blocks into it and set "Who can see it" in its settings.
+2. Choose who gets in, the paywall (or the site's default) and, for a page, how many sections show
+   above it. It's live at once.
+3. Publish a paywall first if there's none: Admin → Overlays → New overlay → Shows as: Paywall.
+   Without one, locks show a plain "Keep reading with a membership" card.
+4. Check both sides with Viewing as under the canvas, then on the live site with
+   `?viewing=everyone` while signed in as an admin.
+5. An agent does the same with `set_page_access` (off by default) and checks with
+   `list_locked_pages` (see [Agent tools](agent-tools)).
+
+### Add a rule kind
+
+1. Add its shape to `accessRuleSchema`, a label to `accessRuleKindLabels`, and a branch to
+   `passes`, `plansFor`, `ruleSentence`, `whyLockedText` and `rulePlanWords` in
+   `packages/contracts/src/paywalls.ts`.
+2. If it needs a fact about the visitor beyond their plans, add it to `AccessViewer` and fill it
+   in `createViewers` (`modules/paywalls/access.ts`), never in the browser.
+3. Offer it in `AccessDialog` (`features/paywalls/access.tsx`) and `LockedSettings`
+   (`features/editor/locked-block.tsx`), and add a case to `tests/unit/paywalls.test.ts`.
+
 ## Rules
 
 - Visitors only ever get `published`. Never serve `content` from a public route.
@@ -2036,12 +2191,23 @@ handbook 32).
 - Old saved content must keep rendering: change `upgradeContent` with any change to a
   primitive's props.
 - Don't take a first path segment the app routes. Add new app routes to `reservedPaths`.
-- Overlays never render on the server and never load on a page whose answer carries none.
+- Overlays never render on the server and never load on a page whose answer carries none (a
+  paywall is the exception: a sealed lock draws it in the page, server-rendered).
   Their frequency is kept only in the visitor's browser storage, never a cookie or a request;
   their events go through `analytics`. A modal or drawer keeps focus inside, closes on Escape
   when set to and gives focus back; a banner never locks scroll. An overlay's settings are
   checked by `overlaySettingsSchema` on every save and its targets on publish; a form's
   `overlay` is kept only when it names a published overlay.
+- Members-only content is decided on the server only. Every answer that carries a page's
+  content (the page, a variant, an audience's copy, a preview, a translation, search, the
+  sitemap readers and llms files) goes through `lockContent` with the visitor
+  `createViewers` builds; never send locked blocks and hide them in the browser. A signed-in
+  visitor's answer for a page with a lock is `private, no-store` and never kept; `viewing=` is
+  read only for admins. Subscription state is only read here (the webhook writes it), access
+  changes are audited as `page.access_changed`, and Locked blocks and paywalls stay plain Craft
+  nodes. Overlays and paywalls go to every visitor whole, so `pageContentSchema` refuses a
+  Locked block in any tree whose root has overlay settings; keep that check. A coded page's
+  `<Locked>` ships its children in the bundle: never put secrets in it.
 - The header and footer blocks (`sitePartBlockNames`) live only in `site-header` and
   `site-footer`. The Insert tab doesn't offer them, and public rendering drops any saved into a
   page body (`withoutSitePartBlocks`).
@@ -2079,6 +2245,10 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 pnpm --filter @repo/server exec tsx --test tests/unit/page-versions.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-versions.spec.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/page-preview-links.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/paywalls.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/paywalls.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-paywalls.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/paywalls.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/page-preview.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-preview-links.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-passwords.spec.ts

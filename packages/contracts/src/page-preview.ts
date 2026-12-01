@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { mediaManifestSchema } from "./media.js";
 import { isPartSlug } from "./overlays.js";
-import { publicPageSchema } from "./pages.js";
+import { publicPageSchema, sitePaywallSchema } from "./pages.js";
 
 export const previewLinkLimits = {
   /** How long a new link lasts, in days. */
@@ -102,6 +102,9 @@ export const pagePreviewSchema = z.object({
   footer: publicPageSchema.nullable(),
   expiresAt: z.string(),
   media: mediaManifestSchema.optional(),
+  // Members-only content (PRD 94), as a site page carries it.
+  paywalled: z.boolean().optional(),
+  paywalls: z.array(sitePaywallSchema).optional(),
 });
 export type PagePreview = z.infer<typeof pagePreviewSchema>;
 

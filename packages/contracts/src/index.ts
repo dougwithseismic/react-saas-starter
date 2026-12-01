@@ -85,6 +85,7 @@ export * from "./page-preview.js";
 export * from "./page-rules.js";
 export * from "./page-versions.js";
 export * from "./pages.js";
+export * from "./paywalls.js";
 export * from "./plan-facts.js";
 export * from "./redirects.js";
 export * from "./sample-data.js";

@@ -157,6 +157,12 @@ export const recipes: Recipe[] = [
     "overlays",
   ),
   stub(
+    "paywalls",
+    "Members-only content",
+    "A page locked to Pro from Page settings, its paywall made from a starter, then a visitor choosing a plan and the page opening after checkout.",
+    "members-only-content",
+  ),
+  stub(
     "media",
     "Media library",
     "Images and a video uploaded to Admin → Media, alt text written once, and the image placed on a page.",

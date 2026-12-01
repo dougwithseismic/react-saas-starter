@@ -11,8 +11,9 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 // signing in and out, choosing the active organisation (session state),
 // experiment assignment and goals (viewers count as admins there, so nothing
 // is recorded), analytics events (not stored for them either) and the
-// conversion query, which only reads, and agent tools, which refuse tools that
-// write themselves.
+// conversion query, which only reads, a coded page's lock check (PRD 94),
+// which only reads, and agent tools, which refuse tools that write
+// themselves.
 // Signing in covers every method: email, magic link and social (sign-in/*),
 // a provider's form-post callback, a passkey, and the second factor during
 // sign-in. Switching between signed-in accounts touches sessions only.
@@ -29,6 +30,7 @@ const allowed = [
   /^\/api\/auth\/admin\/stop-impersonating$/,
   /^\/api\/experiments\/(assign|convert)$/,
   /^\/api\/events$/,
+  /^\/api\/site\/lock-check$/,
   /^\/api\/admin\/analytics\/conversion$/,
   /^\/api\/mcp$/,
   /^\/api\/agent\/tools\/[^/]+$/,

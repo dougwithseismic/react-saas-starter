@@ -1,0 +1,255 @@
+/*
+ * Who gets in (PRD 94): the folders that set access, kept like the folders
+ * with a password (PRD 80, part H), and the facts about a visitor that a
+ * lock's rule is checked against. Subscription state is only read here:
+ * Stripe's webhook stays its only writer.
+ */
+import {
+  type AccessViewer,
+  everyoneViewer,
+  type FolderAccess,
+  foldersOver,
+  homeSlug,
+  opensAdmin,
+  type PlanId,
+  pagePath,
+  planOfSubscriptions,
+  readPageAccess,
+  slugInRenamedFolder,
+  viewerFor,
+  viewingAsSchema,
+} from "@repo/contracts";
+import {
+  and,
+  type Database,
+  eq,
+  inArray,
+  ne,
+  not,
+  type SQLWrapper,
+  schema,
+  sql,
+  type Transaction,
+} from "@repo/db";
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import type { AppEnv } from "../../lib/context.js";
+import { requestSession } from "../../lib/request-session.js";
+import type { Auth } from "../auth/auth.js";
+
+const { pageFolderAccess, pages } = schema;
+
+/** How long a server keeps the folders that set access before reading them again. */
+const folderAccessTtl = 10_000;
+
+/** Whether the column is the folder's own address or inside it. */
+function inFolderSql(
+  column: SQLWrapper,
+  folder: string | SQLWrapper,
+  { inside = false } = {},
+) {
+  const prefix =
+    typeof folder === "string" ? `${folder}/` : sql`${folder} || '/'`;
+  const under = sql`starts_with(${column}, ${prefix})`;
+  return inside ? under : sql`(${column} = ${folder} or ${under})`;
+}
+
+/**
+ * The folders that set access, read at most every ten seconds as folder
+ * passwords are: every locked page's render asks. This server's own changes
+ * forget them at once.
+ */
+export function createFolderAccess(db: Database) {
+  let cache: { at: number; read: Promise<FolderAccess> } | null = null;
+  function read({ fresh = false } = {}) {
+    if (!fresh && cache && Date.now() - cache.at < folderAccessTtl)
+      return cache.read;
+    const entry = {
+      at: Date.now(),
+      read: db
+        .select({
+          folder: pageFolderAccess.folder,
+          access: pageFolderAccess.access,
+        })
+        .from(pageFolderAccess)
+        .orderBy(pageFolderAccess.folder)
+        .then((rows): FolderAccess => {
+          const map = new Map();
+          for (const row of rows) {
+            const setting = readPageAccess(row.access);
+            if (setting) map.set(row.folder, setting);
+          }
+          return map;
+        }),
+    };
+    cache = entry;
+    entry.read.catch(() => {
+      if (cache === entry) cache = null;
+    });
+    return entry.read;
+  }
+  return {
+    read,
+    forget() {
+      cache = null;
+    },
+  };
+}
+export type FolderAccessStore = ReturnType<typeof createFolderAccess>;
+
+/**
+ * A folder's access goes when its last page leaves or is deleted, as its
+ * password does: a page made there later is open until someone locks the
+ * folder again. The folder's own page (`/guides` for `guides/`) follows
+ * its access, so the access stays while that page is there.
+ */
+export async function dropEmptyFolderAccess(
+  tx: Database | Transaction,
+  slugs: string[],
+) {
+  const left = new Set(slugs.flatMap((slug) => foldersOver(slug)));
+  if (left.size === 0) return;
+  await tx
+    .delete(pageFolderAccess)
+    .where(
+      and(
+        inArray(pageFolderAccess.folder, [...left]),
+        sql`not exists (select 1 from ${pages} where ${inFolderSql(pages.slug, pageFolderAccess.folder)})`,
+      ),
+    );
+}
+
+/**
+ * Carries a renamed folder's access, and its folders', to the new name.
+ * Refused when it would take another folder's place, or when a page of the
+ * folder didn't move with it and so would be left open.
+ */
+export async function renameFolderAccess(
+  tx: Transaction,
+  actorId: string,
+  { from, to }: { from: string; to: string },
+  now: Date,
+) {
+  const moving = await tx
+    .select()
+    .from(pageFolderAccess)
+    .where(inFolderSql(pageFolderAccess.folder, from))
+    .for("update");
+  if (moving.length === 0) return;
+  const [left] = await tx
+    .select({ slug: pages.slug })
+    .from(pages)
+    .where(
+      and(
+        inFolderSql(pages.slug, from),
+        not(inFolderSql(pages.slug, to)),
+        ne(pages.slug, homeSlug),
+      ),
+    )
+    .limit(1);
+  if (left)
+    throw new HTTPException(409, {
+      message: `${pagePath(left.slug)} was added to ${pagePath(from)}/ since the list loaded. Reload and rename the folder again.`,
+    });
+  const renamed = moving.map((row) => ({
+    ...row,
+    folder: slugInRenamedFolder(row.folder, from, to),
+    updatedBy: actorId,
+    updatedAt: now,
+  }));
+  const [clash] = await tx
+    .select({ folder: pageFolderAccess.folder })
+    .from(pageFolderAccess)
+    .where(
+      and(
+        inArray(
+          pageFolderAccess.folder,
+          renamed.map((row) => row.folder),
+        ),
+        not(inFolderSql(pageFolderAccess.folder, from)),
+      ),
+    )
+    .limit(1);
+  if (clash)
+    throw new HTTPException(409, {
+      message: `${pagePath(clash.folder)}/ sets its own access. Remove it, or ${pagePath(from)}/'s, before renaming.`,
+    });
+  await tx
+    .delete(pageFolderAccess)
+    .where(inFolderSql(pageFolderAccess.folder, from));
+  await tx.insert(pageFolderAccess).values(renamed);
+}
+
+/**
+ * The plans of every organisation a person belongs to: each one's live
+ * subscription's (active, trialing, or past due while Stripe retries),
+ * else Free. Someone in no organisation is on Free.
+ */
+export async function plansOf(db: Database, userId: string): Promise<PlanId[]> {
+  const rows = await db
+    .select({
+      organizationId: schema.member.organizationId,
+      plan: schema.subscriptions.plan,
+      status: schema.subscriptions.status,
+    })
+    .from(schema.member)
+    .leftJoin(
+      schema.subscriptions,
+      eq(schema.subscriptions.organizationId, schema.member.organizationId),
+    )
+    .where(eq(schema.member.userId, userId));
+  if (rows.length === 0) return ["free"];
+  const byOrganization = new Map<
+    string,
+    { plan: string | null; status: string }[]
+  >();
+  for (const row of rows) {
+    const list = byOrganization.get(row.organizationId) ?? [];
+    if (row.status) list.push({ plan: row.plan, status: row.status });
+    byOrganization.set(row.organizationId, list);
+  }
+  return [
+    ...new Set(
+      [...byOrganization.values()].map((list) => planOfSubscriptions(list)),
+    ),
+  ];
+}
+
+/**
+ * Who's asking, as a lock sees them. Admins pass every lock on the live
+ * site; one who adds `viewing=` (Everyone, Signed in, a plan) to a page
+ * request sees the page as that visitor would, and `view=visitor` sees it
+ * as everyone. A read-only viewer is a visitor on the live site, with
+ * their own organisations' plans: the shared demo login mustn't open
+ * every members-only page. A preview link shows the locked state to both,
+ * and both can pick a Viewing as there. Anyone else's `viewing` is
+ * ignored.
+ */
+export function createViewers(db: Database, auth: Auth) {
+  async function of(
+    c: Context<AppEnv>,
+    { preview = false }: { preview?: boolean } = {},
+  ): Promise<AccessViewer> {
+    const session = await requestSession(c, auth);
+    if (!session) return everyoneViewer;
+    const role = session.user.role;
+    if (role === "admin" || (preview && opensAdmin(role))) {
+      const viewing = viewingAsSchema.safeParse(c.req.query("viewing"));
+      if (viewing.success) return viewerFor(viewing.data);
+      // Looking at the site as visitors do (PRD 92) sees it locked too.
+      if (c.req.query("view") === "visitor") return everyoneViewer;
+      // A preview link shows the locked state unless they pick a view.
+      return preview
+        ? everyoneViewer
+        : { signedIn: true, plans: [], staff: true };
+    }
+    if (preview) return everyoneViewer;
+    return {
+      signedIn: true,
+      plans: await plansOf(db, session.user.id),
+      staff: false,
+    };
+  }
+  return { of };
+}
+export type Viewers = ReturnType<typeof createViewers>;

@@ -13,6 +13,7 @@ import {
   type PageContent,
   pageContentSchema,
 } from "./pages.js";
+import { lockedBlockName } from "./paywalls.js";
 import { sitePartBlockNames } from "./site.js";
 import { buildContent } from "./site-template/build.js";
 import {
@@ -108,11 +109,13 @@ export const formScreenLimits = {
   nodes: 400,
 } as const;
 
-// A form can't hold another form, the shared header or footer, or a test.
+// A form can't hold another form, the shared header or footer, a test, or
+// a Locked block (PRD 94): a form goes to every visitor as it is.
 const refused = new Set<string>([
   "Form",
   ...sitePartBlockNames,
   ...experimentBlockNames,
+  lockedBlockName,
 ]);
 
 /** One screen: a page tree, smaller, without forms, site parts or tests. */

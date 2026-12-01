@@ -58,9 +58,19 @@ search, social, email, direct or referral by `overlaySourceOf`), `overlay_closed
 link, once per showing; from part C also the showing's `trigger`, `device` and `source`). An
 overlay's results page (Admin → Overlays → Results, `modules/overlays/results.ts`) counts these
 from the start of the window's first UTC day, as the metrics below do, so its totals match Admin →
-Analytics for the same window; see [Site editor](site-editor). Server events: `account.*`, `session.*`,
+Analytics for the same window; see [Site editor](site-editor). For members-only content (PRD
+94, part A, by the paywall's page id) `paywall_shown` (`paywall`, `lock`: page, folder, block or
+code, `path`, `device`, `source`; once per page view, never from a preview or the editor) and
+`paywall_clicked` (`paywall`, `target`: plan or signIn, `plan`, `path`, `device`, `source`); both
+are goals filtered by `path`. Server events: `account.*`, `session.*`,
 `organization.*`, `billing.*`, `affiliate.*` (the table in Admin → Analytics lists each with
-its meaning).
+its meaning), and `paywall_converted` (`paywall`, `plan`, `path`, `device`, `source`,
+`currency`, `amount`: the subscription's monthly amount in the smallest unit), which Stripe's
+webhook sends once when a subscription a paywall's checkout started is created (see
+[Billing](billing)). A paywall's results page (Admin → Overlays, a paywall's Results,
+`modules/paywalls/results.ts`) counts the three the same way as an overlay's: from the start of
+the window's first UTC day, so its shows, clicks, subscriptions and new monthly revenue match
+Admin → Analytics for the same window.
 
 ### Storage
 

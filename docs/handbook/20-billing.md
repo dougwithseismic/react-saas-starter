@@ -10,7 +10,9 @@ order: 20
 Each organisation is on a plan. The starter ships an example Free, Pro and Team; Team is priced
 per seat, so its bill follows the team's size. Owners and admins pick a paid plan, pay in Stripe Checkout, and later change plan, update the card or
 cancel in Stripe's Customer Portal. Paid plans get a 14-day trial on an organisation's first
-subscription. Every member sees the plan, its limits and any failed payment; only owners and
+subscription, once per buyer: not for an organisation that has had one, nor for a buyer who owns
+or administers another organisation that has (`hadSubscription` in `billing/queries.ts`; a
+deleted organisation's history goes with it). Every member sees the plan, its limits and any failed payment; only owners and
 admins can change it or see invoices.
 
 Billing is optional. Without Stripe keys every organisation is on Free and the billing page
@@ -137,6 +139,25 @@ the checkout request as `language`; `stripeLocale` maps it to a Stripe locale (`
 it as the session's `locale`. With no language, or one Stripe doesn't know, the locale is `auto`
 and Stripe follows the browser. The Customer Portal isn't localised.
 
+**Checkout from a paywall** (PRD 94; see the site editor page). A members-only page's paywall
+calls `POST /api/site/paywall-checkout` `{ plan, paywall, path, device?, source?, language? }`
+(signed in, rate-limited; `paywall` is null for the plain fallback, credited as `default`).
+`modules/paywalls` picks the organisation the visitor owns or administers that has no open
+subscription, their active one first (`payer`, also `GET /api/site/paywall-payer`), else answers
+409 with `NO_WORKSPACE` or `ALREADY_SUBSCRIBED`, and calls the same `startCheckout` with a fourth
+argument, `from: { path, metadata }`. The session then returns to the page itself with
+`?paywall=done` or `?paywall=cancelled` instead of the billing page, and carries `paywall`,
+`paywallPath`, `paywallDevice` and `paywallSource` (`paywallMetadataKeys` in
+`packages/contracts/src/paywalls.ts`) next to the usual metadata, on the session and its
+subscription. `path` must be a page of the site (`/` and no `//`), so it can't send the buyer
+anywhere else. Nothing opens from the browser: back on the page, it asks
+`GET /api/site/page-access` until the webhook has written the subscription.
+
+Who passes a members-only rule is read from the same table: `plansOf` in
+`modules/paywalls/access.ts` takes every organisation the visitor belongs to and its plan by
+`planOfSubscriptions`, so `entitledStatuses` (`active`, `trialing`, `past_due`) decide access to
+pages as they do entitlements.
+
 **The webhook is the only writer of subscription state.** `receiveWebhook` verifies the
 signature on the raw body with the Stripe SDK. `applyStripeEvent` in `webhook.ts` then runs one
 transaction: it inserts the event id into `billing_events` and stops if it was already there
@@ -147,7 +168,7 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 | Stripe event | Effect |
 | --- | --- |
 | `checkout.session.completed` | `billing.subscribed` analytics |
-| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity` |
+| `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity`; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
 | `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |
@@ -198,6 +219,7 @@ admins of the active organisation a failed-payment banner on other pages.
   `planForPrice`, `priceRole`, `planItem`.
 - `apps/server/src/modules/billing/queries.ts`: `organizationSubscriptions`.
 - `apps/server/src/modules/billing/routes.ts`: the routes above.
+- `apps/server/src/modules/paywalls/attribution.ts`: `paywallConversion` and `monthlyAmount`, for the webhook's `paywall_converted`.
 - `packages/db/src/schema/billing.ts`: `billing_customers`, `subscriptions`, `billing_events`,
   `seat_changes`.
 - `apps/web/src/features/billing/`: `page.tsx`, `banner.tsx`, `copy.ts` (feature names, money), `queries.ts`, `search.ts`.
@@ -265,6 +287,8 @@ admins of the active organisation a failed-payment banner on other pages.
 - Only the per-seat price's item, and a flat price's item going back to one seat, are ever
   resized. Never call Stripe inside a transaction or while holding a lock.
 - Only owners and admins of an organisation change its billing; check it on the server.
+- A paywall's checkout goes through `startCheckout` like any other; never open a page from the
+  browser's return. Only the webhook's subscription opens it.
 - A Stripe customer id starting `sample_` is the demo seed's (PRD 85; see the admin panel page)
   and Stripe has never seen it: invoices come back empty and checkout and the portal are refused
   (409). Keep any new call that takes a customer id behind the same check.
@@ -286,6 +310,10 @@ admins of the active organisation a failed-payment banner on other pages.
   `gaveUp`, a grandfathered invitation accepted, a simultaneous invitation cancelled by the
   confirm that ran first, invitations cancelled when the plan drops to Free, a capped Checkout;
   and keys unset with a gateway present (changes recorded, the gateway never called).
+- `tests/integration/paywalls.test.ts` checks a paywall's checkout (the organisation, the return
+  address, the metadata and the trial once per buyer, against the fake gateway), both 409s and
+  the webhook's `paywall_converted`; `tests/unit/paywalls.test.ts` covers `monthlyAmount` and
+  `paywallConversion` (the plan item, trials at no MRR, discounts).
 - `tests/unit/billing.test.ts` also covers `priceRole`, `planItem` and the gateway finding the
   plan price's item among others.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts`: the gateway sends

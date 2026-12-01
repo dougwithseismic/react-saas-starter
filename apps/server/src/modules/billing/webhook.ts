@@ -6,6 +6,7 @@ import type {
   AnalyticsEvent,
   AnalyticsProperties,
 } from "../analytics/analytics.js";
+import { paywallConversion } from "../paywalls/attribution.js";
 import { type PlanPrices, planForPrice, planItem } from "./config.js";
 import type {
   BillingHookContext,
@@ -84,10 +85,25 @@ export async function applyStripeEvent(
       case "checkout.session.completed":
         await checkoutCompleted(context, event.data.object);
         break;
-      case "customer.subscription.created":
-      case "customer.subscription.updated":
-        await syncSubscription(context, event.data.object);
+      case "customer.subscription.created": {
+        const synced = await syncSubscription(context, event.data.object);
+        // Started from a paywall's checkout (PRD 94): counted once, when
+        // it starts (active or trialing), here or as an incomplete one
+        // is first paid for below.
+        const converted =
+          synced && paywallConversion(event.data.object, context.prices);
+        if (converted) context.captures.push(converted);
         break;
+      }
+      case "customer.subscription.updated": {
+        const synced = await syncSubscription(context, event.data.object);
+        const converted =
+          synced &&
+          event.data.previous_attributes?.status === "incomplete" &&
+          paywallConversion(event.data.object, context.prices);
+        if (converted) context.captures.push(converted);
+        break;
+      }
       case "customer.subscription.deleted": {
         const synced = await syncSubscription(context, event.data.object);
         if (synced)

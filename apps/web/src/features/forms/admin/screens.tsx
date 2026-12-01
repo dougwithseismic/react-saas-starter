@@ -15,6 +15,7 @@ import {
   formScreenActionsFor,
   formScreenHelp,
   formScreenLabels,
+  lockBlockNames,
   type PageContent,
 } from "@repo/contracts";
 import {
@@ -65,6 +66,7 @@ const hidden: ReadonlySet<string> = new Set([
   "Section",
   ...siteInsertables,
   "SplitTest",
+  ...lockBlockNames,
 ]);
 
 type Props = {

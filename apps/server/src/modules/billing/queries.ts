@@ -1,5 +1,14 @@
 import { isEntitled, isOpen } from "@repo/contracts";
-import { type Database, desc, eq, schema } from "@repo/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
 import type { BillingTransaction } from "./hooks.js";
 
 export type SubscriptionRow = typeof schema.subscriptions.$inferSelect;
@@ -17,4 +26,37 @@ export async function organizationSubscriptions(
     .orderBy(desc(schema.subscriptions.createdAt));
   const current = rows.find((row) => isEntitled(row.status)) ?? rows[0] ?? null;
   return { rows, current, open: rows.find((row) => isOpen(row.status)) };
+}
+
+/**
+ * Whether a checkout's buyer has had a trial's chance already: the
+ * organisation has had a subscription, or another organisation the buyer
+ * owns or administers has. So a new workspace doesn't bring a new trial.
+ * A deleted workspace takes its subscriptions with it.
+ */
+export async function hadSubscription(
+  db: Database,
+  organizationId: string,
+  userId: string,
+) {
+  const managed = db
+    .select({ id: schema.member.organizationId })
+    .from(schema.member)
+    .where(
+      and(
+        eq(schema.member.userId, userId),
+        sql`string_to_array(${schema.member.role}, ',') && array['owner', 'admin']`,
+      ),
+    );
+  const [row] = await db
+    .select({ id: schema.subscriptions.id })
+    .from(schema.subscriptions)
+    .where(
+      or(
+        eq(schema.subscriptions.organizationId, organizationId),
+        inArray(schema.subscriptions.organizationId, managed),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }

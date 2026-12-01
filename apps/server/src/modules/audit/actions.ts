@@ -308,6 +308,26 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/page-folders/password",
     action: "page.folder_password_changed",
   },
+  // Members-only content (PRD 94): who gets into a page or a folder, and
+  // the site's default paywall. The setting before and after is in the
+  // details.
+  {
+    method: "PUT",
+    path: "/api/admin/pages/{pageId}/access",
+    action: "page.access_changed",
+    target: { type: "page", param: "pageId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/page-folders/access",
+    action: "page.access_changed",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/paywalls/default",
+    action: "paywall.default_changed",
+    target: { type: "page", body: "paywall" },
+  },
   {
     method: "POST",
     path: "/api/admin/page-templates",

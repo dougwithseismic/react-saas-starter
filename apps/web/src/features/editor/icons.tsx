@@ -5,9 +5,12 @@ import {
   GalleryHorizontalEnd,
   Grid3x3,
   Heading as HeadingIcon,
+  HelpCircle,
   Image,
   LayoutTemplate,
   ListCollapse,
+  LockKeyhole,
+  LogIn,
   type LucideIcon,
   MapPin,
   Minus,
@@ -19,12 +22,18 @@ import {
   Shapes,
   Square,
   SquarePlay,
+  SquareStack,
   Type,
 } from "lucide-react";
 import { createContext } from "react";
 
 export const blockIcons: Record<string, LucideIcon> = {
   Page: Frame,
+  // Members-only content (PRD 94).
+  Locked: LockKeyhole,
+  PaywallPlans: SquareStack,
+  PaywallSignIn: LogIn,
+  PaywallWhy: HelpCircle,
   Section: PanelTop,
   Stack: Rows3,
   Row: Columns3,

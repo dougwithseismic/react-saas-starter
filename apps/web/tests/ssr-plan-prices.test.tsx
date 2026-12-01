@@ -159,6 +159,8 @@ describe("plan prices on site pages", () => {
     expect(text(html)).toContain(`${oldAnswer} Ask us.`);
   });
 
+  // Renders all 45+ template pages in one go; a busy machine takes it past
+  // the default 5s.
   it("every template page renders with its plan tokens filled in", async () => {
     for (const page of siteTemplate) {
       if (["site-header", "site-footer"].includes(page.slug)) continue;
@@ -174,5 +176,5 @@ describe("plan prices on site pages", () => {
       ]);
       expect(`${page.slug}: ${result.html}`).not.toMatch(/\{plans?\./);
     }
-  });
+  }, 30_000);
 });

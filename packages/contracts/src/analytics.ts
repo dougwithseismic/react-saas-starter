@@ -343,8 +343,39 @@ export const analyticsEvents = {
     goalFilter: "overlay",
     properties: ["overlay", "action", "trigger", "device", "source"],
   },
+  // Members-only content (PRD 94): a paywall seen and clicked, by the
+  // site; the subscription it started is the server's paywall_converted.
+  paywall_shown: {
+    label: "Saw a paywall",
+    description:
+      "A visitor without access reached a lock and saw its paywall. Sent once per page view with the paywall, what locked it (the page, its folder, a Locked block or code), the device and where the visit came from.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["paywall", "lock", "path", "device", "source"],
+  },
+  paywall_clicked: {
+    label: "Clicked a paywall",
+    description:
+      "A visitor picked a plan on a paywall, or its Sign in link. Sent with the plan, the device and where the visit came from.",
+    source: "client",
+    category: "site",
+    goal: true,
+    goalFilter: "path",
+    properties: ["paywall", "target", "plan", "path", "device", "source"],
+  },
 
   // Server: facts the server is sure of.
+  paywall_converted: {
+    label: "Subscribed from a paywall",
+    description:
+      "A subscription started from a paywall's checkout, attributed by Stripe's webhook from the checkout's metadata, with its plan and monthly amount.",
+    source: "server",
+    category: "billing",
+    goal: true,
+    properties: ["paywall", "path", "device", "source", ...money],
+  },
   "form.submitted": {
     label: "Submitted a form",
     description:

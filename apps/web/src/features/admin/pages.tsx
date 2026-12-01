@@ -80,6 +80,8 @@ import { formatDate } from "../billing/copy";
 import { PageOpenBy } from "../editor/comments/presence";
 import { PageAudiences } from "../experiments/audience-rules";
 import { count, plural } from "../experiments/queries";
+import { AccessDialog, accessWords } from "../paywalls/access";
+import { lockedPagesOptions } from "../paywalls/queries";
 import {
   ImportedBadge,
   ImportedFrom,
@@ -155,9 +157,24 @@ export function PageStatus({ page }: { page: PageSummary }) {
           Password
         </Badge>
       )}
+      {pageAccessOf(page)?.rule && (
+        <Badge
+          variant="neutral"
+          className="gap-1"
+          title={`Members only: ${accessWords(pageAccessOf(page))}`}
+        >
+          <LockKeyhole aria-hidden="true" className="size-3" />
+          Members
+        </Badge>
+      )}
       {agent}
     </span>
   );
+}
+
+/** Who can see a page (PRD 94): its own setting, else its folder's. */
+function pageAccessOf(page: PageSummary) {
+  return page.access ?? page.accessFolder?.access ?? null;
 }
 
 /** The password a page asks for: its own, or its folder's (PRD 80, part H). */
@@ -346,6 +363,13 @@ function PageInspector({
         <Fact label="Published">
           {page.publishedAt ? formatDate(page.publishedAt) : "—"}
         </Fact>
+        {addressed && (
+          <Fact label="Access">
+            {pageAccessOf(page)?.rule
+              ? `Members only: ${accessWords(pageAccessOf(page))}`
+              : "Everyone"}
+          </Fact>
+        )}
         {addressed && (
           <Fact label="Password">
             {!protection
@@ -571,6 +595,21 @@ export default function AdminPagesPage() {
     folder: string;
     mode: "set" | "remove";
   } | null>(null);
+  // A folder's members-only setting (PRD 94).
+  const [membering, setMembering] = useState<string | null>(null);
+  const locks = useQuery(lockedPagesOptions);
+  const folderAccess = (folder: string) =>
+    locks.data?.folders.find((each) => each.folder === folder)?.access ?? null;
+  // The nearest folder above one that sets access: what it follows.
+  const parentAccess = (folder: string) => {
+    const over = foldersOver(folder);
+    for (let at = over.length - 1; at >= 0; at--) {
+      const above = over[at] as string;
+      const access = folderAccess(above);
+      if (access) return { folder: above, access };
+    }
+    return null;
+  };
   const anchor = useRef<string | null>(null);
   const site = list.data ?? { pages: [], folderPasswords: [] };
   const all = site.pages;
@@ -729,6 +768,8 @@ export default function AdminPagesPage() {
                         onPassword={(mode) =>
                           setLocking({ folder: row.path, mode })
                         }
+                        members={!!folderAccess(row.path)?.rule}
+                        onAccess={() => setMembering(row.path)}
                       />
                     );
                   const { page } = row;
@@ -904,6 +945,14 @@ export default function AdminPagesPage() {
           onClose={() => setLocking(null)}
         />
       )}
+      {membering !== null && (
+        <AccessDialog
+          target={{ folder: membering }}
+          current={folderAccess(membering)}
+          folder={parentAccess(membering)}
+          onClose={() => setMembering(null)}
+        />
+      )}
     </div>
   );
 }
@@ -918,6 +967,8 @@ function FolderRow({
   onNewPage,
   onRename,
   onPassword,
+  members,
+  onAccess,
 }: {
   row: Extract<PageRow, { kind: "folder" }>;
   ticked: ReadonlySet<string>;
@@ -928,6 +979,9 @@ function FolderRow({
   onNewPage: () => void;
   onRename: () => void;
   onPassword: (mode: "set" | "remove") => void;
+  /** Locked to members (PRD 94). */
+  members: boolean;
+  onAccess: () => void;
 }) {
   const inside = row.pages.filter((page) => ticked.has(page.id)).length;
   const published = row.pages.filter(
@@ -977,12 +1031,20 @@ function FolderRow({
               <span className="sr-only">Asks for a password</span>
             </span>
           )}
+          {members && (
+            <Badge variant="neutral" className="gap-1">
+              <LockKeyhole aria-hidden="true" className="size-3" />
+              Members
+            </Badge>
+          )}
           <FolderMenu
             folder={row.path}
             locked={locked}
+            members={members}
             onNewPage={onNewPage}
             onRename={onRename}
             onPassword={onPassword}
+            onAccess={onAccess}
           />
         </span>
       </TableCell>
@@ -1003,15 +1065,19 @@ function FolderRow({
 function FolderMenu({
   folder,
   locked,
+  members,
   onNewPage,
   onRename,
   onPassword,
+  onAccess,
 }: {
   folder: string;
   locked: boolean;
+  members: boolean;
   onNewPage: () => void;
   onRename: () => void;
   onPassword: (mode: "set" | "remove") => void;
+  onAccess: () => void;
 }) {
   return (
     <DropdownMenu>
@@ -1044,6 +1110,10 @@ function FolderMenu({
             Remove password
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={onAccess}>
+          <LockKeyhole />
+          {members ? "Change who can see it" : "Make it members-only"}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

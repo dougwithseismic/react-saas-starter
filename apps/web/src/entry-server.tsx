@@ -2,8 +2,10 @@
  * The server render (PRD 33). The server imports this bundle and calls
  * `render` for a public address. It runs this app's own router and blocks
  * with a memory history and a fresh query client, serves `/api/...` through
- * the fetch it is given (in-process, no cookies), and returns the HTML, the
- * head, the layer styles and the query cache for the browser to pick up.
+ * the fetch it is given (in-process; with a visitor's cookie only for a
+ * members-only page rendered for them alone, PRD 94), and returns the HTML,
+ * the head, the layer styles and the query cache for the browser to pick
+ * up.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
@@ -45,6 +47,12 @@ export type RenderResult = {
    * the server keeps a render only when it shows what was asked for.
    */
   siteMode: "live" | "coming-soon" | "maintenance";
+  /**
+   * What it drew depends on who's looking (PRD 94): the site page locks
+   * something, or a coded page asked about a `<Locked>` (`loadLock`). The
+   * server renders it again for a signed-in visitor, with their cookie.
+   */
+  locks: boolean;
 };
 
 type RenderInput = {
@@ -126,6 +134,11 @@ export async function render(input: RenderInput): Promise<RenderResult> {
       lang: language ? languageTag(language) : undefined,
       pageHead: site?.code?.pageHead,
       siteMode: site?.siteStatus?.mode ?? "live",
+      locks:
+        Boolean(site?.paywalled) ||
+        queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["site", "lock-check"] }).length > 0,
     };
   });
 }

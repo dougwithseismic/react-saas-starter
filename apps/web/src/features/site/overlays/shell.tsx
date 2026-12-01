@@ -43,11 +43,6 @@ export function replayOverlayEntrance(root: HTMLElement | null) {
   for (const element of animated) element.style.animation = "";
 }
 
-/** Whether this browser reads CSS linear() curves (the springs). */
-const linearCurves = () =>
-  typeof CSS !== "undefined" &&
-  CSS.supports("animation-timing-function", "linear(0, 1)");
-
 /** The CSS variables the box animates and sizes itself with. */
 function shellVariables(settings: OverlaySettings) {
   const { backdrop, entrance, closeLook } = settings;
@@ -56,7 +51,10 @@ function shellVariables(settings: OverlaySettings) {
     "--overlay-width": `${settings.width}px`,
     "--overlay-duration": `${entrance.duration}s`,
     "--overlay-exit": `${overlayExitSeconds(settings)}s`,
-    "--overlay-easing": fallback && !linearCurves() ? fallback : curve,
+    // Both curves: overlays.css picks linear() where the browser reads it
+    // (the springs), so nothing here differs between server and browser.
+    "--overlay-easing-linear": curve,
+    "--overlay-easing-plain": fallback ?? curve,
     "--overlay-backdrop": `color-mix(in srgb, ${backdrop.color} ${backdrop.opacity}%, transparent)`,
     "--overlay-blur": `${backdrop.blur}px`,
     ...(closeLook.color ? { "--overlay-close-color": closeLook.color } : {}),

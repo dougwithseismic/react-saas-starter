@@ -5,7 +5,9 @@
  * any loads no overlay code.
  */
 import {
+  everyoneViewer,
   isOverlaySlug,
+  lockContent,
   overlayFolder,
   overlayHasPageTrigger,
   overlayLimits,
@@ -111,7 +113,13 @@ function siteOverlay(
     name: overlayName(row.slug),
     title: row.published.title,
     settings,
-    content: row.published.content as PageContent,
+    // An overlay can't hold a Locked block (PRD 94); one that got in
+    // another way is sealed as everyone sees it.
+    content: lockContent(
+      row.published.content as PageContent,
+      everyoneViewer,
+      null,
+    ).content,
     targeted,
     priority,
   };
@@ -130,8 +138,13 @@ export function overlayByName(
   const index = sorted.findIndex((row) => overlayName(row.slug) === name);
   const row = sorted[index];
   const overlay = row ? siteOverlay(row, index, false) : null;
-  // Paused with its links off (PRD 88, part C): nothing opens it.
-  return overlay && !linksOff(overlay.settings) ? overlay : null;
+  // Paused with its links off (PRD 88, part C): nothing opens it. A
+  // paywall only shows where a lock asks for it (PRD 94).
+  return overlay &&
+    !linksOff(overlay.settings) &&
+    overlay.settings.kind !== "paywall"
+    ? overlay
+    : null;
 }
 
 /** Paused, with links to it set not to open it either. */
@@ -164,7 +177,9 @@ export function carriedOverlays(
       const name = overlayName(row.slug);
       if (!row.published || carried.has(name)) continue;
       const settings = overlaySettingsOf(row.published.content);
-      if (!settings || linksOff(settings)) continue;
+      // A paywall shows where a lock asks for it (PRD 94), never by itself.
+      if (!settings || linksOff(settings) || settings.kind === "paywall")
+        continue;
       // Something on the page opens it by itself (its rule's page
       // conditions allow it here), or a click on a layer with its anchor.
       // Paused (PRD 88, part C), only a link to it does.

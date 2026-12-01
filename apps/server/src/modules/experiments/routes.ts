@@ -21,8 +21,10 @@ import {
   experimentVariantContentSchema,
   growthOpportunitiesSchema,
   opensAdmin,
+  type PageContent,
   pageExperimentListSchema,
   pageSlugSchema,
+  type SitePaywall,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -86,6 +88,14 @@ export function experimentRoutes(
   // What to test next (PRD 65); the same service get_growth_opportunities
   // calls.
   opportunities?: Pick<Opportunities, "list">,
+  // Members-only content (PRD 94): a page test's variant is sealed as its
+  // page is, so a locked page's variant never carries what's locked; with
+  // the paywalls its locks show.
+  sealVariant?: (
+    c: Context<AppEnv>,
+    experimentId: string,
+    content: PageContent,
+  ) => Promise<{ content: PageContent; paywalls: SitePaywall[] }>,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -151,6 +161,17 @@ export function experimentRoutes(
           referrer: body.referrer,
           country: await visitorCountry(c.req.raw.headers, countryHeader),
         });
+        if (sealVariant)
+          for (const assignment of assignments)
+            if (assignment.content) {
+              const sealed = await sealVariant(
+                c,
+                assignment.experimentId,
+                assignment.content,
+              );
+              assignment.content = sealed.content;
+              if (sealed.paywalls.length) assignment.paywalls = sealed.paywalls;
+            }
         c.header("Cache-Control", "no-store");
         return c.json({ assignments }, 200);
       },

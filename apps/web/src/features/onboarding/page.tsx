@@ -1,3 +1,4 @@
+import { paywallResumeParam } from "@repo/contracts";
 import {
   Alert,
   Avatar,
@@ -521,10 +522,69 @@ function Done({ redirect }: { redirect?: string }) {
         loading={finish.isPending}
         onClick={() => finish.mutate()}
       >
-        Go to your dashboard
+        {/* Sent here from a page (a paywall's sign-up): back to it. */}
+        {redirect && safeRedirect(redirect) === redirect
+          ? "Back to where you were"
+          : "Go to your dashboard"}
         <ArrowRight />
       </Button>
     </div>
+  );
+}
+
+/** Whether a safe `redirect` resumes a paywall's checkout (PRD 94). */
+function checkoutRedirect(redirect: string | undefined) {
+  if (!redirect || safeRedirect(redirect) !== redirect) return null;
+  const url = new URL(redirect, "http://site.invalid");
+  return url.searchParams.has(paywallResumeParam) ? redirect : null;
+}
+
+/**
+ * On the way to a paywall's checkout: only the workspace it bills, named
+ * in one step, then straight back to the page, where checkout picks up.
+ * The rest of onboarding waits: they came to subscribe.
+ */
+function CheckoutWorkspace({ redirect }: { redirect: string }) {
+  const session = useQuery(sessionOptions);
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const setActive = useSetActiveOrganisation();
+  const [error, setError] = useState<unknown>(null);
+  const firstName = session.data?.user.name.split(/\s+/)[0];
+  return (
+    <StepFrame
+      title="Name your workspace"
+      description="Your plan is billed to a workspace: just you, or your team. Name it and you're on to checkout."
+    >
+      {error !== null && (
+        <Alert tone="danger">{friendlyAuthError(error)}</Alert>
+      )}
+      <CreateOrganisationForm
+        size="lg"
+        submitLabel="Continue to checkout"
+        defaultName={firstName ? `${firstName}'s team` : ""}
+        onCreated={async (organisation) => {
+          setError(null);
+          try {
+            analytics.track("onboarding_step_completed", {
+              step: "workspace",
+              choice: "created",
+            });
+            await setActive.mutateAsync(organisation.id);
+            if (!session.data?.user.onboardedAt)
+              unwrap(await authClient.updateUser({ onboardedAt: new Date() }));
+            await client.invalidateQueries({ queryKey: sessionKey });
+            const destination = new URL(redirect, window.location.origin);
+            await navigate({
+              to: destination.pathname,
+              search: Object.fromEntries(destination.searchParams),
+            });
+          } catch (cause) {
+            setError(cause);
+          }
+        }}
+      />
+    </StepFrame>
   );
 }
 
@@ -541,6 +601,21 @@ export default function OnboardingPage() {
   const go = (next: OnboardingStep) =>
     navigate({ search: (previous) => ({ ...previous, step: next }) });
   const current = onboardingSteps.indexOf(step);
+  const checkout = checkoutRedirect(redirect);
+  if (checkout)
+    return (
+      <div className="min-h-dvh bg-canvas">
+        <header className="flex items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <Logo />
+        </header>
+        <main
+          id="main-content"
+          className="mx-auto grid w-full max-w-115 px-5 pt-[8vh] pb-20"
+        >
+          <CheckoutWorkspace redirect={checkout} />
+        </main>
+      </div>
+    );
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="flex items-center justify-between gap-4 px-5 py-4 sm:px-8">

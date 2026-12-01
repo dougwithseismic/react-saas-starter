@@ -1,0 +1,154 @@
+/*
+ * The Locked block (PRD 94): a container whose blocks only visitors who
+ * pass its rule see. The server decides before the page leaves it: for
+ * anyone who doesn't pass, the block arrives sealed, with no children,
+ * and draws its paywall in their place (or nothing, set to hide). A page
+ * locked as a whole arrives the same way, with a sealed Locked node after
+ * the sections it shows. For anyone who passes it's a plain wrapper.
+ *
+ * In the page editor it's badged, and Viewing as shows it either way
+ * without changing anything. It's a plain Craft node: copied, pasted and
+ * undone like any other.
+ */
+import { type UserComponent, useEditor, useNode } from "@craftjs/core";
+import {
+  type AccessRule,
+  accessRuleKind,
+  type LockedOtherwise,
+  lockedPageNode,
+  passes,
+  plans,
+  plansFor,
+  readAccessRule,
+  viewerFor,
+} from "@repo/contracts";
+import { Lock } from "lucide-react";
+import type { ReactNode } from "react";
+import { useBlockRoot, useEditing, useSite } from "../kit/editable";
+import { EmptyHint, useEmptyInEditor } from "../primitives/layer";
+import { useEditorViewing, usePagePaywalls } from "./context";
+import { FallbackPaywall, PaywallView } from "./view";
+
+export type LockedProps = {
+  rule?: AccessRule;
+  /** The paywall's id; empty for the site's default. */
+  paywall?: string | null;
+  otherwise?: LockedOtherwise;
+  /** Set by the server for a visitor who doesn't pass: no children. */
+  sealed?: boolean;
+  /** The page's own lock, standing in for the sections it hides. */
+  page?: boolean;
+  children?: ReactNode;
+};
+
+/** A new Locked block's rule: any account. */
+export const newLockedRule: AccessRule = { signedIn: true };
+
+/** The rule in a few words, for the badge: "Pro", "Any paid plan". */
+export function ruleBadge(rule: AccessRule) {
+  const kind = accessRuleKind(rule);
+  if (kind === "signedIn") return "Signed in";
+  if (kind === "paid") return "Any paid plan";
+  const names = plansFor(rule).map((id) => plans[id].name);
+  return names.length ? names.join(" or ") : "Members";
+}
+
+/** The page's fill, which a paywall's fade runs into. */
+function usePageFill() {
+  return useEditor((state) => ({
+    fill: (state.nodes.ROOT?.data.props as { background?: string } | undefined)
+      ?.background,
+  })).fill;
+}
+
+/** For a visitor who doesn't pass: the paywall the server chose for it. */
+function Sealed({ rule, paywall, page }: LockedProps) {
+  const found = usePagePaywalls();
+  const { id } = useNode();
+  const { query } = useEditor();
+  const fill = usePageFill();
+  // A preview link shows the paywall without sending or counting anything.
+  const { preview } = useSite();
+  const readable = readAccessRule(rule) ?? { paid: true };
+  const lock = {
+    node: id,
+    rule: readable,
+    paywall: paywall ?? "",
+    lock: page ? ("page" as const) : ("block" as const),
+    pageTitle: found?.pageTitle ?? "",
+    path: found?.path ?? "/",
+    preview: !!preview,
+  };
+  const shown = found?.paywalls.find((item) => item.id === paywall);
+  return (
+    <div data-block="locked" data-sealed="">
+      {shown ? (
+        <PaywallView
+          paywall={shown}
+          lock={lock}
+          resolver={query.getOptions().resolver}
+          fadeTo={fill}
+          // One lock on the page draws its paywall over it (page.tsx).
+          overPage={!found || found.dialog === id}
+          home={found?.home}
+        />
+      ) : (
+        <FallbackPaywall lock={lock} />
+      )}
+    </div>
+  );
+}
+
+/** In the page editor: badged, and shown as Viewing as says. */
+function InEditor({ rule, paywall, otherwise, children }: LockedProps) {
+  const connect = useBlockRoot<HTMLDivElement>();
+  const empty = useEmptyInEditor();
+  const viewing = useEditorViewing();
+  const readable = readAccessRule(rule) ?? { paid: true };
+  const shows = !viewing || passes(readable, viewerFor(viewing.viewing));
+  return (
+    <div
+      ref={connect}
+      data-block="locked"
+      data-locked-view={shows ? "open" : "locked"}
+      className="site-locked-edit"
+    >
+      <span className="site-locked-badge" contentEditable={false}>
+        <Lock aria-hidden="true" />
+        {ruleBadge(readable)}
+      </span>
+      {shows ? (
+        <>
+          {children}
+          {empty && (
+            <EmptyHint>
+              Drag blocks here. Only visitors with access see them.
+            </EmptyHint>
+          )}
+        </>
+      ) : otherwise === "hide" ? (
+        <p className="site-locked-hidden" contentEditable={false}>
+          Hidden from these visitors
+        </p>
+      ) : (
+        viewing?.paywall({ rule: readable, paywall: paywall || null })
+      )}
+    </div>
+  );
+}
+
+export const Locked: UserComponent<LockedProps> = (props) => {
+  const enabled = useEditing();
+  if (props.sealed) return <Sealed {...props} />;
+  if (enabled) return <InEditor {...props} />;
+  // Open to this visitor: its blocks, as if it weren't there.
+  return <div className="site-locked-open">{props.children}</div>;
+};
+Locked.craft = {
+  displayName: "Locked",
+  props: { rule: newLockedRule, paywall: null, otherwise: "paywall" },
+  rules: {
+    // The page's own lock is the server's, never moved.
+    canDrag: (node) => node.id !== lockedPageNode,
+  },
+};

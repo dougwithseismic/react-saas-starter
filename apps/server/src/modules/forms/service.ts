@@ -2,6 +2,7 @@ import {
   checkAdminAnswers,
   checkFormAnswers,
   deviceClass,
+  everyoneViewer,
   type FormCreate,
   type FormDefinition,
   type FormDetail,
@@ -28,6 +29,7 @@ import {
   isContentField,
   isOverlaySlug,
   layoutFromDefinition,
+  lockContent,
   type PublicForm,
   reconcileFormLayout,
   type Submission,
@@ -124,7 +126,10 @@ function screensOf(value: unknown): FormScreens {
   for (const kind of formScreenKinds) {
     if (stored[kind] === undefined) continue;
     const parsed = formScreenSchema.safeParse(stored[kind]);
-    if (parsed.success) screens[kind] = parsed.data;
+    // A screen can't hold a Locked block (PRD 94); sealed as everyone sees
+    // it all the same, as a form goes to every visitor.
+    if (parsed.success)
+      screens[kind] = lockContent(parsed.data, everyoneViewer, null).content;
   }
   return screens;
 }

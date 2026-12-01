@@ -8,6 +8,14 @@ import {
   overlayIssue,
   overlaySettingsSchema,
 } from "./overlays.js";
+import {
+  hasLockedBlocks,
+  lockBlockNames,
+  lockedBlockName,
+  overlayLockedMessage,
+  pageAccessSchema,
+  readAccessRule,
+} from "./paywalls.js";
 import { imageAddressSchema, publicSiteSchema } from "./seo.js";
 import {
   homeSlug,
@@ -41,6 +49,9 @@ export const pageComponentNames = [
   ...layoutBlockNames,
   ...siteBlockNames,
   ...experimentBlockNames,
+  // Members-only content (PRD 94): the Locked block, and the blocks only
+  // a paywall offers.
+  ...lockBlockNames,
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
@@ -211,6 +222,15 @@ export function checkContentTree(
       });
     const embed = embedIssue(node.type.resolvedName, node.props);
     if (embed) ctx.addIssue({ code: "custom", message: embed });
+    if (
+      node.type.resolvedName === lockedBlockName &&
+      !readAccessRule(node.props.rule)
+    )
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "A Locked block needs a rule: signed in, a paid plan, plans or a feature",
+      });
     const issues = new Set(propIssues(node.props, ""));
     if (issues.has("long"))
       ctx.addIssue({ code: "custom", message: "A text is too long" });
@@ -244,6 +264,11 @@ export const pageContentSchema = z
     // styles (PRD 88), checked like any layer's.
     const overlay = overlayIssue(root?.props);
     if (overlay) ctx.addIssue({ code: "custom", message: overlay });
+    // An overlay (a paywall too) can't hold members-only blocks (PRD 94).
+    // The server refuses them by the overlay's address too, translations
+    // included, and seals what it serves of one as everyone sees it.
+    if (root?.props.overlay !== undefined && hasLockedBlocks(nodes))
+      ctx.addIssue({ code: "custom", message: overlayLockedMessage });
     if (
       root?.props.style !== undefined &&
       layoutIssues("Section", { style: root.props.style }).length > 0
@@ -396,6 +421,14 @@ export const pageSummarySchema = z.object({
   // Shown as it is while the site is in coming soon or maintenance mode
   // (PRD 92). Missing means no, so an older server's answer still reads.
   keepOpen: z.boolean().optional(),
+  // Who may read it (PRD 94): its own access (null follows its folder;
+  // a rule of null is Everyone), and the deepest folder over it that sets
+  // access. Missing means none, so an older server's answer still reads.
+  access: pageAccessSchema.nullable().optional(),
+  accessFolder: z
+    .object({ folder: z.string(), access: pageAccessSchema })
+    .nullable()
+    .optional(),
   // The old site's address an agent imported the page from (PRD 66), kept
   // so the editor can flag its images and a person can redirect it.
   importedFrom: z.string().nullable().default(null),
@@ -793,6 +826,25 @@ export const siteOverlaySchema = z.object({
   priority: z.number().int().optional(),
 });
 export type SiteOverlay = z.infer<typeof siteOverlaySchema>;
+/**
+ * A paywall a page shows in place of what it locks (PRD 94): an overlay of
+ * the paywall kind, with its settings and content.
+ */
+export const sitePaywallSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  title: z.string(),
+  settings: overlaySettingsSchema,
+  content: pageContentSchema,
+});
+export type SitePaywall = z.infer<typeof sitePaywallSchema>;
+/** Whether a coded page's `<Locked>` opens, and its paywall when not. */
+export const lockCheckSchema = z.object({
+  open: z.boolean(),
+  signedIn: z.boolean(),
+  paywall: sitePaywallSchema.nullable(),
+});
+export type LockCheck = z.infer<typeof lockCheckSchema>;
 export const sitePageSchema = z.object({
   page: publicPageSchema,
   header: publicPageSchema.nullable(),
@@ -829,6 +881,16 @@ export const sitePageSchema = z.object({
   siteStatus: shownSiteStatusSchema.optional(),
   // On a store page (PRD 93): the product or category it shows.
   store: siteStoreSchema.optional(),
+  // Members-only content (PRD 94): the page or a block on it is locked,
+  // whoever's looking (for its structured data). Left out when not.
+  paywalled: z.boolean().optional(),
+  // With paywalled: whether its locks were sealed for a signed-in visitor.
+  // A signed-in browser handed the shared, signed-out answer (the server
+  // sends one past a visitor's limit of personal renders) asks again.
+  signedIn: z.boolean().optional(),
+  // The paywalls its sealed locks show, in the page's language, for a
+  // visitor who doesn't pass them. Left out when there are none.
+  paywalls: z.array(sitePaywallSchema).optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

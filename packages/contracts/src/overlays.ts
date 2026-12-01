@@ -130,6 +130,9 @@ export const overlayKinds = [
   "banner",
   "fullscreen",
   "corner",
+  // Members-only content (PRD 94): what a lock shows a visitor without
+  // access. Locks decide when it shows, so it has no triggers of its own.
+  "paywall",
 ] as const;
 export type OverlayKind = (typeof overlayKinds)[number];
 export const overlayKindLabels: Record<OverlayKind, string> = {
@@ -138,7 +141,34 @@ export const overlayKindLabels: Record<OverlayKind, string> = {
   banner: "Banner",
   fullscreen: "Full screen",
   corner: "Corner",
+  paywall: "Paywall",
 };
+/**
+ * What each kind is, in one table, so shared overlay code asks it rather
+ * than naming kinds. `popup`: it opens by itself or from a link, so it has
+ * triggers, targeting, a frequency and a close, and its results count
+ * opens and closes; a paywall (PRD 94) shows where a lock asks for it and
+ * stays until the visitor has access. `backdrop`: it can dim the page.
+ */
+export const overlayKindTraits = {
+  modal: { popup: true, backdrop: true },
+  drawer: { popup: true, backdrop: true },
+  banner: { popup: true, backdrop: false },
+  fullscreen: { popup: true, backdrop: true },
+  corner: { popup: true, backdrop: false },
+  paywall: { popup: false, backdrop: true },
+} as const satisfies Record<OverlayKind, { popup: boolean; backdrop: boolean }>;
+type PopupKind = {
+  [K in OverlayKind]: (typeof overlayKindTraits)[K]["popup"] extends true
+    ? K
+    : never;
+}[OverlayKind];
+/** Whether the kind opens by itself or from a link (every kind but the paywall). */
+export const isPopupKind = (
+  kind: OverlayKind | null | undefined,
+): kind is PopupKind => !!kind && overlayKindTraits[kind].popup;
+/** The kinds that open by themselves or from a link. */
+export const popupKinds = overlayKinds.filter(isPopupKind);
 
 /** Where each kind can sit; the first is its default. */
 export const overlayPositions = {
@@ -147,6 +177,7 @@ export const overlayPositions = {
   banner: ["bottom", "top"],
   fullscreen: ["center"],
   corner: ["bottom-right", "bottom-left", "top-right", "top-left"],
+  paywall: ["center"],
 } as const satisfies Record<OverlayKind, readonly string[]>;
 const positions = [
   "center",
@@ -196,6 +227,7 @@ export const overlayPhoneOptions = {
   banner: ["same", "hidden"],
   fullscreen: ["same", "hidden"],
   corner: ["same", "sheet", "hidden"],
+  paywall: ["same"],
 } as const satisfies Record<OverlayKind, readonly OverlayPhoneMode[]>;
 
 /** How it arrives; it leaves the same way, in reverse. */
@@ -536,6 +568,14 @@ export const overlaySettingsSchema = z
         position: z.enum(overlayTeaserPositions).default("bottom-left"),
       })
       .default({ on: false, position: "bottom-left" }),
+    // A paywall (PRD 94): in place of the locked content, with a fade over
+    // what's above it, or over the page as a modal that can't be closed.
+    paywall: z
+      .object({
+        display: z.enum(["inline", "page"]).default("inline"),
+        fade: z.boolean().default(true),
+      })
+      .default({ display: "inline", fade: true }),
   })
   .superRefine((settings, ctx) => {
     if (
@@ -563,7 +603,9 @@ export const overlaySettingsSchema = z
     // around it to click (a banner, a corner, the whole screen) can't do
     // without it.
     const outside = overlayHasOutside(settings);
+    // A paywall can't be closed: it stays until the visitor has access.
     const closable =
+      !isPopupKind(settings.kind) ||
       settings.closeButton ||
       (outside && settings.closeOnEscape && settings.closeOnBackdrop);
     if (!closable)
@@ -600,9 +642,12 @@ export function overlayHasOutside({
   return (kind === "modal" || kind === "drawer") && phone !== "fullscreen";
 }
 
-/** Whether it dims the page behind it: modals, slide-ins and full screen. */
+/**
+ * Whether it dims the page behind it: modals, slide-ins and full screen,
+ * and a paywall over the page.
+ */
 export const overlayHasBackdrop = (kind: OverlayKind) =>
-  kind === "modal" || kind === "drawer" || kind === "fullscreen";
+  overlayKindTraits[kind].backdrop;
 
 /** Whether its close button can sit outside the frame's corner. */
 export const overlayCloseCanSitOutside = (kind: OverlayKind) =>
@@ -615,6 +660,18 @@ export const overlayCloseCanSitOutside = (kind: OverlayKind) =>
  */
 export function overlayBehaviour(settings: OverlaySettings, phone: boolean) {
   const { kind } = settings;
+  // A paywall (PRD 94) is in the page's flow, or an aria-modal dialog over
+  // it that nothing closes.
+  if (kind === "paywall") {
+    const over = settings.paywall.display === "page";
+    return {
+      layout: over && phone ? "sheet" : over ? "card" : "inline",
+      dialog: over,
+      backdrop: over,
+      hidden: false,
+      outside: false,
+    } as const;
+  }
   const mode = phone ? settings.phone : "same";
   const layout =
     mode === "sheet"
@@ -661,6 +718,17 @@ export function defaultOverlaySettings(kind: OverlayKind): OverlaySettings {
     return { ...settings, width: 360, closeOnBackdrop: false };
   if (kind === "banner" || kind === "fullscreen")
     return { ...settings, closeOnBackdrop: false };
+  if (kind === "paywall")
+    return {
+      ...settings,
+      width: 640,
+      closeButton: false,
+      closeOnEscape: false,
+      closeOnBackdrop: false,
+      backdrop: { ...settings.backdrop, opacity: 40, blur: 4 },
+      entrance: { ...settings.entrance, type: "fade" },
+      frequency: { ...settings.frequency, cap: "always" },
+    };
   return settings;
 }
 
@@ -674,6 +742,9 @@ export function overlaySettingsForKind(
 ): OverlaySettings {
   if (kind === settings.kind) return settings;
   const fresh = defaultOverlaySettings(kind);
+  // A paywall shares nothing with the popup kinds' opening and closing.
+  if (!isPopupKind(kind) || !isPopupKind(settings.kind))
+    return { ...fresh, closeLook: settings.closeLook };
   const fits = <T extends string>(options: readonly T[], value: string) =>
     (options as readonly string[]).includes(value);
   const phone = fits(overlayPhoneOptions[kind], settings.phone)
@@ -1459,6 +1530,10 @@ export const overlayStarters = [
   "pricing-nudge",
   "feedback",
   "what-brings-you",
+  "paywall-keep-reading",
+  "paywall-members",
+  "paywall-upgrade",
+  "paywall-free-account",
   "blank-modal",
   "blank-drawer",
   "blank-banner",
@@ -1609,6 +1684,9 @@ export function overlayPublishProblems(
   bannerHeight?: number | null,
 ): OverlayProblem[] {
   const problems: OverlayProblem[] = [];
+  // A paywall shows where a lock asks for it, not by triggers or links.
+  if (!isPopupKind(settings.kind))
+    return formPublishProblems(checks.forms, { closed: true });
   if (!overlayHasAutoTrigger(settings) && !checks.linked)
     problems.push({
       code: "unreachable",
@@ -1657,6 +1735,12 @@ const and = (parts: string[], word = "and") =>
 
 /** "A modal in the centre, a bottom sheet on phones". */
 export function overlayDesignSummary(settings: OverlaySettings) {
+  if (settings.kind === "paywall")
+    return settings.paywall.display === "page"
+      ? "A paywall over the page, which faded behind it"
+      : settings.paywall.fade
+        ? "A paywall in place of what's locked, fading what's above it"
+        : "A paywall in place of what's locked";
   const kind = overlayKindLabels[settings.kind].toLowerCase();
   const where =
     settings.kind === "fullscreen"
@@ -1677,6 +1761,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** "Opens when someone heads to leave, or after 8 seconds". */
 export function overlayOpensSummary(settings: OverlaySettings) {
+  if (!isPopupKind(settings.kind))
+    return "Shows where a lock asks for it, to visitors without access";
   const { triggers } = settings;
   const parts: string[] = [];
   if (overlayOpensOnLoad(settings)) parts.push("as the page opens");

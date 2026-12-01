@@ -2,6 +2,34 @@
 
 ## 2026-12-01
 
+### Members-only pages, folders and sections, with a paywall that sells your plans (PRD 94, part A) · New
+- Make any page or folder members-only from its menu in Admin → Pages: everyone signed in, any
+  paid plan, the plans you pick, or a plan feature. It applies at once, no publish needed. Choose
+  how many of a page's first sections everyone still sees above the paywall.
+- Put part of a page behind a Locked block in the editor. Readers without access see the
+  paywall in its place, or nothing if you'd rather hide it.
+- Paywalls are a new kind of overlay, with four starters to choose from. They show in place
+  (the text fading into it) or over the page (a card on a computer, a sheet on a phone), with
+  your plans, a Sign in link and a short "why". Pick one as the site's default.
+- A reader who picks a plan signs up if they need to, pays in Stripe Checkout and comes back to
+  the same page, opened, at the place they left, with "You're in." No reload. With more than one
+  workspace they see which one is billed, and a workspace that already pays is pointed at its
+  billing page instead of a second subscription. The free trial is once per buyer.
+- A page shows one paywall over it at most; other locked parts show their place, and the dialog
+  has a way back to your home page.
+- Locked words never leave the server for people without access: not in the page, search, the
+  llms files or translations. Search engines are told which part is for members, so it isn't
+  mistaken for hiding content.
+- Viewing as in the editor's toolbar shows a page as Everyone, Signed in, Pro or Team see it.
+- Each paywall has results: shows, clicks, subscriptions and new monthly revenue by day, page,
+  plan, device and source, matching Admin → Analytics.
+- Developers can wrap coded pages in `<Locked>`. Agents can list paywalls and locked pages, and
+  set who can see a page once an admin switches that tool on. Every access change is in the
+  audit log, with the setting before and after.
+- Only admins see past the locks on the live site. A read-only Viewer (the demo login) sees what
+  visitors see there, but can still read drafts in the admin, members' parts included.
+- Try it: Admin → Pages, a page's menu, Make it members-only. Then open the page signed out
+
 ### Drive the page editor from the keyboard: copy between pages, select several, group, zoom and ⌘K (PRD 77, part A) · New
 - Copy, cut and paste layers with ⌘C, ⌘X and ⌘V, on the same page or another one, even after a
   reload or in another tab. Paste goes after what's selected, or inside it when it's a container

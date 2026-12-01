@@ -30,10 +30,16 @@ The idea is one system with two halves:
   - **These plans**: one or more of `planIds` (`pro`, `team`).
   - **This feature**: a `featureIds` entitlement, so a plan that gains the feature later opens it
     too.
-- A visitor passes when any organisation they belong to has an active or trialing subscription
-  that meets the rule. Subscription state is read, never written: Stripe's webhook stays its only
+- A visitor passes when any organisation they belong to has a subscription in billing's
+  `entitledStatuses` (active, trialing or past due, as for entitlements; changed in part A from
+  "active or trialing", so a failing card doesn't lock a member out before billing does) that
+  meets the rule. Subscription state is read, never written: Stripe's webhook stays its only
   writer.
-- Admins and editors always pass, and the editor can preview the locked state (below).
+- Admins (`role` admin) always pass on the live site, and the editor can preview the locked
+  state (below). A `viewer` (a read-only or demo login) gets what a visitor with its plans gets
+  there, like any account (changed in the part A review). It can still read every draft in the
+  admin, locked parts included, so a viewer login isn't for anyone who shouldn't read members'
+  content.
 
 ### The paywall (designed like an overlay)
 
@@ -51,8 +57,9 @@ The idea is one system with two halves:
   - Upgrade to Pro;
   - Free with an account (sign up to read).
 - Blocks only a paywall offers:
-  - **Plans**: the plans that pass the lock, with names, prices, a monthly/yearly switch and a
-    button each, read from billing's plans.
+  - **Plans**: the plans that pass the lock, with names, prices and a button each, read from
+    billing's plans. (The monthly/yearly switch was cut in part A: billing sells one price per
+    plan.)
   - **Sign in**: a "Already a member? Sign in" link that returns to the page.
   - **Why it's locked**: says which plan opens it, in words.
 - Text can use `{page title}` and `{plan}`.
@@ -61,14 +68,18 @@ The idea is one system with two halves:
 ### Where locks go
 
 - **A page**: Page settings → Access sets Everyone (the default) or a rule, which paywall, and
-  how much shows before it: nothing, the first section, or the first N blocks.
+  how much shows before it: nothing, the first section, or the first N top-level sections (up
+  to 20; "blocks" became sections in part A, so a cut never splits a section). It applies at
+  once, with no publish: access isn't part of the draft.
 - **A folder**: the same setting on a folder (as passwords already work, PRD 80) locks every page
   under it unless a page sets its own.
 - **A section of a page**: a **Locked** block in the editor. It's a container whose children only
   visitors who pass see. Everyone else sees the paywall in its place, or nothing if it's set to
   hide.
 - **In code**: a `<Locked rule={…} paywall="…">` component for coded pages, with the decision
-  made in the route's server loader, documented in `/docs`.
+  made in the route's server loader (`loadLock`, which asks `POST /api/site/lock-check`),
+  documented in `/docs`. The children's markup is only rendered for visitors who pass; their
+  code still ships in the page's bundle, so secrets belong in data a loader fetches.
 - The editor gets a **Viewing as** switch (Everyone, Signed in, each plan, or "Has access"), so
   the admin sees and designs both states. Locked blocks are badged on the canvas and in Layers.
 
@@ -78,7 +89,8 @@ The idea is one system with two halves:
   replace locked nodes with the paywall node before the tree is serialised. CSS hiding is never
   used.
 - Locked pages and pages with Locked blocks answer `Cache-Control: private, no-store` to signed-in
-  visitors. The public cached version is the locked one.
+  visitors. The public cached version is the locked one; its page API answer is
+  `public, max-age=0, must-revalidate`, so a browser doesn't keep the locked copy past a sign-in.
 - **Search engines**: the page stays in the sitemap and carries Google's paywalled-content markup
   (`isAccessibleForFree: false` with `hasPart` pointing at the locked parts), so it isn't
   cloaking. Site search, `llms.txt`, share cards and translations' copies get only the visible
@@ -105,7 +117,8 @@ The idea is one system with two halves:
 - Paywall designs can be A/B tested with the existing experiments ("Started a subscription" as the
   goal).
 - Agent tools: `list_paywalls` and `list_locked_pages` (read), and `set_page_access` (write, off
-  until an admin turns it on). Every access change is audited (`page.access_changed`).
+  until an admin turns it on). Every access change is audited (`page.access_changed`, and the
+  default paywall as `paywall.default_changed`), with the setting before and after.
 
 ## Acceptance criteria
 
@@ -163,4 +176,121 @@ from PRD 80). Part C waits for PRD 93 part B.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-01)
+
+Built to every acceptance criterion. Where things live:
+
+- **Contracts**: `packages/contracts/src/paywalls.ts` holds the rule (`accessRuleSchema`, kinds
+  and labels), `passes`, `plansFor`, `effectiveAccess` and `foldersOver` (a page's own access,
+  else the deepest folder that sets one; `{ rule: null }` is Everyone and stays open in a locked
+  folder), `lockContent` (seals Locked nodes, or keeps a locked page's first `visible` ROOT
+  sections and appends the sealed `locked-page` node), the copy (`ruleSentence`,
+  `whyLockedText`), the checkout input and metadata keys, results and the agent tool shapes.
+  The Paywall kind, its `paywall` settings (`display`, `fade`) and four starters are in
+  `overlays.ts` and `overlay-starters.ts`; the events in `analytics.ts`; `page.access_changed` in
+  `audit.ts`; the JSON-LD in `seo.ts`.
+- **Database**: migration `0067_page-access.sql` (to be regenerated as 0068 after PRD 93 part
+  A's 0067): `pages.access`, table `page_folder_access`, and `site_settings.default_paywall`.
+- **Server**: `apps/server/src/modules/paywalls/` (`access.ts` viewers and `plansOf`, `site.ts`
+  sealing and the paywalls a page carries, `service.ts`, `results.ts`, `attribution.ts`,
+  `routes.ts`); hooks in pages (the page answer, preview, published list for search, sitemap and
+  llms), personalisation and experiments (variants sealed too), the SSR catch-all (`personal`
+  renders), billing (`startCheckout`'s `from`) and the webhook (`paywall_converted`); agent
+  tools in `modules/agent-tools/paywall-tools.ts`.
+- **Web**: `features/paywalls/` (Access dialog and panel, results, queries),
+  `features/site/paywall/` (the sealed view in place and over the page, the Plans, Sign in and
+  Why blocks, `PaywallReturn`, `<Locked>` for code), `features/editor/locked-block.tsx`,
+  `paywall-panel.tsx` and `viewing-as.tsx`, with one-line hooks in `editor.tsx`.
+- **Docs**: `docs/public/22-members-only-content.md` (filed under Billing), the feature
+  catalogue's `paywalls` entry and its clip recipe stub (not recorded), and handbook pages 00, 13,
+  20, 22, 23, 25 and 32.
+
+Decisions made while building (the locked decisions above are updated where they changed):
+
+- Access passes on billing's `entitledStatuses` (past due included), not just active or
+  trialing. Admin accounts pass everything; viewers don't (see the review fixes below).
+- Access is immediate, not drafted, for pages, folders and the default paywall, and every change
+  is audited. The default paywall lives in site settings; with none chosen, the first published
+  paywall shows, and with none published a plain fallback paywall still offers the plans.
+- "How much shows" counts top-level sections, 0 to 20.
+- The monthly/yearly switch is cut (one price per plan in billing).
+- A preview link shows the locked state unless staff add `?viewing=`; `?view=visitor` shows an
+  admin what everyone sees.
+- Signed-out locked page answers are `public, max-age=0, must-revalidate`; signed-in ones and the
+  signed-in HTML render are `private, no-store`, and the render forwards the cookie only for that
+  case and never caches it.
+- A paywall's kind can't be switched from the kind tiles, and its Overlay tab shows only how it
+  shows (in place or over the page, the fade) and whether it's the default; it has no triggers,
+  frequency or audience. Its card has no address, Pause, Copy link, Change link name or CSV
+  export; Test it uses the subscribe goal.
+- `paywall_shown` and `paywall_clicked` are goals too, filtered by page.
+- Viewing as shows only on pages that have a lock; the editor's page-lock preview hides the
+  locked sections with an injected style rather than editing the tree.
+- Locked pages stay in the sitemap and `llms.txt` (title and description); search and
+  `llms-full.txt` get the open part only.
+- `GET /api/site/page-access` reports `open` when nothing at the address (the page in its
+  language, its header and footer) is still locked for the visitor, with `closed` naming the
+  locks that are, sealed or hidden. The browser opens when a lock it holds is no longer closed,
+  so a page whose paid block opened while a Team-only block stays hidden still opens.
+- After sign-up, onboarding's last button reads "Back to where you were" when it has somewhere to
+  return to, and the page resumes the plan's checkout on its own. On the way to a paywall's
+  checkout, onboarding is only "Name your workspace", for someone with none.
+- The reader's place is remembered across sign-up and checkout. When the page opens, they land at
+  the start of what was locked (a little of the text above in view) if they'd scrolled into the
+  paywall, since the members' part is usually shorter than the paywall was; still locked (a
+  cancelled checkout), exactly where they were.
+- `PaywallReturn` stays mounted after the page opens, so "You're in" is seen.
+
+Known gaps for later parts: the paywall id a checkout credits isn't checked against the
+published paywalls (it only labels a signed-in buyer's own subscription in analytics); an access
+change reaches a CDN's copy of the HTML on its next revalidation, as a publish does. A change
+clears only this server's own caches (`clearSite` in `app.ts`: the 60-second render cache, the
+10-second folder access, the published list and site search); another instance catches up when
+those expire.
+
+#### Review fixes (part A, 2026-12-01)
+
+Two reviews (checkout, events and the editor; then leaks, caching and the access rule) found no
+leak through the normal flows. What changed, and the choices made:
+
+- **Who's staff** on the live site is `role` admin only. A viewer is sealed like a visitor (an
+  integration test checks the API and the HTML); the handbook and the public docs warn that a
+  viewer can still read drafts in the admin.
+- **Checkout**: the paywall is optional (`null` while only the plain fallback shows, credited as
+  `default`). The payer is a workspace the visitor manages without an open subscription, their
+  active one first; with none, a 409 coded `NO_WORKSPACE` or `ALREADY_SUBSCRIBED` (with the
+  workspace's billing page, from `GET /api/site/paywall-payer`). Signed in, the Plans block says
+  "Billed to …" when they have more than one workspace, sends someone with none to name one
+  first, and points at billing when theirs already pays. While the session is still loading, a
+  plan's button is the sign-up link, which checks the session on click.
+- **A trial once**: no trial when the organisation, or any organisation the buyer owns or
+  administers, has had a subscription (`hadSubscription`). A deleted workspace's history goes
+  with it.
+- **The return**: the wait stops when the reader leaves; "Subscription started" and the slow
+  note don't mention payment (a trial takes none); a cancelled checkout tidies the address and
+  stays put. A new account from social, magic-link or SSO sign-up lands on onboarding with the
+  redirect, like email sign-up.
+- **Variants and audiences**: their answers carry the paywalls their sealed locks show, merged
+  with the page's. The page-access check can't know which variant a visitor saw, so the browser
+  asks `lock-check` by rule for the locks `closed` doesn't cover.
+- **One dialog per page**: the page's own lock, else the first lock that would show over the
+  page (header first). The others show only their place ("Members only." and why), and the
+  dialog has "Back to {site}" (none on the home page). A coded `<Locked>` claims the dialog once
+  the page has hydrated, so the server's HTML draws its place and the two agree.
+- **`paywall_shown`** is sent once per paywall per page view, when it's in view.
+- **Personal renders**: 30 a minute for each signed-in visitor (`personalRenders`); past that
+  they get the shared locked render, and the browser, seeing `signedIn: false` in what it
+  holds, fetches its own once. The render reports `locks` (a site page with a lock, or a coded
+  page that asked about a `<Locked>`), so a coded page's HTML is rendered for a signed-in
+  visitor too, and every locked answer varies by `Cookie`. The render's fetch passes the
+  method, body and content type.
+- **Where a Locked block can't go**: an overlay (a paywall included), its translations and a
+  form's screens refuse it; one that got in another way is sealed as everyone sees it. Sealing
+  keeps only what's reachable from the page's root.
+- **Folders**: a folder's own page counts as in it, so the folder's access stays while that page
+  does; a duplicate keeps its access, or the folder's it followed when the copy lands outside.
+  Setting a nested folder to Everyone works from the folder dialog.
+- **Admin**: a paywall's card reads "Paywall · In place/Over the page · default"; a draft
+  paywall says what visitors see until it's published; the default paywall's change is audited
+  as `paywall.default_changed`; the Plans split drops the Shows and Rate columns (plans are
+  chosen after the show); results count trials (no MRR yet) and take expanded discounts off.

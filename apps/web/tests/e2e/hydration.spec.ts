@@ -11,11 +11,15 @@ import {
   type Changelog,
   headHtml,
   isStorePageSlug,
+  lockedPageNode,
+  overlayStarterContent,
+  overlayStarterSettings,
   type PageComponentName,
   type ProductList,
   type PublicPage,
   type PublicProduct,
   type SitePage,
+  type SitePaywall,
   type SiteStore,
   siteTemplate,
   starterPageContent,
@@ -140,10 +144,108 @@ function statesPage(): PublicPage {
   };
 }
 
+// Members-only content (PRD 94), as a visitor without access gets it: a
+// sealed Locked block with its paywall in place, and a page locked as a
+// whole with its paywall over the page. A member gets their own render,
+// made with their cookie: the locked part open, and signed in.
+function paywall(
+  id: string,
+  starter: "paywall-keep-reading" | "paywall-members",
+): SitePaywall {
+  const settings = overlayStarterSettings(starter);
+  return {
+    id,
+    name: id,
+    title: id,
+    settings,
+    content: overlayStarterContent(starter, { settings }),
+  };
+}
+const lockedPages = {
+  members: {
+    lock: "block",
+    paywall: paywall("page_pw_in", "paywall-keep-reading"),
+  },
+  "members-only": {
+    lock: "page",
+    paywall: paywall("page_pw_over", "paywall-members"),
+  },
+} as const;
+function lockedPage(slug: keyof typeof lockedPages, open = false): PublicPage {
+  const { lock, paywall: shown } = lockedPages[slug];
+  const content = starterPageContent("For members");
+  const id = lock === "page" ? lockedPageNode : "box";
+  if (open) {
+    const part = {
+      type: { resolvedName: "Text" as const },
+      isCanvas: false,
+      props: { text: "The members' part" },
+      displayName: "Text",
+      custom: {},
+      hidden: false,
+      nodes: [],
+      linkedNodes: {},
+      parent: "ROOT",
+    };
+    if (lock === "page") {
+      content.part = part;
+      content.ROOT?.nodes.push("part");
+    } else {
+      content.box = {
+        type: { resolvedName: "Locked" },
+        isCanvas: true,
+        props: { rule: { paid: true }, paywall: null, otherwise: "paywall" },
+        displayName: "Locked",
+        custom: {},
+        hidden: false,
+        nodes: ["part"],
+        linkedNodes: {},
+        parent: "ROOT",
+      };
+      content.part = { ...part, parent: "box" };
+      content.ROOT?.nodes.push("box");
+    }
+    return {
+      slug,
+      title: "For members",
+      description: "",
+      content,
+      publishedAt: now,
+    };
+  }
+  content[id] = {
+    type: { resolvedName: "Locked" },
+    isCanvas: true,
+    props: {
+      rule: { paid: true },
+      paywall: shown.id,
+      otherwise: "paywall",
+      sealed: true,
+      ...(lock === "page" ? { page: true } : {}),
+    },
+    displayName: "Locked",
+    custom: {},
+    hidden: false,
+    nodes: [],
+    linkedNodes: {},
+    parent: "ROOT",
+  };
+  content.ROOT?.nodes.push(id);
+  return {
+    slug,
+    title: "For members",
+    description: "",
+    content,
+    publishedAt: now,
+  };
+}
+
 const parts = new Set(["site-header", "site-footer"]);
-function published(slug: string): PublicPage | null {
+function published(slug: string, member = false): PublicPage | null {
   if (slug === "embeds") return embedsPage();
   if (slug === "states") return statesPage();
+  if (slug in lockedPages)
+    return lockedPage(slug as keyof typeof lockedPages, member);
   const page = siteTemplate.find((entry) => entry.slug === slug);
   if (!page) return null;
   const content = templateContent(page);
@@ -279,22 +381,27 @@ function storePage(address: string): SitePage | null {
 }
 
 /** What the API answers, to the server render and to the browser alike. */
-function answer(path: string, held = false): Response {
+function answer(path: string, held = false, member = false): Response {
   const url = new URL(path, "http://localhost");
   if (url.pathname === "/api/store/products") return Response.json(products);
   if (url.pathname === "/api/pages") {
     const address = url.searchParams.get("path") ?? "/";
     const shop = storePage(address);
     if (shop) return Response.json(shop);
-    const page = published(address === "/" ? "home" : address.slice(1));
+    const page = published(address === "/" ? "home" : address.slice(1), member);
     if (!page)
       return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
+    const locked = lockedPages[page.slug as keyof typeof lockedPages];
     const body: SitePage = {
       page,
       header: published("site-header"),
       footer: published("site-footer"),
       experiments: [],
       personalised: held,
+      ...(locked && member ? { paywalled: true, signedIn: true } : {}),
+      ...(locked && !member
+        ? { paywalled: true, signedIn: false, paywalls: [locked.paywall] }
+        : {}),
     };
     return Response.json(body);
   }
@@ -302,11 +409,34 @@ function answer(path: string, held = false): Response {
   if (url.pathname === "/api/site/personalise")
     return Response.json({ ruleId: null, content: null });
   if (url.pathname === "/api/auth/get-session")
-    return new Response("null", {
-      headers: { "Content-Type": "application/json" },
-    });
+    return member
+      ? Response.json(memberSession)
+      : new Response("null", {
+          headers: { "Content-Type": "application/json" },
+        });
   return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
 }
+
+const memberSession = {
+  session: {
+    id: "session_member",
+    userId: "user_member",
+    activeOrganizationId: "org_member",
+    expiresAt: "2027-01-01T00:00:00.000Z",
+    createdAt: now,
+    updatedAt: now,
+  },
+  user: {
+    id: "user_member",
+    name: "Ada",
+    email: "ada@example.com",
+    emailVerified: true,
+    onboardedAt: now,
+    role: "user",
+    createdAt: now,
+    updatedAt: now,
+  },
+};
 
 function json(value: unknown) {
   return JSON.stringify(value).replaceAll("<", "\\u003c");
@@ -318,11 +448,12 @@ async function serverPage(
   address: string,
   origin: string,
   held: boolean,
+  member: boolean,
 ) {
   const result = await render({
     url: address,
     origin,
-    fetch: async (path) => answer(path, held),
+    fetch: async (path) => answer(path, held, member),
   });
   const template = await (await page.request.get("/")).text();
   const root = `<div id="root" data-ssr${result.holdMain ? " data-ssr-hold" : ""}>${result.html}</div>`;
@@ -358,7 +489,11 @@ async function expectHydrated(
   page: Page,
   address: string,
   baseURL: string,
-  { preferences, held = false }: { preferences?: object; held?: boolean } = {},
+  {
+    preferences,
+    held = false,
+    member = false,
+  }: { preferences?: object; held?: boolean; member?: boolean } = {},
 ) {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
@@ -371,7 +506,7 @@ async function expectHydrated(
   });
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
-    const response = answer(url.pathname + url.search, held);
+    const response = answer(url.pathname + url.search, held, member);
     await route.fulfill({
       status: response.status,
       contentType: "application/json",
@@ -385,7 +520,7 @@ async function expectHydrated(
       },
       JSON.stringify({ state: preferences, version: 0 }),
     );
-  const html = await serverPage(page, address, baseURL, held);
+  const html = await serverPage(page, address, baseURL, held, member);
   await page.route(
     (url) => url.pathname === address,
     (route) =>
@@ -435,7 +570,13 @@ async function expectHydrated(
   ).toBe(!held);
 }
 
-for (const address of [...addresses, "/embeds", "/states"])
+for (const address of [
+  ...addresses,
+  "/embeds",
+  "/states",
+  "/members",
+  "/members-only",
+])
   test(`${address} hydrates the server's HTML`, ({ page, baseURL }) =>
     expectHydrated(page, address, baseURL as string));
 
@@ -453,6 +594,16 @@ test.describe("in a browser set to German", () => {
       await expect(page.locator("main")).toContainText("£1,234.56");
     });
 });
+// A member's own render of a members-only page hydrates as it came.
+for (const address of ["/members", "/members-only"])
+  test(`${address} hydrates a member's own render`, async ({
+    page,
+    baseURL,
+  }) => {
+    await expectHydrated(page, address, baseURL as string, { member: true });
+    await expect(page.getByText("The members' part")).toBeVisible();
+    await expect(page.locator(".site-locked")).toHaveCount(0);
+  });
 
 // Preferences only the browser knows (a theme, the changelog already read)
 // must not change what hydration draws.

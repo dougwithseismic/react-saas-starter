@@ -16,6 +16,7 @@ import { SplitTest } from "../experiments/split-test";
 import { templateProps } from "../site/registry";
 import { storeBlockNames } from "../store/blocks";
 import { itemSpec } from "./items";
+import { lockedSpec, paywallBlockSpecs } from "./locked-block";
 import { resolver } from "./panels";
 import { specElement } from "./spec-element";
 
@@ -181,6 +182,14 @@ export const insertables: Record<string, () => ReactElement> = {
     ]),
   ),
   SplitTest: () => <SplitTest />,
+  // Members-only content (PRD 94): Locked on pages, the rest in a paywall.
+  Locked: () => specElement(lockedSpec(), resolver),
+  ...Object.fromEntries(
+    Object.entries(paywallBlockSpecs).map(([name, make]) => [
+      name,
+      () => specElement(make(), resolver),
+    ]),
+  ),
 };
 
 /**
@@ -229,4 +238,5 @@ export const insertGroups: [string, string[]][] = [
   // The store's catalogue (PRD 93)
   ["Store", [...storeBlockNames]],
   ["Testing", ["SplitTest"]],
+  ["Members", ["Locked", "PaywallWhy", "PaywallPlans", "PaywallSignIn"]],
 ];
