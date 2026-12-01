@@ -1,0 +1,635 @@
+/*
+ * The store's checkout (PRD 93, part B): Stripe's embedded form on the
+ * site's /checkout page. Starting checkout prices the cart on the server,
+ * holds its stock for 30 minutes in a pending order, and opens a Checkout
+ * Session for that order; from then on only Stripe's webhook changes the
+ * order (see orders.ts). Without Stripe's keys checkout is off and says so.
+ * Discounts are bare Stripe coupons made from Admin → Store → Discounts, with
+ * no promotion code, so no Stripe form takes them. A shopper types the code
+ * into the cart; checkout hands Stripe the coupon of the one it checked.
+ */
+import {
+  absoluteUrl,
+  type CheckoutInfo,
+  type CheckoutSession,
+  type CheckoutStart,
+  cartChangedCode,
+  cartReady,
+  checkoutCompletePath,
+  countryName,
+  type Discount,
+  type DiscountList,
+  type discountInputSchema,
+  type StoreSettings,
+  shipCountries,
+  shippableCountries,
+  shippingRates,
+  storeCheckoutBranding,
+  zoneFor,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  schema,
+  sql,
+} from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import type { z } from "zod";
+import type { Logger } from "../../lib/logger.js";
+import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import {
+  type CartOwner,
+  type CartService,
+  heldStock,
+  priceLine,
+  priceNotices,
+  variantTitle,
+} from "./cart.js";
+import { publicOrder } from "./orders.js";
+
+const {
+  storeCarts: carts,
+  storeCartItems: cartItems,
+  storeOrders: orders,
+  storeOrderItems: orderItems,
+  storeProducts: products,
+  storeVariants: variants,
+  storeDiscounts: discounts,
+} = schema;
+
+/** The browser that opened checkout, kept for a server-side Purchase (PRD 103). */
+export type CheckoutVisitor = {
+  visitorId: string | null;
+  userId: string | null;
+  email: string | null;
+  attribution: {
+    fbp: string | null;
+    fbc: string | null;
+    ip: string | null;
+    userAgent: string | null;
+    pageUrl: string | null;
+    consent: string | null;
+  };
+};
+
+export type CheckoutDeps = {
+  cart: CartService;
+  settings: () => Promise<StoreSettings>;
+  /** Stripe's store calls; null while billing's keys aren't set. */
+  gateway: StoreCheckoutGateway | null;
+  publishableKey: string | undefined;
+  appOrigin: string;
+  /** The site's name, shown at the top of Stripe's form. */
+  siteName: () => Promise<string>;
+  logger?: Pick<Logger, "warn" | "error">;
+};
+
+/** How long checkout holds stock: Stripe's shortest session, and a minute. */
+const holdFor = 31 * 60 * 1000;
+
+/** Thrown inside checkout's transaction to undo it when the cart changed. */
+class CartChanged extends Error {}
+const alreadyPaid = () =>
+  new HTTPException(409, {
+    message:
+      "You've just paid for this cart in another checkout. Check your email for the receipt.",
+  });
+const superseded = () =>
+  new HTTPException(409, {
+    message:
+      "Checkout was opened again, in another tab or window. Carry on there, or reload this page.",
+  });
+const codeLeftOut = (code: string, issue: string) =>
+  `${issue}, so the code ${code} isn't applied`;
+const cartChanged = () =>
+  new HTTPException(409, {
+    message:
+      "Something in your cart changed: some of it sold out or is no longer sold. Check your cart and try again.",
+    cause: { code: cartChangedCode },
+  });
+
+/** An absolute https address for Stripe, or null. */
+function stripeImage(origin: string, src: string | null) {
+  if (!src) return null;
+  const url = src.startsWith("/") ? absoluteUrl(origin, src) : src;
+  return url.startsWith("https://") ? url : null;
+}
+
+export function createCheckout(db: Database, deps: CheckoutDeps) {
+  const enabled = () => !!deps.gateway && !!deps.publishableKey;
+  let toldOff = false;
+  /** Checkout is off: visitors get a plain answer, the logs say what's missing. */
+  const off = () => {
+    if (!toldOff) {
+      toldOff = true;
+      deps.logger?.warn(
+        {
+          missing: [
+            ...(deps.gateway
+              ? []
+              : ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]),
+            ...(deps.publishableKey ? [] : ["STRIPE_PUBLISHABLE_KEY"]),
+          ],
+        },
+        "Store checkout is off until Stripe's keys are set",
+      );
+    }
+    return new HTTPException(503, {
+      message: "This shop isn't taking payments online right now.",
+    });
+  };
+  async function stripeCall<T>(work: () => Promise<T>) {
+    try {
+      return await work();
+    } catch (error) {
+      deps.logger?.error(
+        {
+          provider: "stripe",
+          errorName: error instanceof Error ? error.name : "Error",
+          errorType:
+            typeof error === "object" && error && "type" in error
+              ? String(error.type)
+              : undefined,
+        },
+        "Stripe request failed",
+      );
+      // Stripe's own words when it refused what was sent (a taken code).
+      if (
+        typeof error === "object" &&
+        error &&
+        "type" in error &&
+        error.type === "StripeInvalidRequestError" &&
+        error instanceof Error
+      )
+        throw new HTTPException(400, { message: error.message });
+      throw new HTTPException(502, {
+        message: "Stripe didn't answer. Try again in a moment.",
+      });
+    }
+  }
+
+  /** Ends a session, logging what Stripe said rather than failing. */
+  async function endQuietly(session: string) {
+    const gateway = deps.gateway;
+    if (!gateway) return;
+    try {
+      if ((await gateway.expireSession(session)) === "complete")
+        deps.logger?.warn(
+          { session },
+          "A superseded checkout session was paid before it could be ended",
+        );
+    } catch {
+      deps.logger?.warn({ session }, "Ending a checkout session failed");
+    }
+  }
+
+  async function listDiscounts(): Promise<DiscountList> {
+    const settings = await deps.settings();
+    const rows = await db
+      .select({
+        discount: discounts,
+        used: sql<number>`(select count(*)::int from store_orders o where o.promotion_codes @> jsonb_build_array(${discounts.code}) and o.status in ('paid', 'partially_refunded', 'refunded'))`,
+      })
+      .from(discounts)
+      .orderBy(desc(discounts.createdAt));
+    return {
+      discounts: rows.map(({ discount, used }) => discountDto(discount, used)),
+      promotionCodes: settings.promotionCodes,
+      enabled: enabled(),
+    };
+  }
+
+  return {
+    enabled,
+
+    /** What the checkout page needs first. */
+    async info(country: string | null): Promise<CheckoutInfo> {
+      const settings = await deps.settings();
+      const countries = shipCountries(settings);
+      return {
+        enabled: enabled(),
+        publishableKey: enabled() ? (deps.publishableKey ?? null) : null,
+        countries,
+        country:
+          country &&
+          (countries === null ||
+            countries.some((each) => each.code === country))
+            ? country
+            : null,
+      };
+    },
+
+    /**
+     * Opens Stripe's form for the cart: holds its stock in a pending order
+     * and starts a session for it. An earlier open checkout of the same
+     * cart stops holding stock and its session is ended.
+     */
+    async start(
+      owner: CartOwner,
+      input: CheckoutStart,
+      visitor: CheckoutVisitor,
+    ): Promise<CheckoutSession> {
+      const gateway = deps.gateway;
+      const publishableKey = deps.publishableKey;
+      if (!gateway || !publishableKey) throw off();
+      const { cart: row } = await deps.cart.find(owner);
+      const cart = await deps.cart.read(row);
+      if (!row || !cart.lines.length)
+        throw new HTTPException(409, { message: "Your cart is empty" });
+      if (!cartReady(cart)) throw cartChanged();
+      const settings = await deps.settings();
+      // Where it ships, and the rates offered there.
+      let country: string | null = null;
+      let shipping: {
+        countries: string[];
+        rates: { name: string; amount: number }[];
+      } | null = null;
+      if (cart.shipping) {
+        if (settings.shippingZones.length) {
+          const zone = input.country
+            ? zoneFor(settings.shippingZones, input.country)
+            : null;
+          if (!input.country)
+            throw new HTTPException(400, { message: "Choose where to ship" });
+          if (!zone)
+            throw new HTTPException(400, {
+              message: `The store doesn't ship to ${countryName(input.country)}`,
+            });
+          country = input.country;
+          shipping = {
+            countries: zone.countries,
+            rates: shippingRates(zone, cart.subtotal),
+          };
+        } else shipping = { countries: [...shippableCountries], rates: [] };
+      }
+      // End the cart's earlier checkouts before their hold goes, so none can
+      // still be paid for stock this one takes. One paid first stops this.
+      const open = await db
+        .select({ session: orders.stripeSessionId })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.cartId, row.id),
+            eq(orders.status, "pending"),
+            isNotNull(orders.stripeSessionId),
+            gt(orders.reservedUntil, sql`now()`),
+          ),
+        );
+      const ended = new Set<string>();
+      for (const { session } of open) {
+        if (!session) continue;
+        const state = await stripeCall(() => gateway.expireSession(session));
+        if (state === "complete") throw alreadyPaid();
+        ended.add(session);
+      }
+      const orderId = crypto.randomUUID();
+      const notices = priceNotices(cart);
+      // The cart's code, checked as the cart was read: one that no longer
+      // applies is left out, and the page says so.
+      const code = await deps.cart.discountOf(row, cart.subtotal, settings);
+      if (code?.shown.issue)
+        notices.push(codeLeftOut(code.row.code, code.shown.issue));
+      const coupon = code && !code.shown.issue ? code.row.stripeCouponId : null;
+      // Hold the stock: the cart and its variants locked, so two checkouts
+      // can't both take the last one.
+      const placed = await db
+        .transaction(async (tx) => {
+          await tx
+            .select({ id: carts.id })
+            .from(carts)
+            .where(eq(carts.id, row.id))
+            .for("update");
+          // The database's clock, as the check after Stripe uses.
+          const earlier = await tx
+            .update(orders)
+            .set({ reservedUntil: sql`now()`, updatedAt: new Date() })
+            .where(
+              and(
+                eq(orders.cartId, row.id),
+                eq(orders.status, "pending"),
+                gt(orders.reservedUntil, sql`now()`),
+              ),
+            )
+            .returning({ session: orders.stripeSessionId });
+          // The variants locked before anything about them is read, so the
+          // stock and holds below are what this checkout takes from.
+          const inCart = await tx
+            .select({ variantId: cartItems.variantId })
+            .from(cartItems)
+            .where(eq(cartItems.cartId, row.id));
+          const ids = inCart.map((item) => item.variantId).sort();
+          if (ids.length)
+            await tx
+              .select({ id: variants.id })
+              .from(variants)
+              .where(inArray(variants.id, ids))
+              .orderBy(asc(variants.id))
+              .for("update");
+          const lines = await deps.cart.rowsOf(tx, row.id);
+          // Something added since: not locked, so start again.
+          if (lines.some((line) => !ids.includes(line.item.variantId)))
+            throw new CartChanged();
+          const held = await heldStock(tx, ids, row.id);
+          let subtotal = 0;
+          const sold = [];
+          for (const [
+            position,
+            { item, variant, product },
+          ] of lines.entries()) {
+            const priced = priceLine(
+              product,
+              variant,
+              item.quantity,
+              held.get(item.variantId) ?? 0,
+              item.seenPrice,
+            );
+            if (priced.issue || !product || !variant) throw new CartChanged();
+            subtotal += priced.price * item.quantity;
+            sold.push({
+              id: crypto.randomUUID(),
+              orderId,
+              position,
+              productId: product.id,
+              variantId: variant.id,
+              title: product.title,
+              variantTitle: variantTitle(variant),
+              sku: variant.sku,
+              image: variant.image ?? product.media[0]?.src ?? null,
+              kind: product.kind,
+              unitPrice: priced.price,
+              quantity: item.quantity,
+              tracked: product.trackStock,
+              holds: product.trackStock && !product.sellWhenOut,
+            });
+          }
+          const [order] = await tx
+            .insert(orders)
+            .values({
+              id: orderId,
+              cartId: row.id,
+              userId: visitor.userId,
+              visitorId: visitor.visitorId,
+              currency: settings.currency,
+              subtotal,
+              total: subtotal,
+              email: visitor.email,
+              country,
+              // Held from now; set again to the session's expiry below.
+              reservedUntil: new Date(Date.now() + holdFor),
+              attribution: visitor.attribution,
+            })
+            .returning({ number: orders.number });
+          await tx.insert(orderItems).values(sold);
+          // The prices shown here are the ones checkout charges: seen.
+          await tx
+            .update(cartItems)
+            .set({
+              seenPrice: sql`(select coalesce(v.price, p.price) from store_variants v join store_products p on p.id = v.product_id where v.id = ${cartItems.variantId})`,
+            })
+            .where(eq(cartItems.cartId, row.id));
+          return {
+            number: order?.number ?? 0,
+            sold,
+            released: earlier.flatMap((each) =>
+              each.session ? [each.session] : [],
+            ),
+          };
+        })
+        .catch((error) => {
+          throw error instanceof CartChanged ? cartChanged() : error;
+        });
+      // A session another checkout of this cart made since the check above.
+      for (const session of placed.released)
+        if (!ended.has(session)) await endQuietly(session);
+      // Worked out now, after any wait for locks: Stripe wants a session to
+      // last 30 minutes at least.
+      const reservedUntil = new Date(Date.now() + holdFor);
+      let session: { id: string; clientSecret: string };
+      try {
+        session = await stripeCall(async () =>
+          gateway.createSession({
+            orderId,
+            orderNumber: placed.number,
+            currency: settings.currency,
+            lines: placed.sold.map((line) => ({
+              name: line.title,
+              description: line.variantTitle || null,
+              image: stripeImage(deps.appOrigin, line.image),
+              unitAmount: line.unitPrice,
+              quantity: line.quantity,
+            })),
+            email: visitor.email,
+            returnUrl: `${deps.appOrigin}${checkoutCompletePath}?session={CHECKOUT_SESSION_ID}`,
+            expiresAt: reservedUntil,
+            shipping,
+            automaticTax: settings.taxMode === "stripe",
+            pricesIncludeTax: settings.pricesIncludeTax,
+            coupon,
+            phone: settings.collectPhone,
+            branding: {
+              ...storeCheckoutBranding,
+              displayName: (await deps.siteName()) || "Checkout",
+            },
+          }),
+        );
+      } catch (error) {
+        // Nothing to pay: let the stock go.
+        await db.delete(orders).where(eq(orders.id, orderId));
+        throw error;
+      }
+      // Kept only while nothing has let its hold go: a checkout of the same
+      // cart opened meanwhile (another tab) supersedes this one, and this
+      // session ends so only one can be paid.
+      const [kept] = await db
+        .update(orders)
+        .set({
+          stripeSessionId: session.id,
+          reservedUntil,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(orders.id, orderId),
+            eq(orders.status, "pending"),
+            gt(orders.reservedUntil, sql`now()`),
+          ),
+        )
+        .returning({ id: orders.id });
+      if (!kept) {
+        await endQuietly(session.id);
+        throw superseded();
+      }
+      return {
+        clientSecret: session.clientSecret,
+        publishableKey,
+        orderId,
+        cart: {
+          ...cart,
+          lines: cart.lines.map((line) => ({ ...line, wasPrice: null })),
+        },
+        country,
+        rates: shipping?.rates ?? [],
+        notices,
+        reservedUntil: reservedUntil.toISOString(),
+      };
+    },
+
+    /** An order by its Stripe session, for the completion page. */
+    async bySession(sessionId: string) {
+      const [order] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.stripeSessionId, sessionId))
+        .limit(1);
+      if (!order)
+        throw new HTTPException(404, {
+          message: "There's no order for that checkout",
+        });
+      const items = await db
+        .select()
+        .from(orderItems)
+        .where(eq(orderItems.orderId, order.id))
+        .orderBy(asc(orderItems.position));
+      const settings = await deps.settings();
+      const shown = publicOrder(order, items, settings.pricesIncludeTax);
+      // Links to products still on sale.
+      const ids = items.flatMap((item) =>
+        item.productId ? [item.productId] : [],
+      );
+      const live = ids.length
+        ? await db
+            .select({ id: products.id, slug: products.slug })
+            .from(products)
+            .where(
+              and(inArray(products.id, ids), eq(products.status, "active")),
+            )
+        : [];
+      return {
+        ...shown,
+        items: shown.items.map((item, index) => ({
+          ...item,
+          slug:
+            live.find((each) => each.id === items[index]?.productId)?.slug ??
+            null,
+        })),
+      };
+    },
+
+    // --- Admin → Store → Discounts ----------------------------------------
+
+    discounts: listDiscounts,
+
+    async createDiscount(
+      actorId: string,
+      input: z.output<typeof discountInputSchema>,
+    ): Promise<Discount> {
+      const gateway = deps.gateway;
+      if (!gateway) throw off();
+      const [taken] = await db
+        .select({ id: discounts.id })
+        .from(discounts)
+        .where(eq(discounts.code, input.code));
+      if (taken)
+        throw new HTTPException(409, {
+          message: "Another discount uses that code",
+        });
+      const settings = await deps.settings();
+      const id = crypto.randomUUID();
+      const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+      if (expiresAt && expiresAt <= new Date())
+        throw new HTTPException(400, {
+          message: "Pick an end date in the future",
+        });
+      // A coupon only: with no promotion code, plan checkout can't take it.
+      const made = await stripeCall(() =>
+        gateway.createDiscount({
+          discountId: id,
+          code: input.code,
+          percentOff: input.kind === "percent" ? input.value : null,
+          amountOff: input.kind === "amount" ? input.value : null,
+          currency: settings.currency,
+          maxRedemptions: input.maxRedemptions,
+        }),
+      );
+      const [row] = await db
+        .insert(discounts)
+        .values({
+          id,
+          code: input.code,
+          percentOff: input.kind === "percent" ? input.value : null,
+          amountOff: input.kind === "amount" ? input.value : null,
+          currency: settings.currency,
+          minimum: input.minimum,
+          maxRedemptions: input.maxRedemptions,
+          expiresAt,
+          stripeCouponId: made.couponId,
+          createdBy: actorId,
+        })
+        .returning();
+      if (!row) throw new Error("The discount wasn't saved");
+      return discountDto(row, 0);
+    },
+
+    async setDiscountActive(id: string, active: boolean): Promise<Discount> {
+      const gateway = deps.gateway;
+      if (!gateway) throw off();
+      const [row] = await db
+        .select()
+        .from(discounts)
+        .where(eq(discounts.id, id));
+      if (!row)
+        throw new HTTPException(404, {
+          message: "That discount doesn't exist",
+        });
+      // Switching one off is ours alone: the coupon can't be typed anywhere,
+      // and the cart only takes active codes. A promotion code left from
+      // before discounts were bare coupons is switched off at Stripe for
+      // good on this save, so plan checkout can't take it.
+      const legacy = row.stripePromotionCodeId;
+      if (legacy) await stripeCall(() => gateway.retirePromotionCode(legacy));
+      await db
+        .update(discounts)
+        .set({
+          active,
+          ...(legacy ? { stripePromotionCodeId: null } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(discounts.id, id));
+      const saved = (await listDiscounts()).discounts.find(
+        (each) => each.id === id,
+      );
+      if (!saved)
+        throw new HTTPException(404, {
+          message: "That discount doesn't exist",
+        });
+      return saved;
+    },
+  };
+}
+export type Checkout = ReturnType<typeof createCheckout>;
+
+function discountDto(
+  row: typeof discounts.$inferSelect,
+  used: number,
+): Discount {
+  return {
+    id: row.id,
+    code: row.code,
+    kind: row.percentOff !== null ? "percent" : "amount",
+    value: row.percentOff ?? row.amountOff ?? 0,
+    currency:
+      row.amountOff !== null || row.minimum !== null ? row.currency : null,
+    minimum: row.minimum,
+    maxRedemptions: row.maxRedemptions,
+    expiresAt: row.expiresAt?.toISOString() ?? null,
+    active: row.active,
+    used: Number(used),
+    createdAt: row.createdAt.toISOString(),
+  };
+}

@@ -22,6 +22,7 @@ import { createAudit } from "./modules/audit/service.js";
 import { createAuth } from "./modules/auth/auth.js";
 import {
   createEmailSender,
+  emailConfigured,
   missingEmailSettings,
 } from "./modules/auth/email.js";
 import { createAutomations } from "./modules/automations/service.js";
@@ -40,6 +41,7 @@ import { createPages } from "./modules/pages/service.js";
 import { prunePageVersions } from "./modules/pages/versions.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
 import { createSiteStatus } from "./modules/site-status/service.js";
+import { storeOrderHooks } from "./modules/store/orders.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
 
@@ -121,6 +123,15 @@ const billing = createBilling(db, env, {
     webhooks.hooks,
     automations.hooks,
     auditBillingHooks(createAudit(db, { logger })),
+    // The store's order writer (PRD 93): paid, expired and refunded orders.
+    storeOrderHooks({
+      appOrigin: env.APP_ORIGIN,
+      events,
+      sendEmail: createEmailSender(env),
+      emailReady: emailConfigured(env, "order"),
+      experiments,
+      logger,
+    }),
   ),
 });
 const app = createApp(

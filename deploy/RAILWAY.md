@@ -90,6 +90,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `LOOPS_NOTICE_TEMPLATE_ID` | Optional. A Loops template for notices to admins, such as the daily email about experiments that need a decision, with `subject`, `body`, `url` and `name`. Unset, the affiliate template is used. |
 | `LOOPS_FORM_NOTIFICATION_TEMPLATE_ID` | Optional. The email to the team about a form answer, with `subject`, `body`, `url` and `replyTo`. Unset, the notice template is used. |
 | `LOOPS_FORM_REPLY_TEMPLATE_ID` | Optional. A form's auto-reply to the person who sent it, with `subject`, `body` and `name`. Unset, auto-replies are skipped. |
+| `LOOPS_ORDER_TEMPLATE_ID` | Optional. The store's order confirmation, with `subject`, `body`, `html`, `url` and `name`. Unset, confirmations are skipped. |
 | `LOOPS_MAGIC_LINK_TEMPLATE_ID` | Optional. Published Loops template for sign-in links, with `url` and `name`. Unset, the sign-in page doesn't offer magic links. |
 | `APP_NAME` | Optional. The product name authenticator apps and passkey prompts show. Defaults to `React SaaS Starter`. |
 | `PWNED_PASSWORD_CHECK` | Optional. `on` (the production default) refuses new passwords found in Have I Been Pwned; `off` skips the check. |
@@ -102,6 +103,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_WEBHOOK_SECRET` | Signing secret (`whsec_...`) of the Stripe webhook endpoint `https://<web domain>/api/billing/webhook`. |
 | `STRIPE_PRICE_PRO` | Stripe price id for Pro. Comma separate older prices after the current one to keep their subscribers on Pro. |
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
+| `STRIPE_PUBLISHABLE_KEY` | Optional. Stripe publishable key (`pk_test_...`), for the store's checkout. The store's checkout stays off without it. |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`, `S3_FORCE_PATH_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, the site runs but uploads are refused ("Media storage isn't set up"), and the server logs a warning. |
@@ -204,7 +206,7 @@ The server starts without Loops, PostHog or Stripe and logs a warning that names
 Billing needs both Stripe keys on `server`. In the Stripe dashboard, in the same mode as the key:
 
 1. Create the Pro and Team prices and set `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM`.
-2. Add a webhook endpoint at `https://<web domain>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and `charge.dispute.closed`, on API version `2026-10-28.endive` (the server's Stripe SDK version). Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
+2. Add a webhook endpoint at `https://<web domain>/api/billing/webhook` for `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and `charge.dispute.closed` (plus `checkout.session.expired`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` for the store), on API version `2026-10-28.endive` (the server's Stripe SDK version). Set its signing secret as `STRIPE_WEBHOOK_SECRET`.
 3. In the Customer Portal settings, allow customers to update payment methods, cancel, and switch between the Pro and Team prices.
 
 Redeploy `server`, open an organisation's billing page and subscribe with a [test card](https://docs.stripe.com/testing). The plan shows as active once the webhook arrives; the endpoint's delivery log in Stripe shows each event answered with 200. Going live means repeating these steps with live mode keys, prices and endpoint.

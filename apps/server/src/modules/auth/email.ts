@@ -17,7 +17,9 @@ export type TransactionalEmail = {
     | "toolResult"
     // Forms (PRD 74): the team's notice and the auto-reply to the sender.
     | "formNotification"
-    | "formReply";
+    | "formReply"
+    // The store's order confirmation (PRD 93).
+    | "order";
   email: string;
   url: string;
   name: string;
@@ -65,6 +67,7 @@ function templateIds(
       env.LOOPS_NOTICE_TEMPLATE_ID ??
       env.LOOPS_AFFILIATE_TEMPLATE_ID,
     formReply: env.LOOPS_FORM_REPLY_TEMPLATE_ID,
+    order: env.LOOPS_ORDER_TEMPLATE_ID,
   };
 }
 // Whether an email of this kind can be sent: the API key and its template

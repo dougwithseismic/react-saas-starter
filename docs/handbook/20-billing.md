@@ -167,13 +167,14 @@ nothing is recorded, the webhook answers 500 and Stripe retries.
 
 | Stripe event | Effect |
 | --- | --- |
-| `checkout.session.completed` | `billing.subscribed` analytics |
+| `checkout.session.completed` | a store order (payment mode, `metadata.storeOrderId`): run `storeSession`, which marks it paid; otherwise `billing.subscribed` analytics |
+| `checkout.session.async_payment_succeeded`, `.async_payment_failed`, `.expired` | run `storeSession` for a store order (paid, failed, expired) |
 | `customer.subscription.created`, `.updated` | upsert `subscriptions`, with the plan item's `quantity`; a creation whose metadata names a `paywall` also sends one `paywall_converted` (plan, page, device, source, monthly amount) |
 | `customer.subscription.deleted` | upsert, `billing.cancelled` analytics |
 | `invoice.paid` | clear `payment_failed_at`, run `invoicePaid` listeners |
 | `invoice.payment_failed` | set `payment_failed_at`, `billing.payment_failed` analytics |
-| `charge.refunded` | run `invoiceRefunded` listeners (`reason: "refund"`) |
-| `charge.dispute.closed` | if lost, run `invoiceRefunded` listeners (`reason: "chargeback"`) |
+| `charge.refunded` | run `invoiceRefunded` listeners (`reason: "refund"`); a charge with no invoice runs `storeRefunded` by its payment intent |
+| `charge.dispute.closed` | if lost, run `invoiceRefunded` listeners (`reason: "chargeback"`), or `storeRefunded` for a store charge |
 
 The server's Stripe SDK uses API version `2026-10-28.endive`; a hosted endpoint should use it
 and send exactly the events above.

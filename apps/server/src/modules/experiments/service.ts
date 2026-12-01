@@ -95,6 +95,16 @@ type ExperimentRow = typeof schema.experiments.$inferSelect;
 type VariantRow = typeof schema.experimentVariants.$inferSelect;
 type PageRow = typeof schema.pages.$inferSelect;
 type Executor = Database | BillingTransaction;
+/** A paid store order, for revenue tests (PRD 93). */
+export type OrderRevenue = {
+  orderId: string;
+  visitorId: string | null;
+  userId: string | null;
+  amountPaid: number;
+  tax: number;
+  currency: string;
+  paidAt: Date;
+};
 export type ExperimentCreateInput = z.output<typeof experimentCreateSchema>;
 
 export type ExperimentsOptions = {
@@ -1373,6 +1383,119 @@ export function createExperiments(
       .where(eq(assignments.revenueInvoiceId, event.invoiceId));
   }
 
+  // A paid store order (PRD 93) books its total net of tax on the buyer's
+  // earliest assignment, made before it was paid, in each running revenue
+  // test where the buyer hasn't booked revenue yet: like a subscription's
+  // first payment, a buyer counts once per test. The buyer is the visitor
+  // who checked out and their account. Kept in the payments as
+  // `order:<id>`, so a refund comes back out the same way. Runs in a
+  // savepoint and never throws: experiments must not fail a Stripe webhook.
+  async function creditOrder(tx: BillingTransaction, order: OrderRevenue) {
+    const key = `order:${order.orderId}`;
+    const net = Math.max(0, order.amountPaid - order.tax);
+    try {
+      await tx.transaction(async (executor) => {
+        await lockPayment(executor, key);
+        const who = belongingTo(order.visitorId, order.userId);
+        if (!who || net <= 0) return dropHeld(executor, key);
+        const [early] = await executor
+          .select()
+          .from(payments)
+          .where(eq(payments.invoiceId, key))
+          .limit(1);
+        const found = await executor.execute(sql`
+          select a.id, a.experiment_id, a.assigned_at, a.revenue
+          from experiment_assignments a
+          join experiments e on e.id = a.experiment_id
+          where e.status = 'running' and e.reward = 'revenue' and (${who})
+          order by a.experiment_id, a.assigned_at, a.id`);
+        const rows = found.rows as {
+          id: string;
+          experiment_id: string;
+          assigned_at: Date | string;
+          revenue: number | string | null;
+        }[];
+        const booked = new Set(
+          rows
+            .filter((row) => row.revenue !== null)
+            .map((row) => row.experiment_id),
+        );
+        const firsts = new Map<string, string>();
+        for (const row of rows)
+          if (
+            !booked.has(row.experiment_id) &&
+            !firsts.has(row.experiment_id) &&
+            new Date(row.assigned_at) <= order.paidAt
+          )
+            firsts.set(row.experiment_id, row.id);
+        if (!firsts.size) return dropHeld(executor, key);
+        const currency = order.currency.toLowerCase();
+        const taken = early
+          ? {
+              refunded: Math.min(early.refunded, order.amountPaid),
+              disputed: Math.min(early.disputed, order.amountPaid),
+            }
+          : nothingTaken;
+        const updated = await executor
+          .update(assignments)
+          .set({
+            revenue: netAfterRefunds(net, order.amountPaid, taken),
+            currency,
+            revenueInvoiceId: key,
+          })
+          .where(
+            and(
+              inArray(assignments.id, [...firsts.values()]),
+              isNull(assignments.revenue),
+            ),
+          )
+          .returning({ id: assignments.id });
+        if (!updated.length) return dropHeld(executor, key);
+        const paid = {
+          amountPaid: order.amountPaid,
+          net,
+          currency,
+          ...taken,
+          paidAt: order.paidAt,
+        };
+        await executor
+          .insert(payments)
+          .values({ invoiceId: key, ...paid })
+          .onConflictDoUpdate({ target: payments.invoiceId, set: paid });
+      });
+    } catch (error) {
+      logger.warn(
+        {
+          orderId: order.orderId,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "Booking an order's revenue on tests failed; the order was recorded",
+      );
+    }
+  }
+  // A store order's refund or lost chargeback, as for an invoice's.
+  async function refundOrder(
+    tx: BillingTransaction,
+    orderId: string,
+    event: Omit<InvoiceRefunded, "invoiceId" | "organizationId" | "chargeId">,
+  ) {
+    try {
+      await tx.transaction((savepoint) =>
+        refundRevenue(savepoint, {
+          ...event,
+          invoiceId: `order:${orderId}`,
+          organizationId: null,
+          chargeId: "",
+        }),
+      );
+    } catch (error) {
+      logger.warn(
+        { orderId, errorName: error instanceof Error ? error.name : "Error" },
+        "Taking an order's refund out of test revenue failed; the refund was recorded",
+      );
+    }
+  }
+
   const hooks: BillingHooks = {
     invoicePaid: [
       // An organisation's first payment credits its members' assignments,
@@ -1432,6 +1555,8 @@ export function createExperiments(
 
   const service = {
     hooks,
+    creditOrder,
+    refundOrder,
     get,
     onFinished(listener: (experiment: Experiment) => unknown) {
       finished.push(listener);

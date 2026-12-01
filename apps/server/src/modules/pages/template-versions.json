@@ -1,5 +1,5 @@
 {
-  "commits": 121,
+  "commits": 119,
   "point": 30,
   "earlier": [
     "about",
@@ -11,6 +11,8 @@
     "changelog",
     "compare/starter-vs-building-it-yourself",
     "contact",
+    "courses/course",
+    "courses/list",
     "customers/this-site",
     "features",
     "features/admin-panel",

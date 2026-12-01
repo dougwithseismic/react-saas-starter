@@ -1,0 +1,47 @@
+/*
+ * The store's buttons outside the cart (PRD 93, part B): the header's cart
+ * button with its count, and Add to cart and Buy now on a product. Loaded
+ * with the site's blocks, never from the app's entry, so the components
+ * layer keeps its place after Tailwind's base (cart.css loads with the
+ * drawer and the cart pages).
+ */
+@layer components {
+  /* --- The header's cart button ---------------------------------------- */
+  .nav-cart {
+    position: relative;
+  }
+  .nav-cart-count {
+    position: absolute;
+    top: -2px;
+    right: -4px;
+    display: grid;
+    place-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--primary, #ff5600);
+    color: #fff;
+    font: 600 11px / 1 var(--font-body, sans-serif);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* --- Add to cart and Buy now, on a product ---------------------------- */
+  .st-buy {
+    display: grid;
+    gap: 10px;
+  }
+  .st-buy-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .st-buy-row .site-btn {
+    padding-inline: 20px;
+  }
+  .st-buy-error {
+    margin: 0;
+    color: #b42318;
+    font-size: 14px;
+  }
+}

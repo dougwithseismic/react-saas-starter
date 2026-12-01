@@ -44,6 +44,7 @@ import { auditBillingHooks } from "./modules/audit/billing.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
+import { createEmailSender, emailConfigured } from "./modules/auth/email.js";
 import {
   type Automations,
   createAutomations,
@@ -115,8 +116,9 @@ import {
   createSiteStatus,
   type SiteStatusService,
 } from "./modules/site-status/service.js";
+import { storeOrderHooks } from "./modules/store/orders.js";
 import { storeOpens } from "./modules/store/routes.js";
-import { createStore } from "./modules/store/service.js";
+import { checkoutOn, createStore } from "./modules/store/service.js";
 import { storeSources } from "./modules/store/sources.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
@@ -211,6 +213,15 @@ export function createApp(
         webhooks.hooks,
         automations.hooks,
         auditBillingHooks(audit),
+        // The store's order writer (PRD 93): paid, expired and refunded orders.
+        storeOrderHooks({
+          appOrigin: env.APP_ORIGIN,
+          events,
+          sendEmail: createEmailSender(env),
+          emailReady: emailConfigured(env, "order"),
+          experiments,
+          logger,
+        }),
       ),
     });
   const app = new OpenAPIHono<AppEnv>();
@@ -422,6 +433,7 @@ export function createApp(
   // The store's catalogue (PRD 93), with its images' sizes for the lists.
   const store = createStore(db, {
     manifestOf: (ids) => media.manifestOf(ids),
+    checkout: () => checkoutOn(billing, env),
   });
   const openStore = storeOpens(store, auth);
   const openCourse = courseOpens(courses, auth);

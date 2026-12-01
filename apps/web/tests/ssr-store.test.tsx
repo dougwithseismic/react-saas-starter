@@ -4,7 +4,8 @@
  * renders the store's Product page, as the editor laid it out, with the
  * product the pages API sends beside it: its title as the heading, price,
  * option pickers as radio groups, the head's Product and BreadcrumbList
- * structured data, and nothing to buy yet (that's part B). An address the
+ * structured data, and Add to cart and Buy now only while checkout is on
+ * (part B). An address the
  * pages API doesn't know, a draft's for a visitor, answers 404.
  */
 import {
@@ -146,7 +147,7 @@ describe("store pages in the server render", () => {
     expect(html).toMatch(
       /type="radio"[^>]*disabled=""[^>]*aria-label="L, not available"|aria-label="L, not available"[^>]*disabled=""/,
     );
-    // Nothing to buy until part B mounts it.
+    // Checkout is off (no Stripe keys): nothing to buy.
     expect(html).not.toMatch(/Add to cart|Buy now/i);
     const title = head.meta.find((entry) => "title" in entry) as
       | { title: string }
@@ -181,6 +182,18 @@ describe("store pages in the server render", () => {
     expect(
       head.meta.some((entry) => "name" in entry && entry.name === "robots"),
     ).toBe(false);
+  });
+
+  it("draws Add to cart and Buy now on the server while checkout is on", async () => {
+    const { status, html } = await renderAt("/products/linen-tee", {
+      "/products/linen-tee": {
+        ...productPage,
+        store: { ...store, checkout: true },
+      },
+    });
+    expect(status).toBe(200);
+    expect(html).toMatch(/<button[^>]*>Add to cart<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Buy now<\/button>/);
   });
 
   it("answers 404 where the pages API has no product (a draft, for a visitor)", async () => {

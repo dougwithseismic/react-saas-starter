@@ -14,6 +14,7 @@ import {
   siteTemplate,
   storeLimits,
   storePageSlugs,
+  storeSettingsDefaults,
   templateContent,
   templateStore,
   variantInStock,
@@ -131,7 +132,13 @@ async function visit(page: BrowserPage) {
     (route) => {
       const path = new URL(route.request().url()).searchParams.get("path");
       const base = { header: null, footer: null, experiments: [] };
-      const store = { currency: "GBP", pricesIncludeTax: true };
+      // As the pages API sends it on a site without Stripe's keys: checkout
+      // off, so the product page asks nothing more and shows no buttons.
+      const store = {
+        currency: "GBP",
+        pricesIncludeTax: true,
+        checkout: false,
+      };
       if (path === "/shop")
         return route.fulfill({
           json: {
@@ -369,7 +376,7 @@ async function stubSamples(page: BrowserPage) {
   const removals: string[] = [];
   let removed = false;
   const overview = (): StoreOverview => ({
-    settings: { currency: "GBP", pricesIncludeTax: true },
+    settings: { ...storeSettingsDefaults, currency: "GBP" },
     pages: [
       { kind: "product", slug: "store/product", id: "page_p", published: true },
       {

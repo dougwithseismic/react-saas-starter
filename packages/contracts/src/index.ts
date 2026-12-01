@@ -106,6 +106,7 @@ export * from "./site-status.js";
 export * from "./site-template/index.js";
 export * from "./sso.js";
 export * from "./store.js";
+export * from "./store-checkout.js";
 export * from "./text-fields.js";
 export * from "./tools.js";
 export * from "./tree-diff.js";

@@ -269,6 +269,16 @@ export function createAudit(
           ? { label: row.title, state: { slug: row.slug, status: row.status } }
           : null;
       }
+      case "discount": {
+        const [row] = await db
+          .select({
+            code: schema.storeDiscounts.code,
+            active: schema.storeDiscounts.active,
+          })
+          .from(schema.storeDiscounts)
+          .where(eq(schema.storeDiscounts.id, id));
+        return row ? { label: row.code, state: { active: row.active } } : null;
+      }
       default:
         return null;
     }

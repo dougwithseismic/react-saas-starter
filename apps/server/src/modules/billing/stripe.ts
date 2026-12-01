@@ -248,3 +248,203 @@ export function createStripePromotions(stripe: Stripe): PromotionGateway {
     },
   };
 }
+
+/** One line of a store order, priced on the server (PRD 93). */
+export type StoreSessionLine = {
+  name: string;
+  /** The options picked, "M / Blue". */
+  description: string | null;
+  /** An absolute https address, or null. */
+  image: string | null;
+  unitAmount: number;
+  quantity: number;
+};
+export type StoreSessionInput = {
+  orderId: string;
+  orderNumber: number;
+  currency: string;
+  lines: StoreSessionLine[];
+  /** The signed-in buyer's address, filled in for them. */
+  email: string | null;
+  returnUrl: string;
+  expiresAt: Date;
+  /** Where it may ship and the rates offered; null when nothing is posted. */
+  shipping: {
+    countries: string[];
+    rates: { name: string; amount: number }[];
+  } | null;
+  /** Stripe Tax works the tax out; prices include it or have it added. */
+  automaticTax: boolean;
+  pricesIncludeTax: boolean;
+  /**
+   * The coupon of the discount code in the cart, checked by the server.
+   * Checkout takes no code typed into Stripe's form.
+   */
+  coupon: string | null;
+  phone: boolean;
+  /** The site's name and look, so the form matches the page around it. */
+  branding: {
+    displayName: string;
+    buttonColor: string;
+    backgroundColor: string;
+    borderStyle: "pill" | "rectangular" | "rounded";
+    fontFamily: string;
+  };
+};
+
+// The Stripe calls the store's checkout makes (PRD 93): an embedded
+// Checkout Session per order, and Discounts' coupons. Behind one interface
+// so tests can replace them.
+//
+// A store discount is a bare coupon, with no promotion code: nobody can type
+// it into any Stripe form, plan checkout's included (that only takes
+// promotion codes). The store's own cart takes the code, the server checks
+// it, and the session gets the coupon. Store sessions take no typed code, so
+// affiliate and plan codes never work in the store.
+export interface StoreCheckoutGateway {
+  createSession(
+    input: StoreSessionInput,
+  ): Promise<{ id: string; clientSecret: string }>;
+  /**
+   * Ends a session so it can't be paid: "expired" once it can't be (it was
+   * open, or had already expired), "complete" when it was paid first.
+   * Throws when Stripe can't be asked.
+   */
+  expireSession(id: string): Promise<"expired" | "complete">;
+  /** A coupon only: the server checks the code, its minimum and its end. */
+  createDiscount(input: {
+    discountId: string;
+    code: string;
+    percentOff: number | null;
+    amountOff: number | null;
+    currency: string;
+    maxRedemptions: number | null;
+  }): Promise<{ couponId: string }>;
+  /**
+   * Switches off a promotion code a store discount made before discounts
+   * became bare coupons, so it can't be typed into plan checkout.
+   */
+  retirePromotionCode(promotionCodeId: string): Promise<void>;
+}
+
+export function createStripeStoreCheckout(
+  stripe: Stripe,
+): StoreCheckoutGateway {
+  return {
+    async createSession(input) {
+      const taxBehavior = input.pricesIncludeTax ? "inclusive" : "exclusive";
+      const currency = input.currency.toLowerCase();
+      const session = await stripe.checkout.sessions.create(
+        {
+          mode: "payment",
+          ui_mode: "embedded_page",
+          return_url: input.returnUrl,
+          client_reference_id: input.orderId,
+          metadata: {
+            storeOrderId: input.orderId,
+            storeOrderNumber: String(input.orderNumber),
+          },
+          payment_intent_data: {
+            metadata: { storeOrderId: input.orderId },
+            description: `Order #${input.orderNumber}`,
+          },
+          expires_at: Math.floor(input.expiresAt.getTime() / 1000),
+          line_items: input.lines.map((line) => ({
+            quantity: line.quantity,
+            price_data: {
+              currency,
+              unit_amount: line.unitAmount,
+              ...(input.automaticTax ? { tax_behavior: taxBehavior } : {}),
+              product_data: {
+                name: line.name,
+                ...(line.description ? { description: line.description } : {}),
+                ...(line.image ? { images: [line.image] } : {}),
+              },
+            },
+          })),
+          ...(input.email ? { customer_email: input.email } : {}),
+          customer_creation: "if_required",
+          ...(input.shipping
+            ? {
+                shipping_address_collection: {
+                  allowed_countries: input.shipping
+                    .countries as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[],
+                },
+                ...(input.shipping.rates.length
+                  ? {
+                      shipping_options: input.shipping.rates.map((rate) => ({
+                        shipping_rate_data: {
+                          type: "fixed_amount" as const,
+                          display_name: rate.name,
+                          fixed_amount: { amount: rate.amount, currency },
+                          ...(input.automaticTax
+                            ? { tax_behavior: taxBehavior }
+                            : {}),
+                        },
+                      })),
+                    }
+                  : {}),
+              }
+            : {}),
+          ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+          // Only the code the server checked, as its coupon: no field in
+          // Stripe's form, so affiliate and plan codes never work here.
+          ...(input.coupon ? { discounts: [{ coupon: input.coupon }] } : {}),
+          ...(input.phone
+            ? { phone_number_collection: { enabled: true } }
+            : {}),
+          branding_settings: {
+            display_name: input.branding.displayName,
+            button_color: input.branding.buttonColor,
+            background_color: input.branding.backgroundColor,
+            border_style: input.branding.borderStyle,
+            font_family: input.branding
+              .fontFamily as Stripe.Checkout.SessionCreateParams.BrandingSettings.FontFamily,
+          },
+        },
+        // A retry of the same order reuses the session it made.
+        { idempotencyKey: `store-order-${input.orderId}` },
+      );
+      if (!session.client_secret)
+        throw new Error("Checkout session has no client secret");
+      return { id: session.id, clientSecret: session.client_secret };
+    },
+    async expireSession(id) {
+      try {
+        await stripe.checkout.sessions.expire(id);
+        return "expired";
+      } catch (error) {
+        // Only an open session can be expired: see what it is now.
+        if (!(error instanceof Stripe.errors.StripeInvalidRequestError))
+          throw error;
+        const session = await stripe.checkout.sessions.retrieve(id);
+        if (session.status === "complete") return "complete";
+        if (session.status === "expired") return "expired";
+        throw error;
+      }
+    },
+    async createDiscount(input) {
+      const coupon = await stripe.coupons.create(
+        {
+          name: input.code,
+          duration: "once",
+          ...(input.percentOff !== null
+            ? { percent_off: input.percentOff }
+            : {
+                amount_off: input.amountOff ?? 0,
+                currency: input.currency.toLowerCase(),
+              }),
+          ...(input.maxRedemptions !== null
+            ? { max_redemptions: input.maxRedemptions }
+            : {}),
+          metadata: { storeDiscountId: input.discountId },
+        },
+        { idempotencyKey: `store-coupon-${input.discountId}` },
+      );
+      return { couponId: coupon.id };
+    },
+    async retirePromotionCode(promotionCodeId) {
+      await stripe.promotionCodes.update(promotionCodeId, { active: false });
+    },
+  };
+}

@@ -1,7 +1,7 @@
 /*
  * Admin → Store → Settings (PRD 93, part A): the currency every price is
- * in, whether prices include tax, and the two system pages that show every
- * product and category.
+ * in, whether prices include tax, checkout's shipping, tax and codes (part
+ * B), and the two system pages that show every product and category.
  */
 import {
   formatPrice,
@@ -29,6 +29,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ListToolbar, Tile } from "../../admin/list";
 import { refreshStore, storeOverviewOptions } from "../queries";
+import { CheckoutSettings } from "./checkout-settings";
 import { StorePagesAlert, StoreTabs, useReadOnly } from "./shared";
 
 const currencyName = (code: string) => {
@@ -54,8 +55,18 @@ function SettingsForm({
     draft.currency !== overview.settings.currency ||
     draft.pricesIncludeTax !== overview.settings.pricesIncludeTax;
   const save = useMutation({
+    // Only this form's fields: Checkout below saves its own.
     mutationFn: () =>
-      post("/api/admin/store/settings", storeSettingsSchema, draft, "PUT"),
+      post(
+        "/api/admin/store/settings",
+        storeSettingsSchema,
+        {
+          ...overview.settings,
+          currency: draft.currency,
+          pricesIncludeTax: draft.pricesIncludeTax,
+        },
+        "PUT",
+      ),
     onSuccess: () => {
       refreshStore();
       toast.success("Store settings saved");
@@ -183,6 +194,21 @@ export default function AdminStoreSettingsPage() {
               >
                 <SettingsForm
                   key={`${overview.data.settings.currency}-${overview.data.settings.pricesIncludeTax}`}
+                  overview={overview.data}
+                  readOnly={readOnly}
+                />
+              </SettingsCard>
+              <SettingsCard
+                title="Checkout"
+                description="Buyers pay on Stripe's form inside your site. These decide where you ship, what it costs and what the form asks for."
+              >
+                <CheckoutSettings
+                  key={JSON.stringify([
+                    overview.data.settings.shippingZones,
+                    overview.data.settings.taxMode,
+                    overview.data.settings.promotionCodes,
+                    overview.data.settings.collectPhone,
+                  ])}
                   overview={overview.data}
                   readOnly={readOnly}
                 />

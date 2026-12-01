@@ -1,0 +1,29 @@
+{
+  "id": "evt_store_refunded",
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1793530000,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": { "id": null, "idempotency_key": null },
+  "type": "charge.refunded",
+  "data": {
+    "object": {
+      "id": "ch_store",
+      "object": "charge",
+      "amount": 5450,
+      "amount_captured": 5450,
+      "amount_refunded": 1000,
+      "currency": "gbp",
+      "customer": null,
+      "invoice": null,
+      "payment_intent": "pi_store",
+      "paid": true,
+      "refunded": false,
+      "status": "succeeded",
+      "created": 1793520000,
+      "livemode": false,
+      "metadata": {}
+    }
+  }
+}

@@ -7,6 +7,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
@@ -141,5 +142,234 @@ export const storeSettings = pgTable("store_settings", {
   id: text("id").primaryKey(),
   currency: text("currency").notNull().default("GBP"),
   pricesIncludeTax: boolean("prices_include_tax").notNull().default(true),
+  // Checkout (PRD 93, part B): flat shipping rates by country group, tax,
+  // discount codes and whether to ask for a phone number.
+  shippingZones: jsonb("shipping_zones")
+    .$type<
+      {
+        name: string;
+        countries: string[];
+        rates: { name: string; amount: number; freeOver: number | null }[];
+      }[]
+    >()
+    .notNull()
+    .default([]),
+  // off, or stripe (Stripe Tax works it out at checkout).
+  taxMode: text("tax_mode").notNull().default("off"),
+  promotionCodes: boolean("promotion_codes").notNull().default(false),
+  collectPhone: boolean("collect_phone").notNull().default(false),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// --- Cart and checkout (PRD 93, part B) --------------------------------
+
+// A visitor's cart, found by a signed cookie, or a signed-in person's (one
+// each). A visitor's cart joins theirs when they sign in. It lasts 30 days
+// from its last change.
+export const storeCarts = pgTable(
+  "store_carts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    note: text("note").notNull().default(""),
+    // The discount code typed into the cart: checked again whenever the
+    // cart is read, and at checkout.
+    discountId: text("discount_id").references(() => storeDiscounts.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+    expiresAt: at("expires_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("store_carts_user_key").on(t.userId),
+    index("store_carts_expires_idx").on(t.expiresAt),
+  ],
+);
+
+// What's in a cart. The price is never stored as what's charged: it's the
+// price the visitor last saw, so the cart can say when it changed.
+export const storeCartItems = pgTable(
+  "store_cart_items",
+  {
+    cartId: text("cart_id")
+      .notNull()
+      .references(() => storeCarts.id, { onDelete: "cascade" }),
+    variantId: text("variant_id")
+      .notNull()
+      .references(() => storeVariants.id, { onDelete: "cascade" }),
+    quantity: integer("quantity").notNull(),
+    seenPrice: integer("seen_price"),
+    addedAt: at("added_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.cartId, t.variantId] }),
+    index("store_cart_items_variant_idx").on(t.variantId),
+  ],
+);
+
+// An order: made pending when checkout opens (holding its stock for 30
+// minutes), and from then on written only by Stripe's webhook. Statuses:
+// pending, processing (paid by a method that settles later), paid,
+// partially_refunded, refunded, expired and failed.
+export const storeOrders = pgTable(
+  "store_orders",
+  {
+    id: text("id").primaryKey(),
+    // #1001, #1002…: a number people can say.
+    number: integer("number")
+      .generatedAlwaysAsIdentity({ startWith: 1001 })
+      .notNull(),
+    status: text("status").notNull().default("pending"),
+    // The cart it came from (carts expire, so no reference).
+    cartId: text("cart_id"),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // The visitor id experiments and analytics know them by, if any.
+    visitorId: text("visitor_id"),
+    stripeSessionId: text("stripe_session_id").unique(),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    currency: text("currency").notNull(),
+    // Minor units. The subtotal is the lines'; the rest are Stripe's.
+    subtotal: integer("subtotal").notNull(),
+    shipping: integer("shipping").notNull().default(0),
+    discount: integer("discount").notNull().default(0),
+    tax: integer("tax").notNull().default(0),
+    total: integer("total").notNull(),
+    // What's come back: refunds and lost chargebacks, and of that what the
+    // chargebacks took (Stripe counts refunds without them).
+    amountRefunded: integer("amount_refunded").notNull().default(0),
+    amountDisputed: integer("amount_disputed").notNull().default(0),
+    // Paying took more of an item than was left (stock held by an order
+    // that should have been ended): someone has to sort it out.
+    oversold: boolean("oversold").notNull().default(false),
+    email: text("email"),
+    name: text("name"),
+    phone: text("phone"),
+    // The country checkout was opened for, and where it ships.
+    country: text("country"),
+    shippingAddress: jsonb("shipping_address").$type<{
+      name: string;
+      line1: string;
+      line2: string | null;
+      city: string;
+      state: string | null;
+      postalCode: string;
+      country: string;
+    } | null>(),
+    shippingRate: text("shipping_rate"),
+    // The discount codes the order used, as typed (Stripe's promotion code
+    // id, or "coupon:" and its coupon id, when it isn't one of the store's).
+    promotionCodes: jsonb("promotion_codes")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    // Its stock is held until then while it's pending.
+    reservedUntil: at("reserved_until"),
+    // The browser that opened checkout, for a server-side Purchase event
+    // (PRD 103): Meta's fbp and fbc cookies, IP, user agent, page and the
+    // cookie banner's answer.
+    attribution: jsonb("attribution").$type<{
+      fbp: string | null;
+      fbc: string | null;
+      ip: string | null;
+      userAgent: string | null;
+      pageUrl: string | null;
+      consent: string | null;
+    }>(),
+    // Creation time of the last Stripe event applied.
+    stripeEventAt: at("stripe_event_at"),
+    paidAt: at("paid_at"),
+    closedAt: at("closed_at"),
+    refundedAt: at("refunded_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("store_orders_status_idx").on(t.status, t.reservedUntil),
+    index("store_orders_created_idx").on(t.createdAt),
+    index("store_orders_user_idx").on(t.userId),
+    index("store_orders_cart_idx").on(t.cartId),
+    index("store_orders_payment_idx").on(t.stripePaymentIntentId),
+  ],
+);
+
+// An order's lines as they were sold: titles and prices are copied, so
+// later edits to the product never change an order.
+export const storeOrderItems = pgTable(
+  "store_order_items",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    productId: text("product_id").references(() => storeProducts.id, {
+      onDelete: "set null",
+    }),
+    variantId: text("variant_id").references(() => storeVariants.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    // The option values: "M / Sand".
+    variantTitle: text("variant_title").notNull().default(""),
+    sku: text("sku").notNull().default(""),
+    image: text("image"),
+    kind: text("kind").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    quantity: integer("quantity").notNull(),
+    // Whether it counts stock: its product tracks it.
+    tracked: boolean("tracked").notNull().default(false),
+    // Whether it holds stock while pending: tracked, and not sold when out.
+    holds: boolean("holds").notNull().default(false),
+  },
+  (t) => [
+    index("store_order_items_order_idx").on(t.orderId, t.position),
+    index("store_order_items_variant_idx").on(t.variantId),
+  ],
+);
+
+// What Stripe has said came back from a store payment, by payment intent,
+// whatever its order's state: a refund or lost chargeback that arrives
+// before the payment does waits here, and paying the order applies it.
+export const storePaymentRefunds = pgTable("store_payment_refunds", {
+  paymentIntentId: text("payment_intent_id").primaryKey(),
+  // Stripe's running total of refunds (it leaves chargebacks out), the
+  // largest seen, and whether Stripe called the charge fully refunded.
+  refunded: integer("refunded").notNull().default(0),
+  fullyRefunded: boolean("fully_refunded").notNull().default(false),
+  // Lost chargebacks.
+  disputed: integer("disputed").notNull().default(0),
+  currency: text("currency").notNull(),
+  lastEventId: text("last_event_id").notNull(),
+  refundedAt: at("refunded_at").notNull(),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Discount codes, made in Admin → Store → Discounts: each a bare Stripe
+// coupon, with no promotion code, so no Stripe form takes it (plan checkout
+// only takes promotion codes). A shopper types the code into the cart; the
+// server checks it here and hands Stripe the coupon.
+export const storeDiscounts = pgTable("store_discounts", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  // One of the two.
+  percentOff: integer("percent_off"),
+  amountOff: integer("amount_off"),
+  currency: text("currency").notNull(),
+  // The order subtotal it needs, in minor units.
+  minimum: integer("minimum"),
+  maxRedemptions: integer("max_redemptions"),
+  expiresAt: at("expires_at"),
+  active: boolean("active").notNull().default(true),
+  stripeCouponId: text("stripe_coupon_id").notNull(),
+  // Only a discount made while they were promotion codes has one; the next
+  // save switches it off at Stripe and clears it.
+  stripePromotionCodeId: text("stripe_promotion_code_id").unique(),
+  createdBy: text("created_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  createdAt: at("created_at").defaultNow().notNull(),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });

@@ -176,6 +176,9 @@ export const reservedPaths = [
   "site-status",
   // The glossary (PRD 96)
   "glossary",
+  // The store's cart and checkout (PRD 93, part B).
+  "cart",
+  "checkout",
   // The web service's health check, answered by Caddy (deploy/Caddyfile).
   "healthz",
   // The store (PRD 93): products, categories, and its system pages.

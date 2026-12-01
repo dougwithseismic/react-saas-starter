@@ -245,6 +245,8 @@ export const auditActions = {
   "course.lesson_updated": "Edited a lesson",
   "course.lesson_deleted": "Deleted a lesson",
   "course.pages_added": "Added the course pages",
+  "store.discount_created": "Added a discount code",
+  "store.discount_updated": "Switched a discount code on or off",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -294,6 +296,7 @@ export const auditTargetTypes = [
   // Courses (PRD 99).
   "course",
   "lesson",
+  "discount",
   "request",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);

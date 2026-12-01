@@ -21,6 +21,8 @@ type SetupEnv = Pick<
   | "STRIPE_WEBHOOK_SECRET"
   | "STRIPE_PRICE_PRO"
   | "STRIPE_PRICE_TEAM"
+  | "STRIPE_PUBLISHABLE_KEY"
+  | "LOOPS_ORDER_TEMPLATE_ID"
   | "LOOPS_API_KEY"
   | "LOOPS_RESET_PASSWORD_TEMPLATE_ID"
   | "LOOPS_VERIFY_EMAIL_TEMPLATE_ID"
@@ -211,6 +213,33 @@ export function createSetup(db: Database, env: SetupEnv) {
             ? null
             : "Send a test event from Stripe, or complete a test checkout.",
         handbook: guide("How it works", "billing"),
+      });
+      // The store's checkout (PRD 93): the billing keys and the browser's.
+      const publishable = env.STRIPE_PUBLISHABLE_KEY ?? "";
+      const checkoutOn = set(key) && webhookSet && set(publishable);
+      const orderEmail =
+        set(env.LOOPS_API_KEY) && set(env.LOOPS_ORDER_TEMPLATE_ID);
+      add({
+        id: "store-checkout",
+        group: "Payments",
+        title: "Store checkout",
+        status: checkoutOn && orderEmail ? "done" : "optional",
+        detail: !checkoutOn
+          ? "Off: Add to cart and Buy now are hidden"
+          : `On, ${/^pk_live_/.test(publishable) ? "live" : "test"} mode${orderEmail ? "" : " · no confirmation email"}`,
+        unlocks: "Visitors buy from the store with Stripe's form on /checkout.",
+        step: !checkoutOn
+          ? `Set ${[
+              !set(key) && "STRIPE_SECRET_KEY",
+              !webhookSet && "STRIPE_WEBHOOK_SECRET",
+              !set(publishable) && "STRIPE_PUBLISHABLE_KEY",
+            ]
+              .filter(Boolean)
+              .join(", ")} (test mode first).`
+          : orderEmail
+            ? null
+            : "Set LOOPS_ORDER_TEMPLATE_ID to email order confirmations.",
+        handbook: guide("Checkout", "store"),
       });
 
       // Email.

@@ -1,5 +1,6 @@
 import type { PlanId } from "@repo/contracts";
 import type { Database } from "@repo/db";
+import type Stripe from "stripe";
 
 export type BillingTransaction = Parameters<
   Parameters<Database["transaction"]>[0]
@@ -65,6 +66,34 @@ export type PlanChanged = {
   to: { plan: PlanId; seats: number | null };
 };
 
+// A store checkout session (PRD 93): a payment-mode session whose metadata
+// names a store order. The store's order writer is the only listener that
+// marks an order paid.
+export type StoreSessionEvent = {
+  eventId: string;
+  kind:
+    | "completed"
+    | "async_payment_succeeded"
+    | "async_payment_failed"
+    | "expired";
+  session: Stripe.Checkout.Session;
+  at: Date;
+};
+
+// Money taken back from a store order's payment: a refund or a lost
+// chargeback on a charge that paid no invoice, matched to its order by the
+// payment intent. amountRefunded is Stripe's running total, as above.
+export type StoreChargeRefunded = {
+  eventId: string;
+  paymentIntentId: string;
+  reason: "refund" | "chargeback";
+  amount: number;
+  amountRefunded: number;
+  currency: string;
+  fullyRefunded: boolean;
+  refundedAt: Date;
+};
+
 export type BillingHookContext = {
   // Runs the task after the webhook transaction commits, and only then; use
   // it for analytics and other side effects that must not happen twice.
@@ -87,6 +116,8 @@ export type BillingHooks = {
   invoiceRefunded?: Array<Listener<InvoiceRefunded>>;
   invoicePaymentFailed?: Array<Listener<InvoicePaymentFailed>>;
   planChanged?: Array<Listener<PlanChanged>>;
+  storeSession?: Array<Listener<StoreSessionEvent>>;
+  storeRefunded?: Array<Listener<StoreChargeRefunded>>;
 };
 
 // Several modules' listeners as one set, run in the order given.
@@ -96,5 +127,7 @@ export function combineHooks(...sets: BillingHooks[]): BillingHooks {
     invoiceRefunded: sets.flatMap((set) => set.invoiceRefunded ?? []),
     invoicePaymentFailed: sets.flatMap((set) => set.invoicePaymentFailed ?? []),
     planChanged: sets.flatMap((set) => set.planChanged ?? []),
+    storeSession: sets.flatMap((set) => set.storeSession ?? []),
+    storeRefunded: sets.flatMap((set) => set.storeRefunded ?? []),
   };
 }

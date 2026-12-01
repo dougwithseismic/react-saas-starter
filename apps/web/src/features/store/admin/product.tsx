@@ -357,7 +357,20 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
       return;
     }
     // The copy it was edited from: a save made from an older one is refused.
-    save.mutate({ ...input, baseUpdatedAt: saved.updatedAt });
+    // Each variant's stock as loaded goes too: sales don't make the copy
+    // old, so the server applies a changed figure as a change on top of
+    // what's been sold since, and leaves an unchanged one alone.
+    const loaded = new Map(
+      saved.variants.map((variant) => [variant.id, variant.stock]),
+    );
+    save.mutate({
+      ...input,
+      baseUpdatedAt: saved.updatedAt,
+      variants: input.variants?.map((variant) => {
+        const baseStock = variant.id ? loaded.get(variant.id) : undefined;
+        return baseStock === undefined ? variant : { ...variant, baseStock };
+      }),
+    });
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;

@@ -1,0 +1,733 @@
+/*
+ * The store's order writer (PRD 93, part B). Checkout makes an order
+ * pending; from then on only Stripe's webhook changes it, through the
+ * billing module's store listeners, inside the webhook's transaction (so a
+ * replayed event changes nothing, and a failure rolls back for Stripe to
+ * send again). Paying takes the stock, empties what was bought from the
+ * cart, books test revenue, and after the commit records the purchase and
+ * emails the confirmation. Refunds are kept by payment intent whatever the
+ * order's state, so one Stripe sends before the payment still counts.
+ */
+import {
+  addressLines,
+  cartLimits,
+  checkoutCompletePath,
+  escapeHtml,
+  formatPrice,
+  type OrderStatus,
+  orderPaid,
+  type ProductKind,
+  type PublicOrder,
+  shippingRates,
+  storeSettingsDefaults,
+  storeSettingsSchema,
+  zoneFor,
+} from "@repo/contracts";
+import { and, asc, eq, gt, inArray, or, schema, sql } from "@repo/db";
+import type Stripe from "stripe";
+import type { Logger } from "../../lib/logger.js";
+import type { EventStore } from "../analytics/store.js";
+import type { TransactionalEmail } from "../auth/email.js";
+import type {
+  BillingHookContext,
+  BillingHooks,
+  BillingTransaction,
+  StoreChargeRefunded,
+  StoreSessionEvent,
+} from "../billing/hooks.js";
+import type { Experiments } from "../experiments/service.js";
+import { lineText } from "./cart.js";
+
+const {
+  storeOrders: orders,
+  storeOrderItems: orderItems,
+  storeCarts: carts,
+  storeCartItems: cartItems,
+  storePaymentRefunds: refunds,
+  storeVariants: variants,
+  storeDiscounts: discounts,
+  storeSettings: settingsTable,
+} = schema;
+type OrderRow = typeof orders.$inferSelect;
+type OrderItemRow = typeof orderItems.$inferSelect;
+type RefundRow = typeof refunds.$inferSelect;
+
+/**
+ * What's come back of an order, from what Stripe has said of its payment:
+ * refunds (Stripe's total leaves chargebacks out) and lost chargebacks,
+ * never more than the order's total.
+ */
+export function refundedOf(order: Pick<OrderRow, "total">, ledger: RefundRow) {
+  const refunded = ledger.fullyRefunded ? order.total : ledger.refunded;
+  return {
+    amountRefunded: Math.min(order.total, refunded + ledger.disputed),
+    amountDisputed: Math.min(order.total, ledger.disputed),
+  };
+}
+
+const idOf = (value: string | { id: string } | null | undefined) =>
+  value == null ? null : typeof value === "string" ? value : value.id;
+const iso = (value: Date | null) => value?.toISOString() ?? null;
+
+/** The completion page's address for a session: what the email links to. */
+export const completionUrl = (origin: string, sessionId: string) =>
+  `${origin}${checkoutCompletePath}?session=${encodeURIComponent(sessionId)}`;
+
+/** An order as its buyer sees it. Unknown codes and coupons are left out. */
+export function publicOrder(
+  order: OrderRow,
+  items: OrderItemRow[],
+  pricesIncludeTax: boolean,
+): PublicOrder {
+  const address = order.shippingAddress;
+  return {
+    id: order.id,
+    number: order.number,
+    status: order.status as OrderStatus,
+    currency: order.currency,
+    items: items.map((item) => ({
+      title: item.title,
+      variantTitle: item.variantTitle,
+      image: item.image,
+      slug: null,
+      kind: item.kind as ProductKind,
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+      total: item.unitPrice * item.quantity,
+    })),
+    subtotal: order.subtotal,
+    shipping: order.shipping,
+    discount: order.discount,
+    tax: order.tax,
+    total: order.total,
+    pricesIncludeTax,
+    email: order.email,
+    shippingAddress: address
+      ? {
+          ...address,
+          line2: address.line2 ?? "",
+          state: address.state ?? "",
+        }
+      : null,
+    shippingRate: order.shippingRate,
+    promotionCodes: order.promotionCodes.filter(
+      (code) => !code.startsWith("promo_") && !code.startsWith("coupon:"),
+    ),
+    paidAt: iso(order.paidAt),
+    createdAt: order.createdAt.toISOString(),
+  };
+}
+
+/** The confirmation email's text and HTML. */
+export function confirmationEmail(order: PublicOrder, name: string) {
+  const money = (amount: number) => formatPrice(amount, order.currency);
+  const rows: [string, string][] = [
+    ...order.items.map(
+      (item) => [lineText(item), money(item.total)] as [string, string],
+    ),
+    ["Subtotal", money(order.subtotal)],
+    ...(order.discount
+      ? [["Discount", `−${money(order.discount)}`] as [string, string]]
+      : []),
+    ...(order.shippingAddress || order.shipping
+      ? [
+          [
+            order.shippingRate
+              ? `Shipping (${order.shippingRate})`
+              : "Shipping",
+            order.shipping ? money(order.shipping) : "Free",
+          ] as [string, string],
+        ]
+      : []),
+    ...(order.tax
+      ? [
+          [
+            order.pricesIncludeTax ? "Including tax" : "Tax",
+            money(order.tax),
+          ] as [string, string],
+        ]
+      : []),
+    ["Total", money(order.total)],
+  ];
+  const address = order.shippingAddress
+    ? addressLines(order.shippingAddress)
+    : [];
+  const body = [
+    `Thanks for your order, ${name}. Here's what you bought.`,
+    "",
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    ...(address.length ? ["", "Shipping to:", ...address] : []),
+  ].join("\n");
+  const html = [
+    `<p>Thanks for your order, ${escapeHtml(name)}. Here's what you bought.</p>`,
+    '<table role="presentation" cellpadding="6" style="border-collapse:collapse;width:100%">',
+    ...rows.map(
+      ([label, value], index) =>
+        `<tr${index === rows.length - 1 ? ' style="font-weight:600;border-top:1px solid #ddd"' : ""}><td>${escapeHtml(label)}</td><td style="text-align:right">${escapeHtml(value)}</td></tr>`,
+    ),
+    "</table>",
+    ...(address.length
+      ? [`<p>Shipping to:<br>${address.map(escapeHtml).join("<br>")}</p>`]
+      : []),
+  ].join("");
+  return { subject: `Order #${order.number} confirmed`, body, html };
+}
+
+export type OrderWriterDeps = {
+  appOrigin: string;
+  events?: Pick<EventStore, "enqueue">;
+  /** Sends the confirmation; unset or unconfigured, it's logged and skipped. */
+  sendEmail?: (message: TransactionalEmail) => Promise<void>;
+  emailReady?: boolean;
+  experiments?: Pick<Experiments, "creditOrder" | "refundOrder">;
+  logger?: Pick<Logger, "info" | "warn">;
+};
+
+/** Stripe's address on a session, as an order keeps it. */
+function shippingOf(session: Stripe.Checkout.Session) {
+  // Before API version 2025-03-31 it sat on the session itself.
+  const legacy = session as unknown as {
+    shipping_details?: Stripe.Checkout.Session.CollectedInformation.ShippingDetails | null;
+  };
+  const details =
+    session.collected_information?.shipping_details ??
+    legacy.shipping_details ??
+    null;
+  if (!details?.address) return null;
+  const address = details.address;
+  return {
+    name: details.name ?? "",
+    line1: address.line1 ?? "",
+    line2: address.line2 ?? null,
+    city: address.city ?? "",
+    state: address.state ?? null,
+    postalCode: address.postal_code ?? "",
+    country: address.country ?? "",
+  } satisfies NonNullable<OrderRow["shippingAddress"]>;
+}
+
+/**
+ * The store's listeners on Stripe's webhook. The only code that marks an
+ * order paid, failed, expired or refunded.
+ */
+export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
+  const logger = deps.logger;
+
+  async function settingsIn(tx: BillingTransaction) {
+    const [row] = await tx
+      .select()
+      .from(settingsTable)
+      .where(eq(settingsTable.id, "store"));
+    return (
+      (row && storeSettingsSchema.safeParse(row).data) ?? storeSettingsDefaults
+    );
+  }
+
+  /**
+   * The session's discounts as the codes Discounts made: by coupon (what
+   * checkout sends), or by promotion code for a session from before.
+   */
+  async function codesOf(
+    tx: BillingTransaction,
+    session: Stripe.Checkout.Session,
+  ) {
+    const applied = (session.discounts ?? []).flatMap((discount) => {
+      const coupon = idOf(discount.coupon);
+      const promotion = idOf(discount.promotion_code);
+      return coupon || promotion ? [{ coupon, promotion }] : [];
+    });
+    if (!applied.length) return [];
+    const coupons = applied.flatMap((each) =>
+      each.coupon ? [each.coupon] : [],
+    );
+    const promotions = applied.flatMap((each) =>
+      each.promotion ? [each.promotion] : [],
+    );
+    const known = await tx
+      .select({
+        coupon: discounts.stripeCouponId,
+        promotion: discounts.stripePromotionCodeId,
+        code: discounts.code,
+      })
+      .from(discounts)
+      .where(
+        or(
+          coupons.length
+            ? inArray(discounts.stripeCouponId, coupons)
+            : sql`false`,
+          promotions.length
+            ? inArray(discounts.stripePromotionCodeId, promotions)
+            : sql`false`,
+        ),
+      );
+    return applied.map(
+      (each) =>
+        known.find(
+          (row) =>
+            (each.coupon && row.coupon === each.coupon) ||
+            (each.promotion && row.promotion === each.promotion),
+        )?.code ??
+        // Not one of the store's: kept for the record, never shown.
+        each.promotion ??
+        `coupon:${each.coupon}`,
+    );
+  }
+
+  /**
+   * A paid order brought up to date with its payment's refunds: partly or
+   * fully refunded. Returns the order as it is now, and whether it changed.
+   */
+  async function applyRefunds(
+    tx: BillingTransaction,
+    order: OrderRow,
+    ledger: RefundRow,
+  ) {
+    const back = refundedOf(order, ledger);
+    if (
+      back.amountRefunded === order.amountRefunded &&
+      back.amountDisputed === order.amountDisputed
+    )
+      return { order, changed: false };
+    const [updated] = await tx
+      .update(orders)
+      .set({
+        ...back,
+        status:
+          back.amountRefunded >= order.total
+            ? "refunded"
+            : back.amountRefunded > 0
+              ? "partially_refunded"
+              : order.status,
+        refundedAt: ledger.refundedAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id))
+      .returning();
+    return { order: updated ?? order, changed: true };
+  }
+
+  /**
+   * A failed payment's items back in the cart they left when it started
+   * settling, if that cart is still there.
+   */
+  async function putBack(tx: BillingTransaction, order: OrderRow) {
+    if (!order.cartId) return;
+    const [cart] = await tx
+      .select({ id: carts.id })
+      .from(carts)
+      .where(and(eq(carts.id, order.cartId), gt(carts.expiresAt, sql`now()`)))
+      .for("update");
+    if (!cart) return;
+    const lines = await tx
+      .select()
+      .from(orderItems)
+      .where(eq(orderItems.orderId, order.id))
+      .orderBy(asc(orderItems.position));
+    const back = new Map<string, { quantity: number; price: number }>();
+    for (const line of lines)
+      if (line.variantId)
+        back.set(line.variantId, {
+          quantity: (back.get(line.variantId)?.quantity ?? 0) + line.quantity,
+          price: line.unitPrice,
+        });
+    if (!back.size) return;
+    // The larger quantity when it's in the cart again, as carts join.
+    await tx
+      .insert(cartItems)
+      .values(
+        [...back].map(([variantId, line]) => ({
+          cartId: cart.id,
+          variantId,
+          quantity: Math.min(line.quantity, cartLimits.quantity),
+          seenPrice: line.price,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [cartItems.cartId, cartItems.variantId],
+        set: {
+          quantity: sql`greatest(${cartItems.quantity}, excluded.quantity)`,
+        },
+      });
+    await tx
+      .update(carts)
+      .set({ updatedAt: new Date() })
+      .where(eq(carts.id, cart.id));
+  }
+
+  /** What an order bought, out of the cart it came from. */
+  async function takeFromCart(
+    tx: BillingTransaction,
+    order: OrderRow,
+    items: { variantId: string | null; quantity: number }[],
+  ) {
+    if (!order.cartId) return;
+    const bought = new Map<string, number>();
+    for (const item of items)
+      if (item.variantId)
+        bought.set(
+          item.variantId,
+          (bought.get(item.variantId) ?? 0) + item.quantity,
+        );
+    for (const [variantId, quantity] of bought) {
+      const where = and(
+        eq(cartItems.cartId, order.cartId),
+        eq(cartItems.variantId, variantId),
+      );
+      await tx
+        .update(cartItems)
+        .set({ quantity: sql`${cartItems.quantity} - ${quantity}` })
+        .where(where);
+      await tx
+        .delete(cartItems)
+        .where(and(where, sql`${cartItems.quantity} <= 0`));
+    }
+  }
+
+  async function pay(
+    tx: BillingTransaction,
+    order: OrderRow,
+    event: StoreSessionEvent,
+    context: BillingHookContext,
+  ) {
+    const session = event.session;
+    const settings = await settingsIn(tx);
+    const items = await tx
+      .select()
+      .from(orderItems)
+      .where(eq(orderItems.orderId, order.id))
+      .orderBy(asc(orderItems.position));
+    const address = shippingOf(session);
+    const shipping = session.shipping_cost?.amount_total ?? 0;
+    // The rate's name: the one offered at that price where it ships.
+    const zone = order.country
+      ? zoneFor(settings.shippingZones, order.country)
+      : null;
+    const rate =
+      address && zone
+        ? (shippingRates(zone, order.subtotal).find(
+            (each) =>
+              each.amount ===
+              (session.shipping_cost?.amount_subtotal ?? shipping),
+          )?.name ?? null)
+        : null;
+    const [paid] = await tx
+      .update(orders)
+      .set({
+        status: "paid",
+        stripeSessionId: session.id,
+        stripePaymentIntentId: idOf(session.payment_intent),
+        subtotal: session.amount_subtotal ?? order.subtotal,
+        shipping,
+        discount: session.total_details?.amount_discount ?? 0,
+        tax: session.total_details?.amount_tax ?? 0,
+        total: session.amount_total ?? order.total,
+        email: session.customer_details?.email ?? order.email,
+        name: session.customer_details?.name ?? address?.name ?? null,
+        phone: session.customer_details?.phone ?? null,
+        shippingAddress: address,
+        shippingRate: rate,
+        promotionCodes: await codesOf(tx, session),
+        reservedUntil: null,
+        stripeEventAt: event.at,
+        paidAt: event.at,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id))
+      .returning();
+    if (!paid) return;
+    // The stock it took, never below zero. A product deleted since has no
+    // variant left to take from. An item that holds stock finding fewer
+    // left than it took is an oversell (an admin counted less, or a hold
+    // that should have ended didn't): the order is flagged for someone to
+    // sort out, rather than the shortfall going unnoticed.
+    const taken = new Map<string, { quantity: number; holds: boolean }>();
+    for (const item of items)
+      if (item.variantId && item.tracked)
+        taken.set(item.variantId, {
+          quantity: (taken.get(item.variantId)?.quantity ?? 0) + item.quantity,
+          holds: (taken.get(item.variantId)?.holds ?? false) || item.holds,
+        });
+    const shelf = taken.size
+      ? await tx
+          .select({ id: variants.id, stock: variants.stock })
+          .from(variants)
+          .where(inArray(variants.id, [...taken.keys()]))
+          .orderBy(asc(variants.id))
+          .for("update")
+      : [];
+    const short: { variantId: string; stock: number; quantity: number }[] = [];
+    for (const { id, stock } of shelf) {
+      const take = taken.get(id);
+      if (!take) continue;
+      if (take.holds && stock < take.quantity)
+        short.push({ variantId: id, stock, quantity: take.quantity });
+      await tx
+        .update(variants)
+        .set({ stock: sql`greatest(${variants.stock} - ${take.quantity}, 0)` })
+        .where(eq(variants.id, id));
+    }
+    let now: OrderRow = paid;
+    if (short.length) {
+      logger?.warn(
+        { orderId: paid.id, number: paid.number, short },
+        "A paid order took more stock than was left; it's marked oversold",
+      );
+      const [flagged] = await tx
+        .update(orders)
+        .set({ oversold: true })
+        .where(eq(orders.id, paid.id))
+        .returning();
+      now = flagged ?? now;
+    }
+    // A payment that settled later took its items out already.
+    if (order.status === "pending") await takeFromCart(tx, order, items);
+    await deps.experiments?.creditOrder(tx, {
+      orderId: paid.id,
+      visitorId: paid.visitorId,
+      userId: paid.userId,
+      amountPaid: paid.total,
+      tax: paid.tax,
+      currency: paid.currency,
+      paidAt: event.at,
+    });
+    // Refunds Stripe sent before this: an order refunded in full before it
+    // was paid ends refunded.
+    const [ledger] = now.stripePaymentIntentId
+      ? await tx
+          .select()
+          .from(refunds)
+          .where(eq(refunds.paymentIntentId, now.stripePaymentIntentId))
+      : [];
+    if (ledger) {
+      now = (await applyRefunds(tx, now, ledger)).order;
+      await refundTests(tx, now, ledger);
+    }
+    const shown = publicOrder(now, items, settings.pricesIncludeTax);
+    context.afterCommit(() => {
+      void deps.events?.enqueue([
+        {
+          name: "store.purchased",
+          source: "server",
+          visitorId: paid.visitorId,
+          userId: paid.userId,
+          sessionId: null,
+          path: null,
+          referrer: null,
+          properties: {
+            order: paid.id,
+            amount: paid.total,
+            currency: paid.currency,
+            items: shown.items.reduce((sum, item) => sum + item.quantity, 0),
+          },
+          occurredAt: event.at,
+        },
+      ]);
+      void confirm(shown, now, session.id);
+    });
+  }
+
+  /** A payment's refunds taken out of the tests' revenue, as Stripe's events would. */
+  async function refundTests(
+    tx: BillingTransaction,
+    order: OrderRow,
+    ledger: RefundRow,
+  ) {
+    const common = {
+      eventId: ledger.lastEventId,
+      amount: order.total,
+      currency: ledger.currency,
+      refundedAt: ledger.refundedAt,
+    };
+    if (ledger.refunded > 0 || ledger.fullyRefunded)
+      await deps.experiments?.refundOrder(tx, order.id, {
+        ...common,
+        reason: "refund",
+        amountRefunded: ledger.refunded,
+        fullyRefunded: ledger.fullyRefunded,
+      });
+    if (ledger.disputed > 0)
+      await deps.experiments?.refundOrder(tx, order.id, {
+        ...common,
+        reason: "chargeback",
+        amountRefunded: ledger.disputed,
+        fullyRefunded: false,
+      });
+  }
+
+  async function confirm(order: PublicOrder, row: OrderRow, sessionId: string) {
+    if (!row.email) return;
+    if (!deps.sendEmail || !deps.emailReady) {
+      logger?.info(
+        { orderId: row.id, number: row.number },
+        "Order confirmation skipped: set LOOPS_ORDER_TEMPLATE_ID to send it",
+      );
+      return;
+    }
+    const name = row.name?.split(" ")[0] || "there";
+    const email = confirmationEmail(order, name);
+    try {
+      await deps.sendEmail({
+        kind: "order",
+        email: row.email,
+        name,
+        url: completionUrl(deps.appOrigin, sessionId),
+        ...email,
+      });
+    } catch (error) {
+      logger?.warn(
+        {
+          orderId: row.id,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "The order confirmation wasn't sent",
+      );
+    }
+  }
+
+  async function lockedOrder(
+    tx: BillingTransaction,
+    session: Stripe.Checkout.Session,
+  ) {
+    const orderId = session.metadata?.storeOrderId ?? "";
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(or(eq(orders.id, orderId), eq(orders.stripeSessionId, session.id)))
+      .for("update")
+      .limit(1);
+    return order ?? null;
+  }
+
+  const close = (status: OrderStatus, at: Date) => ({
+    status,
+    reservedUntil: null,
+    closedAt: at,
+    stripeEventAt: at,
+    updatedAt: new Date(),
+  });
+
+  return {
+    storeSession: [
+      async (event, tx, context) => {
+        const order = await lockedOrder(tx, event.session);
+        if (!order) {
+          logger?.warn(
+            { eventId: event.eventId, sessionId: event.session.id },
+            "Stripe sent a store session for an order that doesn't exist; it was skipped",
+          );
+          return;
+        }
+        const status = order.status as OrderStatus;
+        // Paid once: a replay, or a late expiry, changes nothing.
+        if (orderPaid(status)) return;
+        const session = event.session;
+        if (
+          (event.kind === "completed" &&
+            (session.payment_status === "paid" ||
+              session.payment_status === "no_payment_required")) ||
+          event.kind === "async_payment_succeeded"
+        )
+          return pay(tx, order, event, context);
+        if (event.kind === "completed") {
+          // Paid by a method that settles later (a bank debit): it keeps
+          // holding its stock until Stripe says how it went, and what it
+          // bought leaves the cart now, so it isn't bought twice.
+          if (status === "pending") {
+            await takeFromCart(
+              tx,
+              order,
+              await tx
+                .select({
+                  variantId: orderItems.variantId,
+                  quantity: orderItems.quantity,
+                })
+                .from(orderItems)
+                .where(eq(orderItems.orderId, order.id)),
+            );
+            await tx
+              .update(orders)
+              .set({
+                status: "processing",
+                stripeSessionId: session.id,
+                stripePaymentIntentId: idOf(session.payment_intent),
+                email: session.customer_details?.email ?? order.email,
+                stripeEventAt: event.at,
+                updatedAt: new Date(),
+              })
+              .where(eq(orders.id, order.id));
+          }
+          return;
+        }
+        if (event.kind === "async_payment_failed") {
+          if (status === "pending" || status === "processing")
+            await tx
+              .update(orders)
+              .set(close("failed", event.at))
+              .where(eq(orders.id, order.id));
+          // Its items left the cart when it started settling: back they go.
+          if (status === "processing") await putBack(tx, order);
+          return;
+        }
+        // Expired: its stock is free again.
+        if (status === "pending")
+          await tx
+            .update(orders)
+            .set(close("expired", event.at))
+            .where(eq(orders.id, order.id));
+      },
+    ],
+    storeRefunded: [
+      async (event: StoreChargeRefunded, tx) => {
+        // Kept by payment intent first, whatever the order's state: Stripe
+        // may send this before the payment, and won't send it again.
+        // Refunds are Stripe's running total; a lost chargeback is the
+        // amount disputed. The largest seen of each, so a replay or a late
+        // event changes nothing.
+        const refund = event.reason === "refund";
+        const [ledger] = await tx
+          .insert(refunds)
+          .values({
+            paymentIntentId: event.paymentIntentId,
+            refunded: refund ? event.amountRefunded : 0,
+            fullyRefunded: refund && event.fullyRefunded,
+            disputed: refund ? 0 : event.amountRefunded,
+            currency: event.currency.toLowerCase(),
+            lastEventId: event.eventId,
+            refundedAt: event.refundedAt,
+          })
+          .onConflictDoUpdate({
+            target: refunds.paymentIntentId,
+            set: {
+              refunded: sql`greatest(${refunds.refunded}, excluded.refunded)`,
+              fullyRefunded: sql`${refunds.fullyRefunded} or excluded.fully_refunded`,
+              disputed: sql`greatest(${refunds.disputed}, excluded.disputed)`,
+              lastEventId: event.eventId,
+              refundedAt: sql`greatest(${refunds.refundedAt}, excluded.refunded_at)`,
+              updatedAt: new Date(),
+            },
+          })
+          .returning();
+        const [order] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.stripePaymentIntentId, event.paymentIntentId))
+          .for("update")
+          .limit(1);
+        // Not paid yet: paying applies it.
+        if (!ledger || !order || !orderPaid(order.status as OrderStatus))
+          return;
+        const { changed } = await applyRefunds(tx, order, ledger);
+        if (!changed) return;
+        await deps.experiments?.refundOrder(tx, order.id, {
+          eventId: event.eventId,
+          reason: event.reason,
+          amount: event.amount,
+          amountRefunded: event.amountRefunded,
+          currency: event.currency,
+          fullyRefunded: event.fullyRefunded,
+          refundedAt: event.refundedAt,
+        });
+      },
+    ],
+  };
+}

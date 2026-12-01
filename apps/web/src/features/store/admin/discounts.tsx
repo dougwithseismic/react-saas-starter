@@ -1,0 +1,501 @@
+/*
+ * Admin → Store → Discounts (PRD 93, part B): the codes buyers type in
+ * their cart. Each is a bare coupon in Stripe, with no promotion code, so
+ * no Stripe form takes it (plan checkout included): a percentage or an
+ * amount, with an optional smallest order, limit and end date. The server
+ * checks a typed code against these before checkout hands Stripe the coupon. A code can be switched off and on, not edited: make
+ * a new one instead, as Stripe does.
+ */
+import {
+  type Discount,
+  type DiscountInput,
+  type DiscountKind,
+  discountInputSchema,
+  discountListSchema,
+  discountSchema,
+  formatPrice,
+} from "@repo/contracts";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  Input,
+  Segmented,
+  SegmentedItem,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  toast,
+} from "@repo/ui";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Plus, TicketPercent } from "lucide-react";
+import { useId, useState } from "react";
+import { Loading, QueryError } from "../../../components/query-state";
+import { api, post } from "../../../lib/api";
+import { ApiError } from "../../../lib/auth-client";
+import { queryClient } from "../../../lib/query-client";
+import { ListToolbar } from "../../admin/list";
+import {
+  GroupField,
+  MoneyInput,
+  StoreTabs,
+  useCurrency,
+  useReadOnly,
+  useValidity,
+} from "./shared";
+
+export const adminDiscountsOptions = queryOptions({
+  queryKey: ["admin-store-discounts"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/store/discounts", discountListSchema, signal),
+});
+const refresh = () =>
+  queryClient.invalidateQueries({ queryKey: adminDiscountsOptions.queryKey });
+
+/** "10% off" or "£5.00 off". */
+export function discountText(
+  discount: Pick<Discount, "kind" | "value">,
+  currency: string,
+) {
+  return discount.kind === "percent"
+    ? `${discount.value}% off`
+    : `${formatPrice(discount.value, currency)} off`;
+}
+
+const dateText = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+function conditions(discount: Discount, currency: string) {
+  const parts = [
+    discount.minimum !== null
+      ? `Orders of ${formatPrice(discount.minimum, discount.currency ?? currency)} or more`
+      : null,
+    discount.maxRedemptions !== null
+      ? `${discount.maxRedemptions} ${discount.maxRedemptions === 1 ? "use" : "uses"}`
+      : null,
+    discount.expiresAt
+      ? `${new Date(discount.expiresAt) < new Date() ? "Ended" : "Ends"} ${dateText(discount.expiresAt)}`
+      : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "Any order, no end";
+}
+
+type Draft = {
+  code: string;
+  kind: DiscountKind;
+  percent: string;
+  amount: number | null;
+  minimum: number | null;
+  maxRedemptions: string;
+  /** yyyy-mm-dd, the last day it works; "" for no end. */
+  ends: string;
+};
+const blank: Draft = {
+  code: "",
+  kind: "percent",
+  percent: "10",
+  amount: null,
+  minimum: null,
+  maxRedemptions: "",
+  ends: "",
+};
+
+/** The draft as the API takes it; the end date runs to the end of that day. */
+function inputOf(draft: Draft): DiscountInput {
+  const ends = draft.ends ? new Date(`${draft.ends}T23:59:59`) : null;
+  return {
+    code: draft.code,
+    kind: draft.kind,
+    value:
+      draft.kind === "percent"
+        ? Number(draft.percent) || 0
+        : (draft.amount ?? 0),
+    minimum: draft.minimum,
+    maxRedemptions: draft.maxRedemptions
+      ? Number(draft.maxRedemptions) || 0
+      : null,
+    expiresAt:
+      ends && !Number.isNaN(ends.getTime()) ? ends.toISOString() : null,
+  };
+}
+
+function NewDiscountDialog({
+  open,
+  onClose,
+  currency,
+}: {
+  open: boolean;
+  onClose: () => void;
+  currency: string;
+}) {
+  const ids = {
+    code: useId(),
+    value: useId(),
+    minimum: useId(),
+    limit: useId(),
+    ends: useId(),
+  };
+  const [draft, setDraft] = useState<Draft>(blank);
+  const [attempted, setAttempted] = useState(false);
+  const [problem, setProblem] = useState<{
+    field: string;
+    message: string;
+  } | null>(null);
+  const [invalid, report] = useValidity();
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setProblem(null);
+  };
+  const parsed = discountInputSchema.safeParse(inputOf(draft));
+  const today = new Date().toISOString().slice(0, 10);
+  const pastEnd = draft.ends !== "" && draft.ends < today;
+  const issue = (field: string) =>
+    problem?.field === field
+      ? problem.message
+      : (invalid.get(field) ??
+        (attempted && !parsed.success
+          ? (parsed.error.issues.find((each) => each.path[0] === field)
+              ?.message ?? null)
+          : null));
+  const save = useMutation({
+    mutationFn: () =>
+      post("/api/admin/store/discounts", discountSchema, inputOf(draft)),
+    onSuccess: (made) => {
+      void refresh();
+      toast.success(`Made ${made.code}`);
+      setDraft(blank);
+      setAttempted(false);
+      onClose();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409)
+        setProblem({ field: "code", message: error.message });
+      else setProblem({ field: "form", message: error.message });
+    },
+  });
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(560px,calc(100%-32px))]">
+        <form
+          noValidate
+          className="grid max-h-[80dvh] gap-4 overflow-y-auto px-0.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setAttempted(true);
+            if (parsed.success && invalid.size === 0 && !pastEnd) save.mutate();
+          }}
+        >
+          <div className="grid gap-1 pr-8">
+            <DialogTitle>New discount code</DialogTitle>
+            <DialogDescription>
+              Off the whole order, once per order. It's made in Stripe, so it
+              can't be edited later: switch it off and make another.
+            </DialogDescription>
+          </div>
+          {problem?.field === "form" && (
+            <p role="alert" className="text-[12px] text-destructive">
+              {problem.message}
+            </p>
+          )}
+          <Field
+            label="Code"
+            htmlFor={ids.code}
+            hint="What buyers type. Letters, digits, dashes and underscores."
+            error={issue("code")}
+          >
+            <Input
+              id={ids.code}
+              autoFocus
+              value={draft.code}
+              maxLength={40}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="SUMMER10"
+              aria-invalid={!!issue("code") || undefined}
+              onChange={(event) =>
+                set("code", event.target.value.toUpperCase().replace(/\s/g, ""))
+              }
+            />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <GroupField label="Takes off">
+              <Segmented
+                type="single"
+                aria-label="Takes off"
+                value={draft.kind}
+                onValueChange={(value) =>
+                  value && set("kind", value as DiscountKind)
+                }
+              >
+                <SegmentedItem value="percent">A percentage</SegmentedItem>
+                <SegmentedItem value="amount">An amount</SegmentedItem>
+              </Segmented>
+            </GroupField>
+            <Field
+              label={draft.kind === "percent" ? "Percentage" : "Amount"}
+              htmlFor={ids.value}
+              error={issue("value")}
+            >
+              {draft.kind === "percent" ? (
+                <Input
+                  id={ids.value}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  step={1}
+                  value={draft.percent}
+                  aria-invalid={!!issue("value") || undefined}
+                  onChange={(event) => set("percent", event.target.value)}
+                />
+              ) : (
+                <MoneyInput
+                  id={ids.value}
+                  currency={currency}
+                  value={draft.amount}
+                  onChange={(amount) => set("amount", amount)}
+                  onValidity={report("value")}
+                />
+              )}
+            </Field>
+            <Field
+              label="Smallest order"
+              htmlFor={ids.minimum}
+              optional
+              error={issue("minimum")}
+            >
+              <MoneyInput
+                id={ids.minimum}
+                currency={currency}
+                value={draft.minimum}
+                onChange={(minimum) => set("minimum", minimum)}
+                onValidity={report("minimum")}
+              />
+            </Field>
+            <Field
+              label="Uses"
+              htmlFor={ids.limit}
+              optional
+              hint="Across all buyers."
+              error={issue("maxRedemptions")}
+            >
+              <Input
+                id={ids.limit}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                placeholder="No limit"
+                value={draft.maxRedemptions}
+                onChange={(event) => set("maxRedemptions", event.target.value)}
+              />
+            </Field>
+            <Field
+              label="Last day"
+              htmlFor={ids.ends}
+              optional
+              error={
+                pastEnd && attempted
+                  ? "Pick today or a day after"
+                  : issue("expiresAt")
+              }
+            >
+              <Input
+                id={ids.ends}
+                type="date"
+                min={today}
+                value={draft.ends}
+                onChange={(event) => set("ends", event.target.value)}
+              />
+            </Field>
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" type="button" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              Make code
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ActiveSwitch({
+  discount,
+  disabled,
+}: {
+  discount: Discount;
+  disabled: boolean;
+}) {
+  const toggle = useMutation({
+    mutationFn: (active: boolean) =>
+      post(
+        `/api/admin/store/discounts/${encodeURIComponent(discount.id)}`,
+        discountSchema,
+        { active },
+        "PATCH",
+      ),
+    onSuccess: (saved) => {
+      void refresh();
+      toast.success(`${saved.code} is ${saved.active ? "on" : "off"}`);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <Switch
+      checked={toggle.isPending ? !discount.active : discount.active}
+      disabled={disabled || toggle.isPending}
+      aria-label={`${discount.code} is on`}
+      onCheckedChange={(active) => toggle.mutate(active)}
+    />
+  );
+}
+
+function EmptyState({
+  onNew,
+  canMake,
+}: {
+  onNew: () => void;
+  canMake: boolean;
+}) {
+  return (
+    <div className="mx-auto grid max-w-[440px] justify-items-center gap-3 px-5 py-16 text-center">
+      <span className="grid size-10 place-content-center rounded-full bg-(--fr-input)">
+        <TicketPercent className="size-4 text-(--fr-component)" />
+      </span>
+      <h2 className="font-[550] text-[14px] text-foreground">
+        Give buyers a code
+      </h2>
+      <p className="text-muted-foreground leading-[1.6]">
+        A code takes a percentage or an amount off the items in an order. Buyers
+        type it in their cart. Make one for a launch, a newsletter or a friend.
+      </p>
+      {canMake && (
+        <Button onClick={onNew}>
+          <Plus />
+          New code
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export default function AdminStoreDiscountsPage() {
+  const readOnly = useReadOnly();
+  const currency = useCurrency();
+  const query = useQuery(adminDiscountsOptions);
+  const [making, setMaking] = useState(false);
+  const data = query.data;
+  const canMake = !readOnly && !!data?.enabled;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <ListToolbar
+        title="Store"
+        total={data?.discounts.length || undefined}
+        titleOnPhones={false}
+      >
+        <StoreTabs current="/admin/store/discounts" />
+        {canMake && (
+          <Button onClick={() => setMaking(true)} aria-label="New code">
+            <Plus />
+            <span className="max-sm:hidden">New code</span>
+          </Button>
+        )}
+      </ListToolbar>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {data && (
+          <div className="grid gap-3 px-5 pt-4 empty:hidden">
+            {!data.enabled ? (
+              <Alert tone="warning" title="Checkout is off">
+                Discount codes live in Stripe, so they need Stripe's keys. See{" "}
+                <Link to="/admin/setup" className="underline">
+                  Setup
+                </Link>{" "}
+                for what to set.
+              </Alert>
+            ) : !data.promotionCodes ? (
+              <Alert tone="warning" title="The cart doesn't take codes">
+                Codes work once you switch on Discount codes in{" "}
+                <Link to="/admin/store/settings" className="underline">
+                  Settings
+                </Link>
+                .
+              </Alert>
+            ) : null}
+          </div>
+        )}
+        {query.isError ? (
+          <div className="p-5">
+            <QueryError error={query.error} retry={() => query.refetch()} />
+          </div>
+        ) : query.isPending ? (
+          <div className="p-5">
+            <Loading />
+          </div>
+        ) : query.data.discounts.length === 0 ? (
+          <EmptyState onNew={() => setMaking(true)} canMake={canMake} />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Code</TableHead>
+                <TableHead>Takes off</TableHead>
+                <TableHead className="max-md:hidden">When</TableHead>
+                <TableHead className="text-right">Used</TableHead>
+                <TableHead className="w-16 text-right">On</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {query.data.discounts.map((discount) => (
+                <TableRow key={discount.id}>
+                  <TableCell className="font-mono font-[550] text-foreground">
+                    {discount.code}
+                  </TableCell>
+                  <TableCell>
+                    {discountText(discount, discount.currency ?? currency)}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground max-md:hidden">
+                    {conditions(discount, currency)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {discount.used}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <ActiveSwitch
+                      discount={discount}
+                      disabled={readOnly || !query.data.enabled}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+      {canMake && (
+        <NewDiscountDialog
+          open={making}
+          onClose={() => setMaking(false)}
+          currency={currency}
+        />
+      )}
+    </div>
+  );
+}

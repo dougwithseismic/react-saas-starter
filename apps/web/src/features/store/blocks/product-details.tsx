@@ -5,9 +5,10 @@
  * picked (with its "was" price), option pickers built as radio groups that
  * grey out combinations that aren't offered or are sold out, how many are
  * left, a quantity, and the description. Buying mounts in ProductPurchase
- * (part B); part A sells nothing. A product with one option whose values
- * cost different amounts (a guide's editions) lists each with its price;
- * a digital product has no quantity and no "In stock" (PRD 98).
+ * (part B): Add to cart and Buy now, while checkout is on. A product with
+ * one option whose values cost different amounts (a guide's editions) lists
+ * each with its price; a digital product has no quantity and no "In stock"
+ * (PRD 98).
  */
 import {
   formatPrice,

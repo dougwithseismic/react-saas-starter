@@ -139,7 +139,10 @@ against production. See [Deployment](deployment).
 2. Add a webhook endpoint at `https://<domain>/api/billing/webhook` for
    `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
    `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`
-   and `charge.dispute.closed`, on API version `2026-10-28.endive`.
+   and `charge.dispute.closed` (plus `checkout.session.expired`,
+   `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` for the
+   store), on API version `2026-10-28.endive`. For the store's checkout also set
+   `STRIPE_PUBLISHABLE_KEY` (`pk_live_...`).
 3. Set `STRIPE_SECRET_KEY` (`sk_live_...` or `rk_live_...`) and the endpoint's
    `STRIPE_WEBHOOK_SECRET`. Redeploy the server.
 4. In the Customer Portal settings, allow payment method updates, cancellation and switching

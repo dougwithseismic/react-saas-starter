@@ -45,6 +45,9 @@ export const appPaths = [
   "admin",
   "affiliates",
   "api",
+  // The store's cart and checkout (PRD 93, part B): a visitor's own.
+  "cart",
+  "checkout",
   "dashboard",
   "email",
   "forgot-password",
