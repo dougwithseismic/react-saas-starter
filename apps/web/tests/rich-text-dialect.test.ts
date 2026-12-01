@@ -42,6 +42,21 @@ const withoutDirectives = (markdown: string) => {
     .replace(/\n{3,}/g, "\n\n");
 };
 
+/** What a document says, without the attributes the parser fills in. */
+const words = (node: unknown): unknown =>
+  Array.isArray(node)
+    ? node.map(words)
+    : node && typeof node === "object"
+      ? Object.fromEntries(
+          Object.entries(node).map(([key, value]) => [
+            key,
+            key === "attrs"
+              ? { alt: (value as { alt?: string }).alt }
+              : words(value),
+          ]),
+        )
+      : node;
+
 type Item = { name: string; markdown: string; levels: readonly HeadingLevel[] };
 
 function corpus(): Item[] {
@@ -172,6 +187,52 @@ describe("rich text dialect", () => {
     expect(standard.serialize(standard.parse(markdown))).toBe(markdown);
   });
 
+  it.each([
+    [
+      "a heading ending in #",
+      [
+        {
+          type: "heading",
+          attrs: { level: 2 },
+          content: [{ type: "text", text: "Top 10 #" }],
+        },
+      ],
+    ],
+    [
+      "a line break before a table's delimiter row",
+      [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "a | b" },
+            { type: "hardBreak" },
+            { type: "text", text: "--- | ---" },
+          ],
+        },
+      ],
+    ],
+    [
+      "an image's alt with emphasis characters",
+      [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "image",
+              attrs: { src: "/media/a.webp", alt: "a *new* sofa_bed [2]" },
+            },
+          ],
+        },
+      ],
+    ],
+  ])("writes %s so it reads back the same", (_name, content) => {
+    const doc = { type: "doc", content };
+    const markdown = article.serialize(doc as never);
+    expect(openMarkdown(markdown, article).mode).toBe("visual");
+    expect(article.serialize(article.parse(markdown))).toBe(markdown);
+    expect(words(article.parse(markdown))).toEqual(words(doc));
+  });
+
   it("writes tables in the house style", () => {
     const markdown =
       "| Plan | Seats | Price |\n| :--- | :---: | ---: |\n| Team | 5 | |";
@@ -184,6 +245,8 @@ describe("rich text dialect", () => {
     ["[text][1]\n\n[1]: /pricing", /reference-style link/],
     ["# A title", /# heading/],
     ['::video{demo="x"}', /directive/],
+    ["[Click](javascript:alert(1))", /link to javascript:/],
+    ["![x](data:image/png;base64,xx)", /image to data:/],
   ])("opens %j as Markdown, saying why", (markdown, reason) => {
     const open = openMarkdown(markdown, standard);
     expect(open.mode).toBe("markdown");

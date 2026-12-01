@@ -5,7 +5,7 @@
  * Styles that carry meaning (Google's bold spans, Word's list paragraphs)
  * become tags first; then every style, class and wrapper goes.
  */
-import type { HeadingLevel } from "@repo/contracts";
+import { type HeadingLevel, isMarkdownImageSrc } from "@repo/contracts";
 import {
   type Node as ProseNode,
   type ResolvedPos,
@@ -254,11 +254,11 @@ export function cleanPastedHtml(html: string, levels: readonly HeadingLevel[]) {
   for (const element of Array.from(body.querySelectorAll("*"))) {
     for (const attribute of Array.from(element.attributes))
       if (!kept.has(attribute.name)) element.removeAttribute(attribute.name);
-    if (element.tagName === "IMG") {
-      const src = element.getAttribute("src") ?? "";
-      if (!/^https:\/\//i.test(src) && !/^\/(?![/\\])/.test(src))
-        element.remove();
-    }
+    if (
+      element.tagName === "IMG" &&
+      !isMarkdownImageSrc(element.getAttribute("src") ?? "")
+    )
+      element.remove();
   }
   for (const cell of Array.from(body.querySelectorAll("td, th"))) {
     const align = cell.getAttribute("align");

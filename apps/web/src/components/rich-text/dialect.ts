@@ -77,9 +77,13 @@ export function escapeText(text: string) {
   return out;
 }
 
+/** A line a table's header row would take as its delimiter row: `--- | :---:`. */
+const delimiterRow = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
 /**
  * A paragraph's lines, escaped where a line's start would begin a block: a
- * heading, list, quote, divider or a setext underline.
+ * heading, list, quote, divider, a setext underline, or a table's delimiter
+ * row after a line break.
  */
 export function escapeLineStarts(markdown: string) {
   return markdown
@@ -92,6 +96,11 @@ export function escapeLineStarts(markdown: string) {
         .replace(/^(\d{1,9})([.)])(?=\s|$)/, "$1\\$2")
         .replace(/^>/, "\\>")
         .replace(/^(=+|-+)(\s*)$/, "\\$1$2"),
+    )
+    .map((line) =>
+      line.includes("|") && delimiterRow.test(line)
+        ? line.replace(/[-:]/, "\\$&")
+        : line,
     )
     .join("\n");
 }
@@ -161,12 +170,14 @@ export function dialectExtensions(levels: readonly HeadingLevel[]) {
     }),
     Heading.extend({
       // A heading is one line in Markdown: a line break in one is a space.
+      // A # run at its end would be read as a closing sequence: escaped.
       renderMarkdown: (node, helpers) =>
         node.content?.length
           ? `${"#".repeat(Number(node.attrs?.level) || levels[0] || 2)} ${helpers
               .renderChildren(node.content)
               .replace(/ *\\?\n+/g, " ")
-              .trim()}`
+              .trim()
+              .replace(/(^|\s)(#+)$/, "$1\\$2")}`
           : "",
     }).configure({ levels: [...levels] }),
     // marked's own list reading, items read as bullets' are: TipTap's misreads
@@ -230,10 +241,18 @@ export function dialectExtensions(levels: readonly HeadingLevel[]) {
       shouldAutoLink: (url) => markdownLinkProblem(url) === null,
     }),
     Image.extend({
+      // The parser leaves the alt's backslash escapes in: read them as the
+      // characters they stand for, as a page shows them.
+      parseMarkdown: (token, helpers) =>
+        helpers.createNode("image", {
+          src: token.href,
+          title: token.title,
+          alt: String(token.text ?? "").replace(/\\([!-/:-@[-`{-~])/g, "$1"),
+        }),
       renderMarkdown: (node) => {
         // An image still uploading has no address to keep yet.
         if (node.attrs?.upload) return "";
-        const alt = String(node.attrs?.alt ?? "").replace(/([[\]\\])/g, "\\$1");
+        const alt = escapeText(String(node.attrs?.alt ?? ""));
         return `![${alt}](${destination(String(node.attrs?.src ?? ""))}${titled(node.attrs?.title)})`;
       },
       parseHTML() {

@@ -66,6 +66,22 @@ function walk(node: Nodes, visit: (node: Nodes) => boolean | undefined) {
 const levelMarks = (levels: readonly HeadingLevel[]) =>
   levels.map((level) => "#".repeat(level)).join(" and ");
 
+/**
+ * The scheme of an address a link (or, with `image`, an image) can't use,
+ * like javascript: or data:, or null. Browsers ignore spaces and control
+ * characters in a scheme, so they're ignored here too.
+ */
+export function refusedScheme(url: string, image = false): string | null {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i
+    .exec(url.replace(/[\s\p{Cc}]/gu, ""))?.[1]
+    ?.toLowerCase();
+  if (!scheme) return null;
+  const allowed = image
+    ? ["https", "http"]
+    : ["https", "http", "mailto", "tel"];
+  return allowed.includes(scheme) ? null : scheme;
+}
+
 const clip = (text: string, max = 40) => {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
@@ -96,6 +112,13 @@ export function dialectIssue(
       case "imageReference":
         issue = "a reference-style link ([text][1])";
         return false;
+      case "link":
+      case "image": {
+        const scheme = refusedScheme(node.url, node.type === "image");
+        if (scheme)
+          issue = `${node.type === "image" ? "an image" : "a link"} to ${scheme}:, which the site doesn't allow`;
+        return undefined;
+      }
       case "heading":
         if (!levels.includes(node.depth as HeadingLevel))
           issue = `a ${"#".repeat(node.depth)} heading, and this field's headings are ${levelMarks(levels)}`;

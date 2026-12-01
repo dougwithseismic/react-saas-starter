@@ -5,7 +5,11 @@
  * beat after each pause and whenever it loses focus, on ⌘S or closes, so
  * opening a field never changes it.
  */
-import { markdownOutlines } from "@repo/contracts";
+import {
+  isMarkdownImageSrc,
+  markdownLinkProblem,
+  markdownOutlines,
+} from "@repo/contracts";
 import { cn, Textarea, TooltipProvider } from "@repo/ui";
 import { type Editor, Extension, type JSONContent } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
@@ -87,21 +91,29 @@ const contentAttributes = (
   "data-testid": "rich-text-content",
 });
 
-/** A pasted document kept to the field: headings to its levels, safe links and images only. */
+/**
+ * A pasted document kept to the field: headings to its levels, and only the
+ * links and images it could save (as pasted HTML is kept).
+ */
 function tidyPasted(json: JSONContent, levels: readonly number[]): JSONContent {
   const top = levels[0] ?? 2;
   const bottom = levels.at(-1) ?? 3;
   const content = (json.content ?? [])
     .filter(
       (node) =>
-        node.type !== "image" ||
-        /^(https:\/\/|\/(?![/\\]))/i.test(String(node.attrs?.src ?? "")),
+        node.type !== "image" || isMarkdownImageSrc(String(node.attrs?.src)),
     )
     .map((node) => tidyPasted(node, levels));
   const next: JSONContent = {
     ...json,
     content: json.content ? content : undefined,
   };
+  if (json.marks)
+    next.marks = json.marks.filter(
+      (mark) =>
+        mark.type !== "link" ||
+        markdownLinkProblem(String(mark.attrs?.href ?? "")) === null,
+    );
   if (json.type === "heading") {
     const level = Number(json.attrs?.level ?? top);
     next.attrs = {

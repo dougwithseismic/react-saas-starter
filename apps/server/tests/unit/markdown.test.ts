@@ -43,6 +43,22 @@ test("the dialect says what it can't show, in words", () => {
     "a #### heading, and this field's headings are ## and ###",
   );
   assert.equal(dialectIssue('::video{demo="x"}'), "a directive (::video)");
+  assert.equal(
+    dialectIssue("[x](javascript:alert(1))"),
+    "a link to javascript:, which the site doesn't allow",
+  );
+  assert.equal(
+    dialectIssue("[x](<java\tscript:alert(1)>)"),
+    "a link to javascript:, which the site doesn't allow",
+  );
+  assert.equal(
+    dialectIssue("![x](data:image/png;base64,xx)"),
+    "an image to data:, which the site doesn't allow",
+  );
+  assert.equal(
+    dialectIssue("[a](http://example.com) [b](mailto:a@example.com)"),
+    null,
+  );
   // Inside code it's just text.
   assert.equal(dialectIssue("```html\n<div>x</div>\n```"), null);
 });

@@ -8,6 +8,7 @@
 import {
   answerOutline,
   markdownLinkProblem,
+  refusedScheme,
   tidyLinkInput,
 } from "@repo/contracts";
 import {
@@ -69,7 +70,7 @@ function selectionRect(editor: Editor) {
 
 /** Where a link goes, opened in a new tab: site paths on this site. */
 function openHref(href: string) {
-  if (href.startsWith("#")) return;
+  if (href.startsWith("#") || refusedScheme(href)) return;
   window.open(href, "_blank", "noopener,noreferrer");
 }
 
@@ -193,7 +194,7 @@ function LinkView({
         >
           <Pencil />
         </Button>
-        {!href.startsWith("#") && (
+        {!href.startsWith("#") && !refusedScheme(href) && (
           <Button
             variant="ghost"
             size="icon"
