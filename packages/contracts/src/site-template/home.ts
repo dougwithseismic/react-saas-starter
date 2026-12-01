@@ -145,9 +145,9 @@ const sections: BlockSpec[] = [
   {
     block: "HomeHero",
     props: {
-      title: "Everything around your SaaS",
-      accent: "in one repo",
-      titleEnd: "you own",
+      title: "The hard parts",
+      accent: "already built",
+      titleEnd: "ship your SaaS",
       text: "A site builder and growth tools on top of accounts, billing and admin.",
       badges: homeHeroBadges,
       stats: [

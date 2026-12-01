@@ -1,6 +1,6 @@
 {
-  "commits": 108,
-  "point": 24,
+  "commits": 109,
+  "point": 25,
   "earlier": [
     "about",
     "alternatives",
@@ -38,6 +38,8 @@
     "pricing",
     "site-footer",
     "site-header",
+    "site-status/coming-soon",
+    "site-status/maintenance",
     "use-cases",
     "use-cases/affiliate-launch",
     "use-cases/agent-run-growth",
@@ -243,6 +245,7 @@
       "2a4ca50e0004661c",
       "2fb34d72c48adfc1",
       "409f0b8aaa3af776",
+      "5315c984cbd128ea",
       "5376db4454f3a1e1",
       "67a8c09fed34ee82",
       "6c81d4ab0737ad4f",
@@ -519,6 +522,7 @@
       "2a4ca50e0004661c": 2,
       "2fb34d72c48adfc1": 1,
       "409f0b8aaa3af776": 8,
+      "5315c984cbd128ea": 25,
       "5376db4454f3a1e1": 4,
       "67a8c09fed34ee82": 23,
       "6c81d4ab0737ad4f": 21,

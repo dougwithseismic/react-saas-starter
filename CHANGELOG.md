@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+### The home page leads with "The hard parts, already built" again · Improved
+- The home page headline is back to "The hard parts already built, ship your SaaS", as it was
+  before the feature pages went up. The line under it, the feature chips and the numbers stay.
+- Try it: the home page.
+
 ### Put your site behind a coming soon or maintenance page, and keep seeing it yourself (PRD 92) · New
 - One switch in Site settings puts the whole site on Live, Coming soon or Maintenance, and it
   shows on the next page anyone loads. Taking a live site off asks you to confirm first.
