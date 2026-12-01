@@ -207,7 +207,10 @@ Decisions made while building:
   lists runs and opens each to its attempts.
 - A refused sign-up answers **400** with the guard's message, not 403. With email verification
   required, Better Auth reports a 403 at sign-up as "user already exists", which would hide the
-  message. A refused organisation answers 403.
+  message. It carries the code `SIGN_UP_REFUSED`; a Google, GitHub or SSO sign-up refused this
+  way lands on the sign-in page with a fixed "That account can't sign up here", not the guard's
+  message, which would have to travel in the address (where anyone could write their own).
+  A refused organisation answers 403.
 - Hooks must have a name (a named function or `{ name, run }`): the run is recorded and retried
   by it. `defineApp` refuses an unnamed or duplicate one, and the server bundle keeps function
   names (`keepNames`).
@@ -224,5 +227,11 @@ Decisions made while building:
   stored, but the analytics dashboards don't list custom events yet.
 - The form example tags the sender with a Loops `userGroup` (`form:<slug>`).
 - `/admin/create-user` skips `beforeSignUp`: an admin adding someone isn't a sign-up.
+- `ctx.email.send` sends with the hook's signal and a Loops `Idempotency-Key` built from the
+  event, hook, template and address, so a retry after a timeout doesn't send twice.
+- `pnpm hooks:fire` writes its runs already claimed, so a server on the same database doesn't
+  take them.
+- The worker runs up to 10 hooks at once, each independently, and shutdown drains them within
+  the existing 10-second limit.
 - The daily prune keeps only the `payment.first:` keyed events forever; keyed `form.submitted`
   events go with the rest after 30 days.

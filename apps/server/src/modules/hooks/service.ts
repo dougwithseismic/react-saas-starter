@@ -8,7 +8,7 @@
  * say no; a guard that throws or takes too long refuses. Nothing here ever
  * throws into the work that raised the event.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   type AppEventName,
   type AppEventPayload,
@@ -31,6 +31,7 @@ import {
   type HookRunStatus,
   hookLimits,
   parseAppEventPayload,
+  signUpRefusedCode,
   webhookEventIds,
 } from "@repo/contracts";
 import {
@@ -92,7 +93,7 @@ type RunRow = typeof runs.$inferSelect;
 type Runner = Database | BillingTransaction;
 type Person = { id: string; email: string; name: string };
 
-/** Runs claimed (and run side by side) at once. */
+/** Runs going at once per process, each on its own. */
 const batch = 10;
 const pruneJob = "hooks.prune";
 const day = 24 * 60 * 60_000;
@@ -107,12 +108,22 @@ export type AppEventsOptions = {
   app?: App;
   logger?: Logger;
   now?: () => Date;
-  /** Loops, for hooks' `email.send`. */
+  /**
+   * Loops, for hooks' `email.send`, given the hook's signal and a key that's
+   * the same on every attempt, so a retry doesn't send it twice.
+   */
   email?: (
     template: string,
     to: string,
     data: Record<string, string | number | boolean>,
+    options?: { signal?: AbortSignal; idempotencyKey?: string },
   ) => Promise<void>;
+  /**
+   * Changes a stored payload as each run starts: form files' links are
+   * signed here, as webhooks sign them when each is sent, so the stored
+   * payload (which Admin → Developers shows) never holds a working link.
+   */
+  beforeRun?: (name: AppEventName, payload: unknown) => unknown;
   /** First-party analytics, for hooks' `track`. */
   events?: Pick<EventStore, "enqueue">;
   /** Billing's entitlements, for hooks' `entitlements`. */
@@ -158,7 +169,11 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     runner: Runner,
     name: N,
     payload: AppEventPayload<N>,
-    { key, test = false }: { key?: string; test?: boolean } = {},
+    {
+      key,
+      test = false,
+      claimToken = null,
+    }: { key?: string; test?: boolean; claimToken?: string | null } = {},
   ) {
     if (!parseAppEventPayload(name, payload).success)
       logger.warn({ event: name }, "Hooks: a payload doesn't match its schema");
@@ -182,6 +197,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           test,
           nextAttemptAt: at,
           createdAt: at,
+          // Claimed as it's written, for a caller that runs it itself.
+          ...(claimToken ? { claimToken, leaseUntil: lease } : {}),
         })),
       );
     return { eventId: id, runs: hooks.length };
@@ -237,28 +254,51 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
 
   /* The worker --------------------------------------------------------- */
 
-  // One worker run at a time per process; a nudge during a run runs again.
-  let running: Promise<void> | null = null;
+  // Up to `batch` runs go at once per process, each on its own, so a slow
+  // hook holds one place rather than the rest. One claim at a time; a nudge
+  // while claiming claims again, and each run that ends makes room.
+  let claiming: Promise<void> | null = null;
   let again = false;
+  let stopped = false;
+  const active = new Set<Promise<void>>();
   const retries = new Set<Promise<void>>();
   function kick() {
-    if (running) {
+    if (stopped) return;
+    if (claiming) {
       again = true;
       return;
     }
-    running = (async () => {
+    claiming = (async () => {
       do {
         again = false;
+        const room = batch - active.size;
+        if (room <= 0) break;
         try {
-          const { due } = await appEvents.work();
-          // A full batch means more may be waiting.
-          if (due === batch) again = true;
+          const { token, rows } = await claim(
+            lte(runs.nextAttemptAt, now()),
+            room,
+          );
+          for (const row of rows) {
+            const run: Promise<void> = attempt(row, token, false)
+              .then(
+                () => {},
+                (error) => failed("attempt", error),
+              )
+              .finally(() => {
+                active.delete(run);
+                kick();
+              });
+            active.add(run);
+          }
+          // Every place filled: more may be waiting.
+          if (rows.length === room) again = true;
         } catch (error) {
           failed("work", error);
         }
-      } while (again);
+      } while (again && !stopped);
     })().finally(() => {
-      running = null;
+      claiming = null;
+      if (again) kick();
     });
   }
 
@@ -298,7 +338,13 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         attempt,
       }),
       email: {
-        send: (template, to, data = {}) => sendEmail(template, to, data),
+        send: (template, to, data = {}) =>
+          sendEmail(template, to, data, {
+            signal,
+            idempotencyKey: createHash("sha256")
+              .update(`${event.id}\n${hook.name}\n${template}\n${to}`)
+              .digest("hex"),
+          }),
       },
       track,
       entitlements,
@@ -335,7 +381,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       ? await attemptTask(
           (signal) =>
             hook.run(
-              event.payload as AppEventPayload<AppEventName>,
+              (options.beforeRun?.(event.name as AppEventName, event.payload) ??
+                event.payload) as AppEventPayload<AppEventName>,
               contextFor(hook, event, tried + 1, signal),
             ),
           hook.timeoutMs,
@@ -577,7 +624,10 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     /** Runs what's due now, in the background. */
     kick,
 
-    /** Runs every due run once; failures wait and try again. */
+    /**
+     * Claims one batch of due runs and waits for them (tests; the server
+     * uses `kick`). Failures wait and try again.
+     */
     async work() {
       // Due by the schedule, which the app's clock wrote; the lease that
       // keeps two workers or replicas apart is on the database's clock.
@@ -587,24 +637,40 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     },
 
     /**
-     * Runs one event's hooks now, in the foreground (`pnpm hooks:fire`),
-     * and returns each run as it ended.
+     * Raises an event as a test and runs its hooks now, in the foreground
+     * (`pnpm hooks:fire`), returning each run as it ended. The runs are
+     * claimed as they're written, so a server's worker on the same
+     * database can't take them first.
      */
-    async runEvent(eventId: string) {
-      const { token, rows } = await claim(eq(runs.eventId, eventId), 100);
-      await runAll(token, rows);
-      const ended = await db
+    async fire<N extends AppEventName>(name: N, payload: AppEventPayload<N>) {
+      const token = randomUUID();
+      const { eventId } = await insert(db, name, payload, {
+        test: true,
+        claimToken: token,
+      });
+      if (!eventId) throw new Error("Saving a test event returned nothing");
+      const claimed = await db
         .select()
         .from(runs)
-        .where(eq(runs.eventId, eventId))
+        .where(and(eq(runs.eventId, eventId), eq(runs.claimToken, token)))
         .orderBy(asc(runs.hook));
-      return Promise.all(ended.map((row) => appEvents.run(row.id, true)));
+      await runAll(token, claimed);
+      const ended = await Promise.all(
+        claimed.map((row) => appEvents.run(row.id, true)),
+      );
+      return { eventId, runs: ended };
     },
 
     /** Waits for the worker and any Retry now still going (tests). */
     async settled() {
-      while (running || retries.size)
-        await Promise.allSettled([running, ...retries]);
+      while (claiming || active.size || retries.size)
+        await Promise.allSettled([claiming, ...active, ...retries]);
+    },
+
+    /** Claims nothing more and waits for what's running (shutdown). */
+    async drain() {
+      stopped = true;
+      await appEvents.settled();
     },
 
     /**
@@ -860,7 +926,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       return { eventId, runs: rows.map(runDto) };
     },
 
-    /** Raises an event as a test (`pnpm hooks:fire`), without the worker. */
+    /** Raises an event as a test, for the worker to run (tests). */
     async raiseTest<N extends AppEventName>(
       name: N,
       payload: AppEventPayload<N>,
@@ -892,7 +958,10 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       // 400, not 403: with email verification required, Better Auth answers
       // a 403 at sign-up as an existing account, hiding the message.
       if (!verdict.allow)
-        throw new APIError("BAD_REQUEST", { message: verdict.message });
+        throw new APIError("BAD_REQUEST", {
+          code: signUpRefusedCode,
+          message: verdict.message,
+        });
     },
 
     /** The organisation plugin's `beforeCreateOrganization`. */

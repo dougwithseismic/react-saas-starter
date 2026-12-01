@@ -9,6 +9,7 @@ import {
   webhookEvents,
 } from "@repo/contracts";
 import appDefinition from "../../src/app/index.js";
+import { signHookFileLinks } from "../../src/modules/forms/files.js";
 import {
   defineApp,
   fireAppEvent,
@@ -188,6 +189,34 @@ test("fireAppEvent runs a hook with recorded email and analytics", async () => {
     fireAppEvent(reading, "user.signed_up", payload),
     /Pass \{ db \} to fireAppEvent/,
   );
+});
+
+test("hooks get form files' links signed as each run starts", () => {
+  const sign = signHookFileLinks({
+    BETTER_AUTH_SECRET: "x".repeat(32),
+    APP_ORIGIN: "https://app.example.com",
+  });
+  const stored = {
+    ...appEvents["form.submitted"].sample,
+    submission: {
+      ...appEvents["form.submitted"].sample.submission,
+      fields: [
+        {
+          key: "cv",
+          label: "CV",
+          type: "file",
+          value: "cv.pdf",
+          files: [{ id: "file_1", name: "cv.pdf", url: null }],
+        },
+      ],
+    },
+  };
+  const signed = sign("form.submitted", stored) as typeof stored;
+  const url = signed.submission.fields[0]?.files?.[0]?.url;
+  assert.match(String(url), /^https:\/\/app\.example\.com\//);
+  assert.equal(stored.submission.fields[0]?.files?.[0]?.url, null);
+  const other = appEvents["user.signed_up"].sample;
+  assert.equal(sign("user.signed_up", other), other);
 });
 
 test("plan changes become started, changed or cancelled", () => {

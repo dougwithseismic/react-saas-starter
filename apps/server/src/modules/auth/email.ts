@@ -91,15 +91,19 @@ async function postTransactional(
     email: string;
     dataVariables: Record<string, string | number | boolean>;
   },
+  { signal, idempotencyKey }: TemplateEmailOptions = {},
 ) {
+  const timeout = AbortSignal.timeout(10_000);
   const response = await transport(
     "https://app.loops.so/api/v1/transactional",
     {
       method: "POST",
-      signal: AbortSignal.timeout(10_000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         authorization: `Bearer ${apiKey}`,
         "content-type": "application/json",
+        // Loops sends a key's email once, however often it's posted.
+        ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
       },
       body: JSON.stringify({ ...body, addToAudience: false }),
     },
@@ -153,6 +157,12 @@ export function createEmailSender(
     }
   };
 }
+type TemplateEmailOptions = {
+  /** Stops the request (a hook's deadline). */
+  signal?: AbortSignal;
+  /** The same on every retry of one email, up to 100 characters. */
+  idempotencyKey?: string;
+};
 /**
  * Any Loops transactional email, by its template id, with the template's
  * data variables: `email.send` in the buyer's hooks (PRD 105). Throws when
@@ -166,13 +176,15 @@ export function createTemplateEmail(
     template: string,
     to: string,
     data: Record<string, string | number | boolean> = {},
+    options: TemplateEmailOptions = {},
   ) => {
     if (!env.LOOPS_API_KEY)
       throw new Error("Email isn't set up: add LOOPS_API_KEY");
-    await postTransactional(env.LOOPS_API_KEY, transport, {
-      transactionalId: template,
-      email: to,
-      dataVariables: data,
-    });
+    await postTransactional(
+      env.LOOPS_API_KEY,
+      transport,
+      { transactionalId: template, email: to, dataVariables: data },
+      options,
+    );
   };
 }

@@ -40,7 +40,8 @@ Viewers see everything but payloads, errors, stacks and guard input (the API lea
 and no buttons.
 
 Developers also get `pnpm hooks:fire <event> [--payload file.json]` (`--list` shows the events
-and their hooks), the `fireAppEvent` test helper, and three read-only agent tools (see
+and their hooks; the runs are claimed as they're written, so a server on the same database
+doesn't take them, and the context reads plans and records analytics as the server's does), the `fireAppEvent` test helper, and three read-only agent tools (see
 [Agent tools](agent-tools)).
 
 ## How it works
@@ -83,11 +84,12 @@ no hooks is still saved, for part B's replay. A keyed event is inserted with
 Billing events come only from Stripe's webhook handling. The listeners read and insert into the
 outbox; they never write subscription state.
 
-**The worker.** One run at a time per process (`kick`). New events nudge it, and the server
-nudges it every 30 seconds (`index.ts`) for retries and anything a restart interrupted. A run
-claims up to 10 due runs with `UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)`, writing a
-random `claim_token` and a `lease_until` on the database's clock (the slowest hook's time limit
-plus a minute), and runs them side by side. A second server instance skips locked rows and can
+**The worker.** Up to 10 runs go at once per process, each on its own (`kick`), so a slow hook
+holds one place rather than the rest. New events nudge it, each run that ends makes room, and
+the server nudges it every 30 seconds (`index.ts`) for retries and anything a restart
+interrupted. A claim takes the free places' worth of due runs with
+`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)`, writing a random `claim_token` and a
+`lease_until` on the database's clock (the slowest hook's time limit plus a minute). A second server instance skips locked rows and can
 take a run only after its lease runs out. Each attempt is a `hook_attempts` row (unique per run
 and attempt number); the result is written back only while the claim's token is still the
 row's, in a transaction that locks it, so a worker that outlived its lease records nothing.
@@ -98,9 +100,14 @@ database's.
 rejects with "Took longer than N s, its time limit" at its deadline: 30 seconds by default,
 `timeoutMs` between 1 second and 5 minutes. The context has `db`, a child `logger` tagged with
 the hook and event, `email.send` (Loops transactional, through `createTemplateEmail` in
-`auth/email.ts`; throws when Loops isn't set up so the run retries), `track` (first-party
+`auth/email.ts`; throws when Loops isn't set up so the run retries; stopped by the hook's
+deadline, with an `Idempotency-Key` from the event, hook, template and address, so a retry
+doesn't send it twice), `track` (first-party
 analytics, scalar properties, 20 at most), `entitlements(orgId)` and `event` (`id`, `name`,
-`occurredAt`, `attempt`, `test`).
+`occurredAt`, `attempt`, `test`). A `form.submitted` payload's file links are stored unsigned
+and signed as each run starts (`beforeRun`, `signHookFileLinks`), as webhooks sign them as each
+is sent. On shutdown the server stops claiming and waits for running hooks (`drain`) inside its
+10-second limit; one that doesn't finish is claimed again once its lease runs out.
 
 **Retries.** 8 attempts, waiting 1 minute, 5 minutes, 30 minutes, 2 hours, 5 hours, 8 hours and
 10 hours (`hookLimits.retryDelaysMs`, the same as `webhookBackoff`; a unit test holds them
@@ -126,9 +133,12 @@ message ("Sign-up is paused, try again shortly"), and the error goes to the log.
 failures are written to `guard_runs` on their own connection (a refused sign-up rolls back),
 without the IP.
 
-A refused sign-up answers **400** with the message, not 403: with email verification required,
-Better Auth answers a 403 at sign-up as "user already exists", which would hide the message. A
-refused organisation answers 403.
+A refused sign-up answers **400** with the message and code `SIGN_UP_REFUSED`
+(`signUpRefusedCode`), not 403: with email verification required, Better Auth answers a 403 at
+sign-up as "user already exists", which would hide the message. Through Google, GitHub or SSO,
+Better Auth redirects to `/sign-in?error=SIGN_UP_REFUSED`, which shows a fixed "That account
+can't sign up here" (the guard's message isn't read from the address, so a link can't put words
+on the page). A refused organisation answers 403.
 
 **Retention.** Once a day (`prune`, claimed in `job_runs` as `hooks.prune`, so one replica does
 it), finished runs older than 30 days go with their attempts, then events older than 30 days

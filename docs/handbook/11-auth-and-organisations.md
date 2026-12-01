@@ -100,8 +100,10 @@ password reset, email change and the organisation endpoints are Better Auth's ow
 - **Analytics.** Database hooks capture `account.*` and `session.*` events (see Analytics).
 - **The buyer's hooks and guards** (PRD 105, see [Hooks and guards](hooks)). `user.create.before`
   runs the `beforeSignUp` guard from `apps/server/src/app/index.ts` for every sign-in method
-  except `/admin/create-user`; a no is a 400 with the guard's message and saves nothing (not
-  403, which Better Auth reports at sign-up as an existing account). `user.create.after`, which
+  except `/admin/create-user`; a no is a 400 `SIGN_UP_REFUSED` with the guard's message and saves
+  nothing (not 403, which Better Auth reports at sign-up as an existing account); through a
+  social or SSO callback it lands on `/sign-in?error=SIGN_UP_REFUSED`, which shows a fixed
+  message. `user.create.after`, which
   Better Auth runs after its transaction commits, raises `user.signed_up`, and
   `afterEmailVerification` raises `user.email_verified`.
 - **Active organisation.** A `session.create.before` hook sets a new session's

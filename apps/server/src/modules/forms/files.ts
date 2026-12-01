@@ -532,6 +532,25 @@ export const signFileLinks =
     });
 
 /**
+ * The same for the app's hooks (PRD 105): a `form.submitted` payload's file
+ * links, signed as each run starts.
+ */
+export const signHookFileLinks =
+  (env: { BETTER_AUTH_SECRET: string; APP_ORIGIN: string }) =>
+  (name: string, payload: unknown): unknown =>
+    name === "form.submitted"
+      ? withFileLinks(
+          {
+            id: "",
+            type: name,
+            created: 0,
+            data: payload as WebhookPayload["data"],
+          },
+          { secret: env.BETTER_AUTH_SECRET, origin: env.APP_ORIGIN },
+        ).data
+      : payload;
+
+/**
  * Signs a `form.submitted` payload's file links as it's sent, so each
  * attempt carries a fresh week and the stored payload (which viewers can
  * read in the delivery log) never holds a working link.

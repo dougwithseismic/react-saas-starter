@@ -8,12 +8,21 @@
 //   pnpm hooks:fire --list
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { appEventNames, appEvents, isAppEventName } from "@repo/contracts";
+import {
+  appEventNames,
+  appEvents,
+  entitlementsFor,
+  isAppEventName,
+  resolvePlan,
+} from "@repo/contracts";
 import { createDatabase } from "@repo/db";
 import app from "./app/index.js";
 import { readEnvironment } from "./config/env.js";
 import { createLogger } from "./lib/logger.js";
+import { createEventStore } from "./modules/analytics/store.js";
 import { createTemplateEmail } from "./modules/auth/email.js";
+import { organizationSubscriptions } from "./modules/billing/queries.js";
+import { signHookFileLinks } from "./modules/forms/files.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 
 const usage = "Usage: pnpm hooks:fire <event> [--payload file.json] | --list";
@@ -65,20 +74,35 @@ if (!parsed.success) {
 
 const env = readEnvironment();
 const { db, pool } = createDatabase(env.DATABASE_URL);
+const logger = createLogger(env);
+const events = createEventStore(db, { logger });
+// The same context the server gives a hook: plans as billing reads them,
+// analytics, email and signed file links.
 const appEventsService = createAppEvents(db, {
   app,
-  logger: createLogger(env),
+  logger,
+  events,
   email: createTemplateEmail(env),
+  beforeRun: signHookFileLinks(env),
+  entitlements: async (organizationId) =>
+    entitlementsFor(
+      resolvePlan(
+        (await organizationSubscriptions(db, organizationId)).current,
+      ),
+    ),
 });
 let failures = 0;
 try {
-  const eventId = await appEventsService.raiseTest(name, parsed.data as never);
-  for (const run of await appEventsService.runEvent(eventId)) {
+  const { eventId, runs } = await appEventsService.fire(
+    name,
+    parsed.data as never,
+  );
+  for (const run of runs) {
     const last = run.attempts.at(-1);
     const ok = run.status === "succeeded";
     if (!ok) failures += 1;
     console.log(
-      `${ok ? "✓" : "✗"} ${run.hook} ${last ? `${last.outcome} in ${last.durationMs} ms` : "didn't run (another worker holds it)"}`,
+      `${ok ? "✓" : "✗"} ${run.hook} ${last ? `${last.outcome} in ${last.durationMs} ms` : "didn't run"}`,
     );
     if (last?.error) console.log(`  ${last.error}`);
     if (last?.stack)
@@ -92,6 +116,7 @@ try {
   }
   console.log(`Event ${eventId}; Admin → Developers shows each run.`);
 } finally {
+  await events.flush();
   await pool.end();
 }
 process.exit(failures ? 1 : 0);

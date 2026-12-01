@@ -36,7 +36,11 @@ import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
 import { createDestinations } from "./modules/forms/destinations.js";
-import { createFormFiles, signFileLinks } from "./modules/forms/files.js";
+import {
+  createFormFiles,
+  signFileLinks,
+  signHookFileLinks,
+} from "./modules/forms/files.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
@@ -136,6 +140,7 @@ const appEvents = createAppEvents(db, {
   logger,
   events,
   email: createTemplateEmail(env),
+  beforeRun: signHookFileLinks(env),
   entitlements: (organizationId) => billing.entitlements(organizationId),
   country: (headers) =>
     visitorCountry(headers, () =>
@@ -557,6 +562,9 @@ async function shutdown() {
   clearInterval(readyTests);
   clearInterval(slowPages);
   server.close(async () => {
+    // Hooks still running get to finish (inside the 10 s below); one that
+    // doesn't is claimed again once its lease runs out.
+    await appEvents.drain();
     await analytics.shutdown();
     await pool.end();
     process.exit(0);

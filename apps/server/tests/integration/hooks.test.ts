@@ -466,9 +466,9 @@ test("hooks run after the change, retry, and guards refuse", {
     // beforeSignUp says no: its message, and no user.
     const refused = await signUp("refused");
     assert.equal(refused.status, 400);
-    assert.equal(
-      ((await refused.json()) as { message: string }).message,
-      "Only our team's addresses, sorry.",
+    assert.deepEqual(
+      (await refused.json()) as { message: string; code: string },
+      { code: "SIGN_UP_REFUSED", message: "Only our team's addresses, sorry." },
     );
     // A guard that throws, or takes over 5 seconds, refuses plainly.
     const broken = await signUp("broken");
@@ -681,6 +681,61 @@ test("hooks run after the change, retry, and guards refuse", {
       )
       .where(inArray(schema.hookRuns.eventId, raised));
     assert.equal(tries.length, raised.length, "one attempt each");
+
+    // A slow hook holds one place: the next event's hook still runs.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pooled = createAppEvents(db, {
+      app: defineApp({
+        hooks: {
+          "enquiry.received": [
+            async function slowOne() {
+              await gate;
+            },
+          ],
+          "affiliate.approved": [async function quickOne() {}],
+        },
+      }),
+    });
+    const slowEvent = await pooled.raiseTest(
+      "enquiry.received",
+      catalogue["enquiry.received"].sample,
+    );
+    const quickEvent = await pooled.raiseTest(
+      "affiliate.approved",
+      catalogue["affiliate.approved"].sample,
+    );
+    pooled.kick();
+    const statusOf = async (eventId: string) =>
+      (
+        await db
+          .select({ status: schema.hookRuns.status })
+          .from(schema.hookRuns)
+          .where(eq(schema.hookRuns.eventId, eventId))
+      )[0]?.status;
+    for (let wait = 0; wait < 50; wait++) {
+      if ((await statusOf(quickEvent)) === "succeeded") break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(await statusOf(quickEvent), "succeeded");
+    assert.equal(await statusOf(slowEvent), "pending", "still running");
+    release();
+    await pooled.settled();
+    assert.equal(await statusOf(slowEvent), "succeeded");
+
+    // pnpm hooks:fire: the runs are claimed as they're written, so no
+    // worker takes them first, and each ran once.
+    const fired = await pooled.fire(
+      "affiliate.approved",
+      catalogue["affiliate.approved"].sample,
+    );
+    assert.equal(await pooled.work().then((done) => done.due), 0);
+    assert.deepEqual(
+      fired.runs.map((run) => [run.hook, run.status, run.attempts.length]),
+      [["quickOne", "succeeded", 1]],
+    );
 
     // The daily prune: old finished runs go, the first-payment marker stays.
     const later = new Date(

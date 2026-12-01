@@ -515,6 +515,12 @@ export const hookLimits = {
 
 export const guardNames = ["beforeSignUp", "beforeOrganizationCreate"] as const;
 export type GuardName = (typeof guardNames)[number];
+/**
+ * The code a refused sign-up answers with. A sign-up through Google, GitHub
+ * or SSO comes back to /sign-in?error=SIGN_UP_REFUSED, which says so.
+ */
+export const signUpRefusedCode = "SIGN_UP_REFUSED";
+
 export const guardInfo: Record<
   GuardName,
   {

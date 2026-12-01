@@ -41,7 +41,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | --- | --- |
 | `ctx.db` | The app's database (Drizzle), to read or write your own tables |
 | `ctx.logger` | A logger tagged with the hook and the event |
-| `ctx.email.send(template, to, data)` | A Loops transactional email |
+| `ctx.email.send(template, to, data)` | A Loops transactional email, sent once even if the hook is retried |
 | `ctx.track(event, properties, userId)` | An event in the app's own analytics |
 | `ctx.entitlements(organizationId)` | An organisation's plan's features and limits |
 | `ctx.event` | `id`, `name`, `occurredAt`, `attempt`, and `test` for a test event |
@@ -95,7 +95,7 @@ A guard runs before something is saved and can turn it away. There are two:
 - `beforeSignUp({ email, name, ip, country })`, before any new account, by any sign-in method;
 - `beforeOrganizationCreate({ name, userId })`, before a new organisation.
 
-Return `{ allow: true }`, or `{ allow: false, message }` to refuse. The person sees your message as it is.
+Return `{ allow: true }`, or `{ allow: false, message }` to refuse. The person sees your message as it is. Someone signing up with Google, GitHub or single sign-on is sent back to the sign-in page, which says that account can't sign up here.
 
 ```ts
 import { defineApp, type Guard } from "../modules/hooks/index.js";

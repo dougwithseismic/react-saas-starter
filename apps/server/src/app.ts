@@ -81,6 +81,7 @@ import {
   createFormFiles,
   isFormUpload,
   signFileLinks,
+  signHookFileLinks,
 } from "./modules/forms/files.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
 import { glossarySource } from "./modules/glossary/seo.js";
@@ -227,6 +228,7 @@ export function createApp(
     createAppEvents(db, {
       logger,
       events,
+      beforeRun: signHookFileLinks(env),
       entitlements: (organizationId) => billing.entitlements(organizationId),
     });
   experiments.onFinished(appEvents.experimentFinished);
