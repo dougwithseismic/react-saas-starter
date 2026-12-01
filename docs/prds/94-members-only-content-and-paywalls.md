@@ -176,6 +176,12 @@ from PRD 80). Part C waits for PRD 93 part B.
 
 ## Implementation Notes
 
+**In production (part A, 2026-12-01)**: merged as 082c39d (#114); server and web deployed at 14:43Z, and migration `0068_page-access` added `pages.access`, `page_folder_access` and `site_settings.default_paywall` (no locks set yet). Checked as the demo viewer:
+- `GET /api/admin/paywalls/locked` and `GET /api/site/paywall-payer` answer 200 with `private, no-store`.
+- Admin → Overlays → New offers the Paywall kind and its four starters.
+- An unlocked public page (`/pricing`) keeps `public, max-age=0, must-revalidate` and carries no paywalled JSON-LD.
+- Gallery previews showed the raw `{page title}` and `{plan}` tokens; PRD 95 part A fills them with sample values.
+
 ### Part A (2026-12-01)
 
 Built to every acceptance criterion. Where things live:
