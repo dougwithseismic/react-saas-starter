@@ -447,7 +447,10 @@ export default function SiteView(): ReactNode {
             signedOutCopy={!!data.paywalled && data.signedIn === false}
             // Sealed without asking the meter (the server's shared render):
             // asked once more, so a free read left opens it.
-            uncounted={sealed.some((lock) => lock.meter) && !data.meter}
+            uncounted={
+              sealed.some((lock) => "meter" in lock && lock.meter) &&
+              !data.meter
+            }
           />
         )}
       {hydrated && overlaysOn && (
