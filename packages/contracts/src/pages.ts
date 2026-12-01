@@ -677,6 +677,32 @@ export function pageOutline(content: PageContent, max = 8): string[] {
   return names;
 }
 
+/**
+ * A layer's lock and the name it's given in Layers (PRD 77, part A): the
+ * editor's own. Both save, with the draft and when it's published, but a
+ * visitor sees neither, so a change to them leaves nothing to publish.
+ */
+export const editorOnlyKeys = ["locked", "displayName"] as const;
+
+/** Content without its layers' editor-only keys, to compare what visitors see. */
+export function withoutEditorKeys<T>(content: T): T {
+  if (!content || typeof content !== "object") return content;
+  return Object.fromEntries(
+    Object.entries(content).map(([id, node]) => {
+      const custom = (node as { custom?: unknown } | null)?.custom;
+      if (!custom || typeof custom !== "object") return [id, node];
+      const rest = Object.fromEntries(
+        Object.entries(custom).filter(
+          ([key]) => !(editorOnlyKeys as readonly string[]).includes(key),
+        ),
+      );
+      const { custom: _, ...bare } = node as Record<string, unknown>;
+      // An empty `custom` and none at all read the same.
+      return [id, Object.keys(rest).length ? { ...bare, custom: rest } : bare];
+    }),
+  ) as T;
+}
+
 /** A template's name from a page's title, which may be longer. */
 export function templateNameFor(title: string) {
   return title.slice(0, pageTemplateLimits.name).trim();

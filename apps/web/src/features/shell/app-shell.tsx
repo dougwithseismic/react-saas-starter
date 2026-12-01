@@ -27,6 +27,7 @@ import { sessionOptions } from "../auth/queries";
 import { PaymentBanner } from "../billing/banner";
 import { billingOptions } from "../billing/queries";
 import { useChangelogNews } from "../changelog/queries";
+import { isMac } from "../editor/shortcuts";
 import { CommandMenu } from "./command-menu";
 import { OrgSwitcher } from "./org-switcher";
 import { UserMenu } from "./user-menu";
@@ -117,8 +118,7 @@ export function AppShell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
-  const mac =
-    typeof navigator !== "undefined" && /Mac|iP/.test(navigator.platform);
+  const mac = isMac();
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
       {open && (

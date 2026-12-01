@@ -2,7 +2,7 @@
 title: Edit pages in place
 summary: How the marketing site's pages are built from blocks, edited in the full editor or on the live page, kept as drafts and published without a deploy.
 section: Your site
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 Every word, link and image on the marketing site can be changed in the browser and published without a deploy. Pages live in the database. Visitors always see the last published version while you keep working on a draft.
@@ -21,10 +21,14 @@ Use **New page** in Admin → Pages for anything else, starting blank or from on
 
 **In the full editor.** From Admin → Pages, open a page to edit it full-window:
 
-- **Left panel**: Pages, Layers (the page as a tree you can drag to reorder) and Insert.
-- **Canvas**: Desktop, Tablet and Phone widths, with zoom.
+- **Left panel**: Pages, Layers (the page as a tree you can drag to reorder, double-click to rename, and right-click for more) and Insert.
+- **Canvas**: Desktop, Tablet and Phone widths. Zoom with ⌘+ and ⌘-, ⌘0 to fit and ⌘1 for 100%, or hold ⌘ and scroll (or pinch) to zoom where the pointer is. Hold Space and drag, or drag with the middle button, to move around.
 - **Right panel**: the selected block's settings, or the page's title, address and description when nothing is selected.
-- **Keys**: ⌘Z and ⇧⌘Z undo and redo, ⌫ deletes, Escape selects the parent, ⌘S saves.
+- **Keys**: ⌘Z and ⇧⌘Z undo and redo, ⌘C, ⌘X and ⌘V copy, cut and paste layers (between pages too; text copied from anywhere else pastes as a new Text layer), ⌘D duplicates, ⌫ deletes, ⌥⌘G groups the selection into a stack and ⌥⇧⌘G ungroups it, ⇧⌘L locks a layer, F2 renames it, the arrow keys move the selection between layers (Enter goes inside, Escape to the parent), ⌥↑ and ⌥↓ move layers up and down, and ⌘S saves. ⌘K opens quick actions, where you can add a block, jump to a page or run any of these by name, and `?` lists every shortcut. On Windows and Linux use Ctrl for ⌘ and Alt for ⌥. None of them act while you're typing.
+- **Selecting several layers**: Shift-click on the canvas, ⌘-click or Shift-click in Layers, or drag across the empty canvas around the page (it scrolls when you reach the edge). The right panel then shows how many are selected, with Group, Duplicate, Copy, Lock and Delete. Drag one of the selected rows in Layers to move them all together. Right-click a layer on the canvas or in Layers for the same actions.
+- **Locking**: a locked layer can't be clicked, dragged or deleted on the canvas, and nothing you paste, add or drop goes inside it, so you can work around it. Select it in Layers to change or unlock it. Locking and renaming layers don't count as changes to publish.
+- **On a phone**: tap a layer, then the **⋯** button in the toolbar for the same actions, Rename included.
+- **Copying from another site**: layers copied in another editor paste here with their images still loading from that site, as long as they're public there.
 
 Both editors save the draft shortly after each change, so you never need to save by hand.
 

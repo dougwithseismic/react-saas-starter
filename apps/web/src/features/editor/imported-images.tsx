@@ -11,6 +11,7 @@ import { oldSiteImages } from "@repo/contracts";
 import { Button } from "@repo/ui";
 import { ChevronDown, ImageOff } from "lucide-react";
 import { useMemo, useState } from "react";
+import { givenName } from "./icons";
 
 function hostOf(url: string) {
   try {
@@ -84,10 +85,7 @@ export function ImportedImages({ importedFrom }: { importedFrom: string }) {
           <ul className="grid gap-0.5">
             {images.map((image) => {
               const node = nodes[image.nodeId];
-              const layer =
-                (node?.data.custom?.displayName as string | undefined) ??
-                node?.data.displayName ??
-                image.block;
+              const layer = (node && givenName(node.data)) || image.block;
               return (
                 <li key={`${image.nodeId} ${image.src}`}>
                   <Button
