@@ -292,30 +292,26 @@ export const courseFollowUpSchema = z.object({
 });
 export type CourseFollowUp = z.infer<typeof courseFollowUpSchema>;
 
-/** What an admin sets in Details. */
+/**
+ * What an admin sets in Details. No field has a default: a save names the
+ * fields it changes (see courseInputSchema), and one left out stays as it
+ * is rather than being blanked.
+ */
 export const courseDetailsSchema = z.object({
   title: z.string().trim().min(1, "Enter a title").max(courseLimits.title),
   slug: courseSlugSchema,
-  summary: z.string().trim().max(courseLimits.summary).default(""),
-  about: z.string().trim().max(courseLimits.about).default(""),
-  cover: courseImageSchema.nullable().default(null),
+  summary: z.string().trim().max(courseLimits.summary),
+  about: z.string().trim().max(courseLimits.about),
+  cover: courseImageSchema.nullable(),
   // Author profiles' ids (`/authors/<slug>`), in order.
-  teachers: z
-    .array(z.string().min(1).max(200))
-    .max(courseLimits.teachers)
-    .default([]),
+  teachers: z.array(z.string().min(1).max(200)).max(courseLimits.teachers),
   outcomes: z
     .array(z.string().trim().min(1).max(courseLimits.outcome))
-    .max(courseLimits.outcomes)
-    .default([]),
-  faq: z.array(courseFaqSchema).max(courseLimits.faq).default([]),
-  followUp: courseFollowUpSchema.nullable().default(null),
-  seoTitle: z.string().trim().max(courseLimits.seoTitle).default(""),
-  seoDescription: z
-    .string()
-    .trim()
-    .max(courseLimits.seoDescription)
-    .default(""),
+    .max(courseLimits.outcomes),
+  faq: z.array(courseFaqSchema).max(courseLimits.faq),
+  followUp: courseFollowUpSchema.nullable(),
+  seoTitle: z.string().trim().max(courseLimits.seoTitle),
+  seoDescription: z.string().trim().max(courseLimits.seoDescription),
 });
 export type CourseDetails = z.infer<typeof courseDetailsSchema>;
 
@@ -325,7 +321,10 @@ export const courseCreateSchema = z.object({
 });
 export type CourseCreate = z.infer<typeof courseCreateSchema>;
 
-/** A save from Admin → Courses: any of the details, the access or the status. */
+/**
+ * A save from Admin → Courses: any of the details, the access or the
+ * status. Only the fields sent change.
+ */
 export const courseInputSchema = courseDetailsSchema.partial().extend({
   access: courseAccessSchema.optional(),
   status: courseStatusSchema.optional(),

@@ -609,12 +609,15 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       .where(eq(schema.courseEnrolments.userId, admin.id));
     assert.equal(staff?.source, "staff");
 
-    // Free with email: the account's address, double opt-in.
-    await ok(
+    // Free with email: the account's address, double opt-in. A save of
+    // the access alone leaves the details as they were.
+    const emailOnly = await ok(
       await call("PUT", `/api/admin/courses/${created.id}`, admin.cookie, {
         access: { free: false, email: true, plans: [], feature: null },
       }),
     );
+    assert.equal(emailOnly.summary, "Ship your first loop.");
+    assert.equal(emailOnly.status, "published");
     assert.equal(
       (
         await ok(
