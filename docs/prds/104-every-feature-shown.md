@@ -1,0 +1,170 @@
+# PRD 104: Every feature shown — a page, a menu entry and a demo for each
+
+## Goal
+
+The user, 2026-12-01: "remember to pick up the video work too (demo videos of all the features +
+get all the features onto the homepage, menu, and give them their own page (demos for all
+including store etc and we need to see the basket and inline stripe checkout (even if not
+configured)". And: "If it has a page, it needs a video."
+
+PRD 89 built the recording harness and the Video block. PRD 91 built the feature catalogue,
+`/features` and empty clip slots. Both left their clip parts for the end of the run. This PRD
+brings that work forward. It runs now, beside the creator wave, so a visitor can see every live
+feature working today, and each new feature arrives with its own page, menu entry and clip.
+
+Three outcomes:
+- every feature has a page;
+- every feature can be reached from the menu and the home page;
+- every feature has a demo you can watch.
+
+That includes the store, where the demo must show the basket and the inline Stripe checkout even
+on a site where Stripe isn't connected yet.
+
+## Locked decisions
+
+### One catalogue drives everything
+
+- `packages/contracts/src/feature-catalogue.ts` (PRD 91) stays the single source. Every live
+  feature is in it, including those added since PRD 91:
+  - members-only content and paywalls (94);
+  - the overlay starter library (95);
+  - the glossary (96);
+  - rich text (97);
+  - the store and its checkout (93);
+  - and each creator-wave feature as it ships (courses, newsletter, members' home, community,
+    product feeds).
+- Groups follow how the site sells: Build, Grow, **Sell** (store, checkout, paywalls, feeds),
+  **Teach and community** (courses, newsletter, members' home, community) once those ship, and
+  Run. A group appears only when it has a live feature.
+- A coverage test fails `pnpm verify` when a catalogue feature lacks any of:
+  - a feature page;
+  - a docs page;
+  - a clip recipe;
+  - (once published) a clip.
+
+  It names what's missing. A feature still building is marked `status: "building"`. It's left
+  out of the menu and home until it ships, and the test skips its clip until then.
+
+### A page per feature
+
+- `/features/<slug>` for every catalogue feature, server-rendered in the site's styles. It's a
+  template system page fed by the catalogue, so a new feature gets its page without hand-building
+  one, and the copy can still be edited in the editor. Each page has:
+  - a hero with the feature's promise and its clip (poster first, captions, loaded as it nears
+    the viewport);
+  - what it does, in three to five plain points;
+  - how it works, as short steps with stills or a second clip where one helps;
+  - "Try it", with a link into the live demo (the read-only demo account) where one exists;
+  - related features, and its docs link;
+  - one call to action.
+- `/features` stays the overview: every group, every feature as a card linking to its page.
+- Pages carry `VideoObject` data for their clip, and appear in the sitemap and llms files.
+- No invented proof. Numbers on these pages come from the product or are left out.
+
+### The menu and the home page
+
+- **Header:** a **Features** menu built from the catalogue.
+  - On desktop, a panel with the groups as columns. Each feature shows its name and a short
+    line, plus "All features" and "Watch the demos" links.
+  - On phones, the same groups as an accordion in the nav drawer, with 44px targets and nothing
+    overflowing at 360px.
+  - Keyboard and screen reader friendly (a disclosure pattern, Escape closes, focus returns).
+- **Home:** the feature bands list every live feature in each group, each linking to its page,
+  with that group's clips shown as it scrolls into view. A newly shipped feature appears with no
+  hand edit, through the catalogue and the site patch.
+- Template points move, so production gets the change through the site patch (dry run, then
+  apply). Pages a person has edited are drafted, not replaced, as in PRD 91.
+
+### Demos for everything
+
+- **Recipes.** Every live feature gets a recipe in `apps/web/tests/demos/recipes.ts` and a
+  published clip (PRD 89's `demos:record` and `demos:publish`). Clips are 10–25 seconds, captioned,
+  recorded on the clean host against the seeded local stack, and re-recordable with one command.
+- **Where clips show.** `/demos` lists every clip by group, with a filter and a lightbox player,
+  and each clip links to its feature page. The clip shows on:
+  - its feature page;
+  - its docs page (`::video`);
+  - the home band;
+  - `/features`.
+- **New features.** Each later PRD (99–103 and on) ships its catalogue entry, feature page, docs
+  page and clip recipe in its own PR. The clip is published straight after it deploys. This joins
+  the definition of done in `docs/DECISIONS.md`.
+
+### The store demo: basket and inline checkout, even when Stripe isn't connected
+
+- The store demo walks through:
+  1. browse the shop;
+  2. open Fit for Business (PRD 98);
+  3. pick an edition and a variant;
+  4. add to the basket;
+  5. the basket drawer, with quantity, subtotal and the free-shipping or discount line where
+     real;
+  6. the inline checkout (PRD 93B).
+- **Checkout preview when Stripe isn't configured.** With no Stripe publishable key, the basket
+  works in full, and the inline checkout opens in its real layout:
+  - the order summary;
+  - contact and delivery fields;
+  - in place of Stripe's Payment Element, a faithful, disabled card form (card number, expiry,
+    CVC, country).
+
+  A clear label reads "Preview: payments aren't connected yet". Pay is disabled and reads
+  "Preview only". Nothing creates an order, a payment intent or a customer. Admins also see
+  "Connect Stripe" with the exact settings to set. Visitors on a site in this state can see
+  everything but can't pay.
+- With Stripe connected, the same flow uses the real Payment Element. Tests never call Stripe:
+  the recipe and e2e use the preview, and the Stripe path is covered by PRD 93B's fixtures.
+- The demo site (starter.withseismic.com) shows the preview until the user sets the Stripe
+  keys. The recorded clip keeps the preview label, because it's honest.
+
+### The main video
+
+PRD 89 part C (one main demo video, on the home page, `/demos` and the tour) stays at the end of
+the run, so it covers the creator wave. A first cut from the clips may go out sooner and be
+re-rendered at the end.
+
+## Acceptance criteria
+
+- WHEN a visitor opens `/features/<slug>` for any live catalogue feature THEN it SHALL render on
+  the server in the site's styles, with the feature's clip (poster, captions, lazy), its points,
+  how it works, related features and a docs link.
+- WHEN a visitor opens the Features menu on desktop or on a 390px phone THEN every live feature
+  SHALL be listed under its group and link to its page. Keyboard use SHALL work, AND nothing SHALL
+  overflow.
+- WHEN a visitor opens the home page THEN every live feature SHALL appear in its group with a link
+  to its page.
+- WHEN a visitor opens `/demos` THEN every live feature SHALL have a published clip.
+- WHEN a feature is in the catalogue without a page, docs page or clip recipe THEN `pnpm verify`
+  SHALL fail and name what's missing.
+- WHEN Stripe isn't configured AND a visitor adds a product and opens checkout THEN the basket and
+  the inline checkout SHALL render in full, with the preview label and a disabled card form, AND
+  no order, payment intent or customer SHALL be created.
+- WHEN `pnpm demos:record store` runs THEN the clip SHALL show the shop, a product, the basket and
+  the inline checkout.
+- WHEN the site patch runs in production THEN edited pages SHALL be drafted, not replaced, AND it
+  SHALL report what it left.
+
+## Parts
+
+- **Part A: pages, menu, home, and clips for what's live.** Now, beside the creator wave:
+  - catalogue completeness, including the Sell group and the `building` status;
+  - `/features/<slug>` for every feature;
+  - the Features menu, on desktop and phones;
+  - home bands covering every live feature;
+  - the coverage test made strict;
+  - recipes and published clips for every live feature except the store checkout;
+  - `/demos`;
+  - clips on docs pages and in the home bands (PRD 89B and 91B);
+  - the site patch;
+  - docs and changelog.
+- **Part B: the store demo.** After PRD 93 part B is live:
+  - the checkout preview when Stripe isn't configured;
+  - the store recipe through the basket and inline checkout;
+  - its clip published;
+  - the store's feature page complete.
+- **Ongoing:** each creator-wave PRD ships its catalogue entry, page, docs and recipe, and its clip
+  is published straight after deploy.
+- **Part C:** the main video (PRD 89C) at the end of the run.
+
+## Implementation Notes
+
+(Filled in as each part ships.)
