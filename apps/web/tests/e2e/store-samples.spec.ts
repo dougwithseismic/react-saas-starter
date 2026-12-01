@@ -14,6 +14,7 @@ import {
   siteTemplate,
   storeLimits,
   storePageSlugs,
+  storeSettingsDefaults,
   templateContent,
   templateStore,
   variantInStock,
@@ -369,7 +370,7 @@ async function stubSamples(page: BrowserPage) {
   const removals: string[] = [];
   let removed = false;
   const overview = (): StoreOverview => ({
-    settings: { currency: "GBP", pricesIncludeTax: true },
+    settings: { ...storeSettingsDefaults, currency: "GBP" },
     pages: [
       { kind: "product", slug: "store/product", id: "page_p", published: true },
       {
