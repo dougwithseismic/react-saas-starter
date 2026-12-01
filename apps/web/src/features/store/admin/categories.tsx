@@ -72,6 +72,8 @@ import {
   finalSlug,
   GroupField,
   ImageField,
+  SampleBadge,
+  SamplesNotice,
   StorePagesAlert,
   StoreTabs,
   typedSlug,
@@ -678,6 +680,7 @@ export default function AdminStoreCategoriesPage() {
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="grid gap-3 px-5 pt-4 empty:hidden">
           <StorePagesAlert />
+          <SamplesNotice />
         </div>
         {query.isError ? (
           <div className="p-5">
@@ -724,6 +727,7 @@ export default function AdminStoreCategoriesPage() {
                           <span className="truncate font-[550] text-foreground">
                             {category.title}
                           </span>
+                          {category.sample && <SampleBadge />}
                         </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground max-md:hidden">

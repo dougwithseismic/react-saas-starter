@@ -2,7 +2,9 @@
  * Choosing an image from the library, for the editor's image fields and the
  * share image: search, pick (double-click picks at once), or upload one,
  * which is chosen as soon as it's in. With `kind`, another kind of file: a
- * video for the Video block, captions for a video (PRD 89).
+ * video for the Video block, captions for a video (PRD 89). With `bundled`,
+ * the template's own art is offered above the library (the sample store's
+ * images, PRD 98).
  */
 import {
   type MediaAsset,
@@ -11,6 +13,7 @@ import {
 } from "@repo/contracts";
 import {
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -62,13 +65,23 @@ const words: Record<
   other: { one: "a file", many: "files", use: "Use file", empty: "" },
 };
 
+/** Art bundled with the template: an address and what it shows. */
+export type BundledImage = { src: string; alt: string };
+
+const bundledName = (src: string) =>
+  src.slice(src.lastIndexOf("/") + 1).replace(/\.webp$/, "");
+
 function PickerBody({
   kind,
+  bundled = [],
   onPick,
+  onPickBundled,
   onCancel,
 }: {
   kind: MediaKind;
+  bundled?: readonly BundledImage[];
   onPick: (asset: MediaAsset) => void;
+  onPickBundled?: (image: BundledImage) => void;
   onCancel: () => void;
 }) {
   const word = words[kind];
@@ -86,10 +99,28 @@ function PickerBody({
     mediaListOptions({ q: q || undefined, kind, page }, pageSize),
   );
   const [chosen, setChosen] = useState<MediaAsset | null>(null);
+  const [chosenArt, setChosenArt] = useState<BundledImage | null>(null);
+  const choose = (asset: MediaAsset) => {
+    setChosen(asset);
+    setChosenArt(null);
+  };
+  const chooseArt = (image: BundledImage) => {
+    setChosenArt(image);
+    setChosen(null);
+  };
   // A file of another kind dropped here goes to the library, unchosen.
   const uploads = useUploads({
-    onUploaded: (asset) => asset.kind === kind && setChosen(asset),
+    onUploaded: (asset) => asset.kind === kind && choose(asset),
   });
+  const query = q.toLowerCase();
+  const art = onPickBundled
+    ? bundled.filter(
+        (image) =>
+          !query ||
+          bundledName(image.src).includes(query) ||
+          image.alt.toLowerCase().includes(query),
+      )
+    : [];
   const data = list.data;
   const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
   // Uploads wait for a bucket or MEDIA_DIR in production; picking still works.
@@ -122,6 +153,28 @@ function PickerBody({
         )}
       </div>
       <div className="h-[min(420px,55dvh)] overflow-auto rounded-(--fr-radius) bg-(--fr-input)/40 p-1.5">
+        {art.length > 0 && (
+          <section aria-label="Template art" className="mb-2 grid gap-1.5">
+            <h3 className="px-1.5 pt-1 font-medium text-(--fr-text-muted) text-[11px]">
+              Template art
+            </h3>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1">
+              {art.map((image) => (
+                <li key={image.src} className="min-w-0">
+                  <ArtTile
+                    image={image}
+                    selected={chosenArt?.src === image.src}
+                    onSelect={() => chooseArt(image)}
+                    onDoubleClick={() => onPickBundled?.(image)}
+                  />
+                </li>
+              ))}
+            </ul>
+            <h3 className="px-1.5 pt-2 font-medium text-(--fr-text-muted) text-[11px]">
+              Media library
+            </h3>
+          </section>
+        )}
         {list.isError ? (
           <QueryError error={list.error} retry={() => list.refetch()} />
         ) : !data ? (
@@ -150,7 +203,7 @@ function PickerBody({
                 <Tile
                   asset={asset}
                   selected={chosen?.id === asset.id}
-                  onSelect={() => setChosen(asset)}
+                  onSelect={() => choose(asset)}
                   onDoubleClick={() => onPick(asset)}
                 />
               </li>
@@ -185,11 +238,57 @@ function PickerBody({
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button disabled={!chosen} onClick={() => chosen && onPick(chosen)}>
+        <Button
+          disabled={!chosen && !chosenArt}
+          onClick={() => {
+            if (chosen) onPick(chosen);
+            else if (chosenArt) onPickBundled?.(chosenArt);
+          }}
+        >
           {word.use}
         </Button>
       </DialogFooter>
     </DropZone>
+  );
+}
+
+/** One piece of the template's art, as a tile like the library's. */
+function ArtTile({
+  image,
+  selected,
+  onSelect,
+  onDoubleClick,
+}: {
+  image: BundledImage;
+  selected: boolean;
+  onSelect: () => void;
+  onDoubleClick: () => void;
+}) {
+  const name = bundledName(image.src);
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      aria-label={`${name}, template art`}
+      title={image.alt}
+      onClick={onSelect}
+      onDoubleClick={onDoubleClick}
+      className={cn(
+        "group grid w-full min-w-0 content-start gap-1.5 rounded-[calc(var(--fr-radius)+4px)] p-1.5 text-left outline-none hover:bg-button focus-visible:ring-2 focus-visible:ring-ring",
+        selected && "bg-tint-dimmed hover:bg-tint-dimmed",
+      )}
+    >
+      <img
+        src={image.src}
+        alt=""
+        loading="lazy"
+        className={cn(
+          "aspect-square w-full rounded-(--fr-radius) bg-muted object-cover",
+          selected && "ring-2 ring-tint",
+        )}
+      />
+      <span className="truncate text-[11px]">{name}</span>
+    </button>
   );
 }
 
@@ -198,12 +297,17 @@ export function MediaPicker({
   onOpenChange,
   onPick,
   kind = "image",
+  bundled,
+  onPickBundled,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (asset: MediaAsset) => void;
   /** What to choose: an image unless told. */
   kind?: MediaKind;
+  /** The template's own art, offered above the library. */
+  bundled?: readonly BundledImage[];
+  onPickBundled?: (image: BundledImage) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -217,10 +321,18 @@ export function MediaPicker({
         {open && (
           <PickerBody
             kind={kind}
+            bundled={bundled}
             onPick={(asset) => {
               onPick(asset);
               onOpenChange(false);
             }}
+            onPickBundled={
+              onPickBundled &&
+              ((image) => {
+                onPickBundled(image);
+                onOpenChange(false);
+              })
+            }
             onCancel={() => onOpenChange(false)}
           />
         )}

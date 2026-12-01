@@ -44,6 +44,8 @@ import { adminProductsOptions, refreshStore } from "../queries";
 import {
   finalSlug,
   priceText,
+  SampleBadge,
+  SamplesNotice,
   StorePagesAlert,
   StoreTabs,
   typedSlug,
@@ -312,6 +314,7 @@ export default function AdminStoreProductsPage() {
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="grid gap-3 px-5 pt-4 empty:hidden">
           <StorePagesAlert />
+          <SamplesNotice />
         </div>
         {query.isError ? (
           <div className="p-5">
@@ -393,13 +396,16 @@ export default function AdminStoreProductsPage() {
                         <span className="flex min-w-0 items-center gap-2.5">
                           <Cover src={row.cover} />
                           <span className="grid min-w-0">
-                            <Link
-                              to="/admin/store/products/$productId"
-                              params={{ productId: row.id }}
-                              className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                            >
-                              {row.title}
-                            </Link>
+                            <span className="flex min-w-0 items-center gap-2">
+                              <Link
+                                to="/admin/store/products/$productId"
+                                params={{ productId: row.id }}
+                                className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                              >
+                                {row.title}
+                              </Link>
+                              {row.sample && <SampleBadge />}
+                            </span>
                             <Issues row={row} />
                           </span>
                         </span>

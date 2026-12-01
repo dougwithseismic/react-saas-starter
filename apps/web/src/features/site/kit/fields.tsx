@@ -25,6 +25,7 @@ import {
   overlayNameFromHref,
   pageLimits,
   readingMinutes,
+  storeImages,
 } from "@repo/contracts";
 import {
   Button,
@@ -167,7 +168,10 @@ export type Field = (
 ) &
   When;
 
-/** The illustrations bundled with the template, in apps/web/public/site. */
+/**
+ * The illustrations bundled with the template, in apps/web/public/site, then
+ * the sample store's art in site/store (PRD 98).
+ */
 export const siteImages = [
   "hero",
   "tabs",
@@ -202,7 +206,9 @@ export const siteImages = [
   "page-404-about",
   "page-404-features",
   "page-404-blog",
-].map((name) => `/site/${name}.webp`);
+]
+  .map((name) => `/site/${name}.webp`)
+  .concat(storeImages);
 
 type Props = Record<string, unknown>;
 

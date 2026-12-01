@@ -1,9 +1,14 @@
 /*
- * A product's images (PRD 93, part A): chosen from the media library or
- * uploaded, put in order with buttons (so it works from the keyboard), and
+ * A product's images (PRD 93, part A): chosen from the media library or the
+ * sample store's art (PRD 98), or uploaded, put in order with buttons (so it works from the keyboard), and
  * the first is the cover. Each has its alt text.
  */
-import { imageAccept, type ProductMedia, storeLimits } from "@repo/contracts";
+import {
+  imageAccept,
+  type ProductMedia,
+  storeArt,
+  storeLimits,
+} from "@repo/contracts";
 import { Badge, Button, Input } from "@repo/ui";
 import {
   ArrowLeft,
@@ -202,6 +207,8 @@ export function MediaEditor({
         open={picking}
         onOpenChange={setPicking}
         onPick={(asset) => add({ src: asset.url, alt: asset.alt })}
+        bundled={storeArt}
+        onPickBundled={add}
       />
     </div>
   );

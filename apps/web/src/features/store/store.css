@@ -617,6 +617,34 @@
     cursor: pointer;
     overflow-wrap: anywhere;
   }
+  /* One option priced by value (a guide's editions): a list, each with
+     its price on the right (PRD 98). */
+  .st-values[data-priced] {
+    display: grid;
+  }
+  .st-values[data-priced] .st-value {
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 52px;
+    border-radius: 14px;
+    padding: 10px 16px;
+  }
+  .st-value-price {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: baseline;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  .st-value-price s {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .st-value:has(:checked) .st-value-price s {
+    color: inherit;
+    opacity: 0.6;
+  }
   .st-value input {
     position: absolute;
     inset: 0;
