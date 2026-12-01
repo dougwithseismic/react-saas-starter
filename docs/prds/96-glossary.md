@@ -324,3 +324,18 @@ PRDs 93A and 94A took 0067 and 0068): `glossary_terms`, `glossary_names`,
 - Translations link no terms until part B translates the glossary.
 - Answers and the glossary each keep their own agent revision code; a shared revision helper
   was left out of this part.
+
+**In production (2026-12-01)**
+
+- Merged as 03ab415 (#115); `server` and `web` deployed 17:16Z, migration `0069_glossary` ran on
+  start. The site patch (dry run, then `--apply`) added the 20 template terms and refreshed six
+  unedited template pages (header, footer, home, features, pricing, customers/this-site); nothing
+  a person edited was touched.
+- Checked as a signed-out visitor: `/glossary` lists 20 terms in eight topics with the A–Z bar,
+  `/glossary/churn-rate` server-renders its `DefinedTerm` JSON-LD, the sitemap carries 21
+  glossary addresses, and the answer "How do I A/B test my landing page?" links Free trial and
+  Conversion rate to their terms in the server HTML.
+- One stale copy: a request to `/glossary` made a minute before the patch kept serving "No terms
+  yet" for about two minutes afterwards, then refreshed on its own. Worth a look in part B if
+  the patch should clear it straight away.
+
